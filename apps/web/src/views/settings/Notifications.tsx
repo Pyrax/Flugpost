@@ -1,7 +1,7 @@
 import type { Rule, Settings } from '@flugpost/core'
 import { BellRing, Ellipsis, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useClient, useData, useRun } from '../../app/data.ts'
+import { messageOf, useClient, useData, useRun } from '../../app/data.ts'
 import { shortTime, t } from '../../app/language.ts'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
@@ -129,6 +129,7 @@ export function Notifications() {
           />
         )}
       </Section>
+      <Background />
       <Section title={t('Quiet hours')}>
         <Switch
           label={t('Hold notifications during quiet hours')}
@@ -161,6 +162,44 @@ export function Notifications() {
       </Section>
       <Recent />
     </>
+  )
+}
+
+/** The desktop app only finds news while it runs. */
+function Background() {
+  const { computer } = platform()
+  const [state, setState] = useState<{ background: boolean; autostart: boolean }>()
+  useEffect(() => {
+    void computer?.read().then(setState)
+  }, [computer])
+  if (!computer || !state) return null
+  const change = async (next: Partial<typeof state>) => {
+    try {
+      if (next.background !== undefined) await computer.setBackground(next.background)
+      if (next.autostart !== undefined) await computer.setAutostart(next.autostart)
+      setState({ ...state, ...next })
+    } catch (error) {
+      toast(messageOf(error), { tone: 'error' })
+    }
+  }
+  return (
+    <Section title={t('In the background')}>
+      <Switch
+        label={t('Keep looking for news when the window is closed')}
+        hint={t('Flugpost stays in the tray. Quit it there.')}
+        checked={state.background}
+        onChange={(background) =>
+          void change(background ? { background } : { background, autostart: false })
+        }
+      />
+      {state.background && (
+        <Switch
+          label={t('Start with the computer')}
+          checked={state.autostart}
+          onChange={(autostart) => void change({ autostart })}
+        />
+      )}
+    </Section>
   )
 }
 

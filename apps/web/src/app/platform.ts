@@ -6,6 +6,12 @@ export interface Platform {
   /** Shows a notification of the system. */
   notify(title: string, body: string, path?: string): void
   mayNotify(): Promise<boolean>
+  /** What belongs to this computer and is never synced. */
+  computer?: {
+    read(): Promise<{ background: boolean; autostart: boolean }>
+    setBackground(on: boolean): Promise<void>
+    setAutostart(on: boolean): Promise<void>
+  }
   /** Signs out of the server. */
   signOut?(): Promise<void>
 }

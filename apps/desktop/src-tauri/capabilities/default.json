@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the window may ask for. Everything else goes through the commands in src/.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:default",
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "http://*:*/*" }, { "url": "https://*:*/*" }]
+    },
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "http://*" }, { "url": "https://*" }, { "url": "mailto:*" }]
+    }
+  ]
+}

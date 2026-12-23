@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Flugpost",
+  "identifier": "io.github.pyrax.flugpost",
+  "build": {
+    "beforeDevCommand": "pnpm --filter @flugpost/web dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "pnpm --filter @flugpost/web build",
+    "frontendDist": "../../web/dist"
+  },
+  "app": {
+    "windows": [],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage"],
+    "category": "News",
+    "shortDescription": "Your news by airmail",
+    "longDescription": "An open-source RSS reader with summaries, alerts and an AI of your choice.",
+    "homepage": "https://github.com/Pyrax/Flugpost",
+    "license": "MIT",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}
