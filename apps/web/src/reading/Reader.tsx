@@ -1,0 +1,447 @@
+import type { Article } from '@flugpost/core'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  Ellipsis,
+  ExternalLink,
+  FileDown,
+  FileText,
+  Link,
+  MailOpen,
+  NotebookPen,
+  Puzzle,
+  Share2,
+  Sparkles,
+  WandSparkles,
+} from 'lucide-react'
+import { type ComponentType, useEffect, useRef, useState } from 'react'
+import { queries, useClient, useData, useRun } from '../app/data.ts'
+import { longTime, plural, t } from '../app/language.ts'
+import { goBack, navigate, pathOf, type Route } from '../app/router.ts'
+import { play } from '../app/sound.ts'
+import { store } from '../app/store.ts'
+import { runArticleAction, usePlugins } from '../plugins/host.tsx'
+import { Button, cx, IconButton, Loading, Menu, Photo, Problem, Spinner } from '../ui/index.tsx'
+import { openChat } from '../views/Chat.tsx'
+import { useArticleActions } from './actions.ts'
+import { ArticleText, TitleChange } from './Change.tsx'
+import { neighbor, openNeighbor, shown } from './shown.ts'
+
+export type Hero = ComponentType<{ article: Article }>
+
+/** The article whose rewrite is being written right now. */
+const rewriting = store<string | undefined>(undefined)
+
+export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone?: boolean }) {
+  const id = route.article ?? ''
+  const { data: article, error, isPending, refetch } = useData('articles.get', { id }, { enabled: Boolean(id) })
+  const scroller = useRef<HTMLDivElement>(null)
+  useOpened(article)
+  useTracking(id)
+  usePrefetchNext(id)
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another article starts at its top
+  useEffect(() => {
+    scroller.current?.scrollTo(0, 0)
+    scroller.current?.style.setProperty('--progress', '0')
+  }, [id])
+
+  const list: Route = { view: route.view, id: route.id }
+  return (
+    <article className="pane article" aria-label={article?.title ?? t('Article')}>
+      <Toolbar article={article} list={list} alone={alone} />
+      <div
+        ref={scroller}
+        className="pane-scroll reader"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
+        tabIndex={0}
+        onScroll={({ currentTarget: box }) => {
+          const room = box.scrollHeight - box.clientHeight
+          box.style.setProperty('--progress', String(room > 0 ? Math.min(1, box.scrollTop / room) : 1))
+        }}
+      >
+        {isPending ? (
+          <Loading />
+        ) : error ? (
+          <Problem error={error} retry={() => void refetch()} />
+        ) : (
+          article && <Body key={article.id} article={article} list={list} hero={hero} />
+        )}
+      </div>
+    </article>
+  )
+}
+
+function Body({ article, list, hero: Hero }: { article: Article; list: Route; hero: Hero }) {
+  const actions = useArticleActions()
+  const { data: settings } = useData('settings.get')
+  const { data: feeds } = useData('feeds.list')
+  const [loading, setLoading] = useState(false)
+  const busy = rewriting.use() === article.id
+  const minutes = Math.max(1, Math.round(article.words / 220))
+  const feed = feeds?.feeds.find(({ id }) => id === article.feedId)
+  const wantsFull = feed?.options.fullText && !article.full && Boolean(article.url)
+  const short = article.words < 120 && !article.full && Boolean(article.url)
+
+  const loadFull = async () => {
+    setLoading(true)
+    await actions.loadFull(article)
+    setLoading(false)
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each article
+  useEffect(() => {
+    if (wantsFull) void loadFull()
+  }, [wantsFull, article.id])
+
+  return (
+    <div className="reader-body">
+      {article.imageUrl && <Hero article={article} />}
+      <div className="reader-text">
+        <header>
+          <h1 className="reader-title head">{article.title || t('Untitled')}</h1>
+          <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
+            <a href={pathOf({ view: 'feed', id: article.feedId })} className="font-semibold text-ink hover:underline">
+              {article.feedTitle}
+            </a>
+            <time dateTime={new Date(article.publishedAt).toISOString()}>{longTime(article.publishedAt)}</time>
+            {article.words > 0 && <span>{t('{n} min', { n: minutes })}</span>}
+            {article.author && <span>{article.author}</span>}
+          </div>
+          {article.change && <TitleChange article={article} change={article.change} />}
+          <Others article={article} list={list} />
+        </header>
+        <div className="mt-7 @container">
+          {busy ? (
+            <div className="flex items-center gap-3 py-8 text-ai">
+              <Spinner /> {t('The AI is writing its version')}
+            </div>
+          ) : (
+            <ArticleText article={article} skipImage={article.imageUrl} />
+          )}
+        </div>
+        {(short || loading) && (
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Button look="solid" busy={loading} onClick={() => void loadFull()}>
+              {t('Load the full article')}
+            </Button>
+            <Button onClick={() => actions.openOriginal(article)}>{t('Open the website')}</Button>
+          </div>
+        )}
+        <Note article={article} />
+        <footer className="mt-10 flex flex-wrap items-center gap-3 border-line border-t pt-5">
+          {settings?.markdown.vault && (
+            <Button small onClick={() => void actions.openInObsidian(article.id, settings.markdown.vault)}>
+              {t('Open in Obsidian')}
+            </Button>
+          )}
+          {article.url && (
+            <a href={article.url} target="_blank" rel="noopener noreferrer" className="link inline-flex items-center gap-1.5">
+              {t('Read on the website')} <ExternalLink className="size-3.5" />
+            </a>
+          )}
+          <Next />
+        </footer>
+      </div>
+    </div>
+  )
+}
+
+function Next() {
+  shown.use()
+  if (!neighbor(1)) return null
+  return (
+    <Button look="solid" className="ms-auto" onClick={() => openNeighbor(1)}>
+      {t('Next article')} <ArrowRight className="size-4" />
+    </Button>
+  )
+}
+
+/** The same story in other outlets, each with its own title. */
+function Others({ article, list }: { article: Article; list: Route }) {
+  const [open, setOpen] = useState(false)
+  const { data: feeds } = useData('feeds.list')
+  const { data: ai } = useData('ai.state')
+  if (article.others.length === 0) return null
+  const names = new Map(feeds?.feeds.map(({ id, title }) => [id, title]))
+  return (
+    <div className="mt-4 rounded-ui border border-line">
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-start font-semibold text-[0.9375rem]"
+        onClick={() => setOpen(!open)}
+      >
+        {plural(article.others.length, 'Also in {n} other article', 'Also in {n} other articles')}
+        <ArrowRight className={cx('size-4 flex-none transition-transform', open && 'rotate-90')} />
+      </button>
+      {open && (
+        <div className="border-line border-t px-4 py-1">
+          {article.others.map((other) => (
+            <a
+              key={other.id}
+              href={pathOf({ ...list, article: other.id })}
+              className="grid gap-0.5 border-line py-2.5 not-first:border-t hover:underline"
+            >
+              <span className="text-muted text-sm">{names.get(other.feedId)}</span>
+              <span className="font-medium leading-snug">{other.title}</span>
+            </a>
+          ))}
+          {ai?.ready.chat && (
+            <Button
+              small
+              className="my-2.5"
+              onClick={() =>
+                openChat({
+                  articleId: article.id,
+                  send: t('Compare how the outlets report on this story. What do they agree on, and where do they differ?'),
+                })
+              }
+            >
+              <Sparkles className="size-4 text-ai" />
+              {t('Compare the opinions')}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const editing = store<string | undefined>(undefined)
+
+/** A note in Markdown. It is saved with the article, also into the Obsidian folder. */
+function Note({ article }: { article: Article }) {
+  const run = useRun()
+  const open = editing.use() === article.id
+  const [text, setText] = useState(article.noteText)
+  const box = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (open) {
+      box.current?.focus()
+      box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+  }, [open])
+  if (!open && !article.noteText) return null
+  const save = async () => {
+    editing.set(undefined)
+    if (text.trim() === article.noteText.trim()) return
+    await run('articles.note', { id: article.id, text })
+    play('save')
+  }
+  return (
+    <section className="note">
+      <h2 className="mb-2 font-semibold text-sm">{t('Your note')}</h2>
+      {open ? (
+        <div className="grid gap-2">
+          <textarea
+            ref={box}
+            className="input"
+            aria-label={t('Your note')}
+            placeholder={t('Markdown works here')}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' || (event.key === 'Enter' && (event.metaKey || event.ctrlKey))) {
+                event.stopPropagation()
+                void save()
+              }
+            }}
+          />
+          <Button look="solid" small className="justify-self-start" onClick={() => void save()}>
+            {t('Save the note')}
+          </Button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="w-full whitespace-pre-wrap text-start leading-relaxed"
+          title={t('Edit the note')}
+          onClick={() => {
+            setText(article.noteText)
+            editing.set(article.id)
+          }}
+        >
+          {article.noteText}
+        </button>
+      )}
+    </section>
+  )
+}
+
+function Toolbar({ article, list, alone }: { article?: Article; list: Route; alone?: boolean }) {
+  const actions = useArticleActions()
+  const { data: settings } = useData('settings.get')
+  const { data: ai } = useData('ai.state')
+  const plugins = usePlugins()
+  const client = useClient()
+  const busy = rewriting.use()
+
+  const rewrite = async (style: 'translate' | 'shorten' | 'simplify' | 'points') => {
+    if (!article) return
+    if (!ai?.ready.texts) return navigate({ view: 'settings', id: 'ai' })
+    rewriting.set(article.id)
+    await actions.rewrite(article.id, style, style === 'translate' ? settings?.ai.language || 'English' : undefined)
+    rewriting.set(undefined)
+  }
+
+  return (
+    <div className="reader-tools">
+      <Button
+        look="quiet"
+        className={cx('back', !alone && 'back-phone')}
+        onClick={() => goBack(list)}
+      >
+        <ArrowLeft className="size-5" /> {t('Back')}
+      </Button>
+      {article && (
+        <div className="ms-auto flex items-center gap-0.5">
+          <Button
+            look="quiet"
+            aria-pressed={article.bookmarked}
+            className={cx(article.bookmarked && 'text-accent')}
+            title={`${t(article.bookmarked ? 'Remove the bookmark' : 'Bookmark')} (s)`}
+            onClick={() => void actions.bookmark(article.id, !article.bookmarked)}
+          >
+            <Bookmark className={cx('size-[1.1rem]', article.bookmarked && 'fill-current')} />
+            <span className="tool-label">{t(article.bookmarked ? 'Bookmarked' : 'Bookmark')}</span>
+          </Button>
+          <Button look="quiet" title={`${t('Ask the assistant')} (a)`} onClick={() => openChat({ articleId: article.id })}>
+            <Sparkles className="size-[1.1rem] text-ai" />
+            <span className="tool-label">{t('Ask')}</span>
+          </Button>
+          <Menu
+            label={t('Rewrite with AI')}
+            trigger={busy === article.id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />}
+            items={[
+              { heading: ai?.ready.texts ? t('Rewrite with AI. The original stays.') : t('This needs an AI') },
+              { label: t('Main points'), run: () => void rewrite('points') },
+              { label: t('Shorter'), run: () => void rewrite('shorten') },
+              { label: t('Simpler words'), run: () => void rewrite('simplify') },
+              {
+                label: t('In {language}', { language: settings?.ai.language || t('English') }),
+                run: () => void rewrite('translate'),
+              },
+              !ai?.ready.texts && 'line',
+              !ai?.ready.texts && {
+                label: t('Connect an AI'),
+                run: () => navigate({ view: 'settings', id: 'ai' }),
+              },
+            ]}
+          />
+          <Menu
+            label={t('More')}
+            trigger={<Ellipsis className="size-5" />}
+            items={[
+              {
+                label: t('Open the website'),
+                icon: <ExternalLink />,
+                disabled: !article.url,
+                run: () => actions.openOriginal(article),
+              },
+              !article.full && {
+                label: t('Load the full article'),
+                icon: <FileText />,
+                disabled: !article.url,
+                run: () => void actions.loadFull(article),
+              },
+              {
+                label: t('Mark as unread'),
+                icon: <MailOpen />,
+                run: () => {
+                  void actions.read([article.id], false)
+                  goBack(list)
+                },
+              },
+              { label: t('Write a note'), icon: <NotebookPen />, run: () => editing.set(article.id) },
+              'line',
+              {
+                label: t('Copy the link'),
+                icon: <Link />,
+                disabled: !article.url,
+                run: () => void actions.copyLink(article),
+              },
+              'share' in navigator && {
+                label: t('Share'),
+                icon: <Share2 />,
+                disabled: !article.url,
+                run: () =>
+                  void navigator.share({ title: article.title, url: article.url ?? undefined }).catch(() => {}),
+              },
+              { label: t('Copy as Markdown'), icon: <FileText />, run: () => void actions.copyMarkdown(article.id) },
+              { label: t('Save as Markdown file'), icon: <FileDown />, run: () => void actions.saveMarkdown(article.id) },
+              {
+                label: t('Open in Obsidian'),
+                icon: <NotebookPen />,
+                run: () => void actions.openInObsidian(article.id, settings?.markdown.vault ?? ''),
+              },
+              plugins.some(({ hooks }) => hooks.articleActions.length > 0) && 'line',
+              ...plugins.flatMap((plugin) =>
+                plugin.hooks.articleActions.map((action) => ({
+                  label: action.title,
+                  hint: plugin.name,
+                  icon: <Puzzle />,
+                  run: () => void runArticleAction(client, plugin, action.id, article.id),
+                })),
+              ),
+            ]}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Opening an article marks it as read. Its statistics stay on this server or device. */
+function useOpened(article: Article | undefined) {
+  const actions = useArticleActions()
+  const id = article?.id
+  const read = article?.read
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when another article opens
+  useEffect(() => {
+    if (id && !read) void actions.read([id])
+  }, [id])
+}
+
+function useTracking(id: string) {
+  const client = useClient()
+  useEffect(() => {
+    if (!id) return
+    void client.call('articles.track', { id }).catch(() => {})
+    let since = performance.now()
+    let seconds = 0
+    const pause = () => {
+      if (document.hidden) seconds += (performance.now() - since) / 1000
+      else since = performance.now()
+    }
+    document.addEventListener('visibilitychange', pause)
+    return () => {
+      document.removeEventListener('visibilitychange', pause)
+      if (!document.hidden) seconds += (performance.now() - since) / 1000
+      // Someone who walked away did not read for hours.
+      const read = Math.min(seconds, 1200)
+      if (read >= 3) void client.call('articles.track', { id, seconds: read }).catch(() => {})
+    }
+  }, [client, id])
+}
+
+function usePrefetchNext(id: string) {
+  const client = useClient()
+  useEffect(() => {
+    if (!id) return
+    const timer = setTimeout(() => {
+      const next = neighbor(1)
+      if (next)
+        void queries.prefetchQuery({
+          queryKey: ['articles.get', { id: next }],
+          queryFn: () => client.call('articles.get', { id: next }),
+        })
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [client, id])
+}
+
+/** The plain photo above an article. Themes replace it with their own. */
+export const PlainHero: Hero = ({ article }) => (
+  <Photo src={article.imageUrl} eager className="hero" />
+)

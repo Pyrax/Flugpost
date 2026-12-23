@@ -1,0 +1,286 @@
+import type { Output } from '@flugpost/core'
+import { Copy, Ellipsis, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { useData, useRun } from '../../app/data.ts'
+import { plural, shortTime, t } from '../../app/language.ts'
+import { toast } from '../../app/toast.ts'
+import { Button, Dialog, Field, Loading, Menu, Switch, useConfirm } from '../../ui/index.tsx'
+import { Section } from './parts.tsx'
+
+type Group = Output<'groups.list'>[number]
+
+const linkFor = (code: string) => `${location.href.replace(/#.*$/, '')}#/invite/${code}`
+
+export function People() {
+  const run = useRun()
+  const { data: people } = useData('accounts.list')
+  const { data: groups } = useData('groups.list')
+  const [inviting, setInviting] = useState(false)
+  const [link, setLink] = useState<{ name: string; url: string }>()
+  const [group, setGroup] = useState<Group | 'new'>()
+  const [dialog, confirm] = useConfirm()
+  if (!people || !groups) return <Loading />
+  return (
+    <>
+      <Section title={t('People')} about={t('Everyone has their own feeds, bookmarks and settings. Nobody sees what others read, not even you.')}>
+        {people.map((person) => (
+          <div key={person.id} className="feed-row">
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium">{person.name}</div>
+              <div className="text-muted text-sm">
+                {[
+                  person.role === 'owner' && t('Administrator'),
+                  plural(person.feeds, '{n} feed', '{n} feeds'),
+                  person.hasPassword
+                    ? person.usedAt && t('last here {time}', { time: shortTime(person.usedAt) })
+                    : t('invitation not used yet'),
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </div>
+            </div>
+            <Menu
+              label={t('Options for {name}', { name: person.name })}
+              trigger={<Ellipsis className="size-5" />}
+              items={[
+                {
+                  label: t(person.hasPassword ? 'New link to set a password' : 'New invitation link'),
+                  run: async () => {
+                    const result = await run('accounts.reinvite', { id: person.id })
+                    if (result) setLink({ name: person.name, url: linkFor(result.code) })
+                  },
+                },
+                {
+                  label: t(person.role === 'owner' ? 'Make a normal member' : 'Make an administrator'),
+                  run: () =>
+                    void run('accounts.setRole', {
+                      id: person.id,
+                      role: person.role === 'owner' ? 'member' : 'owner',
+                    }),
+                },
+                'line',
+                {
+                  label: t('Remove'),
+                  danger: true,
+                  run: async () => {
+                    const yes = await confirm({
+                      title: t('Remove {name}?', { name: person.name }),
+                      text: t('Their feeds, bookmarks and notes are deleted. This cannot be undone.'),
+                      action: t('Remove {name}', { name: person.name }),
+                    })
+                    if (yes) await run('accounts.remove', { id: person.id })
+                  },
+                },
+              ]}
+            />
+          </div>
+        ))}
+        <Button className="mt-3" onClick={() => setInviting(true)}>
+          <Plus className="size-4" /> {t('Invite someone')}
+        </Button>
+      </Section>
+      <Section
+        title={t('Groups')}
+        about={t('A group gives its members a set of feeds. They appear in a folder with the name of the group.')}
+      >
+        {groups.map((entry) => (
+          <button key={entry.id} type="button" className="feed-row w-full text-start" onClick={() => setGroup(entry)}>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{entry.name}</span>
+              <span className="block text-muted text-sm">
+                {plural(entry.members.length, '{n} person', '{n} people')},{' '}
+                {plural(entry.feeds.length, '{n} feed', '{n} feeds')}
+              </span>
+            </span>
+          </button>
+        ))}
+        <Button className="mt-3" onClick={() => setGroup('new')}>
+          <Plus className="size-4" /> {t('New group')}
+        </Button>
+      </Section>
+      <Invite
+        open={inviting}
+        onClose={() => setInviting(false)}
+        onDone={(name, code) => {
+          setInviting(false)
+          setLink({ name, url: linkFor(code) })
+        }}
+      />
+      <Dialog title={t('Link for {name}', { name: link?.name ?? '' })} open={Boolean(link)} onClose={() => setLink(undefined)}>
+        <p className="text-muted">
+          {t('Send this link. Whoever opens it chooses a password. It works once, for 7 days.')}
+        </p>
+        <code className="select-all break-all rounded-ui bg-raised p-3">{link?.url}</code>
+        <Button
+          look="solid"
+          className="justify-self-end"
+          onClick={async () => {
+            await navigator.clipboard.writeText(link?.url ?? '')
+            toast(t('Link copied'))
+          }}
+        >
+          <Copy className="size-4" /> {t('Copy the link')}
+        </Button>
+      </Dialog>
+      {group && (
+        <EditGroup group={group === 'new' ? undefined : group} people={people} onClose={() => setGroup(undefined)} />
+      )}
+      {dialog}
+    </>
+  )
+}
+
+function Invite({
+  open,
+  onClose,
+  onDone,
+}: {
+  open: boolean
+  onClose: () => void
+  onDone: (name: string, code: string) => void
+}) {
+  const run = useRun()
+  const [name, setName] = useState('')
+  const [owner, setOwner] = useState(false)
+  return (
+    <Dialog title={t('Invite someone')} open={open} onClose={onClose}>
+      <form
+        className="grid gap-3"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          const result = await run('accounts.invite', { name, role: owner ? 'owner' : 'member' })
+          if (!result) return
+          setName('')
+          onDone(name, result.code)
+        }}
+      >
+        <Field
+          label={t('User name')}
+          required
+          autoComplete="off"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Switch
+          label={t('Administrator')}
+          hint={t('Can invite people, assign feeds and share an AI')}
+          checked={owner}
+          onChange={setOwner}
+        />
+        <Button look="solid" type="submit" disabled={!name.trim()} className="justify-self-end">
+          {t('Create the link')}
+        </Button>
+      </form>
+    </Dialog>
+  )
+}
+
+function EditGroup({
+  group,
+  people,
+  onClose,
+}: {
+  group?: Group
+  people: Output<'accounts.list'>
+  onClose: () => void
+}) {
+  const run = useRun()
+  const { data: list } = useData('feeds.list')
+  const [name, setName] = useState(group?.name ?? '')
+  const [members, setMembers] = useState(group?.members ?? [])
+  const [feeds, setFeeds] = useState(group?.feeds.map(({ id }) => id) ?? [])
+  const [dialog, confirm] = useConfirm()
+  const own = list?.feeds.map(({ id, title }) => ({ id, name: title })) ?? []
+  const known = new Set(own.map(({ id }) => id))
+  const all = [
+    ...own,
+    ...(group?.feeds.filter(({ id }) => !known.has(id)).map(({ id, title }) => ({ id, name: title })) ?? []),
+  ]
+  return (
+    <Dialog title={group?.name ?? t('New group')} open onClose={onClose}>
+      <form
+        className="grid gap-4"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          if (await run('groups.save', { id: group?.id, name, members, feeds })) onClose()
+        }}
+      >
+        <Field
+          label={t('Name')}
+          required
+          placeholder={t('For example Security team')}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Checks title={t('Members')} options={people} value={members} onChange={setMembers} />
+        <Checks
+          title={t('Feeds')}
+          hint={t('Choose from the feeds you read yourself.')}
+          options={all}
+          value={feeds}
+          onChange={setFeeds}
+        />
+        <div className="flex justify-between gap-2">
+          {group ? (
+            <Button
+              onClick={async () => {
+                const yes = await confirm({
+                  title: t('Delete the group {name}?', { name: group.name }),
+                  text: t('Its members lose the feeds it assigned.'),
+                  action: t('Delete the group'),
+                })
+                if (yes && (await run('groups.remove', { id: group.id })) !== false) onClose()
+              }}
+            >
+              {t('Delete')}
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button look="solid" type="submit" disabled={!name.trim()}>
+            {t('Save')}
+          </Button>
+        </div>
+      </form>
+      {dialog}
+    </Dialog>
+  )
+}
+
+function Checks({
+  title,
+  hint,
+  options,
+  value,
+  onChange,
+}: {
+  title: string
+  hint?: string
+  options: { id: string; name: string }[]
+  value: string[]
+  onChange: (next: string[]) => void
+}) {
+  return (
+    <fieldset>
+      <legend className="font-semibold text-[0.9375rem]">
+        {title} <span className="font-normal text-muted">{value.length}</span>
+      </legend>
+      {hint && <p className="hint">{hint}</p>}
+      <div className="mt-1.5 grid max-h-52 gap-1 overflow-y-auto rounded-ui border border-line p-3">
+        {options.map(({ id, name }) => (
+          <label key={id} className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]">
+            <input
+              type="checkbox"
+              className="size-4 accent-accent"
+              checked={value.includes(id)}
+              onChange={(event) =>
+                onChange(event.target.checked ? [...value, id] : value.filter((entry) => entry !== id))
+              }
+            />
+            {name}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}

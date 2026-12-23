@@ -122,21 +122,27 @@ export async function filesSince(
   context: Context,
   since: number,
   limit = 50,
-): Promise<{ files: MarkdownFile[]; until: number }> {
+): Promise<{ files: MarkdownFile[]; until: number; more: boolean }> {
   const settings = await readSettings(context.db, context.userId)
-  const rows = await context.db.all<{ kind: 'article' | 'summary'; id: string; time: number }>(
-    `SELECT 'article' AS kind, m.article_id AS id, m.updated_at AS time FROM marks m JOIN articles a ON a.id = m.article_id
-        WHERE m.user_id = ? AND m.updated_at > ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)
-      UNION ALL SELECT 'summary', id, created_at FROM summaries WHERE user_id = ? AND created_at > ? AND deleted = 0 AND kind <> 'visit'
-      ORDER BY time LIMIT ?`,
-    [context.userId, since, context.userId, since, limit],
-  )
+  const read = (from: string, time: number, end: string) =>
+    context.db.all<{ kind: 'article' | 'summary'; id: string; time: number }>(
+      `SELECT 'article' AS kind, m.article_id AS id, m.updated_at AS time FROM marks m JOIN articles a ON a.id = m.article_id
+        WHERE m.user_id = ? AND m.updated_at ${from} ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)
+      UNION ALL SELECT 'summary', id, created_at FROM summaries WHERE user_id = ? AND created_at ${from} ? AND deleted = 0 AND kind <> 'visit'
+      ORDER BY time ${end}`,
+      [context.userId, time, context.userId, time],
+    )
+  let rows = await read('>', since, `LIMIT ${limit}`)
+  const last = rows.at(-1)
+  const more = rows.length === limit
+  // An import saves many articles at the same moment. They must not be split over two answers.
+  if (more && last) rows = [...rows.filter(({ time }) => time < last.time), ...(await read('=', last.time, ''))]
   const files: MarkdownFile[] = []
   for (const row of rows) {
     if (row.kind === 'article') files.push(await articleFile(context, row.id, settings))
     else if (settings.markdown.summaries) files.push(await summaryFile(context, row.id, settings))
   }
-  return { files, until: rows.at(-1)?.time ?? since }
+  return { files, until: rows.at(-1)?.time ?? since, more }
 }
 
 interface Progress {

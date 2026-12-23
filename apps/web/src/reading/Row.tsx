@@ -1,0 +1,92 @@
+import type { ArticleRow, Settings } from '@flugpost/core'
+import { Bookmark, NotebookPen } from 'lucide-react'
+import { memo } from 'react'
+import { plural, shortTime, t } from '../app/language.ts'
+import { pathOf, type Route } from '../app/router.ts'
+import { cx, Photo } from '../ui/index.tsx'
+
+/** Outlet, time and everything special about an article, in one line. */
+export function Meta({
+  article,
+  outlet,
+  alert,
+  time = true,
+  className,
+}: {
+  article: ArticleRow
+  outlet: string | undefined
+  alert?: boolean
+  time?: boolean
+  className?: string
+}) {
+  const outlets = new Set(article.others.map(({ feedId }) => feedId))
+  outlets.delete(article.feedId)
+  return (
+    <div className={cx('meta', className)}>
+      {alert && <span className="alert">{t('Alert')}</span>}
+      <span>
+        {outlet}
+        {outlet && time && ', '}
+        {time && <time dateTime={new Date(article.publishedAt).toISOString()}>{shortTime(article.publishedAt)}</time>}
+      </span>
+      {outlets.size > 0 && <span>{plural(outlets.size + 1, '{n} outlet', '{n} outlets')}</span>}
+      {article.ai.title && <span className="ai">{t('AI title')}</span>}
+      {!article.ai.title && article.ai.excerpt && <span className="ai">{t('AI summary')}</span>}
+      {article.bookmarked && (
+        <Bookmark role="img" aria-label={t('Bookmarked')} className="size-3 self-center fill-current" />
+      )}
+      {article.note && (
+        <NotebookPen role="img" aria-label={t('Has a note')} className="size-3 self-center" />
+      )}
+    </div>
+  )
+}
+
+export const Row = memo(function Row({
+  article,
+  list,
+  outlet,
+  show,
+  open,
+  fresh,
+  alert,
+}: {
+  article: ArticleRow
+  /** The list this row belongs to. The article opens on top of it. */
+  list: Route
+  outlet: string | undefined
+  show: Settings['list']
+  open?: boolean
+  fresh?: boolean
+  alert?: boolean
+}) {
+  const title = article.title || article.excerpt || t('Untitled')
+  return (
+    <a
+      href={pathOf({ ...list, article: article.id })}
+      className="row"
+      data-id={article.id}
+      data-read={article.read}
+      aria-current={open || undefined}
+    >
+      {fresh && !article.read && (
+        <span className="fresh">
+          <span className="sr-only">{t('New')}</span>
+        </span>
+      )}
+      <span className="min-w-0">
+        {(show.title || !show.summary) && <span className="row-title block">{title}</span>}
+        {show.summary && article.excerpt && (
+          <span
+            className={cx('row-excerpt', !show.title && 'text-ink')}
+            style={{ '--lines': show.lines } as React.CSSProperties}
+          >
+            {article.excerpt}
+          </span>
+        )}
+        <Meta article={article} outlet={outlet} alert={alert} time={show.date} />
+      </span>
+      {show.image && <Photo src={article.imageUrl} />}
+    </a>
+  )
+})

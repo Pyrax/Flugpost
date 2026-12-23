@@ -1,0 +1,94 @@
+import { type Recipe, type SoundName, type ThemeId, themeOf } from '@flugpost/themes'
+
+let audio: AudioContext | undefined
+let room: ConvolverNode | undefined
+let noise: AudioBuffer | undefined
+let settings: { theme: ThemeId; on: boolean; volume: number } = {
+  theme: 'altitude',
+  on: false,
+  volume: 0.5,
+}
+
+export const tuneSound = (next: typeof settings) => {
+  settings = next
+}
+
+/** Browsers allow sound only after a first click or key, so nothing is set up before that. */
+function start(): AudioContext | undefined {
+  if (audio) return audio
+  if (!navigator.userActivation?.hasBeenActive && 'userActivation' in navigator) return undefined
+  audio = new AudioContext()
+  noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate)
+  const samples = noise.getChannelData(0)
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
+  // The echo of a large room is noise that fades out.
+  const echo = audio.createBuffer(2, audio.sampleRate * 1.6, audio.sampleRate)
+  for (const channel of [0, 1]) {
+    const data = echo.getChannelData(channel)
+    for (let i = 0; i < data.length; i++)
+      data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3.2
+  }
+  room = audio.createConvolver()
+  room.buffer = echo
+  room.connect(audio.destination)
+  return audio
+}
+
+function perform({ tones, room: wet = 0 }: Recipe, volume: number): void {
+  const context = start()
+  if (!context) return
+  void context.resume()
+  const out = context.createGain()
+  out.gain.value = volume
+  out.connect(context.destination)
+  if (room && wet > 0) {
+    const send = context.createGain()
+    send.gain.value = wet * 0.5
+    out.connect(send)
+    send.connect(room)
+  }
+  const now = context.currentTime + 0.01
+  for (const { wave, at = 0, length, from, to = from, gain, attack = 4 } of tones) {
+    const begin = now + at / 1000
+    const end = begin + length / 1000
+    const level = context.createGain()
+    level.gain.setValueAtTime(0.0001, begin)
+    level.gain.exponentialRampToValueAtTime(gain, begin + Math.min(attack, length / 2) / 1000)
+    level.gain.exponentialRampToValueAtTime(0.0001, end)
+    level.connect(out)
+    if (wave === 'noise') {
+      const source = context.createBufferSource()
+      source.buffer = noise ?? null
+      source.loop = true
+      const band = context.createBiquadFilter()
+      band.type = 'bandpass'
+      band.Q.value = 0.9
+      band.frequency.setValueAtTime(from, begin)
+      band.frequency.exponentialRampToValueAtTime(to, end)
+      source.connect(band).connect(level)
+      source.start(begin)
+      source.stop(end)
+    } else {
+      const source = context.createOscillator()
+      source.type = wave
+      source.frequency.setValueAtTime(from, begin)
+      source.frequency.exponentialRampToValueAtTime(to, end)
+      source.connect(level)
+      source.start(begin)
+      source.stop(end)
+    }
+  }
+}
+
+export function play(name: SoundName): void {
+  if (!settings.on || settings.volume === 0) return
+  try {
+    perform(themeOf(settings.theme).sounds[name], settings.volume)
+  } catch {
+    // A device without an audio output is no reason to stop.
+  }
+}
+
+/** Plays a sound of a theme that is not chosen yet, for the settings. */
+export const preview = (theme: ThemeId, name: SoundName = 'news') =>
+  perform(themeOf(theme).sounds[name], settings.volume || 0.5)

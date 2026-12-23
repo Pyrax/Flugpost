@@ -1,0 +1,129 @@
+import { type Mode, themes } from '@flugpost/themes'
+import { Check, Volume2 } from 'lucide-react'
+import { useData } from '../../app/data.ts'
+import { t } from '../../app/language.ts'
+import { preview } from '../../app/sound.ts'
+import { colorsOf, mode } from '../../app/theme.ts'
+import { thumbs } from '../../themes/thumbs.ts'
+import { Choice, cx, IconButton, Segments, Switch } from '../../ui/index.tsx'
+import { Section, useSettings } from './parts.tsx'
+
+/** Small pictures of the themes. Used here and when someone starts. */
+export function ThemePicker() {
+  const { settings, set } = useSettings()
+  const { data: plugins } = useData('plugins.list')
+  const now: Mode = mode.use()
+  if (!settings) return null
+  const own = plugins?.filter(({ enabled, theme }) => enabled && theme) ?? []
+  const options = [
+    ...themes.map((theme) => ({ id: theme.id as string, name: theme.name, about: theme.about, theme, colors: {} })),
+    ...own.flatMap((plugin) => {
+      const theme = themes.find(({ id }) => id === plugin.theme?.base)
+      return theme
+        ? [{ id: plugin.id, name: plugin.name, about: plugin.description, theme, colors: plugin.theme?.[now] ?? {} }]
+        : []
+    }),
+  ]
+  return (
+    <fieldset className="grid grid-cols-1 gap-4 py-3 sm:grid-cols-2 lg:grid-cols-3">
+      <legend className="sr-only">{t('Theme')}</legend>
+      {options.map(({ id, name, about, theme, colors }) => {
+        const chosen = settings.theme === id
+        return (
+          <div key={id} className="relative">
+            <label className={cx('theme-card', chosen && 'theme-card-chosen')}>
+              <input
+                type="radio"
+                name="theme"
+                className="sr-only"
+                checked={chosen}
+                onChange={() => void set({ theme: id })}
+              />
+              <span
+                className="theme-thumb"
+                style={{ ...colorsOf(theme, now), ...(colors as object) }}
+              >
+                <img src={thumbs[theme.id][now]} alt="" loading="lazy" />
+              </span>
+              <span className="flex items-center gap-2 px-4 pt-3 font-semibold">
+                {name} {chosen && <Check aria-hidden className="size-4 text-accent" />}
+              </span>
+              <span className="block px-4 pt-0.5 pb-3.5 pe-12 text-muted text-sm leading-snug">{about}</span>
+            </label>
+            <IconButton
+              label={t('Hear {name}', { name })}
+              className="!absolute end-1.5 bottom-1.5 text-muted"
+              onClick={() => preview(theme.id)}
+            >
+              <Volume2 className="size-[1.15rem]" />
+            </IconButton>
+          </div>
+        )
+      })}
+    </fieldset>
+  )
+}
+
+export function Appearance() {
+  const { settings, set } = useSettings()
+  if (!settings) return null
+  return (
+    <>
+      <Section title={t('Theme')}>
+        <ThemePicker />
+        <div className="setting">
+          <span className="font-semibold text-[0.9375rem]">{t('Brightness')}</span>
+          <Segments
+            label={t('Brightness')}
+            value={settings.mode}
+            options={[
+              ['system', t('Like the system')],
+              ['light', t('Light')],
+              ['dark', t('Dark')],
+            ]}
+            onChange={(mode) => void set({ mode })}
+          />
+        </div>
+        <Choice
+          label={t('Text size')}
+          value={settings.textSize}
+          options={[
+            ['small', t('Small')],
+            ['medium', t('Medium')],
+            ['large', t('Large')],
+            ['huge', t('Very large')],
+          ]}
+          onChange={(textSize) => void set({ textSize })}
+        />
+      </Section>
+      <Section title={t('Sounds')}>
+        <Switch
+          label={t('Play the sounds of the theme')}
+          checked={settings.sounds}
+          onChange={(sounds) => void set({ sounds })}
+        />
+        {settings.sounds && (
+          <div className="setting">
+            <label htmlFor="volume">{t('Volume')}</label>
+            <input
+              id="volume"
+              type="range"
+              min={0.05}
+              max={1}
+              step={0.05}
+              defaultValue={settings.volume}
+              className="w-52 max-w-full accent-accent"
+              onChange={(event) => {
+                const volume = Number(event.target.value)
+                void set({ volume }).then(() => preview(themeId()))
+              }}
+            />
+          </div>
+        )}
+      </Section>
+    </>
+  )
+}
+
+const themeId = () =>
+  (document.documentElement.dataset.theme ?? 'altitude') as (typeof themes)[number]['id']

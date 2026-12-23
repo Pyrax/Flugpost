@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data: blob:; connect-src https:; form-action 'none'" />
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        box-sizing: border-box;
+        background: var(--panel);
+        color: var(--ink);
+        font: 16px/1.5 var(--font, system-ui), sans-serif;
+      }
+      a { color: var(--accent); }
+      button { font: inherit; padding: 8px 14px; border: 0; border-radius: 4px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <script>
+      // The outside of a plugin: it knows the app only through messages.
+      ;(() => {
+        const calls = new Map()
+        const hooks = new Map()
+        let next = 1
+        const send = (message) => parent.postMessage(message, '*')
+        const flugpost = Object.freeze({
+          call: (name, input = {}) =>
+            new Promise((resolve, reject) => {
+              const id = next++
+              calls.set(id, { resolve, reject })
+              send({ type: 'call', id, name, input })
+            }),
+          on: (name, run) => hooks.set(name, run),
+          toast: (text) => send({ type: 'toast', text: String(text) }),
+        })
+        addEventListener('message', async (event) => {
+          if (event.source !== parent) return
+          const message = event.data
+          if (message.type === 'start') {
+            // Added before the code runs. A second policy can only make the first one stricter.
+            const policy = document.createElement('meta')
+            policy.httpEquiv = 'Content-Security-Policy'
+            const hosts = message.hosts.map((host) => `https://${host}`).join(' ')
+            policy.content = `connect-src ${hosts || "'none'"}; img-src data: blob: ${hosts}`
+            document.head.append(policy)
+            for (const [name, value] of Object.entries(message.colors))
+              document.documentElement.style.setProperty(`--${name}`, value)
+            document.documentElement.style.setProperty('--font', message.font)
+            document.documentElement.style.colorScheme = message.mode
+            window.flugpost = flugpost
+            const script = document.createElement('script')
+            script.textContent = `(async () => {\n${message.code}\n})().catch((error) => flugpost.toast(error.message)).finally(() => dispatchEvent(new Event('plugin-ready')))`
+            addEventListener('plugin-ready', () => send({ type: 'started' }), { once: true })
+            document.body.append(script)
+          }
+          if (message.type === 'result') {
+            const call = calls.get(message.id)
+            calls.delete(message.id)
+            if (message.error) call?.reject(new Error(message.error))
+            else call?.resolve(message.result)
+          }
+          if (message.type === 'hook') {
+            let error
+            try {
+              await hooks.get(message.name)?.(message.payload)
+            } catch (problem) {
+              error = String(problem?.message ?? problem)
+            }
+            send({ type: 'done', id: message.id, error })
+          }
+        })
+        send({ type: 'loaded' })
+      })()
+    </script>
+  </body>
+</html>

@@ -1,0 +1,570 @@
+import type { Plugin } from '@flugpost/core'
+import { Bell, MessageCircle, Search, Settings as Gear } from 'lucide-react'
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
+import { useArticleActions } from '../reading/actions.ts'
+import { ArticleList, inputOf, treeOpen, useMarkAll, useRefresh } from '../reading/List.tsx'
+import { Reader } from '../reading/Reader.tsx'
+import { openNeighbor } from '../reading/shown.ts'
+import { Tree } from '../reading/Tree.tsx'
+import { loadedTheme, loadTheme } from '../themes/index.ts'
+import type { ThemeModule } from '../themes/types.ts'
+import { Button, cx, Dialog, Empty, IconButton, Loading, Problem } from '../ui/index.tsx'
+import { ChatPage, ChatPanel, chatPanel, openChat, useChatEvents } from '../views/Chat.tsx'
+import { useHome } from '../views/home.ts'
+import { saveToBrowserFolder } from './folder.ts'
+import { PluginPage, useNewArticleHooks, usePlugins } from '../plugins/host.tsx'
+import { queries, useClient, useData, useLiveUpdates } from './data.ts'
+import { useKeys } from './keys.ts'
+import { number, t } from './language.ts'
+import { platform } from './platform.ts'
+import { goBack, navigate, pathOf, type Route, useRoute } from './router.ts'
+import { play, tuneSound } from './sound.ts'
+import { applyLook, look, lookOf } from './theme.ts'
+import { dismiss, toasts } from './toast.ts'
+
+const Summaries = lazy(() => import('../views/Summaries.tsx').then((m) => ({ default: m.Summaries })))
+const Feeds = lazy(() => import('../views/Feeds.tsx').then((m) => ({ default: m.Feeds })))
+const SettingsView = lazy(() =>
+  import('../views/settings/index.tsx').then((m) => ({ default: m.SettingsView })),
+)
+const Welcome = lazy(() => import('../views/Welcome.tsx').then((m) => ({ default: m.Welcome })))
+const Shortcuts = lazy(() =>
+  import('../views/settings/More.tsx').then((m) => ({ default: m.Shortcuts })),
+)
+
+const lists = new Set<Route['view']>([
+  'unread',
+  'all',
+  'alerts',
+  'bookmarks',
+  'feed',
+  'folder',
+  'search',
+])
+
+/** The theme of the settings, once its code and pictures are here. Until then the old one stays. */
+function useTheme(): ThemeModule | undefined {
+  const { data: settings } = useData('settings.get')
+  const { data: plugins } = useData('plugins.list')
+  const now = look.use()
+  const [theme, setTheme] = useState(() => loadedTheme(now.theme))
+  useEffect(() => {
+    if (settings && plugins) look.set(lookOf(settings, plugins as Plugin[]))
+  }, [settings, plugins])
+  useEffect(() => {
+    let old = false
+    void loadTheme(now.theme).then((next) => {
+      if (old) return
+      const change = () => {
+        applyLook(now)
+        setTheme(next)
+      }
+      change()
+    })
+    return () => {
+      old = true
+    }
+  }, [now])
+  useEffect(() => {
+    if (settings) tuneSound({ theme: now.theme, on: settings.sounds, volume: settings.volume })
+  }, [settings, now.theme])
+  return theme
+}
+
+export function App() {
+  const client = useClient()
+  useLiveUpdates(client)
+  useChatEvents()
+  const theme = useTheme()
+  const { data: feeds, error } = useData('feeds.list')
+  const [started, setStarted] = useState(false)
+  useTimeZone()
+  if (error && !feeds)
+    return (
+      <div className="grid h-full place-items-center">
+        <Problem error={error} retry={() => void queries.refetchQueries()} />
+      </div>
+    )
+  if (!theme || !feeds) return <Loading />
+  if (feeds.feeds.length === 0 && !started && sessionStorage.getItem('flugpost:started') !== 'yes')
+    return (
+      <Suspense fallback={<Loading />}>
+        <Welcome
+          theme={theme}
+          onDone={() => {
+            sessionStorage.setItem('flugpost:started', 'yes')
+            setStarted(true)
+          }}
+        />
+        <Toasts />
+      </Suspense>
+    )
+  return <Main theme={theme} />
+}
+
+/** Quiet hours and daily summaries need to know when it is night here. */
+function useTimeZone() {
+  const client = useClient()
+  const { data: settings } = useData('settings.get')
+  const zone = settings?.timeZone
+  useEffect(() => {
+    const here = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (zone && here && zone !== here) void client.call('settings.update', { timeZone: here }).catch(() => {})
+  }, [client, zone])
+}
+
+function Main({ theme }: { theme: ThemeModule }) {
+  const route = useRoute()
+  const [help, setHelp] = useState(false)
+  useShortcuts(() => setHelp(true))
+  useNewArticleHooks()
+  useAlerts()
+  useFolderSaving()
+  useMoveSound(route)
+  const isList = lists.has(route.view)
+  const { Scene } = theme
+  return (
+    <div
+      className="app"
+      data-view={route.view}
+      data-kind={route.article && !isList ? 'article' : isList ? 'reading' : route.view === 'home' ? 'home' : 'page'}
+      data-article={Boolean(route.article)}
+    >
+      <a href="#main" className="skip" onClick={(event) => {
+        event.preventDefault()
+        document.querySelector<HTMLElement>('main')?.focus()
+      }}>
+        {t('Skip to the content')}
+      </a>
+      <Scene view={route.view} reading={Boolean(route.article)} />
+      <Top route={route} />
+      <main className="main" id="main" tabIndex={-1}>
+        <Suspense fallback={<Loading />}>
+          <Screen route={route} theme={theme} />
+        </Suspense>
+      </main>
+      <Tabs route={route} />
+      <ChatPanel />
+      <Dialog title={t('Keyboard')} open={help} onClose={() => setHelp(false)} wide>
+        <Suspense fallback={<Loading />}>
+          <Shortcuts />
+        </Suspense>
+      </Dialog>
+      <Toasts />
+    </div>
+  )
+}
+
+function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNode {
+  if (lists.has(route.view)) return <Reading route={route} theme={theme} />
+  // From Home, a summary or a chat an article opens as a page of its own.
+  if (route.article) return <Reader route={route} hero={theme.Hero} alone />
+  switch (route.view) {
+    case 'summaries':
+      return <Summaries id={route.id} />
+    case 'feeds':
+      return <Feeds tab={route.id} />
+    case 'chat':
+      return <ChatPage />
+    case 'settings':
+      return <SettingsView id={route.id} />
+    case 'plugin':
+      return <PluginPage id={route.id ?? ''} />
+    default:
+      return <HomeScreen theme={theme} />
+  }
+}
+
+function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
+  const { isPending, error, retry, ...home } = useHome()
+  const refresh = useRefresh()
+  if (isPending) return <Loading />
+  if (error) return <Problem error={error} retry={retry} />
+  if (home.latest.length === 0)
+    return (
+      <div className="page">
+        <div className="page-inner panel page-panel">
+          <Empty
+            title={t('Nothing here yet')}
+            action={
+              <>
+                <Button look="solid" onClick={() => navigate({ view: 'feeds', id: 'discover' })}>
+                  {t('Discover feeds')}
+                </Button>
+                <Button onClick={() => void refresh()}>{t('Check for new articles')}</Button>
+              </>
+            }
+          >
+            {t('Articles appear here as soon as your feeds have some.')}
+          </Empty>
+        </div>
+      </div>
+    )
+  return <Home home={home} />
+}
+
+function Reading({ route, theme }: { route: Route; theme: ThemeModule }) {
+  const { data } = useData('feeds.list')
+  const tree = treeOpen.use()
+  const feed = data?.feeds.find(({ id }) => id === route.id)
+  const folder = data?.folders.find(({ id }) => id === route.id)
+  const titles: Partial<Record<Route['view'], string>> = {
+    unread: t('Unread'),
+    all: t('All articles'),
+    alerts: t('Alerts'),
+    bookmarks: t('Bookmarks'),
+    search: t('Search'),
+    feed: feed?.title ?? t('Feed'),
+    folder: folder?.name ?? t('Folder'),
+  }
+  return (
+    <div className="reading" data-tree={tree} data-open={Boolean(route.article)}>
+      {tree && (
+        <aside className="pane tree">
+          <div className="pane-scroll px-3 pb-6">
+            <Tree route={route} />
+          </div>
+        </aside>
+      )}
+      <ArticleList
+        key={route.view === 'search' ? 'search' : `${route.view} ${route.id}`}
+        route={route}
+        title={titles[route.view] ?? ''}
+        heading={route.view === 'search' ? <SearchBox route={route} /> : undefined}
+        empty={<NothingHere route={route} />}
+      />
+      {route.article ? (
+        <Reader route={route} hero={theme.Hero} />
+      ) : (
+        <div className="pane article reader-blank">
+          <Hint />
+        </div>
+      )}
+    </div>
+  )
+}
+
+const Hint = () => (
+  <p className="hint-keys">
+    <kbd className="kbd">j</kbd> {t('opens the first article')} <kbd className="kbd">?</kbd> {t('shows all keys')}
+  </p>
+)
+
+function SearchBox({ route }: { route: Route }) {
+  const [text, setText] = useState(route.id ?? '')
+  useEffect(() => {
+    if (text.trim() === (route.id ?? '')) return
+    const timer = setTimeout(
+      () => navigate({ view: 'search', id: text.trim() || undefined }, { replace: true }),
+      250,
+    )
+    return () => clearTimeout(timer)
+  }, [text, route.id])
+  return (
+    <label className="relative min-w-0 flex-1">
+      <Search aria-hidden className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+      <input
+        id="search"
+        type="search"
+        className="input !min-h-9 !ps-9"
+        aria-label={t('Search all articles')}
+        placeholder={t('Search all articles')}
+        // biome-ignore lint/a11y/noAutofocus: the person opened the search to type
+        autoFocus
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') event.currentTarget.blur()
+          if (event.key === 'Enter' || event.key === 'ArrowDown') {
+            event.preventDefault()
+            event.currentTarget.blur()
+            document.querySelector<HTMLElement>('.list .row')?.focus()
+          }
+        }}
+      />
+    </label>
+  )
+}
+
+function NothingHere({ route }: { route: Route }) {
+  switch (route.view) {
+    case 'unread':
+      return (
+        <Empty
+          title={t('All read')}
+          action={<Button onClick={() => navigate({ view: 'all' })}>{t('Show all articles')}</Button>}
+        >
+          {t('New articles appear here as they arrive.')}
+        </Empty>
+      )
+    case 'bookmarks':
+      return (
+        <Empty title={t('No bookmarks yet')}>
+          {t('Press s or the bookmark button in an article. Bookmarks stay, even when their feed is gone.')}
+        </Empty>
+      )
+    case 'alerts':
+      return (
+        <Empty
+          title={t('No alerts')}
+          action={
+            <Button onClick={() => navigate({ view: 'settings', id: 'notifications' })}>{t('Set up an alert')}</Button>
+          }
+        >
+          {t('Name the words that matter to you, and Flugpost tells you at once when they come up.')}
+        </Empty>
+      )
+    case 'search':
+      return route.id ? (
+        <Empty title={t('Nothing found')}>{t('Try fewer or shorter words.')}</Empty>
+      ) : (
+        <Empty title={t('Search titles and full texts')} />
+      )
+    default:
+      return <Empty title={t('No articles yet')}>{t('This feed has not sent any.')}</Empty>
+  }
+}
+
+function useNav(route: Route) {
+  const { data } = useData('home.get')
+  const plugins = usePlugins()
+  const inside = (view: Route['view']) => route.view === view
+  return [
+    { label: t('Home'), to: { view: 'home' } as Route, on: inside('home') },
+    {
+      label: t('Unread'),
+      to: { view: 'unread' } as Route,
+      on: ['unread', 'all', 'feed', 'folder', 'alerts'].includes(route.view),
+      count: data?.unread,
+    },
+    { label: t('Bookmarks'), to: { view: 'bookmarks' } as Route, on: inside('bookmarks') },
+    { label: t('Summaries'), to: { view: 'summaries' } as Route, on: inside('summaries') },
+    { label: t('Feeds'), to: { view: 'feeds' } as Route, on: inside('feeds') },
+    ...plugins
+      .filter(({ hooks }) => hooks.page)
+      .map((plugin) => ({
+        label: plugin.hooks.page?.title ?? plugin.name,
+        to: { view: 'plugin', id: plugin.id } as Route,
+        on: inside('plugin') && route.id === plugin.id,
+      })),
+  ]
+}
+
+function Top({ route }: { route: Route }) {
+  const { data: notices } = useData('notices.list', { status: 'new' })
+  const alerts = notices?.filter(({ kind }) => kind === 'alert').length ?? 0
+  return (
+    <header className="top">
+      <a href={pathOf({ view: 'home' })} className="brand">
+        Flugpost
+      </a>
+      <nav className="nav" aria-label={t('Main')}>
+        {useNav(route).map(({ label, to, on, count }) => (
+          <a key={pathOf(to)} href={pathOf(to)} aria-current={on ? 'page' : undefined}>
+            {label}
+            {count ? <span className="count">{number(count)}</span> : null}
+          </a>
+        ))}
+      </nav>
+      <div className="tools">
+        {alerts > 0 && (
+          <IconButton
+            label={t('{n} new alerts', { n: alerts })}
+            className="relative"
+            onClick={() => navigate({ view: 'alerts' })}
+          >
+            <Bell className="size-[1.2rem]" />
+            <span className="absolute end-1.5 top-1.5 size-2.5 rounded-full bg-scene-accent" />
+          </IconButton>
+        )}
+        <IconButton label={t('Search')} shortcut="/" onClick={() => navigate({ view: 'search' })}>
+          <Search className="size-[1.2rem]" />
+        </IconButton>
+        <IconButton label={t('Assistant')} shortcut="a" onClick={() => openChat()}>
+          <MessageCircle className="size-[1.2rem]" />
+        </IconButton>
+        <IconButton
+          label={t('Settings')}
+          onClick={() => navigate({ view: 'settings' })}
+          aria-current={route.view === 'settings' ? 'page' : undefined}
+        >
+          <Gear className="size-[1.2rem]" />
+        </IconButton>
+      </div>
+    </header>
+  )
+}
+
+const Tabs = ({ route }: { route: Route }) => (
+  <nav className="tabs" aria-label={t('Main')}>
+    {useNav(route)
+      .slice(0, 5)
+      .map(({ label, to, on }) => (
+        <a key={pathOf(to)} href={pathOf(to)} aria-current={on ? 'page' : undefined}>
+          {label}
+        </a>
+      ))}
+  </nav>
+)
+
+export function Toasts() {
+  const list = toasts.use()
+  const box = useRef<HTMLDivElement>(null)
+  // As a popover the messages also show above an open dialog.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: comes to the front with every new message
+  useEffect(() => {
+    const popover = box.current
+    if (!popover) return
+    if (popover.matches(':popover-open')) popover.hidePopover()
+    if (list.length > 0) popover.showPopover()
+  }, [list.length])
+  return (
+    <div ref={box} popover="manual" className="toasts" role="status">
+      {list.map(({ id, text, tone, undo, action }) => (
+        <div key={id} className={cx('toast', tone === 'error' && 'toast-error')}>
+          <span className="py-1">{text}</span>
+          {(undo || action) && (
+            <button
+              type="button"
+              className="rounded-ui px-3 py-1 font-semibold underline-offset-4 hover:underline"
+              onClick={() => {
+                dismiss(id)
+                undo?.()
+                action?.run()
+              }}
+            >
+              {undo ? t('Undo') : action?.label}
+            </button>
+          )}
+          {!undo && !action && <span className="w-1" />}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function useShortcuts(help: () => void) {
+  const route = useRoute()
+  const client = useClient()
+  const actions = useArticleActions()
+  const markAll = useMarkAll()
+  const refresh = useRefresh()
+  const article = async () => {
+    if (!route.article) return undefined
+    return queries.fetchQuery({
+      queryKey: ['articles.get', { id: route.article }],
+      queryFn: () => client.call('articles.get', { id: route.article ?? '' }),
+    })
+  }
+  const next = () => {
+    if (openNeighbor(1)) play('open')
+  }
+  const go = (view: Route['view']) => () => navigate({ view })
+  useKeys({
+    j: next,
+    k: () => {
+      if (route.article && openNeighbor(-1)) play('open')
+    },
+    ArrowRight: () => route.article && next(),
+    ArrowLeft: () => route.article && openNeighbor(-1),
+    Escape: () => {
+      if (chatPanel.get().open) chatPanel.set((panel) => ({ ...panel, open: false }))
+      else if (route.article) goBack({ view: route.view, id: route.id })
+    },
+    Space: (event) => {
+      const box = document.querySelector('.reader')
+      if (!box || (event.target as HTMLElement).closest('button, a, summary')) return
+      event.preventDefault()
+      if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) next()
+      else box.scrollBy({ top: box.clientHeight * 0.85, behavior: 'smooth' })
+    },
+    m: async () => {
+      const now = await article()
+      if (now) await actions.read([now.id], !now.read)
+    },
+    s: async () => {
+      const now = await article()
+      if (now) await actions.bookmark(now.id, !now.bookmarked)
+    },
+    v: async () => {
+      const now = await article()
+      if (now) actions.openOriginal(now)
+    },
+    a: (event) => {
+      event.preventDefault()
+      openChat({ articleId: route.article })
+    },
+    A: () => {
+      if (lists.has(route.view) && route.view !== 'bookmarks') void markAll(inputOf(route))
+    },
+    r: () => void refresh(),
+    '/': (event) => {
+      event.preventDefault()
+      navigate({ view: 'search' })
+      document.getElementById('search')?.focus()
+    },
+    '?': help,
+    'g h': go('home'),
+    'g u': go('unread'),
+    'g b': go('bookmarks'),
+    'g s': go('summaries'),
+    'g f': go('feeds'),
+  })
+}
+
+/** Alerts and other news that arrive while the app is open. */
+function useAlerts() {
+  const { data: settings } = useData('settings.get')
+  const { data: notices } = useData('notices.list', { status: 'new' })
+  const seen = useRef<Set<string>>(undefined)
+  const client = useClient()
+  const route = useRoute()
+  useEffect(() => {
+    if (!notices || !settings) return
+    const known = seen.current
+    seen.current = new Set(notices.map(({ id }) => id))
+    if (!known) return
+    const fresh = notices.filter(({ id }) => !known.has(id))
+    if (fresh.length === 0) return
+    play(fresh.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
+    if (!settings.notifications.channels.includes('app')) return
+    for (const { title, body, articleId, summaryId } of fresh.slice(0, 3))
+      platform().notify(
+        title,
+        body,
+        articleId
+          ? pathOf({ view: 'alerts', article: articleId })
+          : summaryId
+            ? pathOf({ view: 'summaries', id: summaryId })
+            : pathOf({ view: 'unread' }),
+      )
+  }, [notices, settings])
+  useEffect(() => {
+    if (route.view === 'alerts' && notices?.length) void client.call('notices.see', {}).catch(() => {})
+  }, [route.view, notices, client])
+}
+
+function useFolderSaving() {
+  const client = useClient()
+  const { data } = useData('markdown.state')
+  useEffect(() => {
+    if (!data) return
+    const save = () => void saveToBrowserFolder(client).catch(() => {})
+    save()
+    return client.subscribe((event) => {
+      if (event.type === 'changed' && event.topics.some((topic) => topic === 'articles' || topic === 'summaries'))
+        setTimeout(save, 1500)
+    })
+  }, [client, data])
+}
+
+function useMoveSound(route: Route) {
+  const before = useRef(route)
+  useEffect(() => {
+    const old = before.current
+    before.current = route
+    if (route.article && route.article !== old.article) play('open')
+    else if (route.view !== old.view || route.id !== old.id) play('move')
+  }, [route])
+}
+

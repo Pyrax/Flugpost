@@ -57,6 +57,7 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
     if (!response.ok) throw new Error(statusText(response.status))
     const parsed = parseFeed(response.text, feed.fetch_url, now())
     const added = await storeArticles(system, feed, parsed)
+    if (!feed.fetched_at) await markOldRead(system, feed.id)
     await saveVisit(db, feed, response, parsed, now())
     if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds'] })
     return added
@@ -70,6 +71,17 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
     system.emit({ type: 'changed', topics: ['feeds'] })
     return 0
   }
+}
+
+/** A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. */
+export async function markOldRead({ db, now }: System, id: string, userId?: string): Promise<void> {
+  await db.run(
+    `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT s.user_id, a.id, 1, ? FROM
+      (SELECT id, published_at, row_number() OVER (ORDER BY published_at DESC) AS place FROM articles WHERE feed_id = ?) a
+      JOIN subscriptions s ON s.feed_id = ? AND s.deleted = 0 ${userId ? 'AND s.user_id = ?' : ''}
+      WHERE a.place > 5 AND a.published_at < ? ON CONFLICT DO NOTHING`,
+    [now(), id, id, ...(userId ? [userId] : []), now() - 7 * day],
+  )
 }
 
 async function saveVisit(
@@ -89,7 +101,7 @@ async function saveVisit(
       icon_url = coalesce(?, icon_url), lang = coalesce(?, lang) WHERE id = ?`,
     [
       now,
-      now + pause(latest, now, parsed?.ttl),
+      now + pause(latest, now, await shortestPause(db, feed.id), parsed?.ttl),
       response.headers.get('etag') ?? feed.etag,
       response.headers.get('last-modified') ?? feed.last_modified,
       latest || null,
@@ -105,10 +117,20 @@ async function saveVisit(
 }
 
 /** Quiet feeds are visited less often, which saves traffic on both sides. */
-function pause(latest: number, now: number, ttl = 0): number {
+function pause(latest: number, now: number, wish: number, ttl = 0): number {
   const age = now - latest
-  const base = age > 30 * day ? 12 * 60 : age > 7 * day ? 180 : 30
-  return Math.max(base, Math.min(ttl, 1440)) * minute
+  const base = age > 30 * day ? 12 * 60 : age > 7 * day ? 180 : 15
+  return Math.max(base, wish, Math.min(ttl, 1440)) * minute
+}
+
+/** The reader who wants this feed most often decides. */
+async function shortestPause(db: Db, id: string): Promise<number> {
+  const rows = await db.all<{ value: string | null }>(
+    `SELECT DISTINCT x.value FROM subscriptions s LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'refreshMinutes'
+      WHERE s.feed_id = ? AND s.deleted = 0`,
+    [id],
+  )
+  return Math.min(...rows.map(({ value }) => (value === null ? 30 : Number(value) || 30)), 1440)
 }
 
 async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed): Promise<number> {

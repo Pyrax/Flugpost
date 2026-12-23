@@ -1,0 +1,134 @@
+import type { Client, EngineEvent } from '@flugpost/core'
+import { t } from '../app/language.ts'
+
+export class SignedOut extends Error {}
+
+/** Talks to a Flugpost server. Reading works without a connection from what was loaded before. */
+export function httpClient(base = './api', onSignedOut: () => void = () => {}): Client {
+  const listeners = new Set<(event: EngineEvent) => void>()
+  let source: EventSource | undefined
+
+  const listen = () => {
+    source?.close()
+    source = new EventSource(`${base}/events`)
+    let wasOpen = false
+    source.onopen = () => {
+      // Whatever happened while the connection was gone is loaded again.
+      if (wasOpen)
+        for (const listener of listeners)
+          listener({
+            type: 'changed',
+            topics: ['articles', 'feeds', 'notices', 'summaries', 'settings', 'chats', 'ai'],
+          })
+      wasOpen = true
+      void sendWaiting()
+    }
+    source.onmessage = ({ data }) => {
+      const event = JSON.parse(data) as EngineEvent
+      for (const listener of listeners) listener(event)
+    }
+  }
+
+  const post = async (name: string, input: unknown) => {
+    const response = await fetch(`${base}/call/${name}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input ?? {}),
+    })
+    const text = await response.text()
+    const answer = text ? JSON.parse(text) : undefined
+    if (response.status === 401) {
+      onSignedOut()
+      throw new SignedOut(t('Please sign in again.'))
+    }
+    if (!response.ok) throw new Error(answer?.error ?? t('The server had a problem.'))
+    return answer
+  }
+
+  /** Marks made without a connection wait here and are sent when it is back. */
+  const waitingKey = 'flugpost:waiting'
+  const readWaiting = (): [string, unknown][] => JSON.parse(localStorage.getItem(waitingKey) ?? '[]')
+  const sendWaiting = async () => {
+    const list = readWaiting()
+    if (list.length === 0) return
+    localStorage.removeItem(waitingKey)
+    for (const [name, input] of list) await post(name, input).catch(() => {})
+  }
+
+  return {
+    async call(name, input) {
+      const isRead = kept.has(name)
+      const key = `${name} ${JSON.stringify(input)}`
+      try {
+        const answer = await post(name, input)
+        if (isRead) void remember(key, answer)
+        return answer
+      } catch (error) {
+        // fetch() fails with a TypeError when there is no connection.
+        if (!(error instanceof TypeError)) throw error
+        if (isRead) {
+          const old = await recall(key)
+          if (old !== undefined) return old as never
+        }
+        if (later.has(name)) {
+          localStorage.setItem(waitingKey, JSON.stringify([...readWaiting(), [name, input]].slice(-500)))
+          return undefined as never
+        }
+        throw new Error(t('There is no connection to your server.'))
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      if (!source) listen()
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}
+
+/** Answers that are kept for reading without a connection. */
+const kept = new Set([
+  'articles.list',
+  'articles.get',
+  'feeds.list',
+  'home.get',
+  'settings.get',
+  'notices.list',
+  'summaries.list',
+  'summaries.get',
+  'summaries.visit',
+  'plugins.list',
+  'accounts.me',
+  'ai.state',
+  'markdown.state',
+])
+const later = new Set(['articles.mark', 'articles.note', 'articles.track', 'home.visit', 'notices.see'])
+
+const cacheName = 'flugpost-answers'
+const cacheUrl = (key: string) => `https://answers.invalid/${encodeURIComponent(key)}`
+
+async function remember(key: string, answer: unknown): Promise<void> {
+  if (!('caches' in window)) return
+  try {
+    const cache = await caches.open(cacheName)
+    await cache.put(cacheUrl(key), Response.json(answer ?? null))
+    if (Math.random() < 0.02) {
+      const keys = await cache.keys()
+      for (const old of keys.slice(0, Math.max(0, keys.length - 600))) await cache.delete(old)
+    }
+  } catch {
+    // A full disk only means that less is there without a connection.
+  }
+}
+
+async function recall(key: string): Promise<unknown> {
+  if (!('caches' in window)) return undefined
+  const found = await (await caches.open(cacheName)).match(cacheUrl(key))
+  return found?.json()
+}
+
+export const forgetAnswers = async () => {
+  if ('caches' in window) await caches.delete(cacheName)
+  localStorage.removeItem('flugpost:waiting')
+}

@@ -1,0 +1,134 @@
+import type { ArticleRow } from '@flugpost/core'
+import { Fragment, type ReactNode, useEffect, useRef } from 'react'
+import { useData } from '../app/data.ts'
+import { dayName, plural, t } from '../app/language.ts'
+import { pathOf } from '../app/router.ts'
+import { AiText } from '../reading/Content.tsx'
+import { Meta, Row } from '../reading/Row.tsx'
+import { cx, Photo } from '../ui/index.tsx'
+import type { HomeModel } from '../views/home.ts'
+
+export const storyPath = (article: ArticleRow) => pathOf({ view: 'home', article: article.id })
+
+/** One story on the front page. The look decides about size and place, the content is the same everywhere. */
+export function Story({
+  article,
+  home,
+  look,
+  photo = true,
+  excerpt,
+  children,
+}: {
+  article: ArticleRow
+  home: HomeModel
+  look: string
+  photo?: boolean
+  excerpt?: boolean
+  children?: ReactNode
+}) {
+  return (
+    <a
+      href={storyPath(article)}
+      className={cx('story', `story-${look}`)}
+      data-read={article.read}
+      data-alert={home.isAlert(article) || undefined}
+    >
+      {photo && <Photo src={article.imageUrl} />}
+      <span className="story-text">
+        <span className="story-title">{article.title || article.excerpt || t('Untitled')}</span>
+        {excerpt && article.excerpt && <span className="story-excerpt">{article.excerpt}</span>}
+        <Meta article={article} outlet={home.outletOf(article)} alert={home.isAlert(article)} />
+        {children}
+      </span>
+    </a>
+  )
+}
+
+/** What happened since the last visit, in a few lines. Without AI it is a list of the biggest stories. */
+export function Briefing({ home, className }: { home: HomeModel; className?: string }) {
+  const { briefing } = home
+  if (!briefing?.content) return null
+  return (
+    <section className={cx('briefing', className)} aria-label={t('Briefing')}>
+      <AiText text={briefing.content} sources={briefing.sources} small />
+      {briefing.model && <p className="briefing-by">{t('Written by AI')}</p>}
+    </section>
+  )
+}
+
+/** The numbers of the day, one short line. */
+export function Counts({ home, className }: { home: HomeModel; className?: string }) {
+  const { counts } = home
+  if (!counts) return null
+  return (
+    <p className={cx('counts', className)}>
+      <a href={pathOf({ view: 'unread' })}>{t('{n} unread', { n: counts.unread })}</a>
+      {counts.readToday > 0 && <span>{t('{n} read today', { n: counts.readToday })}</span>}
+      <a href={pathOf({ view: 'feeds', id: 'statistics' })}>
+        {plural(counts.feedsToday, '{n} active feed', '{n} active feeds')}
+      </a>
+    </p>
+  )
+}
+
+/** Everything else, newest first. More arrives while someone scrolls. */
+export function Latest({
+  home,
+  articles,
+  title,
+}: {
+  home: HomeModel
+  articles: ArticleRow[]
+  title?: string
+}) {
+  const { data: settings } = useData('settings.get')
+  const end = useRef<HTMLDivElement>(null)
+  const { hasMore, loadMore } = home
+  const more = useRef(loadMore)
+  more.current = loadMore
+  useEffect(() => {
+    if (!hasMore || !end.current) return
+    const observer = new IntersectionObserver(([entry]) => entry?.isIntersecting && more.current(), {
+      rootMargin: '900px',
+    })
+    observer.observe(end.current)
+    return () => observer.disconnect()
+  }, [hasMore])
+  if (articles.length === 0) return null
+  let day = title ? dayName(Date.now()) : ''
+  return (
+    <section className="latest">
+      {title && <h2 className="head latest-title">{title}</h2>}
+      {articles.map((article) => {
+        const name = dayName(article.publishedAt)
+        const heading = name !== day
+        day = name
+        return (
+          <Fragment key={article.id}>
+            {heading && <h2 className="day">{name}</h2>}
+            <Row
+              article={article}
+              list={{ view: 'home' }}
+              outlet={home.outletOf(article)}
+              show={settings?.list ?? { title: true, summary: true, date: true, image: true, lines: 2 }}
+              fresh={home.isFresh(article)}
+              alert={home.isAlert(article)}
+            />
+          </Fragment>
+        )
+      })}
+      <div ref={end} />
+    </section>
+  )
+}
+
+/** Takes stories for the places of a front page, so none appears twice. */
+export function places(home: HomeModel) {
+  const used = new Set<string>()
+  const take = (from: ArticleRow[], count: number) => {
+    const chosen = from.filter(({ id }) => !used.has(id)).slice(0, count)
+    for (const { id } of chosen) used.add(id)
+    return chosen
+  }
+  return { take, rest: () => home.latest.filter(({ id }) => !used.has(id)) }
+}

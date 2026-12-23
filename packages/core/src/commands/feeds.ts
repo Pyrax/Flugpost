@@ -5,7 +5,7 @@ import { completeUrl, discover } from '../feed/discover.ts'
 import { feedId, hostOf } from '../feed/parse.ts'
 import { newId } from '../id.ts'
 import { readOpml, writeOpml } from '../opml.ts'
-import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
+import { type FeedRow, markOldRead, refreshDue, refreshFeed } from '../refresh.ts'
 import { aiChoices } from '../settings.ts'
 
 export interface Feed {
@@ -137,16 +137,6 @@ export async function subscribe(
   return { id, isNew: true }
 }
 
-/** A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. */
-export async function markOldRead({ db, userId, now }: Context, id: string) {
-  await db.run(
-    `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, id, 1, ? FROM
-      (SELECT id, published_at, row_number() OVER (ORDER BY published_at DESC) AS place FROM articles WHERE feed_id = ?)
-      WHERE place > 5 AND published_at < ? ON CONFLICT DO NOTHING`,
-    [userId, now(), id, now() - 7 * 86_400_000],
-  )
-}
-
 async function firstVisit(context: Context, id: string) {
   const feed = await first<FeedRow>(context.db, 'SELECT * FROM feeds WHERE id = ?', [id])
   if (feed && !feed.fetched_at) await refreshFeed(context, feed)
@@ -173,7 +163,7 @@ const add = command({
     }
     const { id, isNew } = await subscribe(context, { ...target, folderId: input.folderId })
     await firstVisit(context, id)
-    if (isNew) await markOldRead(context, id)
+    if (isNew) await markOldRead(context, id, context.userId)
     context.changed('feeds', 'articles')
     return { id, isNew }
   },

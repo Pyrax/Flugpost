@@ -1,0 +1,119 @@
+import type { Feed } from '@flugpost/core'
+import { ChevronRight, CircleAlert } from 'lucide-react'
+import { useState } from 'react'
+import { useData } from '../app/data.ts'
+import { number, t } from '../app/language.ts'
+import { pathOf, type Route } from '../app/router.ts'
+import { store } from '../app/store.ts'
+import { cx } from '../ui/index.tsx'
+
+const closedFolders = store<string[]>([], 'closed-folders')
+
+/** The icon of a website, or its first letter. */
+export function FeedIcon({ feed, className }: { feed: Pick<Feed, 'title' | 'iconUrl'>; className?: string }) {
+  const [broken, setBroken] = useState(false)
+  return feed.iconUrl && !broken ? (
+    <img
+      src={feed.iconUrl}
+      alt=""
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setBroken(true)}
+      className={cx('size-4 flex-none rounded-[3px] object-contain', className)}
+    />
+  ) : (
+    <span
+      aria-hidden
+      className={cx(
+        'grid size-4 flex-none place-items-center rounded-[3px] bg-current/15 font-semibold text-[0.6rem]',
+        className,
+      )}
+    >
+      <span className="text-current">{feed.title.trim()[0]?.toUpperCase()}</span>
+    </span>
+  )
+}
+
+const Count = ({ value }: { value: number }) =>
+  value > 0 ? <span className="count">{number(value)}</span> : null
+
+export function Tree({ route, onlyUnread }: { route: Route; onlyUnread?: boolean }) {
+  const { data } = useData('feeds.list')
+  const { data: notices } = useData('notices.list', { status: 'new' })
+  const closed = closedFolders.use()
+  if (!data) return null
+  const current = (view: Route['view'], id?: string) =>
+    route.view === view && route.id === id ? 'page' : undefined
+  const alerts = notices?.filter(({ kind }) => kind === 'alert').length ?? 0
+  const shown = (feeds: Feed[]) => (onlyUnread ? feeds.filter(({ unread }) => unread > 0) : feeds)
+
+  const link = (feed: Feed, inside = false) => (
+    <a
+      key={feed.id}
+      href={pathOf({ view: 'feed', id: feed.id })}
+      aria-current={current('feed', feed.id)}
+      className={cx('tree-row', inside && 'ps-8')}
+      title={feed.error ?? undefined}
+    >
+      <FeedIcon feed={feed} />
+      <span className="min-w-0 truncate">{feed.title}</span>
+      {feed.error && (
+        <CircleAlert role="img" aria-label={feed.error} className="size-3.5 flex-none text-alert" />
+      )}
+      <Count value={feed.unread} />
+    </a>
+  )
+
+  return (
+    <nav aria-label={t('Feeds')} className="flex flex-col gap-px">
+      <a href={pathOf({ view: 'unread' })} aria-current={current('unread')} className="tree-row">
+        {t('Unread')}
+        <Count value={data.unread} />
+      </a>
+      <a href={pathOf({ view: 'all' })} aria-current={current('all')} className="tree-row">
+        {t('All articles')}
+      </a>
+      <a href={pathOf({ view: 'alerts' })} aria-current={current('alerts')} className="tree-row">
+        {t('Alerts')}
+        <Count value={alerts} />
+      </a>
+      <div className="h-3" />
+      {data.folders.map((folder) => {
+        const feeds = data.feeds.filter(({ folderId }) => folderId === folder.id)
+        const isOpen = !closed.includes(folder.id)
+        return (
+          <div key={folder.id}>
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-label={t(isOpen ? 'Close {name}' : 'Open {name}', { name: folder.name })}
+                className="absolute inset-y-0 start-0 z-1 grid w-8 place-items-center"
+                onClick={() =>
+                  closedFolders.set((list) =>
+                    isOpen ? [...list, folder.id] : list.filter((id) => id !== folder.id),
+                  )
+                }
+              >
+                <ChevronRight
+                  className={cx('size-3.5 opacity-70 transition-transform', isOpen && 'rotate-90')}
+                />
+              </button>
+              <a
+                href={pathOf({ view: 'folder', id: folder.id })}
+                aria-current={current('folder', folder.id)}
+                className="tree-row ps-8 font-semibold"
+              >
+                <span className="min-w-0 truncate">{folder.name}</span>
+                <Count value={folder.unread} />
+              </a>
+            </div>
+            {isOpen && shown(feeds).map((feed) => link(feed, true))}
+          </div>
+        )
+      })}
+      {data.folders.length > 0 && <div className="h-2" />}
+      {shown(data.feeds.filter(({ folderId }) => !folderId)).map((feed) => link(feed))}
+    </nav>
+  )
+}

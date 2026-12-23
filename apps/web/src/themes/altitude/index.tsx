@@ -1,0 +1,49 @@
+import '@fontsource-variable/figtree'
+import './style.css'
+import { t } from '../../app/language.ts'
+import { mode } from '../../app/theme.ts'
+import { PlainHero } from '../../reading/Reader.tsx'
+import type { HomeModel } from '../../views/home.ts'
+import { Briefing, Counts, Latest, places, Story } from '../parts.tsx'
+import type { ThemeModule } from '../types.ts'
+import day from './day.webp'
+import night from './night.webp'
+
+const Scene = () => (
+  <div className="scene" aria-hidden="true">
+    <img src={mode.use() === 'dark' ? night : day} alt="" />
+  </div>
+)
+
+function Home({ home }: { home: HomeModel }) {
+  const { take, rest } = places(home)
+  const alerts = take(home.alerts, 2)
+  const main = take([...(home.lead ? [home.lead] : []), ...home.features], 2)
+  const more = take([...alerts, ...home.features], 6 - alerts.length)
+  return (
+    <div className="home">
+      <div className="sky">
+        <h1 className="sky-news">
+          {home.news.count} <span>{home.news.since}</span>
+        </h1>
+        <Briefing home={home} />
+        <Counts home={home} />
+      </div>
+      <div className="ground">
+        <div className="ground-main">
+          {main.map((article) => (
+            <Story key={article.id} article={article} home={home} look="main" excerpt />
+          ))}
+        </div>
+        <div className="ground-more">
+          {[...alerts, ...more].map((article) => (
+            <Story key={article.id} article={article} home={home} look="small" />
+          ))}
+        </div>
+        <Latest home={home} articles={rest()} title={t('Latest')} />
+      </div>
+    </div>
+  )
+}
+
+export const theme: ThemeModule = { Scene, Home, Hero: PlainHero }

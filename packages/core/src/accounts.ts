@@ -1,7 +1,7 @@
-import { markOldRead } from './commands/feeds.ts'
-import { type Context, forUser, type Role, type System, UserError } from './context.ts'
+import { type Context, type Role, type System, UserError } from './context.ts'
 import { chunk, first, marks } from './db.ts'
 import { newId } from './id.ts'
+import { markOldRead } from './refresh.ts'
 
 /** Accounts exist only on servers. A single device has one person named "local" and no password. */
 const day = 86_400_000
@@ -226,7 +226,7 @@ export async function applyGroups(context: Context): Promise<void> {
         ],
       })),
     )
-    for (const { userId, feedId } of part) await markOldRead(forUser(context, userId), feedId)
+    for (const { userId, feedId } of part) await markOldRead(context, feedId, userId)
   }
   await db.run(
     `UPDATE subscriptions SET deleted = 1, group_id = NULL, updated_at = ? WHERE group_id IS NOT NULL AND NOT EXISTS
