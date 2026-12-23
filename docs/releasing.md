@@ -1,0 +1,24 @@
+# Releasing
+
+There are no releases yet. The version stays at 0.1.0 and nothing is sent to an app store until the first version is good enough. Until then, the [Android workflow](../.github/workflows/android.yml) builds an app on demand.
+
+The [release workflow](../.github/workflows/release.yml) is ready but switched off. It builds the Linux packages, the Android app and the Docker image, and puts them into a draft on GitHub that a person has to publish.
+
+## Once, before the first release
+
+1. Create a key for the Android app and keep a copy in a safe place. Without this key, nobody can ever update the app.
+
+   ```sh
+   keytool -genkeypair -keystore flugpost.jks -alias flugpost -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+2. Add two secrets to the repository: `ANDROID_KEY` with the output of `base64 -w0 flugpost.jks`, and `ANDROID_KEY_PASSWORD`.
+3. Add the variable `RELEASES` with the value `on`.
+
+## Every time
+
+1. Set the new version in `package.json`, `apps/desktop/src-tauri/Cargo.toml` and `apps/phone/android/app/build.gradle.kts`, where `versionCode` also goes up by one.
+2. Start the workflow "Release" by hand.
+3. Read the draft on GitHub, try the files and publish it.
+
+Versions follow [SemVer](https://semver.org). Before 1.0, a new minor version may change the database, but always brings the data along.

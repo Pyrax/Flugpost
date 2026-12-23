@@ -4,6 +4,13 @@ import { defineConfig } from '@lynx-js/rspeedy'
 import { unicode } from './build/unicode.ts'
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      'cssomnom/parse': fileURLToPath(
+        new URL('../../packages/core/src/content/no-styles.ts', import.meta.url),
+      ),
+    },
+  },
   source: {
     entry: { main: './src/index.tsx' },
     // The JavaScript engine of Lynx is older than most libraries expect.

@@ -94,7 +94,7 @@ export const catalog: CatalogFeed[] = [
   ...list('Security', 'de', [
     [
       'heise Security',
-      'https://www.heise.de/security/rss/news-atom.xml',
+      'https://www.heise.de/security/feed.xml',
       'Sicherheitslücken und Hintergründe',
     ],
     [
@@ -140,16 +140,16 @@ export const catalog: CatalogFeed[] = [
       'https://feeds.cms.handelsblatt.com/schlagzeilen',
       'Schlagzeilen aus der Wirtschaft',
     ],
-    [
-      'manager magazin',
-      'https://www.manager-magazin.de/schlagzeilen/index.rss',
-      'Unternehmen und Köpfe',
-    ],
+    ['manager magazin', 'https://www.manager-magazin.de/news/index.rss', 'Unternehmen und Köpfe'],
   ]),
   ...list('Design', 'en', [
     ['Dezeen', 'https://www.dezeen.com/feed/', 'Architecture and design'],
     ['Colossal', 'https://www.thisiscolossal.com/feed/', 'Art and visual culture'],
-    ['It’s Nice That', 'https://www.itsnicethat.com/rss', 'Creative work worth seeing'],
+    [
+      'It’s Nice That',
+      'https://feeds2.feedburner.com/itsnicethat/SlXC',
+      'Creative work worth seeing',
+    ],
     ['Smashing Magazine', 'https://www.smashingmagazine.com/feed/', 'Design for the web'],
   ]),
   ...list('Development', 'en', [
@@ -170,7 +170,7 @@ export const catalog: CatalogFeed[] = [
     ['OpenAI', 'https://openai.com/news/rss.xml', 'News from OpenAI'],
     ['Google DeepMind', 'https://deepmind.google/blog/rss.xml', 'Research and products'],
     ['Hugging Face', 'https://huggingface.co/blog/feed.xml', 'Open models and tools'],
-    ['Import AI', 'https://importai.substack.com/feed', 'Weekly research newsletter'],
+    ['Import AI', 'https://jack-clark.net/feed/', 'Weekly research newsletter'],
   ]),
   ...list('Culture', 'en', [
     ['Pitchfork', 'https://pitchfork.com/feed/feed-news/rss', 'Music news'],
@@ -179,11 +179,11 @@ export const catalog: CatalogFeed[] = [
     ['Open Culture', 'https://www.openculture.com/feed', 'Free cultural and educational media'],
   ]),
   ...list('Culture', 'de', [
-    ['Perlentaucher', 'https://www.perlentaucher.de/a/efeu.rss', 'Die Kulturrundschau'],
+    ['Perlentaucher', 'https://www.perlentaucher.de/index.rss', 'Feuilletons, Bücher und Debatten'],
     [
-      'nachtkritik.de',
-      'https://nachtkritik.de/index.php?option=com_ninjarsssyndicator&feed_id=1&format=raw',
-      'Theaterkritiken am nächsten Morgen',
+      'Deutschlandfunk Kultur',
+      'https://www.deutschlandfunkkultur.de/kulturnachrichten-100.rss',
+      'Kulturnachrichten',
     ],
   ]),
   ...list('Sport', 'en', [
@@ -201,14 +201,10 @@ export const catalog: CatalogFeed[] = [
   ...list('Space', 'en', [
     ['NASA', 'https://www.nasa.gov/feed/', 'News from the US space agency'],
     ['SpaceNews', 'https://spacenews.com/feed/', 'The space industry'],
-    [
-      'ESA',
-      'https://www.esa.int/rssfeed/Our_Activities/Space_News',
-      'News from the European space agency',
-    ],
+    ['ESA', 'https://www.esa.int/rss', 'News from the European space agency'],
     [
       'Astronomy Picture of the Day',
-      'https://apod.nasa.gov/apod.rss',
+      'https://apod.com/feed.rss',
       'One picture of the universe every day',
     ],
   ]),
@@ -220,7 +216,7 @@ export const catalog: CatalogFeed[] = [
   ...list('Climate', 'de', [
     [
       'klimareporter°',
-      'https://www.klimareporter.de/component/ninjarsssyndicator/?feed_id=1&format=raw',
+      'https://klimareporter.de/?format=feed&type=rss',
       'Klimapolitik und Energiewende',
     ],
   ]),

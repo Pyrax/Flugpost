@@ -1,0 +1,96 @@
+# Markdown and other programs
+
+Bookmarks, notes and summaries are plain Markdown files with properties at the top:
+
+```markdown
+---
+
+title: "Night trains return to eleven European cities"
+source: "https://hafenpost.example/night-trains"
+author: "Ines Halvorsen"
+publisher: "Hafenpost"
+published: "2026-12-23"
+saved: "2026-12-23"
+tags: ["flugpost"]
+---
+
+# Night trains return to eleven European cities
+
+[Hafenpost](https://hafenpost.example/night-trains)
+
+## Note
+
+Book before March.
+
+## Article
+
+The first line starts in March. …
+```
+
+## A folder
+
+Choose a folder under Settings, Markdown and Obsidian. New bookmarks, notes and summaries appear there by themselves, in `Articles` and `Summaries`.
+
+- **Obsidian**: choose a folder in your vault. With the name of the vault, every article also gets an "Open in Obsidian" button.
+- **Logseq, Zettlr, Hugo, a Git repository**: the same files work everywhere.
+- In the browser the folder is on your computer (Chrome and Edge) or on the server, if it has `FLUGPOST_FOLDER`.
+
+A rule under Settings, Filters can bookmark articles for you, so that everything about a topic ends up in your notes.
+
+## Webhook
+
+For n8n, Zapier, Home Assistant or a program of your own, set an address under "Other programs". Every saved item is sent there once:
+
+```json
+{
+  "type": "article",
+  "id": "k3v…",
+  "path": "Articles/2026-12-23 Night trains return to eleven European cities.md",
+  "markdown": "---\ntitle: …"
+}
+```
+
+Any answer other than success is tried again later.
+
+## HTTP API
+
+Every command of the app can be called on a server. Create a key under Settings, Devices and account.
+
+```sh
+curl https://news.example.org/api/call/articles.list \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{ "view": "unread", "limit": 10 }'
+```
+
+Useful ones: `articles.list`, `articles.get`, `articles.mark`, `articles.note`, `feeds.add`, `summaries.create`, `markdown.get`, `markdown.changes`. The full list with all inputs is in [`packages/core/src/commands`](../packages/core/src/commands).
+
+### A script that fetches files
+
+`markdown.changes` returns everything saved since a point in time and where to continue.
+
+```js
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+
+const since = Number(await readFile('.flugpost', 'utf8').catch(() => 0))
+const response = await fetch('https://news.example.org/api/call/markdown.changes', {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${process.env.KEY}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ since }),
+})
+const { files, until } = await response.json()
+for (const { path, content } of files) {
+  const file = join('vault', path)
+  await mkdir(dirname(file), { recursive: true })
+  await writeFile(file, content)
+}
+await writeFile('.flugpost', String(until))
+```
+
+## MCP
+
+A server is also an MCP server, so Claude, Codex or any other client can read your feeds, search, bookmark and write notes. For Claude Code:
+
+```sh
+claude mcp add --transport http flugpost https://news.example.org/mcp --header "Authorization: Bearer $KEY"
+```

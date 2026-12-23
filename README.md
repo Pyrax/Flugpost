@@ -1,0 +1,46 @@
+<img src="docs/pictures/themes.webp" alt="Flugpost in five themes: Altitude, Night market, Airship, Station and Archive" width="100%">
+
+# Flugpost
+
+**Your news by airmail.** An open-source feed reader for the browser, Linux and Android. It runs on your own device or on a server of your own, and uses AI only where you want it.
+
+> Version 0.1.0. Flugpost is built in public and changes every day. It is not in any app store yet.
+
+- **Home** shows what is new since your last visit, with the same story from several outlets in one place.
+- **Alerts** tell you at once when something matters, by words or by a question to an AI, up to a limit for each day.
+- **Summaries** of a day, week, month or topic compare what the outlets say and link to every article.
+- **AI you choose**: a free model, a program on your computer or your own API key. It can replace clickbait titles, rewrite foreign articles and answer questions. Everything it writes is marked, and the original is one click away.
+- **An assistant** that finds feeds, changes settings and asks before it deletes something.
+- **Markdown**: bookmarks, notes and summaries become files in your Obsidian vault or go to any other program.
+- **Sync** through a folder, WebDAV, Google Drive or your own server. Import and export with OPML.
+- **Statistics** for you alone: which feeds you read, and which you could drop.
+- **Five themes** in light and dark, with sounds that can be turned off. Plugins add more.
+
+## Get it
+
+| Where                   | How                                                                                                                                                                                        | Costs                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| Linux                   | [Build the app](docs/development.md#linux-app)                                                                                                                                             | nothing                   |
+| Android                 | [Build the app](docs/development.md#android-app)                                                                                                                                           | nothing                   |
+| Your own server         | `docker compose up -d`, see [Self-hosting](docs/self-hosting.md)                                                                                                                           | your server               |
+| Your Cloudflare account | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Pyrax/Flugpost), see [the guide](docs/cloudflare.md) | nothing for a small group |
+
+To look around first, start the demo with invented news:
+
+```sh
+pnpm install
+pnpm demo
+```
+
+## Read more
+
+- [Self-hosting](docs/self-hosting.md): Docker, Tailscale, e-mail, all settings
+- [Cloudflare](docs/cloudflare.md): Flugpost in your own account
+- [Markdown and other programs](docs/markdown.md): Obsidian, webhooks, the HTTP API and MCP
+- [AI](docs/ai.md): what can be connected, what it costs and what leaves your device
+- [Plugins and themes](docs/plugins.md)
+- [Development](docs/development.md) and [releasing](docs/releasing.md)
+
+## License
+
+The code is under the [MIT License](LICENSE). The photos have their own licenses: [themes](apps/web/src/themes/LICENSES.md), [demo](apps/web/src/client/demo/photos/LICENSES.md). The fonts are under the SIL Open Font License.

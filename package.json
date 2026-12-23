@@ -10,6 +10,7 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "demo": "pnpm --filter @flugpost/web demo",
     "dev": "pnpm --parallel --filter @flugpost/server --filter @flugpost/web dev",
     "build": "pnpm --filter @flugpost/web build && pnpm --filter @flugpost/server build",
     "start": "pnpm --filter @flugpost/server start",

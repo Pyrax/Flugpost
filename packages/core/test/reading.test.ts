@@ -58,6 +58,14 @@ test('finds the feed behind a website and explains what went wrong', async () =>
   )
 })
 
+test('knows the feeds of sites that hide them', async () => {
+  const { client } = await setup({
+    'https://www.heise.de/security/feed.xml': rss('heise Security', [{ title: 'Patch now' }]),
+  })
+  const { feeds } = await client.call('feeds.find', { url: 'heise.de' })
+  expect(feeds.map(({ title }) => title)).toEqual(['heise Security'])
+})
+
 test('mutes, bookmarks and alerts, with a daily maximum', async () => {
   const {
     client,
