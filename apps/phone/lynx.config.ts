@@ -1,0 +1,41 @@
+import { fileURLToPath } from 'node:url'
+import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin'
+import { defineConfig } from '@lynx-js/rspeedy'
+import { unicode } from './build/unicode.ts'
+
+export default defineConfig({
+  source: {
+    entry: { main: './src/index.tsx' },
+    // The JavaScript engine of Lynx is older than most libraries expect.
+    include: [/node_modules/, /packages/],
+    define: { __UNICODE__: JSON.stringify(unicode()) },
+  },
+  output: {
+    assetPrefix: 'asset:///',
+    filename: '[name].[platform].bundle',
+    dataUriLimit: 0,
+  },
+  environments: {
+    lynx: { source: { define: { __WEB__: 'false' } } },
+    web: {
+      source: { define: { __WEB__: 'true' } },
+      output: { assetPrefix: '/' },
+    },
+  },
+  tools: {
+    rspack: {
+      module: {
+        // One file with everything: the app has it on the phone already, so there is nothing to load later.
+        parser: { javascript: { dynamicImportMode: 'eager' } },
+        rules: [
+          {
+            test: /\.[cm]?[jt]sx?$/,
+            enforce: 'post',
+            use: fileURLToPath(new URL('./build/patterns.mjs', import.meta.url)),
+          },
+        ],
+      },
+    },
+  },
+  plugins: [pluginReactLynx({ enableCSSInheritance: true, engineVersion: '4.0' })],
+})

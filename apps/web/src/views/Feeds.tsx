@@ -1,5 +1,6 @@
 import { messageOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { plural, shortTime, t } from '@flugpost/app/language'
+import { useRefresh } from '@flugpost/app/lists'
 import { toast } from '@flugpost/app/toast'
 import type { AiChoices, Feed, FeedCandidate, Folder } from '@flugpost/core'
 import {
@@ -17,7 +18,6 @@ import {
 import { useState } from 'react'
 import { navigate, pathOf } from '../app/router.ts'
 import { play } from '../app/sound.ts'
-import { useRefresh } from '../reading/List.tsx'
 import { FeedIcon } from '../reading/Tree.tsx'
 import {
   Button,

@@ -1,10 +1,10 @@
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { type Mode, themes } from '@flugpost/themes'
+import { thumbs } from '@flugpost/themes/thumbs'
 import { Check, Volume2 } from 'lucide-react'
 import { preview } from '../../app/sound.ts'
 import { colorsOf, mode } from '../../app/theme.ts'
-import { thumbs } from '../../themes/thumbs.ts'
 import { Choice, cx, IconButton, Segments, Switch } from '../../ui/index.tsx'
 import { Section, useSettings } from './parts.tsx'
 

@@ -1,18 +1,8 @@
-import {
-  type ListInput,
-  patchArticles,
-  queries,
-  useArticles,
-  useClient,
-  useData,
-  useMarks,
-  useRun,
-} from '@flugpost/app/data'
+import { queries, useArticles, useData, useMarks, useRun } from '@flugpost/app/data'
 import { dayName, plural, t } from '@flugpost/app/language'
+import { inputOf, refreshing, useMarkAll, useNewer, useRefresh } from '@flugpost/app/lists'
 import { store } from '@flugpost/app/store'
-import { toast } from '@flugpost/app/toast'
 import type { ArticleRow, Settings } from '@flugpost/core'
-import { useQuery } from '@tanstack/react-query'
 import { ArrowUp, CheckCheck, PanelLeft, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react'
 import type { Route } from '../app/router.ts'
@@ -21,58 +11,6 @@ import { Row } from './Row.tsx'
 import { shown } from './shown.ts'
 
 export const treeOpen = store(true, 'tree')
-export const refreshing = store(false)
-
-export function inputOf({ view, id }: Route): ListInput {
-  switch (view) {
-    case 'unread':
-    case 'bookmarks':
-    case 'alerts':
-      return { view }
-    case 'feed':
-      return { feedId: id }
-    case 'folder':
-      return { folderId: id }
-    case 'search':
-      return { query: id }
-    default:
-      return {}
-  }
-}
-
-export function useRefresh() {
-  const run = useRun()
-  return async (id?: string) => {
-    if (refreshing.get()) return
-    refreshing.set(true)
-    const result = await run('feeds.refresh', { id })
-    refreshing.set(false)
-    if (!result) return
-    await queries.invalidateQueries({ queryKey: ['articles.list'] })
-    toast(
-      result.added > 0
-        ? plural(result.added, '{n} new article', '{n} new articles')
-        : t('Nothing new'),
-    )
-  }
-}
-
-export function useMarkAll() {
-  const run = useRun()
-  const marks = useMarks()
-  return async (input: ListInput) => {
-    const { view: _, limit: __, cursor: ___, since: ____, ...scope } = input
-    const result = await run('articles.markAllRead', scope)
-    if (!result) return
-    const { ids } = result
-    if (ids.length === 0) return toast(t('Everything was read already'))
-    patchArticles(ids, { read: true })
-    toast(plural(ids.length, '{n} marked as read', '{n} marked as read'), {
-      undo: () => void marks.read(ids, false),
-    })
-  }
-}
-
 /** Which parts of an article a list shows, and in which order. */
 export function LayoutMenu() {
   const run = useRun()
@@ -120,21 +58,6 @@ export function LayoutMenu() {
       ]}
     />
   )
-}
-
-/** Tells whether something newer than the list has arrived, without moving the list under the reader. */
-function useNewer(input: ListInput, top: ArticleRow | undefined, newest: boolean) {
-  const client = useClient()
-  const { data } = useQuery({
-    queryKey: ['head', input],
-    queryFn: () => client.call('articles.list', { ...input, limit: 20 }),
-    enabled: Boolean(top) && newest && !input.query,
-    staleTime: Number.POSITIVE_INFINITY,
-  })
-  if (!data || !top) return 0
-  return data.articles.filter(
-    ({ fetchedAt, publishedAt }) => fetchedAt > top.fetchedAt && publishedAt > top.publishedAt,
-  ).length
 }
 
 export function ArticleList({

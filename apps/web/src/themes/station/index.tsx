@@ -1,22 +1,13 @@
 import '@fontsource-variable/jura'
 import '@fontsource/michroma/latin-400.css'
 import './style.css'
-import type { HomeModel } from '@flugpost/app/home'
+import { type HomeModel, outletCount, places } from '@flugpost/app/home'
 import { clock, plural, t } from '@flugpost/app/language'
 import type { ArticleRow } from '@flugpost/core'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { navigate } from '../../app/router.ts'
 import { Button, Photo } from '../../ui/index.tsx'
-import {
-  Briefing,
-  Counts,
-  Latest,
-  outletCount,
-  places,
-  Story,
-  storyPath,
-  useCompare,
-} from '../parts.tsx'
+import { Briefing, Counts, Latest, Story, storyPath, useCompare } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 const Scene = () => <div className="scene" aria-hidden="true" />

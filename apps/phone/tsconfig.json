@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "@lynx-js/react",
+    "types": ["@lynx-js/types", "./node_modules/@lynx-js/react/types/react.docs.d.ts"]
+  },
+  "include": ["src", "test", "build", "*.config.ts"]
+}

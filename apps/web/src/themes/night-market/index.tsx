@@ -5,13 +5,13 @@ import '@fontsource/chakra-petch/latin-ext-400.css'
 import '@fontsource/chakra-petch/latin-ext-500.css'
 import '@fontsource/chakra-petch/latin-ext-600.css'
 import './style.css'
-import type { HomeModel } from '@flugpost/app/home'
+import { type HomeModel, places } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
+import street from '@flugpost/themes/pictures/night-market/street.webp'
 import { mode } from '../../app/theme.ts'
 import { Photo } from '../../ui/index.tsx'
-import { Briefing, Counts, Latest, places, Story } from '../parts.tsx'
+import { Briefing, Counts, Latest, Story } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
-import street from './street.webp'
 
 const Scene = () => (
   <div className="scene" aria-hidden="true">

@@ -1,87 +1,20 @@
-import { useClient, useData, useRun } from '@flugpost/app/data'
+import {
+  chatPanel,
+  inputLines,
+  live,
+  type Panel,
+  starters,
+  useAnswer,
+  useSend,
+} from '@flugpost/app/chat'
+import { useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
-import { store } from '@flugpost/app/store'
 import type { Pending } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, ShieldQuestion, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { navigate } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Button, cx, IconButton, Menu, Spinner, useConfirm } from '../ui/index.tsx'
-
-interface Panel {
-  open: boolean
-  chatId?: string
-  /** The article the next new chat is about. */
-  articleId?: string
-  /** Sent as soon as the panel is open. */
-  send?: string
-}
-
-export const chatPanel = store<Panel>({ open: false })
-
-/** What the assistant has written so far, while it is still writing. */
-const live = store<{ chatId?: string; text: string; question?: string } | undefined>(undefined)
-
-export const openChat = (next: Omit<Panel, 'open'> = {}) =>
-  chatPanel.set((panel) => ({
-    open: true,
-    // The same article keeps its conversation.
-    chatId: next.chatId ?? (next.articleId === panel.articleId ? panel.chatId : undefined),
-    articleId: next.articleId,
-    send: next.send,
-  }))
-
-export const compareQuestion = () =>
-  t(
-    'Compare how the outlets report on this story. What do they agree on, and where do they differ?',
-  )
-
-export function useChatEvents(): void {
-  const client = useClient()
-  useEffect(
-    () =>
-      client.subscribe((event) => {
-        if (event.type !== 'chat') return
-        live.set((now) =>
-          now && (!now.chatId || now.chatId === event.chatId)
-            ? { ...now, chatId: event.chatId, text: now.text + event.text }
-            : now,
-        )
-      }),
-    [client],
-  )
-}
-
-function useSend() {
-  const run = useRun()
-  return async (text: string) => {
-    const { chatId, articleId } = chatPanel.get()
-    live.set({ chatId, text: '', question: text })
-    const result = await run('chat.send', {
-      chatId,
-      articleId: chatId ? undefined : articleId,
-      text,
-    })
-    if (result) chatPanel.set((panel) => ({ ...panel, chatId: result.chatId, send: undefined }))
-    live.set(undefined)
-    return Boolean(result)
-  }
-}
-
-const starters = (hasArticle: boolean) =>
-  hasArticle
-    ? [
-        t('What does this mean for me?'),
-        t('Explain the background.'),
-        t('How do other outlets report on this?'),
-        t('Which claims should I check?'),
-      ]
-    : [
-        t('What happened today that I should know?'),
-        t('Which of my feeds do I hardly read?'),
-        t('Alert me about security flaws in Linux, at most twice a day.'),
-        t('Find and add a good feed about astronomy.'),
-      ]
 
 export function Chat({ page }: { page?: boolean }) {
   const { chatId, articleId, send: waiting } = chatPanel.use()
@@ -265,13 +198,11 @@ function Steps({ steps }: { steps: { name: string; summary: string; failed?: boo
 
 /** The assistant wants to change or delete something and waits for a yes. */
 function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
-  const run = useRun()
+  const say = useAnswer()
   const [busy, setBusy] = useState(false)
   const answer = async (yes: boolean) => {
     setBusy(true)
-    live.set({ chatId, text: '' })
-    await run('chat.confirm', { chatId, callIds: yes ? pending.map(({ callId }) => callId) : [] })
-    live.set(undefined)
+    await say(chatId, yes ? pending.map(({ callId }) => callId) : [])
     setBusy(false)
   }
   return (
@@ -299,22 +230,15 @@ function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
   )
 }
 
-/** What exactly would be sent, without the punctuation of code. */
 function InputView({ input }: { input: unknown }) {
-  const lines: [string, string][] = []
-  const walk = (value: unknown, path: string) => {
-    if (typeof value === 'object' && value !== null && !Array.isArray(value))
-      for (const [key, inner] of Object.entries(value)) walk(inner, path ? `${path}, ${key}` : key)
-    else lines.push([path, Array.isArray(value) ? value.map(String).join(', ') : String(value)])
-  }
-  walk(input, '')
-  if (lines.length === 0 || !lines[0]?.[0]) return null
+  const lines = inputLines(input)
+  if (lines.length === 0) return null
   return (
     <dl className="mt-1 text-muted text-sm">
-      {lines.slice(0, 12).map(([name, value]) => (
+      {lines.map(([name, value]) => (
         <div key={name} className="flex gap-2">
           <dt>{name}:</dt>
-          <dd className="min-w-0 break-words text-ink">{value.slice(0, 200)}</dd>
+          <dd className="min-w-0 break-words text-ink">{value}</dd>
         </div>
       ))}
     </dl>

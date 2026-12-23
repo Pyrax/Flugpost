@@ -6,7 +6,9 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./thumbs": "./src/thumbs.ts",
+    "./pictures/*": "./pictures/*"
   },
   "scripts": {
     "types": "tsc --noEmit"

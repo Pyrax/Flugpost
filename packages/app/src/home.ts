@@ -26,7 +26,7 @@ export interface HomeModel {
 const input = { view: 'all', limit: 60 } as const
 const hour = 3_600_000
 
-const outletCount = (article: ArticleRow) =>
+export const outletCount = (article: ArticleRow) =>
   new Set([article.feedId, ...article.others.map(({ feedId }) => feedId)]).size
 
 /** Fresh stories that many outlets report on come first. Read ones step back. */
@@ -120,4 +120,20 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
     error: list.error,
     retry: () => void list.refetch(),
   }
+}
+
+/** Takes stories for the places of a front page, so none appears twice. */
+export function places(home: HomeModel) {
+  const used = new Set<string>()
+  const take = (from: ArticleRow[], count: number) => {
+    const chosen: ArticleRow[] = []
+    for (const article of from) {
+      if (chosen.length >= count) break
+      if (used.has(article.id)) continue
+      used.add(article.id)
+      chosen.push(article)
+    }
+    return chosen
+  }
+  return { take, rest: () => home.latest.filter(({ id }) => !used.has(id)) }
 }

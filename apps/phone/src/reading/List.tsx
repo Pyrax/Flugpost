@@ -1,0 +1,312 @@
+import { queries, useArticles, useData, useMarks, useRun } from '@flugpost/app/data'
+import { dayName, plural, t } from '@flugpost/app/language'
+import { inputOf, useMarkAll, useNewer, useRefresh } from '@flugpost/app/lists'
+import { shown } from '@flugpost/app/shown'
+import type { ArticleRow, Settings } from '@flugpost/core'
+import { ArrowUp, CheckCheck, SlidersHorizontal } from 'lucide'
+import { type ReactNode, useEffect, useMemo, useRef } from 'react'
+import { navigate, type Route } from '../router.ts'
+import { Header } from '../ui/header.tsx'
+import {
+  Below,
+  Button,
+  Empty,
+  IconButton,
+  Loading,
+  Problem,
+  Segments,
+  Spinner,
+} from '../ui/index.tsx'
+import { Refreshable } from '../ui/refresh.tsx'
+import { Entries, type Item, openSheet } from '../ui/sheet.tsx'
+import { Row } from './Row.tsx'
+import { useRows } from './useRows.ts'
+
+/** Which parts of an article a list shows, and in which order. */
+const openLayout = () => openSheet({ title: t('Layout of the list'), Body: LayoutSheet })
+
+function LayoutSheet() {
+  const run = useRun()
+  const { data: settings } = useData('settings.get')
+  if (!settings) return null
+  const { list, order, mergeStories } = settings
+  const show = (patch: Partial<Settings['list']>) => void run('settings.update', { list: patch })
+  const items: Item[] = [
+    {
+      label: t('Title'),
+      checked: list.title,
+      run: () => (list.summary || !list.title) && show({ title: !list.title }),
+    },
+    {
+      label: t('Summary'),
+      checked: list.summary,
+      run: () => (list.title || !list.summary) && show({ summary: !list.summary }),
+    },
+    { label: t('Time'), checked: list.date, run: () => show({ date: !list.date }) },
+    { label: t('Photo'), checked: list.image, run: () => show({ image: !list.image }) },
+    'line',
+    ...(['newest', 'oldest'] as const).map((entry) => ({
+      label: entry === 'newest' ? t('Newest first') : t('Oldest first'),
+      checked: order === entry,
+      run: () => void run('settings.update', { order: entry }),
+    })),
+    'line',
+    {
+      label: t('Group the same story'),
+      checked: mergeStories,
+      run: () => void run('settings.update', { mergeStories: !mergeStories }),
+    },
+  ]
+  return <Entries items={items} />
+}
+
+type Line = { key: string; day?: string; article?: ArticleRow }
+
+/** The rows of a list with a heading above each day. */
+export function linesOf(articles: ArticleRow[], days: boolean): Line[] {
+  let day = ''
+  return articles.flatMap((article): Line[] => {
+    const name = days ? dayName(article.publishedAt) : ''
+    const line = { key: article.id, article }
+    if (name === day) return [line]
+    day = name
+    return [{ key: `day ${name}`, day: name }, line]
+  })
+}
+
+export const Day = ({ name }: { name: string }) => (
+  <view className="border-line border-b bg-panel px-5 pt-5 pb-2">
+    <text className="font-strong text-muted text-sm" accessibility-traits="header">
+      {name}
+    </text>
+  </view>
+)
+
+const titles: Partial<Record<Route['view'], () => string>> = {
+  unread: () => t('Unread'),
+  all: () => t('All articles'),
+  alerts: () => t('Alerts'),
+  bookmarks: () => t('Bookmarks'),
+}
+
+export function ArticleList({ route, search }: { route: Route; search?: ReactNode }) {
+  const { view, id } = route
+  const input = useMemo(() => inputOf({ view, id }), [view, id])
+  const { data: feeds } = useData('feeds.list')
+  const { data: home } = useData('home.get')
+  const { settings, show, outlets, alerts, handlers } = useRows({ view, id })
+  const isIdle = view === 'search' && !id
+  const list = useArticles(input, !isIdle)
+  const refresh = useRefresh()
+  const markAll = useMarkAll()
+  const marks = useMarks()
+  const listId = useRef(`list-${Math.random().toString(36).slice(2, 9)}`)
+
+  const articles = useMemo(
+    () => list.data?.pages.flatMap((page) => page.articles) ?? [],
+    [list.data],
+  )
+  const newer = useNewer(input, articles[0], settings?.order !== 'oldest')
+  const lines = useMemo(
+    () => linesOf(articles, view !== 'bookmarks' && view !== 'search'),
+    [articles, view],
+  )
+  useEffect(() => {
+    shown.set({ list: { view, id }, ids: articles.map((article) => article.id) })
+  }, [articles, view, id])
+
+  const passed = useReadOnScroll(
+    lines,
+    settings?.readOnScroll ?? false,
+    (ids) => void marks.read(ids),
+  )
+  const toTop = () =>
+    lynx
+      .createSelectorQuery()
+      .select(`#${listId.current}`)
+      .invoke({ method: 'scrollToPosition', params: { index: 0 } })
+      .exec()
+
+  const title =
+    view === 'feed'
+      ? feeds?.feeds.find((feed) => feed.id === id)?.title
+      : view === 'folder'
+        ? feeds?.folders.find((folder) => folder.id === id)?.name
+        : titles[view]?.()
+  const isInbox = view === 'unread' || view === 'all' || view === 'alerts'
+
+  return (
+    <view className="flex h-full flex-col bg-panel">
+      <Header title={search ? undefined : title} middle={search}>
+        {view !== 'bookmarks' && view !== 'search' ? (
+          <IconButton
+            icon={CheckCheck}
+            color="onScene"
+            label={t('Mark all as read')}
+            onTap={() => void markAll(input)}
+          />
+        ) : null}
+        <IconButton
+          icon={SlidersHorizontal}
+          color="onScene"
+          label={t('Layout of the list')}
+          onTap={openLayout}
+        />
+      </Header>
+      {isInbox ? (
+        <view className="border-line border-b px-5 py-2.5">
+          <Segments
+            value={view}
+            options={[
+              ['unread', t('Unread')],
+              ['all', t('All')],
+              ['alerts', t('Alerts')],
+            ]}
+            onChange={(next) => navigate({ view: next })}
+          />
+        </view>
+      ) : null}
+      <view className="relative min-h-0 flex-1">
+        <Refreshable
+          enabled={view !== 'bookmarks' && view !== 'search'}
+          onRefresh={() => refresh(view === 'feed' ? id : undefined)}
+        >
+          <list
+            id={listId.current}
+            className="h-full w-full"
+            list-type="single"
+            span-count={1}
+            scroll-orientation="vertical"
+            lower-threshold-item-count={12}
+            preload-buffer-count={4}
+            scroll-event-throttle={400}
+            bindscrolltolower={() => {
+              if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage()
+            }}
+            bindscroll={passed}
+          >
+            {isIdle || list.isPending || list.isError || articles.length === 0 ? (
+              <list-item key="state" item-key="state" full-span={true}>
+                {isIdle ? (
+                  <Empty title={t('Search titles and full texts')} />
+                ) : list.isPending ? (
+                  <Loading />
+                ) : list.isError ? (
+                  <Problem error={list.error} retry={() => void list.refetch()} />
+                ) : (
+                  <NothingHere view={view} />
+                )}
+              </list-item>
+            ) : null}
+            {lines.map(({ key, day, article }) => (
+              <list-item
+                key={key}
+                item-key={key}
+                full-span={true}
+                recyclable={true}
+                estimated-main-axis-size-px={article ? 116 : 44}
+              >
+                {article ? (
+                  <Row
+                    article={article}
+                    outlet={view === 'feed' ? undefined : outlets.get(article.feedId)}
+                    show={show}
+                    fresh={Boolean(home?.since && article.fetchedAt > home.since)}
+                    alert={alerts.has(article.id)}
+                    {...handlers}
+                  />
+                ) : (
+                  <Day name={day ?? ''} />
+                )}
+              </list-item>
+            ))}
+            <list-item key="end" item-key="end" full-span={true}>
+              <view className="flex flex-col items-center pt-5">
+                {list.isFetchingNextPage ? <Spinner /> : null}
+                <Below />
+              </view>
+            </list-item>
+          </list>
+        </Refreshable>
+        {newer > 0 ? (
+          <view className="absolute top-3 right-0 left-0 flex flex-row justify-center">
+            <Button
+              look="solid"
+              small
+              icon={ArrowUp}
+              onTap={() => {
+                toTop()
+                void queries.resetQueries({ queryKey: ['articles.list', input] })
+                void queries.resetQueries({ queryKey: ['head', input] })
+              }}
+            >
+              {plural(newer, '{n} new article', '{n} new articles')}
+            </Button>
+          </view>
+        ) : null}
+      </view>
+    </view>
+  )
+}
+
+function NothingHere({ view }: { view: Route['view'] }) {
+  switch (view) {
+    case 'unread':
+      return (
+        <Empty title={t('All read')} text={t('New articles appear here as they arrive.')}>
+          <Button onTap={() => navigate({ view: 'all' })}>{t('Show all articles')}</Button>
+        </Empty>
+      )
+    case 'bookmarks':
+      return (
+        <Empty
+          title={t('No bookmarks yet')}
+          text={t(
+            'Swipe an article to the left, or tap the bookmark while you read. Bookmarks stay, even when their feed is gone.',
+          )}
+        />
+      )
+    case 'alerts':
+      return (
+        <Empty
+          title={t('No alerts')}
+          text={t(
+            'Name the words that matter to you, and Flugpost tells you at once when they come up.',
+          )}
+        >
+          <Button onTap={() => navigate({ view: 'settings', id: 'notifications' })}>
+            {t('Set up an alert')}
+          </Button>
+        </Empty>
+      )
+    case 'search':
+      return <Empty title={t('Nothing found')} text={t('Try fewer or shorter words.')} />
+    default:
+      return <Empty title={t('No articles yet')} text={t('This feed has not sent any.')} />
+  }
+}
+
+interface Scrolled {
+  detail: { attachedCells?: { index: number }[] }
+}
+
+/** Marks rows as read once they have left the top of the list. */
+function useReadOnScroll(lines: Line[], enabled: boolean, read: (ids: string[]) => void) {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const latest = useRef({ lines, read })
+  latest.current = { lines, read }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  if (!enabled) return undefined
+  return ({ detail: { attachedCells = [] } }: Scrolled) => {
+    const first = Math.min(...attachedCells.map(({ index }) => index))
+    if (!Number.isFinite(first) || first < 1) return
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      const { lines, read } = latest.current
+      const ids = lines
+        .slice(0, first)
+        .flatMap(({ article }) => (article && !article.read ? [article.id] : []))
+      if (ids.length > 0) read(ids)
+    }, 600)
+  }
+}

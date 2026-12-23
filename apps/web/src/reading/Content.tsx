@@ -1,3 +1,4 @@
+import { linkCitations, readLink, withoutImage } from '@flugpost/app/content'
 import { t } from '@flugpost/app/language'
 import { type Element, fromMarkdown, type Node, parseContent, type Source } from '@flugpost/core'
 import { ExternalLink, Play } from 'lucide-react'
@@ -113,27 +114,6 @@ export function Content({
   return <div className="prose">{render(nodes, { trusted: true })}</div>
 }
 
-const pathname = (url: string) => {
-  try {
-    return new URL(url).pathname
-  } catch {
-    return url
-  }
-}
-
-/** Many articles start with the photo that is already shown above the title. */
-function withoutImage(nodes: Node[], url: string): Node[] {
-  const path = pathname(url)
-  const isSame = (node: Node | undefined): boolean =>
-    typeof node === 'object' &&
-    ((node.tag === 'img' && Boolean(node.src) && pathname(node.src ?? '') === path) ||
-      (['figure', 'p', 'a'].includes(node.tag) &&
-        node.children.length <= 2 &&
-        isSame(node.children.find((child) => typeof child === 'object'))))
-  const at = nodes.slice(0, 3).findIndex(isSame)
-  return at < 0 ? nodes : nodes.filter((_, index) => index !== at)
-}
-
 const openArticle = (article: string) => pathOf({ ...currentList(), article })
 const currentList = (): Route => {
   const { view, id } = readRoute()
@@ -152,19 +132,14 @@ export function AiText({
 }) {
   const nodes = useMemo(() => fromMarkdown(linkCitations(text, sources)), [text, sources])
   const link: LinkFor = (href) => {
-    const cite = href.match(/^https:\/\/cite\.invalid\/(\d+)$/)?.[1]
-    if (cite) {
-      const source = sources[Number(cite) - 1]
-      return source
-        ? {
-            href: openArticle(source.id),
-            label: source.outlet,
-            title: source.title,
-          }
-        : undefined
-    }
-    const article = href.match(/^https:\/\/article\.invalid\/(.+)$/)?.[1]
-    return article ? { href: openArticle(decodeURIComponent(article)) } : undefined
+    const target = readLink(href, sources)
+    return (
+      target && {
+        href: openArticle(target.article),
+        label: target.source?.outlet,
+        title: target.source?.title,
+      }
+    )
   }
   return (
     <div className={small ? 'prose prose-small' : 'prose'}>
@@ -172,17 +147,3 @@ export function AiText({
     </div>
   )
 }
-
-/** The content parser only lets web addresses pass, so links inside the app travel under two reserved names. */
-const linkCitations = (text: string, sources: Source[]) =>
-  text
-    .replace(
-      /\]\(article:([^)\s]+)\)/g,
-      (_, id) => `](https://article.invalid/${encodeURIComponent(id)})`,
-    )
-    .replace(/\[(\d+(?:\s*,\s*\d+)*)\](?!\()/g, (match, list: string) => {
-      const numbers = list.split(',').map((entry) => Number(entry.trim()))
-      return numbers.every((entry) => sources[entry - 1])
-        ? numbers.map((entry) => `[${entry}](https://cite.invalid/${entry})`).join('')
-        : match
-    })

@@ -1,0 +1,233 @@
+import { plural, shortTime, t } from '@flugpost/app/language'
+import type { ArticleRow, Settings } from '@flugpost/core'
+import { runOnBackground, useMainThreadRef } from '@lynx-js/react'
+import type { MainThread } from '@lynx-js/types'
+import { Bookmark, BookmarkX, Mail, MailOpen } from 'lucide'
+import { memo, type ReactNode } from 'react'
+import { cx, Icon, Photo, Tap } from '../ui/index.tsx'
+
+/** Normal spaces would be joined to one. */
+const gap = '\u00A0\u00A0 '
+
+/** Outlet, time and everything special about an article, in one line. */
+export function Meta({
+  article,
+  outlet,
+  alert,
+  time = true,
+  className = 'text-muted',
+}: {
+  article: ArticleRow
+  outlet: string | undefined
+  alert?: boolean
+  time?: boolean
+  className?: string
+}) {
+  const outlets = new Set(article.others.map(({ feedId }) => feedId))
+  outlets.delete(article.feedId)
+  const source = [outlet, time && shortTime(article.publishedAt)].filter(Boolean).join(', ')
+  const ai = article.ai.title ? t('AI title') : article.ai.excerpt ? t('AI summary') : ''
+  const parts = [
+    alert && { text: t('Alert'), look: 'font-strong text-alert' },
+    source && { text: source, look: '' },
+    outlets.size > 0 && {
+      text: plural(outlets.size + 1, '{n} outlet', '{n} outlets'),
+      look: '',
+    },
+    ai && { text: ai, look: 'text-ai' },
+    article.bookmarked && { text: t('Bookmarked'), look: 'text-accent' },
+    article.note && { text: t('Note'), look: '' },
+  ].filter((entry) => typeof entry === 'object')
+  if (parts.length === 0) return null
+  return (
+    <text className={cx('text-xs leading-snug', className)}>
+      {parts.map(({ text, look }, index) => (
+        <text key={text} className={look}>
+          {index > 0 ? `${gap}${text}` : text}
+        </text>
+      ))}
+    </text>
+  )
+}
+
+export const plainRow: Settings['list'] = {
+  title: true,
+  summary: true,
+  date: true,
+  image: false,
+  lines: 2,
+}
+
+interface RowProps {
+  article: ArticleRow
+  outlet: string | undefined
+  show: Settings['list']
+  fresh?: boolean
+  alert?: boolean
+  onOpen: (article: ArticleRow) => void
+  onMenu: (article: ArticleRow) => void
+  onRead: (article: ArticleRow) => void
+  onBookmark: (article: ArticleRow) => void
+}
+
+export const Row = memo(function Row({
+  article,
+  outlet,
+  show,
+  fresh,
+  alert,
+  onOpen,
+  onMenu,
+  onRead,
+  onBookmark,
+}: RowProps) {
+  const title = article.title || article.excerpt || t('Untitled')
+  const { read, bookmarked } = article
+  return (
+    <Swipe
+      right={{
+        icon: read ? Mail : MailOpen,
+        label: read ? t('Unread') : t('Read'),
+        run: () => onRead(article),
+      }}
+      left={{
+        icon: bookmarked ? BookmarkX : Bookmark,
+        label: bookmarked ? t('Remove') : t('Bookmark'),
+        run: () => onBookmark(article),
+      }}
+    >
+      <Tap
+        role="link"
+        onTap={() => onOpen(article)}
+        onHold={() => onMenu(article)}
+        className="flex flex-row gap-4 py-3.5 pr-5 pl-5"
+      >
+        {fresh && !read ? (
+          <view
+            className="absolute bg-accent"
+            style={{ left: '0px', top: '1.05rem', width: '4px', height: '1.1rem' }}
+          />
+        ) : null}
+        <view className="flex min-w-0 flex-1 flex-col">
+          {show.title || !show.summary ? (
+            <text
+              className={cx(
+                'text-base leading-tight',
+                read ? 'text-muted' : 'font-strong text-ink',
+              )}
+              text-maxline="3"
+            >
+              {title}
+            </text>
+          ) : null}
+          {show.summary && article.excerpt ? (
+            <text
+              className={cx(
+                'mt-1 text-sm leading-snug',
+                show.title || read ? 'text-muted' : 'text-ink',
+              )}
+              text-maxline={String(show.lines)}
+            >
+              {article.excerpt}
+            </text>
+          ) : null}
+          <view className="mt-1.5">
+            <Meta article={article} outlet={outlet} alert={alert} time={show.date} />
+          </view>
+        </view>
+        {show.image && article.imageUrl ? (
+          <Photo
+            src={article.imageUrl}
+            className="mt-0.5 rounded-ui"
+            style={{ width: '5.6rem', height: '4.3rem', flexShrink: 0 }}
+          />
+        ) : null}
+      </Tap>
+    </Swipe>
+  )
+})
+
+interface Side {
+  icon: typeof Bookmark
+  label: string
+  run: () => void
+}
+
+const far = 76
+
+/** Moves with the finger. Far enough to the side, letting go does what the sign behind the row says. */
+function Swipe({ left, right, children }: { left: Side; right: Side; children: ReactNode }) {
+  const start = useMainThreadRef(0)
+  const by = useMainThreadRef(0)
+  const row = useMainThreadRef<MainThread.Element>(null)
+  const under = useMainThreadRef<MainThread.Element>(null)
+  const { run: runLeft } = left
+  const { run: runRight } = right
+
+  function onStart(event: MainThread.TouchEvent) {
+    'main thread'
+    start.current = event.detail.x
+    by.current = 0
+  }
+  function onMove(event: MainThread.TouchEvent) {
+    'main thread'
+    const moved = event.detail.x - start.current
+    if (by.current === 0 && Math.abs(moved) < 14) return
+    if (by.current === 0) under.current?.setStyleProperties({ opacity: '1' })
+    // Beyond the point that counts, the row follows more slowly.
+    const free = Math.max(-far, Math.min(far, moved))
+    by.current = moved
+    row.current?.setStyleProperties({
+      transition: 'none',
+      transform: `translateX(${free + (moved - free) * 0.25}px)`,
+    })
+  }
+  function onEnd() {
+    'main thread'
+    const moved = by.current
+    if (moved === 0) return
+    by.current = 0
+    row.current?.setStyleProperties({
+      transition: 'transform 180ms ease-out',
+      transform: 'translateX(0px)',
+    })
+    if (moved > far) runOnBackground(runRight)()
+    else if (moved < -far) runOnBackground(runLeft)()
+  }
+
+  return (
+    <view className="relative overflow-hidden border-line border-b">
+      <view
+        main-thread:ref={under}
+        className="absolute inset-0 flex flex-row items-center justify-between bg-raised px-5"
+        style={{ opacity: 0 }}
+        accessibility-elements-hidden={true}
+      >
+        <Sign {...right} />
+        <Sign {...left} />
+      </view>
+      <view
+        main-thread:ref={row}
+        className="bg-panel"
+        consume-slide-event={[
+          [-40, 40],
+          [140, 180],
+          [-180, -140],
+        ]}
+        main-thread:bindtouchstart={onStart}
+        main-thread:bindtouchmove={onMove}
+        main-thread:bindtouchend={onEnd}
+        main-thread:bindtouchcancel={onEnd}
+      >
+        {children}
+      </view>
+    </view>
+  )
+}
+
+const Sign = ({ icon, label }: Side) => (
+  <view className="flex flex-col items-center gap-1">
+    <Icon icon={icon} color="accent" />
+    <text className="font-strong text-accent text-xs">{label}</text>
+  </view>
+)

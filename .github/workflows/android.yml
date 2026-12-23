@@ -1,0 +1,34 @@
+# Builds the Android app when someone asks for it. The result is attached to the run.
+name: Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      try:
+        description: Also start the app in an emulator and take pictures
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: pnpm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: pnpm install --frozen-lockfile --filter @flugpost/phone...
+      - run: pnpm --filter @flugpost/phone build
+      - run: ./gradlew assembleRelease --console=plain
+        working-directory: apps/phone/android
+      - uses: actions/upload-artifact@v6
+        with:
+          name: flugpost-android
+          path: apps/phone/android/app/build/outputs/apk/release/*.apk

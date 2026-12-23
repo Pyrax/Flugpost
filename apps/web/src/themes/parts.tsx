@@ -1,3 +1,4 @@
+import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { useData } from '@flugpost/app/data'
 import type { HomeModel } from '@flugpost/app/home'
 import { dayName, plural, t } from '@flugpost/app/language'
@@ -7,7 +8,6 @@ import { navigate, pathOf } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Meta, Row } from '../reading/Row.tsx'
 import { cx, Photo } from '../ui/index.tsx'
-import { compareQuestion, openChat } from '../views/Chat.tsx'
 
 export const storyPath = (article: ArticleRow) => pathOf({ view: 'home', article: article.id })
 
@@ -60,9 +60,6 @@ export function useCompare() {
     if (ai?.ready.chat) openChat({ articleId: article.id, send: compareQuestion() })
   }
 }
-
-export const outletCount = (article: ArticleRow) =>
-  new Set([article.feedId, ...article.others.map(({ feedId }) => feedId)]).size
 
 /** What happened since the last visit, in a few lines. Without AI it is a list of the biggest stories. */
 export function Briefing({ home, className }: { home: HomeModel; className?: string }) {
@@ -147,20 +144,4 @@ export function Latest({
       <div ref={end} />
     </section>
   )
-}
-
-/** Takes stories for the places of a front page, so none appears twice. */
-export function places(home: HomeModel) {
-  const used = new Set<string>()
-  const take = (from: ArticleRow[], count: number) => {
-    const chosen: ArticleRow[] = []
-    for (const article of from) {
-      if (chosen.length >= count) break
-      if (used.has(article.id)) continue
-      used.add(article.id)
-      chosen.push(article)
-    }
-    return chosen
-  }
-  return { take, rest: () => home.latest.filter(({ id }) => !used.has(id)) }
 }

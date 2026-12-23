@@ -1,0 +1,212 @@
+@tailwind components;
+@tailwind utilities;
+
+/* Texts take their font and color from the view around them. */
+.app {
+  font-family: var(--body);
+  font-size: 1rem;
+  color: var(--ink);
+}
+.font-body {
+  letter-spacing: 0;
+}
+.text-prose {
+  font-size: 1.0938rem;
+  line-height: 1.62;
+}
+.mono {
+  font-family: monospace;
+  font-size: 0.9em;
+}
+.field {
+  font-family: var(--body);
+  caret-color: var(--accent);
+}
+.on-scene {
+  --cite: var(--on-scene-muted);
+}
+
+/* Movement: short, and only where it explains what happened */
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes vanish {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0%);
+  }
+}
+@keyframes sink {
+  from {
+    transform: translateY(0%);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateX(22%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0%);
+  }
+}
+@keyframes go {
+  from {
+    opacity: 1;
+    transform: translateX(0%);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(22%);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes float {
+  from {
+    transform: translateY(-1%) rotate(-0.3deg);
+  }
+  to {
+    transform: translateY(1.2%) rotate(0.4deg);
+  }
+}
+.spin {
+  animation: spin 900ms linear infinite;
+}
+.appear {
+  animation: appear 260ms ease-out;
+}
+/* A spinner only shows when something really takes long. */
+.late {
+  animation: appear 300ms ease-out 350ms both;
+}
+.fade-in {
+  animation: appear 180ms ease-out;
+}
+.fade-out {
+  animation: vanish 180ms ease-in both;
+}
+.rise {
+  animation: rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sink {
+  animation: sink 190ms ease-in both;
+}
+.come {
+  animation: come 230ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.go {
+  animation: go 180ms ease-in both;
+}
+.arrive {
+  animation: arrive 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.float {
+  animation: float 9s ease-in-out infinite alternate;
+}
+
+/* Altitude */
+.sky-shade {
+  background-image: linear-gradient(
+    to bottom,
+    var(--scrim-8) 0%,
+    var(--scrim-5) 55%,
+    var(--scrim-2) 100%
+  );
+}
+.band-shade {
+  background-image: linear-gradient(to bottom, var(--scrim-8) 0%, var(--scrim-5) 100%);
+}
+
+/* Night market */
+.market-sky {
+  background-image: linear-gradient(
+    to bottom,
+    #07060c 4%,
+    rgba(7, 6, 12, 0.72) 40%,
+    rgba(7, 6, 12, 0.2) 100%
+  );
+}
+.market-lead {
+  background-image: linear-gradient(135deg, #5a0f2b 0%, #07060c 55%, #06303f 100%);
+}
+.market-shade {
+  background-image: linear-gradient(
+    to top,
+    rgba(7, 6, 12, 0.94) 0%,
+    rgba(7, 6, 12, 0.74) 45%,
+    rgba(7, 6, 12, 0) 100%
+  );
+}
+.glitch {
+  color: #ffffff;
+  text-shadow: 1.5px 0px 0px rgba(255, 45, 99, 0.95);
+}
+.neon-box {
+  box-shadow: 0px 0px 16px 1px rgba(255, 45, 99, 0.6);
+}
+.neon-text {
+  color: #ffd7e2;
+  text-shadow: 0px 0px 9px #ff2d63;
+}
+
+/* Airship */
+.city-shade {
+  background-image: linear-gradient(
+    to bottom,
+    var(--scrim-0) 22%,
+    var(--scrim-5) 46%,
+    var(--scrim-8) 100%
+  );
+}
+
+/* Station */
+.glass {
+  background-image: radial-gradient(circle, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.4) 100%);
+}
+
+/* Archive */
+.hall-shade {
+  background-image: linear-gradient(to bottom, var(--hall) 20%, var(--hall-0) 100%);
+}
+.exhibit {
+  box-shadow: 0px 14px 34px 0px rgba(0, 0, 0, 0.45);
+}
+.floor-shade {
+  background-image: linear-gradient(to bottom, var(--hall-0) 0%, var(--hall) 100%);
+}

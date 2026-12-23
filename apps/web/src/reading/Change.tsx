@@ -1,14 +1,7 @@
+import { compare, lengthChange } from '@flugpost/app/changes'
 import { useRun } from '@flugpost/app/data'
-import { longTime, number, t } from '@flugpost/app/language'
-import {
-  type AiChange,
-  type Article,
-  type Change,
-  countWords,
-  diffWords,
-  parseContent,
-  toText,
-} from '@flugpost/core'
+import { longTime, t } from '@flugpost/app/language'
+import { type AiChange, type Article, type Change, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { Button, cx, Segments } from '../ui/index.tsx'
@@ -16,12 +9,8 @@ import { AiText, Content } from './Content.tsx'
 
 /** Shows what was added and removed. Two texts without common ground are shown one after the other instead. */
 export function Diff({ before, after }: { before: string; after: string }) {
-  const changes = useMemo(() => diffWords(before, after), [before, after])
-  const kept = changes.reduce(
-    (sum, { type, text }) => (type === 'same' ? sum + text.trim().length : sum),
-    0,
-  )
-  if (kept < after.length * 0.3)
+  const { changes, kept } = useMemo(() => compare(before, after), [before, after])
+  if (kept < 0.3)
     return (
       <span className="grid gap-1.5">
         <del>{before}</del>
@@ -35,15 +24,6 @@ const renderChange = ({ type, text }: Change, index: number): ReactNode => {
   if (type === 'added') return <ins key={index}>{text}</ins>
   if (type === 'removed') return <del key={index}>{text}</del>
   return text
-}
-
-/** 420 to 130 words, 69% shorter. */
-export function lengthChange(before: string, after: string): string {
-  const [a, b] = [countWords(before), countWords(after)]
-  const words = t('{a} to {b} words', { a: number(a), b: number(b) })
-  if (a === 0 || a === b) return words
-  const percent = Math.round((Math.abs(b - a) / a) * 100)
-  return `${words}, ${t(b < a ? '{n}% shorter' : '{n}% longer', { n: number(percent) })}`
 }
 
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
@@ -164,13 +144,9 @@ export function ArticleText({
 }
 
 function Comparison({ before, after }: { before: string; after: string }) {
-  const changes = useMemo(() => diffWords(before, after), [before, after])
-  const kept = changes.reduce(
-    (sum, { type, text }) => (type === 'same' ? sum + text.trim().length : sum),
-    0,
-  )
+  const { changes, kept } = useMemo(() => compare(before, after), [before, after])
   // A translation shares almost no words with its original, so both stand side by side.
-  if (kept < after.length * 0.35)
+  if (kept < 0.35)
     return (
       <div className="grid gap-6 @2xl:grid-cols-2">
         <section>

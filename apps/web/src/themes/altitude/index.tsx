@@ -1,13 +1,13 @@
 import '@fontsource-variable/figtree'
 import './style.css'
-import type { HomeModel } from '@flugpost/app/home'
+import { type HomeModel, places } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
+import day from '@flugpost/themes/pictures/altitude/day.webp'
+import night from '@flugpost/themes/pictures/altitude/night.webp'
 import { mode } from '../../app/theme.ts'
 import { PlainHero } from '../../reading/Reader.tsx'
-import { Briefing, Counts, Latest, places, Story } from '../parts.tsx'
+import { Briefing, Counts, Latest, Story } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
-import day from './day.webp'
-import night from './night.webp'
 
 const Scene = () => (
   <div className="scene" aria-hidden="true">

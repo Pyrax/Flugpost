@@ -1,0 +1,163 @@
+import { type Client, createEngine, type Db, forUser, type Http, type Input } from '@flugpost/core'
+import { demoAi } from './ai.ts'
+import { type DemoItem, feeds } from './content.ts'
+
+/** The address of a photo in the folder beside this file. */
+type Photo = (name: string) => string
+
+const hour = 3_600_000
+
+const safe = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+const slug = (text: string) =>
+  encodeURIComponent(
+    text
+      .toLowerCase()
+      .replace(/[\s/?#]+/g, '-')
+      .slice(0, 60),
+  )
+const block = (text: string) => (text.startsWith('<') ? text : `<p>${text}</p>`)
+
+const feedUrl = (host: string) => `https://${host}/feed`
+
+/** What a feed offers at a certain time. `started` is the moment that all ages in content.ts count from. */
+function rss(
+  { title, host, lang, items }: (typeof feeds)[number],
+  started: number,
+  now: number,
+  photo: Photo,
+): string {
+  const item = ({ age, title, photo: image, text, author }: DemoItem) => `<item>
+    <title>${safe(title)}</title><guid isPermaLink="false">${host}/${safe(title)}</guid>
+    <link>https://${host}/${slug(title)}</link><pubDate>${new Date(started - age * hour).toUTCString()}</pubDate>
+    ${author ? `<dc:creator>${safe(author)}</dc:creator>` : ''}
+    ${image ? `<media:content url="${safe(photo(image))}" medium="image"/>` : ''}
+    <description><![CDATA[${text[0]}]]></description>
+    <content:encoded><![CDATA[${text.map(block).join('')}]]></content:encoded></item>`
+  return `<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+    <channel><title>${safe(title)}</title><link>https://${host}/</link><language>${lang}</language>${items
+      .filter(({ age }) => started - age * hour <= now)
+      .map(item)
+      .join('')}</channel></rss>`
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Fills an empty database with a day of invented news, read by the real engine. */
+export async function startEngine({
+  db,
+  photo,
+  empty,
+  settings,
+}: {
+  db: Db
+  photo: Photo
+  /** Without any feeds, to see the first start. */
+  empty: boolean
+  settings: Input<'settings.update'>
+}): Promise<Client> {
+  const started = Date.now()
+  let clock = 0
+  const now = () => Date.now() + clock
+  const outlets = new Map(feeds.map((feed) => [feedUrl(feed.host), feed]))
+  const http: Http = async (url) => {
+    await wait(120)
+    const feed = outlets.get(url)
+    if (!feed) throw new Error('The demo has no connection to the web.')
+    return {
+      ok: true,
+      status: 200,
+      url,
+      text: rss(feed, started, now(), photo),
+      headers: new Headers(),
+    }
+  }
+  const engine = await createEngine({
+    db,
+    http,
+    host: { kind: 'browser', fetch: demoAi(now) },
+    now,
+  })
+  const client = engine.client()
+  await client.call('settings.update', settings)
+  if (empty) return client
+
+  const context = forUser(engine.system, 'local', 'owner')
+  const outlines = [...Map.groupBy(feeds, ({ folder }) => folder)]
+    .map(
+      ([folder, list]) =>
+        `<outline text="${folder}">${list.map(({ title, host }) => `<outline type="rss" text="${safe(title)}" xmlUrl="${feedUrl(host)}"/>`).join('')}</outline>`,
+    )
+    .join('')
+  await client.call('feeds.import', { opml: `<opml version="2.0"><body>${outlines}</body></opml>` })
+  await client.call('rules.save', {
+    kind: 'alert',
+    name: 'Security flaws',
+    spec: { terms: ['CVE'], maxPerDay: 3 },
+  })
+
+  // The visit before this one was yesterday evening, so there is something new.
+  clock = -13 * hour
+  await client.call('feeds.refresh', {})
+  await client.call('home.visit', {})
+  clock = 0
+  await client.call('feeds.refresh', {})
+  await db.run('UPDATE articles SET fetched_at = published_at + 60000')
+
+  const { articles } = await client.call('articles.list', { limit: 200 })
+  const find = (title: string) => articles.find((article) => article.title === title)?.id
+  const connection = {
+    id: 'demo',
+    provider: 'custom',
+    name: 'Demo AI',
+    baseUrl: 'https://ai.demo.example/v1',
+  }
+  const role = (model: string) => ({ connection: 'demo', model })
+  await db.run(
+    "INSERT OR REPLACE INTO settings (user_id, key, value, updated_at) VALUES ('local', 'secret:ai', ?, ?)",
+    [
+      JSON.stringify({
+        connections: [connection],
+        roles: { texts: role('demo-small'), chat: role('demo-large'), decisions: undefined },
+      }),
+      now(),
+    ],
+  )
+  await client.call('settings.update', { ai: { language: 'English' }, list: { image: true } })
+  for (const { items } of feeds)
+    for (const { title, ai, age } of items) {
+      const id = find(title)
+      if (!id) continue
+      if (ai)
+        await db.run(
+          `INSERT OR REPLACE INTO ai_texts (user_id, article_id, title, excerpt, content, reason, model, prompt, content_model, content_prompt, created_at)
+            VALUES ('local', ?, ?, ?, ?, ?, 'demo-small', ?, ?, ?, ?)`,
+          [
+            id,
+            ai.title ?? null,
+            ai.excerpt ?? null,
+            ai.content ?? null,
+            ai.reason ?? null,
+            'Rewrite titles from other languages into English, concise and natural. Replace clickbait with a plain title that gives the point away. Use only facts from the article.',
+            ai.content ? 'demo-small' : null,
+            ai.content ? 'Rewrite the article in English. Do not translate word by word.' : null,
+            now() - age * hour + 120_000,
+          ],
+        )
+      if (age > 14) await client.call('articles.mark', { ids: [id], read: true })
+    }
+  const library = find('The library that stays open until midnight')
+  const cluster = find('What we learned from moving 400 services to one cluster')
+  if (library) await client.call('articles.mark', { ids: [library], bookmarked: true })
+  if (cluster) {
+    await client.call('articles.mark', { ids: [cluster], bookmarked: true })
+    await client.call('articles.note', {
+      id: cluster,
+      text: 'Show this to the team before we plan the move.\n\n- [ ] Quotas per service\n- [ ] Who owns the database?',
+    })
+  }
+  await client.call('summaries.create', { period: 'day' })
+  context.changed('articles', 'feeds', 'settings', 'ai')
+  setInterval(() => void engine.tick().catch(() => {}), 60_000)
+  void engine.tick()
+  return client
+}

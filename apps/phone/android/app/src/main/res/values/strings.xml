@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Flugpost</string>
+    <string name="add_feed">Add to Flugpost</string>
+    <string name="alerts">Alerts</string>
+    <string name="alerts_about">Articles that match your own alerts</string>
+    <string name="news">News</string>
+    <string name="news_about">New articles and summaries, as often as you choose</string>
+</resources>

@@ -55,6 +55,24 @@
           }
         }
       }
+    },
+    {
+      "includes": ["apps/phone/**"],
+      "linter": {
+        "domains": {
+          "react": "recommended"
+        },
+        "rules": {
+          "suspicious": {
+            "noUnknownAtRules": {
+              "level": "error",
+              "options": {
+                "ignore": ["tailwind"]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }
