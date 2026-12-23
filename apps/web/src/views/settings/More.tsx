@@ -1,11 +1,11 @@
+import { useClient, useData, useRun } from '@flugpost/app/data'
+import { longTime, shortTime, t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import type { Manifest, Output } from '@flugpost/core'
 import { Copy, FolderOpen, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
-import { useClient, useData, useRun } from '../../app/data.ts'
 import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
-import { longTime, shortTime, t } from '../../app/language.ts'
 import { platform } from '../../app/platform.ts'
-import { toast } from '../../app/toast.ts'
 import {
   Button,
   Dialog,

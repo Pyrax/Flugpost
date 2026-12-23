@@ -1,13 +1,13 @@
+import { useData } from '@flugpost/app/data'
+import type { HomeModel } from '@flugpost/app/home'
+import { dayName, plural, t } from '@flugpost/app/language'
 import type { ArticleRow } from '@flugpost/core'
 import { Fragment, type ReactNode, useEffect, useRef } from 'react'
-import { useData } from '../app/data.ts'
-import { dayName, plural, t } from '../app/language.ts'
 import { navigate, pathOf } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Meta, Row } from '../reading/Row.tsx'
 import { cx, Photo } from '../ui/index.tsx'
 import { compareQuestion, openChat } from '../views/Chat.tsx'
-import type { HomeModel } from '../views/home.ts'
 
 export const storyPath = (article: ArticleRow) => pathOf({ view: 'home', article: article.id })
 

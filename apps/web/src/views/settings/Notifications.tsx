@@ -1,11 +1,11 @@
+import { messageOf, useClient, useData, useRun } from '@flugpost/app/data'
+import { shortTime, t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import type { Rule, Settings } from '@flugpost/core'
 import { BellRing, Ellipsis, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { messageOf, useClient, useData, useRun } from '../../app/data.ts'
-import { shortTime, t } from '../../app/language.ts'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
-import { toast } from '../../app/toast.ts'
 import {
   Button,
   Choice,

@@ -1,3 +1,6 @@
+import { useClient, useData, useRun } from '@flugpost/app/data'
+import { fullDate, longTime, plural, shortTime, t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import type { Summary, SummaryKind } from '@flugpost/core'
 import {
   ArrowLeft,
@@ -10,11 +13,8 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useClient, useData, useRun } from '../app/data.ts'
-import { fullDate, longTime, plural, shortTime, t } from '../app/language.ts'
 import { goBack, navigate, pathOf } from '../app/router.ts'
 import { play } from '../app/sound.ts'
-import { toast } from '../app/toast.ts'
 import { AiText } from '../reading/Content.tsx'
 import {
   Button,

@@ -1,11 +1,11 @@
+import { useData, useRun } from '@flugpost/app/data'
+import { t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import { languages, topics } from '@flugpost/core'
 import { Check, Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
-import { useData, useRun } from '../app/data.ts'
-import { t } from '../app/language.ts'
 import { navigate } from '../app/router.ts'
 import { play } from '../app/sound.ts'
-import { toast } from '../app/toast.ts'
 import { Button, cx, Field, Loading, Segments, Select } from '../ui/index.tsx'
 
 export const languageNames: Record<(typeof languages)[number], string> = {

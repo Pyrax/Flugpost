@@ -1,3 +1,4 @@
+import { setPlayer } from '@flugpost/app/feedback'
 import { type Recipe, type SoundName, type ThemeId, themeOf } from '@flugpost/themes'
 
 let audio: AudioContext | undefined
@@ -92,3 +93,5 @@ export function play(name: SoundName): void {
 /** Plays a sound of a theme that is not chosen yet, for the settings. */
 export const preview = (theme: ThemeId, name: SoundName = 'news') =>
   perform(themeOf(theme).sounds[name], settings.volume || 0.5)
+
+setPlayer(play)

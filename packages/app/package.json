@@ -1,0 +1,27 @@
+{
+  "name": "@flugpost/app",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@flugpost/core": "workspace:*",
+    "@flugpost/themes": "workspace:*"
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "^5.108.9",
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.108.9",
+    "react": "*"
+  }
+}

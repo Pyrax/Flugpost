@@ -1,3 +1,5 @@
+import { useRun } from '@flugpost/app/data'
+import { longTime, number, t } from '@flugpost/app/language'
 import {
   type AiChange,
   type Article,
@@ -9,8 +11,6 @@ import {
 } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
-import { useRun } from '../app/data.ts'
-import { longTime, number, t } from '../app/language.ts'
 import { Button, cx, Segments } from '../ui/index.tsx'
 import { AiText, Content } from './Content.tsx'
 

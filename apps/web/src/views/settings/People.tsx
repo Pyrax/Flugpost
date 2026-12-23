@@ -1,9 +1,9 @@
+import { useData, useRun } from '@flugpost/app/data'
+import { plural, shortTime, t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import type { Output } from '@flugpost/core'
 import { Copy, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { useData, useRun } from '../../app/data.ts'
-import { plural, shortTime, t } from '../../app/language.ts'
-import { toast } from '../../app/toast.ts'
 import { Button, Dialog, Field, Loading, Menu, Switch, useConfirm } from '../../ui/index.tsx'
 import { Section } from './parts.tsx'
 

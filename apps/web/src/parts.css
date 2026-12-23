@@ -66,7 +66,7 @@
 }
 .reader-blank {
   display: grid;
-  place-items: center;
+  place-content: center;
 }
 .back {
   margin-inline-start: -0.35rem;

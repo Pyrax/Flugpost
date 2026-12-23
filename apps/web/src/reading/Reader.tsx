@@ -1,3 +1,6 @@
+import { queries, useClient, useData, useRun } from '@flugpost/app/data'
+import { longTime, plural, t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import type { Article } from '@flugpost/core'
 import {
   ArrowLeft,
@@ -16,11 +19,8 @@ import {
   WandSparkles,
 } from 'lucide-react'
 import { type ComponentType, useEffect, useRef, useState } from 'react'
-import { queries, useClient, useData, useRun } from '../app/data.ts'
-import { longTime, plural, t } from '../app/language.ts'
 import { goBack, navigate, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
-import { store } from '../app/store.ts'
 import { runArticleAction, usePlugins } from '../plugins/host.tsx'
 import { Button, cx, Loading, Menu, Photo, Problem, Spinner } from '../ui/index.tsx'
 import { compareQuestion, openChat } from '../views/Chat.tsx'

@@ -16,8 +16,8 @@ import {
   useQuery,
 } from '@tanstack/react-query'
 import { createContext, useContext, useEffect } from 'react'
+import { play } from './feedback.ts'
 import { t } from './language.ts'
-import { play } from './sound.ts'
 import { toast } from './toast.ts'
 
 export const ClientContext = createContext<Client | undefined>(undefined)

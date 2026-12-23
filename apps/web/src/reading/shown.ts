@@ -1,8 +1,7 @@
-import { navigate, type Route, readRoute } from '../app/router.ts'
-import { store } from '../app/store.ts'
+import { shown } from '@flugpost/app/shown'
+import { navigate, readRoute } from '../app/router.ts'
 
-/** The articles on the screen in their order, so the reader and the keyboard know what comes next. */
-export const shown = store<{ list: Route; ids: string[] }>({ list: { view: 'home' }, ids: [] })
+export { shown } from '@flugpost/app/shown'
 
 export function neighbor(step: 1 | -1): string | undefined {
   const { ids } = shown.get()

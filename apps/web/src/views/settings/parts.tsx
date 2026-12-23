@@ -1,6 +1,6 @@
+import { queries, useData, useRun } from '@flugpost/app/data'
 import type { Input, Settings } from '@flugpost/core'
 import type { ReactNode } from 'react'
-import { queries, useData, useRun } from '../../app/data.ts'
 
 /** The settings and a way to change some of them. A change is visible at once and undone if it fails. */
 export function useSettings() {

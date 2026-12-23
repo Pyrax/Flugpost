@@ -1,7 +1,7 @@
+import { plural, shortTime, t } from '@flugpost/app/language'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { Bookmark, NotebookPen } from 'lucide-react'
 import { memo } from 'react'
-import { plural, shortTime, t } from '../app/language.ts'
 import { pathOf, type Route } from '../app/router.ts'
 import { cx, Photo } from '../ui/index.tsx'
 

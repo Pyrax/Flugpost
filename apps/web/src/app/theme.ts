@@ -1,6 +1,6 @@
+import { store } from '@flugpost/app/store'
 import type { Plugin, Settings } from '@flugpost/core'
 import { type Mode, type Theme, type ThemeId, themeOf } from '@flugpost/themes'
-import { store } from './store.ts'
 
 export interface Look {
   theme: ThemeId

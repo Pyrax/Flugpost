@@ -1,9 +1,9 @@
+import { useData, useRun } from '@flugpost/app/data'
+import { duration, number, plural, shortTime, t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import type { FeedStats } from '@flugpost/core'
 import { useState } from 'react'
-import { useData, useRun } from '../app/data.ts'
-import { duration, number, plural, shortTime, t } from '../app/language.ts'
 import { pathOf } from '../app/router.ts'
-import { toast } from '../app/toast.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import { Button, Empty, Loading, Segments } from '../ui/index.tsx'
 

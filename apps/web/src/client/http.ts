@@ -1,5 +1,5 @@
+import { t } from '@flugpost/app/language'
 import type { Client, EngineEvent } from '@flugpost/core'
-import { t } from '../app/language.ts'
 
 export class SignedOut extends Error {}
 

@@ -1,9 +1,9 @@
+import { messageOf, useClient, useData } from '@flugpost/app/data'
+import { t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import type { Client, CommandName, Plugin } from '@flugpost/core'
 import { useEffect, useRef } from 'react'
-import { messageOf, useClient, useData } from '../app/data.ts'
-import { t } from '../app/language.ts'
 import { mode } from '../app/theme.ts'
-import { toast } from '../app/toast.ts'
 import { Empty } from '../ui/index.tsx'
 
 /**

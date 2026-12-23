@@ -1,5 +1,21 @@
 import { useSyncExternalStore } from 'react'
 
+/** Where values survive a restart: localStorage in a browser, the settings of the app on a phone. */
+export interface Keep {
+  read(key: string): string | null | undefined
+  write(key: string, value: string): void
+}
+
+let keep: Keep = {
+  read: (key) => localStorage.getItem(key),
+  write: (key, value) => localStorage.setItem(key, value),
+}
+
+/** Must run before the first store with a key is made. */
+export const setKeep = (next: Keep) => {
+  keep = next
+}
+
 export interface Store<T> {
   get(): T
   set(next: T | ((current: T) => T)): void
@@ -7,13 +23,13 @@ export interface Store<T> {
   subscribe(listener: () => void): () => void
 }
 
-/** A value that several components share. With a key it is kept in this browser. */
+/** A value that several components share. With a key it is kept on this device. */
 export function store<T>(initial: T, key?: string): Store<T> {
   let value = initial
   if (key) {
     try {
-      const saved = localStorage.getItem(`flugpost:${key}`)
-      if (saved !== null) value = JSON.parse(saved)
+      const saved = keep.read(`flugpost:${key}`)
+      if (saved) value = JSON.parse(saved)
     } catch {
       // A private window may not have storage. The value then lasts until the window closes.
     }
@@ -33,7 +49,7 @@ export function store<T>(initial: T, key?: string): Store<T> {
       value = result
       if (key) {
         try {
-          localStorage.setItem(`flugpost:${key}`, JSON.stringify(value))
+          keep.write(`flugpost:${key}`, JSON.stringify(value))
         } catch {}
       }
       for (const listener of listeners) listener()

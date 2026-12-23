@@ -1,3 +1,4 @@
+import { t } from '@flugpost/app/language'
 import { Check, ChevronDown, LoaderCircle, X } from 'lucide-react'
 import {
   type ButtonHTMLAttributes,
@@ -10,7 +11,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { t } from '../app/language.ts'
 
 export const cx = (...names: (string | false | null | undefined)[]) =>
   names.filter(Boolean).join(' ')

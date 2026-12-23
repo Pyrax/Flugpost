@@ -1,7 +1,7 @@
+import { t } from '@flugpost/app/language'
 import { type Element, fromMarkdown, type Node, parseContent, type Source } from '@flugpost/core'
 import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, type ReactNode, useMemo } from 'react'
-import { t } from '../app/language.ts'
 import { pathOf, type Route, readRoute } from '../app/router.ts'
 
 type LinkFor = (href: string) => { href: string; label?: string; title?: string } | undefined

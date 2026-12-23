@@ -1,4 +1,4 @@
-import { t } from '../../app/language.ts'
+import { t } from '@flugpost/app/language'
 import { Choice, Switch } from '../../ui/index.tsx'
 import { Section, useSettings } from './parts.tsx'
 

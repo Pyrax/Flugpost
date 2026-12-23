@@ -1,12 +1,12 @@
 import '@fontsource-variable/jura'
 import '@fontsource/michroma/latin-400.css'
 import './style.css'
+import type { HomeModel } from '@flugpost/app/home'
+import { clock, plural, t } from '@flugpost/app/language'
 import type { ArticleRow } from '@flugpost/core'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { clock, plural, t } from '../../app/language.ts'
 import { navigate } from '../../app/router.ts'
 import { Button, Photo } from '../../ui/index.tsx'
-import type { HomeModel } from '../../views/home.ts'
 import {
   Briefing,
   Counts,

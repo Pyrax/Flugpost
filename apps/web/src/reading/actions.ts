@@ -1,7 +1,7 @@
+import { queries, useMarks, useRun } from '@flugpost/app/data'
+import { t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import type { Article, ArticleRow } from '@flugpost/core'
-import { queries, useMarks, useRun } from '../app/data.ts'
-import { t } from '../app/language.ts'
-import { toast } from '../app/toast.ts'
 import { saveFile } from '../ui/index.tsx'
 
 /** Everything one can do with an article, used by the reader, the lists and the keyboard. */

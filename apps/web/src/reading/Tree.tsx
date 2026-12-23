@@ -1,10 +1,10 @@
+import { useData } from '@flugpost/app/data'
+import { number, t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import type { Feed } from '@flugpost/core'
 import { ChevronRight, CircleAlert } from 'lucide-react'
 import { useState } from 'react'
-import { useData } from '../app/data.ts'
-import { number, t } from '../app/language.ts'
 import { pathOf, type Route } from '../app/router.ts'
-import { store } from '../app/store.ts'
 import { cx } from '../ui/index.tsx'
 
 const closedFolders = store<string[]>([], 'closed-folders')

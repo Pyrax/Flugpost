@@ -1,8 +1,8 @@
 import type { ArticleRow, Output, Summary } from '@flugpost/core'
 import { useEffect, useMemo } from 'react'
-import { useArticles, useClient, useData } from '../app/data.ts'
-import { plural, since } from '../app/language.ts'
-import { shown } from '../reading/shown.ts'
+import { useArticles, useClient, useData } from './data.ts'
+import { plural, since } from './language.ts'
+import { shown } from './shown.ts'
 
 export interface HomeModel {
   counts: Output<'home.get'> | undefined

@@ -1,10 +1,10 @@
+import { messageOf, useClient, useData, useRun } from '@flugpost/app/data'
+import { number, plural, t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import type { AiRole, Output } from '@flugpost/core'
 import { CloudUpload, Laptop, Plus, ShieldAlert, Trash2, UserRound } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { messageOf, useClient, useData, useRun } from '../../app/data.ts'
-import { number, plural, t } from '../../app/language.ts'
 import { play } from '../../app/sound.ts'
-import { toast } from '../../app/toast.ts'
 import {
   Button,
   Choice,

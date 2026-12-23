@@ -1,6 +1,6 @@
+import { store } from '@flugpost/app/store'
 import type { Client } from '@flugpost/core'
 import { useEffect } from 'react'
-import { store } from './store.ts'
 
 /** Only some browsers have this, so TypeScript does not know all of it. */
 type Folder = FileSystemDirectoryHandle & {

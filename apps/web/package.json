@@ -20,6 +20,7 @@
     "vite": "^8.4.5"
   },
   "dependencies": {
+    "@flugpost/app": "workspace:*",
     "@flugpost/core": "workspace:*",
     "@flugpost/themes": "workspace:*",
     "@fontsource-variable/figtree": "^5.3.1",

@@ -1,5 +1,5 @@
+import { t } from '@flugpost/app/language'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
-import { t } from '../app/language.ts'
 import { navigate, useRoute } from '../app/router.ts'
 import { look } from '../app/theme.ts'
 import { loadTheme } from '../themes/index.ts'

@@ -1,10 +1,10 @@
+import { useClient, useData, useRun } from '@flugpost/app/data'
+import { shortTime, t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import type { Pending } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, ShieldQuestion, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useClient, useData, useRun } from '../app/data.ts'
-import { shortTime, t } from '../app/language.ts'
 import { navigate } from '../app/router.ts'
-import { store } from '../app/store.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Button, cx, IconButton, Menu, Spinner, useConfirm } from '../ui/index.tsx'
 
