@@ -1,0 +1,72 @@
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preEmulatorBuild UP-TO-DATE
+> Task :app:mergeEmulatorJniLibFolders
+> Task :app:buildKotlinToolingMetadata
+> Task :app:mergeEmulatorNativeLibs
+> Task :app:checkEmulatorDuplicateClasses
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:checkEmulatorAarMetadata
+
+> Task :app:stripEmulatorDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libgifimage.so, libimagepipeline.so, liblynx.so, liblynx_service_api.so, liblynx_v8_bridge.so, liblynxbase.so, liblynxgfx.so, liblynxtrace.so, libnapi.so, libnapi_adapter.so, libnapi_v8.so, libnative-filters.so, libnative-imagetranscoder.so, libquick.so, libserval_svg.so, libsqliteJni.so, libstatic-webp.so, libwasm.so. Run with --info option to learn more.
+
+> Task :app:processEmulatorNavigationResources FROM-CACHE
+> Task :app:extractEmulatorNativeSymbolTables FROM-CACHE
+> Task :app:mergeEmulatorNativeDebugMetadata NO-SOURCE
+> Task :app:compileEmulatorNavigationResources FROM-CACHE
+> Task :app:generateEmulatorResValues FROM-CACHE
+> Task :app:mapEmulatorSourceSetPaths
+> Task :app:generateEmulatorResources FROM-CACHE
+> Task :app:mergeEmulatorResources FROM-CACHE
+> Task :app:packageEmulatorResources FROM-CACHE
+> Task :app:parseEmulatorLocalResources FROM-CACHE
+> Task :app:createEmulatorCompatibleScreenManifests
+> Task :app:extractDeepLinksEmulator FROM-CACHE
+> Task :app:processEmulatorMainManifest FROM-CACHE
+> Task :app:processEmulatorManifest FROM-CACHE
+> Task :app:processEmulatorManifestForPackage FROM-CACHE
+> Task :app:processEmulatorResources FROM-CACHE
+> Task :app:javaPreCompileEmulator FROM-CACHE
+> Task :app:mergeEmulatorArtProfile
+> Task :app:extractProguardFiles
+> Task :app:mergeEmulatorStartupProfile
+> Task :app:mergeEmulatorShaders
+> Task :app:compileEmulatorShaders NO-SOURCE
+> Task :app:generateEmulatorAssets UP-TO-DATE
+> Task :app:mergeEmulatorAssets
+> Task :app:extractEmulatorVersionControlInfo
+> Task :app:collectEmulatorDependencies
+> Task :app:compressEmulatorAssets
+> Task :app:sdkEmulatorDependencyData
+> Task :app:validateSigningEmulator
+> Task :app:writeEmulatorAppMetadata
+> Task :app:writeEmulatorSigningConfigVersions
+
+> Task :app:compileEmulatorKotlin
+w: file:///home/runner/work/Flugpost/Flugpost/apps/phone/android/app/src/main/kotlin/io/github/pyrax/flugpost/Page.kt:57:67 Cannot access 'SmartRefreshLayout' which is a supertype of 'LynxUIRefresh' or one of its arguments. This may be forbidden soon. Check the module classpath for missing or conflicting dependencies.
+w: file:///home/runner/work/Flugpost/Flugpost/apps/phone/android/app/src/main/kotlin/io/github/pyrax/flugpost/Page.kt:61:67 Cannot access 'RefreshHeader' which is a supertype of 'LynxUIRefreshHeader' or one of its arguments. This may be forbidden soon. Check the module classpath for missing or conflicting dependencies.
+
+> Task :app:compileEmulatorJavaWithJavac NO-SOURCE
+> Task :app:mergeEmulatorGeneratedProguardFiles
+> Task :app:processEmulatorJavaRes
+> Task :app:expandEmulatorArtProfileWildcards
+> Task :app:generateEmulatorLintVitalReportModel
+> Task :app:mergeEmulatorJavaResource
+WARNING: R8: Field `java.util.Map com.lynx.xelement.refresh.LynxUIRefresh$createView$1._$_findViewCache` has multiple definitions
+WARNING: R8: Ignoring an implementation of the method `void com.lynx.xelement.refresh.LynxUIRefresh$createView$1._$_clearFindViewByIdCache()` because it has multiple definitions
+WARNING: R8: Ignoring an implementation of the method `android.view.View com.lynx.xelement.refresh.LynxUIRefresh$createView$1._$_findCachedViewById(int)` because it has multiple definitions
+> Task :app:lintVitalAnalyzeEmulator
+> Task :app:lintVitalReportEmulator
+> Task :app:lintVitalEmulator
+> Task :app:minifyEmulatorWithR8
+> Task :app:convertShrunkResourcesToBinaryEmulator FROM-CACHE
+> Task :app:optimizeEmulatorResources FROM-CACHE
+> Task :app:compileEmulatorArtProfile
+> Task :app:packageEmulator
+> Task :app:createEmulatorApkListingFileRedirect
+> Task :app:assembleEmulator
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798068693788.json
+
+BUILD SUCCESSFUL in 1m 14s
+49 actionable tasks: 33 executed, 16 from cache
