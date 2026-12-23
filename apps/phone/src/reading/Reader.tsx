@@ -44,6 +44,7 @@ import {
 import { type Item, openSheet } from '../ui/sheet.tsx'
 import { useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
+import { useFiles } from './files.ts'
 
 export type Hero = ComponentType<{ article: Article }>
 
@@ -107,6 +108,7 @@ export function Reader({ route }: { route: Route }) {
 
 function Body({ article, list }: { article: Article; list: Route }) {
   const actions = useArticleActions()
+  const files = useFiles({ articleId: article.id })
   const { Hero } = useTheme()
   const { data: settings } = useData('settings.get')
   const { data: feeds } = useData('feeds.list')
@@ -147,9 +149,9 @@ function Body({ article, list }: { article: Article; list: Route }) {
         </text>
         <view className="mt-3 flex flex-row flex-wrap items-center">
           <Tap role="link" onTap={() => navigate({ view: 'feed', id: article.feedId })}>
-            <text className="font-strong text-ink text-sm leading-snug">{`${article.feedTitle}   `}</text>
+            <text className="font-strong text-ink text-sm leading-snug">{`${article.feedTitle}\u00A0\u00A0 `}</text>
           </Tap>
-          <text className="text-muted text-sm leading-snug">{facts.join('   ')}</text>
+          <text className="text-muted text-sm leading-snug">{facts.join('\u00A0\u00A0 ')}</text>
         </view>
         {article.change ? <TitleChange article={article} change={article.change} /> : null}
         <Others article={article} list={list} />
@@ -176,7 +178,7 @@ function Body({ article, list }: { article: Article; list: Route }) {
           {settings?.markdown.vault ? (
             <Button
               icon={NotebookPen}
-              onTap={() => void actions.openInObsidian(article.id, settings.markdown.vault)}
+              onTap={() => void files.openInObsidian(settings.markdown.vault)}
             >
               {t('Open in Obsidian')}
             </Button>
@@ -298,6 +300,7 @@ function Note({ article }: { article: Article }) {
 
 function Toolbar({ article }: { article: Article | undefined }) {
   const actions = useArticleActions()
+  const files = useFiles({ articleId: article?.id })
   const { data: settings } = useData('settings.get')
   const { data: ai } = useData('ai.state')
   const busy = rewriting.use()
@@ -375,17 +378,17 @@ function Toolbar({ article }: { article: Article | undefined }) {
       {
         label: t('Copy as Markdown'),
         icon: FileText,
-        run: () => void actions.copyMarkdown(article.id),
+        run: () => void files.copy(),
       },
       {
         label: t('Save as Markdown file'),
         icon: FileDown,
-        run: () => void actions.saveMarkdown(article.id),
+        run: () => void files.save(),
       },
       {
         label: t('Open in Obsidian'),
         icon: NotebookPen,
-        run: () => void actions.openInObsidian(article.id, settings?.markdown.vault ?? ''),
+        run: () => void files.openInObsidian(settings?.markdown.vault ?? ''),
       },
     ]
     openSheet({ items: items.filter((item) => item !== false) })

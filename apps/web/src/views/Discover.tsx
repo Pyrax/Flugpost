@@ -1,50 +1,34 @@
-import { useData, useRun } from '@flugpost/app/data'
+import { useData } from '@flugpost/app/data'
+import {
+  type FeedTopic,
+  type Language,
+  languageFrom,
+  languageNames,
+  useFollow,
+  useGoogleNews,
+} from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
-import { toast } from '@flugpost/app/toast'
 import { languages, topics } from '@flugpost/core'
 import { Check, Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { navigate } from '../app/router.ts'
-import { play } from '../app/sound.ts'
 import { Button, cx, Field, Loading, Segments, Select } from '../ui/index.tsx'
 
-export const languageNames: Record<(typeof languages)[number], string> = {
-  en: 'English',
-  de: 'Deutsch',
-  fr: 'Français',
-  es: 'Español',
-}
+type Choice = Language | 'every'
 
-const spoken = () => {
-  const own = navigator.languages.map((code) => code.slice(0, 2))
-  return languages.find((code) => own.includes(code)) ?? 'en'
-}
-
-type Language = (typeof languages)[number] | 'every'
+const openFeed = (id: string) => navigate({ view: 'feed', id })
 
 export function Discover() {
-  const [topic, setTopic] = useState<(typeof topics)[number]>()
-  const [language, setLanguage] = useState<Language>(spoken)
+  const [topic, setTopic] = useState<FeedTopic>()
+  const [language, setLanguage] = useState<Choice>(() => languageFrom(navigator.languages))
   const [query, setQuery] = useState('')
-  const [busy, setBusy] = useState<string>()
   const words = useDeferredValue(query)
-  const run = useRun()
+  const { busy, follow } = useFollow(openFeed)
   const { data } = useData(
     'discover.browse',
     { topic, language: language === 'every' ? undefined : language, query: words || undefined },
     { keep: true },
   )
-
-  const add = async (feed: { url: string; title: string }) => {
-    setBusy(feed.url)
-    const result = await run('feeds.add', { url: feed.url, title: feed.title })
-    setBusy(undefined)
-    if (!result) return
-    play('save')
-    toast(t('{name} added', { name: feed.title }), {
-      action: { label: t('Open'), run: () => navigate({ view: 'feed', id: result.id }) },
-    })
-  }
 
   return (
     <div className="grid gap-6">
@@ -65,7 +49,7 @@ export function Discover() {
         <Select
           aria-label={t('Language')}
           value={language}
-          onChange={(event) => setLanguage(event.target.value as Language)}
+          onChange={(event) => setLanguage(event.target.value as Choice)}
         >
           <option value="every">{t('Every language')}</option>
           {languages.map((code) => (
@@ -105,7 +89,7 @@ export function Discover() {
                   small
                   busy={busy === feed.url}
                   aria-label={t('Add {name}', { name: feed.title })}
-                  onClick={() => void add(feed)}
+                  onClick={() => void follow(feed)}
                 >
                   <Plus className={cx('size-4', busy === feed.url && 'hidden')} /> {t('Add')}
                 </Button>
@@ -119,26 +103,14 @@ export function Discover() {
   )
 }
 
-/** Google allows its feeds for personal use only, so this is never the default and says so. */
-function GoogleNews({ language }: { language: (typeof languages)[number] }) {
-  const run = useRun()
-  const [query, setQuery] = useState('')
-  const [busy, setBusy] = useState(false)
+function GoogleNews({ language }: { language: Language }) {
+  const { query, setQuery, busy, add } = useGoogleNews(language, openFeed)
   return (
     <form
       className="grid gap-3 rounded-ui border border-line p-5"
-      onSubmit={async (event) => {
+      onSubmit={(event) => {
         event.preventDefault()
-        setBusy(true)
-        const feed = await run('discover.googleNews', { query, language })
-        const added = feed && (await run('feeds.add', { url: feed.url, title: feed.title }))
-        setBusy(false)
-        if (!added) return
-        play('save')
-        setQuery('')
-        toast(t('{name} added', { name: feed.title }), {
-          action: { label: t('Open'), run: () => navigate({ view: 'feed', id: added.id }) },
-        })
+        void add()
       }}
     >
       <div className="flex flex-wrap items-end gap-2">

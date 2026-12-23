@@ -1,10 +1,18 @@
-import { messageOf, useClient, useData, useRun } from '@flugpost/app/data'
+import {
+  type AiState,
+  aiRoles,
+  modelOf,
+  type Provider,
+  privacyTexts,
+  useConnect,
+  useModelChoice,
+} from '@flugpost/app/ai'
+import { useData, useRun } from '@flugpost/app/data'
 import { number, plural, t } from '@flugpost/app/language'
-import { toast } from '@flugpost/app/toast'
-import type { AiRole, Output } from '@flugpost/core'
+import { choices } from '@flugpost/app/settings'
+import type { AiRole } from '@flugpost/core'
 import { CloudUpload, Laptop, Plus, ShieldAlert, Trash2, UserRound } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { play } from '../../app/sound.ts'
 import {
   Button,
   Choice,
@@ -19,44 +27,26 @@ import {
 } from '../../ui/index.tsx'
 import { Section, useSettings } from './parts.tsx'
 
-type State = Output<'ai.state'>
-type ProviderView = State['providers'][number]
-
-/** Where articles go when this service is used. Shown wherever a service is chosen. */
-export const privacyLabels: Record<ProviderView['privacy'], { text: string; icon: ReactNode }> = {
-  local: { text: 'Stays on this computer', icon: <Laptop /> },
-  account: { text: 'Goes to your own account', icon: <UserRound /> },
-  cloud: { text: 'Goes to the provider', icon: <CloudUpload /> },
-  training: { text: 'The provider may learn from it', icon: <ShieldAlert /> },
+const privacyIcons: Record<Provider['privacy'], ReactNode> = {
+  local: <Laptop />,
+  account: <UserRound />,
+  cloud: <CloudUpload />,
+  training: <ShieldAlert />,
 }
 
-const Privacy = ({ kind }: { kind: ProviderView['privacy'] }) => (
+const Privacy = ({ kind }: { kind: Provider['privacy'] }) => (
   <span
     className={`inline-flex items-center gap-1.5 text-sm [&_svg]:size-4 ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
   >
-    {privacyLabels[kind].icon} {t(privacyLabels[kind].text)}
+    {privacyIcons[kind]} {t(privacyTexts[kind])}
   </span>
 )
-
-const roles: { role: AiRole; name: string; hint: string }[] = [
-  {
-    role: 'texts',
-    name: 'Titles and rewriting',
-    hint: 'Used often. A small, cheap model is enough.',
-  },
-  { role: 'chat', name: 'Assistant and summaries', hint: 'Used rarely. A strong model pays off.' },
-  {
-    role: 'decisions',
-    name: 'Quick decisions',
-    hint: 'Yes or no questions for alerts and clickbait. Decision models cost a fraction of the others.',
-  },
-]
 
 export function Ai() {
   const { data: ai } = useData('ai.state')
   const { data: me } = useData('accounts.me')
   const { settings, set } = useSettings()
-  const [adding, setAdding] = useState<ProviderView | 'choose'>()
+  const [adding, setAdding] = useState<Provider | 'choose'>()
   if (!ai || !settings) return <Loading />
   const ready = Boolean(ai.ready.texts || ai.ready.chat)
   const isServerOwner = me?.host === 'server' && me.role === 'owner'
@@ -87,7 +77,7 @@ export function Ai() {
       {ready && (
         <>
           <Section title={t('Which model does what')}>
-            {roles.map((entry) => (
+            {aiRoles.map((entry) => (
               <RolePicker key={entry.role} {...entry} state={ai} shared={false} />
             ))}
           </Section>
@@ -97,14 +87,7 @@ export function Ai() {
               label={t('Stop for the month after')}
               hint={t('{n} tokens used this month', { n: number(ai.used) })}
               value={settings.ai.monthlyTokens}
-              options={[
-                [500_000, t('{n} million tokens', { n: 0.5 })],
-                [1_000_000, t('{n} million tokens', { n: 1 })],
-                [3_000_000, t('{n} million tokens', { n: 3 })],
-                [10_000_000, t('{n} million tokens', { n: 10 })],
-                [50_000_000, t('{n} million tokens', { n: 50 })],
-                [0, t('No limit')],
-              ]}
+              options={choices.tokens()}
               onChange={(monthlyTokens) => void set({ ai: { monthlyTokens } })}
             />
             <Usage rows={ai.usage} />
@@ -120,7 +103,7 @@ export function Ai() {
         >
           <Connections state={ai} shared />
           {ai.shared.connections.length > 0 &&
-            roles.map((entry) => <RolePicker key={entry.role} {...entry} state={ai} shared />)}
+            aiRoles.map((entry) => <RolePicker key={entry.role} {...entry} state={ai} shared />)}
         </Section>
       )}
       <Connect
@@ -134,7 +117,7 @@ export function Ai() {
   )
 }
 
-function Connections({ state, shared }: { state: State; shared: boolean }) {
+function Connections({ state, shared }: { state: AiState; shared: boolean }) {
   const run = useRun()
   const [dialog, confirm] = useConfirm()
   const list = shared ? state.shared.connections : state.own.connections
@@ -181,16 +164,10 @@ function RolePicker({
   role: AiRole
   name: string
   hint: string
-  state: State
+  state: AiState
   shared: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const config = shared ? state.shared : state.own
-  const assignment = config.roles[role]
-  const inherited = !shared && !assignment ? state.shared.roles[role] : undefined
-  const now = assignment ?? inherited
-  const all = [...state.own.connections, ...state.shared.connections]
-  const connection = all.find(({ id }) => id === now?.connection)
   return (
     <div className="setting">
       <div className="min-w-0">
@@ -198,9 +175,7 @@ function RolePicker({
         <div className="hint">{t(hint)}</div>
       </div>
       <Button small onClick={() => setOpen(true)} className="max-w-full">
-        <span className="truncate">
-          {now ? `${connection?.name ?? ''}${now.model ? `: ${now.model}` : ''}` : t('Off')}
-        </span>
+        <span className="truncate">{modelOf(state, role, shared)}</span>
       </Button>
       {open && (
         <PickModel
@@ -224,80 +199,60 @@ function PickModel({
 }: {
   role: AiRole
   title: string
-  state: State
+  state: AiState
   shared: boolean
   onClose: () => void
 }) {
-  const run = useRun()
-  const config = shared ? state.shared : state.own
-  const [connection, setConnection] = useState(
-    config.roles[role]?.connection ?? config.connections[0]?.id ?? '',
-  )
-  const [model, setModel] = useState(config.roles[role]?.model ?? '')
-  const { data, error, isFetching } = useData(
-    'ai.models',
-    { id: connection, shared },
-    { enabled: Boolean(connection) },
-  )
-  const suggestions =
-    role === 'decisions'
-      ? [...(data?.decisions ?? []), ...(data?.models ?? [])]
-      : (data?.models ?? [])
-  const save = async (next?: string) => {
-    if ((await run('ai.assign', { role, connection: next, model, shared })) !== false) onClose()
-  }
+  const choice = useModelChoice(role, state, shared)
+  const { connections, models } = choice
   return (
     <Dialog title={title} open onClose={onClose}>
       <form
         className="grid gap-4"
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault()
-          void save(connection)
+          if (await choice.save()) onClose()
         }}
       >
-        {config.connections.length === 0 ? (
+        {connections.length === 0 ? (
           <p className="text-muted">{t('Connect an AI of your own to choose a model.')}</p>
         ) : (
           <>
             <Choice
               label={t('Connection')}
-              value={connection}
-              options={config.connections.map(({ id, name }) => [id, name])}
-              onChange={(next) => {
-                setConnection(next)
-                setModel('')
-              }}
+              value={choice.connection}
+              options={connections.map(({ id, name }) => [id, name])}
+              onChange={choice.setConnection}
             />
             <Field
               label={t('Model')}
               list="models"
-              placeholder={isFetching ? t('Loading the models') : t('The usual one')}
-              value={model}
+              placeholder={choice.loading ? t('Loading the models') : t('The usual one')}
+              value={choice.model}
               spellCheck={false}
               autoCapitalize="none"
               hint={
-                error
-                  ? messageOf(error)
-                  : suggestions.length > 0
-                    ? plural(
-                        suggestions.length,
-                        '{n} model to choose from',
-                        '{n} models to choose from',
-                      )
-                    : undefined
+                choice.problem ??
+                (models.length > 0
+                  ? plural(models.length, '{n} model to choose from', '{n} models to choose from')
+                  : undefined)
               }
-              onChange={(event) => setModel(event.target.value)}
+              onChange={(event) => choice.setModel(event.target.value)}
             />
             <datalist id="models">
-              {suggestions.map((name) => (
+              {models.map((name) => (
                 <option key={name} value={name} />
               ))}
             </datalist>
           </>
         )}
         <div className="flex justify-end gap-2">
-          {config.roles[role] && <Button onClick={() => void save()}>{t('Switch off')}</Button>}
-          <Button look="solid" type="submit" disabled={!connection}>
+          {choice.isOn && (
+            <Button onClick={async () => (await choice.switchOff()) && onClose()}>
+              {t('Switch off')}
+            </Button>
+          )}
+          <Button look="solid" type="submit" disabled={!choice.connection}>
             {t('Use this model')}
           </Button>
         </div>
@@ -328,11 +283,7 @@ function Wishes() {
       <Choice
         label={t('Rewrite titles')}
         value={ai.titles}
-        options={[
-          ['never', t('Never')],
-          ['clickbait', t('Only clickbait')],
-          ['always', t('Always')],
-        ]}
+        options={choices.titles()}
         onChange={(titles) => void set({ ai: { titles } })}
       />
       <Switch
@@ -365,7 +316,7 @@ function Wishes() {
   )
 }
 
-function Usage({ rows }: { rows: State['usage'] }) {
+function Usage({ rows }: { rows: AiState['usage'] }) {
   if (rows.length === 0) return null
   return (
     <table className="stats-table mt-3">
@@ -400,10 +351,10 @@ function Connect({
   onChoose,
   onClose,
 }: {
-  state: State
-  open: ProviderView | 'choose' | undefined
+  state: AiState
+  open: Provider | 'choose' | undefined
   canShare: boolean
-  onChoose: (provider: ProviderView) => void
+  onChoose: (provider: Provider) => void
   onClose: () => void
 }) {
   const provider = typeof open === 'object' ? open : undefined
@@ -443,61 +394,40 @@ function ConnectForm({
   canShare,
   onClose,
 }: {
-  provider: ProviderView
+  provider: Provider
   canShare: boolean
   onClose: () => void
 }) {
-  const client = useClient()
-  const [key, setKey] = useState('')
-  const [baseUrl, setBaseUrl] = useState(provider.baseUrl ?? '')
-  const [shared, setShared] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
-  const needsUrl =
-    provider.id === 'custom' || provider.privacy === 'local' || provider.id === 'cloudflare'
+  const form = useConnect(provider)
+  const { change } = form
   return (
     <form
       className="grid gap-4"
       onSubmit={async (event) => {
         event.preventDefault()
-        setBusy(true)
-        setProblem('')
-        try {
-          await client.call('ai.connect', {
-            provider: provider.id,
-            key: key || undefined,
-            baseUrl: needsUrl && baseUrl ? baseUrl : undefined,
-            shared,
-          })
-          play('save')
-          toast(t('{name} is connected', { name: provider.name }))
-          onClose()
-        } catch (error) {
-          setProblem(messageOf(error))
-        }
-        setBusy(false)
+        if (await form.connect()) onClose()
       }}
     >
       <p className="text-muted leading-relaxed">{t(provider.hint)}</p>
       <Privacy kind={provider.privacy} />
-      {needsUrl && (
+      {form.needsUrl && (
         <Field
           label={t('Address')}
           type="url"
           required={provider.id === 'custom'}
           placeholder="https://"
-          value={baseUrl}
+          value={form.baseUrl}
           spellCheck={false}
-          onChange={(event) => setBaseUrl(event.target.value)}
+          onChange={(event) => change({ baseUrl: event.target.value })}
         />
       )}
-      {(provider.keyUrl || provider.id === 'custom') && (
+      {form.takesKey && (
         <Field
           label={t('API key')}
           type="password"
           autoComplete="off"
           required={Boolean(provider.keyUrl)}
-          value={key}
+          value={form.key}
           hint={
             provider.keyUrl && (
               <a className="link" href={provider.keyUrl} target="_blank" rel="noopener noreferrer">
@@ -505,24 +435,24 @@ function ConnectForm({
               </a>
             )
           }
-          onChange={(event) => setKey(event.target.value)}
+          onChange={(event) => change({ key: event.target.value })}
         />
       )}
       {canShare && (
         <Switch
           label={t('Everyone on this server may use it')}
           hint={t('Only you can see and change it.')}
-          checked={shared}
-          onChange={setShared}
+          checked={form.shared}
+          onChange={(shared) => change({ shared })}
         />
       )}
-      {problem && (
+      {form.problem && (
         <p role="alert" className="text-alert">
-          {problem}
+          {form.problem}
         </p>
       )}
-      <Button look="solid" type="submit" busy={busy} className="justify-self-end">
-        {t(busy ? 'Trying it out' : 'Connect')}
+      <Button look="solid" type="submit" busy={form.busy} className="justify-self-end">
+        {t(form.busy ? 'Trying it out' : 'Connect')}
       </Button>
     </form>
   )

@@ -1,7 +1,16 @@
 import { useClient, useData, useRun } from '@flugpost/app/data'
-import { fullDate, longTime, plural, shortTime, t } from '@flugpost/app/language'
+import { longTime, plural, t } from '@flugpost/app/language'
+import {
+  factsOf,
+  lengths,
+  period,
+  type SummaryFilter,
+  sizeOf,
+  summaryFilters,
+  useNewSummary,
+} from '@flugpost/app/summaries'
 import { toast } from '@flugpost/app/toast'
-import type { Summary, SummaryKind } from '@flugpost/core'
+import type { Summary } from '@flugpost/core'
 import {
   ArrowLeft,
   Ellipsis,
@@ -14,7 +23,6 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { goBack, navigate, pathOf } from '../app/router.ts'
-import { play } from '../app/sound.ts'
 import { AiText } from '../reading/Content.tsx'
 import {
   Button,
@@ -31,25 +39,8 @@ import {
   useConfirm,
 } from '../ui/index.tsx'
 
-const names: Record<SummaryKind, string> = {
-  visit: 'Briefing',
-  day: 'Day',
-  week: 'Week',
-  month: 'Month',
-  topic: 'Topic',
-}
-type Filter = 'every' | Exclude<SummaryKind, 'visit'>
-
-/** The period a summary covers, such as Wednesday 23 December, or 17 Dec to 23 Dec. */
-export function period({ kind, startsAt, endsAt }: Summary): string {
-  const days = (endsAt - startsAt) / 86_400_000
-  return kind === 'day' || days <= 1.5
-    ? fullDate(endsAt - 60_000)
-    : t('{from} to {to}', { from: shortTime(startsAt, 0), to: shortTime(endsAt - 60_000, 0) })
-}
-
 export function Summaries({ id }: { id?: string }) {
-  const [filter, setFilter] = useState<Filter>('every')
+  const [filter, setFilter] = useState<SummaryFilter>('every')
   const [creating, setCreating] = useState(false)
   const kind = filter === 'every' ? undefined : filter
   const { data, error, refetch } = useData('summaries.list', { kind }, { keep: true })
@@ -65,16 +56,10 @@ export function Summaries({ id }: { id?: string }) {
           </Button>
         </header>
         <div className="flex-none px-4 pt-3 pb-1">
-          <Segments<Filter>
+          <Segments<SummaryFilter>
             label={t('Which summaries')}
             value={filter}
-            options={[
-              ['every', t('All')],
-              ['day', t('Day')],
-              ['week', t('Week')],
-              ['month', t('Month')],
-              ['topic', t('Topic')],
-            ]}
+            options={summaryFilters()}
             onChange={setFilter}
             className="segments-small"
           />
@@ -106,9 +91,9 @@ export function Summaries({ id }: { id?: string }) {
                 <span className="min-w-0">
                   <span className="row-title block">{summary.title}</span>
                   <span className="meta">
-                    <span>{summary.topic ?? t(names[summary.kind])}</span>
-                    <span>{period(summary)}</span>
-                    <span>{plural(summary.articles, '{n} article', '{n} articles')}</span>
+                    {factsOf(summary).map((fact) => (
+                      <span key={fact}>{fact}</span>
+                    ))}
                   </span>
                 </span>
               </a>
@@ -200,14 +185,7 @@ function SummaryView({ id }: { id: string }) {
             <h1 className="reader-title head">{summary.title}</h1>
             <div className="mt-3 flex flex-wrap gap-x-2.5 text-[0.9375rem] text-muted">
               <span>{period(summary)}</span>
-              <span>
-                {plural(summary.articles, '{n} article', '{n} articles')},{' '}
-                {plural(
-                  new Set(summary.sources.map(({ outlet }) => outlet)).size,
-                  '{n} outlet',
-                  '{n} outlets',
-                )}
-              </span>
+              <span>{sizeOf(summary)}</span>
             </div>
             <WrittenBy summary={summary} />
             <div className="mt-7">
@@ -266,12 +244,10 @@ function WrittenBy({ summary }: { summary: Summary }) {
 }
 
 function Create({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const run = useRun()
-  const [length, setLength] = useState<'day' | 'week' | 'month'>('day')
-  const [topic, setTopic] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { period, topic, change, busy, write } = useNewSummary()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every new summary begins without a topic
   useEffect(() => {
-    if (open) setTopic('')
+    if (open) change({ topic: '' })
   }, [open])
   return (
     <Dialog title={t('New summary')} open={open} onClose={onClose}>
@@ -279,29 +255,19 @@ function Create({ open, onClose }: { open: boolean; onClose: () => void }) {
         className="grid gap-5"
         onSubmit={async (event) => {
           event.preventDefault()
-          setBusy(true)
-          const summary = await run('summaries.create', {
-            period: length,
-            topic: topic || undefined,
-          })
-          setBusy(false)
-          if (!summary) return
-          play('news')
+          const id = await write()
+          if (!id) return
           onClose()
-          navigate({ view: 'summaries', id: summary.id })
+          navigate({ view: 'summaries', id })
         }}
       >
         <div className="grid justify-items-start gap-2">
           <span className="font-semibold text-[0.9375rem]">{t('Time')}</span>
           <Segments
             label={t('Time')}
-            value={length}
-            options={[
-              ['day', t('Last day')],
-              ['week', t('Last week')],
-              ['month', t('Last month')],
-            ]}
-            onChange={setLength}
+            value={period}
+            options={lengths()}
+            onChange={(period) => change({ period })}
           />
         </div>
         <Field
@@ -309,7 +275,7 @@ function Create({ open, onClose }: { open: boolean; onClose: () => void }) {
           placeholder={t('Everything')}
           hint={t('For example night trains, Linux or the name of a company')}
           value={topic}
-          onChange={(event) => setTopic(event.target.value)}
+          onChange={(event) => change({ topic: event.target.value })}
         />
         <Button look="solid" type="submit" disabled={busy} className={cx('justify-self-end')}>
           {busy ? <Spinner /> : <Sparkles className="size-4" />}

@@ -1,18 +1,15 @@
-import { useData, useRun } from '@flugpost/app/data'
+import { useRun } from '@flugpost/app/data'
+import { type Language, languageFrom, languageNames, useFirstFeeds } from '@flugpost/app/feeds'
 import { plural, t } from '@flugpost/app/language'
-import { languages, topics } from '@flugpost/core'
+import { languages } from '@flugpost/core'
 import { ArrowRight, Check } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { navigate } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, cx, Segments } from '../ui/index.tsx'
-import { languageNames } from './Discover.tsx'
-import { AddFeed, useOpml } from './Feeds.tsx'
+import { AddFeed, useOpmlFiles } from './Feeds.tsx'
 import { ThemePicker } from './settings/Appearance.tsx'
-
-type Topic = (typeof topics)[number]
-type Language = (typeof languages)[number]
 
 /** Two questions, both can be skipped: what to read, and how it should look. */
 export function Welcome({ theme: { Scene }, onDone }: { theme: ThemeModule; onDone: () => void }) {
@@ -90,58 +87,9 @@ function Step({
 }
 
 function ChooseFeeds({ onNext }: { onNext: () => void }) {
-  const run = useRun()
-  const opml = useOpml()
-  const own = navigator.languages.map((code) => code.slice(0, 2))
-  const [language, setLanguage] = useState<Language>(
-    languages.find((code) => own.includes(code)) ?? 'en',
-  )
-  const [chosen, setChosen] = useState<Topic[]>([])
-  const [left, setLeft] = useState<Set<string>>(new Set())
-  const [busy, setBusy] = useState(false)
-  const { data: all } = useData('discover.browse', { language })
-  const { data: mine } = useData('feeds.list')
-  const hasFeeds = (mine?.feeds.length ?? 0) > 0
-
-  const suggested = useMemo(
-    () =>
-      chosen.map((topic) => ({
-        topic,
-        feeds: (all ?? []).filter((feed) => feed.topic === topic).slice(0, 5),
-      })),
-    [all, chosen],
-  )
-  const selected = suggested.flatMap(({ feeds }) => feeds).filter(({ url }) => !left.has(url))
-  const offered = topics.filter((topic) => all?.some((feed) => feed.topic === topic))
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another language has other feeds
-  useEffect(() => {
-    setLeft(new Set())
-  }, [language])
-
-  const finish = async () => {
-    if (selected.length === 0) return onNext()
-    setBusy(true)
-    const safe = (text: string) =>
-      text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
-    const outlines = suggested
-      .map(
-        ({ topic, feeds }) =>
-          `<outline text="${safe(t(topic))}">${feeds
-            .filter(({ url }) => !left.has(url))
-            .map(
-              ({ title, url }) =>
-                `<outline type="rss" text="${safe(title)}" xmlUrl="${safe(url)}"/>`,
-            )
-            .join('')}</outline>`,
-      )
-      .join('')
-    const result = await run('feeds.import', {
-      opml: `<opml version="2.0"><body>${outlines}</body></opml>`,
-    })
-    setBusy(false)
-    if (result) onNext()
-  }
-
+  const opml = useOpmlFiles()
+  const feeds = useFirstFeeds(languageFrom(navigator.languages))
+  const { count, already, chosen } = feeds
   return (
     <Step
       title={t('What do you want to read?')}
@@ -149,26 +97,24 @@ function ChooseFeeds({ onNext }: { onNext: () => void }) {
       action={
         <Button
           look="solid"
-          busy={busy}
-          disabled={selected.length === 0 && !hasFeeds}
-          onClick={() => void finish()}
+          busy={feeds.busy}
+          disabled={count === 0 && already === 0}
+          onClick={async () => (count === 0 || (await feeds.add())) && onNext()}
         >
-          {selected.length > 0
-            ? plural(selected.length, 'Add {n} feed', 'Add {n} feeds')
-            : t('Continue')}
+          {count > 0 ? plural(count, 'Add {n} feed', 'Add {n} feeds') : t('Continue')}
           <ArrowRight className="size-4" />
         </Button>
       }
     >
       <Segments<Language>
         label={t('Language')}
-        value={language}
+        value={feeds.language}
         options={languages.map((code) => [code, languageNames[code]])}
-        onChange={setLanguage}
+        onChange={feeds.setLanguage}
         className="justify-self-start"
       />
       <div className="flex flex-wrap gap-2">
-        {offered.map((topic) => {
+        {feeds.topics.map((topic) => {
           const on = chosen.includes(topic)
           return (
             <button
@@ -178,7 +124,7 @@ function ChooseFeeds({ onNext }: { onNext: () => void }) {
               className={cx('topic', on && 'topic-on')}
               onClick={() => {
                 play('move')
-                setChosen(on ? chosen.filter((entry) => entry !== topic) : [...chosen, topic])
+                feeds.toggleTopic(topic)
               }}
             >
               {on && <Check className="size-4" />} {t(topic)}
@@ -186,21 +132,17 @@ function ChooseFeeds({ onNext }: { onNext: () => void }) {
           )
         })}
       </div>
-      {suggested.map(({ topic, feeds }) => (
+      {feeds.groups.map(({ topic, feeds: list }) => (
         <fieldset key={topic}>
           <legend className="head text-xl">{t(topic)}</legend>
           <div className="mt-1.5 grid gap-x-8 sm:grid-cols-2">
-            {feeds.map((feed) => (
+            {list.map((feed) => (
               <label key={feed.url} className="flex items-start gap-3 py-2">
                 <input
                   type="checkbox"
                   className="mt-1 size-4 flex-none accent-accent"
-                  checked={!left.has(feed.url)}
-                  onChange={() => {
-                    const next = new Set(left)
-                    if (!next.delete(feed.url)) next.add(feed.url)
-                    setLeft(next)
-                  }}
+                  checked={feeds.isOn(feed.url)}
+                  onChange={() => feeds.toggleFeed(feed.url)}
                 />
                 <span className="min-w-0">
                   <span className="block font-medium">{feed.title}</span>
@@ -214,10 +156,10 @@ function ChooseFeeds({ onNext }: { onNext: () => void }) {
       <div className="grid gap-3 border-line border-t pt-5">
         <h2 className="head text-xl">{t('Or add a website you already know')}</h2>
         <AddFeed />
-        {hasFeeds && (
+        {already > 0 && (
           <p className="flex items-center gap-2 text-muted">
             <Check className="size-4 text-accent" />
-            {plural(mine?.feeds.length ?? 0, '{n} feed so far', '{n} feeds so far')}
+            {plural(already, '{n} feed so far', '{n} feeds so far')}
           </p>
         )}
         <p className="text-muted">

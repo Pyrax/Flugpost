@@ -1,4 +1,7 @@
-/** Teaches regular expressions the character classes of Unicode, such as \p{L}. See build/unicode.ts for the lists. */
+/**
+ * Teaches regular expressions the character classes of Unicode, such as \p{L}. See build/unicode.ts for the lists.
+ * It also writes \- between brackets in another way, because Lynx refuses it together with the flag "u".
+ */
 
 type Lists = Record<string, string>
 
@@ -23,6 +26,7 @@ export function spellOut(source: string, lists: Lists): string {
   return source.replace(/\\([pP])\{(\w+)\}|\\.|[[\]]/g, (match, kind?: string, name = '') => {
     if (match === '[') isInside = true
     if (match === ']') isInside = false
+    if (match === '\\-' && isInside) return '\\x2d'
     if (!kind) return match
     const list = lists[name]
     if (list === undefined) throw new SyntaxError(`Unknown class of characters: ${name}`)
@@ -33,12 +37,15 @@ export function spellOut(source: string, lists: Lists): string {
   })
 }
 
+const isHard = (source: string, flags = '') =>
+  /\\p\{/i.test(source) || (flags.includes('u') && source.includes('\\-'))
+
 /** Replaces RegExp with one that puts the characters in first. The patterns it makes are ordinary ones. */
 export function teach(Native: RegExpConstructor, lists: Lists): RegExpConstructor {
   const made = new Map<string, string>()
   // An arrow function could not be used with "new".
   function make(source: string | RegExp = '', flags?: string): RegExp {
-    if (typeof source !== 'string' || !/\\p\{/i.test(source)) return new Native(source, flags)
+    if (typeof source !== 'string' || !isHard(source, flags)) return new Native(source, flags)
     let full = made.get(source)
     if (full === undefined) {
       full = spellOut(source, lists)

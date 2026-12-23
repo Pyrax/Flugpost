@@ -16,8 +16,6 @@ export function useArticleActions() {
   const run = useRun()
   const marks = useMarks()
 
-  const markdown = (id: string) => run('markdown.get', { articleId: id })
-
   return {
     ...marks,
     openOriginal: ({ url }: Pick<ArticleRow, 'url'>) => {
@@ -28,27 +26,6 @@ export function useArticleActions() {
     },
     share({ title, url }: Pick<ArticleRow, 'title' | 'url'>) {
       if (url) bridge().share(title ? `${title}\n${url}` : url)
-    },
-    async copyMarkdown(id: string) {
-      const file = await markdown(id)
-      if (file) copy(file.content, t('Copied as Markdown'))
-    },
-    async saveMarkdown(id: string) {
-      const file = await markdown(id)
-      if (file) bridge().saveText(file.path.split('/').at(-1) ?? 'article.md', file.content)
-    },
-    async openInObsidian(id: string, vault: string) {
-      const file = await markdown(id)
-      if (!file) return
-      const parts = [`file=${encodeURIComponent(file.path.replace(/\.md$/, ''))}`]
-      if (vault) parts.push(`vault=${encodeURIComponent(vault)}`)
-      // Long texts do not fit into an address, so they travel over the clipboard.
-      if (file.content.length < 6000) parts.push(`content=${encodeURIComponent(file.content)}`)
-      else {
-        bridge().copy(file.content)
-        parts.push('clipboard=true')
-      }
-      openLink(`obsidian://new?${parts.join('&')}`)
     },
     async loadFull(article: Article) {
       const full = await run('articles.loadFull', { id: article.id })

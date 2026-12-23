@@ -120,7 +120,7 @@ export const nightMarket: PhoneTheme = {
             style={{ clipPath: shape(20) }}
           >
             <text className="font-strong text-on-alert-fill text-xs">
-              {`${t('Alert')}   ${home.outletOf(article) ?? ''}`}
+              {`${t('Alert')}\u00A0\u00A0 ${home.outletOf(article) ?? ''}`}
             </text>
             <text className="font-head text-on-alert-fill text-xl leading-head tracking-head">
               {titleOf(article)}

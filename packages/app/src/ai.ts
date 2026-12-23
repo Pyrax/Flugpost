@@ -1,0 +1,138 @@
+import type { AiRole, Output } from '@flugpost/core'
+import { useState } from 'react'
+import { messageOf, useClient, useData, useRun } from './data.ts'
+import { play } from './feedback.ts'
+import { t } from './language.ts'
+import { toast } from './toast.ts'
+
+export type AiState = Output<'ai.state'>
+export type Provider = AiState['providers'][number]
+
+/** Where articles go when this service is used. Shown wherever a service is chosen. */
+export const privacyTexts: Record<Provider['privacy'], string> = {
+  local: 'Stays on your own computer',
+  account: 'Goes to your own account',
+  cloud: 'Goes to the provider',
+  training: 'The provider may learn from it',
+}
+
+export const aiRoles: { role: AiRole; name: string; hint: string }[] = [
+  {
+    role: 'texts',
+    name: 'Titles and rewriting',
+    hint: 'Used often. A small, cheap model is enough.',
+  },
+  { role: 'chat', name: 'Assistant and summaries', hint: 'Used rarely. A strong model pays off.' },
+  {
+    role: 'decisions',
+    name: 'Quick decisions',
+    hint: 'Yes or no questions for alerts and clickbait. Decision models cost a fraction of the others.',
+  },
+]
+
+/** The model that works for a role right now, or "Off". */
+export function modelOf(state: AiState, role: AiRole, shared: boolean): string {
+  const own = (shared ? state.shared : state.own).roles[role]
+  const now = own ?? (shared ? undefined : state.shared.roles[role])
+  if (!now) return t('Off')
+  const all = [...state.own.connections, ...state.shared.connections]
+  const name = all.find(({ id }) => id === now.connection)?.name ?? ''
+  return now.model ? `${name}: ${now.model}` : name
+}
+
+/** Chooses the connection and the model for a role. */
+export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
+  const run = useRun()
+  const { roles, connections } = shared ? state.shared : state.own
+  const [connection, setConnection] = useState(roles[role]?.connection ?? connections[0]?.id ?? '')
+  const [model, setModel] = useState(roles[role]?.model ?? '')
+  const { data, error, isFetching } = useData(
+    'ai.models',
+    { id: connection, shared },
+    { enabled: Boolean(connection) },
+  )
+  const assign = async (next?: string) =>
+    (await run('ai.assign', { role, connection: next, model, shared })) !== false
+  return {
+    connections,
+    connection,
+    setConnection(next: string) {
+      setConnection(next)
+      setModel('')
+    },
+    model,
+    setModel,
+    models: [...(role === 'decisions' ? (data?.decisions ?? []) : []), ...(data?.models ?? [])],
+    problem: error ? messageOf(error) : undefined,
+    loading: isFetching,
+    isOn: Boolean(roles[role]),
+    save: () => assign(connection),
+    switchOff: () => assign(),
+  }
+}
+
+/** Connects a service after it has answered once. */
+export function useConnect(provider: Provider) {
+  const client = useClient()
+  const [form, setForm] = useState({ key: '', baseUrl: provider.baseUrl ?? '', shared: false })
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const needsUrl =
+    provider.id === 'custom' || provider.privacy === 'local' || provider.id === 'cloudflare'
+  return {
+    ...form,
+    change: (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch })),
+    needsUrl,
+    takesKey: Boolean(provider.keyUrl) || provider.id === 'custom',
+    busy,
+    problem,
+    async connect() {
+      setBusy(true)
+      setProblem('')
+      const { key, baseUrl, shared } = form
+      let isConnected = false
+      try {
+        await client.call('ai.connect', {
+          provider: provider.id,
+          key: key.trim() || undefined,
+          baseUrl: needsUrl && baseUrl.trim() ? baseUrl.trim() : undefined,
+          shared,
+        })
+        play('save')
+        toast(t('{name} is connected', { name: provider.name }))
+        isConnected = true
+      } catch (error) {
+        setProblem(messageOf(error))
+      }
+      setBusy(false)
+      return isConnected
+    },
+  }
+}
+
+/** The choices of a feed or a folder, with an empty value for the setting from above. */
+export function useAiChoices() {
+  const { data: ai } = useData('ai.state')
+  const { data: settings } = useData('settings.get')
+  if (!ai?.ready.texts || !settings) return undefined
+  const usual = (value: string) => t('As usual ({value})', { value: value.toLowerCase() })
+  const titles = { never: t('Never'), clickbait: t('Only clickbait'), always: t('Always') }
+  return {
+    language: settings.ai.language,
+    titles: [
+      ['', usual(titles[settings.ai.titles])],
+      ['never', titles.never],
+      ['clickbait', titles.clickbait],
+      ['always', titles.always],
+    ] as [string, string][],
+    summaries: [
+      ['', usual(settings.ai.summaries ? t('Yes') : t('No'))],
+      ['yes', t('Yes')],
+      ['no', t('No')],
+    ] as [string, string][],
+  }
+}
+/** Yes, no or nothing, as the value of a choice. */
+export const answerOf = (value: boolean | null | undefined) =>
+  value === undefined || value === null ? '' : value ? 'yes' : 'no'
+export const fromAnswer = (value: string) => (value === '' ? null : value === 'yes')

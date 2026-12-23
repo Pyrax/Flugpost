@@ -104,6 +104,7 @@ export function since(time: number, now = Date.now()): string {
 
 export function duration(seconds: number): string {
   const minutes = Math.round(seconds / 60)
+  if (seconds < 1) return t('{n} min', { n: 0 })
   if (minutes < 1) return t('under 1 min')
   return minutes < 60
     ? t('{n} min', { n: minutes })

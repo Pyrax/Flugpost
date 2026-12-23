@@ -2,4 +2,5 @@
 build
 local.properties
 *.jks
-app/src/main/assets
+app/src/main/assets/*
+!app/src/main/assets/fonts

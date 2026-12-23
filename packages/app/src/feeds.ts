@@ -1,0 +1,207 @@
+import { type CatalogFeed, type FeedCandidate, languages, topics } from '@flugpost/core'
+import { useMemo, useState } from 'react'
+import { messageOf, useClient, useData, useRun } from './data.ts'
+import { play } from './feedback.ts'
+import { plural, t } from './language.ts'
+import { toast } from './toast.ts'
+
+export type Language = (typeof languages)[number]
+export type FeedTopic = (typeof topics)[number]
+
+export const languageNames: Record<Language, string> = {
+  en: 'English',
+  de: 'Deutsch',
+  fr: 'Français',
+  es: 'Español',
+}
+
+/** The first language of someone that the catalog has feeds in. */
+export const languageFrom = (codes: readonly string[]): Language => {
+  const own = codes.map((code) => code.slice(0, 2))
+  return languages.find((code) => own.includes(code)) ?? 'en'
+}
+
+/** Adds a feed and offers to open it. */
+export function useFollow(open: (id: string) => void) {
+  const run = useRun()
+  const [busy, setBusy] = useState<string>()
+  return {
+    /** The address of the feed that is being added right now. */
+    busy,
+    async follow(feed: { url: string; title: string }, folderId?: string) {
+      setBusy(feed.url)
+      const result = await run('feeds.add', { url: feed.url, title: feed.title, folderId })
+      setBusy(undefined)
+      if (!result) return undefined
+      play('save')
+      toast(
+        result.isNew ? t('{name} added', { name: feed.title }) : t('You already read this feed'),
+        { action: { label: t('Open'), run: () => open(result.id) } },
+      )
+      return result.id
+    },
+  }
+}
+
+/** Finds the feeds of a website. When there is only one it is added at once, otherwise the person chooses. */
+export function useAddFeed(open: (id: string) => void) {
+  const client = useClient()
+  const { follow, busy } = useFollow(open)
+  const [url, setAddress] = useState('')
+  const [finding, setFinding] = useState(false)
+  const [found, setFound] = useState<FeedCandidate[]>()
+  const [problem, setProblem] = useState('')
+  const add = async (feed: FeedCandidate) => {
+    if (!(await follow(feed))) return
+    setAddress('')
+    setFound(undefined)
+  }
+  return {
+    url,
+    setUrl(next: string) {
+      setAddress(next)
+      setProblem('')
+    },
+    busy: finding || (Boolean(busy) && !found),
+    adding: busy,
+    found,
+    problem,
+    add,
+    async find(address = url) {
+      if (!address.trim()) return
+      setProblem('')
+      setFound(undefined)
+      setFinding(true)
+      try {
+        const { feeds } = await client.call('feeds.find', { url: address.trim() })
+        const [first] = feeds
+        if (!first) setProblem(t('This website does not offer a feed.'))
+        else if (feeds.length === 1) await add(first)
+        else setFound(feeds)
+      } catch (error) {
+        setProblem(messageOf(error))
+      }
+      setFinding(false)
+    },
+  }
+}
+
+/** Google allows its feeds for personal use only, so this is never the default and says so. */
+export function useGoogleNews(language: Language, open: (id: string) => void) {
+  const run = useRun()
+  const { follow } = useFollow(open)
+  const [query, setQuery] = useState('')
+  const [busy, setBusy] = useState(false)
+  return {
+    query,
+    setQuery,
+    busy,
+    async add() {
+      setBusy(true)
+      const feed = await run('discover.googleNews', { query, language })
+      if (feed && (await follow(feed))) setQuery('')
+      setBusy(false)
+    },
+  }
+}
+
+const safe = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+
+/** The first feeds of someone new: a few topics, and from each the best known feeds. */
+export function useFirstFeeds(start: Language) {
+  const run = useRun()
+  const [language, setLanguage] = useState(start)
+  const [chosen, setChosen] = useState<FeedTopic[]>([])
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
+  const [busy, setBusy] = useState(false)
+  const { data: all } = useData('discover.browse', { language })
+  const { data: mine } = useData('feeds.list')
+  const groups = useMemo(
+    () =>
+      chosen.map((topic) => ({
+        topic,
+        feeds: ((all ?? []) as CatalogFeed[]).filter((feed) => feed.topic === topic).slice(0, 5),
+      })),
+    [all, chosen],
+  )
+  const isOn = (url: string) => !left.has(url)
+  return {
+    language,
+    setLanguage(next: Language) {
+      setLanguage(next)
+      setLeft(new Set())
+    },
+    topics: topics.filter((topic) => all?.some((feed) => feed.topic === topic)),
+    chosen,
+    toggleTopic: (topic: FeedTopic) =>
+      setChosen((now) =>
+        now.includes(topic) ? now.filter((entry) => entry !== topic) : [...now, topic],
+      ),
+    groups,
+    isOn,
+    toggleFeed(url: string) {
+      const next = new Set(left)
+      if (!next.delete(url)) next.add(url)
+      setLeft(next)
+    },
+    count: groups.flatMap(({ feeds }) => feeds).filter(({ url }) => isOn(url)).length,
+    already: mine?.feeds.length ?? 0,
+    busy,
+    /** Puts every topic into a folder of its own. */
+    async add() {
+      setBusy(true)
+      const outlines = groups.map(({ topic, feeds }) => {
+        const inside = feeds
+          .filter(({ url }) => isOn(url))
+          .map(
+            ({ title, url }) => `<outline type="rss" text="${safe(title)}" xmlUrl="${safe(url)}"/>`,
+          )
+        return inside.length > 0
+          ? `<outline text="${safe(t(topic))}">${inside.join('')}</outline>`
+          : ''
+      })
+      const result = await run('feeds.import', {
+        opml: `<opml version="2.0"><body>${outlines.join('')}</body></opml>`,
+      })
+      setBusy(false)
+      return Boolean(result)
+    },
+  }
+}
+
+/** Lists of feeds from and for other readers. Each app picks and saves files in its own way. */
+export function useOpml(
+  pick: () => Promise<string | undefined>,
+  save: (name: string, text: string) => void,
+) {
+  const run = useRun()
+  return {
+    async load() {
+      const opml = await pick()
+      if (!opml) return
+      const result = await run('feeds.import', { opml })
+      if (!result) return
+      toast(
+        result.skipped > 0
+          ? t('{added} feeds added, {skipped} were already there', result)
+          : plural(result.added, '{n} feed added', '{n} feeds added'),
+      )
+      void run('feeds.refresh', {})
+    },
+    async save() {
+      const result = await run('feeds.export', {})
+      if (result) save('flugpost-feeds.opml', result.opml)
+    },
+  }
+}
+
+export function useUnsubscribe() {
+  const run = useRun()
+  return async ({ id, title }: { id: string; title: string }) => {
+    if ((await run('feeds.remove', { id })) === false) return
+    toast(t('{name} removed', { name: title }), {
+      undo: () => void run('feeds.restore', { id }),
+    })
+  }
+}

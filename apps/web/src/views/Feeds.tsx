@@ -1,8 +1,9 @@
-import { messageOf, useClient, useData, useRun } from '@flugpost/app/data'
+import { answerOf, fromAnswer, useAiChoices } from '@flugpost/app/ai'
+import { useData, useRun } from '@flugpost/app/data'
+import { useAddFeed, useOpml, useUnsubscribe } from '@flugpost/app/feeds'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
-import { toast } from '@flugpost/app/toast'
-import type { AiChoices, Feed, FeedCandidate, Folder } from '@flugpost/core'
+import type { AiChoices, Feed, Folder } from '@flugpost/core'
 import {
   CircleAlert,
   Download,
@@ -17,7 +18,6 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { navigate, pathOf } from '../app/router.ts'
-import { play } from '../app/sound.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import {
   Button,
@@ -74,61 +74,18 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
   )
 }
 
+const openFeed = (id: string) => navigate({ view: 'feed', id })
+
 /** Adds a feed by the address of a feed or a website. When a site offers several, the person chooses. */
-export function AddFeed({
-  folderId,
-  onAdded,
-}: {
-  folderId?: string
-  onAdded?: (id: string) => void
-}) {
-  const run = useRun()
-  const client = useClient()
-  const [url, setUrl] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [found, setFound] = useState<FeedCandidate[]>()
-  const [problem, setProblem] = useState('')
-
-  const add = async (feed: FeedCandidate) => {
-    setBusy(true)
-    const result = await run('feeds.add', { url: feed.url, title: feed.title, folderId })
-    setBusy(false)
-    if (!result) return
-    play('save')
-    setUrl('')
-    setFound(undefined)
-    toast(
-      result.isNew ? t('{name} added', { name: feed.title }) : t('You already read this feed'),
-      {
-        action: { label: t('Open'), run: () => navigate({ view: 'feed', id: result.id }) },
-      },
-    )
-    onAdded?.(result.id)
-  }
-
-  const find = async () => {
-    setProblem('')
-    setFound(undefined)
-    setBusy(true)
-    try {
-      const { feeds } = await client.call('feeds.find', { url })
-      const [first] = feeds
-      if (!first) setProblem(t('This website does not offer a feed.'))
-      else if (feeds.length === 1) await add(first)
-      else setFound(feeds)
-    } catch (error) {
-      setProblem(messageOf(error))
-    }
-    setBusy(false)
-  }
-
+export function AddFeed() {
+  const { url, setUrl, busy, adding, found, problem, find, add } = useAddFeed(openFeed)
   return (
     <div className="grid gap-3">
       <form
         className="flex gap-2"
         onSubmit={(event) => {
           event.preventDefault()
-          if (url.trim()) void find()
+          void find()
         }}
       >
         <input
@@ -140,12 +97,9 @@ export function AddFeed({
           spellCheck={false}
           value={url}
           aria-invalid={Boolean(problem)}
-          onChange={(event) => {
-            setUrl(event.target.value)
-            setProblem('')
-          }}
+          onChange={(event) => setUrl(event.target.value)}
         />
-        <Button look="solid" type="submit" busy={busy && !found} disabled={!url.trim()}>
+        <Button look="solid" type="submit" busy={busy} disabled={!url.trim()}>
           {!busy && <Plus className="size-4" />}
           {t('Add')}
         </Button>
@@ -169,7 +123,12 @@ export function AddFeed({
                 <div className="truncate font-medium">{feed.title}</div>
                 <div className="truncate text-muted text-sm">{feed.url}</div>
               </div>
-              <Button small disabled={busy} onClick={() => void add(feed)}>
+              <Button
+                small
+                busy={adding === feed.url}
+                disabled={Boolean(adding)}
+                onClick={() => void add(feed)}
+              >
                 {t('Add')}
               </Button>
             </div>
@@ -180,34 +139,18 @@ export function AddFeed({
   )
 }
 
-export function useOpml() {
-  const run = useRun()
-  return {
-    async load() {
-      const opml = await pickFile('.opml,.xml,text/xml,application/xml')
-      if (!opml) return
-      const result = await run('feeds.import', { opml })
-      if (!result) return
-      toast(
-        result.skipped > 0
-          ? t('{added} feeds added, {skipped} were already there', result)
-          : plural(result.added, '{n} feed added', '{n} feeds added'),
-      )
-      void run('feeds.refresh', {})
-      return result
-    },
-    async save() {
-      const result = await run('feeds.export', {})
-      if (result) saveFile('flugpost-feeds.opml', result.opml, 'text/x-opml')
-    },
-  }
-}
+export const useOpmlFiles = () =>
+  useOpml(
+    () => pickFile('.opml,.xml,text/xml,application/xml'),
+    (name, text) => saveFile(name, text, 'text/x-opml'),
+  )
 
 function YourFeeds() {
   const { data, error } = useData('feeds.list')
   const run = useRun()
-  const opml = useOpml()
+  const opml = useOpmlFiles()
   const refresh = useRefresh()
+  const remove = useUnsubscribe()
   const [filter, setFilter] = useState('')
   const [editing, setEditing] = useState<Feed>()
   const [folder, setFolder] = useState<Folder | 'new'>()
@@ -220,14 +163,6 @@ function YourFeeds() {
     `${title} ${url}`.toLowerCase().includes(words),
   )
   const broken = data.feeds.filter(({ error }) => error)
-
-  const remove = async (feed: Feed) => {
-    const result = await run('feeds.remove', { id: feed.id })
-    if (result !== false)
-      toast(t('{name} removed', { name: feed.title }), {
-        undo: () => void run('feeds.restore', { id: feed.id }),
-      })
-  }
 
   const row = (feed: Feed) => (
     <div key={feed.id} className="feed-row">
@@ -418,49 +353,31 @@ function AiOptions({
   value: AiChoices
   onChange: (patch: AiChoices) => void
 }) {
-  const { data: ai } = useData('ai.state')
-  const { data: settings } = useData('settings.get')
+  const options = useAiChoices()
   const language = useDraft(value.language ?? '', (next) => onChange({ language: next || null }))
   const instructions = useDraft(value.instructions ?? '', (next) =>
     onChange({ instructions: next || null }),
   )
-  if (!ai?.ready.texts) return null
-  const titles = { never: t('Never'), clickbait: t('Only clickbait'), always: t('Always') }
-  const usual = settings?.ai.titles ?? 'clickbait'
+  if (!options) return null
   return (
     <div>
       <h3 className="mt-2 font-semibold text-ai text-sm">{t('AI')}</h3>
       <Choice<string>
         label={t('Rewrite titles')}
         value={value.titles ?? ''}
-        options={[
-          ['', t('As usual ({value})', { value: titles[usual].toLowerCase() })],
-          ['never', titles.never],
-          ['clickbait', titles.clickbait],
-          ['always', titles.always],
-        ]}
+        options={options.titles}
         onChange={(next) => onChange({ titles: (next || null) as AiChoices['titles'] })}
       />
       <Choice<string>
         label={t('Write summaries')}
-        value={
-          value.summaries === undefined || value.summaries === null
-            ? ''
-            : value.summaries
-              ? 'yes'
-              : 'no'
-        }
-        options={[
-          ['', t('As usual ({value})', { value: settings?.ai.summaries ? t('yes') : t('no') })],
-          ['yes', t('Yes')],
-          ['no', t('No')],
-        ]}
-        onChange={(next) => onChange({ summaries: next === '' ? null : next === 'yes' })}
+        value={answerOf(value.summaries)}
+        options={options.summaries}
+        onChange={(next) => onChange({ summaries: fromAnswer(next) })}
       />
       <Field
         className="mt-3"
         label={t('Rewrite other languages into')}
-        placeholder={settings?.ai.language || t('Never')}
+        placeholder={options.language || t('Never')}
         {...language}
       />
       <TextArea

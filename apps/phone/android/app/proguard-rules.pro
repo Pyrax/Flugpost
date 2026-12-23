@@ -3,3 +3,6 @@
 -keep class com.lynx.** { *; }
 -dontwarn com.lynx.**
 -dontwarn com.facebook.**
+
+# The view for pulling down knows how to work with a library that the app does not contain.
+-dontwarn com.google.android.material.appbar.**

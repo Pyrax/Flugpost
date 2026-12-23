@@ -156,6 +156,17 @@ export async function startEngine({
     })
   }
   await client.call('summaries.create', { period: 'day' })
+  // The summary of today is there already, so the schedule begins tomorrow.
+  const { timeZone } = await client.call('settings.get', {})
+  await db.run(
+    "INSERT OR REPLACE INTO settings (user_id, key, value, updated_at) VALUES ('local', 'device:digests', ?, ?)",
+    [
+      JSON.stringify(
+        new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' }).format(now()),
+      ),
+      now(),
+    ],
+  )
   context.changed('articles', 'feeds', 'settings', 'ai')
   setInterval(() => void engine.tick().catch(() => {}), 60_000)
   void engine.tick()

@@ -74,3 +74,8 @@ for name, package, weight in fonts:
         file.unlink()
     font = TTFont(target)
     print(f"{target.name}: {target.stat().st_size // 1024} KB, {len(font.getGlyphOrder())} glyphs")
+
+# The neon sign of the night market only has the letters of its name.
+sign = TTFont(here.parent / "web/src/themes/night-market/sign.woff2")
+sign.flavor = None
+sign.save(out / "night-market-sign.ttf")

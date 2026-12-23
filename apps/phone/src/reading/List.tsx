@@ -23,7 +23,7 @@ import { Row } from './Row.tsx'
 import { useRows } from './useRows.ts'
 
 /** Which parts of an article a list shows, and in which order. */
-const openLayout = () => openSheet({ title: t('Layout of the list'), Body: LayoutSheet })
+const openLayout = () => openSheet({ title: t('Layout of the list'), body: <LayoutSheet /> })
 
 function LayoutSheet() {
   const run = useRun()

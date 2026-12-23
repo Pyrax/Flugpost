@@ -1,7 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import { Check, type IconNode } from 'lucide'
-import { type ComponentType, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { around } from '../look.ts'
 import { CloseButton, cx, Icon, Tap } from './index.tsx'
 
@@ -23,7 +23,7 @@ interface Sheet {
   title?: string
   items?: Item[]
   /** Anything else. */
-  Body?: ComponentType<{ close: () => void }>
+  body?: ReactNode
 }
 
 const sheet = store<(Sheet & { key: number }) | undefined>(undefined)
@@ -57,7 +57,7 @@ export function Sheets() {
   const { insets } = around.use()
   const current = now ?? shown
   if (!current) return null
-  const { title, items, Body } = current
+  const { title, items, body } = current
   const leaving = !now
   return (
     <view className="absolute inset-0" style={{ zIndex: 40 }}>
@@ -83,7 +83,7 @@ export function Sheets() {
           <view className="h-3" />
         )}
         <scroll-view scroll-orientation="vertical" style={{ flexShrink: 1 }}>
-          {Body ? <Body close={closeSheet} /> : null}
+          {body}
           {items ? <Entries items={items} /> : null}
           <view style={{ height: `${insets.bottom + 14}px` }} />
         </scroll-view>

@@ -25,6 +25,7 @@ import { cx, Problem, Tap } from './ui/index.tsx'
 import { closeSheet, hasSheet, Sheets } from './ui/sheet.tsx'
 import { Chat } from './views/Chat.tsx'
 import { Discover } from './views/Discover.tsx'
+import { EditFeed, EditFolder } from './views/EditFeed.tsx'
 import { Feeds } from './views/Feeds.tsx'
 import { Home } from './views/Home.tsx'
 import { Search } from './views/Search.tsx'
@@ -154,19 +155,30 @@ function Screen({ route }: { route: Route }): ReactNode {
     case 'summaries':
       return <Summaries id={route.id} />
     case 'feeds':
-      return route.id === 'discover' ? (
-        <Discover />
-      ) : route.id === 'statistics' ? (
-        <Statistics />
-      ) : (
-        <Feeds />
-      )
+      return <FeedsScreen id={route.id} />
     case 'chat':
       return <Chat />
     case 'settings':
       return <Settings id={route.id} />
     default:
       return <ArticleList route={route} />
+  }
+}
+
+/** "discover", "discover https://…", "statistics", "edit …" and "folder …" are screens of their own. */
+function FeedsScreen({ id = '' }: { id?: string }) {
+  const [name, rest] = id.split(' ')
+  switch (name) {
+    case 'discover':
+      return <Discover address={rest} />
+    case 'statistics':
+      return <Statistics />
+    case 'edit':
+      return <EditFeed id={rest ?? ''} />
+    case 'folder':
+      return <EditFolder id={rest} />
+    default:
+      return <Feeds />
   }
 }
 

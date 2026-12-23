@@ -1,9 +1,11 @@
 import { useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, shortTime, t } from '@flugpost/app/language'
+import { about } from '@flugpost/app/settings'
+import { type PlaceKind, placeNames, syncPlaces, useDriveCode } from '@flugpost/app/sync'
 import { toast } from '@flugpost/app/toast'
-import type { Manifest, Output } from '@flugpost/core'
+import type { Manifest } from '@flugpost/core'
 import { Copy, FolderOpen, Plus, RefreshCw, Trash2, X } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
 import { platform } from '../../app/platform.ts'
 import {
@@ -18,7 +20,7 @@ import {
   useConfirm,
   useDraft,
 } from '../../ui/index.tsx'
-import { useOpml } from '../Feeds.tsx'
+import { useOpmlFiles } from '../Feeds.tsx'
 import { Section, useSettings } from './parts.tsx'
 
 /** A list of short words, such as topics or tags. Enter or a comma adds one. */
@@ -284,13 +286,6 @@ function BrowserFolder() {
   )
 }
 
-const placeNames = {
-  server: 'Flugpost server',
-  folder: 'Folder',
-  webdav: 'WebDAV',
-  drive: 'Google Drive',
-}
-
 export function SyncSettings() {
   const { data: me } = useData('accounts.me')
   if (!me) return <Loading />
@@ -301,7 +296,7 @@ function SyncPlace() {
   const run = useRun()
   const { data: state } = useData('sync.state')
   const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState<'server' | 'folder' | 'webdav' | 'drive'>()
+  const [open, setOpen] = useState<PlaceKind | 'drive'>()
   if (!state) return <Loading />
   return (
     <Section
@@ -343,29 +338,12 @@ function SyncPlace() {
         </div>
       ) : (
         <div className="grid gap-2.5 py-3 sm:grid-cols-2">
-          {(
-            [
-              [
-                'folder',
-                'A folder that another program syncs, such as Dropbox, Syncthing or iCloud',
-                state.can.folder,
-              ],
-              [
-                'drive',
-                'A hidden app folder in your Google Drive. Flugpost sees nothing else there.',
-                state.can.drive,
-              ],
-              ['webdav', 'Nextcloud, ownCloud and many hard drives in home networks', true],
-              ['server', 'Your own server, also used in the browser', true],
-            ] as const
-          )
-            .filter(([, , possible]) => possible)
-            .map(([kind, about]) => (
-              <button key={kind} type="button" className="provider" onClick={() => setOpen(kind)}>
-                <span className="font-semibold">{t(placeNames[kind])}</span>
-                <span className="text-muted text-sm leading-snug">{t(about)}</span>
-              </button>
-            ))}
+          {syncPlaces(state).map(({ kind, about }) => (
+            <button key={kind} type="button" className="provider" onClick={() => setOpen(kind)}>
+              <span className="font-semibold">{t(placeNames[kind])}</span>
+              <span className="text-muted text-sm leading-snug">{t(about)}</span>
+            </button>
+          ))}
         </div>
       )}
       {open === 'drive' ? (
@@ -377,13 +355,7 @@ function SyncPlace() {
   )
 }
 
-function ConnectPlace({
-  kind,
-  onClose,
-}: {
-  kind: 'server' | 'folder' | 'webdav'
-  onClose: () => void
-}) {
+function ConnectPlace({ kind, onClose }: { kind: PlaceKind; onClose: () => void }) {
   const run = useRun()
   const [fields, setFields] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -461,32 +433,7 @@ function ConnectPlace({
 }
 
 function ConnectDrive({ onClose }: { onClose: () => void }) {
-  const run = useRun()
-  const client = useClient()
-  const [start, setStart] = useState<Output<'sync.startDrive'>>()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: asks for one code when the dialog opens
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>
-    let stopped = false
-    void run('sync.startDrive', {}).then((code) => {
-      if (stopped) return
-      if (!code) return onClose()
-      setStart(code)
-      const ask = async () => {
-        const result = await client
-          .call('sync.finishDrive', { deviceCode: code.deviceCode })
-          .catch(() => undefined)
-        if (stopped) return
-        if (!result || result.done) return onClose()
-        timer = setTimeout(ask, code.interval * 1000)
-      }
-      timer = setTimeout(ask, code.interval * 1000)
-    })
-    return () => {
-      stopped = true
-      clearTimeout(timer)
-    }
-  }, [])
+  const start = useDriveCode(onClose)
   return (
     <Dialog title="Google Drive" open onClose={onClose}>
       {start ? (
@@ -782,7 +729,7 @@ export function Plugins() {
 
 export function Data() {
   const run = useRun()
-  const opml = useOpml()
+  const opml = useOpmlFiles()
   const [dialog, confirm] = useConfirm()
   return (
     <>
@@ -882,33 +829,17 @@ export const Shortcuts = () => (
   </dl>
 )
 
-const photos: [string, string, string, string][] = [
-  ['Altitude, day', 'Kaushik Panchal', 'CC0', 'https://creativecommons.org/publicdomain/zero/1.0/'],
-  [
-    'Altitude, night',
-    'Tomas Sobek, "Milky Way before the dawn"',
-    'CC BY-SA 2.0',
-    'https://creativecommons.org/licenses/by-sa/2.0/',
-  ],
-  ['Night market', 'Brain Fox', 'CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'],
-]
-
 export function About() {
   return (
     <>
       <Section
-        title="Flugpost 0.1.0"
+        title={`Flugpost ${about.version}`}
         about={t(
           'Your news by airmail. An open-source reader for feeds, with AI only where you want it.',
         )}
       >
         <p className="py-3">
-          <a
-            className="link"
-            href="https://github.com/Pyrax/flugpost"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <a className="link" href={about.source} target="_blank" rel="noopener noreferrer">
             {t('Source code and help')}
           </a>
         </p>
@@ -920,7 +851,7 @@ export function About() {
       </Section>
       <Section title={t('Photos')}>
         <ul className="grid gap-1.5 py-3 text-[0.9375rem]">
-          {photos.map(([where, who, license, link]) => (
+          {about.photos.map(({ where, who, license, link }) => (
             <li key={where}>
               {where}: {who},{' '}
               <a className="link" href={link} target="_blank" rel="noopener noreferrer">

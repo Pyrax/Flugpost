@@ -1,5 +1,6 @@
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
+import { choices } from '@flugpost/app/settings'
 import { type Mode, themes } from '@flugpost/themes'
 import { thumbs } from '@flugpost/themes/thumbs'
 import { Check, Volume2 } from 'lucide-react'
@@ -92,23 +93,14 @@ export function Appearance() {
           <Segments
             label={t('Brightness')}
             value={settings.mode}
-            options={[
-              ['system', t('Like the system')],
-              ['light', t('Light')],
-              ['dark', t('Dark')],
-            ]}
+            options={choices.mode()}
             onChange={(mode) => void set({ mode })}
           />
         </div>
         <Choice
           label={t('Text size')}
           value={settings.textSize}
-          options={[
-            ['small', t('Small')],
-            ['medium', t('Medium')],
-            ['large', t('Large')],
-            ['huge', t('Very large')],
-          ]}
+          options={choices.textSize()}
           onChange={(textSize) => void set({ textSize })}
         />
       </Section>

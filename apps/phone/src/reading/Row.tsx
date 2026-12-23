@@ -27,15 +27,17 @@ export function Meta({
   outlets.delete(article.feedId)
   const source = [outlet, time && shortTime(article.publishedAt)].filter(Boolean).join(', ')
   const ai = article.ai.title ? t('AI title') : article.ai.excerpt ? t('AI summary') : ''
+  // On a picture, marks in other colors would be hard to read.
+  const color = (name: string) => (className === 'text-muted' ? name : '')
   const parts = [
-    alert && { text: t('Alert'), look: 'font-strong text-alert' },
+    alert && { text: t('Alert'), look: cx('font-strong', color('text-alert')) },
     source && { text: source, look: '' },
     outlets.size > 0 && {
       text: plural(outlets.size + 1, '{n} outlet', '{n} outlets'),
       look: '',
     },
-    ai && { text: ai, look: 'text-ai' },
-    article.bookmarked && { text: t('Bookmarked'), look: 'text-accent' },
+    ai && { text: ai, look: color('text-ai') },
+    article.bookmarked && { text: t('Bookmarked'), look: color('text-accent') },
     article.note && { text: t('Note'), look: '' },
   ].filter((entry) => typeof entry === 'object')
   if (parts.length === 0) return null

@@ -132,6 +132,9 @@ async function append(context: Context, chatId: string, message: Stored): Promis
   return id
 }
 
+/** The first sentence of a description says what happens. The rest is for the model. */
+const inShort = (summary: string) => summary.replace(/\.(\s.*)?$/s, '')
+
 export async function readChat(
   context: Context,
   registry: Registry,
@@ -156,7 +159,7 @@ export async function readChat(
           command &&
           !message.pending?.some(({ callId }) => callId === call.id)
         ) {
-          steps.push({ name: command, summary: registry[command]?.summary ?? command })
+          steps.push({ name: command, summary: inShort(registry[command]?.summary ?? command) })
         }
       }
       if (message.calls?.length && !message.pending?.length) continue
@@ -271,7 +274,7 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
       const { command: name = '', input } = readCall(call)
       const command = Object.fromEntries(chatCommands(registry))[name]
       return call.name === 'run' && command && needsYes(name, command, input, typed)
-        ? [{ callId: call.id, name, input, summary: command.summary }]
+        ? [{ callId: call.id, name, input, summary: inShort(command.summary) }]
         : []
     })
     await append(context, chatId, {

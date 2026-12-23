@@ -276,25 +276,33 @@ export function Field({
   value,
   onChange,
   onDone,
+  onLeave,
   label,
   hint,
+  problem,
   placeholder,
   type = 'text',
   lines,
   done = 'done',
   autoFocus,
+  look = 'border border-edge bg-raised text-ink rounded-ui px-3.5 text-base',
 }: {
   value: string
   onChange: (value: string) => void
   onDone?: (value: string) => void
+  onLeave?: () => void
   label?: string
   hint?: string
+  /** What is wrong with the text. It takes the place of the hint. */
+  problem?: string
   placeholder?: string
   type?: FieldType
   /** More than one line. */
   lines?: number
   done?: 'done' | 'search' | 'send' | 'next' | 'go'
   autoFocus?: boolean
+  /** Classes in place of the usual frame. */
+  look?: string
 }) {
   const typed = useRef(value)
   const [first] = useState(value)
@@ -327,6 +335,7 @@ export function Field({
     'accessibility-label': label ?? placeholder,
     'default-value': first,
     bindinput: change,
+    bindblur: onLeave,
   }
   return (
     <view className="flex flex-col gap-1.5">
@@ -334,7 +343,7 @@ export function Field({
       {lines ? (
         <textarea
           {...common}
-          className="field rounded-ui border border-edge bg-raised px-3.5 py-3 text-base text-ink"
+          className={cx('field py-3', look)}
           style={{ height: `${lines * 1.5 + 1.6}rem` }}
         />
       ) : (
@@ -346,10 +355,14 @@ export function Field({
             typed.current = event.detail.value
             onDone?.(event.detail.value)
           }}
-          className="field h-12 rounded-ui border border-edge bg-raised px-3.5 text-base text-ink"
+          className={cx('field h-12', look)}
         />
       )}
-      {hint ? <text className="text-muted text-sm">{hint}</text> : null}
+      {problem || hint ? (
+        <text className={cx('text-sm leading-snug', problem ? 'text-alert' : 'text-muted')}>
+          {problem || hint}
+        </text>
+      ) : null}
     </view>
   )
 }
@@ -364,8 +377,12 @@ export const Group = ({
   about?: string
   children?: ReactNode
 }) => (
-  <view className="flex flex-col px-5 pt-6">
-    {title ? <text className="font-head text-ink text-xl leading-head">{title}</text> : null}
+  <view className="flex flex-col px-5 pt-7">
+    {title ? (
+      <text className="font-head text-ink text-xl leading-head" accessibility-traits="header">
+        {title}
+      </text>
+    ) : null}
     {about ? <text className="mt-1.5 text-base text-muted leading-snug">{about}</text> : null}
     <view className="mt-2 flex flex-col">{children}</view>
   </view>
@@ -379,6 +396,7 @@ export const Line = ({
   icon,
   arrow,
   onTap,
+  onHold,
   children,
 }: {
   title: string
@@ -387,10 +405,12 @@ export const Line = ({
   icon?: IconNode
   arrow?: boolean
   onTap?: () => void
+  onHold?: () => void
   children?: ReactNode
 }) => (
   <Tap
     onTap={onTap}
+    onHold={onHold}
     disabled={!onTap}
     role={onTap ? 'button' : 'none'}
     className="flex flex-row items-center gap-3 border-line border-b py-3"

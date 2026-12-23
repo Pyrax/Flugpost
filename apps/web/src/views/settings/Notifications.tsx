@@ -1,5 +1,7 @@
 import { messageOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
+import { perDayChoices, type RuleKind, ruleKinds, useRuleForm, useRules } from '@flugpost/app/rules'
+import { choices } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import type { Rule, Settings } from '@flugpost/core'
 import { BellRing, Ellipsis, Plus } from 'lucide-react'
@@ -61,23 +63,13 @@ export function Notifications() {
             <Choice
               label={t('At most')}
               value={notifications.everyMinutes}
-              options={[
-                [60, t('Every hour')],
-                [240, t('Every 4 hours')],
-                [720, t('Twice a day')],
-                [1440, t('Once a day')],
-                [10_080, t('Once a week')],
-              ]}
+              options={choices.often()}
               onChange={(everyMinutes) => change({ everyMinutes })}
             />
             <Choice
               label={t('What it contains')}
               value={notifications.detail}
-              options={[
-                ['count', t('Only the number')],
-                ['titles', t('Titles')],
-                ['summaries', t('Titles and summaries')],
-              ]}
+              options={choices.detail()}
               onChange={(detail) => change({ detail })}
             />
           </>
@@ -291,91 +283,50 @@ function Recent() {
   )
 }
 
-const kinds: Record<Rule['kind'], { title: string; about: string; add: string; example: string }> =
-  {
-    alert: {
-      title: 'Alerts',
-      about: 'You are told at once when an article matches, up to a limit for each day.',
-      add: 'New alert',
-      example: 'CVE, Linux kernel',
-    },
-    mute: {
-      title: 'Muted',
-      about: 'Matching articles never show up.',
-      add: 'Mute something',
-      example: 'horoscope, transfer rumours',
-    },
-    save: {
-      title: 'Bookmarked automatically',
-      about: 'Matching articles become bookmarks, and Markdown files if you save those.',
-      add: 'New rule',
-      example: 'SQLite',
-    },
-  }
-
-export function Rules({ kind }: { kind: Rule['kind'] }) {
-  const { data: rules } = useData('rules.list')
-  const { data: feeds } = useData('feeds.list')
+export function Rules({ kind }: { kind: RuleKind }) {
+  const rules = useRules(kind)
   const run = useRun()
   const [editing, setEditing] = useState<Rule | 'new'>()
   const [dialog, confirm] = useConfirm()
-  const names = new Map([
-    ...(feeds?.feeds.map(({ id, title }): [string, string] => [id, title]) ?? []),
-    ...(feeds?.folders.map(({ id, name }): [string, string] => [id, name]) ?? []),
-  ])
-  const text = kinds[kind]
-  const describe = ({ spec }: Rule) =>
-    [
-      spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', '),
-      [...spec.feeds, ...spec.folders]
-        .map((id) => names.get(id))
-        .filter(Boolean)
-        .join(', '),
-      spec.question,
-      kind === 'alert' && t('at most {n} a day', { n: spec.maxPerDay }),
-    ]
-      .filter(Boolean)
-      .join('. ')
+  const text = ruleKinds[kind]
   return (
     <Section title={t(text.title)} about={t(text.about)}>
-      {rules
-        ?.filter((rule) => rule.kind === kind)
-        .map((rule) => (
-          <div key={rule.id} className={cx('feed-row', !rule.enabled && 'opacity-60')}>
-            <button
-              type="button"
-              className="min-w-0 flex-1 text-start"
-              onClick={() => setEditing(rule)}
-            >
-              <span className="block font-medium">{rule.name}</span>
-              <span className="block text-muted text-sm">{describe(rule)}</span>
-            </button>
-            <Menu
-              label={t('Options for {name}', { name: rule.name })}
-              trigger={<Ellipsis className="size-5" />}
-              items={[
-                { label: t('Edit'), run: () => setEditing(rule) },
-                {
-                  label: t(rule.enabled ? 'Pause' : 'Switch on'),
-                  run: () => void run('rules.save', { ...rule, enabled: !rule.enabled }),
+      {rules?.map(({ rule, about }) => (
+        <div key={rule.id} className={cx('feed-row', !rule.enabled && 'opacity-60')}>
+          <button
+            type="button"
+            className="min-w-0 flex-1 text-start"
+            onClick={() => setEditing(rule)}
+          >
+            <span className="block font-medium">{rule.name}</span>
+            <span className="block text-muted text-sm">{about}</span>
+          </button>
+          <Menu
+            label={t('Options for {name}', { name: rule.name })}
+            trigger={<Ellipsis className="size-5" />}
+            items={[
+              { label: t('Edit'), run: () => setEditing(rule) },
+              {
+                label: t(rule.enabled ? 'Pause' : 'Switch on'),
+                run: () => void run('rules.save', { ...rule, enabled: !rule.enabled }),
+              },
+              {
+                label: t('Delete'),
+                danger: true,
+                run: async () => {
+                  if (
+                    await confirm({
+                      title: t('Delete {name}?', { name: rule.name }),
+                      action: t('Delete'),
+                    })
+                  )
+                    await run('rules.remove', { id: rule.id })
                 },
-                {
-                  label: t('Delete'),
-                  danger: true,
-                  run: async () => {
-                    if (
-                      await confirm({
-                        title: t('Delete {name}?', { name: rule.name }),
-                        action: t('Delete'),
-                      })
-                    )
-                      await run('rules.remove', { id: rule.id })
-                  },
-                },
-              ]}
-            />
-          </div>
-        ))}
+              },
+            ]}
+          />
+        </div>
+      ))}
       <Button className="mt-3" onClick={() => setEditing('new')}>
         {kind === 'alert' ? <BellRing className="size-4" /> : <Plus className="size-4" />}{' '}
         {t(text.add)}
@@ -392,85 +343,46 @@ export function Rules({ kind }: { kind: Rule['kind'] }) {
   )
 }
 
-const splitTerms = (text: string) =>
-  (text.match(/\/[^/]+\/i?|[^,\n]+/g) ?? []).map((term) => term.trim()).filter(Boolean)
-
-function EditRule({
-  kind,
-  rule,
-  onClose,
-}: {
-  kind: Rule['kind']
-  rule?: Rule
-  onClose: () => void
-}) {
-  const run = useRun()
-  const { data: feeds } = useData('feeds.list')
-  const { data: ai } = useData('ai.state')
-  const [name, setName] = useState(rule?.name ?? '')
-  const [terms, setTerms] = useState(rule?.spec.terms.join(', ') ?? '')
-  const [match, setMatch] = useState(rule?.spec.match ?? 'any')
-  const [where, setWhere] = useState([...(rule?.spec.folders ?? []), ...(rule?.spec.feeds ?? [])])
-  const [perDay, setPerDay] = useState(rule?.spec.maxPerDay ?? 3)
-  const [question, setQuestion] = useState(rule?.spec.question ?? '')
-  const [busy, setBusy] = useState(false)
-  const words = splitTerms(terms)
-  const folderIds = new Set(feeds?.folders.map(({ id }) => id))
-  const canAsk = Boolean(ai?.ready.decisions || ai?.ready.texts)
+function EditRule({ kind, rule, onClose }: { kind: RuleKind; rule?: Rule; onClose: () => void }) {
+  const form = useRuleForm(kind, rule)
+  const { words, where, change } = form
   return (
-    <Dialog title={rule ? rule.name : t(kinds[kind].add)} open onClose={onClose}>
+    <Dialog title={rule ? rule.name : t(ruleKinds[kind].add)} open onClose={onClose}>
       <form
         className="grid gap-4"
         onSubmit={async (event) => {
           event.preventDefault()
-          setBusy(true)
-          const result = await run('rules.save', {
-            id: rule?.id,
-            kind,
-            name: name.trim() || words.slice(0, 3).join(', ') || question.slice(0, 60) || t('Rule'),
-            enabled: rule?.enabled ?? true,
-            spec: {
-              terms: words,
-              match,
-              fields: rule?.spec.fields,
-              feeds: where.filter((id) => !folderIds.has(id)),
-              folders: where.filter((id) => folderIds.has(id)),
-              maxPerDay: perDay,
-              question: kind === 'alert' && question.trim() ? question.trim() : undefined,
-            },
-          })
-          setBusy(false)
-          if (result) onClose()
+          if (await form.save()) onClose()
         }}
       >
         <Field
           label={t('Words')}
-          placeholder={t('For example {words}', { words: t(kinds[kind].example) })}
+          placeholder={t('For example {words}', { words: t(ruleKinds[kind].example) })}
           hint={t('Separate several with commas. /CVE-\\d+/ is a regular expression.')}
-          value={terms}
-          onChange={(event) => setTerms(event.target.value)}
+          value={form.terms}
+          onChange={(event) => change({ terms: event.target.value })}
         />
         {words.length > 1 && (
           <Segments
             label={t('Match')}
-            value={match}
+            value={form.match}
             options={[
               ['any', t('One of them')],
               ['all', t('All of them')],
             ]}
-            onChange={setMatch}
+            onChange={(match) => change({ match })}
             className="justify-self-start"
           />
         )}
-        {kind === 'alert' && canAsk && (
+        {form.canAsk && (
           <TextArea
             label={t('Question for the AI')}
             hint={t(
               'The alert is sent only when the AI answers yes. It only reads articles with one of the words above.',
             )}
             placeholder={t('For example: Does this affect servers that run Debian?')}
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
+            value={form.question}
+            onChange={(event) => change({ question: event.target.value })}
           />
         )}
         <details open={where.length > 0}>
@@ -478,23 +390,21 @@ function EditRule({
             {where.length === 0 ? t('In every feed') : t('Only in chosen feeds')}
           </summary>
           <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
-            {[...(feeds?.folders ?? []), ...(feeds?.feeds ?? [])].map((entry) => (
-              <label key={entry.id} className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]">
+            {form.places.map(({ id, name, isFolder }) => (
+              <label key={id} className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]">
                 <input
                   type="checkbox"
                   className="size-4 accent-accent"
-                  checked={where.includes(entry.id)}
+                  checked={where.includes(id)}
                   onChange={(event) =>
-                    setWhere((list) =>
-                      event.target.checked
-                        ? [...list, entry.id]
-                        : list.filter((id) => id !== entry.id),
-                    )
+                    change({
+                      where: event.target.checked
+                        ? [...where, id]
+                        : where.filter((entry) => entry !== id),
+                    })
                   }
                 />
-                <span className={cx('name' in entry && 'font-semibold')}>
-                  {'name' in entry ? entry.name : entry.title}
-                </span>
+                <span className={cx(isFolder && 'font-semibold')}>{name}</span>
               </label>
             ))}
           </div>
@@ -503,19 +413,19 @@ function EditRule({
           <Choice
             label={t('At most each day')}
             hint={t('More matches wait under Alerts.')}
-            value={perDay}
-            options={[1, 2, 3, 5, 10, 25, 100].map((n) => [n, String(n)])}
-            onChange={setPerDay}
+            value={form.perDay}
+            options={perDayChoices}
+            onChange={(perDay) => change({ perDay })}
           />
         )}
         <Field
           label={t('Name')}
-          placeholder={words.slice(0, 3).join(', ')}
-          value={name}
+          placeholder={form.usualName}
+          value={form.name}
           maxLength={80}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => change({ name: event.target.value })}
         />
-        <Button look="solid" type="submit" busy={busy} className="justify-self-end">
+        <Button look="solid" type="submit" busy={form.busy} className="justify-self-end">
           {t('Save')}
         </Button>
       </form>

@@ -210,3 +210,7 @@
 .floor-shade {
   background-image: linear-gradient(to bottom, var(--hall-0) 0%, var(--hall) 100%);
 }
+.on-scene-field {
+  color: var(--on-scene);
+  caret-color: var(--on-scene);
+}
