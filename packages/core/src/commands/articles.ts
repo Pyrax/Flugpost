@@ -1,0 +1,261 @@
+import { z } from 'zod'
+import { command, type Context, UserError } from '../context.ts'
+import { chunk, first, marks, type Value } from '../db.ts'
+import { extractArticle } from '../content/extract.ts'
+import { readSettings } from '../settings.ts'
+
+export interface ArticleRow {
+  id: string
+  feedId: string
+  url: string | null
+  title: string
+  excerpt: string
+  author: string | null
+  imageUrl: string | null
+  lang: string | null
+  words: number
+  publishedAt: number
+  fetchedAt: number
+  storyId: string
+  read: boolean
+  bookmarked: boolean
+  /** The same story from other feeds, newest first. */
+  others: { id: string; feedId: string; title: string }[]
+}
+
+export interface Article extends ArticleRow {
+  content: string
+  /** True when the content was loaded from the website because the feed only sent a teaser. */
+  full: boolean
+  tags: string[]
+  feedTitle: string
+  siteUrl: string | null
+}
+
+const columns = `a.id, a.feed_id AS feedId, a.url, a.title, a.excerpt, a.author, a.image_url AS imageUrl, a.lang, a.words,
+  a.published_at AS publishedAt, a.fetched_at AS fetchedAt, a.story_id AS storyId, ifnull(m.read, 0) AS read,
+  m.bookmarked_at IS NOT NULL AS bookmarked`
+
+const scope = z.object({
+  view: z.enum(['all', 'unread', 'bookmarks']).default('all'),
+  feedId: z.string().optional(),
+  folderId: z.string().optional(),
+  query: z.string().trim().max(200).optional().describe('Full-text search in titles and articles'),
+})
+type Scope = z.output<typeof scope>
+
+/** The WHERE part of a list, for the article alias `a` and its marks alias `m`. */
+function where(input: Scope, a = 'a', m = 'm'): { sql: string; params: Value[] } {
+  const parts = [`ifnull(${m}.muted, 0) = 0`]
+  const params: Value[] = []
+  if (input.view === 'unread') parts.push(`ifnull(${m}.read, 0) = 0`)
+  if (input.view === 'bookmarks') parts.push(`${m}.bookmarked_at IS NOT NULL`)
+  if (input.feedId) {
+    parts.push(`${a}.feed_id = ?`)
+    params.push(input.feedId)
+  }
+  if (input.folderId) {
+    parts.push(`${a}.feed_id IN (SELECT feed_id FROM subscriptions WHERE user_id = ? AND folder_id = ? AND deleted = 0)`)
+    params.push('$user', input.folderId)
+  }
+  const query = input.query && ftsQuery(input.query)
+  if (query) {
+    parts.push(`${a}.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)`)
+    params.push(query)
+  }
+  return { sql: parts.join(' AND '), params }
+}
+
+/** Turns what people type into a safe full-text query: every word must appear, the last one may be unfinished. */
+export function ftsQuery(input: string): string {
+  const words = input.match(/"[^"]+"|[\p{L}\p{N}]+/gu) ?? []
+  return words.map((word, i) => (word.startsWith('"') ? word : `"${word}"${i === words.length - 1 ? '*' : ''}`)).join(' ')
+}
+
+const joins = (input: Scope, a = 'a', m = 'm') =>
+  `${
+    // Bookmarks stay after a feed is removed.
+    input.view === 'bookmarks'
+      ? ''
+      : `JOIN subscriptions s_${a} ON s_${a}.user_id = ? AND s_${a}.feed_id = ${a}.feed_id AND s_${a}.deleted = 0`
+  } LEFT JOIN marks ${m} ON ${m}.user_id = ? AND ${m}.article_id = ${a}.id`
+
+const joinParams = (input: Scope, userId: string): Value[] => (input.view === 'bookmarks' ? [userId] : [userId, userId])
+
+const list = command({
+  summary: 'List articles, newest first. Returns titles and excerpts, not full texts.',
+  effect: 'read',
+  input: scope.extend({
+    limit: z.number().int().min(1).max(200).default(50),
+    cursor: z.string().optional().describe('The cursor of the previous page'),
+    since: z.number().int().optional().describe('Only articles published after this time in milliseconds'),
+  }),
+  async run({ db, userId }, input) {
+    const { order, mergeStories } = await readSettings(db, userId)
+    const oldest = order === 'oldest'
+    const filter = where(input)
+    const params: Value[] = [...joinParams(input, userId), ...filter.params]
+    let sql = `SELECT ${columns} FROM articles a ${joins(input)} WHERE ${filter.sql}`
+    if (input.since) {
+      sql += ' AND a.published_at > ?'
+      params.push(input.since)
+    }
+    const merge = mergeStories && !input.feedId && !input.query && input.view !== 'bookmarks'
+    if (merge) {
+      // Show a story once, through its newest article in this list.
+      const inner = where(input, 'b', 'n')
+      sql += ` AND NOT EXISTS (SELECT 1 FROM articles b ${joins(input, 'b', 'n')} WHERE b.story_id = a.story_id AND ${inner.sql}
+        AND (b.published_at > a.published_at OR (b.published_at = a.published_at AND b.id < a.id)))`
+      params.push(...joinParams(input, userId), ...inner.params)
+    }
+    if (input.cursor) {
+      const [time = '0', id = ''] = input.cursor.split(':')
+      const past = oldest ? '>' : '<'
+      sql += ` AND (a.published_at ${past} ? OR (a.published_at = ? AND a.id > ?))`
+      params.push(Number(time), Number(time), id)
+    }
+    sql += ` ORDER BY a.published_at ${oldest ? 'ASC' : 'DESC'}, a.id LIMIT ?`
+    params.push(input.limit + 1)
+    const rows = await db.all<ArticleRow>(sql, params.map((value) => (value === '$user' ? userId : value)))
+    const page = rows.slice(0, input.limit).map(toRow)
+    if (merge) await attachOthers({ db, userId }, page)
+    const last = page.at(-1)
+    return { articles: page, cursor: rows.length > input.limit && last ? `${last.publishedAt}:${last.id}` : undefined }
+  },
+})
+
+const toRow = (row: ArticleRow): ArticleRow => ({ ...row, read: Boolean(row.read), bookmarked: Boolean(row.bookmarked), others: [] })
+
+async function attachOthers({ db, userId }: Pick<Context, 'db' | 'userId'>, page: ArticleRow[]) {
+  const byStory = new Map(page.map((article) => [article.storyId, article]))
+  for (const stories of chunk([...byStory.keys()])) {
+    const rows = await db.all<{ id: string; feedId: string; title: string; storyId: string }>(
+      `SELECT a.id, a.feed_id AS feedId, a.title, a.story_id AS storyId FROM articles a
+        JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
+        LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
+        WHERE a.story_id IN (${marks(stories.length)}) AND ifnull(m.muted, 0) = 0 ORDER BY a.published_at DESC`,
+      [userId, userId, ...stories],
+    )
+    for (const { storyId, ...other } of rows) {
+      const article = byStory.get(storyId)
+      if (article && article.id !== other.id) article.others.push(other)
+    }
+  }
+}
+
+const get = command({
+  summary: 'Read one article with its full text',
+  effect: 'read',
+  input: z.object({ id: z.string() }),
+  async run({ db, userId }, { id }): Promise<Article> {
+    const row = await first<ArticleRow & { content: string; fullContent: string | null; tags: string; feedTitle: string; siteUrl: string | null }>(
+      db,
+      `SELECT ${columns}, a.content, a.full_content AS fullContent, a.tags, coalesce(s.title, f.title) AS feedTitle, f.site_url AS siteUrl
+        FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ? AND s.feed_id = f.id
+        LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
+        WHERE a.id = ? AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL)`,
+      [userId, userId, id],
+    )
+    if (!row) throw new UserError('This article is no longer available.', 404)
+    const { fullContent, content, tags, ...rest } = row
+    const article = toRow(rest)
+    await attachOthers({ db, userId }, [article])
+    return {
+      ...article,
+      content: fullContent ?? content,
+      full: fullContent !== null,
+      tags: JSON.parse(tags),
+      feedTitle: row.feedTitle,
+      siteUrl: row.siteUrl,
+    }
+  },
+})
+
+const loadFull = command({
+  summary: 'Load the full text of an article from its website, for feeds that only send a teaser',
+  effect: 'write',
+  input: z.object({ id: z.string() }),
+  async run(context, { id }) {
+    const article = await get.run(context, { id })
+    if (!article.url) throw new UserError('This article has no web address.')
+    if (article.full) return article
+    const response = await context.http(article.url)
+    const full = response.ok ? extractArticle(response.text, response.url) : undefined
+    if (!full || full.words < Math.max(60, article.words)) throw new UserError('The website does not offer more text than the feed.')
+    await context.db.run('UPDATE articles SET full_content = ?, words = ? WHERE id = ?', [full.html, full.words, id])
+    return { ...article, content: full.html, words: full.words, full: true }
+  },
+})
+
+const mark = command({
+  summary: 'Mark articles as read or unread, or add and remove bookmarks',
+  effect: 'write',
+  input: z.object({
+    ids: z.array(z.string()).min(1).max(500),
+    read: z.boolean().optional(),
+    bookmarked: z.boolean().optional(),
+  }),
+  async run({ db, userId, now, changed }, { ids, read, bookmarked }) {
+    const time = now()
+    const sets = ['updated_at = excluded.updated_at']
+    if (read !== undefined) sets.push('read = excluded.read')
+    if (bookmarked !== undefined) sets.push('bookmarked_at = excluded.bookmarked_at')
+    await db.batch(
+      ids.map((id) => ({
+        sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, updated_at) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT (user_id, article_id) DO UPDATE SET ${sets.join(', ')}`,
+        params: [userId, id, Number(read ?? false), bookmarked ? time : null, time],
+      })),
+    )
+    changed('articles')
+  },
+})
+
+const markAllRead = command({
+  summary: 'Mark every article in a list as read. Returns the ids so that it can be undone.',
+  effect: 'write',
+  input: scope.omit({ view: true }).extend({ before: z.number().int().optional().describe('Only articles fetched up to this time') }),
+  async run({ db, userId, now, changed }, { before, ...input }) {
+    const list = { ...input, view: 'unread' as const }
+    const filter = where(list)
+    const time = now()
+    const rows = await db.all<{ id: string }>(
+      `SELECT a.id FROM articles a ${joins(list)} WHERE ${filter.sql} AND a.fetched_at <= ? LIMIT 20000`,
+      [...joinParams(list, userId), ...filter.params.map((value) => (value === '$user' ? userId : value)), before ?? time],
+    )
+    for (const part of chunk(rows)) {
+      await db.batch(
+        part.map(({ id }) => ({
+          sql: `INSERT INTO marks (user_id, article_id, read, updated_at) VALUES (?, ?, 1, ?)
+            ON CONFLICT (user_id, article_id) DO UPDATE SET read = 1, updated_at = excluded.updated_at`,
+          params: [userId, id, time],
+        })),
+      )
+    }
+    if (rows.length > 0) changed('articles')
+    return { ids: rows.map((row) => row.id) }
+  },
+})
+
+const track = command({
+  summary: 'Remember that an article was opened and how long it was read. Used only for your own statistics.',
+  effect: 'write',
+  input: z.object({ id: z.string(), seconds: z.number().min(0).max(3600).default(0) }),
+  async run({ db, userId, now }, { id, seconds }) {
+    await db.run(
+      `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, article_id) DO UPDATE SET opened_at = coalesce(marks.opened_at, excluded.opened_at),
+        seconds = marks.seconds + excluded.seconds, updated_at = excluded.updated_at`,
+      [userId, id, now(), Math.round(seconds), now()],
+    )
+  },
+})
+
+export const articleCommands = {
+  'articles.list': list,
+  'articles.get': get,
+  'articles.loadFull': loadFull,
+  'articles.mark': mark,
+  'articles.markAllRead': markAllRead,
+  'articles.track': track,
+}

@@ -1,0 +1,263 @@
+import { z } from 'zod'
+import { command, UserError } from '../context.ts'
+import { first } from '../db.ts'
+import { newId } from '../id.ts'
+import { isSafePattern, type RuleSpec, ruleSpec } from '../rules.ts'
+import { readSettings, readValue, type SettingKey, settingsSchema, writeValue } from '../settings.ts'
+import { mergeSnapshot, snapshotSchema, takeSnapshot } from '../sync.ts'
+
+const day = 86_400_000
+const visitGap = 30 * 60_000
+
+interface Visit {
+  /** End of the visit before this one. Articles after it are new. */
+  since: number
+  last: number
+}
+
+const home = command({
+  summary: 'Overview: unread count, what is new since the last visit and the stories most outlets report on',
+  effect: 'read',
+  input: z.object({}),
+  async run({ db, userId, now }) {
+    const visit = await readValue<Visit>(db, userId, 'device:visit')
+    const since = visit?.since ?? now() - day
+    const mine = `FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
+      LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id WHERE ifnull(m.muted, 0) = 0`
+    const [counts, stories, readToday] = await Promise.all([
+      first<{ unread: number; fresh: number; today: number; feeds: number }>(
+        db,
+        `SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS unread, ifnull(sum(a.fetched_at > ?), 0) AS fresh,
+          ifnull(sum(a.published_at > ?), 0) AS today, count(DISTINCT CASE WHEN a.published_at > ? THEN a.feed_id END) AS feeds ${mine}`,
+        [since, now() - day, now() - day, userId],
+      ),
+      db.all<{ storyId: string; id: string; title: string; outlets: number; publishedAt: number }>(
+        `SELECT a.story_id AS storyId, a.id, a.title, count(DISTINCT a.feed_id) AS outlets, max(a.published_at) AS publishedAt
+          ${mine} AND a.published_at > ? GROUP BY a.story_id HAVING outlets > 1 ORDER BY outlets DESC, publishedAt DESC LIMIT 5`,
+        [userId, now() - 1.5 * day],
+      ),
+      first<{ count: number }>(db, 'SELECT count(*) AS count FROM marks WHERE user_id = ? AND opened_at > ?', [userId, now() - day]),
+    ])
+    return {
+      since: visit ? since : undefined,
+      unread: counts?.unread ?? 0,
+      fresh: visit ? (counts?.fresh ?? 0) : 0,
+      today: counts?.today ?? 0,
+      feedsToday: counts?.feeds ?? 0,
+      readToday: readToday?.count ?? 0,
+      stories,
+    }
+  },
+})
+
+const visit = command({
+  summary: 'Record that the app is being used. After a longer break, a new visit starts.',
+  effect: 'write',
+  input: z.object({}),
+  async run({ db, userId, now }) {
+    const time = now()
+    const current = await readValue<Visit>(db, userId, 'device:visit')
+    const next: Visit = !current
+      ? { since: time, last: time }
+      : { since: time - current.last > visitGap ? current.last : current.since, last: time }
+    const { sql, params } = writeValue(userId, 'device:visit', next, time)
+    await db.run(sql, params)
+    return { since: next.since }
+  },
+})
+
+const getSettings = command({
+  summary: 'Read all settings',
+  effect: 'read',
+  input: z.object({}),
+  run: ({ db, userId }) => readSettings(db, userId),
+})
+
+const updateSettings = command({
+  summary: 'Change one or more settings. Leave out what should stay the same.',
+  effect: 'write',
+  input: z.object(
+    Object.fromEntries(
+      Object.entries(settingsSchema.shape).map(([key, schema]) => [key, schema.unwrap().optional()]),
+    ) as { [K in SettingKey]: z.ZodOptional<ReturnType<(typeof settingsSchema.shape)[K]['unwrap']>> },
+  ),
+  async run({ db, userId, now, changed }, input) {
+    const entries = Object.entries(input).filter(([, value]) => value !== undefined)
+    if (entries.length > 0) await db.batch(entries.map(([key, value]) => writeValue(userId, key, value, now())))
+    changed('settings', 'articles')
+    return readSettings(db, userId)
+  },
+})
+
+export interface Rule {
+  id: string
+  kind: 'mute' | 'alert'
+  name: string
+  spec: RuleSpec
+  enabled: boolean
+}
+
+const listRules = command({
+  summary: 'List the rules that mute articles or raise alerts',
+  effect: 'read',
+  input: z.object({}),
+  async run({ db, userId }): Promise<Rule[]> {
+    const rows = await db.all<Omit<Rule, 'spec' | 'enabled'> & { spec: string; enabled: number }>(
+      'SELECT id, kind, name, spec, enabled FROM rules WHERE user_id = ? AND deleted = 0 ORDER BY kind, name COLLATE NOCASE',
+      [userId],
+    )
+    return rows.map((row) => ({ ...row, spec: ruleSpec.parse(JSON.parse(row.spec)), enabled: row.enabled === 1 }))
+  },
+})
+
+const saveRule = command({
+  summary: 'Create or change a rule. A mute rule hides matching articles, an alert rule notifies you about them.',
+  effect: 'write',
+  input: z.object({
+    id: z.string().optional().describe('Leave out to create a rule'),
+    kind: z.enum(['mute', 'alert']),
+    name: z.string().trim().min(1, 'Enter a name.').max(80),
+    spec: ruleSpec,
+    enabled: z.boolean().default(true),
+  }),
+  async run({ db, userId, now, changed }, { id = newId(now()), kind, name, spec, enabled }) {
+    const broken = spec.terms.find((term) => /^\/.+\/i?$/.test(term) && !isSafePattern(term.replace(/^\/|\/i?$/g, '')))
+    if (broken) throw new UserError(`This pattern does not work: ${broken}`)
+    if (spec.terms.length + spec.feeds.length + spec.folders.length === 0 && !spec.question) {
+      throw new UserError('Add at least one word, feed or folder.')
+    }
+    await db.run(
+      `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,
+        enabled = excluded.enabled, updated_at = excluded.updated_at`,
+      [id, userId, kind, name, JSON.stringify(spec), Number(enabled), now()],
+    )
+    changed('rules')
+    return { id }
+  },
+})
+
+const removeRule = command({
+  summary: 'Delete a rule',
+  effect: 'danger',
+  input: z.object({ id: z.string() }),
+  async run({ db, userId, now, changed }, { id }) {
+    await db.run('UPDATE rules SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?', [now(), userId, id])
+    changed('rules')
+  },
+})
+
+export interface Notice {
+  id: string
+  kind: 'news' | 'alert' | 'summary'
+  title: string
+  body: string
+  articleId: string | null
+  status: string
+  createdAt: number
+}
+
+const listNotices = command({
+  summary: 'List recent notifications and alerts, including alerts held back by their daily limit',
+  effect: 'read',
+  input: z.object({ status: z.enum(['new', 'any']).default('any'), limit: z.number().int().min(1).max(100).default(30) }),
+  run: ({ db, userId }, { status, limit }) =>
+    db.all<Notice>(
+      `SELECT id, kind, title, body, article_id AS articleId, status, created_at AS createdAt FROM notices
+        WHERE user_id = ? AND status IN (${status === 'new' ? "'new'" : "'new', 'seen', 'held'"}) ORDER BY created_at DESC LIMIT ?`,
+      [userId, limit],
+    ),
+})
+
+const seeNotices = command({
+  summary: 'Mark notifications as seen',
+  effect: 'write',
+  input: z.object({ before: z.number().int().optional() }),
+  async run({ db, userId, now, changed }, { before }) {
+    await db.run("UPDATE notices SET status = 'seen' WHERE user_id = ? AND status = 'new' AND created_at <= ?", [
+      userId, before ?? now(),
+    ])
+    changed('notices')
+  },
+})
+
+export interface FeedStats {
+  feedId: string
+  received: number
+  opened: number
+  bookmarked: number
+  seconds: number
+  advice?: 'drop' | 'favor'
+}
+
+const reading = command({
+  summary: 'Your own reading statistics for each feed, with advice on feeds to drop or favor',
+  effect: 'read',
+  input: z.object({ days: z.number().int().min(1).max(365).default(30) }),
+  async run({ db, userId, now }, { days }) {
+    const since = now() - days * day
+    const [rows, daily] = await Promise.all([
+      db.all<FeedStats & { addedAt: number }>(
+        `SELECT s.feed_id AS feedId, s.added_at AS addedAt, count(a.id) AS received, ifnull(sum(m.opened_at IS NOT NULL), 0) AS opened,
+          ifnull(sum(m.bookmarked_at IS NOT NULL), 0) AS bookmarked, ifnull(sum(m.seconds), 0) AS seconds
+          FROM subscriptions s LEFT JOIN articles a ON a.feed_id = s.feed_id AND a.published_at > ?
+          LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
+          WHERE s.user_id = ? AND s.deleted = 0 GROUP BY s.feed_id ORDER BY opened DESC, received DESC`,
+        [since, userId],
+      ),
+      db.all<{ day: number; opened: number; seconds: number }>(
+        `SELECT cast((? - opened_at) / 86400000 AS INTEGER) AS day, count(*) AS opened, sum(seconds) AS seconds FROM marks
+          WHERE user_id = ? AND opened_at > ? GROUP BY 1 ORDER BY 1`,
+        [now(), userId, since],
+      ),
+    ])
+    const opened = rows.reduce((sum, row) => sum + row.opened, 0)
+    const received = rows.reduce((sum, row) => sum + row.received, 0)
+    const average = received > 0 ? opened / received : 0
+    return {
+      feeds: rows.map(({ addedAt, ...row }): FeedStats => {
+        const rate = row.received > 0 ? row.opened / row.received : 0
+        // Advice needs evidence: enough reading overall, enough articles and a feed that has been there for two weeks.
+        const known = opened >= 10 && row.received >= 8 && now() - addedAt > 14 * day
+        const advice = !known ? undefined : row.opened + row.bookmarked === 0 ? 'drop' : rate > average * 2 && row.opened >= 5 ? 'favor' : undefined
+        return { ...row, advice }
+      }),
+      daily,
+    }
+  },
+})
+
+const exportData = command({
+  summary: 'Export everything personal as one file: feeds, folders, rules, settings, bookmarks and read articles',
+  effect: 'read',
+  input: z.object({}),
+  run: ({ db, userId, now }) => takeSnapshot(db, userId, now(), 3650),
+})
+
+const importData = command({
+  summary: 'Import a file made by the export. Newer entries win, nothing is deleted.',
+  effect: 'danger',
+  input: z.object({ data: z.unknown() }),
+  async run({ db, userId, changed }, { data }) {
+    const snapshot = snapshotSchema.safeParse(data)
+    if (!snapshot.success) throw new UserError('This is not a Flugpost export.')
+    await mergeSnapshot(db, userId, snapshot.data)
+    changed('feeds', 'articles', 'settings', 'rules')
+    return { feeds: snapshot.data.feeds.filter((feed) => !feed.deleted).length, bookmarks: snapshot.data.bookmarks.length }
+  },
+})
+
+export const personalCommands = {
+  'home.get': home,
+  'home.visit': visit,
+  'settings.get': getSettings,
+  'settings.update': updateSettings,
+  'rules.list': listRules,
+  'rules.save': saveRule,
+  'rules.remove': removeRule,
+  'notices.list': listNotices,
+  'notices.see': seeNotices,
+  'stats.reading': reading,
+  'data.export': exportData,
+  'data.import': importData,
+}

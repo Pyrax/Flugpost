@@ -1,0 +1,274 @@
+import type { Context } from './context.ts'
+import { chunk, type Db, first, marks, type Statement } from './db.ts'
+import { articleId, type ParsedFeed, parseFeed } from './feed/parse.ts'
+import type { HttpResponse } from './http.ts'
+import { deliverNews, noticeStatement } from './notices.ts'
+import { matches, type RuleSpec } from './rules.ts'
+import { readSettings } from './settings.ts'
+import { assignStories, type StoryItem, termsOf } from './stories.ts'
+
+export interface FeedRow {
+  id: string
+  url: string
+  fetch_url: string
+  site_url: string | null
+  title: string
+  icon_url: string | null
+  etag: string | null
+  last_modified: string | null
+  fetched_at: number | null
+  last_article_at: number | null
+  failures: number
+}
+
+type System = Omit<Context, 'userId'>
+
+const minute = 60_000
+const day = 86_400_000
+const maxContent = 400_000
+
+/** Visits every feed that is due and tells its readers. Hosts call this on a timer. */
+export async function refreshDue(system: System, limit = 40, parallel = 6): Promise<number> {
+  const due = await system.db.all<FeedRow>(
+    `SELECT f.* FROM feeds f WHERE next_fetch_at <= ? AND EXISTS
+      (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id AND s.deleted = 0) ORDER BY next_fetch_at LIMIT ?`,
+    [system.now(), limit],
+  )
+  let added = 0
+  const queue = [...due]
+  const worker = async () => {
+    for (let feed = queue.shift(); feed; feed = queue.shift()) added += await refreshFeed(system, feed)
+  }
+  await Promise.all(Array.from({ length: Math.min(parallel, due.length) }, worker))
+  if (due.length > 0) await deliverNews(system)
+  return added
+}
+
+/** Visits one feed and stores what is new. Never throws: a failure is saved with the feed and shown to the reader. */
+export async function refreshFeed(system: System, feed: FeedRow): Promise<number> {
+  const { db, http, now } = system
+  try {
+    const headers: Record<string, string> = {}
+    if (feed.etag) headers['If-None-Match'] = feed.etag
+    if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
+    const response = await http(feed.fetch_url, { headers })
+    if (response.status === 304) {
+      await saveVisit(db, feed, response, undefined, now())
+      return 0
+    }
+    if (!response.ok) throw new Error(statusText(response.status))
+    const parsed = parseFeed(response.text, feed.fetch_url, now())
+    const added = await storeArticles(system, feed, parsed)
+    await saveVisit(db, feed, response, parsed, now())
+    if (added > 0) system.changed('articles')
+    return added
+  } catch (error) {
+    const failures = feed.failures + 1
+    const wait = Math.min(day, 15 * minute * 2 ** Math.min(failures, 7))
+    await db.run('UPDATE feeds SET failures = ?, error = ?, fetched_at = ?, next_fetch_at = ? WHERE id = ?', [
+      failures, explain(error), now(), now() + wait, feed.id,
+    ])
+    system.changed('feeds')
+    return 0
+  }
+}
+
+async function saveVisit(db: Db, feed: FeedRow, response: HttpResponse, parsed: ParsedFeed | undefined, now: number) {
+  const latest = Math.max(feed.last_article_at ?? 0, ...(parsed?.articles.map((article) => article.publishedAt ?? 0) ?? []))
+  await db.run(
+    `UPDATE feeds SET failures = 0, error = NULL, fetched_at = ?, next_fetch_at = ?, etag = ?, last_modified = ?,
+      last_article_at = ?, fetch_url = ?, title = ?, site_url = ?, description = coalesce(?, description),
+      icon_url = coalesce(?, icon_url), lang = coalesce(?, lang) WHERE id = ?`,
+    [
+      now, now + pause(latest, now, parsed?.ttl), response.headers.get('etag') ?? feed.etag,
+      response.headers.get('last-modified') ?? feed.last_modified, latest || null, response.movedTo ?? feed.fetch_url,
+      parsed?.title ?? feed.title, parsed?.siteUrl ?? feed.site_url, parsed?.description ?? null, parsed?.iconUrl ?? null,
+      parsed?.lang ?? null, feed.id,
+    ],
+  )
+}
+
+/** Quiet feeds are visited less often, which saves traffic on both sides. */
+function pause(latest: number, now: number, ttl = 0): number {
+  const age = now - latest
+  const base = age > 30 * day ? 12 * 60 : age > 7 * day ? 180 : 30
+  return Math.max(base, Math.min(ttl, 1440)) * minute
+}
+
+async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed): Promise<number> {
+  const { db } = system
+  const now = system.now()
+  const incoming = parsed.articles.map((article, index) => ({
+    ...article,
+    id: articleId(feed.url, article.guid),
+    publishedAt: article.publishedAt ?? now - index * 1000,
+  }))
+  const known = new Map<string, { title: string; content: string }>()
+  for (const ids of chunk(incoming.map((article) => article.id))) {
+    const rows = await db.all<{ id: string; title: string; content: string }>(
+      `SELECT id, title, content FROM articles WHERE id IN (${marks(ids.length)})`,
+      ids,
+    )
+    for (const row of rows) known.set(row.id, row)
+  }
+
+  const cutoff = feed.fetched_at ? now - (await longestKeep(db)) * day : 0
+  const fresh = incoming.filter((article) => !known.has(article.id) && article.publishedAt >= cutoff)
+  const edited = incoming.filter((article) => {
+    const old = known.get(article.id)
+    return old && (old.title !== article.title || old.content !== article.content.slice(0, maxContent))
+  })
+
+  const items: StoryItem[] = fresh.map((article) => ({
+    id: article.id,
+    feedId: feed.id,
+    storyId: article.id,
+    terms: termsOf(article.title, article.excerpt),
+    publishedAt: article.publishedAt,
+  }))
+  if (items.some((item) => item.publishedAt > now - 3 * day)) assignStories(items, await recentItems(db, now))
+
+  const statements: Statement[] = []
+  for (const [index, article] of fresh.entries()) {
+    const item = items[index] as StoryItem
+    statements.push(
+      {
+        sql: `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, excerpt, content, author, image_url, lang, tags,
+          words, published_at, fetched_at, story_id, terms) VALUES (${marks(16)})`,
+        params: [
+          article.id, feed.id, article.guid, article.url ?? null, article.title, article.excerpt,
+          article.content.slice(0, maxContent), article.author ?? null, article.imageUrl ?? null, parsed.lang ?? null,
+          JSON.stringify(article.tags), article.words, article.publishedAt, now, item.storyId, item.terms.join(' '),
+        ],
+      },
+      indexStatement(article.id, article.title, article.excerpt, article.text),
+    )
+  }
+  for (const article of edited) {
+    statements.push(
+      {
+        sql: 'UPDATE articles SET title = ?, excerpt = ?, content = ?, words = ? WHERE id = ?',
+        params: [article.title, article.excerpt, article.content.slice(0, maxContent), article.words, article.id],
+      },
+      { sql: 'DELETE FROM articles_fts WHERE rowid = (SELECT rowid FROM articles WHERE id = ?)', params: [article.id] },
+      indexStatement(article.id, article.title, article.excerpt, article.text),
+    )
+  }
+  statements.push(...(await ruleStatements(db, feed, fresh, now)))
+  for (const part of chunk(statements, 60)) await db.batch(part)
+  return fresh.length
+}
+
+const indexStatement = (id: string, title: string, excerpt: string, text: string): Statement => ({
+  sql: `INSERT INTO articles_fts (rowid, title, excerpt, content)
+    SELECT rowid, ?, ?, ? FROM articles WHERE id = ? AND rowid NOT IN (SELECT rowid FROM articles_fts WHERE rowid = articles.rowid)`,
+  params: [title, excerpt, text.slice(0, 50_000), id],
+})
+
+async function recentItems(db: Db, now: number): Promise<StoryItem[]> {
+  const rows = await db.all<{ id: string; feed_id: string; story_id: string; terms: string; published_at: number }>(
+    'SELECT id, feed_id, story_id, terms, published_at FROM articles WHERE published_at > ? ORDER BY published_at DESC LIMIT 2000',
+    [now - 3 * day],
+  )
+  return rows.map((row) => ({
+    id: row.id, feedId: row.feed_id, storyId: row.story_id, terms: row.terms.split(' '), publishedAt: row.published_at,
+  }))
+}
+
+type Fresh = { id: string; title: string; text: string; author?: string; tags: string[]; excerpt: string }
+
+/** Hides muted articles and raises alerts for each reader of the feed. */
+async function ruleStatements(db: Db, feed: FeedRow, fresh: Fresh[], now: number): Promise<Statement[]> {
+  if (fresh.length === 0) return []
+  const rows = await db.all<{ user_id: string; id: string; kind: string; name: string; spec: string; folder_id: string | null }>(
+    `SELECT r.user_id, r.id, r.kind, r.name, r.spec, s.folder_id FROM rules r
+      JOIN subscriptions s ON s.user_id = r.user_id AND s.feed_id = ? AND s.deleted = 0 WHERE r.enabled = 1 AND r.deleted = 0`,
+    [feed.id],
+  )
+  const statements: Statement[] = []
+  for (const row of rows) {
+    const spec = JSON.parse(row.spec) as RuleSpec
+    const hits = fresh.filter((article) => matches(spec, { ...article, feedId: feed.id, folderId: row.folder_id }))
+    if (hits.length === 0) continue
+    if (row.kind === 'mute') {
+      for (const hit of hits) {
+        statements.push({
+          sql: `INSERT INTO marks (user_id, article_id, muted, updated_at) VALUES (?, ?, 1, ?)
+            ON CONFLICT (user_id, article_id) DO UPDATE SET muted = 1, updated_at = excluded.updated_at`,
+          params: [row.user_id, hit.id, now],
+        })
+      }
+      continue
+    }
+    if (!feed.fetched_at) continue // The first visit brings old articles. Those are not news.
+    const sent = await first<{ count: number }>(
+      db,
+      "SELECT count(*) AS count FROM notices WHERE user_id = ? AND rule_id = ? AND status IN ('new', 'seen') AND created_at > ?",
+      [row.user_id, row.id, now - day],
+    )
+    let left = spec.maxPerDay - (sent?.count ?? 0)
+    for (const hit of hits) {
+      const status = spec.question ? 'asking' : left-- > 0 ? 'new' : 'held'
+      statements.push(
+        noticeStatement({
+          userId: row.user_id, kind: 'alert', title: hit.title, body: row.name, articleId: hit.id, ruleId: row.id, status, now,
+        }),
+      )
+    }
+  }
+  return statements
+}
+
+async function longestKeep(db: Db): Promise<number> {
+  const users = await db.all<{ user_id: string }>('SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0')
+  const days = await Promise.all(users.map(async ({ user_id }) => (await readSettings(db, user_id)).keepDays || 36_500))
+  return Math.max(90, ...days)
+}
+
+/** Removes old articles that nobody bookmarked, and feeds that nobody reads. */
+export async function prune(system: System): Promise<void> {
+  const { db, now } = system
+  const cutoff = now() - (await longestKeep(db)) * day
+  const old = `SELECT a.id FROM articles a WHERE (a.published_at < ? OR NOT EXISTS
+      (SELECT 1 FROM subscriptions s WHERE s.feed_id = a.feed_id AND s.deleted = 0))
+    AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.article_id = a.id AND m.bookmarked_at IS NOT NULL) LIMIT 500`
+  for (let rows = await db.all<{ id: string }>(old, [cutoff]); rows.length > 0; rows = await db.all(old, [cutoff])) {
+    for (const ids of chunk(rows.map((row) => row.id))) {
+      const list = marks(ids.length)
+      await db.batch([
+        { sql: `DELETE FROM articles_fts WHERE rowid IN (SELECT rowid FROM articles WHERE id IN (${list}))`, params: ids },
+        { sql: `DELETE FROM articles WHERE id IN (${list})`, params: ids },
+      ])
+    }
+  }
+  await db.batch([
+    {
+      sql: `DELETE FROM feeds WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.feed_id = feeds.id)
+        AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND s.deleted = 0)`,
+    },
+    { sql: 'DELETE FROM notices WHERE created_at < ?', params: [now() - 60 * day] },
+    {
+      sql: `DELETE FROM marks WHERE bookmarked_at IS NULL AND updated_at < ? AND NOT EXISTS
+        (SELECT 1 FROM articles a WHERE a.id = marks.article_id)`,
+      params: [now() - 180 * day],
+    },
+  ])
+}
+
+const statusText = (status: number) =>
+  status === 404 || status === 410
+    ? 'This feed no longer exists at its address.'
+    : status === 401 || status === 403
+      ? 'The website refuses access to this feed.'
+      : status === 429
+        ? 'The website asked us to slow down.'
+        : `The website answered with error ${status}.`
+
+export function explain(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  if (/Unrecognized feed format|DetectError|Malformed/i.test(message)) return 'The address no longer returns a feed.'
+  if (/abort|timeout|timed out/i.test(message)) return 'The website took too long to answer.'
+  if (/ENOTFOUND|EAI_AGAIN|getaddrinfo|dns/i.test(message)) return 'The website could not be found.'
+  if (/fetch failed|network|ECONN/i.test(message)) return 'The website could not be reached.'
+  return message.slice(0, 200)
+}

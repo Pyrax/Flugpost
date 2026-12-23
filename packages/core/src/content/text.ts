@@ -1,0 +1,49 @@
+import { type Node, parseContent } from './nodes.ts'
+
+const breaking = new Set(['p', 'h2', 'h3', 'h4', 'li', 'blockquote', 'pre', 'tr', 'br', 'figcaption', 'hr'])
+
+export function toText(nodes: Node[]): string {
+  let text = ''
+  const walk = (node: Node) => {
+    if (typeof node === 'string') {
+      text += node.replace(/\s+/g, ' ')
+      return
+    }
+    for (const child of node.children) walk(child)
+    if (breaking.has(node.tag)) text += '\n'
+    else if (node.tag === 'td' || node.tag === 'th') text += ' '
+  }
+  for (const node of nodes) walk(node)
+  return text.replace(/[ \t]*\n[ \t\n]*/g, '\n').trim()
+}
+
+export const htmlToText = (html: string) => toText(parseContent(html))
+
+/** Plain text on one line, for titles that contain markup or entities. */
+export const toLine = (html: string) => htmlToText(html).replace(/\s+/g, ' ').trim()
+
+export function firstImage(nodes: Node[]): string | undefined {
+  for (const node of nodes) {
+    if (typeof node === 'string') continue
+    if (node.tag === 'img') return node.src
+    const nested = firstImage(node.children)
+    if (nested) return nested
+  }
+  return undefined
+}
+
+export function excerpt(text: string, max = 280): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  if (line.length <= max) return line
+  const cut = line.slice(0, max)
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 40)).replace(/[\s,;:.–-]+$/, '')}…`
+}
+
+/** Counts words. Chinese, Japanese and Thai have no spaces, so there about two characters make a word. */
+export function countWords(text: string): number {
+  const dense = text.match(/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/g)?.length ?? 0
+  const spaced = text.replace(/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/g, ' ').match(/[\p{L}\p{N}]+/gu)?.length ?? 0
+  return spaced + Math.round(dense / 2)
+}
+
+export const readingMinutes = (words: number) => Math.max(1, Math.round(words / 230))
