@@ -1,6 +1,7 @@
 import { useRun } from '@flugpost/app/data'
 import { type Language, languageFrom, languageNames, useFirstFeeds } from '@flugpost/app/feeds'
 import { plural, t } from '@flugpost/app/language'
+import { toasts } from '@flugpost/app/toast'
 import { languages } from '@flugpost/core'
 import { ArrowRight, Check } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -30,6 +31,7 @@ export function Welcome({ theme: { Scene }, onDone }: { theme: ThemeModule; onDo
             <ChooseFeeds
               onNext={() => {
                 void run('feeds.refresh', {})
+                toasts.set([])
                 setStep('look')
               }}
             />

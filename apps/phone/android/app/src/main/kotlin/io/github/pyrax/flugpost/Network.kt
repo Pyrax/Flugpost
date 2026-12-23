@@ -45,8 +45,8 @@ object Network {
                 if (next == null) {
                     val source = response.body?.source()
                     val isLarge = source != null && source.request(limit + 1)
-                    if (isLarge) throw IOException("This page is too large.")
-                    val bytes = source?.readByteArray() ?: ByteArray(0)
+                    if (isLarge && !options.optBoolean("onlyStart")) throw IOException("This page is too large.")
+                    val bytes = (if (isLarge) source?.readByteArray(limit) else source?.readByteArray()) ?: ByteArray(0)
                     return JSONObject()
                         .put("status", response.code)
                         .put("url", url.toString())

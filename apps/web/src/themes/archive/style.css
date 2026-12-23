@@ -143,7 +143,12 @@
     background:
       linear-gradient(to bottom, color-mix(in oklab, var(--bg) 80%, transparent), transparent 22%),
       linear-gradient(to top, var(--bg) 2%, transparent 34%),
-      linear-gradient(100deg, color-mix(in oklab, var(--bg) 88%, transparent) 12%, transparent 58%);
+      linear-gradient(
+        97deg,
+        color-mix(in oklab, var(--bg) 93%, transparent) 26%,
+        color-mix(in oklab, var(--bg) 78%, transparent) 38%,
+        transparent 57%
+      );
   }
   .scene[data-calm="true"] .hall {
     opacity: 0.4;
@@ -205,7 +210,8 @@
     align-self: center;
     padding: 0.6rem 1.25rem;
     margin-inline-end: -0.6rem;
-    background: color-mix(in oklab, var(--bg) 80%, transparent);
+    background: color-mix(in oklab, var(--bg) 88%, transparent);
+    backdrop-filter: blur(14px);
   }
   .shelf-row {
     display: grid;

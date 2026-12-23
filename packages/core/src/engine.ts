@@ -22,6 +22,7 @@ import {
   UserError,
 } from './context.ts'
 import type { Db } from './db.ts'
+import { fillGaps } from './feed/previews.ts'
 import type { Http } from './http.ts'
 import { announceNews, sendNotices } from './notices.ts'
 import { syncIfDue } from './places.ts'
@@ -99,6 +100,9 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
 
   async function work(limit?: number): Promise<number> {
     const added = await refreshDue(system, limit)
+    await fillGaps(system, limit).catch((error) =>
+      console.error('Flugpost: previews failed.', error),
+    )
     const users = await db.all<{ user_id: string }>(
       'SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0',
     )
@@ -171,7 +175,7 @@ async function quietly(context: Context, step: string, run: () => Promise<void>)
       message: error instanceof UserError ? error.message : 'This failed for an unknown reason.',
       until: now() + 10 * 60_000,
     }
-    if (!(error instanceof UserError)) console.error(`Flugpost: ${step} failed`, error)
+    if (!(error instanceof UserError)) console.error(`Flugpost: ${step} failed. ${error}`, error)
   }
   if (!next && !trouble) return
   const { sql, params } = writeValue(userId, key, next, now())

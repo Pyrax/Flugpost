@@ -49,6 +49,18 @@ export function Reading() {
           onChange={(readOnScroll) => void set({ readOnScroll })}
         />
         <Toggle
+          title={t('Load whole articles')}
+          about={t('For feeds that send only a teaser')}
+          on={settings.wholeArticles}
+          onChange={(wholeArticles) => void set({ wholeArticles })}
+        />
+        <Toggle
+          title={t('Look up missing pictures')}
+          about={t('Asks the website of each new article once.')}
+          on={settings.previews}
+          onChange={(previews) => void set({ previews })}
+        />
+        <Toggle
           title={t('Open articles on their website')}
           about={t('Instead of the reader')}
           on={settings.openOriginal}

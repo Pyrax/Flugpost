@@ -51,6 +51,14 @@ export const settingsShape = {
     .boolean()
     .default(false)
     .describe('Open articles on their website instead of the reader'),
+  wholeArticles: z
+    .boolean()
+    .default(true)
+    .describe('Load the whole article from its website when a feed sends only a teaser'),
+  previews: z
+    .boolean()
+    .default(true)
+    .describe('Look up missing pictures and teasers on the website of an article'),
   refreshMinutes: z
     .number()
     .int()

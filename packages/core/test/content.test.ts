@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { parseFeed } from '../src/feed/parse.ts'
 import { diffWords, fromMarkdown, parseContent, toMarkdown } from '../src/index.ts'
 import { isSafePattern } from '../src/rules.ts'
 import { fileName, frontMatter } from '../src/saving.ts'
@@ -72,4 +73,17 @@ test('shows a change word by word', () => {
 test('refuses patterns that can freeze the app', () => {
   expect(isSafePattern('(a+)+$')).toBe(false)
   expect(isSafePattern('CVE-\\d{4}-\\d+')).toBe(true)
+})
+
+test('takes the best picture and a short name from a feed', () => {
+  const size = (width: number) =>
+    `<media:content width="${width}" url="https://img.example/${width}.jpg"/>`
+  const { title, articles } = parseFeed(
+    `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel>
+      <title>Phys.org - latest science and technology news stories</title><link>https://phys.example</link>
+      <item><title>One</title><link>https://phys.example/1</link>${size(140)}${size(1200)}${size(700)}</item></channel></rss>`,
+    'https://phys.example/rss',
+  )
+  expect(title).toBe('Phys.org')
+  expect(articles[0]?.imageUrl).toBe('https://img.example/700.jpg')
 })

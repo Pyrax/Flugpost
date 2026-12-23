@@ -16,6 +16,8 @@ export interface HttpOptions {
   headers?: Record<string, string>
   body?: string
   maxBytes?: number
+  /** Reads the first `maxBytes` and leaves the rest, instead of refusing a page that is larger. */
+  onlyStart?: boolean
   /** Milliseconds until the request is given up. */
   timeout?: number
   /** The person typed this address in their settings, so it may be on their own network. */
@@ -60,7 +62,7 @@ export const httpOver =
     check?: (url: URL, own: boolean) => void | Promise<void>,
   ): Http =>
   async (address, options = {}) => {
-    const { maxBytes = 12_000_000, timeout = 20_000, own = false } = options
+    const { maxBytes = 12_000_000, onlyStart = false, timeout = 20_000, own = false } = options
     const signal = AbortSignal.timeout(timeout)
     let { method = 'GET', body } = options
     const headers = new Headers({ 'User-Agent': userAgent, ...options.headers })
@@ -74,7 +76,7 @@ export const httpOver =
       const location = redirects.has(response.status) ? response.headers.get('location') : null
       if (!location) {
         const text = decodeBody(
-          await readLimited(response, maxBytes),
+          await readLimited(response, maxBytes, onlyStart),
           response.headers.get('content-type'),
         )
         return {
@@ -100,8 +102,12 @@ export const httpOver =
     throw new UserError('This address leads in circles.')
   }
 
-async function readLimited(response: Response, maxBytes: number): Promise<Uint8Array> {
-  if (Number(response.headers.get('content-length')) > maxBytes) {
+async function readLimited(
+  response: Response,
+  maxBytes: number,
+  onlyStart: boolean,
+): Promise<Uint8Array> {
+  if (!onlyStart && Number(response.headers.get('content-length')) > maxBytes) {
     await response.body?.cancel()
     throw new UserError('This page is too large.')
   }
@@ -109,8 +115,10 @@ async function readLimited(response: Response, maxBytes: number): Promise<Uint8A
   let size = 0
   for await (const chunk of (response.body ?? []) as AsyncIterable<Uint8Array>) {
     size += chunk.length
-    if (size > maxBytes) throw new UserError('This page is too large.')
     chunks.push(chunk)
+    if (size <= maxBytes) continue
+    if (!onlyStart) throw new UserError('This page is too large.')
+    break // Leaving the loop also ends the transfer.
   }
   const bytes = new Uint8Array(size)
   let at = 0

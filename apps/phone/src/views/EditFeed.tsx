@@ -79,8 +79,8 @@ export function EditFeed({ id }: { id: string }) {
           onChange={(folderId) => void run('feeds.update', { id, folderId: folderId || null })}
         />
         <Toggle
-          title={t('Load full articles')}
-          about={t('For feeds that only send the first lines')}
+          title={t('Always load whole articles')}
+          about={t('Not only when the feed sends a teaser')}
           on={feed.options.fullText ?? false}
           onChange={(fullText) => set({ fullText })}
         />

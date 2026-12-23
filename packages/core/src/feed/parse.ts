@@ -1,5 +1,5 @@
 import { parseFeed as parse } from 'feedsmith'
-import { parseContent, safeUrl } from '../content/nodes.ts'
+import { type Node, parseContent, safeUrl } from '../content/nodes.ts'
 import { countWords, excerpt, firstImage, toLine, toText } from '../content/text.ts'
 import { hashId } from '../id.ts'
 
@@ -8,6 +8,8 @@ export interface ParsedFeed {
   description?: string
   siteUrl?: string
   iconUrl?: string
+  /** Often a wide banner, so it is only the second choice for an icon. */
+  logoUrl?: string
   lang?: string
   /** Minutes the publisher asks readers to wait between visits. */
   ttl?: number
@@ -23,9 +25,16 @@ export interface ParsedArticle {
   text: string
   author?: string
   imageUrl?: string
+  /** The feed sent only a tiny version of the picture. */
+  isImageSmall?: boolean
   tags: string[]
   words: number
   publishedAt?: number
+}
+
+interface Picture {
+  url?: string
+  width?: number | string
 }
 
 interface RawItem {
@@ -35,7 +44,7 @@ interface RawItem {
   summary?: string
   content?: string
   author?: string
-  image?: string
+  image?: Picture
   tags?: (string | undefined)[]
   date?: string
 }
@@ -64,10 +73,11 @@ export function parseFeed(source: string, feedUrl: string, now = Date.now()): Pa
     articles.push(article)
   }
   return {
-    title: toLine(textOf(feed.title) ?? '') || hostOf(siteUrl ?? feedUrl),
+    title: shortTitle(toLine(textOf(feed.title) ?? '')) || hostOf(siteUrl ?? feedUrl),
     description: toLine(textOf(feed.subtitle) ?? textOf(feed.description) ?? '') || undefined,
     siteUrl,
-    iconUrl: safeUrl(feed.icon ?? feed.favicon ?? feed.logo ?? feed.image?.url, feedUrl),
+    iconUrl: safeUrl(feed.icon ?? feed.favicon, feedUrl),
+    logoUrl: safeUrl(feed.logo ?? feed.image?.url, feedUrl),
     lang: (feed.language ?? feed.xml?.lang ?? feed.dc?.languages?.[0])?.toLowerCase(),
     ttl: typeof feed.ttl === 'number' ? feed.ttl : undefined,
     articles,
@@ -82,18 +92,20 @@ function normalize(item: RawItem, base: string, now: number): ParsedArticle | un
   const nodes = parseContent(body, url ?? base)
   const text = toText(nodes)
   const teaser =
-    item.summary && item.content ? toText(parseContent(item.summary, url ?? base)) : text
+    (item.summary && item.content ? toText(parseContent(item.summary, url ?? base)) : '') || text
   const title = toLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
   const date = item.date ? Date.parse(item.date) : Number.NaN
   return {
     guid,
     url,
     title,
-    excerpt: excerpt(teaser || text),
+    // Some feeds send only a link that says "Comments".
+    excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser),
     content: body,
     text,
     author: toLine(item.author ?? '') || undefined,
-    imageUrl: safeUrl(item.image, base) ?? firstImage(nodes),
+    imageUrl: safeUrl(item.image?.url, base) ?? firstImage(nodes),
+    isImageSmall: Number(item.image?.width) < 400,
     tags: [
       ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [toLine(tag)] : []))),
     ].slice(0, 12),
@@ -101,6 +113,32 @@ function normalize(item: RawItem, base: string, now: number): ParsedArticle | un
     // A date in the future would pin an article to the top for ever.
     publishedAt: Number.isNaN(date) ? undefined : Math.min(date, now),
   }
+}
+
+/** "Phys.org - latest science and technology news stories" is a name with an advertisement behind it. */
+export function shortTitle(title: string): string {
+  if (title.length <= 32) return title
+  const [name = ''] = title.split(/\s+[|–—:·»-]\s+|:\s/)
+  return name.length >= 3 ? name : title
+}
+
+const isOnlyLink = (nodes: Node[]): boolean =>
+  nodes.length === 1 &&
+  typeof nodes[0] === 'object' &&
+  (nodes[0].tag === 'a' || (nodes[0].tag === 'p' && isOnlyLink(nodes[0].children)))
+
+/** Feeds offer one picture in several sizes, often without saying that it is a picture. */
+function pickImage(media: Loose[]): Picture | undefined {
+  const pictures = media.filter(
+    ({ url, medium, type }) =>
+      url &&
+      (medium === 'image' ||
+        type?.startsWith('image/') ||
+        (!medium && !type && !/\.(mp4|m3u8|mp3|webm|mov)\b/i.test(url))),
+  )
+  const width = (entry?: Loose) => Number(entry?.width) || 0
+  const bySize = pictures.toSorted((a, b) => width(a) - width(b))
+  return bySize.find((entry) => width(entry) >= 600) ?? bySize.at(-1)
 }
 
 function fromRss(item: Loose): RawItem {
@@ -116,10 +154,9 @@ function fromRss(item: Loose): RawItem {
     content: item.content?.encoded,
     author: personOf(item.authors?.[0]) ?? item.dc?.creators?.[0] ?? item.itunes?.author,
     image:
-      media.find((entry: Loose) => entry.medium === 'image' || entry.type?.startsWith('image/'))
-        ?.url ??
-      item.media?.thumbnails?.[0]?.url ??
-      item.enclosures?.find((entry: Loose) => entry.type?.startsWith('image/'))?.url,
+      pickImage(media) ??
+      item.media?.thumbnails?.[0] ??
+      item.enclosures?.find((entry: Loose) => entry.type?.startsWith('image/')),
     tags: item.categories?.map((category: Loose) => category.name),
     date: item.pubDate ?? item.dc?.dates?.[0],
   }
@@ -140,7 +177,7 @@ function fromAtom(entry: Loose): RawItem {
       (group?.description?.value ? escapeHtml(group.description.value) : undefined),
     content: text(entry.content),
     author: personOf(entry.authors?.[0]),
-    image: group?.thumbnails?.[0]?.url ?? entry.media?.thumbnails?.[0]?.url,
+    image: group?.thumbnails?.[0] ?? entry.media?.thumbnails?.[0],
     tags: entry.categories?.map((category: Loose) => category.label ?? category.term),
     date: entry.published ?? entry.updated,
   }
@@ -154,7 +191,7 @@ function fromJson(item: Loose): RawItem {
     summary: item.summary && escapeHtml(item.summary),
     content: item.content_html ?? (item.content_text && escapeHtml(item.content_text)),
     author: personOf(item.authors?.[0] ?? item.author),
-    image: item.image ?? item.banner_image,
+    image: { url: item.image ?? item.banner_image },
     tags: item.tags,
     date: item.date_published ?? item.date_modified,
   }

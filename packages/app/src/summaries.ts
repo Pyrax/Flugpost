@@ -2,7 +2,7 @@ import type { Summary, SummaryKind } from '@flugpost/core'
 import { useState } from 'react'
 import { useRun } from './data.ts'
 import { play } from './feedback.ts'
-import { fullDate, plural, shortTime, t } from './language.ts'
+import { clock, fullDate, plural, shortTime, t } from './language.ts'
 
 export const summaryNames: Record<SummaryKind, string> = {
   visit: 'Briefing',
@@ -22,11 +22,7 @@ export const summaryFilters = (): [SummaryFilter, string][] => [
 ]
 
 /** The period a summary covers, such as Wednesday 23 December, or 17 Dec to 23 Dec. */
-export function period({
-  kind,
-  startsAt,
-  endsAt,
-}: Pick<Summary, 'kind' | 'startsAt' | 'endsAt'>): string {
+function period({ kind, startsAt, endsAt }: Pick<Summary, 'kind' | 'startsAt' | 'endsAt'>): string {
   const days = (endsAt - startsAt) / 86_400_000
   return kind === 'day' || days <= 1.5
     ? fullDate(endsAt - 60_000)
@@ -40,15 +36,10 @@ export function factsOf(summary: Summary): string[] {
   return [
     summary.topic ?? t(summaryNames[summary.kind]),
     ...(plain(summary.title) === plain(when) ? [] : [when]),
+    ...(summary.kind === 'day' ? [clock(summary.createdAt)] : []),
     plural(summary.articles, '{n} article', '{n} articles'),
   ]
 }
-
-export const sizeOf = ({ articles, sources }: Summary) =>
-  [
-    plural(articles, '{n} article', '{n} articles'),
-    plural(new Set(sources.map(({ outlet }) => outlet)).size, '{n} outlet', '{n} outlets'),
-  ].join(', ')
 
 export const lengths = (): ['day' | 'week' | 'month', string][] => [
   ['day', t('Last day')],

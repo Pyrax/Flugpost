@@ -11,70 +11,103 @@ const stop = new Set(
   ses son sont sur un une vous con del el las los más para por se su una`.split(/\s+/),
 )
 
-export function termsOf(title: string, excerpt: string): string[] {
-  const words = (text: string) =>
-    text
-      .normalize('NFD')
-      .replace(/\p{M}/gu, '')
-      .toLowerCase()
-      .match(/[\p{L}\p{N}][\p{L}\p{N}.+-]*[\p{L}\p{N}]/gu)
-      ?.filter((word) => word.length > 2 && !stop.has(word))
-      .map((word) => (word.length > 5 ? word.replace(/(ings?|ern?|en|es|ed|s)$/, '') : word)) ?? []
-  return [...new Set([...words(title), ...words(excerpt).slice(0, 24)])].slice(0, 32)
+const wordsOf = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}][\p{L}\p{N}.+-]*[\p{L}\p{N}]/gu)
+    ?.filter((word) => word.length > 2 && !stop.has(word))
+    .map((word) => (word.length > 5 ? word.replace(/(ings?|ern?|en|es|ed|s)$/, '') : word)) ?? []
+
+/** The words that matter. Those of the title come first, because they say most about the story. */
+export interface Terms {
+  title: string[]
+  all: string[]
+}
+
+export function termsOf(title: string, excerpt: string): Terms {
+  const first = [...new Set(wordsOf(title))]
+  return {
+    title: first,
+    all: [...new Set([...first, ...wordsOf(excerpt).slice(0, 24)])].slice(0, 32),
+  }
+}
+
+export const writeTerms = ({ title, all }: Terms) =>
+  `${title.join(' ')}|${all.slice(title.length).join(' ')}`
+
+export function readTerms(text: string): Terms {
+  const [title = [], rest = []] = text.split('|').map((part) => part.split(' ').filter(Boolean))
+  return { title, all: [...title, ...rest] }
 }
 
 export interface StoryItem {
   id: string
   feedId: string
   storyId: string
-  terms: string[]
+  terms: Terms
   publishedAt: number
 }
 
 const window = 60 * 3600_000
-const threshold = 0.42
+/** Found by comparing headlines of twenty real outlets. Lower values join stories that only share a topic. */
+const threshold = 0.44
 
 /** Gives each new item the story of its closest match from another feed, or a story of its own. */
 export function assignStories(fresh: StoryItem[], recent: StoryItem[]): void {
-  const pool = [...recent]
   const frequency = new Map<string, number>()
-  for (const item of [...recent, ...fresh])
-    for (const term of item.terms) frequency.set(term, (frequency.get(term) ?? 0) + 1)
+  for (const { terms } of [...recent, ...fresh])
+    for (const term of terms.all) frequency.set(term, (frequency.get(term) ?? 0) + 1)
   const total = recent.length + fresh.length
-  const weight = (term: string) => Math.log(1 + total / (frequency.get(term) ?? 1))
-  const size = (item: StoryItem) => item.terms.reduce((sum, term) => sum + weight(term), 0)
+  const weigh = (terms: string[]) =>
+    terms.reduce((sum, term) => sum + Math.log(1 + total / (frequency.get(term) ?? 1)), 0)
+
   const index = new Map<string, StoryItem[]>()
   const remember = (item: StoryItem) => {
-    for (const term of item.terms) {
+    for (const term of item.terms.title) {
       const list = index.get(term)
       if (list) list.push(item)
       else index.set(term, [item])
     }
   }
-  for (const item of pool) remember(item)
+  for (const item of recent) remember(item)
+
+  /** How much two items share: in their titles, of each title in the other item, and overall. */
+  const compare = (a: Terms, b: Terms): number => {
+    const titles = a.title.filter((term) => b.title.includes(term))
+    const both = a.all.filter((term) => b.all.includes(term))
+    if (titles.length < 2 || both.length < 3) return 0
+    const [titleA, titleB] = [weigh(a.title), weigh(b.title)]
+    const inOther =
+      weigh(a.title.filter((term) => b.all.includes(term))) / titleA +
+      weigh(b.title.filter((term) => a.all.includes(term))) / titleB
+    return (
+      (0.35 * weigh(titles)) / Math.sqrt(titleA * titleB) +
+      0.2 * inOther +
+      (0.4 * weigh(both)) / Math.sqrt(weigh(a.all) * weigh(b.all))
+    )
+  }
 
   for (const item of [...fresh].sort((a, b) => a.publishedAt - b.publishedAt)) {
-    const shared = new Map<StoryItem, { score: number; count: number }>()
-    for (const term of item.terms) {
+    const candidates = new Set<StoryItem>()
+    for (const term of item.terms.title) {
       const matches = index.get(term) ?? []
       if (matches.length > Math.max(12, total / 8)) continue // too common to mean anything
-      for (const match of matches) {
-        if (match.feedId === item.feedId || Math.abs(match.publishedAt - item.publishedAt) > window)
-          continue
-        const entry = shared.get(match) ?? { score: 0, count: 0 }
-        entry.score += weight(term)
-        entry.count++
-        shared.set(match, entry)
-      }
+      for (const match of matches)
+        if (
+          match.feedId !== item.feedId &&
+          Math.abs(match.publishedAt - item.publishedAt) <= window
+        )
+          candidates.add(match)
     }
     let best: StoryItem | undefined
     let bestScore = threshold
-    for (const [match, { score, count }] of shared) {
-      const similarity = score / Math.sqrt(size(item) * size(match))
-      if (count >= 3 && similarity > bestScore) {
-        best = match
-        bestScore = similarity
-      }
+    for (const candidate of candidates) {
+      const score = compare(item.terms, candidate.terms)
+      if (score <= bestScore) continue
+      best = candidate
+      bestScore = score
     }
     if (best) item.storyId = best.storyId
     remember(item)

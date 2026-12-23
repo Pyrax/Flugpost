@@ -127,7 +127,10 @@ async function collect(
     .sort((a, b) => b.score - a.score)
   const stories = await mostImportant(context, ranked.slice(0, limit * 2), limit)
   return {
-    stories: stories.map(({ outlets, articles }) => ({ outlets, articles: articles.slice(0, 4) })),
+    stories: stories.map(({ outlets, articles }) => {
+      const latest = new Map(articles.toReversed().map((article) => [article.outlet, article]))
+      return { outlets, articles: [...latest.values()].reverse().slice(0, 4) }
+    }),
     total: rows.length,
   }
 }
@@ -255,11 +258,10 @@ Where several outlets report the same story and their view, emphasis or facts di
 export function outline(stories: Story[]): string {
   let number = 0
   const lines = stories.map(({ outlets, articles }) => {
-    const names = [...new Set(articles.map((article) => article.outlet))]
     const cites = articles.map(() => `[${++number}]`).join('')
     return {
       outlets,
-      text: `- **${articles[0]?.title.replace(/[*_[\]]/g, '')}** ${names.join(', ')} ${cites}`,
+      text: `- **${articles[0]?.title.replace(/[*_[\]]/g, '')}** ${cites}`,
     }
   })
   const shared = lines.filter((line) => line.outlets > 1)

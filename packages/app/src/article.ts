@@ -1,0 +1,54 @@
+import type { Output } from '@flugpost/core'
+import { useEffect, useState } from 'react'
+import { queries, useClient, useData, useRun } from './data.ts'
+
+type Article = Output<'articles.get'>
+
+/** Articles whose website has nothing more. They are not asked again until the app starts anew. */
+const refused = new Set<string>()
+
+/** Films and sound stay what they are. */
+const isMedia = (url: string) => /\/\/([\w-]+\.)*(youtube\.com|youtu\.be|vimeo\.com)\//.test(url)
+
+const keep = (whole: Article | false) => {
+  if (whole) queries.setQueryData(['articles.get', { id: whole.id }], whole)
+}
+
+/** Many feeds send only a teaser. The rest comes from the website, by itself unless the person turned that off. */
+export function useWholeArticle(article: Article) {
+  const client = useClient()
+  const run = useRun()
+  const { data: settings } = useData('settings.get')
+  const { data: feeds } = useData('feeds.list')
+  const [loading, setLoading] = useState<string>()
+
+  const { id, url } = article
+  const isTeaser = article.words < 120 && !article.full && Boolean(url)
+  const always = feeds?.feeds.find((feed) => feed.id === article.feedId)?.options.fullText
+  const wants =
+    Boolean(settings && feeds && url && !article.full) &&
+    (always ?? (settings?.wholeArticles && isTeaser && !isMedia(url ?? '')))
+
+  useEffect(() => {
+    if (!wants || refused.has(id)) return
+    setLoading(id)
+    client
+      .call('articles.loadFull', { id })
+      .then(keep, () => {
+        refused.add(id)
+      })
+      .finally(() => setLoading((now) => (now === id ? undefined : now)))
+  }, [wants, id, client])
+
+  return {
+    isTeaser,
+    /** The website has been asked and has no more than the feed. */
+    isRefused: refused.has(id),
+    loading: loading === id,
+    async load() {
+      setLoading(id)
+      keep(await run('articles.loadFull', { id }))
+      setLoading(undefined)
+    },
+  }
+}

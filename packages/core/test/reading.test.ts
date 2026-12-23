@@ -125,3 +125,30 @@ test('changes one setting without touching the others', async () => {
     'Use a time such as 07:30.',
   )
 })
+
+test('looks up what a feed leaves out on the website, once', async () => {
+  const feed = 'https://links.example/rss'
+  const link = (title: string) => `https://site.example/${title}`
+  const page = (image: string, text: string) =>
+    `<head><meta property="og:image" content="${image}"/><meta content='${text} &amp; more' name='description'></head>`
+  const { engine, client, requests } = await setup({
+    [feed]: rss('Links', [
+      { title: 'One', text: '<a href="https://links.example/1">Comments</a>' },
+      { title: 'Two', text: '<p>A teaser with a few words.</p>', age: 2 },
+      { title: 'Gone', text: '<p>A teaser with a few words.</p>', age: 3 },
+    ]),
+    [link('One')]: page('/one.jpg?a=1&amp;b=2', 'About one'),
+    [link('Two')]: page('https://site.example/two.jpg', 'About two'),
+  })
+  await client.call('feeds.add', { url: feed })
+  await engine.tick()
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ title, excerpt, imageUrl }) => [title, excerpt, imageUrl])).toEqual([
+    ['One', 'About one & more', 'https://site.example/one.jpg?a=1&b=2'],
+    ['Two', 'A teaser with a few words.', 'https://site.example/two.jpg'],
+    ['Gone', 'A teaser with a few words.', null],
+  ])
+  const visits = requests.length
+  await engine.tick()
+  expect(requests).toHaveLength(visits)
+})

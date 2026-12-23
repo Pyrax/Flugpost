@@ -1,7 +1,7 @@
 import type { ArticleRow, Output, Summary } from '@flugpost/core'
 import { useEffect, useMemo } from 'react'
 import { useArticles, useClient, useData } from './data.ts'
-import { plural, since } from './language.ts'
+import { plural, since, t } from './language.ts'
 import { shown } from './shown.ts'
 
 export interface HomeModel {
@@ -101,7 +101,10 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
     counts,
     news: counts
       ? from
-        ? { count: plural(counts.fresh, '{n} new', '{n} new'), since: since(from) }
+        ? {
+            count: counts.fresh > 0 ? t('{n} new', { n: counts.fresh }) : t('Nothing new'),
+            since: since(from),
+          }
         : { count: plural(counts.unread, '{n} unread', '{n} unread'), since: '' }
       : { count: '', since: '' },
     lead,

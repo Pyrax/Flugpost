@@ -3,9 +3,7 @@ import { longTime, plural, t } from '@flugpost/app/language'
 import {
   factsOf,
   lengths,
-  period,
   type SummaryFilter,
-  sizeOf,
   summaryFilters,
   useNewSummary,
 } from '@flugpost/app/summaries'
@@ -184,8 +182,9 @@ function SummaryView({ id }: { id: string }) {
           <div className="reader-text">
             <h1 className="reader-title head">{summary.title}</h1>
             <div className="mt-3 flex flex-wrap gap-x-2.5 text-[0.9375rem] text-muted">
-              <span>{period(summary)}</span>
-              <span>{sizeOf(summary)}</span>
+              {factsOf(summary).map((fact) => (
+                <span key={fact}>{fact}</span>
+              ))}
             </div>
             <WrittenBy summary={summary} />
             <div className="mt-7">

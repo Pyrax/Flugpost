@@ -1,3 +1,4 @@
+import { useWholeArticle } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
@@ -84,23 +85,9 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
 function Body({ article, list, hero: Hero }: { article: Article; list: Route; hero: Hero }) {
   const actions = useArticleActions()
   const { data: settings } = useData('settings.get')
-  const { data: feeds } = useData('feeds.list')
-  const [loading, setLoading] = useState(false)
   const busy = rewriting.use() === article.id
   const minutes = Math.max(1, Math.round(article.words / 220))
-  const feed = feeds?.feeds.find(({ id }) => id === article.feedId)
-  const wantsFull = feed?.options.fullText && !article.full && Boolean(article.url)
-  const short = article.words < 120 && !article.full && Boolean(article.url)
-
-  const loadFull = async () => {
-    setLoading(true)
-    await actions.loadFull(article)
-    setLoading(false)
-  }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each article
-  useEffect(() => {
-    if (wantsFull) void loadFull()
-  }, [wantsFull, article.id])
+  const whole = useWholeArticle(article)
 
   return (
     <div className="reader-body">
@@ -133,13 +120,26 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
             <ArticleText article={article} skipImage={article.imageUrl} />
           )}
         </div>
-        {(short || loading) && (
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Button look="solid" busy={loading} onClick={() => void loadFull()}>
-              {t('Load the full article')}
-            </Button>
-            <Button onClick={() => actions.openOriginal(article)}>{t('Open the website')}</Button>
+        {whole.loading ? (
+          <div className="mt-6 flex items-center gap-3 text-muted" role="status">
+            <Spinner /> {t('Loading the whole article')}
           </div>
+        ) : (
+          whole.isTeaser && (
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              {!whole.isRefused && (
+                <Button look="solid" onClick={() => void whole.load()}>
+                  {t('Load the whole article')}
+                </Button>
+              )}
+              <Button
+                look={whole.isRefused ? 'solid' : undefined}
+                onClick={() => actions.openOriginal(article)}
+              >
+                {t('Open the website')}
+              </Button>
+            </div>
+          )
         )}
         <Note article={article} />
         <footer className="mt-10 flex flex-wrap items-center gap-3 border-line border-t pt-5">
@@ -373,7 +373,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 run: () => actions.openOriginal(article),
               },
               !article.full && {
-                label: t('Load the full article'),
+                label: t('Load the whole article'),
                 icon: <FileText />,
                 disabled: !article.url,
                 run: () => void actions.loadFull(article),

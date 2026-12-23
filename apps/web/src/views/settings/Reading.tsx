@@ -52,6 +52,18 @@ export function Reading() {
           onChange={(readOnScroll) => void set({ readOnScroll })}
         />
         <Switch
+          label={t('Load whole articles')}
+          hint={t('For feeds that send only a teaser')}
+          checked={settings.wholeArticles}
+          onChange={(wholeArticles) => void set({ wholeArticles })}
+        />
+        <Switch
+          label={t('Look up missing pictures')}
+          hint={t('Asks the website of each new article once.')}
+          checked={settings.previews}
+          onChange={(previews) => void set({ previews })}
+        />
+        <Switch
           label={t('Open articles on their website')}
           hint={t('Instead of the reader')}
           checked={settings.openOriginal}

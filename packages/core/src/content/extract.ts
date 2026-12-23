@@ -3,6 +3,10 @@ import { parseHTML } from 'linkedom'
 import { parseContent } from './nodes.ts'
 import { countWords, toText } from './text.ts'
 
+const authorBlocks = ['author', 'byline', 'contributor', 'newsletter-signup']
+  .flatMap((name) => [`[class*="${name}" i]`, `[data-testid*="${name}" i]`])
+  .join(',')
+
 /** Finds the article in a web page and leaves out menus, ads and comments. */
 export function extractArticle(
   html: string,
@@ -15,6 +19,9 @@ export function extractArticle(
       base.setAttribute('href', url)
       document.head?.append(base)
     }
+    // Portraits and short biographies of authors would otherwise open many articles.
+    for (const block of document.querySelectorAll(authorBlocks))
+      if ((block.textContent?.length ?? 0) < 500 && !block.querySelector('h1')) block.remove()
     const article = new Readability(document as unknown as Document, { charThreshold: 200 }).parse()
     if (!article?.content) return undefined
     return { html: article.content, words: countWords(toText(parseContent(article.content, url))) }

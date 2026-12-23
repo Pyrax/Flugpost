@@ -104,8 +104,9 @@ addMethods(String.prototype, {
       : this.split(search).join(value)
   },
 })
+const hasOwn = Object.prototype.hasOwnProperty
 addMethods(Object, {
-  hasOwn: (target: object, name: PropertyKey) => Object.hasOwn(target, name),
+  hasOwn: (target: object, name: PropertyKey) => hasOwn.call(target, name),
 })
 addMethods(Promise, {
   withResolvers<Value>() {

@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, first, type Statement } from '../db.ts'
+import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover } from '../feed/discover.ts'
-import { feedId, hostOf } from '../feed/parse.ts'
+import { feedId, hostOf, shortTitle } from '../feed/parse.ts'
 import { newId } from '../id.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { type FeedRow, markOldRead, refreshDue, refreshFeed } from '../refresh.ts'
@@ -108,7 +109,14 @@ const find = command({
 
 export async function subscribe(
   context: Context,
-  feed: { url: string; title?: string; siteUrl?: string; folderId?: string | null },
+  feed: {
+    url: string
+    title?: string
+    /** What this person calls the feed, instead of its own title. */
+    name?: string
+    siteUrl?: string
+    folderId?: string | null
+  },
 ) {
   const { db, userId, now } = context
   const url = completeUrl(feed.url)
@@ -128,10 +136,10 @@ export async function subscribe(
       params: [id, url, url, feed.siteUrl ?? null, title],
     },
     {
-      sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
+      sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, title, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id, title = excluded.title,
         added_at = excluded.added_at, updated_at = excluded.updated_at, deleted = 0`,
-      params: [userId, id, feed.folderId ?? null, time, time],
+      params: [userId, id, feed.folderId ?? null, feed.name ?? null, time, time],
     },
   ])
   return { id, isNew: true }
@@ -161,7 +169,8 @@ const add = command({
       if (!best) throw new UserError('No feed was found at this address.')
       target = { url: best.url, title: input.title ?? best.title, siteUrl: best.siteUrl }
     }
-    const { id, isNew } = await subscribe(context, { ...target, folderId: input.folderId })
+    const name = input.title ?? catalog.find((feed) => feed.url === target.url)?.title
+    const { id, isNew } = await subscribe(context, { ...target, name, folderId: input.folderId })
     await firstVisit(context, id)
     if (isNew) await markOldRead(context, id, context.userId)
     context.changed('feeds', 'articles')
@@ -277,6 +286,7 @@ const importOpml = command({
         folders.set(name, (await addFolder.run(context, { name: feed.folder })).id)
       const result = await subscribe(context, {
         ...feed,
+        name: feed.title && shortTitle(feed.title),
         folderId: name ? folders.get(name) : null,
       })
       if (result.isNew) added++

@@ -34,9 +34,9 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
   const known = catalog.filter((feed) => siteOf(feed.url) === site).map((feed) => feed.url)
   const page = await http(rewrite(url)).catch((error) => {
     if (known.length === 0) throw error
-    return { text: '', url }
+    return { ok: false, text: '', url }
   })
-  const direct = attempt(page.text, page.url)
+  const direct = page.ok ? attempt(page.text, page.url) : undefined
   if (direct) return [describe(page.url, direct)]
 
   const links = feedLinks(page.text, page.url)

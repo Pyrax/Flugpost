@@ -432,8 +432,8 @@ function EditFeed({
         </div>
         <div>
           <Switch
-            label={t('Load full articles')}
-            hint={t('For feeds that only send the first lines')}
+            label={t('Always load whole articles')}
+            hint={t('Not only when the feed sends a teaser')}
             checked={feed.options.fullText ?? false}
             onChange={(fullText) => set({ fullText })}
           />

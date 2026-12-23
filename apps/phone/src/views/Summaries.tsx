@@ -3,9 +3,7 @@ import { longTime, plural, t } from '@flugpost/app/language'
 import {
   factsOf,
   lengths,
-  period,
   type SummaryFilter,
-  sizeOf,
   summaryFilters,
   summaryNames,
   useNewSummary,
@@ -144,7 +142,7 @@ function SummaryPage({ id }: { id: string }) {
             {summary.title}
           </text>
           <text className="mt-3 text-muted text-sm leading-snug">
-            {[period(summary), sizeOf(summary)].join('\u00A0\u00A0 ')}
+            {factsOf(summary).join('\u00A0\u00A0 ')}
           </text>
           <WrittenBy summary={summary} />
           <view className="mt-7">

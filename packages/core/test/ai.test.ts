@@ -142,7 +142,7 @@ test('writes a daily summary with and without an AI', async () => {
   expect(outline).toMatchObject({
     title: 'Wednesday 23 December',
     model: null,
-    content: '## New\n\n- **Parliament passes budget** Alpha [1]',
+    content: '## New\n\n- **Parliament passes budget** [1]',
   })
 
   const { client, engine } = await withAi(() => 'The budget dominated [1].')

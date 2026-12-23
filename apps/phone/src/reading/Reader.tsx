@@ -1,3 +1,4 @@
+import { useWholeArticle } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
@@ -111,23 +112,9 @@ function Body({ article, list }: { article: Article; list: Route }) {
   const files = useFiles({ articleId: article.id })
   const { Hero } = useTheme()
   const { data: settings } = useData('settings.get')
-  const { data: feeds } = useData('feeds.list')
-  const [loading, setLoading] = useState(false)
   const busy = rewriting.use() === article.id
   const minutes = Math.max(1, Math.round(article.words / 220))
-  const feed = feeds?.feeds.find(({ id }) => id === article.feedId)
-  const wantsFull = feed?.options.fullText && !article.full && Boolean(article.url)
-  const short = article.words < 120 && !article.full && Boolean(article.url)
-
-  const loadFull = async () => {
-    setLoading(true)
-    await actions.loadFull(article)
-    setLoading(false)
-  }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each article
-  useEffect(() => {
-    if (wantsFull) void loadFull()
-  }, [wantsFull, article.id])
+  const whole = useWholeArticle(article)
 
   const facts = [
     longTime(article.publishedAt),
@@ -165,10 +152,15 @@ function Body({ article, list }: { article: Article; list: Route }) {
             <ArticleText article={article} skipImage={article.imageUrl} />
           )}
         </view>
-        {short || loading ? (
+        {whole.loading ? (
+          <view className="mt-6 flex flex-row items-center gap-3">
+            <Spinner />
+            <text className="text-base text-muted">{t('Loading the whole article')}</text>
+          </view>
+        ) : whole.isTeaser && !whole.isRefused ? (
           <view className="mt-7 flex flex-col gap-3">
-            <Button look="solid" busy={loading} onTap={() => void loadFull()}>
-              {t('Load the full article')}
+            <Button look="solid" onTap={() => void whole.load()}>
+              {t('Load the whole article')}
             </Button>
           </view>
         ) : null}
@@ -358,7 +350,7 @@ function Toolbar({ article }: { article: Article | undefined }) {
       },
       Boolean(url) &&
         !article.full && {
-          label: t('Load the full article'),
+          label: t('Load the whole article'),
           icon: FileText,
           run: () => void actions.loadFull(article),
         },

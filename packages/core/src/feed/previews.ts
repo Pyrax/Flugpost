@@ -1,0 +1,107 @@
+import { safeUrl } from '../content/nodes.ts'
+import { excerpt, toLine } from '../content/text.ts'
+import type { System } from '../context.ts'
+import type { Statement } from '../db.ts'
+import type { Http } from '../http.ts'
+
+export interface Preview {
+  imageUrl?: string
+  excerpt?: string
+}
+
+const hour = 3600_000
+
+/** Reads the picture and the teaser that a page offers to social networks. */
+export function readPreview(html: string, url: string): Preview {
+  const facts = new Map<string, string>()
+  for (const [tag] of html.matchAll(/<meta\s[^>]+>/gi)) {
+    const name = attribute(tag, 'property') ?? attribute(tag, 'name')
+    const content = attribute(tag, 'content')
+    if (name && content && !facts.has(name.toLowerCase())) facts.set(name.toLowerCase(), content)
+  }
+  const get = (...names: string[]) => names.map((name) => facts.get(name)).find(Boolean)
+  const image = get('og:image:secure_url', 'og:image', 'og:image:url', 'twitter:image')
+  // Anything this small is a logo.
+  const isSmall = Number(get('og:image:width') ?? 1000) < 300
+  return {
+    imageUrl: image && !isSmall ? safeUrl(toLine(image), url) : undefined,
+    excerpt:
+      excerpt(toLine(get('og:description', 'description', 'twitter:description') ?? '')) ||
+      undefined,
+  }
+}
+
+function attribute(tag: string, name: string): string | undefined {
+  const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag)
+  return match?.[1] ?? match?.[2]
+}
+
+/** The largest icon that a website names, or the one at the usual place. */
+export async function findIcon(http: Http, siteUrl: string): Promise<string | undefined> {
+  const page = await visit(http, siteUrl).catch(() => undefined)
+  if (!page?.ok) return undefined
+  const icons = [...page.text.matchAll(/<link\s[^>]+>/gi)].flatMap(([tag]) => {
+    const rel = attribute(tag, 'rel')?.toLowerCase() ?? ''
+    const url = safeUrl(toLine(attribute(tag, 'href') ?? ''), page.url)
+    if (!url || !/(^|\s)(icon|apple-touch-icon(-precomposed)?)(\s|$)/.test(rel)) return []
+    const size =
+      Number.parseInt(attribute(tag, 'sizes') ?? '', 10) || (/apple/.test(rel) ? 180 : 16)
+    return [{ url, size: /\.svg(\?|$)/.test(url) ? 200 : size }]
+  })
+  // Large enough for a sharp picture, but no more than that.
+  const [best] = icons.sort((a, b) => Math.abs(a.size - 180) - Math.abs(b.size - 180))
+  return best?.url ?? new URL('/favicon.ico', page.url).href
+}
+
+const visit = (http: Http, url: string) =>
+  http(url, { maxBytes: 200_000, onlyStart: true, timeout: 8000 })
+
+interface Row {
+  id: string
+  feed_id: string
+  url: string
+  excerpt: string
+  image_url: string | null
+  image_small: number
+}
+
+/** Many feeds leave out the picture or the teaser. The page of a new article is asked for them, once. */
+export async function fillGaps(system: System, limit = 48, parallel = 8): Promise<void> {
+  const { db, http, now } = system
+  const rows = await db.all<Row>(
+    `SELECT a.id, a.feed_id, a.url, a.excerpt, a.image_url, a.image_small FROM articles a
+      WHERE a.looked_up = 0 AND a.published_at > ? AND a.url IS NOT NULL 
+      AND (a.image_url IS NULL OR a.image_small = 1 OR a.excerpt = '')
+      AND EXISTS (SELECT 1 FROM subscriptions s LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'previews'
+        WHERE s.feed_id = a.feed_id AND s.deleted = 0 AND coalesce(x.value, 'true') = 'true')
+      ORDER BY a.published_at DESC LIMIT ?`,
+    [now() - 48 * hour, limit],
+  )
+  if (rows.length === 0) return
+  const statements: Statement[] = []
+  const queue = [...rows]
+  const work = async () => {
+    for (let row = queue.shift(); row; row = queue.shift()) {
+      const page = await visit(http, row.url).catch(() => undefined)
+      const found = page?.ok ? readPreview(page.text, page.url) : {}
+      statements.push({
+        sql: 'UPDATE articles SET looked_up = 1, image_url = ?, excerpt = ? WHERE id = ?',
+        params: [
+          (row.image_small ? found.imageUrl : undefined) ?? row.image_url ?? found.imageUrl ?? null,
+          row.excerpt || found.excerpt || '',
+          row.id,
+        ],
+      })
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(parallel, rows.length) }, work))
+  // The same picture on several articles is the logo of the site.
+  for (const id of new Set(rows.map((row) => row.feed_id)))
+    statements.push({
+      sql: `UPDATE articles SET image_url = NULL WHERE feed_id = ? AND looked_up = 1 AND image_url IN
+        (SELECT image_url FROM articles WHERE feed_id = ? AND image_url IS NOT NULL GROUP BY image_url HAVING count(*) > 2)`,
+      params: [id, id],
+    })
+  await db.batch(statements)
+  system.emit({ type: 'changed', topics: ['articles'] })
+}

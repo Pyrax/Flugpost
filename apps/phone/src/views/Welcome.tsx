@@ -2,6 +2,7 @@ import { useRun } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
 import { languageFrom, languageNames, useAddFeed, useFirstFeeds } from '@flugpost/app/feeds'
 import { plural, t } from '@flugpost/app/language'
+import { toasts } from '@flugpost/app/toast'
 import { languages } from '@flugpost/core'
 import { ArrowRight, Check, Plus } from 'lucide'
 import { type ReactNode, useState } from 'react'
@@ -23,6 +24,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
         onSkip={onDone}
         onNext={() => {
           void run('feeds.refresh', {})
+          toasts.set([])
           setStep('look')
         }}
       />

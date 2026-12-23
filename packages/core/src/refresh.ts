@@ -1,11 +1,12 @@
 import type { System } from './context.ts'
 import { chunk, type Db, first, marks, type Statement } from './db.ts'
 import { articleId, type ParsedFeed, parseFeed } from './feed/parse.ts'
+import { findIcon } from './feed/previews.ts'
 import type { HttpResponse } from './http.ts'
 import { noticeStatement } from './notices.ts'
 import { matches, type RuleSpec } from './rules.ts'
 import { readSettings } from './settings.ts'
-import { assignStories, type StoryItem, termsOf } from './stories.ts'
+import { assignStories, readTerms, type StoryItem, termsOf, writeTerms } from './stories.ts'
 
 export interface FeedRow {
   id: string
@@ -58,7 +59,12 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
     const parsed = parseFeed(response.text, feed.fetch_url, now())
     const added = await storeArticles(system, feed, parsed)
     if (!feed.fetched_at) await markOldRead(system, feed.id)
-    await saveVisit(db, feed, response, parsed, now())
+    const icon =
+      feed.icon_url ??
+      parsed.iconUrl ??
+      (parsed.siteUrl ? await findIcon(http, parsed.siteUrl) : undefined) ??
+      parsed.logoUrl
+    await saveVisit(db, feed, response, parsed, now(), icon)
     if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds'] })
     return added
   } catch (error) {
@@ -90,6 +96,7 @@ async function saveVisit(
   response: HttpResponse,
   parsed: ParsedFeed | undefined,
   now: number,
+  icon?: string,
 ) {
   const latest = Math.max(
     feed.last_article_at ?? 0,
@@ -98,7 +105,7 @@ async function saveVisit(
   await db.run(
     `UPDATE feeds SET failures = 0, error = NULL, fetched_at = ?, next_fetch_at = ?, etag = ?, last_modified = ?,
       last_article_at = ?, fetch_url = ?, title = ?, site_url = ?, description = coalesce(?, description),
-      icon_url = coalesce(?, icon_url), lang = coalesce(?, lang) WHERE id = ?`,
+      icon_url = coalesce(icon_url, ?), lang = coalesce(?, lang) WHERE id = ?`,
     [
       now,
       now + pause(latest, now, await shortestPause(db, feed.id), parsed?.ttl),
@@ -109,7 +116,7 @@ async function saveVisit(
       parsed?.title ?? feed.title,
       parsed?.siteUrl ?? feed.site_url,
       parsed?.description ?? null,
-      parsed?.iconUrl ?? null,
+      icon ?? null,
       parsed?.lang ?? null,
       feed.id,
     ],
@@ -177,7 +184,7 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
     statements.push(
       {
         sql: `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, excerpt, content, author, image_url, lang, tags,
-          words, published_at, fetched_at, story_id, terms) VALUES (${marks(16)})`,
+          words, published_at, fetched_at, story_id, terms, image_small) VALUES (${marks(17)})`,
         params: [
           article.id,
           feed.id,
@@ -194,7 +201,8 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
           article.publishedAt,
           now,
           item.storyId,
-          item.terms.join(' '),
+          writeTerms(item.terms),
+          Number(article.isImageSmall ?? false),
         ],
       },
       indexStatement(article.id, article.title, article.excerpt, article.text),
@@ -245,7 +253,7 @@ async function recentItems(db: Db, now: number): Promise<StoryItem[]> {
     id: row.id,
     feedId: row.feed_id,
     storyId: row.story_id,
-    terms: row.terms.split(' '),
+    terms: readTerms(row.terms),
     publishedAt: row.published_at,
   }))
 }
