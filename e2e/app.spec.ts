@@ -1,4 +1,4 @@
-import { expect, type Page, test as base } from '@playwright/test'
+import { test as base, expect, type Page } from '@playwright/test'
 
 /** Every flow also fails when the page logs an error. */
 const test = base.extend<{ page: Page }>({
