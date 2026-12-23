@@ -1,0 +1,119 @@
+import { expect, test } from 'vitest'
+import { rss, setup } from './setup.ts'
+
+const alpha = 'https://alpha.example/feed'
+const beta = 'https://beta.example/feed'
+
+const pages = () => ({
+  [alpha]: rss('Alpha', [
+    {
+      title: 'Volcano erupts near Grindavik in Iceland',
+      text: '<p>Lava reached the harbour of Grindavik on Tuesday.</p>',
+      age: 2,
+    },
+    { title: 'Old recipe for bread', age: 400 },
+  ]),
+  [beta]: rss('Beta', [
+    {
+      title: 'Iceland: volcano erupts, Grindavik harbour closed',
+      text: '<p>Lava from the volcano closed the harbour.</p>',
+      age: 1,
+    },
+  ]),
+})
+
+test('subscribes, merges the same story, searches and marks as read', async () => {
+  const { client } = await setup(pages())
+  await client.call('feeds.add', { url: 'alpha.example/feed' })
+  await client.call('feeds.add', { url: beta })
+
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map((article) => article.title)).toEqual([
+    'Iceland: volcano erupts, Grindavik harbour closed',
+    'Old recipe for bread',
+  ])
+  expect(articles[0]?.others).toHaveLength(1)
+
+  const found = await client.call('articles.list', { query: 'harb' })
+  expect(found.articles).toHaveLength(2)
+
+  const { ids } = await client.call('articles.markAllRead', {})
+  expect(ids).toHaveLength(3)
+  expect((await client.call('feeds.list', {})).unread).toBe(0)
+  await client.call('articles.mark', { ids, read: false })
+  expect((await client.call('home.get', {})).unread).toBe(3)
+})
+
+test('finds the feed behind a website and explains what went wrong', async () => {
+  const { client, pages: web } = await setup({
+    'https://site.example/': '<link rel="alternate" type="application/rss+xml" href="/rss">',
+  })
+  web['https://site.example/rss'] = rss('Site', [{ title: 'One' }])
+  expect((await client.call('feeds.find', { url: 'site.example' })).feeds[0]).toMatchObject({
+    url: 'https://site.example/rss',
+    title: 'Site',
+  })
+  await expect(client.call('feeds.add', { url: 'https://empty.example' })).rejects.toThrow(
+    'No feed was found',
+  )
+})
+
+test('mutes, bookmarks and alerts, with a daily maximum', async () => {
+  const {
+    client,
+    engine,
+    pages: web,
+    pass,
+  } = await setup({ [alpha]: rss('Alpha', [{ title: 'Start' }]) })
+  await client.call('feeds.add', { url: alpha })
+  await client.call('rules.save', { kind: 'mute', name: 'Football', spec: { terms: ['football'] } })
+  await client.call('rules.save', { kind: 'save', name: 'Papers', spec: { terms: ['study'] } })
+  await client.call('rules.save', {
+    kind: 'alert',
+    name: 'CVEs',
+    spec: { terms: ['/CVE-\\d+/'], maxPerDay: 1 },
+  })
+  web[alpha] = rss('Alpha', [
+    { title: 'Football tonight' },
+    { title: 'A study on sleep' },
+    { title: 'CVE-1 found' },
+    { title: 'CVE-2 found' },
+  ])
+  pass(60)
+  await engine.tick()
+
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.some((article) => article.title === 'Football tonight')).toBe(false)
+  expect(
+    (await client.call('articles.list', { view: 'bookmarks' })).articles.map(({ title }) => title),
+  ).toEqual(['A study on sleep'])
+  expect((await client.call('notices.list', {})).map(({ status }) => status).sort()).toEqual([
+    'held',
+    'new',
+  ])
+  expect((await client.call('articles.list', { view: 'alerts' })).articles).toHaveLength(2)
+})
+
+test('keeps folders and feeds through OPML', async () => {
+  const { client } = await setup(pages())
+  const { id: folderId } = await client.call('folders.add', { name: 'World' })
+  await client.call('feeds.add', { url: alpha, folderId })
+  const { opml } = await client.call('feeds.export', {})
+  const other = await setup(pages())
+  expect(await other.client.call('feeds.import', { opml })).toEqual({ added: 1, skipped: 0 })
+  expect((await other.client.call('feeds.list', {})).folders[0]?.name).toBe('World')
+})
+
+test('changes one setting without touching the others', async () => {
+  const { client } = await setup()
+  await client.call('settings.update', {
+    list: { lines: 4 },
+    notifications: { quietFrom: '23:00' },
+  })
+  const settings = await client.call('settings.update', { list: { image: true } })
+  expect(settings.list).toEqual({ title: true, summary: true, date: true, image: true, lines: 4 })
+  expect(settings.notifications.quietTo).toBe('07:00')
+  await expect(client.call('settings.update', { digests: { at: '7 am' } })).rejects.toThrow(
+    'Use a time such as 07:30.',
+  )
+})

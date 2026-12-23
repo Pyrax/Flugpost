@@ -1,0 +1,294 @@
+import { markOldRead } from './commands/feeds.ts'
+import { type Context, forUser, type Role, type System, UserError } from './context.ts'
+import { chunk, first, marks } from './db.ts'
+import { newId } from './id.ts'
+
+/** Accounts exist only on servers. A single device has one person named "local" and no password. */
+const day = 86_400_000
+const encoder = new TextEncoder()
+
+export type SessionKind = 'web' | 'device' | 'invite'
+
+const toBase64 = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+const fromBase64 = (text: string) =>
+  Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0))
+
+/** Workers allow at most 100,000 rounds. The number is stored with the hash, so it can grow later. */
+const rounds = 100_000
+
+async function derive(
+  password: string,
+  salt: Uint8Array<ArrayBuffer>,
+  iterations: number,
+): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(password.normalize('NFKC')),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  )
+  return new Uint8Array(
+    await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt, iterations }, key, 256),
+  )
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  return `${rounds}.${toBase64(salt)}.${toBase64(await derive(password, salt, rounds))}`
+}
+
+export async function checkPassword(password: string, stored: string): Promise<boolean> {
+  const [iterations = '', salt = '', hash = ''] = stored.split('.')
+  const actual = await derive(password, fromBase64(salt), Number(iterations))
+  const expected = fromBase64(hash)
+  let difference = actual.length ^ expected.length
+  for (const [index, byte] of actual.entries()) difference |= byte ^ (expected[index] ?? 0)
+  return difference === 0
+}
+
+/** Only the hash of a token is stored, so a stolen database opens no account. */
+const hashToken = async (token: string) =>
+  toBase64(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token))))
+
+const lifetimes: Record<SessionKind, number | null> = {
+  web: 90 * day,
+  device: null,
+  invite: 7 * day,
+}
+
+export async function createSession(
+  system: System,
+  userId: string,
+  kind: SessionKind,
+  name: string,
+): Promise<string> {
+  const token = toBase64(crypto.getRandomValues(new Uint8Array(32)))
+  const time = system.now()
+  const life = lifetimes[kind]
+  await system.db.run(
+    'INSERT INTO sessions (id, user_id, kind, name, used_at, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [await hashToken(token), userId, kind, name.slice(0, 80), time, time, life && time + life],
+  )
+  return token
+}
+
+export interface Session {
+  id: string
+  userId: string
+  name: string
+  role: Role
+  kind: SessionKind
+}
+
+export async function readSession(system: System, token: string): Promise<Session | undefined> {
+  const id = await hashToken(token)
+  const row = await first<Session & { usedAt: number }>(
+    system.db,
+    `SELECT s.id, s.user_id AS userId, u.name, u.role, s.kind, s.used_at AS usedAt FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.id = ? AND (s.expires_at IS NULL OR s.expires_at > ?)`,
+    [id, system.now()],
+  )
+  if (!row) return undefined
+  const { usedAt, ...session } = row
+  const time = system.now()
+  if (time - usedAt > day / 24) {
+    const life = lifetimes[row.kind]
+    await system.db.run('UPDATE sessions SET used_at = ?, expires_at = ? WHERE id = ?', [
+      time,
+      row.kind === 'web' && life ? time + life : null,
+      id,
+    ])
+  }
+  return session
+}
+
+export const endSession = async (system: System, token: string) =>
+  system.db.run('DELETE FROM sessions WHERE id = ?', [await hashToken(token)])
+
+export const hasUsers = async (system: System) =>
+  Boolean(await first(system.db, 'SELECT 1 AS yes FROM users LIMIT 1'))
+
+const checkRules = (password: string) => {
+  if (password.length < 10) throw new UserError('Use at least 10 characters for the password.')
+  if (password.length > 200) throw new UserError('This password is too long.')
+}
+
+export async function createUser(
+  system: System,
+  user: { name: string; password?: string; role: Role },
+): Promise<string> {
+  const name = user.name.trim()
+  if (!name || name.length > 60) throw new UserError('Enter a name.')
+  if (user.password !== undefined) checkRules(user.password)
+  if (await first(system.db, 'SELECT 1 AS yes FROM users WHERE name = ?', [name]))
+    throw new UserError('This name is taken.')
+  const id = newId(system.now())
+  await system.db.run(
+    'INSERT INTO users (id, name, password, role, created_at) VALUES (?, ?, ?, ?, ?)',
+    [
+      id,
+      name,
+      user.password === undefined ? null : await hashPassword(user.password),
+      user.role,
+      system.now(),
+    ],
+  )
+  return id
+}
+
+/** Checked even when the name is unknown, so the time it takes does not tell which names exist. */
+const nobody = `${rounds}.${toBase64(new Uint8Array(16))}.${toBase64(new Uint8Array(32))}`
+
+export async function login(
+  system: System,
+  name: string,
+  password: string,
+): Promise<string | undefined> {
+  const user = await first<{ id: string; password: string | null }>(
+    system.db,
+    'SELECT id, password FROM users WHERE name = ?',
+    [name.trim()],
+  )
+  const isRight = await checkPassword(password.slice(0, 200), user?.password ?? nobody)
+  return user?.password && isRight ? user.id : undefined
+}
+
+export async function setPassword(
+  system: System,
+  userId: string,
+  password: string,
+  keep?: string,
+): Promise<void> {
+  checkRules(password)
+  await system.db.batch([
+    {
+      sql: 'UPDATE users SET password = ? WHERE id = ?',
+      params: [await hashPassword(password), userId],
+    },
+    // A new password signs out every other browser. Devices keep their own keys.
+    {
+      sql: "DELETE FROM sessions WHERE user_id = ? AND kind <> 'device' AND id <> ?",
+      params: [userId, keep ?? ''],
+    },
+  ])
+}
+
+/** Gives every member of a group its feeds, and takes back what is no longer assigned. */
+export async function applyGroups(context: Context): Promise<void> {
+  const { db, now } = context
+  const missing = await db.all<{
+    userId: string
+    feedId: string
+    groupId: string
+    groupName: string
+  }>(
+    `SELECT gm.user_id AS userId, gf.feed_id AS feedId, min(g.id) AS groupId, min(g.name) AS groupName FROM groups g
+      JOIN group_members gm ON gm.group_id = g.id JOIN group_feeds gf ON gf.group_id = g.id
+      WHERE NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = gm.user_id AND s.feed_id = gf.feed_id AND s.deleted = 0)
+      GROUP BY gm.user_id, gf.feed_id`,
+  )
+  const folders = new Map<string, string>()
+  for (const { userId, groupId, groupName } of missing) {
+    const key = `${userId} ${groupId}`
+    if (folders.has(key)) continue
+    const known = await first<{ id: string }>(
+      db,
+      'SELECT id FROM folders WHERE user_id = ? AND name = ? AND deleted = 0',
+      [userId, groupName],
+    )
+    const id = known?.id ?? newId(now())
+    folders.set(key, id)
+    if (known) continue
+    await db.run(
+      `INSERT INTO folders (id, user_id, name, position, updated_at)
+        VALUES (?, ?, ?, (SELECT ifnull(max(position), 0) + 1 FROM folders WHERE user_id = ?), ?)`,
+      [id, userId, groupName, userId, now()],
+    )
+  }
+  for (const part of chunk(missing)) {
+    await db.batch(
+      part.map(({ userId, feedId, groupId }) => ({
+        sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, group_id, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id, group_id = excluded.group_id, deleted = 0,
+          added_at = excluded.added_at, updated_at = excluded.updated_at`,
+        params: [
+          userId,
+          feedId,
+          folders.get(`${userId} ${groupId}`) ?? null,
+          groupId,
+          now(),
+          now(),
+        ],
+      })),
+    )
+    for (const { userId, feedId } of part) await markOldRead(forUser(context, userId), feedId)
+  }
+  await db.run(
+    `UPDATE subscriptions SET deleted = 1, group_id = NULL, updated_at = ? WHERE group_id IS NOT NULL AND NOT EXISTS
+      (SELECT 1 FROM group_members gm JOIN group_feeds gf ON gf.group_id = gm.group_id
+        WHERE gm.group_id = subscriptions.group_id AND gm.user_id = subscriptions.user_id AND gf.feed_id = subscriptions.feed_id)`,
+    [now()],
+  )
+  context.emit({ type: 'changed', topics: ['feeds', 'articles', 'accounts'] })
+}
+
+export async function removeUser(context: Context, id: string): Promise<void> {
+  const tables = [
+    'folders',
+    'subscriptions',
+    'marks',
+    'settings',
+    'rules',
+    'notices',
+    'ai_texts',
+    'ai_usage',
+    'summaries',
+    'group_members',
+    'sessions',
+  ]
+  await context.db.batch([
+    {
+      sql: 'DELETE FROM chat_messages WHERE chat_id IN (SELECT id FROM chats WHERE user_id = ?)',
+      params: [id],
+    },
+    ...['chats', ...tables].map((table) => ({
+      sql: `DELETE FROM ${table} WHERE user_id = ?`,
+      params: [id],
+    })),
+    { sql: 'DELETE FROM users WHERE id = ?', params: [id] },
+  ])
+}
+
+export async function saveGroup(
+  context: Context,
+  group: { id?: string; name: string; members: string[]; feeds: string[] },
+): Promise<string> {
+  const id = group.id ?? newId(context.now())
+  await context.db.batch([
+    {
+      sql: 'INSERT INTO groups (id, name, created_at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name',
+      params: [id, group.name, context.now()],
+    },
+    { sql: 'DELETE FROM group_members WHERE group_id = ?', params: [id] },
+    { sql: 'DELETE FROM group_feeds WHERE group_id = ?', params: [id] },
+  ])
+  for (const part of chunk(group.members)) {
+    await context.db.run(
+      `INSERT INTO group_members (group_id, user_id) SELECT ?, id FROM users WHERE id IN (${marks(part.length)})`,
+      [id, ...part],
+    )
+  }
+  for (const part of chunk(group.feeds)) {
+    await context.db.run(
+      `INSERT INTO group_feeds (group_id, feed_id) SELECT ?, id FROM feeds WHERE id IN (${marks(part.length)})`,
+      [id, ...part],
+    )
+  }
+  await applyGroups(context)
+  return id
+}

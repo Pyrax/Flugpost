@@ -1,0 +1,95 @@
+import { createEngine, type Host, type Http } from '../src/index.ts'
+import { openNodeDb } from '../src/sqlite-node.ts'
+
+export const start = Date.UTC(2026, 11, 23, 12)
+
+export interface Item {
+  title: string
+  text?: string
+  /** Hours before the start of the test. */
+  age?: number
+}
+
+export const rss = (
+  title: string,
+  items: Item[],
+  extra = '',
+) => `<?xml version="1.0"?><rss version="2.0"><channel>
+  <title>${title}</title><link>https://${title.toLowerCase().replace(/\W/g, '')}.example</link>${extra}
+  ${items
+    .map(
+      ({
+        title,
+        text = '',
+        age = 1,
+      }) => `<item><title>${title}</title><guid isPermaLink="false">${title}</guid>
+      <link>https://site.example/${encodeURIComponent(title)}</link><pubDate>${new Date(start - age * 3600_000).toUTCString()}</pubDate>
+      <description><![CDATA[${text || `<p>${title}.</p>`}]]></description></item>`,
+    )
+    .join('')}</channel></rss>`
+
+/** An engine in memory whose web consists of the given pages. */
+export async function setup(pages: Record<string, string> = {}, host: Partial<Host> = {}) {
+  let now = start
+  const requests: { url: string; body?: string }[] = []
+  const http: Http = async (url, options) => {
+    requests.push({ url, body: options?.body })
+    const text = pages[url]
+    return {
+      ok: text !== undefined,
+      status: text === undefined ? 404 : 200,
+      url,
+      text: text ?? '',
+      headers: new Headers(),
+    }
+  }
+  const noAi = async () => new Response('{}', { status: 500 })
+  const engine = await createEngine({
+    db: openNodeDb(':memory:'),
+    http,
+    host: { kind: 'server', fetch: noAi, ...host },
+    now: () => now,
+  })
+  return {
+    engine,
+    client: engine.client(),
+    pages,
+    requests,
+    pass: (minutes: number) => {
+      now += minutes * 60_000
+    },
+  }
+}
+
+/** Answers like an OpenAI-compatible service. Each reply is either text or a list of tool calls. */
+export function fakeAi(
+  reply: (body: any, url: string) => string | { name: string; input: unknown }[] | object,
+) {
+  const bodies: any[] = []
+  const fetch: Host['fetch'] = async (url, init) => {
+    if (url.endsWith('/models')) return Response.json({ data: [{ id: 'small' }, { id: 'large' }] })
+    const body = JSON.parse(String(init?.body))
+    bodies.push(body)
+    const answer = reply(body, url)
+    if (typeof answer === 'object' && !Array.isArray(answer)) return Response.json(answer)
+    const delta =
+      typeof answer === 'string'
+        ? { content: answer }
+        : {
+            tool_calls: answer.map(({ name, input }, index) => ({
+              index,
+              id: `c${bodies.length}-${index}`,
+              function: { name, arguments: JSON.stringify(input) },
+            })),
+          }
+    const usage = { prompt_tokens: 10, completion_tokens: 5 }
+    if (!body.stream) return Response.json({ choices: [{ message: delta }], usage })
+    const lines = [{ choices: [{ delta }] }, { choices: [], usage }].map(
+      (chunk) => `data: ${JSON.stringify(chunk)}\n\n`,
+    )
+    return new Response(`${lines.join('')}data: [DONE]\n\n`, {
+      headers: { 'Content-Type': 'text/event-stream' },
+    })
+  }
+  return { fetch, bodies }
+}

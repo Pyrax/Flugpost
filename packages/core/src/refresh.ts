@@ -1,8 +1,8 @@
-import type { Context } from './context.ts'
+import type { System } from './context.ts'
 import { chunk, type Db, first, marks, type Statement } from './db.ts'
 import { articleId, type ParsedFeed, parseFeed } from './feed/parse.ts'
 import type { HttpResponse } from './http.ts'
-import { deliverNews, noticeStatement } from './notices.ts'
+import { noticeStatement } from './notices.ts'
 import { matches, type RuleSpec } from './rules.ts'
 import { readSettings } from './settings.ts'
 import { assignStories, type StoryItem, termsOf } from './stories.ts'
@@ -21,13 +21,11 @@ export interface FeedRow {
   failures: number
 }
 
-type System = Omit<Context, 'userId'>
-
 const minute = 60_000
 const day = 86_400_000
 const maxContent = 400_000
 
-/** Visits every feed that is due and tells its readers. Hosts call this on a timer. */
+/** Visits every feed that is due. */
 export async function refreshDue(system: System, limit = 40, parallel = 6): Promise<number> {
   const due = await system.db.all<FeedRow>(
     `SELECT f.* FROM feeds f WHERE next_fetch_at <= ? AND EXISTS
@@ -37,10 +35,10 @@ export async function refreshDue(system: System, limit = 40, parallel = 6): Prom
   let added = 0
   const queue = [...due]
   const worker = async () => {
-    for (let feed = queue.shift(); feed; feed = queue.shift()) added += await refreshFeed(system, feed)
+    for (let feed = queue.shift(); feed; feed = queue.shift())
+      added += await refreshFeed(system, feed)
   }
   await Promise.all(Array.from({ length: Math.min(parallel, due.length) }, worker))
-  if (due.length > 0) await deliverNews(system)
   return added
 }
 
@@ -60,30 +58,48 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
     const parsed = parseFeed(response.text, feed.fetch_url, now())
     const added = await storeArticles(system, feed, parsed)
     await saveVisit(db, feed, response, parsed, now())
-    if (added > 0) system.changed('articles')
+    if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds'] })
     return added
   } catch (error) {
     const failures = feed.failures + 1
     const wait = Math.min(day, 15 * minute * 2 ** Math.min(failures, 7))
-    await db.run('UPDATE feeds SET failures = ?, error = ?, fetched_at = ?, next_fetch_at = ? WHERE id = ?', [
-      failures, explain(error), now(), now() + wait, feed.id,
-    ])
-    system.changed('feeds')
+    await db.run(
+      'UPDATE feeds SET failures = ?, error = ?, fetched_at = ?, next_fetch_at = ? WHERE id = ?',
+      [failures, explain(error), now(), now() + wait, feed.id],
+    )
+    system.emit({ type: 'changed', topics: ['feeds'] })
     return 0
   }
 }
 
-async function saveVisit(db: Db, feed: FeedRow, response: HttpResponse, parsed: ParsedFeed | undefined, now: number) {
-  const latest = Math.max(feed.last_article_at ?? 0, ...(parsed?.articles.map((article) => article.publishedAt ?? 0) ?? []))
+async function saveVisit(
+  db: Db,
+  feed: FeedRow,
+  response: HttpResponse,
+  parsed: ParsedFeed | undefined,
+  now: number,
+) {
+  const latest = Math.max(
+    feed.last_article_at ?? 0,
+    ...(parsed?.articles.map((article) => article.publishedAt ?? 0) ?? []),
+  )
   await db.run(
     `UPDATE feeds SET failures = 0, error = NULL, fetched_at = ?, next_fetch_at = ?, etag = ?, last_modified = ?,
       last_article_at = ?, fetch_url = ?, title = ?, site_url = ?, description = coalesce(?, description),
       icon_url = coalesce(?, icon_url), lang = coalesce(?, lang) WHERE id = ?`,
     [
-      now, now + pause(latest, now, parsed?.ttl), response.headers.get('etag') ?? feed.etag,
-      response.headers.get('last-modified') ?? feed.last_modified, latest || null, response.movedTo ?? feed.fetch_url,
-      parsed?.title ?? feed.title, parsed?.siteUrl ?? feed.site_url, parsed?.description ?? null, parsed?.iconUrl ?? null,
-      parsed?.lang ?? null, feed.id,
+      now,
+      now + pause(latest, now, parsed?.ttl),
+      response.headers.get('etag') ?? feed.etag,
+      response.headers.get('last-modified') ?? feed.last_modified,
+      latest || null,
+      response.movedTo ?? feed.fetch_url,
+      parsed?.title ?? feed.title,
+      parsed?.siteUrl ?? feed.site_url,
+      parsed?.description ?? null,
+      parsed?.iconUrl ?? null,
+      parsed?.lang ?? null,
+      feed.id,
     ],
   )
 }
@@ -113,10 +129,14 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
   }
 
   const cutoff = feed.fetched_at ? now - (await longestKeep(db)) * day : 0
-  const fresh = incoming.filter((article) => !known.has(article.id) && article.publishedAt >= cutoff)
+  const fresh = incoming.filter(
+    (article) => !known.has(article.id) && article.publishedAt >= cutoff,
+  )
   const edited = incoming.filter((article) => {
     const old = known.get(article.id)
-    return old && (old.title !== article.title || old.content !== article.content.slice(0, maxContent))
+    return (
+      old && (old.title !== article.title || old.content !== article.content.slice(0, maxContent))
+    )
   })
 
   const items: StoryItem[] = fresh.map((article) => ({
@@ -126,7 +146,8 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
     terms: termsOf(article.title, article.excerpt),
     publishedAt: article.publishedAt,
   }))
-  if (items.some((item) => item.publishedAt > now - 3 * day)) assignStories(items, await recentItems(db, now))
+  if (items.some((item) => item.publishedAt > now - 3 * day))
+    assignStories(items, await recentItems(db, now))
 
   const statements: Statement[] = []
   for (const [index, article] of fresh.entries()) {
@@ -136,9 +157,22 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
         sql: `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, excerpt, content, author, image_url, lang, tags,
           words, published_at, fetched_at, story_id, terms) VALUES (${marks(16)})`,
         params: [
-          article.id, feed.id, article.guid, article.url ?? null, article.title, article.excerpt,
-          article.content.slice(0, maxContent), article.author ?? null, article.imageUrl ?? null, parsed.lang ?? null,
-          JSON.stringify(article.tags), article.words, article.publishedAt, now, item.storyId, item.terms.join(' '),
+          article.id,
+          feed.id,
+          article.guid,
+          article.url ?? null,
+          article.title,
+          article.excerpt,
+          article.content.slice(0, maxContent),
+          article.author ?? null,
+          article.imageUrl ?? null,
+          parsed.lang ?? null,
+          JSON.stringify(article.tags),
+          article.words,
+          article.publishedAt,
+          now,
+          item.storyId,
+          item.terms.join(' '),
         ],
       },
       indexStatement(article.id, article.title, article.excerpt, article.text),
@@ -148,9 +182,18 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
     statements.push(
       {
         sql: 'UPDATE articles SET title = ?, excerpt = ?, content = ?, words = ? WHERE id = ?',
-        params: [article.title, article.excerpt, article.content.slice(0, maxContent), article.words, article.id],
+        params: [
+          article.title,
+          article.excerpt,
+          article.content.slice(0, maxContent),
+          article.words,
+          article.id,
+        ],
       },
-      { sql: 'DELETE FROM articles_fts WHERE rowid = (SELECT rowid FROM articles WHERE id = ?)', params: [article.id] },
+      {
+        sql: 'DELETE FROM articles_fts WHERE rowid = (SELECT rowid FROM articles WHERE id = ?)',
+        params: [article.id],
+      },
       indexStatement(article.id, article.title, article.excerpt, article.text),
     )
   }
@@ -166,21 +209,50 @@ const indexStatement = (id: string, title: string, excerpt: string, text: string
 })
 
 async function recentItems(db: Db, now: number): Promise<StoryItem[]> {
-  const rows = await db.all<{ id: string; feed_id: string; story_id: string; terms: string; published_at: number }>(
+  const rows = await db.all<{
+    id: string
+    feed_id: string
+    story_id: string
+    terms: string
+    published_at: number
+  }>(
     'SELECT id, feed_id, story_id, terms, published_at FROM articles WHERE published_at > ? ORDER BY published_at DESC LIMIT 2000',
     [now - 3 * day],
   )
   return rows.map((row) => ({
-    id: row.id, feedId: row.feed_id, storyId: row.story_id, terms: row.terms.split(' '), publishedAt: row.published_at,
+    id: row.id,
+    feedId: row.feed_id,
+    storyId: row.story_id,
+    terms: row.terms.split(' '),
+    publishedAt: row.published_at,
   }))
 }
 
-type Fresh = { id: string; title: string; text: string; author?: string; tags: string[]; excerpt: string }
+type Fresh = {
+  id: string
+  title: string
+  text: string
+  author?: string
+  tags: string[]
+  excerpt: string
+}
 
-/** Hides muted articles and raises alerts for each reader of the feed. */
-async function ruleStatements(db: Db, feed: FeedRow, fresh: Fresh[], now: number): Promise<Statement[]> {
+/** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed. */
+async function ruleStatements(
+  db: Db,
+  feed: FeedRow,
+  fresh: Fresh[],
+  now: number,
+): Promise<Statement[]> {
   if (fresh.length === 0) return []
-  const rows = await db.all<{ user_id: string; id: string; kind: string; name: string; spec: string; folder_id: string | null }>(
+  const rows = await db.all<{
+    user_id: string
+    id: string
+    kind: string
+    name: string
+    spec: string
+    folder_id: string | null
+  }>(
     `SELECT r.user_id, r.id, r.kind, r.name, r.spec, s.folder_id FROM rules r
       JOIN subscriptions s ON s.user_id = r.user_id AND s.feed_id = ? AND s.deleted = 0 WHERE r.enabled = 1 AND r.deleted = 0`,
     [feed.id],
@@ -188,7 +260,9 @@ async function ruleStatements(db: Db, feed: FeedRow, fresh: Fresh[], now: number
   const statements: Statement[] = []
   for (const row of rows) {
     const spec = JSON.parse(row.spec) as RuleSpec
-    const hits = fresh.filter((article) => matches(spec, { ...article, feedId: feed.id, folderId: row.folder_id }))
+    const hits = fresh.filter((article) =>
+      matches(spec, { ...article, feedId: feed.id, folderId: row.folder_id }),
+    )
     if (hits.length === 0) continue
     if (row.kind === 'mute') {
       for (const hit of hits) {
@@ -196,6 +270,17 @@ async function ruleStatements(db: Db, feed: FeedRow, fresh: Fresh[], now: number
           sql: `INSERT INTO marks (user_id, article_id, muted, updated_at) VALUES (?, ?, 1, ?)
             ON CONFLICT (user_id, article_id) DO UPDATE SET muted = 1, updated_at = excluded.updated_at`,
           params: [row.user_id, hit.id, now],
+        })
+      }
+      continue
+    }
+    if (row.kind === 'save') {
+      if (!feed.fetched_at) continue
+      for (const hit of hits) {
+        statements.push({
+          sql: `INSERT INTO marks (user_id, article_id, bookmarked_at, updated_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT (user_id, article_id) DO UPDATE SET bookmarked_at = excluded.bookmarked_at, updated_at = excluded.updated_at`,
+          params: [row.user_id, hit.id, now, now],
         })
       }
       continue
@@ -211,7 +296,14 @@ async function ruleStatements(db: Db, feed: FeedRow, fresh: Fresh[], now: number
       const status = spec.question ? 'asking' : left-- > 0 ? 'new' : 'held'
       statements.push(
         noticeStatement({
-          userId: row.user_id, kind: 'alert', title: hit.title, body: row.name, articleId: hit.id, ruleId: row.id, status, now,
+          userId: row.user_id,
+          kind: 'alert',
+          title: hit.title,
+          body: row.name,
+          articleId: hit.id,
+          ruleId: row.id,
+          status,
+          now,
         }),
       )
     }
@@ -220,8 +312,12 @@ async function ruleStatements(db: Db, feed: FeedRow, fresh: Fresh[], now: number
 }
 
 async function longestKeep(db: Db): Promise<number> {
-  const users = await db.all<{ user_id: string }>('SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0')
-  const days = await Promise.all(users.map(async ({ user_id }) => (await readSettings(db, user_id)).keepDays || 36_500))
+  const users = await db.all<{ user_id: string }>(
+    'SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0',
+  )
+  const days = await Promise.all(
+    users.map(async ({ user_id }) => (await readSettings(db, user_id)).keepDays || 36_500),
+  )
   return Math.max(90, ...days)
 }
 
@@ -231,12 +327,19 @@ export async function prune(system: System): Promise<void> {
   const cutoff = now() - (await longestKeep(db)) * day
   const old = `SELECT a.id FROM articles a WHERE (a.published_at < ? OR NOT EXISTS
       (SELECT 1 FROM subscriptions s WHERE s.feed_id = a.feed_id AND s.deleted = 0))
-    AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.article_id = a.id AND m.bookmarked_at IS NOT NULL) LIMIT 500`
-  for (let rows = await db.all<{ id: string }>(old, [cutoff]); rows.length > 0; rows = await db.all(old, [cutoff])) {
+    AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.article_id = a.id AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)) LIMIT 500`
+  for (
+    let rows = await db.all<{ id: string }>(old, [cutoff]);
+    rows.length > 0;
+    rows = await db.all(old, [cutoff])
+  ) {
     for (const ids of chunk(rows.map((row) => row.id))) {
       const list = marks(ids.length)
       await db.batch([
-        { sql: `DELETE FROM articles_fts WHERE rowid IN (SELECT rowid FROM articles WHERE id IN (${list}))`, params: ids },
+        {
+          sql: `DELETE FROM articles_fts WHERE rowid IN (SELECT rowid FROM articles WHERE id IN (${list}))`,
+          params: ids,
+        },
         { sql: `DELETE FROM articles WHERE id IN (${list})`, params: ids },
       ])
     }
@@ -244,11 +347,19 @@ export async function prune(system: System): Promise<void> {
   await db.batch([
     {
       sql: `DELETE FROM feeds WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.feed_id = feeds.id)
-        AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND s.deleted = 0)`,
+        AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND s.deleted = 0)
+        AND NOT EXISTS (SELECT 1 FROM group_feeds g WHERE g.feed_id = feeds.id)`,
+    },
+    {
+      sql: 'DELETE FROM ai_texts WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.id = ai_texts.article_id)',
+    },
+    {
+      sql: "DELETE FROM summaries WHERE (kind = 'visit' OR deleted = 1) AND created_at < ?",
+      params: [now() - 30 * day],
     },
     { sql: 'DELETE FROM notices WHERE created_at < ?', params: [now() - 60 * day] },
     {
-      sql: `DELETE FROM marks WHERE bookmarked_at IS NULL AND updated_at < ? AND NOT EXISTS
+      sql: `DELETE FROM marks WHERE bookmarked_at IS NULL AND note IS NULL AND updated_at < ? AND NOT EXISTS
         (SELECT 1 FROM articles a WHERE a.id = marks.article_id)`,
       params: [now() - 180 * day],
     },
@@ -266,7 +377,8 @@ const statusText = (status: number) =>
 
 export function explain(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
-  if (/Unrecognized feed format|DetectError|Malformed/i.test(message)) return 'The address no longer returns a feed.'
+  if (/Unrecognized feed format|DetectError|Malformed/i.test(message))
+    return 'The address no longer returns a feed.'
   if (/abort|timeout|timed out/i.test(message)) return 'The website took too long to answer.'
   if (/ENOTFOUND|EAI_AGAIN|getaddrinfo|dns/i.test(message)) return 'The website could not be found.'
   if (/fetch failed|network|ECONN/i.test(message)) return 'The website could not be reached.'

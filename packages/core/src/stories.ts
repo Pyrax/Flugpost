@@ -38,7 +38,8 @@ const threshold = 0.42
 export function assignStories(fresh: StoryItem[], recent: StoryItem[]): void {
   const pool = [...recent]
   const frequency = new Map<string, number>()
-  for (const item of [...recent, ...fresh]) for (const term of item.terms) frequency.set(term, (frequency.get(term) ?? 0) + 1)
+  for (const item of [...recent, ...fresh])
+    for (const term of item.terms) frequency.set(term, (frequency.get(term) ?? 0) + 1)
   const total = recent.length + fresh.length
   const weight = (term: string) => Math.log(1 + total / (frequency.get(term) ?? 1))
   const size = (item: StoryItem) => item.terms.reduce((sum, term) => sum + weight(term), 0)
@@ -58,7 +59,8 @@ export function assignStories(fresh: StoryItem[], recent: StoryItem[]): void {
       const matches = index.get(term) ?? []
       if (matches.length > Math.max(12, total / 8)) continue // too common to mean anything
       for (const match of matches) {
-        if (match.feedId === item.feedId || Math.abs(match.publishedAt - item.publishedAt) > window) continue
+        if (match.feedId === item.feedId || Math.abs(match.publishedAt - item.publishedAt) > window)
+          continue
         const entry = shared.get(match) ?? { score: 0, count: 0 }
         entry.score += weight(term)
         entry.count++

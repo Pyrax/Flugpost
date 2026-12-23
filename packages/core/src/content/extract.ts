@@ -4,7 +4,10 @@ import { parseContent } from './nodes.ts'
 import { countWords, toText } from './text.ts'
 
 /** Finds the article in a web page and leaves out menus, ads and comments. */
-export function extractArticle(html: string, url: string): { html: string; words: number } | undefined {
+export function extractArticle(
+  html: string,
+  url: string,
+): { html: string; words: number } | undefined {
   try {
     const { document } = parseHTML(html)
     if (!document.querySelector('base')) {

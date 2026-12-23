@@ -10,11 +10,17 @@ export interface HttpResponse {
 }
 
 export interface HttpOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'PROPFIND' | 'MKCOL'
   headers?: Record<string, string>
+  body?: string
   maxBytes?: number
+  /** Milliseconds until the request is given up. */
+  timeout?: number
+  /** The person typed this address in their settings, so it may be on their own network. */
+  own?: boolean
 }
 
-/** Fetches a public page or feed. Each host provides one: the server blocks private networks, the apps bypass CORS. */
+/** Fetches pages, feeds and APIs. Each host provides one: the server blocks private networks, the apps bypass CORS. */
 export type Http = (url: string, options?: HttpOptions) => Promise<HttpResponse>
 
 export const userAgent = 'Flugpost/0.1 (+https://github.com/Pyrax/Flugpost)'

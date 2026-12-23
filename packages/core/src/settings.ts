@@ -1,15 +1,36 @@
 import { z } from 'zod'
 import { type Db, marks } from './db.ts'
 
-const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 07:30.')
+
+/** Choices that exist for everything, for one folder and for one feed. The closest one wins. */
+export const aiChoices = z.object({
+  titles: z
+    .enum(['never', 'clickbait', 'always'])
+    .nullish()
+    .describe('Rewrite titles never, only when they are clickbait, or always'),
+  summaries: z.boolean().nullish().describe('Write a short summary for each article'),
+  language: z
+    .string()
+    .max(40)
+    .nullish()
+    .describe(
+      'Rewrite titles and summaries from other languages into this one, such as English. Empty for never.',
+    ),
+  instructions: z.string().max(2000).nullish().describe('Extra wishes for the AI, in plain words'),
+})
+export type AiChoices = z.infer<typeof aiChoices>
 
 /** Every setting with its default. The settings page, the AI chat and sync all read this one definition. */
 export const settingsShape = {
-  theme: z.string().default('par-avion').describe('Theme id, such as par-avion or nachtflug'),
+  theme: z
+    .string()
+    .default('altitude')
+    .describe('Theme: altitude, night-market, airship, station, archive or a plugin theme'),
   mode: z.enum(['system', 'light', 'dark']).default('system').describe('Light or dark appearance'),
   sounds: z.boolean().default(true).describe('Play the sounds of the theme'),
   volume: z.number().min(0).max(1).default(0.5),
-  textSize: z.enum(['small', 'medium', 'large', 'huge']).default('medium').describe('Text size in the reader'),
+  textSize: z.enum(['small', 'medium', 'large', 'huge']).default('medium'),
   list: z
     .object({
       title: z.boolean().default(true),
@@ -21,28 +42,147 @@ export const settingsShape = {
     .prefault({})
     .describe('What each row in an article list shows'),
   order: z.enum(['newest', 'oldest']).default('newest'),
-  mergeStories: z.boolean().default(true).describe('Show the same story from several outlets as one row'),
+  mergeStories: z
+    .boolean()
+    .default(true)
+    .describe('Show the same story from several outlets as one row'),
   readOnScroll: z.boolean().default(false).describe('Mark articles as read when they scroll past'),
-  openOriginal: z.boolean().default(false).describe('Open articles on their website instead of the reader'),
-  refreshMinutes: z.number().int().min(15).max(1440).default(30).describe('Shortest time between two visits to a feed'),
-  keepDays: z.number().int().min(0).max(3650).default(90).describe('Days to keep read articles. 0 keeps everything'),
+  openOriginal: z
+    .boolean()
+    .default(false)
+    .describe('Open articles on their website instead of the reader'),
+  refreshMinutes: z
+    .number()
+    .int()
+    .min(15)
+    .max(1440)
+    .default(30)
+    .describe('Shortest time between two visits to a feed'),
+  keepDays: z
+    .number()
+    .int()
+    .min(0)
+    .max(3650)
+    .default(90)
+    .describe('Days to keep read articles. 0 keeps everything'),
   notifications: z
     .object({
       enabled: z.boolean().default(false),
-      detail: z.enum(['count', 'titles', 'summaries']).default('titles').describe('What a notification contains'),
-      everyMinutes: z.number().int().min(15).max(10_080).default(240).describe('Shortest time between two notifications'),
+      detail: z
+        .enum(['count', 'titles', 'summaries'])
+        .default('titles')
+        .describe('What a notification contains'),
+      everyMinutes: z
+        .number()
+        .int()
+        .min(15)
+        .max(10_080)
+        .default(240)
+        .describe('Shortest time between two notifications'),
       quietFrom: hour.default('22:00'),
       quietTo: hour.default('07:00'),
       quiet: z.boolean().default(true).describe('Hold notifications during quiet hours'),
-      channels: z.array(z.enum(['app', 'push', 'email'])).default(['app']),
+      channels: z
+        .array(z.enum(['app', 'push', 'email', 'ntfy']))
+        .default(['app'])
+        .describe(
+          'app: while Flugpost is open. push: browser push. email and ntfy: need an address.',
+        ),
+      email: z.union([z.literal(''), z.email()]).default(''),
+      ntfy: z
+        .union([z.literal(''), z.url({ protocol: /^https?$/ })])
+        .default('')
+        .describe('Address of an ntfy topic'),
     })
     .prefault({}),
-  timeZone: z.string().default('UTC').describe('IANA time zone, used for quiet hours and summaries'),
+  ai: aiChoices
+    .extend({
+      titles: z.enum(['never', 'clickbait', 'always']).default('clickbait'),
+      summaries: z.boolean().default(false),
+      language: z.string().max(40).default(''),
+      instructions: z.string().max(2000).default(''),
+      briefing: z
+        .boolean()
+        .default(true)
+        .describe('Write a short briefing on Home about what is new since the last visit'),
+      monthlyTokens: z
+        .number()
+        .int()
+        .min(0)
+        .default(3_000_000)
+        .describe('AI stops for the month after this many tokens. 0 means no limit.'),
+    })
+    .prefault({}),
+  digests: z
+    .object({
+      daily: z.boolean().default(true),
+      weekly: z.boolean().default(false),
+      monthly: z.boolean().default(false),
+      at: hour.default('07:00'),
+      topics: z
+        .array(z.string().trim().min(1).max(80))
+        .max(12)
+        .default([])
+        .describe('A daily summary for each of these topics'),
+      notify: z.boolean().default(true),
+    })
+    .prefault({})
+    .describe('Summaries written on a schedule'),
+  markdown: z
+    .object({
+      folder: z
+        .string()
+        .max(500)
+        .default('')
+        .describe('Folder for Markdown files, such as a folder in an Obsidian vault'),
+      vault: z
+        .string()
+        .max(200)
+        .default('')
+        .describe('Name of the Obsidian vault for "Open in Obsidian"'),
+      tags: z.array(z.string().trim().min(1).max(60)).max(20).default(['flugpost']),
+      fullText: z.boolean().default(true).describe('Save the whole article, not only its summary'),
+      summaries: z.boolean().default(true).describe('Save summaries too'),
+      webhook: z
+        .union([z.literal(''), z.url({ protocol: /^https?$/ })])
+        .default('')
+        .describe('Address that receives every saved item as JSON with its Markdown'),
+    })
+    .prefault({})
+    .describe('Bookmarks, notes and summaries as Markdown files'),
+  timeZone: z
+    .string()
+    .default('UTC')
+    .describe('IANA time zone, used for quiet hours and summaries'),
 } as const
 
 export const settingsSchema = z.object(settingsShape)
 export type Settings = z.infer<typeof settingsSchema>
 export type SettingKey = keyof Settings
+
+type DeepPartial<T> = T extends (infer Item)[]
+  ? Item[]
+  : T extends object
+    ? { [K in keyof T]?: DeepPartial<T[K]> }
+    : T
+
+/** The same shape without defaults, so that a change contains only what was sent. */
+const withoutDefaults = (schema: z.ZodType): z.ZodType => {
+  if (schema instanceof z.ZodDefault || schema instanceof z.ZodPrefault) {
+    const inner = withoutDefaults(schema.unwrap() as z.ZodType)
+    return schema.description ? inner.describe(schema.description) : inner
+  }
+  if (!(schema instanceof z.ZodObject)) return schema
+  const shape = Object.entries(schema.shape as Record<string, z.ZodType>).map(([key, value]) => [
+    key,
+    withoutDefaults(value).optional(),
+  ])
+  return z.object(Object.fromEntries(shape))
+}
+export const settingsPatch = withoutDefaults(settingsSchema) as z.ZodType<
+  DeepPartial<Settings>,
+  DeepPartial<Settings>
+>
 
 export async function readSettings(db: Db, userId: string): Promise<Settings> {
   const keys = Object.keys(settingsShape)
@@ -59,7 +199,10 @@ export async function readSettings(db: Db, userId: string): Promise<Settings> {
 }
 
 export async function readValue<T>(db: Db, userId: string, key: string): Promise<T | undefined> {
-  const [row] = await db.all<{ value: string }>('SELECT value FROM settings WHERE user_id = ? AND key = ?', [userId, key])
+  const [row] = await db.all<{ value: string }>(
+    'SELECT value FROM settings WHERE user_id = ? AND key = ?',
+    [userId, key],
+  )
   return row ? (JSON.parse(row.value) as T) : undefined
 }
 

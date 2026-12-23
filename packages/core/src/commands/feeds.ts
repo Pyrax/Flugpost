@@ -1,12 +1,12 @@
 import { z } from 'zod'
-import { command, type Context, UserError } from '../context.ts'
+import { type Context, command, UserError } from '../context.ts'
 import { chunk, first, type Statement } from '../db.ts'
-import { feedCode } from '../feed/code.ts'
 import { completeUrl, discover } from '../feed/discover.ts'
 import { feedId, hostOf } from '../feed/parse.ts'
 import { newId } from '../id.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
+import { aiChoices } from '../settings.ts'
 
 export interface Feed {
   id: string
@@ -14,8 +14,9 @@ export interface Feed {
   siteUrl: string | null
   iconUrl: string | null
   title: string
-  code: string
   folderId: string | null
+  /** Set when a team administrator assigned this feed. */
+  groupId: string | null
   unread: number
   error: string | null
   fetchedAt: number | null
@@ -27,11 +28,22 @@ export interface Folder {
   id: string
   name: string
   unread: number
+  options: FolderOptions
 }
 
-const options = z.object({
-  notify: z.boolean().optional().describe('False leaves this feed out of notifications'),
-  fullText: z.boolean().optional().describe('Load full articles from the website when they are opened'),
+const folderOptions = z.object({
+  notify: z.boolean().optional().describe('False leaves this feed or folder out of notifications'),
+  ai: aiChoices
+    .optional()
+    .describe('What AI does here. Leave a value out to use the general setting.'),
+})
+export type FolderOptions = z.infer<typeof folderOptions>
+
+const options = folderOptions.extend({
+  fullText: z
+    .boolean()
+    .optional()
+    .describe('Load full articles from the website when they are opened'),
 })
 export type FeedOptions = z.infer<typeof options>
 
@@ -43,7 +55,7 @@ const list = command({
     const [rows, folders] = await Promise.all([
       db.all<Omit<Feed, 'options'> & { options: string }>(
         `SELECT f.id, f.url, f.site_url AS siteUrl, f.icon_url AS iconUrl, coalesce(s.title, f.title) AS title,
-          coalesce(s.code, '') AS code, s.folder_id AS folderId, f.error, f.fetched_at AS fetchedAt,
+          s.folder_id AS folderId, s.group_id AS groupId, f.error, f.fetched_at AS fetchedAt,
           f.last_article_at AS lastArticleAt, s.options,
           (SELECT count(*) FROM articles a LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
             WHERE a.feed_id = f.id AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0) AS unread
@@ -51,8 +63,8 @@ const list = command({
           ORDER BY coalesce(s.title, f.title) COLLATE NOCASE`,
         [userId],
       ),
-      db.all<{ id: string; name: string }>(
-        'SELECT id, name FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY position, name COLLATE NOCASE',
+      db.all<{ id: string; name: string; options: string }>(
+        'SELECT id, name, options FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY position, name COLLATE NOCASE',
         [userId],
       ),
     ])
@@ -64,10 +76,16 @@ const list = command({
     }))
     return {
       feeds,
-      folders: folders.map((folder): Folder => ({
-        ...folder,
-        unread: feeds.reduce((sum, feed) => (feed.folderId === folder.id ? sum + feed.unread : sum), 0),
-      })),
+      folders: folders.map(
+        (folder): Folder => ({
+          ...folder,
+          options: JSON.parse(folder.options),
+          unread: feeds.reduce(
+            (sum, feed) => (feed.folderId === folder.id ? sum + feed.unread : sum),
+            0,
+          ),
+        }),
+      ),
       unread: feeds.reduce((sum, feed) => sum + feed.unread, 0),
     }
   },
@@ -78,7 +96,8 @@ const find = command({
   effect: 'read',
   input: z.object({ url: z.string().trim().min(3).max(2000) }),
   async run({ http }, { url }) {
-    if (!completeUrl(url)) throw new UserError('Enter the address of a website or feed, such as example.com.')
+    if (!completeUrl(url))
+      throw new UserError('Enter the address of a website or feed, such as example.com.')
     try {
       return { feeds: await discover(url, http) }
     } catch {
@@ -87,22 +106,19 @@ const find = command({
   },
 })
 
-async function codeFor({ db, userId }: Pick<Context, 'db' | 'userId'>, title: string) {
-  const rows = await db.all<{ code: string }>(
-    'SELECT code FROM subscriptions WHERE user_id = ? AND deleted = 0 AND code IS NOT NULL',
-    [userId],
-  )
-  return feedCode(title, rows.map((row) => row.code))
-}
-
-async function subscribe(context: Context, feed: { url: string; title?: string; siteUrl?: string; folderId?: string | null }) {
+export async function subscribe(
+  context: Context,
+  feed: { url: string; title?: string; siteUrl?: string; folderId?: string | null },
+) {
   const { db, userId, now } = context
   const url = completeUrl(feed.url)
   if (!url) throw new UserError('This is not a valid web address.')
   const id = feedId(url)
-  const existing = await first<{ deleted: number }>(db, 'SELECT deleted FROM subscriptions WHERE user_id = ? AND feed_id = ?', [
-    userId, id,
-  ])
+  const existing = await first<{ deleted: number }>(
+    db,
+    'SELECT deleted FROM subscriptions WHERE user_id = ? AND feed_id = ?',
+    [userId, id],
+  )
   if (existing?.deleted === 0) return { id, isNew: false }
   const time = now()
   const title = feed.title?.trim() || hostOf(url)
@@ -112,17 +128,17 @@ async function subscribe(context: Context, feed: { url: string; title?: string; 
       params: [id, url, url, feed.siteUrl ?? null, title],
     },
     {
-      sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, code, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id, code = excluded.code,
+      sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
         added_at = excluded.added_at, updated_at = excluded.updated_at, deleted = 0`,
-      params: [userId, id, feed.folderId ?? null, await codeFor(context, title), time, time],
+      params: [userId, id, feed.folderId ?? null, time, time],
     },
   ])
   return { id, isNew: true }
 }
 
 /** A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. */
-async function markOldRead({ db, userId, now }: Context, id: string) {
+export async function markOldRead({ db, userId, now }: Context, id: string) {
   await db.run(
     `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, id, 1, ? FROM
       (SELECT id, published_at, row_number() OVER (ORDER BY published_at DESC) AS place FROM articles WHERE feed_id = ?)
@@ -131,13 +147,24 @@ async function markOldRead({ db, userId, now }: Context, id: string) {
   )
 }
 
+async function firstVisit(context: Context, id: string) {
+  const feed = await first<FeedRow>(context.db, 'SELECT * FROM feeds WHERE id = ?', [id])
+  if (feed && !feed.fetched_at) await refreshFeed(context, feed)
+}
+
 const add = command({
   summary: 'Subscribe to a feed. Accepts the address of a feed or of a website that has one.',
   effect: 'write',
-  input: z.object({ url: z.string().trim().min(3).max(2000), folderId: z.string().nullish(), title: z.string().trim().max(200).optional() }),
+  input: z.object({
+    url: z.string().trim().min(3).max(2000),
+    folderId: z.string().nullish(),
+    title: z.string().trim().max(200).optional(),
+  }),
   async run(context, input) {
     let target = { url: input.url, title: input.title, siteUrl: undefined as string | undefined }
-    const known = await first<{ url: string }>(context.db, 'SELECT url FROM feeds WHERE url = ?', [completeUrl(input.url) ?? ''])
+    const known = await first<{ url: string }>(context.db, 'SELECT url FROM feeds WHERE url = ?', [
+      completeUrl(input.url) ?? '',
+    ])
     if (!known) {
       const { feeds } = await find.run(context, { url: input.url })
       const best = feeds[0]
@@ -145,8 +172,7 @@ const add = command({
       target = { url: best.url, title: input.title ?? best.title, siteUrl: best.siteUrl }
     }
     const { id, isNew } = await subscribe(context, { ...target, folderId: input.folderId })
-    const feed = await first<FeedRow>(context.db, 'SELECT * FROM feeds WHERE id = ?', [id])
-    if (feed && !feed.fetched_at) await refreshFeed(context, feed)
+    await firstVisit(context, id)
     if (isNew) await markOldRead(context, id)
     context.changed('feeds', 'articles')
     return { id, isNew }
@@ -158,22 +184,27 @@ const update = command({
   effect: 'write',
   input: z.object({
     id: z.string(),
-    title: z.string().trim().max(200).optional().describe('Empty restores the title of the publisher'),
-    code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{3}$/, 'Use three letters or digits.').optional(),
+    title: z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .describe('Empty restores the title of the publisher'),
     folderId: z.string().nullable().optional(),
-    options: options.optional(),
+    options: options.optional().describe('Set a value to null to remove it'),
   }),
-  async run({ db, userId, now, changed }, { id, title, code, folderId, options }) {
+  async run({ db, userId, now, changed }, { id, title, folderId, options }) {
     const sets: string[] = []
     const params: (string | null)[] = []
     if (title !== undefined) sets.push('title = ?') && params.push(title || null)
-    if (code !== undefined) sets.push('code = ?') && params.push(code)
     if (folderId !== undefined) sets.push('folder_id = ?') && params.push(folderId)
-    if (options !== undefined) sets.push('options = json_patch(options, ?)') && params.push(JSON.stringify(options))
+    if (options !== undefined)
+      sets.push('options = json_patch(options, ?)') && params.push(JSON.stringify(options))
     if (sets.length === 0) return
-    await db.run(`UPDATE subscriptions SET ${sets.join(', ')}, updated_at = ? WHERE user_id = ? AND feed_id = ?`, [
-      ...params, now(), userId, id,
-    ])
+    await db.run(
+      `UPDATE subscriptions SET ${sets.join(', ')}, updated_at = ? WHERE user_id = ? AND feed_id = ?`,
+      [...params, now(), userId, id],
+    )
     changed('feeds')
   },
 })
@@ -183,7 +214,19 @@ const remove = command({
   effect: 'danger',
   input: z.object({ id: z.string() }),
   async run({ db, userId, now, changed }, { id }) {
-    await db.run('UPDATE subscriptions SET deleted = 1, updated_at = ? WHERE user_id = ? AND feed_id = ?', [now(), userId, id])
+    const row = await first<{ name: string | null }>(
+      db,
+      'SELECT g.name FROM subscriptions s JOIN groups g ON g.id = s.group_id WHERE s.user_id = ? AND s.feed_id = ?',
+      [userId, id],
+    )
+    if (row)
+      throw new UserError(
+        `This feed comes from the group ${row.name}. An administrator can remove it.`,
+      )
+    await db.run(
+      'UPDATE subscriptions SET deleted = 1, updated_at = ? WHERE user_id = ? AND feed_id = ?',
+      [now(), userId, id],
+    )
     changed('feeds', 'articles')
   },
 })
@@ -193,7 +236,10 @@ const restore = command({
   effect: 'write',
   input: z.object({ id: z.string() }),
   async run({ db, userId, now, changed }, { id }) {
-    await db.run('UPDATE subscriptions SET deleted = 0, updated_at = ? WHERE user_id = ? AND feed_id = ?', [now(), userId, id])
+    await db.run(
+      'UPDATE subscriptions SET deleted = 0, updated_at = ? WHERE user_id = ? AND feed_id = ?',
+      [now(), userId, id],
+    )
     changed('feeds', 'articles')
   },
 })
@@ -201,7 +247,9 @@ const restore = command({
 const refresh = command({
   summary: 'Check feeds for new articles now',
   effect: 'write',
-  input: z.object({ id: z.string().optional().describe('One feed. Leave out to check all feeds.') }),
+  input: z.object({
+    id: z.string().optional().describe('One feed. Leave out to check all feeds.'),
+  }),
   async run(context, { id }) {
     if (id) {
       const feed = await first<FeedRow>(context.db, 'SELECT * FROM feeds WHERE id = ?', [id])
@@ -229,12 +277,18 @@ const importOpml = command({
       throw new UserError('This is not an OPML file.')
     }
     if (feeds.length === 0) throw new UserError('This file contains no feeds.')
-    const folders = new Map((await list.run(context, {})).folders.map((folder) => [folder.name.toLowerCase(), folder.id]))
+    const folders = new Map(
+      (await list.run(context, {})).folders.map((folder) => [folder.name.toLowerCase(), folder.id]),
+    )
     let added = 0
     for (const feed of feeds) {
       const name = feed.folder?.toLowerCase()
-      if (feed.folder && name && !folders.has(name)) folders.set(name, (await addFolder.run(context, { name: feed.folder })).id)
-      const result = await subscribe(context, { ...feed, folderId: name ? folders.get(name) : null })
+      if (feed.folder && name && !folders.has(name))
+        folders.set(name, (await addFolder.run(context, { name: feed.folder })).id)
+      const result = await subscribe(context, {
+        ...feed,
+        folderId: name ? folders.get(name) : null,
+      })
       if (result.isNew) added++
     }
     context.changed('feeds')
@@ -252,7 +306,10 @@ const exportOpml = command({
     return {
       opml: writeOpml(
         feeds.map((feed) => ({
-          url: feed.url, title: feed.title, siteUrl: feed.siteUrl ?? undefined, folder: feed.folderId ? names.get(feed.folderId) : undefined,
+          url: feed.url,
+          title: feed.title,
+          siteUrl: feed.siteUrl ?? undefined,
+          folder: feed.folderId ? names.get(feed.folderId) : undefined,
         })),
         new Date(context.now()),
       ),
@@ -277,11 +334,18 @@ const addFolder = command({
 })
 
 const updateFolder = command({
-  summary: 'Rename a folder',
+  summary: 'Rename a folder or change its options',
   effect: 'write',
-  input: z.object({ id: z.string(), name: z.string().trim().min(1, 'Enter a name.').max(80) }),
-  async run({ db, userId, now, changed }, { id, name }) {
-    await db.run('UPDATE folders SET name = ?, updated_at = ? WHERE user_id = ? AND id = ?', [name, now(), userId, id])
+  input: z.object({
+    id: z.string(),
+    name: z.string().trim().min(1, 'Enter a name.').max(80).optional(),
+    options: folderOptions.optional(),
+  }),
+  async run({ db, userId, now, changed }, { id, name, options }) {
+    await db.run(
+      `UPDATE folders SET name = coalesce(?, name), options = json_patch(options, ?), updated_at = ? WHERE user_id = ? AND id = ?`,
+      [name ?? null, JSON.stringify(options ?? {}), now(), userId, id],
+    )
     changed('feeds')
   },
 })
@@ -306,7 +370,10 @@ const removeFolder = command({
   input: z.object({ id: z.string() }),
   async run({ db, userId, now, changed }, { id }) {
     await db.batch([
-      { sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?', params: [now(), userId, id] },
+      {
+        sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?',
+        params: [now(), userId, id],
+      },
       {
         sql: 'UPDATE subscriptions SET folder_id = NULL, updated_at = ? WHERE user_id = ? AND folder_id = ?',
         params: [now(), userId, id],

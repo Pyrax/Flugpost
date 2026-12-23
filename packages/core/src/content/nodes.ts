@@ -18,24 +18,104 @@ export interface Element {
 }
 
 const tags = [
-  'p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'figure', 'figcaption', 'table', 'tr', 'td',
-  'th', 'hr', 'br', 'img', 'a', 'strong', 'em', 's', 'sub', 'sup', 'mark', 'video', 'audio', 'embed',
+  'p',
+  'h2',
+  'h3',
+  'h4',
+  'ul',
+  'ol',
+  'li',
+  'blockquote',
+  'pre',
+  'code',
+  'figure',
+  'figcaption',
+  'table',
+  'tr',
+  'td',
+  'th',
+  'hr',
+  'br',
+  'img',
+  'a',
+  'strong',
+  'em',
+  's',
+  'sub',
+  'sup',
+  'mark',
+  'video',
+  'audio',
+  'embed',
 ] as const
 export type Tag = (typeof tags)[number]
 
 const known = new Set<string>(tags)
 const rename: Record<string, Tag> = {
-  h1: 'h2', h5: 'h4', h6: 'h4', b: 'strong', i: 'em', cite: 'em', del: 's', strike: 's', kbd: 'code', samp: 'code',
-  dl: 'ul', dt: 'li', dd: 'li', iframe: 'embed',
+  h1: 'h2',
+  h5: 'h4',
+  h6: 'h4',
+  b: 'strong',
+  i: 'em',
+  cite: 'em',
+  del: 's',
+  strike: 's',
+  kbd: 'code',
+  samp: 'code',
+  dl: 'ul',
+  dt: 'li',
+  dd: 'li',
+  iframe: 'embed',
 }
 const blocks = new Set<string>([
-  'p', 'h2', 'h3', 'h4', 'ul', 'ol', 'blockquote', 'pre', 'figure', 'table', 'hr', 'video', 'audio', 'embed',
+  'p',
+  'h2',
+  'h3',
+  'h4',
+  'ul',
+  'ol',
+  'blockquote',
+  'pre',
+  'figure',
+  'table',
+  'hr',
+  'video',
+  'audio',
+  'embed',
 ])
 /** Containers that end a paragraph but add nothing themselves. */
-const wrappers = new Set(['div', 'section', 'article', 'main', 'header', 'footer', 'aside', 'center', 'address', 'details', 'summary'])
+const wrappers = new Set([
+  'div',
+  'section',
+  'article',
+  'main',
+  'header',
+  'footer',
+  'aside',
+  'center',
+  'address',
+  'details',
+  'summary',
+])
 const dropped = new Set([
-  'script', 'style', 'noscript', 'template', 'svg', 'math', 'form', 'button', 'input', 'select', 'textarea', 'object',
-  'applet', 'head', 'title', 'canvas', 'dialog', 'nav',
+  'script',
+  'style',
+  'noscript',
+  'template',
+  'svg',
+  'math',
+  'form',
+  'button',
+  'input',
+  'select',
+  'textarea',
+  'object',
+  'applet',
+  'head',
+  'title',
+  'canvas',
+  'dialog',
+  'nav',
 ])
 const voids = new Set<string>(['br', 'hr', 'img', 'embed'])
 
@@ -81,7 +161,11 @@ export function parseContent(html: string, baseUrl?: string | null): Node[] {
   return paragraphs(root.children)
 }
 
-function build(tag: Tag, attributes: Record<string, string>, baseUrl?: string | null): Element | undefined {
+function build(
+  tag: Tag,
+  attributes: Record<string, string>,
+  baseUrl?: string | null,
+): Element | undefined {
   const element: Element = { tag, children: [] }
   if (tag === 'a') {
     const href = safeUrl(attributes.href, baseUrl, ['http:', 'https:', 'mailto:'])
@@ -89,8 +173,10 @@ function build(tag: Tag, attributes: Record<string, string>, baseUrl?: string | 
   }
   if (tag === 'img') {
     if (attributes.width === '1' || attributes.height === '1') return undefined // tracking pixel
-    const lazy = attributes['data-src'] ?? attributes['data-lazy-src'] ?? attributes['data-original']
-    const src = safeUrl(lazy ?? attributes.src, baseUrl) ?? safeUrl(largest(attributes.srcset), baseUrl)
+    const lazy =
+      attributes['data-src'] ?? attributes['data-lazy-src'] ?? attributes['data-original']
+    const src =
+      safeUrl(lazy ?? attributes.src, baseUrl) ?? safeUrl(largest(attributes.srcset), baseUrl)
     if (!src) return undefined
     element.src = src
     if (attributes.alt) element.alt = attributes.alt
@@ -144,7 +230,10 @@ function paragraphs(nodes: Node[]): Node[] {
       }
     } else if (node.tag === 'br' && isBreak(nodes[index + 1])) {
       flush()
-    } else if (blocks.has(node.tag) || (node.tag === 'img' && inline.every((n) => typeof n === 'string' && !n.trim()))) {
+    } else if (
+      blocks.has(node.tag) ||
+      (node.tag === 'img' && inline.every((n) => typeof n === 'string' && !n.trim()))
+    ) {
       flush()
       const block = clean(node)
       if (block) result.push(block)
@@ -162,14 +251,18 @@ function clean(node: Element): Element | undefined {
   if (node.tag === 'blockquote' || node.tag === 'li' || node.tag === 'td') {
     const children = paragraphs(node.children)
     const only = children[0]
-    node.children = children.length === 1 && typeof only === 'object' && only.tag === 'p' ? only.children : children
+    node.children =
+      children.length === 1 && typeof only === 'object' && only.tag === 'p'
+        ? only.children
+        : children
   } else if (node.tag === 'pre') {
     return node.children.length ? node : undefined
   } else {
     node.children = trim(
-      node.children.flatMap((child) => {
+      node.children.flatMap((child): Node[] => {
         if (typeof child === 'string') return [child]
-        const cleaned = blocks.has(child.tag) || child.tag === 'li' || child.tag === 'tr' ? clean(child) : child
+        const cleaned =
+          blocks.has(child.tag) || child.tag === 'li' || child.tag === 'tr' ? clean(child) : child
         return cleaned ? [cleaned] : []
       }),
     )
@@ -179,7 +272,7 @@ function clean(node: Element): Element | undefined {
 }
 
 function trim(nodes: Node[]): Node[] {
-  const isBlank = (node?: Node) => typeof node === 'string' ? !node.trim() : node?.tag === 'br'
+  const isBlank = (node?: Node) => (typeof node === 'string' ? !node.trim() : node?.tag === 'br')
   let start = 0
   let end = nodes.length
   while (start < end && isBlank(nodes[start])) start++

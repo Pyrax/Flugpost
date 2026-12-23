@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { command, type Context, UserError } from '../context.ts'
-import { chunk, first, marks, type Value } from '../db.ts'
 import { extractArticle } from '../content/extract.ts'
+import { type Context, command, UserError } from '../context.ts'
+import { chunk, type Db, first, marks, type Value } from '../db.ts'
 import { readSettings } from '../settings.ts'
 
 export interface ArticleRow {
@@ -19,6 +19,9 @@ export interface ArticleRow {
   storyId: string
   read: boolean
   bookmarked: boolean
+  note: boolean
+  /** Which parts were written by AI. The originals are always kept. */
+  ai: { title: boolean; excerpt: boolean }
   /** The same story from other feeds, newest first. */
   others: { id: string; feedId: string; title: string }[]
 }
@@ -30,14 +33,44 @@ export interface Article extends ArticleRow {
   tags: string[]
   feedTitle: string
   siteUrl: string | null
+  noteText: string
+  /** Everything needed to compare the AI version with the original. */
+  change?: AiChange
 }
 
-const columns = `a.id, a.feed_id AS feedId, a.url, a.title, a.excerpt, a.author, a.image_url AS imageUrl, a.lang, a.words,
-  a.published_at AS publishedAt, a.fetched_at AS fetchedAt, a.story_id AS storyId, ifnull(m.read, 0) AS read,
-  m.bookmarked_at IS NOT NULL AS bookmarked`
+export interface AiChange {
+  title: string | null
+  excerpt: string | null
+  /** The article rewritten by AI, as Markdown. */
+  content: string | null
+  originalTitle: string
+  originalExcerpt: string
+  reason: string | null
+  model: string
+  prompt: string
+  contentModel: string | null
+  contentPrompt: string | null
+  hidden: boolean
+  createdAt: number
+}
+
+const columns = `a.id, a.feed_id AS feedId, a.url, coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
+  a.author, a.image_url AS imageUrl, a.lang, a.words, a.published_at AS publishedAt, a.fetched_at AS fetchedAt,
+  a.story_id AS storyId, ifnull(m.read, 0) AS read, m.bookmarked_at IS NOT NULL AS bookmarked, m.note IS NOT NULL AS note,
+  t.title IS NOT NULL AS aiTitle, t.excerpt IS NOT NULL AS aiExcerpt`
+
+const aiJoin = 'LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0'
+
+type RawRow = Omit<ArticleRow, 'read' | 'bookmarked' | 'note' | 'ai' | 'others'> & {
+  read: number
+  bookmarked: number
+  note: number
+  aiTitle: number
+  aiExcerpt: number
+}
 
 const scope = z.object({
-  view: z.enum(['all', 'unread', 'bookmarks']).default('all'),
+  view: z.enum(['all', 'unread', 'bookmarks', 'alerts']).default('all'),
   feedId: z.string().optional(),
   folderId: z.string().optional(),
   query: z.string().trim().max(200).optional().describe('Full-text search in titles and articles'),
@@ -50,12 +83,20 @@ function where(input: Scope, a = 'a', m = 'm'): { sql: string; params: Value[] }
   const params: Value[] = []
   if (input.view === 'unread') parts.push(`ifnull(${m}.read, 0) = 0`)
   if (input.view === 'bookmarks') parts.push(`${m}.bookmarked_at IS NOT NULL`)
+  if (input.view === 'alerts') {
+    parts.push(
+      `${a}.id IN (SELECT article_id FROM notices WHERE user_id = ? AND kind = 'alert' AND status IN ('new', 'seen', 'held'))`,
+    )
+    params.push('$user')
+  }
   if (input.feedId) {
     parts.push(`${a}.feed_id = ?`)
     params.push(input.feedId)
   }
   if (input.folderId) {
-    parts.push(`${a}.feed_id IN (SELECT feed_id FROM subscriptions WHERE user_id = ? AND folder_id = ? AND deleted = 0)`)
+    parts.push(
+      `${a}.feed_id IN (SELECT feed_id FROM subscriptions WHERE user_id = ? AND folder_id = ? AND deleted = 0)`,
+    )
     params.push('$user', input.folderId)
   }
   const query = input.query && ftsQuery(input.query)
@@ -69,7 +110,11 @@ function where(input: Scope, a = 'a', m = 'm'): { sql: string; params: Value[] }
 /** Turns what people type into a safe full-text query: every word must appear, the last one may be unfinished. */
 export function ftsQuery(input: string): string {
   const words = input.match(/"[^"]+"|[\p{L}\p{N}]+/gu) ?? []
-  return words.map((word, i) => (word.startsWith('"') ? word : `"${word}"${i === words.length - 1 ? '*' : ''}`)).join(' ')
+  return words
+    .map((word, i) =>
+      word.startsWith('"') ? word : `"${word}"${i === words.length - 1 ? '*' : ''}`,
+    )
+    .join(' ')
 }
 
 const joins = (input: Scope, a = 'a', m = 'm') =>
@@ -80,7 +125,8 @@ const joins = (input: Scope, a = 'a', m = 'm') =>
       : `JOIN subscriptions s_${a} ON s_${a}.user_id = ? AND s_${a}.feed_id = ${a}.feed_id AND s_${a}.deleted = 0`
   } LEFT JOIN marks ${m} ON ${m}.user_id = ? AND ${m}.article_id = ${a}.id`
 
-const joinParams = (input: Scope, userId: string): Value[] => (input.view === 'bookmarks' ? [userId] : [userId, userId])
+const joinParams = (input: Scope, userId: string): Value[] =>
+  input.view === 'bookmarks' ? [userId] : [userId, userId]
 
 const list = command({
   summary: 'List articles, newest first. Returns titles and excerpts, not full texts.',
@@ -88,14 +134,18 @@ const list = command({
   input: scope.extend({
     limit: z.number().int().min(1).max(200).default(50),
     cursor: z.string().optional().describe('The cursor of the previous page'),
-    since: z.number().int().optional().describe('Only articles published after this time in milliseconds'),
+    since: z
+      .number()
+      .int()
+      .optional()
+      .describe('Only articles published after this time in milliseconds'),
   }),
   async run({ db, userId }, input) {
     const { order, mergeStories } = await readSettings(db, userId)
     const oldest = order === 'oldest'
     const filter = where(input)
-    const params: Value[] = [...joinParams(input, userId), ...filter.params]
-    let sql = `SELECT ${columns} FROM articles a ${joins(input)} WHERE ${filter.sql}`
+    const params: Value[] = [...joinParams(input, userId), userId, ...filter.params]
+    let sql = `SELECT ${columns} FROM articles a ${joins(input)} ${aiJoin} WHERE ${filter.sql}`
     if (input.since) {
       sql += ' AND a.published_at > ?'
       params.push(input.since)
@@ -116,25 +166,38 @@ const list = command({
     }
     sql += ` ORDER BY a.published_at ${oldest ? 'ASC' : 'DESC'}, a.id LIMIT ?`
     params.push(input.limit + 1)
-    const rows = await db.all<ArticleRow>(sql, params.map((value) => (value === '$user' ? userId : value)))
+    const rows = await db.all<RawRow>(
+      sql,
+      params.map((value) => (value === '$user' ? userId : value)),
+    )
     const page = rows.slice(0, input.limit).map(toRow)
     if (merge) await attachOthers({ db, userId }, page)
     const last = page.at(-1)
-    return { articles: page, cursor: rows.length > input.limit && last ? `${last.publishedAt}:${last.id}` : undefined }
+    return {
+      articles: page,
+      cursor: rows.length > input.limit && last ? `${last.publishedAt}:${last.id}` : undefined,
+    }
   },
 })
 
-const toRow = (row: ArticleRow): ArticleRow => ({ ...row, read: Boolean(row.read), bookmarked: Boolean(row.bookmarked), others: [] })
+const toRow = ({ aiTitle, aiExcerpt, ...row }: RawRow): ArticleRow => ({
+  ...row,
+  read: Boolean(row.read),
+  bookmarked: Boolean(row.bookmarked),
+  note: Boolean(row.note),
+  ai: { title: Boolean(aiTitle), excerpt: Boolean(aiExcerpt) },
+  others: [],
+})
 
 async function attachOthers({ db, userId }: Pick<Context, 'db' | 'userId'>, page: ArticleRow[]) {
   const byStory = new Map(page.map((article) => [article.storyId, article]))
   for (const stories of chunk([...byStory.keys()])) {
     const rows = await db.all<{ id: string; feedId: string; title: string; storyId: string }>(
-      `SELECT a.id, a.feed_id AS feedId, a.title, a.story_id AS storyId FROM articles a
+      `SELECT a.id, a.feed_id AS feedId, coalesce(t.title, a.title) AS title, a.story_id AS storyId FROM articles a
         JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
-        LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
+        LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin}
         WHERE a.story_id IN (${marks(stories.length)}) AND ifnull(m.muted, 0) = 0 ORDER BY a.published_at DESC`,
-      [userId, userId, ...stories],
+      [userId, userId, userId, ...stories],
     )
     for (const { storyId, ...other } of rows) {
       const article = byStory.get(storyId)
@@ -148,26 +211,68 @@ const get = command({
   effect: 'read',
   input: z.object({ id: z.string() }),
   async run({ db, userId }, { id }): Promise<Article> {
-    const row = await first<ArticleRow & { content: string; fullContent: string | null; tags: string; feedTitle: string; siteUrl: string | null }>(
+    const row = await first<
+      RawRow & {
+        content: string
+        fullContent: string | null
+        tags: string
+        feedTitle: string
+        siteUrl: string | null
+        noteText: string | null
+      }
+    >(
       db,
-      `SELECT ${columns}, a.content, a.full_content AS fullContent, a.tags, coalesce(s.title, f.title) AS feedTitle, f.site_url AS siteUrl
+      `SELECT ${columns}, a.content, a.full_content AS fullContent, a.tags, coalesce(s.title, f.title) AS feedTitle,
+        f.site_url AS siteUrl, m.note AS noteText
         FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ? AND s.feed_id = f.id
-        LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
+        LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin}
         WHERE a.id = ? AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL)`,
-      [userId, userId, id],
+      [userId, userId, userId, id],
     )
     if (!row) throw new UserError('This article is no longer available.', 404)
-    const { fullContent, content, tags, ...rest } = row
+    const { fullContent, content, tags, feedTitle, siteUrl, noteText, ...rest } = row
     const article = toRow(rest)
-    await attachOthers({ db, userId }, [article])
+    const [change] = await Promise.all([
+      changeOf(db, userId, id),
+      attachOthers({ db, userId }, [article]),
+    ])
     return {
       ...article,
       content: fullContent ?? content,
       full: fullContent !== null,
       tags: JSON.parse(tags),
-      feedTitle: row.feedTitle,
-      siteUrl: row.siteUrl,
+      feedTitle,
+      siteUrl,
+      noteText: noteText ?? '',
+      change,
     }
+  },
+})
+
+async function changeOf(db: Db, userId: string, id: string): Promise<AiChange | undefined> {
+  const row = await first<Omit<AiChange, 'hidden'> & { hidden: number }>(
+    db,
+    `SELECT t.title, t.excerpt, t.content, a.title AS originalTitle, a.excerpt AS originalExcerpt, t.reason, t.model, t.prompt,
+      t.content_model AS contentModel, t.content_prompt AS contentPrompt, t.hidden, t.created_at AS createdAt
+      FROM ai_texts t JOIN articles a ON a.id = t.article_id WHERE t.user_id = ? AND t.article_id = ?`,
+    [userId, id],
+  )
+  if (!row || (row.title === null && row.excerpt === null && row.content === null)) return undefined
+  return { ...row, hidden: row.hidden === 1 }
+}
+
+const showOriginal = command({
+  summary:
+    'Show the original title and summary of an article instead of the AI version, or the other way round',
+  effect: 'write',
+  input: z.object({ id: z.string(), original: z.boolean() }),
+  async run({ db, userId, changed }, { id, original }) {
+    await db.run('UPDATE ai_texts SET hidden = ? WHERE user_id = ? AND article_id = ?', [
+      Number(original),
+      userId,
+      id,
+    ])
+    changed('articles')
   },
 })
 
@@ -181,8 +286,13 @@ const loadFull = command({
     if (article.full) return article
     const response = await context.http(article.url)
     const full = response.ok ? extractArticle(response.text, response.url) : undefined
-    if (!full || full.words < Math.max(60, article.words)) throw new UserError('The website does not offer more text than the feed.')
-    await context.db.run('UPDATE articles SET full_content = ?, words = ? WHERE id = ?', [full.html, full.words, id])
+    if (!full || full.words < Math.max(60, article.words))
+      throw new UserError('The website does not offer more text than the feed.')
+    await context.db.run('UPDATE articles SET full_content = ?, words = ? WHERE id = ?', [
+      full.html,
+      full.words,
+      id,
+    ])
     return { ...article, content: full.html, words: full.words, full: true }
   },
 })
@@ -214,14 +324,20 @@ const mark = command({
 const markAllRead = command({
   summary: 'Mark every article in a list as read. Returns the ids so that it can be undone.',
   effect: 'write',
-  input: scope.omit({ view: true }).extend({ before: z.number().int().optional().describe('Only articles fetched up to this time') }),
+  input: scope.omit({ view: true }).extend({
+    before: z.number().int().optional().describe('Only articles fetched up to this time'),
+  }),
   async run({ db, userId, now, changed }, { before, ...input }) {
     const list = { ...input, view: 'unread' as const }
     const filter = where(list)
     const time = now()
     const rows = await db.all<{ id: string }>(
       `SELECT a.id FROM articles a ${joins(list)} WHERE ${filter.sql} AND a.fetched_at <= ? LIMIT 20000`,
-      [...joinParams(list, userId), ...filter.params.map((value) => (value === '$user' ? userId : value)), before ?? time],
+      [
+        ...joinParams(list, userId),
+        ...filter.params.map((value) => (value === '$user' ? userId : value)),
+        before ?? time,
+      ],
     )
     for (const part of chunk(rows)) {
       await db.batch(
@@ -238,7 +354,8 @@ const markAllRead = command({
 })
 
 const track = command({
-  summary: 'Remember that an article was opened and how long it was read. Used only for your own statistics.',
+  summary:
+    'Remember that an article was opened and how long it was read. Used only for your own statistics.',
   effect: 'write',
   input: z.object({ id: z.string(), seconds: z.number().min(0).max(3600).default(0) }),
   async run({ db, userId, now }, { id, seconds }) {
@@ -258,4 +375,5 @@ export const articleCommands = {
   'articles.mark': mark,
   'articles.markAllRead': markAllRead,
   'articles.track': track,
+  'articles.showOriginal': showOriginal,
 }

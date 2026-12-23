@@ -44,15 +44,19 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
     }),
   )
   const unique = new Map<string, FeedCandidate>()
-  for (const feed of found) if (feed && !unique.has(feed.title + feed.articles)) unique.set(feed.title + feed.articles, feed)
+  for (const feed of found)
+    if (feed && !unique.has(feed.title + feed.articles))
+      unique.set(feed.title + feed.articles, feed)
   return [...unique.values()]
 }
 
 /** Sites whose feeds are not linked from the page people copy. */
 function rewrite(url: string): string {
   const { hostname, pathname, origin } = new URL(url)
-  if (/(^|\.)reddit\.com$/.test(hostname) && /^\/r\/[^/]+\/?$/.test(pathname)) return `${origin}${pathname.replace(/\/$/, '')}/.rss`
-  if (hostname === 'github.com' && /^\/[^/]+\/[^/]+\/?$/.test(pathname)) return `${origin}${pathname.replace(/\/$/, '')}/releases.atom`
+  if (/(^|\.)reddit\.com$/.test(hostname) && /^\/r\/[^/]+\/?$/.test(pathname))
+    return `${origin}${pathname.replace(/\/$/, '')}/.rss`
+  if (hostname === 'github.com' && /^\/[^/]+\/[^/]+\/?$/.test(pathname))
+    return `${origin}${pathname.replace(/\/$/, '')}/releases.atom`
   return url
 }
 
@@ -77,7 +81,12 @@ export function feedLinks(html: string, base: string): string[] {
   const links: string[] = []
   const parser = new Parser({
     onopentag(name, attributes) {
-      if (name !== 'link' || !/\balternate\b/i.test(attributes.rel ?? '') || !feedTypes.test(attributes.type ?? '')) return
+      if (
+        name !== 'link' ||
+        !/\balternate\b/i.test(attributes.rel ?? '') ||
+        !feedTypes.test(attributes.type ?? '')
+      )
+        return
       const url = safeUrl(attributes.href, base)
       if (url && !/\/comments\/feed|oembed|wp-json/.test(url)) links.push(url)
     },

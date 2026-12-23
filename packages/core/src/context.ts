@@ -2,16 +2,72 @@ import type { z } from 'zod'
 import type { Db } from './db.ts'
 import type { Http } from './http.ts'
 
-export interface Context {
+/** What a device or server can do beyond the database and the network. Everything here is optional. */
+export interface Host {
+  kind: 'desktop' | 'phone' | 'server' | 'browser'
+  /** For AI services, which stream their answers. The person chose these addresses, so they may be on their own network. */
+  fetch: (url: string, init?: RequestInit) => Promise<Response>
+  /** Reads and writes files below a folder the person chose. Paths use "/" and never leave that folder. */
+  files?: {
+    read(folder: string, path: string): Promise<string | undefined>
+    write(folder: string, path: string, content: string): Promise<void>
+    list(folder: string): Promise<string[]>
+  }
+  /** Runs an AI program that is installed on this computer, such as Claude Code. The text goes to its input. */
+  runProgram?(program: string, args: string[], input: string): Promise<string>
+  /** The Google Cloud project of this build, for syncing with Google Drive. */
+  google?: { id: string; secret: string }
+  sendMail?(to: string, mail: { subject: string; text: string; html: string }): Promise<void>
+  /** Returns false when the browser has cancelled the subscription. */
+  sendPush?(subscription: PushSubscription, payload: string): Promise<boolean>
+}
+
+export interface PushSubscription {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
+
+/** The engine without a person: used by everything that runs on a timer. */
+export interface System {
   db: Db
   http: Http
-  userId: string
+  host: Host
   now(): number
+  emit(event: EngineEvent): void
+}
+
+export interface Context extends System {
+  userId: string
+  role: Role
   /** Tells open windows which data changed, so they can load it again. */
   changed(...topics: Topic[]): void
 }
 
-export type Topic = 'articles' | 'feeds' | 'settings' | 'rules' | 'notices'
+/** "owner" is the only person on a device, or an administrator on a server. */
+export type Role = 'owner' | 'member'
+
+export type Topic =
+  | 'articles'
+  | 'feeds'
+  | 'settings'
+  | 'rules'
+  | 'notices'
+  | 'summaries'
+  | 'chats'
+  | 'ai'
+  | 'accounts'
+
+/** Without a userId an event concerns everyone, such as new articles from a shared feed. */
+export type EngineEvent =
+  | { type: 'changed'; topics: Topic[]; userId?: string }
+  | { type: 'chat'; chatId: string; text: string; userId: string }
+
+export const forUser = (system: System, userId: string, role: Role = 'member'): Context => ({
+  ...system,
+  userId,
+  role,
+  changed: (...topics) => system.emit({ type: 'changed', topics, userId }),
+})
 
 /**
  * Everything Flugpost can do is a command. The interfaces, the HTTP API, MCP and the AI chat all use the same list,
@@ -21,11 +77,14 @@ export interface Command<Input extends z.ZodType = z.ZodType, Output = unknown> 
   summary: string
   /** read: changes nothing. write: can be undone. danger: needs a person's yes when an AI asks for it. */
   effect: 'read' | 'write' | 'danger'
+  /** person: only through an interface, never offered to an AI or a plugin. owner: also needs that role. */
+  access?: 'person' | 'owner'
   input: Input
   run(context: Context, input: z.output<Input>): Promise<Output>
 }
 
-export const command = <Input extends z.ZodType, Output>(definition: Command<Input, Output>) => definition
+export const command = <Input extends z.ZodType, Output>(definition: Command<Input, Output>) =>
+  definition
 
 /** An error whose message is written for the person using the app. */
 export class UserError extends Error {

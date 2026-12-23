@@ -1,6 +1,18 @@
 import { type Node, parseContent } from './nodes.ts'
 
-const breaking = new Set(['p', 'h2', 'h3', 'h4', 'li', 'blockquote', 'pre', 'tr', 'br', 'figcaption', 'hr'])
+const breaking = new Set([
+  'p',
+  'h2',
+  'h3',
+  'h4',
+  'li',
+  'blockquote',
+  'pre',
+  'tr',
+  'br',
+  'figcaption',
+  'hr',
+])
 
 export function toText(nodes: Node[]): string {
   let text = ''
@@ -42,7 +54,9 @@ export function excerpt(text: string, max = 280): string {
 /** Counts words. Chinese, Japanese and Thai have no spaces, so there about two characters make a word. */
 export function countWords(text: string): number {
   const dense = text.match(/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/g)?.length ?? 0
-  const spaced = text.replace(/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/g, ' ').match(/[\p{L}\p{N}]+/gu)?.length ?? 0
+  const spaced =
+    text.replace(/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/g, ' ').match(/[\p{L}\p{N}]+/gu)
+      ?.length ?? 0
   return spaced + Math.round(dense / 2)
 }
 

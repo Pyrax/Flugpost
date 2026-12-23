@@ -1,0 +1,69 @@
+import { z } from 'zod'
+import { type Chat, confirm, readChat, send } from '../ai/chat.ts'
+import { type Command, command, UserError } from '../context.ts'
+import { first } from '../db.ts'
+
+/** The chat uses the full list of commands, which contains the chat itself. The engine passes it in. */
+export const chatCommandsOf = (registry: () => Record<string, Command>) => ({
+  'chat.list': command({
+    summary: 'List the chats with the assistant',
+    effect: 'read',
+    access: 'person',
+    input: z.object({}),
+    run: ({ db, userId }) =>
+      db.all<Chat>(
+        `SELECT id, title, article_id AS articleId, updated_at AS updatedAt FROM chats WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100`,
+        [userId],
+      ),
+  }),
+  'chat.get': command({
+    summary: 'Read one chat',
+    effect: 'read',
+    access: 'person',
+    input: z.object({ id: z.string() }),
+    async run(context, { id }) {
+      const chat = await first<Chat>(
+        context.db,
+        'SELECT id, title, article_id AS articleId, updated_at AS updatedAt FROM chats WHERE id = ? AND user_id = ?',
+        [id, context.userId],
+      )
+      if (!chat) throw new UserError('This chat no longer exists.', 404)
+      return { ...chat, messages: await readChat(context, registry(), id) }
+    },
+  }),
+  'chat.send': command({
+    summary:
+      'Write to the assistant. Returns when the answer is complete. Parts of it arrive as events before.',
+    effect: 'write',
+    access: 'person',
+    input: z.object({
+      chatId: z.string().optional().describe('Leave out to start a new chat'),
+      text: z.string().trim().min(1, 'Write something first.').max(20_000),
+      articleId: z.string().optional().describe('The article the chat is about'),
+    }),
+    run: (context, input) => send(context, registry(), input),
+  }),
+  'chat.confirm': command({
+    summary: 'Allow the commands the assistant is waiting for. All others are refused.',
+    effect: 'write',
+    access: 'person',
+    input: z.object({ chatId: z.string(), callIds: z.array(z.string()) }),
+    run: (context, { chatId, callIds }) => confirm(context, registry(), chatId, callIds),
+  }),
+  'chat.remove': command({
+    summary: 'Delete a chat',
+    effect: 'danger',
+    access: 'person',
+    input: z.object({ id: z.string() }),
+    async run({ db, userId, changed }, { id }) {
+      await db.batch([
+        {
+          sql: 'DELETE FROM chat_messages WHERE chat_id IN (SELECT id FROM chats WHERE id = ? AND user_id = ?)',
+          params: [id, userId],
+        },
+        { sql: 'DELETE FROM chats WHERE id = ? AND user_id = ?', params: [id, userId] },
+      ])
+      changed('chats')
+    },
+  }),
+})

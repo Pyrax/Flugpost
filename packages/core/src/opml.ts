@@ -24,7 +24,13 @@ export function readOpml(source: string): OpmlFeed[] {
     for (const outline of outlines) {
       const name = outline.title || outline.text
       const url = outline.xmlUrl && completeUrl(outline.xmlUrl)
-      if (url) feeds.set(url, { url, title: name, siteUrl: outline.htmlUrl, folder: path.join(' / ') || undefined })
+      if (url)
+        feeds.set(url, {
+          url,
+          title: name,
+          siteUrl: outline.htmlUrl,
+          folder: path.join(' / ') || undefined,
+        })
       if (outline.outlines) walk(outline.outlines, name && !url ? [...path, name] : path)
     }
   }

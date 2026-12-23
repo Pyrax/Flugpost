@@ -12,7 +12,16 @@ export const snapshotSchema = z.object({
   format: z.literal('flugpost'),
   version: z.literal(1),
   savedAt: stamp,
-  folders: z.array(z.object({ id: z.string(), name: z.string(), position: z.number(), updatedAt: stamp, deleted: z.boolean() })),
+  folders: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      position: z.number(),
+      options: z.record(z.string(), z.unknown()),
+      updatedAt: stamp,
+      deleted: z.boolean(),
+    }),
+  ),
   feeds: z.array(
     z.object({
       url: z.url({ protocol: /^https?$/ }),
@@ -20,7 +29,6 @@ export const snapshotSchema = z.object({
       feedTitle: z.string(),
       folderId: z.string().nullable(),
       title: z.string().nullable(),
-      code: z.string().nullable(),
       options: z.record(z.string(), z.unknown()),
       addedAt: stamp,
       updatedAt: stamp,
@@ -30,41 +38,121 @@ export const snapshotSchema = z.object({
   settings: z.array(z.object({ key: z.string(), value: z.unknown(), updatedAt: stamp })),
   rules: z.array(
     z.object({
-      id: z.string(), kind: z.enum(['mute', 'alert']), name: z.string(), spec: z.unknown(), enabled: z.boolean(),
-      updatedAt: stamp, deleted: z.boolean(),
+      id: z.string(),
+      kind: z.enum(['mute', 'alert', 'save']),
+      name: z.string(),
+      spec: z.unknown(),
+      enabled: z.boolean(),
+      updatedAt: stamp,
+      deleted: z.boolean(),
     }),
   ),
-  /** article id, read, bookmarked at, opened at, seconds read, changed at */
-  marks: z.array(z.tuple([z.string(), z.union([z.literal(0), z.literal(1)]), stamp.nullable(), stamp.nullable(), stamp, stamp])),
+  /** article id, read, bookmarked at, opened at, seconds read, changed at, note */
+  marks: z.array(
+    z.tuple([
+      z.string(),
+      z.union([z.literal(0), z.literal(1)]),
+      stamp.nullable(),
+      stamp.nullable(),
+      stamp,
+      stamp,
+      z.string().nullable(),
+    ]),
+  ),
   bookmarks: z.array(
     z.object({
-      id: z.string(), feedUrl: z.string(), guid: z.string(), url: z.string().nullable(), title: z.string(), excerpt: z.string(),
-      content: z.string(), author: z.string().nullable(), imageUrl: z.string().nullable(), words: z.number(), publishedAt: stamp,
+      id: z.string(),
+      feedUrl: z.string(),
+      guid: z.string(),
+      url: z.string().nullable(),
+      title: z.string(),
+      excerpt: z.string(),
+      content: z.string(),
+      author: z.string().nullable(),
+      imageUrl: z.string().nullable(),
+      words: z.number(),
+      publishedAt: stamp,
+    }),
+  ),
+  /** What an AI wrote, so that a phone shows the work of a computer or server. */
+  aiTexts: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string().nullable(),
+      excerpt: z.string().nullable(),
+      reason: z.string().nullable(),
+      model: z.string(),
+      prompt: z.string(),
+      content: z.string().nullable(),
+      contentModel: z.string().nullable(),
+      contentPrompt: z.string().nullable(),
+      createdAt: stamp,
+    }),
+  ),
+  summaries: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(['visit', 'day', 'week', 'month', 'topic']),
+      topic: z.string().nullable(),
+      title: z.string(),
+      content: z.string(),
+      sources: z.array(
+        z.object({
+          id: z.string(),
+          title: z.string(),
+          outlet: z.string(),
+          url: z.string().nullable(),
+        }),
+      ),
+      model: z.string().nullable(),
+      prompt: z.string().nullable(),
+      articles: z.number(),
+      startsAt: stamp,
+      endsAt: stamp,
+      createdAt: stamp,
+      deleted: z.boolean(),
     }),
   ),
 })
 export type Snapshot = z.infer<typeof snapshotSchema>
 
 /** Kept on the device: secrets, and times that only make sense here. */
-const isPrivate = (key: string) => key.startsWith('secret:') || key.startsWith('device:') || key === 'news-sent'
+const isPrivate = (key: string) =>
+  key.startsWith('secret:') || key.startsWith('device:') || key === 'news-sent'
 
-export async function takeSnapshot(db: Db, userId: string, now: number, days = 120): Promise<Snapshot> {
-  const [folders, feeds, settings, rules, states, bookmarks] = await Promise.all([
-    db.all<any>('SELECT * FROM folders WHERE user_id = ?', [userId]),
-    db.all<any>(
+// biome-ignore lint/suspicious/noExplicitAny: whole rows go straight into the snapshot, whose schema checks them again
+type Row = Record<string, any>
+
+export async function takeSnapshot(
+  db: Db,
+  userId: string,
+  now: number,
+  days = 120,
+): Promise<Snapshot> {
+  const [folders, feeds, settings, rules, states, bookmarks, texts, summaries] = await Promise.all([
+    db.all<Row>('SELECT * FROM folders WHERE user_id = ?', [userId]),
+    db.all<Row>(
       `SELECT s.*, f.url, f.site_url, f.title AS feed_title FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ?`,
       [userId],
     ),
-    db.all<any>('SELECT * FROM settings WHERE user_id = ?', [userId]),
-    db.all<any>('SELECT * FROM rules WHERE user_id = ?', [userId]),
-    db.all<any>(
-      'SELECT * FROM marks WHERE user_id = ? AND muted = 0 AND (updated_at > ? OR bookmarked_at IS NOT NULL)',
+    db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
+    db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
+    db.all<Row>(
+      'SELECT * FROM marks WHERE user_id = ? AND muted = 0 AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL)',
       [userId, now - days * 86_400_000],
     ),
-    db.all<any>(
+    db.all<Row>(
       `SELECT a.*, f.url AS feed_url FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
-        WHERE m.user_id = ? AND m.bookmarked_at IS NOT NULL`,
+        WHERE m.user_id = ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
       [userId],
+    ),
+    db.all<Row>(
+      'SELECT * FROM ai_texts WHERE user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1500',
+      [userId, now - 14 * 86_400_000],
+    ),
+    db.all<Row>(
+      "SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND created_at > ?",
+      [userId, now - days * 86_400_000],
     ),
   ])
   return {
@@ -72,51 +160,128 @@ export async function takeSnapshot(db: Db, userId: string, now: number, days = 1
     version: 1,
     savedAt: now,
     folders: folders.map((row) => ({
-      id: row.id, name: row.name, position: row.position, updatedAt: row.updated_at, deleted: row.deleted === 1,
+      id: row.id,
+      name: row.name,
+      position: row.position,
+      options: JSON.parse(row.options),
+      updatedAt: row.updated_at,
+      deleted: row.deleted === 1,
     })),
     feeds: feeds.map((row) => ({
-      url: row.url, siteUrl: row.site_url, feedTitle: row.feed_title, folderId: row.folder_id, title: row.title, code: row.code,
-      options: JSON.parse(row.options), addedAt: row.added_at, updatedAt: row.updated_at, deleted: row.deleted === 1,
+      url: row.url,
+      siteUrl: row.site_url,
+      feedTitle: row.feed_title,
+      folderId: row.folder_id,
+      title: row.title,
+      options: JSON.parse(row.options),
+      addedAt: row.added_at,
+      updatedAt: row.updated_at,
+      deleted: row.deleted === 1,
     })),
     settings: settings
       .filter((row) => !isPrivate(row.key))
       .map((row) => ({ key: row.key, value: JSON.parse(row.value), updatedAt: row.updated_at })),
     rules: rules.map((row) => ({
-      id: row.id, kind: row.kind, name: row.name, spec: JSON.parse(row.spec), enabled: row.enabled === 1,
-      updatedAt: row.updated_at, deleted: row.deleted === 1,
+      id: row.id,
+      kind: row.kind,
+      name: row.name,
+      spec: JSON.parse(row.spec),
+      enabled: row.enabled === 1,
+      updatedAt: row.updated_at,
+      deleted: row.deleted === 1,
     })),
-    marks: states.map((row) => [row.article_id, row.read, row.bookmarked_at, row.opened_at, row.seconds, row.updated_at]),
+    marks: states.map((row) => [
+      row.article_id,
+      row.read,
+      row.bookmarked_at,
+      row.opened_at,
+      row.seconds,
+      row.updated_at,
+      row.note,
+    ]),
     bookmarks: bookmarks.map((row) => ({
-      id: row.id, feedUrl: row.feed_url, guid: row.guid, url: row.url, title: row.title, excerpt: row.excerpt,
-      content: row.full_content ?? row.content, author: row.author, imageUrl: row.image_url, words: row.words,
+      id: row.id,
+      feedUrl: row.feed_url,
+      guid: row.guid,
+      url: row.url,
+      title: row.title,
+      excerpt: row.excerpt,
+      content: row.full_content ?? row.content,
+      author: row.author,
+      imageUrl: row.image_url,
+      words: row.words,
       publishedAt: row.published_at,
+    })),
+    aiTexts: texts.map((row) => ({
+      id: row.article_id,
+      title: row.title,
+      excerpt: row.excerpt,
+      reason: row.reason,
+      model: row.model,
+      prompt: row.prompt,
+      content: row.content,
+      contentModel: row.content_model,
+      contentPrompt: row.content_prompt,
+      createdAt: row.created_at,
+    })),
+    summaries: summaries.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      topic: row.topic,
+      title: row.title,
+      content: row.content,
+      sources: JSON.parse(row.sources),
+      model: row.model,
+      prompt: row.prompt,
+      articles: row.articles,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+      createdAt: row.created_at,
+      deleted: row.deleted === 1,
     })),
   }
 }
 
-export async function mergeSnapshot(db: Db, userId: string, snapshot: Snapshot): Promise<void> {
+/** Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing. */
+export async function mergeSnapshot(db: Db, userId: string, snapshot: Snapshot): Promise<boolean> {
+  const before = await newest(db, userId)
   const statements: Statement[] = []
   const add = (sql: string, params: Statement['params']) => statements.push({ sql, params })
   for (const folder of snapshot.folders) {
     add(
-      `INSERT INTO folders (id, user_id, name, position, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, id) DO UPDATE SET name = excluded.name, position = excluded.position,
+      `INSERT INTO folders (id, user_id, name, position, options, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, id) DO UPDATE SET name = excluded.name, position = excluded.position, options = excluded.options,
         updated_at = excluded.updated_at, deleted = excluded.deleted WHERE excluded.updated_at > folders.updated_at`,
-      [folder.id, userId, folder.name, folder.position, folder.updatedAt, Number(folder.deleted)],
+      [
+        folder.id,
+        userId,
+        folder.name,
+        folder.position,
+        JSON.stringify(folder.options),
+        folder.updatedAt,
+        Number(folder.deleted),
+      ],
     )
   }
   for (const feed of snapshot.feeds) {
     const id = feedId(feed.url)
-    add('INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) VALUES (?, ?, ?, ?, ?)', [
-      id, feed.url, feed.url, feed.siteUrl ?? null, feed.feedTitle,
-    ])
     add(
-      `INSERT INTO subscriptions (user_id, feed_id, folder_id, title, code, options, added_at, updated_at, deleted)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
-        title = excluded.title, code = excluded.code, options = excluded.options, updated_at = excluded.updated_at,
+      'INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) VALUES (?, ?, ?, ?, ?)',
+      [id, feed.url, feed.url, feed.siteUrl ?? null, feed.feedTitle],
+    )
+    add(
+      `INSERT INTO subscriptions (user_id, feed_id, folder_id, title, options, added_at, updated_at, deleted)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
+        title = excluded.title, options = excluded.options, updated_at = excluded.updated_at,
         deleted = excluded.deleted WHERE excluded.updated_at > subscriptions.updated_at`,
       [
-        userId, id, feed.folderId, feed.title, feed.code, JSON.stringify(feed.options), feed.addedAt, feed.updatedAt,
+        userId,
+        id,
+        feed.folderId,
+        feed.title,
+        JSON.stringify(feed.options),
+        feed.addedAt,
+        feed.updatedAt,
         Number(feed.deleted),
       ],
     )
@@ -135,16 +300,34 @@ export async function mergeSnapshot(db: Db, userId: string, snapshot: Snapshot):
         ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,
         enabled = excluded.enabled, updated_at = excluded.updated_at, deleted = excluded.deleted
         WHERE excluded.updated_at > rules.updated_at`,
-      [rule.id, userId, rule.kind, rule.name, JSON.stringify(rule.spec), Number(rule.enabled), rule.updatedAt, Number(rule.deleted)],
+      [
+        rule.id,
+        userId,
+        rule.kind,
+        rule.name,
+        JSON.stringify(rule.spec),
+        Number(rule.enabled),
+        rule.updatedAt,
+        Number(rule.deleted),
+      ],
     )
   }
-  for (const [articleId, read, bookmarkedAt, openedAt, seconds, updatedAt] of snapshot.marks) {
+  for (const [
+    articleId,
+    read,
+    bookmarkedAt,
+    openedAt,
+    seconds,
+    updatedAt,
+    note,
+  ] of snapshot.marks) {
     add(
-      `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at, note)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, article_id) DO UPDATE SET read = excluded.read, bookmarked_at = excluded.bookmarked_at,
         opened_at = coalesce(marks.opened_at, excluded.opened_at), seconds = max(marks.seconds, excluded.seconds),
-        updated_at = excluded.updated_at WHERE excluded.updated_at > marks.updated_at`,
-      [userId, articleId, read, bookmarkedAt, openedAt, seconds, updatedAt],
+        updated_at = excluded.updated_at, note = excluded.note WHERE excluded.updated_at > marks.updated_at`,
+      [userId, articleId, read, bookmarkedAt, openedAt, seconds, updatedAt, note],
     )
   }
   for (const saved of snapshot.bookmarks) {
@@ -152,10 +335,90 @@ export async function mergeSnapshot(db: Db, userId: string, snapshot: Snapshot):
       `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, excerpt, content, author, image_url, words, published_at,
         fetched_at, story_id) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
       [
-        saved.id, saved.guid, saved.url, saved.title, saved.excerpt, saved.content, saved.author, saved.imageUrl, saved.words,
-        saved.publishedAt, snapshot.savedAt, saved.id, feedId(saved.feedUrl),
+        saved.id,
+        saved.guid,
+        saved.url,
+        saved.title,
+        saved.excerpt,
+        saved.content,
+        saved.author,
+        saved.imageUrl,
+        saved.words,
+        saved.publishedAt,
+        snapshot.savedAt,
+        saved.id,
+        feedId(saved.feedUrl),
+      ],
+    )
+  }
+  for (const text of snapshot.aiTexts) {
+    add(
+      `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, content, content_model, content_prompt,
+        created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
+        content = coalesce(content, excluded.content), content_model = coalesce(content_model, excluded.content_model),
+        content_prompt = coalesce(content_prompt, excluded.content_prompt)`,
+      [
+        userId,
+        text.id,
+        text.title,
+        text.excerpt,
+        text.reason,
+        text.model,
+        text.prompt,
+        text.content,
+        text.contentModel,
+        text.contentPrompt,
+        text.createdAt,
+      ],
+    )
+  }
+  for (const summary of snapshot.summaries) {
+    add(
+      `INSERT INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
+        created_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, id) DO UPDATE SET
+        deleted = excluded.deleted, content = excluded.content, created_at = excluded.created_at
+        WHERE excluded.created_at > summaries.created_at`,
+      [
+        summary.id,
+        userId,
+        summary.kind,
+        summary.topic,
+        summary.title,
+        summary.content,
+        JSON.stringify(summary.sources),
+        summary.model,
+        summary.prompt,
+        summary.articles,
+        summary.startsAt,
+        summary.endsAt,
+        summary.createdAt,
+        Number(summary.deleted),
       ],
     )
   }
   for (const part of chunk(statements, 60)) await db.batch(part)
+  return (await newest(db, userId)) !== before
+}
+
+/** Changes whenever something personal changes. */
+async function newest(db: Db, userId: string): Promise<string> {
+  const tables = {
+    folders: 'updated_at',
+    subscriptions: 'updated_at',
+    settings: 'updated_at',
+    rules: 'updated_at',
+    marks: 'updated_at',
+    summaries: 'created_at',
+    ai_texts: 'created_at',
+  }
+  const [row] = await db.all<{ state: string }>(
+    `SELECT ${Object.entries(tables)
+      .map(
+        ([table, column]) =>
+          `(SELECT count(*) || ':' || ifnull(sum(${column}), 0) FROM ${table} WHERE user_id = ?)`,
+      )
+      .join(" || ' ' || ")} AS state`,
+    Object.keys(tables).map(() => userId),
+  )
+  return row?.state ?? ''
 }

@@ -1,0 +1,107 @@
+import { z } from 'zod'
+import { modelFor } from '../ai/connections.ts'
+import { command, UserError } from '../context.ts'
+import { first } from '../db.ts'
+import { newId } from '../id.ts'
+import { readSettings, readValue } from '../settings.ts'
+import { getSummary, listSummaries, makeSummary, periodOf, type Summary } from '../summaries.ts'
+
+const kind = z.enum(['day', 'week', 'month', 'topic'])
+
+const list = command({
+  summary: 'List the summaries written so far, newest first',
+  effect: 'read',
+  input: z.object({ kind: kind.optional(), limit: z.number().int().min(1).max(200).default(40) }),
+  run: (context, { kind, limit }) => listSummaries(context, kind, limit),
+})
+
+const get = command({
+  summary: 'Read one summary',
+  effect: 'read',
+  input: z.object({ id: z.string() }),
+  run: (context, { id }) => getSummary(context, id),
+})
+
+const create = command({
+  summary:
+    'Write a summary of the last day, week or month, or of a topic within the last day, week or month',
+  effect: 'write',
+  input: z.object({
+    period: z.enum(['day', 'week', 'month']).default('day'),
+    topic: z.string().trim().max(80).optional(),
+  }),
+  async run(context, { period, topic }) {
+    const range = periodOf(period, context.now())
+    const summary = await makeSummary(
+      context,
+      topic ? { ...range, kind: 'topic', topic } : range,
+      newId(context.now()),
+    )
+    if (!summary)
+      throw new UserError(
+        topic ? `Nothing about ${topic} arrived in this time.` : 'Nothing arrived in this time.',
+      )
+    return summary
+  },
+})
+
+const remove = command({
+  summary: 'Delete a summary',
+  effect: 'danger',
+  input: z.object({ id: z.string() }),
+  async run({ db, userId, now, changed }, { id }) {
+    await db.run('UPDATE summaries SET deleted = 1, created_at = ? WHERE user_id = ? AND id = ?', [
+      now(),
+      userId,
+      id,
+    ])
+    changed('summaries')
+  },
+})
+
+const running = new Map<string, Promise<Summary | undefined>>()
+
+const visit = command({
+  summary:
+    'The short briefing on what is new since the last visit. Needs an AI. Written once for each visit.',
+  effect: 'read',
+  input: z.object({}),
+  async run(context): Promise<Summary | null> {
+    const { db, userId, now } = context
+    const visit = await readValue<{ since: number }>(db, userId, 'device:visit')
+    const { ai } = await readSettings(db, userId)
+    if (!ai.briefing || !visit || !(await modelFor(context, userId, 'chat'))) return null
+    const id = `visit-${visit.since}`
+    const existing = await first(
+      db,
+      'SELECT 1 AS yes FROM summaries WHERE user_id = ? AND id = ?',
+      [userId, id],
+    )
+    if (existing) return getSummary(context, id)
+    const since = Math.max(visit.since, now() - 3 * 86_400_000)
+    const fresh = await first<{ count: number }>(
+      db,
+      `SELECT count(*) AS count FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
+        WHERE a.published_at > ?`,
+      [userId, since],
+    )
+    if ((fresh?.count ?? 0) < 5) return null
+    const key = `${userId} ${id}`
+    // Two open windows ask at the same time. They share one answer.
+    const work =
+      running.get(key) ??
+      makeSummary(context, { kind: 'visit', from: since, to: now() }, id).finally(() =>
+        running.delete(key),
+      )
+    running.set(key, work)
+    return (await work) ?? null
+  },
+})
+
+export const summaryCommands = {
+  'summaries.list': list,
+  'summaries.get': get,
+  'summaries.create': create,
+  'summaries.remove': remove,
+  'summaries.visit': visit,
+}

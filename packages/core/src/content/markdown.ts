@@ -1,0 +1,145 @@
+import { marked } from 'marked'
+import { type Element, type Node, parseContent } from './nodes.ts'
+
+/** Turns the safe node tree of an article into Markdown. */
+export function toMarkdown(nodes: Node[]): string {
+  return nodes
+    .map((node) => block(node))
+    .filter(Boolean)
+    .join('\n\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/** Markdown from an AI or a plugin takes the same safe route as article HTML. */
+export const fromMarkdown = (markdown: string): Node[] =>
+  parseContent(marked.parse(markdown, { async: false, gfm: true }))
+
+function block(node: Node): string {
+  if (typeof node === 'string') return escapeText(node).trim()
+  const { tag, children } = node
+  switch (tag) {
+    case 'h2':
+    case 'h3':
+    case 'h4':
+      return `${'#'.repeat(Number(tag[1]))} ${line(children)}`
+    case 'ul':
+    case 'ol':
+      return list(node, 0)
+    case 'blockquote':
+      return prefix(mixed(children), '> ')
+    case 'pre':
+      return fence(plain(children))
+    case 'hr':
+      return '---'
+    case 'table':
+      return table(node)
+    case 'figure':
+      return children.map(block).filter(Boolean).join('\n\n')
+    case 'figcaption':
+      return `*${line(children)}*`
+    case 'video':
+    case 'audio':
+    case 'embed':
+      return node.src
+        ? `[${{ video: 'Video', audio: 'Audio', embed: 'Embedded page' }[tag]}](${address(node.src)})`
+        : ''
+    case 'p':
+      return line(children)
+    default:
+      return inline(node).trim()
+  }
+}
+
+/** Quotes and list items hold either text or whole paragraphs. */
+const mixed = (nodes: Node[]) =>
+  nodes.some((node) => typeof node === 'object' && blocks.has(node.tag))
+    ? nodes.map(block).filter(Boolean).join('\n\n')
+    : line(nodes)
+
+const blocks = new Set(['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'blockquote', 'pre', 'figure', 'table'])
+
+const line = (nodes: Node[]) =>
+  nodes
+    .map(inline)
+    .join('')
+    .replace(/[ \t]+/g, ' ')
+    .trim()
+
+function inline(node: Node): string {
+  if (typeof node === 'string') return escapeText(node.replace(/\s+/g, ' '))
+  const { tag, children } = node
+  if (tag === 'br') return '  \n'
+  if (tag === 'img') return node.src ? `![${escapeText(node.alt ?? '')}](${address(node.src)})` : ''
+  if (tag === 'code') return `\`${plain(children).replace(/`/g, "'")}\``
+  const text = children.map(inline).join('')
+  if (!text.trim()) return text
+  if (tag === 'a') return node.href ? `[${text.trim()}](${address(node.href)})` : text
+  const mark = { strong: '**', em: '*', s: '~~', mark: '==' }[tag as string]
+  if (!mark) return text
+  const [, before = '', inner = '', after = ''] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text) ?? []
+  return `${before}${mark}${inner}${mark}${after}`
+}
+
+function list(node: Element, depth: number): string {
+  let number = 0
+  return node.children
+    .flatMap((item) => {
+      if (typeof item === 'string') return []
+      const mark = node.tag === 'ol' ? `${++number}.` : '-'
+      const nested = item.children.filter(
+        (child): child is Element =>
+          typeof child === 'object' && (child.tag === 'ul' || child.tag === 'ol'),
+      )
+      const own = mixed(item.children.filter((child) => !nested.includes(child as Element)))
+      const pad = '    '.repeat(depth)
+      const text = `${pad}${mark} ${own.replace(/\n/g, `\n${pad}    `)}`
+      return [text, ...nested.map((child) => list(child, depth + 1))]
+    })
+    .join('\n')
+}
+
+function table(node: Element): string {
+  const rows = node.children.filter(
+    (row): row is Element => typeof row === 'object' && row.tag === 'tr',
+  )
+  const cells = rows.map((row) =>
+    row.children.flatMap((cell) =>
+      typeof cell === 'object' ? [line(cell.children).replace(/\|/g, '\\|')] : [],
+    ),
+  )
+  const width = Math.max(0, ...cells.map((row) => row.length))
+  if (width === 0) return ''
+  const show = (row: string[]) =>
+    `| ${Array.from({ length: width }, (_, i) => row[i] ?? '').join(' | ')} |`
+  const [head = [], ...body] = cells
+  return [show(head), `|${' --- |'.repeat(width)}`, ...body.map(show)].join('\n')
+}
+
+const plain = (nodes: Node[]): string =>
+  nodes
+    .map((node) =>
+      typeof node === 'string' ? node : node.tag === 'br' ? '\n' : plain(node.children),
+    )
+    .join('')
+
+function fence(text: string): string {
+  const longest = Math.max(2, ...(text.match(/`{3,}/g) ?? []).map((run) => run.length))
+  const mark = '`'.repeat(longest + 1)
+  return `${mark}\n${text.replace(/\n+$/, '')}\n${mark}`
+}
+
+const prefix = (text: string, mark: string) =>
+  text
+    .split('\n')
+    .map((part) => (mark + part).trimEnd())
+    .join('\n')
+const address = (url: string) => (/[\s()<>]/.test(url) ? `<${url.replace(/[<>\n]/g, '')}>` : url)
+
+/** Escapes only what would change the look, so the files stay pleasant to read. */
+const escapeText = (text: string) =>
+  text
+    .replace(/([\\`*_[\]])/g, '\\$1')
+    .replace(/(\w)\\_(\w)/g, '$1_$2')
+    .replace(/</g, '&lt;')
+    .replace(/^(\s*)(#{1,6}|[-+]|\d+\.)(\s)/, '$1\\$2$3')

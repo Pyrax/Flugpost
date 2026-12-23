@@ -13,7 +13,7 @@ const migrations: string[][] = [
       failures INTEGER NOT NULL DEFAULT 0, error TEXT)`,
     'CREATE INDEX feeds_due ON feeds (next_fetch_at)',
     `CREATE TABLE articles (
-      id TEXT PRIMARY KEY, feed_id TEXT NOT NULL REFERENCES feeds (id) ON DELETE CASCADE, guid TEXT NOT NULL,
+      n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, feed_id TEXT NOT NULL REFERENCES feeds (id) ON DELETE CASCADE, guid TEXT NOT NULL,
       url TEXT, title TEXT NOT NULL, excerpt TEXT NOT NULL, content TEXT NOT NULL, full_content TEXT,
       author TEXT, image_url TEXT, lang TEXT, tags TEXT NOT NULL DEFAULT '[]', words INTEGER NOT NULL DEFAULT 0,
       published_at INTEGER NOT NULL, fetched_at INTEGER NOT NULL, story_id TEXT NOT NULL, terms TEXT NOT NULL DEFAULT '')`,
@@ -26,16 +26,17 @@ const migrations: string[][] = [
       email TEXT, created_at INTEGER NOT NULL)`,
     `CREATE TABLE folders (
       id TEXT NOT NULL, user_id TEXT NOT NULL, name TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0,
-      updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, id))`,
+      options TEXT NOT NULL DEFAULT '{}', updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, id))`,
     `CREATE TABLE subscriptions (
       user_id TEXT NOT NULL, feed_id TEXT NOT NULL REFERENCES feeds (id) ON DELETE CASCADE, folder_id TEXT,
-      title TEXT, code TEXT, options TEXT NOT NULL DEFAULT '{}', added_at INTEGER NOT NULL,
+      title TEXT, options TEXT NOT NULL DEFAULT '{}', group_id TEXT, added_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, feed_id))`,
     'CREATE INDEX subscriptions_by_feed ON subscriptions (feed_id)',
     `CREATE TABLE marks (
       user_id TEXT NOT NULL, article_id TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0,
       bookmarked_at INTEGER, muted INTEGER NOT NULL DEFAULT 0, opened_at INTEGER, seconds INTEGER NOT NULL DEFAULT 0,
-      updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, article_id))`,
+      note TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, article_id))`,
     'CREATE INDEX marks_bookmarked ON marks (user_id, bookmarked_at) WHERE bookmarked_at IS NOT NULL',
     'CREATE INDEX marks_changed ON marks (user_id, updated_at)',
     `CREATE TABLE settings (
@@ -45,14 +46,47 @@ const migrations: string[][] = [
       enabled INTEGER NOT NULL DEFAULT 1, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, id))`,
     `CREATE TABLE notices (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
-      article_id TEXT, rule_id TEXT, status TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+      article_id TEXT, summary_id TEXT, rule_id TEXT, status TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL)`,
     'CREATE INDEX notices_by_user ON notices (user_id, created_at DESC)',
+    `CREATE TABLE ai_texts (
+      user_id TEXT NOT NULL, article_id TEXT NOT NULL, title TEXT, excerpt TEXT, reason TEXT, model TEXT NOT NULL,
+      prompt TEXT NOT NULL, content TEXT, content_model TEXT, content_prompt TEXT, hidden INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL, PRIMARY KEY (user_id, article_id))`,
+    `CREATE TABLE ai_usage (
+      user_id TEXT NOT NULL, month TEXT NOT NULL, model TEXT NOT NULL, purpose TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0,
+      input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, month, model, purpose))`,
+    `CREATE TABLE summaries (
+      id TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, topic TEXT, title TEXT NOT NULL, content TEXT NOT NULL,
+      sources TEXT NOT NULL, model TEXT, prompt TEXT, articles INTEGER NOT NULL, starts_at INTEGER NOT NULL,
+      ends_at INTEGER NOT NULL, created_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, id))`,
+    'CREATE INDEX summaries_by_date ON summaries (user_id, created_at DESC)',
+    `CREATE TABLE chats (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, article_id TEXT, updated_at INTEGER NOT NULL)`,
+    `CREATE TABLE chat_messages (
+      id TEXT PRIMARY KEY, chat_id TEXT NOT NULL REFERENCES chats (id) ON DELETE CASCADE, role TEXT NOT NULL,
+      content TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+    'CREATE INDEX chat_messages_by_chat ON chat_messages (chat_id, created_at)',
+    `CREATE TABLE sessions (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE, kind TEXT NOT NULL,
+      name TEXT NOT NULL, used_at INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER)`,
+    'CREATE INDEX sessions_by_user ON sessions (user_id, kind)',
+    'CREATE TABLE groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL)',
+    `CREATE TABLE group_members (
+      group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE, PRIMARY KEY (group_id, user_id))`,
+    `CREATE TABLE group_feeds (
+      group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+      feed_id TEXT NOT NULL REFERENCES feeds (id) ON DELETE CASCADE, PRIMARY KEY (group_id, feed_id))`,
   ],
 ]
 
 export async function migrate(db: Db): Promise<void> {
   await db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
-  const [row] = await db.all<{ version: number | null }>('SELECT max(version) AS version FROM schema_version')
+  const [row] = await db.all<{ version: number | null }>(
+    'SELECT max(version) AS version FROM schema_version',
+  )
   const current = row?.version ?? 0
   for (const [index, statements] of migrations.entries()) {
     const version = index + 1

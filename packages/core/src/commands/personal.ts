@@ -3,7 +3,14 @@ import { command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { newId } from '../id.ts'
 import { isSafePattern, type RuleSpec, ruleSpec } from '../rules.ts'
-import { readSettings, readValue, type SettingKey, settingsSchema, writeValue } from '../settings.ts'
+import {
+  readSettings,
+  readValue,
+  type SettingKey,
+  settingsPatch,
+  settingsShape,
+  writeValue,
+} from '../settings.ts'
 import { mergeSnapshot, snapshotSchema, takeSnapshot } from '../sync.ts'
 
 const day = 86_400_000
@@ -16,7 +23,8 @@ interface Visit {
 }
 
 const home = command({
-  summary: 'Overview: unread count, what is new since the last visit and the stories most outlets report on',
+  summary:
+    'Overview: unread count, what is new since the last visit and the stories most outlets report on',
   effect: 'read',
   input: z.object({}),
   async run({ db, userId, now }) {
@@ -36,7 +44,11 @@ const home = command({
           ${mine} AND a.published_at > ? GROUP BY a.story_id HAVING outlets > 1 ORDER BY outlets DESC, publishedAt DESC LIMIT 5`,
         [userId, now() - 1.5 * day],
       ),
-      first<{ count: number }>(db, 'SELECT count(*) AS count FROM marks WHERE user_id = ? AND opened_at > ?', [userId, now() - day]),
+      first<{ count: number }>(
+        db,
+        'SELECT count(*) AS count FROM marks WHERE user_id = ? AND opened_at > ?',
+        [userId, now() - day],
+      ),
     ])
     return {
       since: visit ? since : undefined,
@@ -76,29 +88,41 @@ const getSettings = command({
 const updateSettings = command({
   summary: 'Change one or more settings. Leave out what should stay the same.',
   effect: 'write',
-  input: z.object(
-    Object.fromEntries(
-      Object.entries(settingsSchema.shape).map(([key, schema]) => [key, schema.unwrap().optional()]),
-    ) as { [K in SettingKey]: z.ZodOptional<ReturnType<(typeof settingsSchema.shape)[K]['unwrap']>> },
-  ),
+  input: settingsPatch,
   async run({ db, userId, now, changed }, input) {
-    const entries = Object.entries(input).filter(([, value]) => value !== undefined)
-    if (entries.length > 0) await db.batch(entries.map(([key, value]) => writeValue(userId, key, value, now())))
+    const current = await readSettings(db, userId)
+    const time = now()
+    const statements = (Object.keys(input) as SettingKey[]).flatMap((key) => {
+      const value = input[key]
+      if (value === undefined) return []
+      const merged = isRecord(value) ? { ...(current[key] as object), ...(value as object) } : value
+      const parsed = settingsShape[key].safeParse(merged)
+      if (!parsed.success)
+        throw new UserError(parsed.error.issues[0]?.message ?? 'This value is not valid.')
+      return [writeValue(userId, key, parsed.data, time)]
+    })
+    if (statements.length > 0) await db.batch(statements)
     changed('settings', 'articles')
     return readSettings(db, userId)
   },
 })
 
+const isRecord = (value: unknown) =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const ruleKind = z.enum(['mute', 'alert', 'save'])
+type RuleKind = z.infer<typeof ruleKind>
+
 export interface Rule {
   id: string
-  kind: 'mute' | 'alert'
+  kind: RuleKind
   name: string
   spec: RuleSpec
   enabled: boolean
 }
 
 const listRules = command({
-  summary: 'List the rules that mute articles or raise alerts',
+  summary: 'List the rules that mute, bookmark or alert',
   effect: 'read',
   input: z.object({}),
   async run({ db, userId }): Promise<Rule[]> {
@@ -106,22 +130,29 @@ const listRules = command({
       'SELECT id, kind, name, spec, enabled FROM rules WHERE user_id = ? AND deleted = 0 ORDER BY kind, name COLLATE NOCASE',
       [userId],
     )
-    return rows.map((row) => ({ ...row, spec: ruleSpec.parse(JSON.parse(row.spec)), enabled: row.enabled === 1 }))
+    return rows.map((row) => ({
+      ...row,
+      spec: ruleSpec.parse(JSON.parse(row.spec)),
+      enabled: row.enabled === 1,
+    }))
   },
 })
 
 const saveRule = command({
-  summary: 'Create or change a rule. A mute rule hides matching articles, an alert rule notifies you about them.',
+  summary:
+    'Create or change a rule for matching articles: mute hides them, save bookmarks them, alert notifies you about them.',
   effect: 'write',
   input: z.object({
     id: z.string().optional().describe('Leave out to create a rule'),
-    kind: z.enum(['mute', 'alert']),
+    kind: ruleKind,
     name: z.string().trim().min(1, 'Enter a name.').max(80),
     spec: ruleSpec,
     enabled: z.boolean().default(true),
   }),
   async run({ db, userId, now, changed }, { id = newId(now()), kind, name, spec, enabled }) {
-    const broken = spec.terms.find((term) => /^\/.+\/i?$/.test(term) && !isSafePattern(term.replace(/^\/|\/i?$/g, '')))
+    const broken = spec.terms.find(
+      (term) => /^\/.+\/i?$/.test(term) && !isSafePattern(term.replace(/^\/|\/i?$/g, '')),
+    )
     if (broken) throw new UserError(`This pattern does not work: ${broken}`)
     if (spec.terms.length + spec.feeds.length + spec.folders.length === 0 && !spec.question) {
       throw new UserError('Add at least one word, feed or folder.')
@@ -142,7 +173,11 @@ const removeRule = command({
   effect: 'danger',
   input: z.object({ id: z.string() }),
   async run({ db, userId, now, changed }, { id }) {
-    await db.run('UPDATE rules SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?', [now(), userId, id])
+    await db.run('UPDATE rules SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?', [
+      now(),
+      userId,
+      id,
+    ])
     changed('rules')
   },
 })
@@ -153,6 +188,7 @@ export interface Notice {
   title: string
   body: string
   articleId: string | null
+  summaryId: string | null
   status: string
   createdAt: number
 }
@@ -160,10 +196,13 @@ export interface Notice {
 const listNotices = command({
   summary: 'List recent notifications and alerts, including alerts held back by their daily limit',
   effect: 'read',
-  input: z.object({ status: z.enum(['new', 'any']).default('any'), limit: z.number().int().min(1).max(100).default(30) }),
+  input: z.object({
+    status: z.enum(['new', 'any']).default('any'),
+    limit: z.number().int().min(1).max(100).default(30),
+  }),
   run: ({ db, userId }, { status, limit }) =>
     db.all<Notice>(
-      `SELECT id, kind, title, body, article_id AS articleId, status, created_at AS createdAt FROM notices
+      `SELECT id, kind, title, body, article_id AS articleId, summary_id AS summaryId, status, created_at AS createdAt FROM notices
         WHERE user_id = ? AND status IN (${status === 'new' ? "'new'" : "'new', 'seen', 'held'"}) ORDER BY created_at DESC LIMIT ?`,
       [userId, limit],
     ),
@@ -174,9 +213,10 @@ const seeNotices = command({
   effect: 'write',
   input: z.object({ before: z.number().int().optional() }),
   async run({ db, userId, now, changed }, { before }) {
-    await db.run("UPDATE notices SET status = 'seen' WHERE user_id = ? AND status = 'new' AND created_at <= ?", [
-      userId, before ?? now(),
-    ])
+    await db.run(
+      "UPDATE notices SET status = 'seen' WHERE user_id = ? AND status = 'new' AND created_at <= ?",
+      [userId, before ?? now()],
+    )
     changed('notices')
   },
 })
@@ -219,7 +259,13 @@ const reading = command({
         const rate = row.received > 0 ? row.opened / row.received : 0
         // Advice needs evidence: enough reading overall, enough articles and a feed that has been there for two weeks.
         const known = opened >= 10 && row.received >= 8 && now() - addedAt > 14 * day
-        const advice = !known ? undefined : row.opened + row.bookmarked === 0 ? 'drop' : rate > average * 2 && row.opened >= 5 ? 'favor' : undefined
+        const advice = !known
+          ? undefined
+          : row.opened + row.bookmarked === 0
+            ? 'drop'
+            : rate > average * 2 && row.opened >= 5
+              ? 'favor'
+              : undefined
         return { ...row, advice }
       }),
       daily,
@@ -228,8 +274,10 @@ const reading = command({
 })
 
 const exportData = command({
-  summary: 'Export everything personal as one file: feeds, folders, rules, settings, bookmarks and read articles',
+  summary:
+    'Export everything personal as one file: feeds, folders, rules, settings, bookmarks, notes and read articles',
   effect: 'read',
+  access: 'person',
   input: z.object({}),
   run: ({ db, userId, now }) => takeSnapshot(db, userId, now(), 3650),
 })
@@ -237,13 +285,17 @@ const exportData = command({
 const importData = command({
   summary: 'Import a file made by the export. Newer entries win, nothing is deleted.',
   effect: 'danger',
+  access: 'person',
   input: z.object({ data: z.unknown() }),
   async run({ db, userId, changed }, { data }) {
     const snapshot = snapshotSchema.safeParse(data)
     if (!snapshot.success) throw new UserError('This is not a Flugpost export.')
     await mergeSnapshot(db, userId, snapshot.data)
     changed('feeds', 'articles', 'settings', 'rules')
-    return { feeds: snapshot.data.feeds.filter((feed) => !feed.deleted).length, bookmarks: snapshot.data.bookmarks.length }
+    return {
+      feeds: snapshot.data.feeds.filter((feed) => !feed.deleted).length,
+      bookmarks: snapshot.data.bookmarks.length,
+    }
   },
 })
 

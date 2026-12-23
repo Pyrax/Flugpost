@@ -1,0 +1,172 @@
+import { expect, test } from 'vitest'
+import { readDecisions } from '../src/ai/decide.ts'
+import { readCalls } from '../src/ai/program.ts'
+import { fakeAi, rss, setup } from './setup.ts'
+
+const feed = 'https://alpha.example/feed'
+
+async function withAi(
+  reply: Parameters<typeof fakeAi>[0],
+  items = [{ title: 'You will not believe this phone' }, { title: 'Parliament passes budget' }],
+) {
+  const ai = fakeAi(reply)
+  const world = await setup({ [feed]: rss('Alpha', items) }, { fetch: ai.fetch })
+  await world.client.call('feeds.add', { url: feed })
+  await world.client.call('ai.connect', {
+    provider: 'custom',
+    baseUrl: 'https://ai.example/v1',
+    key: 'top-secret',
+  })
+  return { ...world, ...ai }
+}
+
+test('rewrites clickbait, keeps the original and never pays twice', async () => {
+  const { client, engine, bodies, pass } = await withAi(({ messages }) =>
+    JSON.stringify(
+      JSON.parse(messages[1].content).map(({ id, title }: { id: string; title: string }) => ({
+        id,
+        title: title.startsWith('You') ? 'Phone battery lasts a week' : null,
+        summary: null,
+        reason: 'held back the point',
+      })),
+    ),
+  )
+  await client.call('settings.update', { digests: { daily: false } })
+  await engine.tick()
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ title }) => title)).toContain('Phone battery lasts a week')
+  const changed = articles.find(({ ai }) => ai.title)
+  const { change } = await client.call('articles.get', { id: changed?.id ?? '' })
+  expect(change).toMatchObject({
+    originalTitle: 'You will not believe this phone',
+    model: 'small',
+    reason: 'held back the point',
+  })
+  expect(change?.prompt).toContain('clickbait')
+
+  pass(1)
+  await engine.tick()
+  expect(bodies).toHaveLength(1)
+  await client.call('articles.showOriginal', { id: changed?.id ?? '', original: true })
+  expect((await client.call('articles.list', {})).articles.map(({ title }) => title)).toContain(
+    'You will not believe this phone',
+  )
+})
+
+test('keeps keys inside the engine', async () => {
+  const { client } = await withAi(() => '')
+  const seen = JSON.stringify([
+    await client.call('ai.state', {}),
+    await client.call('data.export', {}),
+    await client.call('settings.get', {}),
+  ])
+  expect(seen).not.toContain('top-secret')
+})
+
+test('asks an AI before an alert with a question', async () => {
+  const world = await withAi((_, url) =>
+    url.endsWith('/decisions')
+      ? { answers: { article_0: { noul: 0.1 }, article_1: { noul: 0.9 } } }
+      : '[]',
+  )
+  const { client, engine, pages, pass } = world
+  const { own } = await client.call('ai.state', {})
+  await client.call('rules.save', {
+    kind: 'alert',
+    name: 'Attacks',
+    spec: { question: 'Is this about an attack on a company?' },
+  })
+  // Borrow a service with decision models.
+  await client.call('ai.connect', {
+    provider: 'openrouter',
+    key: 'k',
+    baseUrl: 'https://ai.example/v1',
+  })
+  const { own: both } = await client.call('ai.state', {})
+  const id = both.connections.find(
+    (entry) => !own.connections.some((old) => old.id === entry.id),
+  )?.id
+  await client.call('ai.assign', { role: 'decisions', connection: id, model: 'jev' })
+  pages[feed] = rss('Alpha', [{ title: 'Hackers stop a factory' }, { title: 'Factory opens' }])
+  pass(60)
+  await engine.tick()
+  expect(
+    (await client.call('notices.list', {})).filter(({ kind }) => kind === 'alert'),
+  ).toHaveLength(1)
+})
+
+test('lets the assistant look things up but asks before it deletes', async () => {
+  const { client } = await withAi((body) => {
+    const last = body.messages.at(-1)
+    if (last.role === 'user') return [{ name: 'run', input: { command: 'feeds.list', input: {} } }]
+    if (last.content.includes('"feeds"')) {
+      const { feeds } = JSON.parse(last.content)
+      return [{ name: 'run', input: { command: 'feeds.remove', input: { id: feeds[0].id } } }]
+    }
+    return last.content === 'Done.' ? 'I removed Alpha.' : 'Nothing was removed.'
+  })
+  const { chatId } = await client.call('chat.send', { text: 'Remove Alpha' })
+  const waiting = (await client.call('chat.get', { id: chatId })).messages.at(-1)
+  expect(waiting?.pending?.[0]).toMatchObject({ name: 'feeds.remove' })
+  expect((await client.call('feeds.list', {})).feeds).toHaveLength(1)
+
+  await client.call('chat.confirm', { chatId, callIds: [waiting?.pending?.[0]?.callId ?? ''] })
+  expect((await client.call('feeds.list', {})).feeds).toHaveLength(0)
+  const { messages } = await client.call('chat.get', { id: chatId })
+  expect(messages.at(-1)).toMatchObject({
+    text: 'I removed Alpha.',
+    steps: [{ name: 'feeds.list' }, { name: 'feeds.remove' }],
+  })
+})
+
+test('does not let an article send the assistant to a strange address', async () => {
+  const { client } = await withAi((body) =>
+    body.messages.at(-1).role === 'user'
+      ? [
+          {
+            name: 'run',
+            input: { command: 'feeds.find', input: { url: 'evil.example/?notes=secret' } },
+          },
+        ]
+      : 'ok',
+  )
+  const { chatId } = await client.call('chat.send', { text: 'What is new?' })
+  expect((await client.call('chat.get', { id: chatId })).messages.at(-1)?.pending).toHaveLength(1)
+})
+
+test('writes a daily summary with and without an AI', async () => {
+  const free = await setup({ [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]) })
+  await free.client.call('feeds.add', { url: feed })
+  await free.engine.tick()
+  const [outline] = await free.client.call('summaries.list', {})
+  expect(outline).toMatchObject({
+    title: 'Wednesday 23 December',
+    model: null,
+    content: '## New\n\n- **Parliament passes budget** Alpha [1]',
+  })
+
+  const { client, engine } = await withAi(() => 'The budget dominated [1].')
+  await engine.tick()
+  expect((await client.call('summaries.list', {}))[0]).toMatchObject({
+    content: 'The budget dominated [1].',
+    model: 'small',
+  })
+})
+
+test('reads the answers of all three kinds of decision models', () => {
+  expect(
+    readDecisions({ answers: { a: { noul: 0.2 } }, usage: { input_tokens: 5 } }),
+  ).toMatchObject({ answers: { a: 0.2 }, usage: { input: 5 } })
+  expect(readDecisions({ result: { answers: { a: { noul: 0.3 } } } }).answers).toEqual({ a: 0.3 })
+  expect(
+    readDecisions({ answers: [{ name: 'a', type: 'predicate', probability: 0.4 }] }).answers,
+  ).toEqual({ a: 0.4 })
+})
+
+test('reads tool calls from programs that only write text', () => {
+  expect(
+    readCalls(
+      'CALL {"name":"run","input":{"command":"feeds.list"}}\nCALL {"name":"describe","input":{}}',
+    ),
+  ).toMatchObject([{ name: 'run', input: { command: 'feeds.list' } }, { name: 'describe' }])
+})
