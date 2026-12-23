@@ -42,6 +42,7 @@ export async function startDesktop(): Promise<Client> {
       (await invoke<string | null>('pick_folder', { title })) ?? undefined,
     notify: (title, body, path) => void invoke('notify', { title, body, path }),
     mayNotify: async () => true,
+    noticeState: () => 'yes',
     computer: {
       read: () => invoke('computer'),
       setBackground: (on) => invoke('set_background', { on }),

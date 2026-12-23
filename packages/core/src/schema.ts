@@ -37,8 +37,10 @@ const migrations: string[][] = [
     `CREATE TABLE marks (
       user_id TEXT NOT NULL, article_id TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0,
       bookmarked_at INTEGER, muted INTEGER NOT NULL DEFAULT 0, opened_at INTEGER, seconds INTEGER NOT NULL DEFAULT 0,
-      note TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, article_id))`,
+      note TEXT, saved_at INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, article_id))`,
     'CREATE INDEX marks_bookmarked ON marks (user_id, bookmarked_at) WHERE bookmarked_at IS NOT NULL',
+    // When the bookmark or note last changed. Reading does not count, so files and connections stay quiet.
+    'CREATE INDEX marks_saved ON marks (user_id, saved_at) WHERE saved_at IS NOT NULL',
     'CREATE INDEX marks_changed ON marks (user_id, updated_at)',
     `CREATE TABLE settings (
       user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, key))`,
@@ -47,9 +49,13 @@ const migrations: string[][] = [
       enabled INTEGER NOT NULL DEFAULT 1, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, id))`,
     `CREATE TABLE notices (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
-      article_id TEXT, summary_id TEXT, rule_id TEXT, status TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL)`,
+      article_id TEXT, summary_id TEXT, rule_id TEXT, status TEXT NOT NULL, created_at INTEGER NOT NULL)`,
     'CREATE INDEX notices_by_user ON notices (user_id, created_at DESC)',
+    // What went to which folder or connection. "version" is the time of the change that was sent last.
+    // After a failure, "retry_at" says when to try again.
+    `CREATE TABLE deliveries (
+      user_id TEXT NOT NULL, target TEXT NOT NULL, item_id TEXT NOT NULL, version INTEGER, sent_at INTEGER, tries INTEGER NOT NULL DEFAULT 0,
+      retry_at INTEGER, error TEXT, path TEXT, hash TEXT, PRIMARY KEY (user_id, target, item_id))`,
     `CREATE TABLE ai_texts (
       user_id TEXT NOT NULL, article_id TEXT NOT NULL, title TEXT, excerpt TEXT, reason TEXT, model TEXT NOT NULL,
       prompt TEXT NOT NULL, content TEXT, content_model TEXT, content_prompt TEXT, hidden INTEGER NOT NULL DEFAULT 0,

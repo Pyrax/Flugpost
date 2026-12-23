@@ -21,14 +21,18 @@ interface Job {
   choices: Choices
 }
 
-/** Reads new articles for one person: answers their alert questions, then improves titles and summaries. */
-export async function readForPerson(context: Context, limit = 24): Promise<void> {
-  await answerAlerts(context)
+/**
+ * Reads new articles for one person: answers their alert questions, then improves titles and summaries.
+ * Tells whether there are answered alerts.
+ */
+export async function readForPerson(context: Context, limit = 24): Promise<boolean> {
+  const answered = await answerAlerts(context)
   await improveTexts(context, limit)
+  return answered
 }
 
 /** Alerts with a question wait until an AI has said yes. */
-async function answerAlerts(context: Context): Promise<void> {
+async function answerAlerts(context: Context): Promise<boolean> {
   const { db, userId, now, changed } = context
   const waiting = await db.all<{
     id: string
@@ -41,11 +45,11 @@ async function answerAlerts(context: Context): Promise<void> {
       JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' ORDER BY n.created_at LIMIT 60`,
     [userId],
   )
-  if (waiting.length === 0) return
+  if (waiting.length === 0) return false
   const hasAi = Boolean(
     (await modelFor(context, userId, 'decisions')) ?? (await modelFor(context, userId, 'texts')),
   )
-  if (hasAi && !(await hasBudget(context, userId))) return
+  if (hasAi && !(await hasBudget(context, userId))) return false
   for (const [ruleId, notices] of Map.groupBy(waiting, (notice) => notice.ruleId)) {
     const spec = JSON.parse(notices[0]?.spec ?? '{}') as RuleSpec
     const answers = hasAi
@@ -75,6 +79,7 @@ async function answerAlerts(context: Context): Promise<void> {
     )
   }
   changed('notices')
+  return true
 }
 
 /** The closest choice wins: feed, then folder, then the general setting. */

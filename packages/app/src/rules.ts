@@ -1,7 +1,8 @@
-import type { Rule } from '@flugpost/core'
-import { useState } from 'react'
-import { useData, useRun } from './data.ts'
-import { t } from './language.ts'
+import type { Input, Rule } from '@flugpost/core'
+import { useEffect, useState } from 'react'
+import { useClient, useData, useRun } from './data.ts'
+import { plural, t } from './language.ts'
+import { toast } from './toast.ts'
 
 export type RuleKind = Rule['kind']
 
@@ -17,7 +18,7 @@ export const ruleKinds: Record<
   },
   mute: {
     title: 'Muted',
-    about: 'Matching articles never show up.',
+    about: 'Matching articles are hidden, also those that are already here.',
     add: 'Mute something',
     example: 'horoscope, transfer rumours',
   },
@@ -37,9 +38,11 @@ export function useRules(kind: RuleKind) {
     ...(feeds?.feeds.map(({ id, title }): [string, string] => [id, title]) ?? []),
     ...(feeds?.folders.map(({ id, name }): [string, string] => [id, name]) ?? []),
   ])
-  const describe = ({ spec }: Rule) =>
+  const describe = ({ name, spec }: Rule) =>
     [
-      spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', '),
+      // Most rules are named after their words. Saying them twice helps nobody.
+      spec.terms.join(', ') !== name &&
+        spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', '),
       [...spec.feeds, ...spec.folders]
         .map((id) => names.get(id))
         .filter(Boolean)
@@ -48,7 +51,7 @@ export function useRules(kind: RuleKind) {
       kind === 'alert' && t('at most {n} a day', { n: spec.maxPerDay }),
     ]
       .filter(Boolean)
-      .join('. ')
+      .join('. ') || t('In every feed')
   return rules
     ?.filter((rule) => rule.kind === kind)
     .map((rule) => ({ rule, about: describe(rule) }))
@@ -74,11 +77,20 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined) {
   const words = splitTerms(form.terms)
   const folderIds = new Set(feeds?.folders.map(({ id }) => id))
   const usualName = words.slice(0, 3).join(', ')
+  const found = useTry({
+    terms: words,
+    match: form.match,
+    fields: rule?.spec.fields,
+    feeds: form.where.filter((id) => !folderIds.has(id)),
+    folders: form.where.filter((id) => folderIds.has(id)),
+  })
   return {
     ...form,
     change: (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch })),
     words,
     usualName,
+    /** What the rule would have found in the last week. */
+    found,
     busy,
     canAsk: kind === 'alert' && Boolean(ai?.ready.decisions || ai?.ready.texts),
     places: [
@@ -105,9 +117,64 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined) {
         },
       })
       setBusy(false)
+      if (result) tellMuted(result)
       return Boolean(result)
     },
   }
 }
 
 export const perDayChoices = [1, 2, 3, 5, 10, 25, 100].map((n): [number, string] => [n, String(n)])
+
+/** Says how many articles a change of the mute rules has hidden or brought back. */
+export function tellMuted({ hidden, back }: { hidden: number; back: number }): void {
+  if (hidden > 0) toast(plural(hidden, '{n} article is hidden now', '{n} articles are hidden now'))
+  else if (back > 0) toast(plural(back, '{n} article is back', '{n} articles are back'))
+}
+
+export function useRuleActions() {
+  const run = useRun()
+  return {
+    async pause(rule: Rule) {
+      const result = await run('rules.save', { ...rule, enabled: !rule.enabled })
+      if (result) tellMuted(result)
+    },
+    async remove({ id }: Rule) {
+      const result = await run('rules.remove', { id })
+      if (result) tellMuted(result)
+    },
+  }
+}
+
+type Spec = Input<'rules.try'>['spec']
+
+function useTry(spec: Spec): string {
+  const client = useClient()
+  const [text, setText] = useState('')
+  const key = JSON.stringify(spec)
+  useEffect(() => {
+    const spec = JSON.parse(key) as Spec
+    if (!spec.terms?.length && !spec.feeds?.length && !spec.folders?.length) return setText('')
+    let old = false
+    const timer = setTimeout(async () => {
+      const found = await client.call('rules.try', { spec }).catch(() => undefined)
+      if (old) return
+      const [first] = found?.titles ?? []
+      setText(
+        !found
+          ? ''
+          : !first
+            ? t('No match in the last 7 days.')
+            : plural(
+                found.count,
+                'Matches 1 article of the last 7 days: {title}',
+                'Matches {n} articles of the last 7 days, such as: {title}',
+              ).replace('{title}', first),
+      )
+    }, 400)
+    return () => {
+      old = true
+      clearTimeout(timer)
+    }
+  }, [client, key])
+  return text
+}

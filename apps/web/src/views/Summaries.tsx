@@ -34,6 +34,7 @@ import {
   Segments,
   Spinner,
   saveFile,
+  toClipboard,
   useConfirm,
 } from '../ui/index.tsx'
 
@@ -136,7 +137,7 @@ function SummaryView({ id }: { id: string }) {
                 label: t('Copy as Markdown'),
                 icon: <FileText />,
                 run: async () => {
-                  await navigator.clipboard.writeText((await file()).content)
+                  if (!(await toClipboard((await file()).content))) return
                   toast(t('Copied as Markdown'))
                 },
               },

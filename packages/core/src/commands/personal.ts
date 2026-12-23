@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { newId } from '../id.ts'
+import { applyMutes, tryRule } from '../muting.ts'
 import { isSafePattern, type RuleSpec, ruleSpec } from '../rules.ts'
 import {
   readSettings,
@@ -149,7 +150,8 @@ const saveRule = command({
     spec: ruleSpec,
     enabled: z.boolean().default(true),
   }),
-  async run({ db, userId, now, changed }, { id = newId(now()), kind, name, spec, enabled }) {
+  async run(context, { id = newId(context.now()), kind, name, spec, enabled }) {
+    const { db, userId, now, changed } = context
     const broken = spec.terms.find(
       (term) => /^\/.+\/i?$/.test(term) && !isSafePattern(term.replace(/^\/|\/i?$/g, '')),
     )
@@ -164,21 +166,33 @@ const saveRule = command({
       [id, userId, kind, name, JSON.stringify(spec), Number(enabled), now()],
     )
     changed('rules')
-    return { id }
+    return { id, ...(kind === 'mute' ? await applyMutes(context) : { hidden: 0, back: 0 }) }
   },
+})
+
+const tryOutRule = command({
+  summary: 'Tell which articles of the last week a rule would have found, without saving it',
+  effect: 'read',
+  input: z.object({ spec: ruleSpec }),
+  run: (context, { spec }) =>
+    spec.terms.length + spec.feeds.length + spec.folders.length === 0
+      ? Promise.resolve({ count: 0, titles: [] })
+      : tryRule(context, spec),
 })
 
 const removeRule = command({
   summary: 'Delete a rule',
   effect: 'danger',
   input: z.object({ id: z.string() }),
-  async run({ db, userId, now, changed }, { id }) {
+  async run(context, { id }) {
+    const { db, userId, now, changed } = context
     await db.run('UPDATE rules SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?', [
       now(),
       userId,
       id,
     ])
     changed('rules')
+    return applyMutes(context)
   },
 })
 
@@ -287,10 +301,11 @@ const importData = command({
   effect: 'danger',
   access: 'person',
   input: z.object({ data: z.unknown() }),
-  async run({ db, userId, changed }, { data }) {
+  async run(context, { data }) {
+    const { host, changed } = context
     const snapshot = snapshotSchema.safeParse(data)
     if (!snapshot.success) throw new UserError('This is not a Flugpost export.')
-    await mergeSnapshot(db, userId, snapshot.data)
+    await mergeSnapshot(context, snapshot.data, host.kind === 'server')
     changed('feeds', 'articles', 'settings', 'rules')
     return {
       feeds: snapshot.data.feeds.filter((feed) => !feed.deleted).length,
@@ -307,6 +322,7 @@ export const personalCommands = {
   'rules.list': listRules,
   'rules.save': saveRule,
   'rules.remove': removeRule,
+  'rules.try': tryOutRule,
   'notices.list': listNotices,
   'notices.see': seeNotices,
   'stats.reading': reading,

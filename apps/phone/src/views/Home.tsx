@@ -10,6 +10,7 @@ import { useMemo } from 'react'
 import { around } from '../look.ts'
 import { Day, linesOf } from '../reading/List.tsx'
 import { Row } from '../reading/Row.tsx'
+import { openFeeds, useTrouble } from '../reading/trouble.tsx'
 import { useRows } from '../reading/useRows.ts'
 import { navigate } from '../router.ts'
 import { useTheme } from '../themes/index.ts'
@@ -79,7 +80,8 @@ function Top() {
 export function Home() {
   const { isPending, error, retry, ...model } = useHome()
   const { Scene } = useTheme()
-  const refresh = useRefresh()
+  const refresh = useRefresh(openFeeds)
+  const trouble = useTrouble(home)
   const isEmpty = !isPending && !error && model.latest.length === 0
   return (
     <view className="relative h-full overflow-hidden bg-bg">
@@ -90,7 +92,8 @@ export function Home() {
           <view className="flex-1 bg-panel">
             {isPending ? <Loading /> : null}
             {error ? <Problem error={error} retry={retry} /> : null}
-            {isEmpty ? (
+            {isEmpty && trouble ? trouble : null}
+            {isEmpty && !trouble ? (
               <Empty
                 title={t('Nothing here yet')}
                 text={t('Articles appear here as soon as your feeds have some.')}
@@ -113,7 +116,7 @@ export function Home() {
 function FrontPage({ home: model }: { home: HomeModel }) {
   const { insets } = around.use()
   const { Front, pick } = useTheme()
-  const refresh = useRefresh()
+  const refresh = useRefresh(openFeeds)
   const { outlets, handlers, show } = useRows(home)
   const veil = useMainThreadRef<MainThread.Element>(null)
   const { lines, picks } = useMemo(() => {

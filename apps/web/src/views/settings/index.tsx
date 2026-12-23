@@ -6,6 +6,7 @@ import { goBack, pathOf } from '../../app/router.ts'
 import { Button, cx } from '../../ui/index.tsx'
 import { Ai } from './Ai.tsx'
 import { Appearance } from './Appearance.tsx'
+import { Connections } from './Connections.tsx'
 import { About, Data, MarkdownSettings, Plugins, SummarySettings, SyncSettings } from './More.tsx'
 import { Notifications, Rules } from './Notifications.tsx'
 import { People } from './People.tsx'
@@ -28,6 +29,7 @@ export function SettingsView({ id }: { id?: string }) {
     ['filters', 'Filters', Filters],
     ['summaries', 'Summaries', SummarySettings],
     ['ai', 'AI', Ai],
+    ['connections', 'Connections', Connections],
     ['markdown', 'Markdown and Obsidian', MarkdownSettings],
     ['sync', onServer ? 'Devices and account' : 'Sync', SyncSettings],
     ...(onServer && me.role === 'owner'

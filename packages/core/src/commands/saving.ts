@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { command, UserError } from '../context.ts'
-import { articleFile, filesSince, savingState, summaryFile } from '../saving.ts'
+import { folderError } from '../deliver.ts'
+import { articleItem, filesSince, summaryItem } from '../saving.ts'
 
 const note = command({
   summary:
@@ -10,9 +11,10 @@ const note = command({
   async run({ db, userId, now, changed }, { id, text }) {
     const time = now()
     await db.run(
-      `INSERT INTO marks (user_id, article_id, note, updated_at) VALUES (?, ?, ?, ?)
-        ON CONFLICT (user_id, article_id) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at`,
-      [userId, id, text.trim() || null, time],
+      `INSERT INTO marks (user_id, article_id, note, saved_at, updated_at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, article_id) DO UPDATE SET note = excluded.note, saved_at = excluded.saved_at,
+        updated_at = excluded.updated_at`,
+      [userId, id, text.trim() || null, time, time],
     )
     changed('articles')
   },
@@ -23,9 +25,9 @@ const get = command({
     'Get an article or a summary as a Markdown file with title, source, author, date and tags at the top',
   effect: 'read',
   input: z.object({ articleId: z.string().optional(), summaryId: z.string().optional() }),
-  run(context, { articleId, summaryId }) {
-    if (articleId) return articleFile(context, articleId)
-    if (summaryId) return summaryFile(context, summaryId)
+  async run(context, { articleId, summaryId }) {
+    if (articleId) return (await articleItem(context, articleId)).file
+    if (summaryId) return (await summaryItem(context, summaryId)).file
     throw new UserError('Name an article or a summary.')
   },
 })
@@ -47,10 +49,10 @@ const changes = command({
 })
 
 const state = command({
-  summary: 'Tell whether saving to the folder and the webhook works',
+  summary: 'Tell whether saving to the folder works',
   effect: 'read',
   input: z.object({}),
-  run: (context) => savingState(context),
+  run: async (context) => ({ folderError: await folderError(context) }),
 })
 
 export const savingCommands = {

@@ -128,7 +128,7 @@ async function take(context: Context, text: string): Promise<void> {
     throw new UserError(
       'The synced data comes from a newer version of Flugpost. Update this device.',
     )
-  if (await mergeSnapshot(context.db, context.userId, parsed.data))
+  if (await mergeSnapshot(context, parsed.data, context.host.kind === 'server'))
     context.changed('feeds', 'articles', 'settings', 'rules', 'summaries')
 }
 
@@ -306,7 +306,7 @@ export async function receive(context: Context, data: unknown): Promise<Snapshot
   const parsed = snapshotSchema.safeParse(data)
   if (!parsed.success)
     throw new UserError('This device uses another version of Flugpost. Update both.')
-  if (await mergeSnapshot(context.db, context.userId, parsed.data))
+  if (await mergeSnapshot(context, parsed.data, context.host.kind === 'server'))
     context.changed('feeds', 'articles', 'settings', 'rules', 'summaries')
   return takeSnapshot(context.db, context.userId, context.now())
 }

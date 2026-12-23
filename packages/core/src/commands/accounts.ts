@@ -48,7 +48,7 @@ const changePassword = command({
     )
     if (!user?.password || !(await checkPassword(current, user.password)))
       throw new UserError('The current password is wrong.')
-    await setPassword(context, context.userId, next)
+    await setPassword(context, context.userId, next, context.sessionId)
   },
 })
 
@@ -127,18 +127,21 @@ const reinvite = command({
   effect: 'write',
   access: 'owner',
   input: z.object({ id: z.string() }),
-  run: async (context, { id }) => ({
-    code: await createSession(context, id, 'invite', 'Invitation'),
-  }),
+  async run(context, { id }) {
+    // Only the newest link works.
+    await context.db.run("DELETE FROM sessions WHERE user_id = ? AND kind = 'invite'", [id])
+    return { code: await createSession(context, id, 'invite', 'Invitation') }
+  },
 })
 
 async function keepOneOwner(db: Parameters<typeof first>[0], id: string) {
   const row = await first<{ count: number }>(
     db,
-    "SELECT count(*) AS count FROM users WHERE role = 'owner' AND id <> ?",
+    "SELECT count(*) AS count FROM users WHERE role = 'owner' AND password IS NOT NULL AND id <> ?",
     [id],
   )
-  if (!row?.count) throw new UserError('The server needs at least one administrator.')
+  if (!row?.count)
+    throw new UserError('The server needs at least one administrator who can sign in.')
 }
 
 const setRole = command({

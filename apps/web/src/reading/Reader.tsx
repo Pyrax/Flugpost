@@ -16,6 +16,7 @@ import {
   MailOpen,
   NotebookPen,
   Puzzle,
+  Send,
   Share2,
   Sparkles,
   WandSparkles,
@@ -27,6 +28,7 @@ import { runArticleAction, usePlugins } from '../plugins/host.tsx'
 import { Button, cx, Loading, Menu, Photo, Problem, Spinner } from '../ui/index.tsx'
 import { useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
+import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor, shown } from './shown.ts'
 
 export type Hero = ComponentType<{ article: Article }>
@@ -42,7 +44,7 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
     isPending,
     refetch,
   } = useData('articles.get', { id }, { enabled: Boolean(id) })
-  const scroller = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLElement>(null)
   useOpened(article)
   useTracking(id)
   usePrefetchNext(id)
@@ -51,15 +53,18 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
   useEffect(() => {
     scroller.current?.scrollTo(0, 0)
     scroller.current?.style.setProperty('--progress', '0')
+    // Whoever uses a keyboard or a screen reader continues in the article and not in the list.
+    scroller.current?.focus({ preventScroll: true })
   }, [id])
 
   const list: Route = { view: route.view, id: route.id }
   return (
-    <article className="pane article" aria-label={article?.title ?? t('Article')}>
+    <article className="pane article">
       <Toolbar article={article} list={list} alone={alone} />
-      <div
+      <section
         ref={scroller}
         className="pane-scroll reader"
+        aria-label={article?.title ?? t('Article')}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
         tabIndex={0}
         onScroll={({ currentTarget: box }) => {
@@ -77,7 +82,7 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
         ) : (
           article && <Body key={article.id} article={article} list={list} hero={hero} />
         )}
-      </div>
+      </section>
     </article>
   )
 }
@@ -224,12 +229,13 @@ function Others({ article, list }: { article: Article; list: Route }) {
   )
 }
 
-const editing = store<string | undefined>(undefined)
+/** The article whose note is being written. */
+export const noteEditor = store<string | undefined>(undefined)
 
 /** A note in Markdown. It is saved with the article, also into the Obsidian folder. */
 function Note({ article }: { article: Article }) {
   const run = useRun()
-  const open = editing.use() === article.id
+  const open = noteEditor.use() === article.id
   const [text, setText] = useState(article.noteText)
   const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -240,7 +246,7 @@ function Note({ article }: { article: Article }) {
   }, [open])
   if (!open && !article.noteText) return null
   const save = async () => {
-    editing.set(undefined)
+    noteEditor.set(undefined)
     if (text.trim() === article.noteText.trim()) return
     await run('articles.note', { id: article.id, text })
     play('save')
@@ -278,7 +284,7 @@ function Note({ article }: { article: Article }) {
           title={t('Edit the note')}
           onClick={() => {
             setText(article.noteText)
-            editing.set(article.id)
+            noteEditor.set(article.id)
           }}
         >
           {article.noteText}
@@ -382,14 +388,19 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 label: t('Mark as unread'),
                 icon: <MailOpen />,
                 run: () => {
-                  void actions.read([article.id], false)
+                  void actions.readStory(article, false)
                   goBack(list)
                 },
               },
               {
                 label: t('Write a note'),
                 icon: <NotebookPen />,
-                run: () => editing.set(article.id),
+                run: () => noteEditor.set(article.id),
+              },
+              {
+                label: t('Send to'),
+                icon: <Send />,
+                run: () => sendTo.set(article.id),
               },
               'line',
               {
@@ -417,7 +428,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 icon: <FileDown />,
                 run: () => void actions.saveMarkdown(article.id),
               },
-              {
+              Boolean(settings?.markdown.vault || settings?.markdown.folder) && {
                 label: t('Open in Obsidian'),
                 icon: <NotebookPen />,
                 run: () => void actions.openInObsidian(article.id, settings?.markdown.vault ?? ''),
@@ -446,7 +457,7 @@ function useOpened(article: Article | undefined) {
   const read = article?.read
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when another article opens
   useEffect(() => {
-    if (id && !read) void actions.read([id])
+    if (article && !read) void actions.readStory(article)
   }, [id])
 }
 

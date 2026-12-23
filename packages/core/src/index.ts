@@ -3,6 +3,7 @@ export type { AiRole } from './ai/connections.ts'
 export type { AiChange, Article, ArticleRow } from './commands/articles.ts'
 export type { Feed, FeedOptions, Folder, FolderOptions } from './commands/feeds.ts'
 export type { FeedStats, Notice, Rule } from './commands/personal.ts'
+export type { Connector, Sends } from './connectors/types.ts'
 export { type Change, diffWords } from './content/diff.ts'
 export { fromMarkdown, toMarkdown } from './content/markdown.ts'
 export { type Element, type Node, parseContent, safeUrl, type Tag } from './content/nodes.ts'
@@ -13,6 +14,7 @@ export {
   forUser,
   type Host,
   type PushSubscription,
+  programLimits,
   type Role,
   type System,
   type Topic,

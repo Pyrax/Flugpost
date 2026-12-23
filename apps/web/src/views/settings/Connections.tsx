@@ -1,0 +1,331 @@
+import {
+  type Connection,
+  type Service,
+  stateOf,
+  useConnectionForm,
+  useConnections,
+  useServices,
+  wishes,
+} from '@flugpost/app/connections'
+import { useData } from '@flugpost/app/data'
+import { t } from '@flugpost/app/language'
+import { hostOf, type Sends } from '@flugpost/core'
+import { Ellipsis, ExternalLink, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { pathOf } from '../../app/router.ts'
+import {
+  Button,
+  cx,
+  Dialog,
+  Field,
+  IconButton,
+  Loading,
+  Menu,
+  useConfirm,
+} from '../../ui/index.tsx'
+import { Section, useSettings } from './parts.tsx'
+
+export function Connections() {
+  const { list, serviceOf, services, ...actions } = useConnections()
+  const [open, setOpen] = useState<{ service: Service; connection?: Connection }>()
+  const [dialog, confirm] = useConfirm()
+  if (!list || !services) return <Loading />
+  return (
+    <>
+      {list.length > 0 && (
+        <Section title={t('Connected')}>
+          {list.map((connection) => {
+            const service = serviceOf(connection.connector)
+            const { text, isBroken } = stateOf(connection)
+            return (
+              <div key={connection.id} className="connection">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-semibold">{connection.name}</h3>
+                    <p className={cx('text-sm', isBroken ? 'text-alert' : 'text-muted')}>{text}</p>
+                  </div>
+                  <Menu
+                    label={t('Options for {name}', { name: connection.name })}
+                    trigger={<Ellipsis className="size-5" />}
+                    items={[
+                      { label: t('Send a test'), run: () => void actions.test(connection) },
+                      service && {
+                        label: t('Change'),
+                        run: () => setOpen({ service, connection }),
+                      },
+                      {
+                        label: t('Disconnect'),
+                        danger: true,
+                        run: async () => {
+                          const title = t('Disconnect {name}?', { name: connection.name })
+                          if (await confirm({ title, action: t('Disconnect') }))
+                            await actions.remove(connection)
+                        },
+                      },
+                    ]}
+                  />
+                </div>
+                <Wishes
+                  label={t('What {name} gets on its own', { name: connection.name })}
+                  sends={connection.sends}
+                  onChange={(wish, on) => void actions.toggle(connection, wish, on)}
+                />
+              </div>
+            )
+          })}
+        </Section>
+      )}
+      <Services onOpen={(service) => setOpen({ service })} />
+      <OwnLinks />
+      <Scripts />
+      {open && (
+        <ConnectService
+          key={open.connection?.id ?? open.service.id}
+          {...open}
+          onClose={() => setOpen(undefined)}
+        />
+      )}
+      {dialog}
+    </>
+  )
+}
+
+/** Every service that can be connected. Typing narrows the list down. */
+export function Services({
+  only,
+  onOpen,
+}: {
+  only?: (service: Service) => boolean
+  onOpen: (service: Service) => void
+}) {
+  const [query, setQuery] = useState('')
+  const groups = useServices(query)
+    .map((group) => ({ ...group, services: only ? group.services.filter(only) : group.services }))
+    .filter(({ services }) => services.length > 0)
+  return (
+    <Section
+      title={t(only ? 'Send messages to' : 'Connect a service')}
+      about={t(
+        only
+          ? 'Alerts, summaries and news also arrive in these services, even when Flugpost is closed.'
+          : 'Send an article there from its menu, or let your bookmarks, summaries and alerts go there on their own.',
+      )}
+    >
+      {!only && (
+        <input
+          type="search"
+          className="input mt-2 max-w-xs"
+          aria-label={t('Find a service')}
+          placeholder={t('Find a service')}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
+      {groups.length === 0 && (
+        <p className="py-4 text-muted">
+          {t('Not here yet. A webhook, Apprise or IFTTT can pass things on to almost any service.')}
+        </p>
+      )}
+      {groups.map(({ id, name, services }) => (
+        <div key={id} className="mt-5">
+          <h3 className="mb-2 text-muted text-sm">{t(name)}</h3>
+          <div className="services">
+            {services.map((service) => (
+              <button
+                key={service.id}
+                type="button"
+                className="service"
+                onClick={() => onOpen(service)}
+              >
+                {service.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </Section>
+  )
+}
+
+const Wishes = ({
+  label,
+  sends,
+  onChange,
+}: {
+  label: string
+  sends: Partial<Sends>
+  onChange: (wish: keyof Sends, on: boolean) => void
+}) => (
+  <fieldset className="mt-2">
+    <legend className="sr-only">{label}</legend>
+    <div className="flex flex-wrap gap-x-5 gap-y-1">
+      {wishes.map(([id, name]) => (
+        <label key={id} className="flex items-center gap-2 py-1 text-[0.9375rem]">
+          <input
+            type="checkbox"
+            className="size-4 accent-accent"
+            checked={Boolean(sends[id])}
+            onChange={(event) => onChange(id, event.target.checked)}
+          />
+          {t(name)}
+        </label>
+      ))}
+    </div>
+  </fieldset>
+)
+
+export function ConnectService({
+  service,
+  connection,
+  onClose,
+}: {
+  service: Service
+  connection?: Connection
+  onClose: () => void
+}) {
+  const form = useConnectionForm(service, connection)
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={
+        connection
+          ? t('Change {name}', { name: connection.name })
+          : t('Connect {name}', { name: service.name })
+      }
+    >
+      <form
+        className="grid gap-4"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          if (await form.save()) onClose()
+        }}
+      >
+        <p className="max-w-[60ch] leading-relaxed">{service.help}</p>
+        {service.link && (
+          <a
+            className="link inline-flex items-center gap-1.5 justify-self-start"
+            href={service.link}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t('Open {site}', { site: hostOf(service.link) })} <ExternalLink className="size-4" />
+          </a>
+        )}
+        {service.fields.map(({ id, label, placeholder, secret, optional }) => (
+          <Field
+            key={id}
+            label={optional ? t('{label} (optional)', { label }) : label}
+            type={secret ? 'password' : 'text'}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={secret && connection ? t('Saved. Type to replace it.') : placeholder}
+            value={form.values[id] ?? ''}
+            onChange={(event) => form.change(id, event.target.value)}
+          />
+        ))}
+        <div>
+          <h3 className="font-semibold text-[0.9375rem]">{t('Goes there on its own')}</h3>
+          <Wishes label={t('Goes there on its own')} sends={form.sends} onChange={form.wish} />
+        </div>
+        <details>
+          <summary className="cursor-pointer text-[0.9375rem]">{t('Name')}</summary>
+          <Field
+            className="mt-2"
+            label={t('Name of this connection')}
+            hint={t('Useful when you connect the same service twice.')}
+            value={form.name}
+            maxLength={60}
+            onChange={(event) => form.setName(event.target.value)}
+          />
+        </details>
+        <Button
+          look="solid"
+          type="submit"
+          busy={form.busy}
+          disabled={!form.isComplete}
+          className="justify-self-end"
+        >
+          {t('Save and send a test')}
+        </Button>
+      </form>
+    </Dialog>
+  )
+}
+
+/** Links to services that nobody has connected here, written by the person. */
+function OwnLinks() {
+  const { settings, set } = useSettings()
+  const [name, setName] = useState('')
+  const [url, setUrl] = useState('')
+  if (!settings) return null
+  const { shareLinks } = settings
+  return (
+    <Section
+      title={t('Links in the menu of an article')}
+      about={t(
+        'For services that take an address, such as your own bookmark manager. Flugpost fills in {url}, {title} and {text}.',
+        { url: '{url}', title: '{title}', text: '{text}' },
+      )}
+    >
+      {shareLinks.map((link) => (
+        <div key={link.name + link.url} className="feed-row">
+          <div className="min-w-0 flex-1">
+            <div className="font-medium">{link.name}</div>
+            <div className="truncate text-muted text-sm">{link.url}</div>
+          </div>
+          <IconButton
+            label={t('Remove {name}', { name: link.name })}
+            onClick={() => void set({ shareLinks: shareLinks.filter((entry) => entry !== link) })}
+          >
+            <Trash2 className="size-[1.1rem]" />
+          </IconButton>
+        </div>
+      ))}
+      <form
+        className="mt-3 flex flex-wrap items-end gap-3"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          if (await set({ shareLinks: [...shareLinks, { name, url }] })) {
+            setName('')
+            setUrl('')
+          }
+        }}
+      >
+        <Field
+          className="min-w-32 flex-1"
+          label={t('Name')}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Field
+          className="min-w-56 flex-[3]"
+          label={t('Address')}
+          placeholder="https://links.example.org/add?url={url}"
+          spellCheck={false}
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
+        />
+        <Button type="submit" disabled={!name.trim() || !url.trim()}>
+          {t('Add')}
+        </Button>
+      </form>
+    </Section>
+  )
+}
+
+function Scripts() {
+  const { data: me } = useData('accounts.me')
+  if (me?.host !== 'server') return null
+  return (
+    <Section title={t('Scripts and AI programs')}>
+      <p className="max-w-[62ch] text-[0.9375rem] text-muted leading-relaxed">
+        {t('They can use every command of this app over HTTP or MCP. Create a key for them under')}{' '}
+        <a className="link" href={pathOf({ view: 'settings', id: 'sync' })}>
+          {t('Devices and account')}
+        </a>
+        .
+      </p>
+    </Section>
+  )
+}

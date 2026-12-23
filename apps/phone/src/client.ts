@@ -65,10 +65,11 @@ async function notify(client: Client): Promise<void> {
     client.call('settings.get', {}),
     client.call('notices.list', { status: 'new' }),
   ])
-  if (!settings.notifications.channels.includes('app')) return
+  const { channels, enabled } = settings.notifications
+  if (!channels.includes('app')) return
   const shown = new Set((keep.read(shownKey) ?? '').split(' '))
   for (const { id, kind, title, body, articleId, summaryId } of notices.slice(0, 8)) {
-    if (shown.has(id)) continue
+    if (shown.has(id) || (kind === 'news' && !enabled)) continue
     const path = articleId
       ? `#/alerts/read/${encodeURIComponent(articleId)}`
       : summaryId

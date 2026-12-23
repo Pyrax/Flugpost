@@ -2,7 +2,14 @@ import { chatPanel, openChat, useChatEvents } from '@flugpost/app/chat'
 import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { useHome } from '@flugpost/app/home'
 import { number, plural, t } from '@flugpost/app/language'
-import { inputOf, useMarkAll, useRefresh } from '@flugpost/app/lists'
+import {
+  inputOf,
+  onlyUnread,
+  searchExamples,
+  useEmptyReason,
+  useMarkAll,
+  useRefresh,
+} from '@flugpost/app/lists'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import type { Plugin } from '@flugpost/core'
 import { Bell, Settings as Gear, MessageCircle, Search } from 'lucide-react'
@@ -10,12 +17,13 @@ import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'rea
 import { PluginPage, useNewArticleHooks, usePlugins } from '../plugins/host.tsx'
 import { useArticleActions } from '../reading/actions.ts'
 import { ArticleList, treeOpen } from '../reading/List.tsx'
-import { Reader } from '../reading/Reader.tsx'
+import { noteEditor, Reader } from '../reading/Reader.tsx'
+import { SendTo, sendTo } from '../reading/SendTo.tsx'
 import { openNeighbor } from '../reading/shown.ts'
 import { Tree } from '../reading/Tree.tsx'
 import { loadedTheme, loadTheme } from '../themes/index.ts'
 import type { ThemeModule } from '../themes/types.ts'
-import { Button, cx, Dialog, Empty, IconButton, Loading, Problem } from '../ui/index.tsx'
+import { Button, cx, Dialog, Empty, IconButton, Loading, Problem, Spinner } from '../ui/index.tsx'
 import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { saveToBrowserFolder } from './folder.ts'
 import { useKeys } from './keys.ts'
@@ -166,6 +174,7 @@ function Main({ theme }: { theme: ThemeModule }) {
       </main>
       <Tabs route={route} />
       <ChatPanel />
+      <SendTo />
       <Dialog title={t('Keyboard')} open={help} onClose={() => setHelp(false)} wide>
         <Suspense fallback={<Loading />}>
           <Shortcuts />
@@ -198,30 +207,79 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
 
 function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   const { isPending, error, retry, ...home } = useHome()
-  const refresh = useRefresh()
+  const refresh = useRefresh(openFeeds)
+  const { isWaiting, broken } = useEmptyReason({ view: 'home' })
   if (isPending) return <Loading />
   if (error) return <Problem error={error} retry={retry} />
   if (home.latest.length === 0)
     return (
       <div className="page">
         <div className="page-inner panel page-panel">
-          <Empty
-            title={t('Nothing here yet')}
-            action={
-              <>
-                <Button look="solid" onClick={() => navigate({ view: 'feeds', id: 'discover' })}>
-                  {t('Discover feeds')}
-                </Button>
-                <Button onClick={() => void refresh()}>{t('Check for new articles')}</Button>
-              </>
-            }
-          >
-            {t('Articles appear here as soon as your feeds have some.')}
-          </Empty>
+          {isWaiting ? (
+            <Fetching />
+          ) : broken.length > 0 ? (
+            <Broken broken={broken} />
+          ) : (
+            <Empty
+              title={t('Nothing here yet')}
+              action={
+                <>
+                  <Button look="solid" onClick={() => navigate({ view: 'feeds', id: 'discover' })}>
+                    {t('Discover feeds')}
+                  </Button>
+                  <Button onClick={() => void refresh()}>{t('Check for new articles')}</Button>
+                </>
+              }
+            >
+              {t('Articles appear here as soon as your feeds have some.')}
+            </Empty>
+          )}
         </div>
       </div>
     )
   return <Home home={home} />
+}
+
+const openFeeds = () => navigate({ view: 'feeds' })
+
+const Fetching = () => (
+  <Empty title={t('Fetching your first articles')} action={<Spinner className="size-6" />}>
+    {t('This takes a few seconds. They appear here on their own.')}
+  </Empty>
+)
+
+/** Says which feeds could not be loaded and why, instead of pretending that there is no news. */
+function Broken({ broken }: { broken: { id: string; title: string; error: string }[] }) {
+  const refresh = useRefresh(openFeeds)
+  const [first] = broken
+  if (!first) return null
+  return (
+    <Empty
+      title={
+        broken.length === 1
+          ? t('{name} could not be loaded', { name: first.title })
+          : plural(broken.length, '', '{n} feeds could not be loaded')
+      }
+      action={
+        <>
+          <Button
+            look="solid"
+            onClick={() => void refresh(broken.length === 1 ? first.id : undefined)}
+          >
+            {t('Try again')}
+          </Button>
+          <Button onClick={openFeeds}>{t('Show your feeds')}</Button>
+        </>
+      }
+    >
+      {broken.length === 1
+        ? first.error
+        : broken
+            .slice(0, 3)
+            .map(({ title, error }) => `${title}: ${error}`)
+            .join(' ')}
+    </Empty>
+  )
 }
 
 function Reading({ route, theme }: { route: Route; theme: ThemeModule }) {
@@ -312,6 +370,23 @@ function SearchBox({ route }: { route: Route }) {
 }
 
 function NothingHere({ route }: { route: Route }) {
+  const { isWaiting, broken } = useEmptyReason(route)
+  const isFiltered = onlyUnread.use()
+  if (route.view !== 'bookmarks' && route.view !== 'alerts' && route.view !== 'search') {
+    if (isWaiting) return <Fetching />
+    // Among several feeds, one that fails is no reason for the others to be empty.
+    if (broken.length > 0 && (route.view === 'feed' || route.view === 'all'))
+      return <Broken broken={broken} />
+  }
+  if (isFiltered && (route.view === 'feed' || route.view === 'folder'))
+    return (
+      <Empty
+        title={t('All read')}
+        action={
+          <Button onClick={() => onlyUnread.set(false)}>{t('Show read articles too')}</Button>
+        }
+      />
+    )
   switch (route.view) {
     case 'unread':
       return (
@@ -351,12 +426,33 @@ function NothingHere({ route }: { route: Route }) {
       return route.id ? (
         <Empty title={t('Nothing found')}>{t('Try fewer or shorter words.')}</Empty>
       ) : (
-        <Empty title={t('Search titles and full texts')} />
+        <SearchHelp />
       )
     default:
       return <Empty title={t('No articles yet')}>{t('This feed has not sent any.')}</Empty>
   }
 }
+
+const SearchHelp = () => (
+  <div className="px-5 py-6">
+    <h2 className="head text-lg">{t('Search titles, texts and outlets')}</h2>
+    <dl className="mt-3 grid gap-2.5 text-[0.9375rem]">
+      {searchExamples.map(([example, meaning]) => (
+        <div key={example}>
+          <dt>
+            <a
+              className="font-medium underline decoration-line underline-offset-4 hover:decoration-current"
+              href={pathOf({ view: 'search', id: example })}
+            >
+              {example}
+            </a>
+          </dt>
+          <dd className="text-muted text-sm">{t(meaning)}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+)
 
 function useNav(route: Route) {
   const { data } = useData('home.get')
@@ -480,7 +576,7 @@ function useShortcuts(help: () => void) {
   const client = useClient()
   const actions = useArticleActions()
   const markAll = useMarkAll()
-  const refresh = useRefresh()
+  const refresh = useRefresh(openFeeds)
   const article = async () => {
     if (!route.article) return undefined
     return queries.fetchQuery({
@@ -510,9 +606,15 @@ function useShortcuts(help: () => void) {
       if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) next()
       else box.scrollBy({ top: box.clientHeight * 0.85, behavior: 'smooth' })
     },
+    n: async (event) => {
+      event.preventDefault()
+      const now = await article()
+      if (now) noteEditor.set(now.id)
+    },
+    o: () => sendTo.set(route.article),
     m: async () => {
       const now = await article()
-      if (now) await actions.read([now.id], !now.read)
+      if (now) await actions.readStory(now, !now.read)
     },
     s: async () => {
       const now = await article()
@@ -556,25 +658,35 @@ function useAlerts() {
     const known = seen.current
     seen.current = new Set(notices.map(({ id }) => id))
     if (!known) return
-    const fresh = notices.filter(({ id }) => !known.has(id))
+    const { channels, enabled } = settings.notifications
+    // A connection may want to hear about new articles although this screen does not.
+    const fresh = notices.filter(({ id, kind }) => !known.has(id) && (kind !== 'news' || enabled))
     if (fresh.length === 0) return
     play(fresh.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
-    if (!settings.notifications.channels.includes('app')) return
-    for (const { title, body, articleId, summaryId } of fresh.slice(0, 3))
-      platform().notify(
-        title,
-        body,
-        articleId
-          ? pathOf({ view: 'alerts', article: articleId })
-          : summaryId
-            ? pathOf({ view: 'summaries', id: summaryId })
-            : pathOf({ view: 'unread' }),
-      )
+    if (!channels.includes('app')) return
+    void (channels.includes('push') ? isPushedHere() : Promise.resolve(false)).then((isPushed) => {
+      if (isPushed) return // Once is enough.
+      for (const { title, body, articleId, summaryId } of fresh.slice(0, 3))
+        platform().notify(
+          title,
+          body,
+          articleId
+            ? pathOf({ view: 'alerts', article: articleId })
+            : summaryId
+              ? pathOf({ view: 'summaries', id: summaryId })
+              : pathOf({ view: 'unread' }),
+        )
+    })
   }, [notices, settings])
   useEffect(() => {
     if (route.view === 'alerts' && notices?.length)
       void client.call('notices.see', {}).catch(() => {})
   }, [route.view, notices, client])
+}
+
+async function isPushedHere(): Promise<boolean> {
+  const worker = await navigator.serviceWorker?.getRegistration()
+  return Boolean(await worker?.pushManager?.getSubscription())
 }
 
 function useFolderSaving() {

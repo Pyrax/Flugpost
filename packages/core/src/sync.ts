@@ -1,6 +1,8 @@
 import { z } from 'zod'
+import type { Context } from './context.ts'
 import { chunk, type Db, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
+import { pluginsKey } from './plugins.ts'
 
 /**
  * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password or API key.
@@ -116,9 +118,12 @@ export const snapshotSchema = z.object({
 })
 export type Snapshot = z.infer<typeof snapshotSchema>
 
-/** Kept on the device: secrets, and times that only make sense here. */
+/** Kept on the device: secrets, times that only make sense here, and plugins, which are code a person allowed there. */
 const isPrivate = (key: string) =>
-  key.startsWith('secret:') || key.startsWith('device:') || key === 'news-sent'
+  key.startsWith('secret:') ||
+  key.startsWith('device:') ||
+  key === 'news-sent' ||
+  key === pluginsKey
 
 // biome-ignore lint/suspicious/noExplicitAny: whole rows go straight into the snapshot, whose schema checks them again
 type Row = Record<string, any>
@@ -201,7 +206,7 @@ export async function takeSnapshot(
     ]),
     bookmarks: bookmarks.map((row) => ({
       id: row.id,
-      feedUrl: row.feed_url,
+      feedUrl: row.feed_url.replace(/#only-[^#]*$/, ''),
       guid: row.guid,
       url: row.url,
       title: row.title,
@@ -242,9 +247,17 @@ export async function takeSnapshot(
   }
 }
 
-/** Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing. */
-export async function mergeSnapshot(db: Db, userId: string, snapshot: Snapshot): Promise<boolean> {
+/**
+ * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
+ * On a server, `isShared` keeps bookmarks of articles that the server never saw to the person who sent them.
+ */
+export async function mergeSnapshot(
+  { db, userId, now: clock }: Pick<Context, 'db' | 'userId' | 'now'>,
+  snapshot: Snapshot,
+  isShared = false,
+): Promise<boolean> {
   const before = await newest(db, userId)
+  const now = clock()
   const statements: Statement[] = []
   const add = (sql: string, params: Statement['params']) => statements.push({ sql, params })
   for (const folder of snapshot.folders) {
@@ -273,7 +286,9 @@ export async function mergeSnapshot(db: Db, userId: string, snapshot: Snapshot):
       `INSERT INTO subscriptions (user_id, feed_id, folder_id, title, options, added_at, updated_at, deleted)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
         title = excluded.title, options = excluded.options, updated_at = excluded.updated_at,
-        deleted = excluded.deleted WHERE excluded.updated_at > subscriptions.updated_at`,
+        -- A feed that a group assigned stays.
+        deleted = CASE WHEN subscriptions.group_id IS NULL THEN excluded.deleted ELSE 0 END
+        WHERE excluded.updated_at > subscriptions.updated_at`,
       [
         userId,
         id,
@@ -322,15 +337,37 @@ export async function mergeSnapshot(db: Db, userId: string, snapshot: Snapshot):
     note,
   ] of snapshot.marks) {
     add(
-      `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at, note)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at, note, saved_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, article_id) DO UPDATE SET read = excluded.read, bookmarked_at = excluded.bookmarked_at,
         opened_at = coalesce(marks.opened_at, excluded.opened_at), seconds = max(marks.seconds, excluded.seconds),
+        saved_at = CASE WHEN marks.bookmarked_at IS excluded.bookmarked_at AND marks.note IS excluded.note
+          THEN marks.saved_at ELSE excluded.saved_at END,
         updated_at = excluded.updated_at, note = excluded.note WHERE excluded.updated_at > marks.updated_at`,
-      [userId, articleId, read, bookmarkedAt, openedAt, seconds, updatedAt, note],
+      [
+        userId,
+        articleId,
+        read,
+        bookmarkedAt,
+        openedAt,
+        seconds,
+        updatedAt,
+        note,
+        // The time of its arrival, so a folder on this device does not miss what was saved on another one.
+        bookmarkedAt !== null || note !== null ? now : null,
+      ],
     )
   }
   for (const saved of snapshot.bookmarks) {
+    let source = feedId(saved.feedUrl)
+    if (isShared) {
+      const url = privateFeed(saved.feedUrl, userId)
+      source = feedId(url)
+      add(
+        `INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) SELECT ?, ?, ?, site_url, title FROM feeds WHERE id = ?`,
+        [source, url, saved.feedUrl, feedId(saved.feedUrl)],
+      )
+    }
     add(
       `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, excerpt, content, author, image_url, words, published_at,
         fetched_at, story_id) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
@@ -347,7 +384,7 @@ export async function mergeSnapshot(db: Db, userId: string, snapshot: Snapshot):
         saved.publishedAt,
         snapshot.savedAt,
         saved.id,
-        feedId(saved.feedUrl),
+        source,
       ],
     )
   }
@@ -399,6 +436,9 @@ export async function mergeSnapshot(db: Db, userId: string, snapshot: Snapshot):
   for (const part of chunk(statements, 60)) await db.batch(part)
   return (await newest(db, userId)) !== before
 }
+
+/** A feed nobody can subscribe to. It holds one person's bookmarks until the real feed brings those articles. */
+const privateFeed = (url: string, userId: string) => `${url}#only-${userId}`
 
 /** Changes whenever something personal changes. */
 async function newest(db: Db, userId: string): Promise<string> {

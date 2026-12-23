@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import { UserError } from '@flugpost/core'
-import { Agent, fetch as send } from 'undici'
+import { Agent, buildConnector, fetch as send } from 'undici'
 
 const blocked = new BlockList()
 for (const [address, bits] of [
@@ -42,31 +42,35 @@ const refuse = () =>
 
 /**
  * People can type any address, so the server must not become a way into the network it runs in.
- * The check happens where the name is resolved for the connection, so a name cannot change its address in between.
+ * The check happens where each connection is made. Redirects cannot get around it, and a name cannot change its
+ * address between the check and the connection.
  */
+const connect = buildConnector({
+  lookup(hostname, options, callback) {
+    lookup(hostname, { all: true, family: options.family as number | undefined }).then(
+      (found) => {
+        const [first] = found
+        if (!first || found.some(({ address }) => isPrivate(address)))
+          return callback(refuse(), '', 4)
+        if (options.all) callback(null, found as never)
+        else callback(null, first.address, first.family)
+      },
+      (error) => callback(error, '', 4),
+    )
+  },
+})
 const guarded = new Agent({
-  connect: {
-    lookup(hostname, options, callback) {
-      lookup(hostname, { all: true, family: options.family as number | undefined }).then(
-        (found) => {
-          const [first] = found
-          if (!first || found.some(({ address }) => isPrivate(address)))
-            return callback(refuse(), '', 4)
-          if (options.all) callback(null, found as never)
-          else callback(null, first.address, first.family)
-        },
-        (error) => callback(error, '', 4),
-      )
-    },
+  connect(options, callback) {
+    // Numbers are not looked up, so they are checked here.
+    const host = options.hostname.replace(/^\[|\]$/g, '')
+    if (isIP(host) && isPrivate(host)) callback(refuse(), null)
+    else connect(options, callback)
   },
 })
 const open = new Agent()
 
 export function createFetch(allowPrivate: boolean) {
   return async (url: string, init: RequestInit = {}): Promise<Response> => {
-    const { hostname } = new URL(url)
-    const host = hostname.replace(/^\[|\]$/g, '')
-    if (!allowPrivate && isIP(host) && isPrivate(host)) throw refuse()
     try {
       return (await send(url, {
         ...(init as object),

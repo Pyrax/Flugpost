@@ -104,9 +104,15 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     return c.json({})
   }
 
+  /** Many people can share one address, so only wrong answers count. */
   const guard = (c: Context) => {
-    if (!guesses(addressOf?.(c) ?? 'all'))
+    const visitor = addressOf?.(c) ?? 'all'
+    if (guesses.isBlocked(visitor))
       throw new UserError('Too many attempts. Wait a few minutes.', 429)
+    return (message: string) => {
+      guesses.fail(visitor)
+      return new UserError(message, 403)
+    }
   }
 
   app.get('/api/health', (c) => c.json({ ok: true }))
@@ -124,26 +130,26 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     await next()
   })
   door.post('/setup', async (c) => {
-    guard(c)
+    const wrong = guard(c)
     const { name, password, code } = await fields(c)
     if (await hasUsers(system)) throw new UserError('This server already has an account.', 403)
     if (setupCode && code.trim().toUpperCase() !== setupCode.toUpperCase())
-      throw new UserError('This is not the code from the log of the server.', 403)
+      throw wrong('This is not the code from the log of the server.')
     return signIn(c, await createUser(system, { name, password, role: 'owner' }))
   })
   door.post('/login', async (c) => {
-    guard(c)
+    const wrong = guard(c)
     const { name, password } = await fields(c)
     const userId = await login(system, name, password)
-    if (!userId) throw new UserError('This name or password is not right.', 403)
+    if (!userId) throw wrong('This name or password is not right.')
     return signIn(c, userId)
   })
   door.post('/invite', async (c) => {
-    guard(c)
+    const wrong = guard(c)
     const { code, password } = await fields(c)
     const session = await readSession(system, code)
     if (session?.kind !== 'invite')
-      throw new UserError('This link was used already or is too old. Ask for a new one.', 403)
+      throw wrong('This link was used already or is too old. Ask for a new one.')
     await setPassword(system, session.userId, password)
     await endSession(system, code)
     return signIn(c, session.userId)
@@ -212,8 +218,8 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
   return app
 }
 
-/** A key works for reading and syncing, not for managing people, passwords or other keys. */
+/** A key works for reading and syncing, not for managing people, passwords, plugins or connections. */
 const allowedForKeys = (name: string) => {
   const access = Object.hasOwn(commands, name) ? commands[name as CommandName].access : undefined
-  return !access || name.startsWith('sync.') || name === 'accounts.me'
+  return !access || name === 'sync.exchange' || name === 'accounts.me'
 }

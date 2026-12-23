@@ -1,23 +1,34 @@
 import type { ArticleRow } from '@flugpost/core'
 import { useQuery } from '@tanstack/react-query'
-import { type ListInput, patchArticles, queries, useClient, useMarks, useRun } from './data.ts'
+import {
+  type ListInput,
+  patchArticles,
+  queries,
+  useClient,
+  useData,
+  useMarks,
+  useRun,
+} from './data.ts'
 import { plural, t } from './language.ts'
 import type { Route } from './route.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
 
 export const refreshing = store(false)
+/** Folders and feeds show everything or only what is unread. */
+export const onlyUnread = store(false, 'only-unread')
 
-export function inputOf({ view, id }: Route): ListInput {
+export function inputOf({ view, id }: Route, unread = onlyUnread.get()): ListInput {
+  const only = unread ? ({ view: 'unread' } as const) : {}
   switch (view) {
     case 'unread':
     case 'bookmarks':
     case 'alerts':
       return { view }
     case 'feed':
-      return { feedId: id }
+      return { ...only, feedId: id }
     case 'folder':
-      return { folderId: id }
+      return { ...only, folderId: id }
     case 'search':
       return { query: id }
     default:
@@ -25,7 +36,8 @@ export function inputOf({ view, id }: Route): ListInput {
   }
 }
 
-export function useRefresh() {
+/** Checks one feed or all of them, and says so when some could not be loaded. */
+export function useRefresh(showBroken?: () => void) {
   const run = useRun()
   return async (id?: string) => {
     if (refreshing.get()) return
@@ -34,11 +46,18 @@ export function useRefresh() {
     refreshing.set(false)
     if (!result) return
     await queries.invalidateQueries({ queryKey: ['articles.list'] })
-    toast(
-      result.added > 0
-        ? plural(result.added, '{n} new article', '{n} new articles')
-        : t('Nothing new'),
-    )
+    const { added, broken } = result
+    const news = added > 0 && plural(added, '{n} new article', '{n} new articles')
+    const [first] = broken
+    if (!first) return toast(news || t('Nothing new'))
+    const problem =
+      broken.length === 1
+        ? t('{name} could not be loaded: {problem}', { name: first.title, problem: first.error })
+        : plural(broken.length, '', '{n} feeds could not be loaded.')
+    toast([news && `${news}.`, problem].filter(Boolean).join(' '), {
+      tone: added > 0 ? 'plain' : 'error',
+      action: showBroken && !id ? { label: t('Show'), run: showBroken } : undefined,
+    })
   }
 }
 
@@ -72,3 +91,30 @@ export function useNewer(input: ListInput, top: ArticleRow | undefined, newest: 
     ({ fetchedAt, publishedAt }) => fetchedAt > top.fetchedAt && publishedAt > top.publishedAt,
   ).length
 }
+
+/** Why a list is empty, when the reason is not that everything was read. */
+export function useEmptyReason({ view, id }: Route): {
+  isWaiting: boolean
+  broken: { id: string; title: string; error: string }[]
+} {
+  const { data } = useData('feeds.list')
+  const feeds = (data?.feeds ?? []).filter(
+    (feed) => (view !== 'feed' || feed.id === id) && (view !== 'folder' || feed.folderId === id),
+  )
+  return {
+    // Nothing can be said about a feed that was never visited.
+    isWaiting: feeds.some(({ fetchedAt }) => fetchedAt === null),
+    broken: feeds.flatMap(({ id, title, error }) => (error ? [{ id, title, error }] : [])),
+  }
+}
+
+/** Shown before someone has searched for anything. */
+export const searchExamples: [example: string, meaning: string][] = [
+  ['"supply chain"', 'These words next to each other'],
+  ['linux -ubuntu', 'With one word and without another'],
+  ['rust OR go', 'One of the two'],
+  ['title:election', 'Only in titles'],
+  ['site:heise', 'Only from one outlet. Also author:, tag: and lang:'],
+  ['is:bookmarked', 'Also is:unread and has:note'],
+  ['after:2026-12-01', 'Also before:'],
+]

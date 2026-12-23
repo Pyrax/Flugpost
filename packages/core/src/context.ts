@@ -13,15 +13,26 @@ export interface Host {
     write(folder: string, path: string, content: string): Promise<void>
     list(folder: string): Promise<string[]>
   }
-  /** Runs an AI program that is installed on this computer, such as Claude Code. The text goes to its input. */
+  /**
+   * Runs an AI program that is installed on this computer, such as Claude Code. The text goes to its input.
+   * Hosts add `programLimits` to the environment.
+   */
   runProgram?(program: string, args: string[], input: string): Promise<string>
   /** Some hosts allow only a few requests each time they wake up. This many feeds and this many pages are visited then. */
   visitsAtOnce?: number
+  /** The address under which people open this server. */
+  url?: string
   /** The Google Cloud project of this build, for syncing with Google Drive. */
   google?: { id: string; secret: string }
   sendMail?(to: string, mail: { subject: string; text: string; html: string }): Promise<void>
   /** Returns false when the browser has cancelled the subscription. */
   sendPush?(subscription: PushSubscription, payload: string): Promise<boolean>
+}
+
+/** OpenCode takes its limits from the environment and not as options. */
+export const programLimits = {
+  OPENCODE_PERMISSION: '{"*":"deny"}',
+  OPENCODE_DISABLE_PROJECT_CONFIG: '1',
 }
 
 export interface PushSubscription {
@@ -41,6 +52,8 @@ export interface System {
 export interface Context extends System {
   userId: string
   role: Role
+  /** The sign-in this call came with. Only servers have those. */
+  sessionId?: string
   /** Tells open windows which data changed, so they can load it again. */
   changed(...topics: Topic[]): void
 }
@@ -58,16 +71,23 @@ export type Topic =
   | 'chats'
   | 'ai'
   | 'accounts'
+  | 'connections'
 
 /** Without a userId an event concerns everyone, such as new articles from a shared feed. */
 export type EngineEvent =
   | { type: 'changed'; topics: Topic[]; userId?: string }
   | { type: 'chat'; chatId: string; text: string; userId: string }
 
-export const forUser = (system: System, userId: string, role: Role = 'member'): Context => ({
+export const forUser = (
+  system: System,
+  userId: string,
+  role: Role = 'member',
+  sessionId?: string,
+): Context => ({
   ...system,
   userId,
   role,
+  sessionId,
   changed: (...topics) => system.emit({ type: 'changed', topics, userId }),
 })
 

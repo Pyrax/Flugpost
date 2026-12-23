@@ -1,19 +1,27 @@
 import { queries, useArticles, useData, useMarks, useRun } from '@flugpost/app/data'
 import { dayName, plural, t } from '@flugpost/app/language'
-import { inputOf, refreshing, useMarkAll, useNewer, useRefresh } from '@flugpost/app/lists'
+import {
+  inputOf,
+  onlyUnread,
+  refreshing,
+  useMarkAll,
+  useNewer,
+  useRefresh,
+} from '@flugpost/app/lists'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { ArrowUp, CheckCheck, PanelLeft, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react'
-import type { Route } from '../app/router.ts'
+import { navigate, type Route } from '../app/router.ts'
 import { IconButton, Loading, Menu, Problem, Spinner } from '../ui/index.tsx'
 import { Row } from './Row.tsx'
 import { shown } from './shown.ts'
 
 export const treeOpen = store(true, 'tree')
 /** Which parts of an article a list shows, and in which order. */
-export function LayoutMenu() {
+export function LayoutMenu({ canFilter }: { canFilter: boolean }) {
   const run = useRun()
+  const unread = onlyUnread.use()
   const { data: settings } = useData('settings.get')
   if (!settings) return null
   const { list } = settings
@@ -23,6 +31,12 @@ export function LayoutMenu() {
       label={t('Layout of the list')}
       trigger={<SlidersHorizontal className="size-[1.15rem]" />}
       items={[
+        canFilter && {
+          label: t('Only unread'),
+          checked: unread,
+          run: () => onlyUnread.set(!unread),
+        },
+        canFilter && 'line',
         { heading: t('Show') },
         {
           label: t('Title'),
@@ -72,14 +86,15 @@ export function ArticleList({
   heading?: ReactNode
   empty: ReactNode
 }) {
+  const unread = onlyUnread.use()
   // biome-ignore lint/correctness/useExhaustiveDependencies: an opened article does not change the list
-  const input = useMemo(() => inputOf(route), [route.view, route.id])
+  const input = useMemo(() => inputOf(route, unread), [route.view, route.id, unread])
   const { data: settings } = useData('settings.get')
   const { data: feeds } = useData('feeds.list')
   const { data: home } = useData('home.get')
   const { data: notices } = useData('notices.list')
   const list = useArticles(input)
-  const refresh = useRefresh()
+  const refresh = useRefresh(() => navigate({ view: 'feeds' }))
   const markAll = useMarkAll()
   const marks = useMarks()
   const busy = refreshing.use()
@@ -107,6 +122,8 @@ export function ArticleList({
   useEffect(() => {
     scroller.current?.scrollTo(0, 0)
   }, [route.view, route.id])
+
+  useReturnToRow(scroller, route.article)
 
   const { hasNextPage, fetchNextPage } = list
   useEffect(() => {
@@ -157,7 +174,7 @@ export function ArticleList({
             <CheckCheck className="size-[1.15rem]" />
           </IconButton>
         )}
-        <LayoutMenu />
+        <LayoutMenu canFilter={route.view === 'feed' || route.view === 'folder'} />
       </header>
       <div ref={scroller} className="pane-scroll relative">
         {newer > 0 && (
@@ -220,6 +237,24 @@ export function ArticleList({
       </div>
     </section>
   )
+}
+
+/** Closing an article leads back to its row, for the eyes and for the keyboard. */
+function useReturnToRow(
+  scroller: React.RefObject<HTMLDivElement | null>,
+  article: string | undefined,
+) {
+  const before = useRef(article)
+  useEffect(() => {
+    const last = before.current
+    before.current = article
+    const row =
+      last && !article
+        ? scroller.current?.querySelector<HTMLElement>(`.row[data-id="${CSS.escape(last)}"]`)
+        : undefined
+    row?.focus({ preventScroll: true })
+    row?.scrollIntoView({ block: 'nearest' })
+  }, [article, scroller])
 }
 
 /** Marks rows as read once they have left the top of the list. */

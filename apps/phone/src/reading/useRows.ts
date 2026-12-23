@@ -10,6 +10,7 @@ import {
   MailOpen,
   MessageCircle,
   Rss,
+  Send,
   Share2,
 } from 'lucide'
 import { useCallback, useMemo } from 'react'
@@ -17,10 +18,12 @@ import { navigate, type Route } from '../router.ts'
 import { type Item, openSheet } from '../ui/sheet.tsx'
 import { useArticleActions } from './actions.ts'
 import { plainRow } from './Row.tsx'
+import { useSendTo } from './SendTo.tsx'
 
 /** What every list needs for its rows: names of outlets, marks for alerts and what a tap or a swipe does. */
 export function useRows(list: Route) {
   const actions = useArticleActions()
+  const sendTo = useSendTo()
   const { data: settings } = useData('settings.get')
   const { data: feeds } = useData('feeds.list')
   const { data: notices } = useData('notices.list')
@@ -37,13 +40,13 @@ export function useRows(list: Route) {
     (article: ArticleRow) => {
       if (settings?.openOriginal && article.url) {
         actions.openOriginal(article)
-        void actions.read([article.id])
+        void actions.readStory(article)
       } else navigate({ view, id, article: article.id })
     },
     [settings?.openOriginal, view, id, actions],
   )
   const onRead = useCallback(
-    (article: ArticleRow) => void actions.read([article.id], !article.read),
+    (article: ArticleRow) => void actions.readStory(article, !article.read),
     [actions],
   )
   const onBookmark = useCallback(
@@ -70,6 +73,7 @@ export function useRows(list: Route) {
         },
         ...(article.url
           ? [
+              { label: t('Send to'), icon: Send, run: () => void sendTo(article.id) },
               { label: t('Share'), icon: Share2, run: () => actions.share(article) },
               {
                 label: t('Open the website'),
@@ -86,7 +90,7 @@ export function useRows(list: Route) {
       ]
       openSheet({ title: article.title, items })
     },
-    [actions, onRead, onBookmark, outlets],
+    [actions, onRead, onBookmark, outlets, sendTo],
   )
 
   return {

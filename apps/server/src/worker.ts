@@ -6,6 +6,7 @@ import { readValue, writeValue } from '@flugpost/core/settings'
 import { createApp } from './app.ts'
 import { createMailer } from './mail.ts'
 import { createPush } from './push.ts'
+import { resetLink } from './reset.ts'
 
 /**
  * Flugpost in a Cloudflare account. One object holds the database and the engine, so everything works
@@ -15,6 +16,8 @@ interface Env {
   FLUGPOST: { getByName(name: string): { fetch(request: Request): Promise<Response> } }
   FLUGPOST_SETUP_CODE?: string
   FLUGPOST_URL?: string
+  /** The name of someone who lost their password. The log then shows a link for a new one. */
+  FLUGPOST_RESET?: string
   SMTP_URL?: string
   MAIL_FROM?: string
   GOOGLE_CLIENT_ID?: string
@@ -42,14 +45,15 @@ export class Flugpost extends DurableObject<Env> {
     const { env, ctx } = this
     const db = openObjectDb(ctx.storage)
     await migrate(db)
-    const push = await createPush(db, env.FLUGPOST_URL)
     const send = (url: string, init?: RequestInit) => fetch(url, init)
+    const push = await createPush(db, send, env.FLUGPOST_URL)
     const engine = await createEngine({
       db,
       http: httpOver(send),
       host: {
         kind: 'server',
         visitsAtOnce,
+        url: env.FLUGPOST_URL,
         fetch: send,
         sendMail: createMailer(env.SMTP_URL, env.MAIL_FROM),
         sendPush: push.send,
@@ -65,6 +69,8 @@ export class Flugpost extends DurableObject<Env> {
       pushKey: push.key,
       addressOf: (c) => c.req.header('cf-connecting-ip') ?? 'unknown',
     })
+    if (env.FLUGPOST_RESET)
+      console.log(await resetLink(engine.system, env.FLUGPOST_RESET, env.FLUGPOST_URL))
     if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + minute)
     return { engine, app }
   }

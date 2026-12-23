@@ -22,6 +22,7 @@ import {
   MailOpen,
   MessageCircle,
   NotebookPen,
+  Send,
   Share2,
   Sparkles,
   WandSparkles,
@@ -46,6 +47,7 @@ import { type Item, openSheet } from '../ui/sheet.tsx'
 import { useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
 import { useFiles } from './files.ts'
+import { useSendTo } from './SendTo.tsx'
 
 export type Hero = ComponentType<{ article: Article }>
 
@@ -296,6 +298,7 @@ function Toolbar({ article }: { article: Article | undefined }) {
   const { data: settings } = useData('settings.get')
   const { data: ai } = useData('ai.state')
   const busy = rewriting.use()
+  const sendTo = useSendTo()
 
   const rewrite = async (style: 'translate' | 'shorten' | 'simplify' | 'points') => {
     if (!article) return
@@ -341,7 +344,7 @@ function Toolbar({ article }: { article: Article | undefined }) {
       {
         label: article.read ? t('Mark as unread') : t('Mark as read'),
         icon: MailOpen,
-        run: () => void actions.read([article.id], !article.read),
+        run: () => void actions.readStory(article, !article.read),
       },
       {
         label: article.noteText ? t('Edit the note') : t('Add a note'),
@@ -355,6 +358,7 @@ function Toolbar({ article }: { article: Article | undefined }) {
           run: () => void actions.loadFull(article),
         },
       'line',
+      { label: t('Send to'), icon: Send, run: () => void sendTo(article.id) },
       Boolean(url) && { label: t('Share'), icon: Share2, run: () => actions.share(article) },
       Boolean(url) && {
         label: t('Copy the link'),
@@ -377,7 +381,7 @@ function Toolbar({ article }: { article: Article | undefined }) {
         icon: FileDown,
         run: () => void files.save(),
       },
-      {
+      Boolean(settings?.markdown.vault || settings?.markdown.folder) && {
         label: t('Open in Obsidian'),
         icon: NotebookPen,
         run: () => void files.openInObsidian(settings?.markdown.vault ?? ''),
@@ -425,7 +429,7 @@ function useOpened(article: Article | undefined) {
   const read = article?.read
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when another article opens
   useEffect(() => {
-    if (id && !read) void actions.read([id])
+    if (article && !read) void actions.readStory(article)
   }, [id])
 }
 

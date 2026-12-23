@@ -1,9 +1,17 @@
-import { useData, useRun } from '@flugpost/app/data'
+import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { perDayChoices, type RuleKind, ruleKinds, useRuleForm, useRules } from '@flugpost/app/rules'
+import {
+  perDayChoices,
+  type RuleKind,
+  ruleKinds,
+  useRuleActions,
+  useRuleForm,
+  useRules,
+} from '@flugpost/app/rules'
 import type { Rule } from '@flugpost/core'
 import { BellRing, Check, ChevronDown, ChevronUp, Ellipsis, Plus } from 'lucide'
 import { useState } from 'react'
+import { askToNotify } from '../../allow.ts'
 import { goBack, navigate } from '../../router.ts'
 import { Choice, Page } from '../../ui/form.tsx'
 import {
@@ -21,7 +29,7 @@ import { ask, openSheet } from '../../ui/sheet.tsx'
 
 export function Rules({ kind }: { kind: RuleKind }) {
   const rules = useRules(kind)
-  const run = useRun()
+  const actions = useRuleActions()
   const text = ruleKinds[kind]
   const edit = (rule?: Rule) =>
     navigate({ view: 'settings', id: `rule ${kind}${rule ? ` ${rule.id}` : ''}` })
@@ -32,7 +40,7 @@ export function Rules({ kind }: { kind: RuleKind }) {
         { label: t('Edit'), run: () => edit(rule) },
         {
           label: rule.enabled ? t('Pause') : t('Switch on'),
-          run: () => void run('rules.save', { ...rule, enabled: !rule.enabled }),
+          run: () => void actions.pause(rule),
         },
         {
           label: t('Delete'),
@@ -41,7 +49,7 @@ export function Rules({ kind }: { kind: RuleKind }) {
             ask(t('Delete {name}?', { name: rule.name }), t(text.about), {
               label: t('Delete'),
               danger: true,
-              run: () => void run('rules.remove', { id: rule.id }),
+              run: () => void actions.remove(rule),
             }),
         },
       ],
@@ -108,7 +116,7 @@ function Form({ kind, rule }: { kind: RuleKind; rule?: Rule }) {
       <Field
         label={t('Words')}
         placeholder={t('For example {words}', { words: t(ruleKinds[kind].example) })}
-        hint={t('Separate several with commas. /CVE-\\d+/ is a regular expression.')}
+        hint={form.found || t('Separate several with commas.')}
         value={form.terms}
         onChange={(terms) => change({ terms })}
       />
@@ -187,7 +195,9 @@ function Form({ kind, rule }: { kind: RuleKind; rule?: Rule }) {
         look="solid"
         busy={form.busy}
         onTap={async () => {
-          if (await form.save()) goBack()
+          if (!(await form.save())) return
+          if (kind === 'alert') await askToNotify()
+          goBack()
         }}
       >
         {t('Save')}

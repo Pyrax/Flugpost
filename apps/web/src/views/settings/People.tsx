@@ -4,7 +4,16 @@ import { toast } from '@flugpost/app/toast'
 import type { Output } from '@flugpost/core'
 import { Copy, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Dialog, Field, Loading, Menu, Switch, useConfirm } from '../../ui/index.tsx'
+import {
+  Button,
+  Dialog,
+  Field,
+  Loading,
+  Menu,
+  Switch,
+  toClipboard,
+  useConfirm,
+} from '../../ui/index.tsx'
 import { Section } from './parts.tsx'
 
 type Group = Output<'groups.list'>[number]
@@ -137,7 +146,7 @@ export function People() {
           look="solid"
           className="justify-self-end"
           onClick={async () => {
-            await navigator.clipboard.writeText(link?.url ?? '')
+            if (!(await toClipboard(link?.url ?? ''))) return
             toast(t('Link copied'))
           }}
         >

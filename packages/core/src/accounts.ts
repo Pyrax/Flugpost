@@ -98,11 +98,11 @@ export async function readSession(system: System, token: string): Promise<Sessio
   const time = system.now()
   if (time - usedAt > day / 24) {
     const life = lifetimes[row.kind]
-    await system.db.run('UPDATE sessions SET used_at = ?, expires_at = ? WHERE id = ?', [
-      time,
-      row.kind === 'web' && life ? time + life : null,
-      id,
-    ])
+    // Browsers stay signed in as long as they are used. An invitation ends on its day.
+    await system.db.run(
+      `UPDATE sessions SET used_at = ?${row.kind === 'web' ? ', expires_at = ?' : ''} WHERE id = ?`,
+      row.kind === 'web' ? [time, time + (life ?? 0), id] : [time, id],
+    )
   }
   return session
 }
@@ -141,6 +141,13 @@ export async function createUser(
   return id
 }
 
+export const findUser = (system: System, name: string) =>
+  first<{ id: string; password: string | null }>(
+    system.db,
+    'SELECT id, password FROM users WHERE name = ?',
+    [name.trim()],
+  )
+
 /** Checked even when the name is unknown, so the time it takes does not tell which names exist. */
 const nobody = `${rounds}.${toBase64(new Uint8Array(16))}.${toBase64(new Uint8Array(32))}`
 
@@ -149,11 +156,7 @@ export async function login(
   name: string,
   password: string,
 ): Promise<string | undefined> {
-  const user = await first<{ id: string; password: string | null }>(
-    system.db,
-    'SELECT id, password FROM users WHERE name = ?',
-    [name.trim()],
-  )
+  const user = await findUser(system, name)
   const isRight = await checkPassword(password.slice(0, 200), user?.password ?? nobody)
   return user?.password && isRight ? user.id : undefined
 }
@@ -178,9 +181,16 @@ export async function setPassword(
   ])
 }
 
-/** Gives every member of a group its feeds, and takes back what is no longer assigned. */
+/** Takes back feeds that are no longer assigned, and gives every member of a group its feeds. */
 export async function applyGroups(context: Context): Promise<void> {
   const { db, now } = context
+  // First, because another group may assign the same feed and bring it back.
+  await db.run(
+    `UPDATE subscriptions SET deleted = 1, group_id = NULL, updated_at = ? WHERE group_id IS NOT NULL AND NOT EXISTS
+      (SELECT 1 FROM group_members gm JOIN group_feeds gf ON gf.group_id = gm.group_id
+        WHERE gm.group_id = subscriptions.group_id AND gm.user_id = subscriptions.user_id AND gf.feed_id = subscriptions.feed_id)`,
+    [now()],
+  )
   const missing = await db.all<{
     userId: string
     feedId: string
@@ -228,12 +238,6 @@ export async function applyGroups(context: Context): Promise<void> {
     )
     for (const { userId, feedId } of part) await markOldRead(context, feedId, userId)
   }
-  await db.run(
-    `UPDATE subscriptions SET deleted = 1, group_id = NULL, updated_at = ? WHERE group_id IS NOT NULL AND NOT EXISTS
-      (SELECT 1 FROM group_members gm JOIN group_feeds gf ON gf.group_id = gm.group_id
-        WHERE gm.group_id = subscriptions.group_id AND gm.user_id = subscriptions.user_id AND gf.feed_id = subscriptions.feed_id)`,
-    [now()],
-  )
   context.emit({ type: 'changed', topics: ['feeds', 'articles', 'accounts'] })
 }
 
@@ -245,6 +249,7 @@ export async function removeUser(context: Context, id: string): Promise<void> {
     'settings',
     'rules',
     'notices',
+    'deliveries',
     'ai_texts',
     'ai_usage',
     'summaries',

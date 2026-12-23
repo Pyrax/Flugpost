@@ -5,6 +5,7 @@ import { hasBudget } from './ai/usage.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
 import { noticeStatement } from './notices.ts'
+import { firstLine } from './saving.ts'
 import { readSettings, readValue, writeValue } from './settings.ts'
 
 const day = 86_400_000
@@ -161,6 +162,7 @@ export async function makeSummary(
   context: Context,
   period: Period,
   id: string,
+  mayUseAi = true,
 ): Promise<Summary | undefined> {
   const { db, userId, now, changed } = context
   const { timeZone, ai } = await readSettings(db, userId)
@@ -171,7 +173,9 @@ export async function makeSummary(
     story.articles.map(({ id, title, outlet, url }): Source => ({ id, title, outlet, url })),
   )
   const useAi =
-    Boolean(await modelFor(context, userId, 'chat')) && (await hasBudget(context, userId))
+    mayUseAi &&
+    Boolean(await modelFor(context, userId, 'chat')) &&
+    (await hasBudget(context, userId))
   const written = useAi
     ? await write(context, period, stories, ai)
     : { content: outline(stories), model: null, prompt: null }
@@ -319,46 +323,66 @@ export function localTime(now: number, timeZone: string) {
   }
 }
 
-/** Writes the summaries that are due today. After a day offline, today's is still made once. */
-export async function writeDueSummaries(context: Context): Promise<void> {
+interface DigestState {
+  date: string
+  /** How often writing failed on this day. */
+  failures: number
+  isDone: boolean
+}
+
+/**
+ * Writes the summaries that are due today and tells whether there are any. After a day offline, today's is still made once.
+ * When the AI fails three times, the summary is put together without it, because a plain one is better than none.
+ */
+export async function writeDueSummaries(context: Context): Promise<boolean> {
   const { db, userId, now } = context
-  const { digests, timeZone, notifications } = await readSettings(db, userId)
+  const { digests, timeZone } = await readSettings(db, userId)
   const { date, time, weekday } = localTime(now(), timeZone)
-  if (time < digests.at || (await readValue<string>(db, userId, 'device:digests')) === date) return
+  const before = await readValue<DigestState>(db, userId, 'device:digests')
+  const state = before?.date === date ? before : { date, failures: 0, isDone: false }
+  if (time < digests.at || state.isDone) return false
+  const keep = async (change: Partial<DigestState>) => {
+    const { sql, params } = writeValue(userId, 'device:digests', { ...state, ...change }, now())
+    await db.run(sql, params)
+  }
   const due: [SummaryKind & keyof typeof lengths, string?][] = [
     ...(digests.daily ? ([['day']] as ['day'][]) : []),
     ...(digests.weekly && weekday === 'Mon' ? ([['week']] as ['week'][]) : []),
     ...(digests.monthly && date.endsWith('-01') ? ([['month']] as ['month'][]) : []),
     ...digests.topics.map((topic): ['topic', string] => ['topic', topic]),
   ]
-  const { sql, params } = writeValue(userId, 'device:digests', date, now())
-  await db.run(sql, params)
-  for (const [kind, topic] of due) {
-    // The id is the same on every device, so two synced devices do not write the same summary twice.
-    const id = [kind, topic?.toLowerCase(), date].filter(Boolean).join('-')
-    if (
-      await first(db, 'SELECT 1 AS yes FROM summaries WHERE user_id = ? AND id = ?', [userId, id])
-    )
-      continue
-    const summary = await makeSummary(context, periodOf(kind, now(), topic), id)
-    if (!summary || !digests.notify || !notifications.enabled) continue
-    const notice = noticeStatement({
-      userId,
-      kind: 'summary',
-      title: summary.title,
-      body: firstLine(summary.content),
-      summaryId: id,
-      status: 'new',
-      now: now(),
-    })
-    await db.run(notice.sql, notice.params)
-    context.changed('notices')
+  let wrote = false
+  try {
+    for (const [kind, topic] of due) {
+      // The id is the same on every device, so two synced devices do not write the same summary twice.
+      const id = [kind, topic?.toLowerCase(), date].filter(Boolean).join('-')
+      const exists = 'SELECT 1 AS yes FROM summaries WHERE user_id = ? AND id = ?'
+      if (await first(db, exists, [userId, id])) continue
+      const summary = await makeSummary(
+        context,
+        periodOf(kind, now(), topic),
+        id,
+        state.failures < 2,
+      )
+      if (!summary) continue
+      wrote = true
+      if (!digests.notify) continue
+      const notice = noticeStatement({
+        userId,
+        kind: 'summary',
+        title: summary.title,
+        body: firstLine(summary.content),
+        summaryId: id,
+        status: 'new',
+        now: now(),
+      })
+      await db.run(notice.sql, notice.params)
+      context.changed('notices')
+    }
+  } catch (error) {
+    await keep({ failures: state.failures + 1 })
+    throw error
   }
+  await keep({ isDone: true })
+  return wrote
 }
-
-const firstLine = (markdown: string) =>
-  (markdown.split('\n').find((line) => line.trim() && !line.startsWith('#')) ?? '')
-    .replace(/\[\d+\]/g, '')
-    .replace(/[*_`]|^- /g, '')
-    .trim()
-    .slice(0, 240)

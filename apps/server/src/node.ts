@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:f
 import { networkInterfaces, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createEngine, type Host, httpOver, UserError } from '@flugpost/core'
+import { createEngine, type Host, httpOver, programLimits, UserError } from '@flugpost/core'
 import { hasUsers } from '@flugpost/core/accounts'
 import { migrate } from '@flugpost/core/schema'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
@@ -16,17 +16,19 @@ import { readConfig } from './config.ts'
 import { createMailer } from './mail.ts'
 import { createFetch } from './network.ts'
 import { createPush } from './push.ts'
+import { resetLink } from './reset.ts'
 
 const config = readConfig()
 await mkdir(config.data, { recursive: true })
 const db = openNodeDb(join(config.data, 'flugpost.db'))
 // The keys for push are in the database, so its tables must exist first.
 await migrate(db)
-const push = await createPush(db, config.url)
 
 const send = createFetch(config.allowPrivate)
+const push = await createPush(db, send, config.url)
 const host: Host = {
   kind: 'server',
+  url: config.url,
   fetch: send,
   files: config.folder ? filesBelow(config.folder) : undefined,
   runProgram: config.programs.length > 0 ? programs(config.programs) : undefined,
@@ -35,6 +37,16 @@ const host: Host = {
   sendPush: push.send,
 }
 const engine = await createEngine({ db, http: httpOver(send), host })
+
+// node server.js reset NAME      for an administrator who is locked out
+// node server.js backup FILE     while the server runs
+const [task, value = ''] = process.argv.slice(2)
+if (task) {
+  if (task === 'reset') console.log(await resetLink(engine.system, value, config.url))
+  else if (task === 'backup') await db.run('VACUUM INTO ?', [resolve(value)])
+  else throw new Error(`There is no task named ${task}.`)
+  process.exit(0)
+}
 
 const app = createApp({
   engine,
@@ -138,7 +150,9 @@ function filesBelow(root: string): NonNullable<Host['files']> {
 }
 
 /** Runs an AI program of the administrator in an empty folder, without the secrets of this server. */
-function programs(allowed: string[]): NonNullable<Host['runProgram']> {
+function programs(names: string[]): NonNullable<Host['runProgram']> {
+  // The program of Claude Code is called claude. Both names work in the settings.
+  const allowed = names.map((name) => name.replace(/^claude-code$/, 'claude'))
   return async (program, args, input) => {
     if (!allowed.includes(program)) throw new UserError(`This server does not run ${program}.`)
     const folder = await mkdtemp(join(tmpdir(), 'flugpost-'))
@@ -148,7 +162,12 @@ function programs(allowed: string[]): NonNullable<Host['runProgram']> {
         const child = execFile(
           program,
           args,
-          { cwd: folder, env, timeout: 300_000, maxBuffer: 20_000_000 },
+          {
+            cwd: folder,
+            env: { ...env, ...programLimits },
+            timeout: 300_000,
+            maxBuffer: 20_000_000,
+          },
           (error, stdout, stderr) =>
             error
               ? fail(new UserError(stderr.trim().slice(0, 300) || `${program} failed.`))

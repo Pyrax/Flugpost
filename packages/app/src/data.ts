@@ -51,8 +51,9 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'accounts.list': ['accounts'],
   'groups.list': ['accounts', 'feeds'],
   'sync.state': ['settings'],
-  'markdown.state': ['settings'],
+  'markdown.state': ['settings', 'connections'],
   'plugins.list': ['settings'],
+  'connections.list': ['connections'],
   'discover.browse': ['feeds'],
   'stats.reading': ['feeds'],
 }
@@ -133,15 +134,26 @@ export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
 
 export function useMarks() {
   const run = useRun()
+  const read = async (ids: string[], read = true) => {
+    patchArticles(ids, { read })
+    // One request takes 500 articles. A whole month of news can be more.
+    for (let at = 0; at < ids.length; at += 500) {
+      const part = ids.slice(at, at + 500)
+      if ((await run('articles.mark', { ids: part, read })) !== false) continue
+      patchArticles(ids.slice(at), { read: !read })
+      return
+    }
+  }
   return {
-    async read(ids: string[], read = true) {
-      patchArticles(ids, { read })
-      await run('articles.mark', { ids, read })
-    },
+    read,
+    /** A story that several outlets report on is read once, not once for each of them. */
+    readStory: ({ id, others }: Pick<ArticleRow, 'id' | 'others'>, isRead = true) =>
+      read([id, ...others.map((other) => other.id)], isRead),
     async bookmark(id: string, bookmarked: boolean) {
       patchArticles([id], { bookmarked })
       play(bookmarked ? 'save' : 'done')
-      await run('articles.mark', { ids: [id], bookmarked })
+      if ((await run('articles.mark', { ids: [id], bookmarked })) === false)
+        return patchArticles([id], { bookmarked: !bookmarked })
       if (!bookmarked)
         toast(t('Bookmark removed'), {
           undo: () => {
@@ -167,7 +179,15 @@ export function useLiveUpdates(client: Client): void {
       // New settings and rules change what belongs into a list. New articles only announce themselves.
       if (now.has('settings') || now.has('rules'))
         void queries.invalidateQueries({ queryKey: ['articles.list'] })
-      else if (now.has('articles')) void queries.invalidateQueries({ queryKey: ['head'] })
+      else if (now.has('articles')) {
+        void queries.invalidateQueries({ queryKey: ['head'] })
+        // Nobody is reading in an empty list, so it fills on its own.
+        void queries.invalidateQueries({
+          queryKey: ['articles.list'],
+          predicate: ({ state }) =>
+            (state.data as InfiniteData<ListPage> | undefined)?.pages[0]?.articles.length === 0,
+        })
+      }
     }
     return client.subscribe((event: EngineEvent) => {
       if (event.type !== 'changed') return

@@ -2,13 +2,27 @@ import { type System, UserError } from '../context.ts'
 import { type Answer, estimate, type Question, readJson, type ToolCall } from './ask.ts'
 import type { Model } from './connections.ts'
 
+/** What these programs could otherwise reach on this computer. */
+const codexTools = [
+  'shell_tool',
+  'unified_exec',
+  'view_image',
+  'apps',
+  'plugins',
+  'browser_use',
+  'computer_use',
+  'image_generation',
+]
+
 /**
  * AI programs that are already installed and signed in, such as Claude Code. Each one gets the text on its input and
- * runs without tools or in a read-only sandbox, so an article cannot make it do anything on this computer.
+ * runs with its tools for files, commands and the web switched off, so an article cannot make it do anything here.
  */
 const programs: Record<
   string,
   {
+    /** The versions whose limits are known to work. */
+    version?: RegExp
     args(model: string, system: string): string[]
     read(output: string): Partial<Answer> & { text: string }
   }
@@ -56,12 +70,18 @@ const programs: Record<
       'read-only',
       '--skip-git-repo-check',
       '--ephemeral',
+      '--ignore-user-config',
+      '--no-subagents',
+      '--web-search',
+      'disabled',
+      ...codexTools.flatMap((tool) => ['--disable', tool]),
       ...(model ? ['--model', model] : []),
       '-',
     ],
     read: (output) => ({ text: output.trim() }),
   },
   opencode: {
+    version: /^1\./,
     args: (model) => ['run', '--pure', '--format', 'json', ...(model ? ['--model', model] : [])],
     read(output) {
       const text = output
@@ -84,6 +104,11 @@ export async function askProgram(
   const program = programs[provider.id]
   if (!program || !provider.program || !system.host.runProgram)
     throw new UserError(`${provider.name} does not work on this device.`)
+  if (program.version) {
+    const version = (await system.host.runProgram(provider.program, ['--version'], '')).trim()
+    if (!program.version.test(version))
+      throw new UserError(`Flugpost does not know ${provider.name} ${version} yet.`)
+  }
   const instructions = question.tools?.length
     ? `${question.system}\n\n${toolText(question.tools)}`
     : question.system

@@ -12,6 +12,7 @@ import {
   Palette,
   RefreshCw,
   ScrollText,
+  Send,
   Sparkles,
 } from 'lucide'
 import type { ComponentType } from 'react'
@@ -20,6 +21,7 @@ import { Page } from '../ui/form.tsx'
 import { Line } from '../ui/index.tsx'
 import { Ai, ConnectAi, PickModel } from './settings/Ai.tsx'
 import { Appearance } from './settings/Appearance.tsx'
+import { Connections, ConnectService } from './settings/Connections.tsx'
 import { MarkdownSettings } from './settings/Markdown.tsx'
 import { About, Data } from './settings/More.tsx'
 import { Notifications } from './settings/Notifications.tsx'
@@ -35,6 +37,7 @@ const sections: Record<string, { title: string; icon: IconNode; Body: ComponentT
   filters: { title: 'Filters', icon: Filter, Body: Filters },
   summaries: { title: 'Summaries', icon: ScrollText, Body: SummarySettings },
   ai: { title: 'AI', icon: Sparkles, Body: Ai },
+  connections: { title: 'Connections', icon: Send, Body: Connections },
   markdown: { title: 'Markdown and Obsidian', icon: FileText, Body: MarkdownSettings },
   sync: { title: 'Sync', icon: RefreshCw, Body: SyncSettings },
   data: { title: 'Import and export', icon: Import, Body: Data },
@@ -45,6 +48,7 @@ const sections: Record<string, { title: string; icon: IconNode; Body: ComponentT
 export function Settings({ id = '' }: { id?: string }) {
   const [name = '', first, second] = id.split(' ')
   if (name === 'rule') return <EditRule kind={first as RuleKind} id={second} />
+  if (name === 'link' && first) return <ConnectService service={first} connection={second} />
   if (name === 'connect') return <ConnectAi provider={first} />
   if (name === 'model') return <PickModel role={first as AiRole} />
   if (name === 'sync' && first) return <ConnectSync kind={first as 'server'} />

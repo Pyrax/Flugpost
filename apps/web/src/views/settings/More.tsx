@@ -17,6 +17,7 @@ import {
   pickFile,
   Switch,
   saveFile,
+  toClipboard,
   useConfirm,
   useDraft,
 } from '../../ui/index.tsx'
@@ -153,10 +154,6 @@ export function MarkdownSettings() {
     settings?.markdown.vault ?? '',
     (next) => void set({ markdown: { vault: next } }),
   )
-  const webhook = useDraft(
-    settings?.markdown.webhook ?? '',
-    (next) => void set({ markdown: { webhook: next } }),
-  )
   if (!settings || !me) return <Loading />
   const { markdown } = settings
   const pick = platform().pickFolder
@@ -222,28 +219,6 @@ export function MarkdownSettings() {
           hint={t('Adds an "Open in Obsidian" button to every article and summary.')}
           {...vault}
         />
-      </Section>
-      <Section
-        title={t('Other programs')}
-        about={t(
-          'Every saved item can also be sent to an address as JSON with its Markdown, for example to n8n or a script.',
-        )}
-      >
-        <Field
-          className="py-3"
-          type="url"
-          label={t('Webhook')}
-          placeholder="https://"
-          hint={state?.webhookError && <span className="text-alert">{state.webhookError}</span>}
-          {...webhook}
-        />
-        {me.host === 'server' && (
-          <p className="text-[0.9375rem] text-muted leading-relaxed">
-            {t(
-              'Scripts and MCP clients can use the same commands as this app. Create a key for them under Devices.',
-            )}
-          </p>
-        )}
       </Section>
     </>
   )
@@ -529,7 +504,7 @@ function Devices() {
           look="solid"
           className="justify-self-end"
           onClick={async () => {
-            await navigator.clipboard.writeText(key ?? '')
+            if (!(await toClipboard(key ?? ''))) return
             toast(t('Key copied'))
           }}
         >
@@ -826,6 +801,7 @@ export const shortcuts: [string[], string][] = [
   [['m'], 'Read or unread'],
   [['s'], 'Bookmark'],
   [['n'], 'Write a note'],
+  [['o'], 'Send to'],
   [['v'], 'Open the website'],
   [['a'], 'Ask the assistant'],
   [['/'], 'Search'],

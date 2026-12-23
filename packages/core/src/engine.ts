@@ -4,6 +4,7 @@ import { accountCommands } from './commands/accounts.ts'
 import { aiCommands } from './commands/ai.ts'
 import { articleCommands } from './commands/articles.ts'
 import { chatCommandsOf } from './commands/chat.ts'
+import { connectionCommands } from './commands/connections.ts'
 import { discoverCommands } from './commands/discover.ts'
 import { feedCommands } from './commands/feeds.ts'
 import { personalCommands } from './commands/personal.ts'
@@ -22,12 +23,12 @@ import {
   UserError,
 } from './context.ts'
 import type { Db } from './db.ts'
+import { deliver } from './deliver.ts'
 import { fillGaps } from './feed/previews.ts'
 import type { Http } from './http.ts'
-import { announceNews, sendNotices } from './notices.ts'
+import { announceNews } from './notices.ts'
 import { syncIfDue } from './places.ts'
 import { prune, refreshDue } from './refresh.ts'
-import { saveFiles } from './saving.ts'
 import { migrate } from './schema.ts'
 import { readValue, writeValue } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
@@ -39,6 +40,7 @@ export const commands = {
   ...feedCommands,
   ...personalCommands,
   ...savingCommands,
+  ...connectionCommands,
   ...summaryCommands,
   ...discoverCommands,
   ...aiCommands,
@@ -80,7 +82,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   const system: System = { db, http, host, now, emit }
 
   async function call<Name extends CommandName>(
-    who: { userId: string; role: Role },
+    who: { userId: string; role: Role; id?: string },
     name: Name,
     input: unknown,
   ): Promise<Output<Name>> {
@@ -91,12 +93,20 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     const parsed = definition.input.safeParse(input ?? {})
     if (!parsed.success) throw new UserError(problem(parsed.error))
     return (await definition.run(
-      forUser(system, who.userId, who.role),
+      forUser(system, who.userId, who.role, who.id),
       parsed.data,
     )) as Output<Name>
   }
 
-  let working: Promise<number> | undefined
+  /** Work that is still running, by name. Asking for it again joins it instead of starting it twice. */
+  const running = new Map<string, Promise<unknown>>()
+  function once<T>(name: string, run: () => Promise<T>): Promise<T> {
+    const already = running.get(name) as Promise<T> | undefined
+    if (already) return already
+    const work = run().finally(() => running.delete(name))
+    running.set(name, work)
+    return work
+  }
 
   async function lookUp(): Promise<void> {
     const { visitsAtOnce } = host
@@ -108,13 +118,27 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     }
   }
 
-  async function work(): Promise<number> {
+  async function fetchNews(): Promise<number> {
     const added = await refreshDue(system, host.visitsAtOnce)
     await lookUp()
+    return added
+  }
+
+  /** Messages go first and people do not wait for each other, because an AI can take minutes to answer. */
+  async function workFor(userId: string): Promise<void> {
+    const context = forUser(system, userId)
+    const send = () => once(`send ${userId}`, () => sendFor(context))
+    await send()
+    const wrote = await once(`think ${userId}`, () => thinkFor(context))
+    if (wrote) await send()
+  }
+
+  async function work(): Promise<number> {
+    const added = await once('fetch', fetchNews)
     const users = await db.all<{ user_id: string }>(
       'SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0',
     )
-    for (const { user_id: userId } of users) await workFor(forUser(system, userId))
+    await Promise.all(users.map(({ user_id: userId }) => workFor(userId)))
     return added
   }
 
@@ -122,12 +146,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     system,
     call,
     /** Called on a timer by the host, about once a minute. Returns the number of new articles. */
-    tick(): Promise<number> {
-      working ??= work().finally(() => {
-        working = undefined
-      })
-      return working
-    },
+    tick: work,
     prune: () => prune(system),
     subscribe(listener: (event: EngineEvent) => void) {
       listeners.add(listener)
@@ -152,16 +171,17 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 }
 
-/** The steps do not depend on each other: a failing AI service must not stop notifications or syncing. */
-async function workFor(context: Context): Promise<void> {
-  await quietly(context, 'ai', async () => {
-    await readForPerson(context)
-  })
-  await quietly(context, 'summaries', () => writeDueSummaries(context))
+async function sendFor(context: Context): Promise<void> {
   await quietly(context, 'news', () => announceNews(context))
-  await quietly(context, 'notices', () => sendNotices(context))
-  await quietly(context, 'files', () => saveFiles(context))
+  await quietly(context, 'messages', () => deliver(context))
   await quietly(context, 'sync', () => syncIfDue(context))
+}
+
+/** Tells whether there is something new to send. */
+async function thinkFor(context: Context): Promise<boolean> {
+  const asked = await quietly(context, 'ai', () => readForPerson(context))
+  const wrote = await quietly(context, 'summaries', () => writeDueSummaries(context))
+  return Boolean(asked || wrote)
 }
 
 interface Trouble {
@@ -169,15 +189,23 @@ interface Trouble {
   until: number
 }
 
-/** After a failure, a step rests for ten minutes instead of failing every minute. */
-async function quietly(context: Context, step: string, run: () => Promise<void>): Promise<void> {
+/**
+ * After a failure, a step rests for ten minutes instead of failing every minute. The steps do not depend on each other:
+ * a failing AI service must not stop messages or syncing.
+ */
+async function quietly<T>(
+  context: Context,
+  step: string,
+  run: () => Promise<T>,
+): Promise<T | undefined> {
   const { db, userId, now } = context
   const key = `device:trouble:${step}`
   const trouble = await readValue<Trouble | null>(db, userId, key)
-  if (trouble && trouble.until > now()) return
+  if (trouble && trouble.until > now()) return undefined
   let next: Trouble | null = null
+  let result: T | undefined
   try {
-    await run()
+    result = await run()
   } catch (error) {
     next = {
       message: error instanceof UserError ? error.message : 'This failed for an unknown reason.',
@@ -185,10 +213,11 @@ async function quietly(context: Context, step: string, run: () => Promise<void>)
     }
     if (!(error instanceof UserError)) console.error(`Flugpost: ${step} failed. ${error}`, error)
   }
-  if (!next && !trouble) return
+  if (!next && !trouble) return result
   const { sql, params } = writeValue(userId, key, next, now())
   await db.run(sql, params)
   context.changed(step === 'ai' || step === 'summaries' ? 'ai' : 'settings')
+  return result
 }
 
 function problem(error: z.ZodError): string {

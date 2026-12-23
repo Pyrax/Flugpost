@@ -43,11 +43,21 @@ export interface Answer {
   raw?: { model: string; content: unknown }
 }
 
+const patience = 5 * 60_000
+
 /** Asks one model. The three kinds of services share this one shape, so the rest of the app never tells them apart. */
 export function ask(system: System, target: Model, question: Question): Promise<Answer> {
-  if (target.provider.kind === 'program') return askProgram(system, target, question)
-  if (target.provider.kind === 'anthropic') return askClaude(system, target, question)
-  return askOpenAi(system, target, question)
+  const askOne = { program: askProgram, anthropic: askClaude, openai: askOpenAi }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const tooLong = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new UserError('The AI did not answer within five minutes.')),
+      patience,
+    )
+  })
+  return Promise.race([askOne[target.provider.kind](system, target, question), tooLong]).finally(
+    () => clearTimeout(timer),
+  )
 }
 
 /** Asks the model a person chose for a job, within their monthly limit, and records what it used. */

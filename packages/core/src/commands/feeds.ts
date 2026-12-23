@@ -250,9 +250,17 @@ const refresh = command({
     id: z.string().optional().describe('One feed. Leave out to check all feeds.'),
   }),
   async run(context, { id }) {
+    const { db, userId } = context
+    const broken = () =>
+      db.all<{ id: string; title: string; error: string }>(
+        `SELECT f.id, coalesce(s.title, f.title) AS title, f.error FROM feeds f
+          JOIN subscriptions s ON s.feed_id = f.id AND s.user_id = ? AND s.deleted = 0
+          WHERE f.error IS NOT NULL ${id ? 'AND f.id = ?' : ''} ORDER BY title COLLATE NOCASE`,
+        id ? [userId, id] : [userId],
+      )
     if (id) {
-      const feed = await first<FeedRow>(context.db, 'SELECT * FROM feeds WHERE id = ?', [id])
-      return { added: feed ? await refreshFeed(context, feed) : 0 }
+      const feed = await first<FeedRow>(db, 'SELECT * FROM feeds WHERE id = ?', [id])
+      return { added: feed ? await refreshFeed(context, feed) : 0, broken: await broken() }
     }
     // Feeds checked in the last two minutes are left alone, so pressing the button twice does no harm.
     await context.db.run(
@@ -260,7 +268,8 @@ const refresh = command({
         (SELECT feed_id FROM subscriptions WHERE user_id = ? AND deleted = 0)`,
       [context.now() - 120_000, context.userId],
     )
-    return { added: await refreshDue(context, context.host.visitsAtOnce ?? 500) }
+    const added = await refreshDue(context, context.host.visitsAtOnce ?? 500)
+    return { added, broken: await broken() }
   },
 })
 

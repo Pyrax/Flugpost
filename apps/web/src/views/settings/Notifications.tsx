@@ -1,6 +1,20 @@
-import { messageOf, useClient, useData, useRun } from '@flugpost/app/data'
+import {
+  type Connection,
+  type Service,
+  stateOf,
+  useConnections,
+  wishes,
+} from '@flugpost/app/connections'
+import { messageOf, useClient, useData } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
-import { perDayChoices, type RuleKind, ruleKinds, useRuleForm, useRules } from '@flugpost/app/rules'
+import {
+  perDayChoices,
+  type RuleKind,
+  ruleKinds,
+  useRuleActions,
+  useRuleForm,
+  useRules,
+} from '@flugpost/app/rules'
 import { choices } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import type { Rule, Settings } from '@flugpost/core'
@@ -19,8 +33,8 @@ import {
   Switch,
   TextArea,
   useConfirm,
-  useDraft,
 } from '../../ui/index.tsx'
+import { ConnectService, Services } from './Connections.tsx'
 import { Section, useSettings } from './parts.tsx'
 
 type Channel = Settings['notifications']['channels'][number]
@@ -28,14 +42,6 @@ type Channel = Settings['notifications']['channels'][number]
 export function Notifications() {
   const { settings, set } = useSettings()
   const { data: me } = useData('accounts.me')
-  const email = useDraft(
-    settings?.notifications.email ?? '',
-    (next) => void set({ notifications: { email: next } }),
-  )
-  const ntfy = useDraft(
-    settings?.notifications.ntfy ?? '',
-    (next) => void set({ notifications: { ntfy: next } }),
-  )
   if (!settings || !me) return null
   const { notifications } = settings
   const change = (patch: Partial<Settings['notifications']>) => void set({ notifications: patch })
@@ -56,7 +62,10 @@ export function Notifications() {
         <Switch
           label={t('Tell me about new articles')}
           checked={notifications.enabled}
-          onChange={(enabled) => change({ enabled })}
+          onChange={(enabled) => {
+            change({ enabled })
+            if (enabled && has('app')) void askToNotify()
+          }}
         />
         {notifications.enabled && (
           <>
@@ -83,44 +92,15 @@ export function Notifications() {
               : 'In this browser while Flugpost is open',
           )}
           checked={has('app')}
-          onChange={async (on) => {
-            if (on && !(await platform().mayNotify()))
-              toast(
-                t('The browser blocks notifications for this page. Allow them in its settings.'),
-                { tone: 'error' },
-              )
+          onChange={(on) => {
             channel('app', on)
+            if (on) void askToNotify()
           }}
         />
+        {has('app') && <Permission />}
         {me.can.push && <Push on={has('push')} onChange={(on) => channel('push', on)} />}
-        {me.can.mail && (
-          <>
-            <Switch
-              label={t('By email')}
-              checked={has('email')}
-              onChange={(on) => channel('email', on)}
-            />
-            {has('email') && (
-              <Field className="pb-3" type="email" label={t('Email address')} {...email} />
-            )}
-          </>
-        )}
-        <Switch
-          label="ntfy"
-          hint={t('A free app for phones that receives messages from any program')}
-          checked={has('ntfy')}
-          onChange={(on) => channel('ntfy', on)}
-        />
-        {has('ntfy') && (
-          <Field
-            className="pb-3"
-            type="url"
-            label={t('Address of your topic')}
-            placeholder="https://ntfy.sh/…"
-            {...ntfy}
-          />
-        )}
       </Section>
+      <Messengers />
       <Background />
       <Section title={t('Quiet hours')}>
         <Switch
@@ -153,6 +133,98 @@ export function Notifications() {
         )}
       </Section>
       <Recent />
+    </>
+  )
+}
+
+/** Asks the browser for permission and explains what to do when it says no. */
+async function askToNotify(): Promise<boolean> {
+  if (await platform().mayNotify()) return true
+  toast(t('The browser blocks notifications for this page. Allow them in its settings.'), {
+    tone: 'error',
+  })
+  return false
+}
+
+/** Without the permission of the browser, nothing would ever show up. */
+function Permission() {
+  const [state, setState] = useState(platform().noticeState())
+  const ask = async () => {
+    await askToNotify()
+    setState(platform().noticeState())
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-3 text-[0.9375rem]">
+      {state === 'yes' ? (
+        <Button
+          small
+          onClick={() => platform().notify('Flugpost', t('This is what a message looks like.'))}
+        >
+          {t('Send a test')}
+        </Button>
+      ) : (
+        <>
+          <span className="flex-1 basis-56 text-alert">
+            {t(
+              state === 'ask'
+                ? 'The browser has not allowed notifications yet.'
+                : 'The browser blocks notifications for this page. Allow them in its settings, next to the address.',
+            )}
+          </span>
+          {state === 'ask' && (
+            <Button small onClick={() => void ask()}>
+              {t('Allow')}
+            </Button>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+const isMessenger = ({ group }: Service) => group === 'chat' || group === 'push'
+
+/** Chats and push services that get messages, and the ones that could. */
+function Messengers() {
+  const { list, serviceOf } = useConnections()
+  const [open, setOpen] = useState<{ service: Service; connection?: Connection }>()
+  const connected = list?.flatMap((connection) => {
+    const service = serviceOf(connection.connector)
+    return service && isMessenger(service) ? [{ connection, service }] : []
+  })
+  return (
+    <>
+      {connected && connected.length > 0 && (
+        <Section title={t('Connected')}>
+          {connected.map(({ connection, service }) => {
+            const { text, isBroken } = stateOf(connection)
+            const gets = wishes.filter(([id]) => connection.sends[id]).map(([, name]) => t(name))
+            return (
+              <button
+                key={connection.id}
+                type="button"
+                className="feed-row w-full text-start"
+                onClick={() => setOpen({ service, connection })}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{connection.name}</span>
+                  <span className={cx('block text-sm', isBroken ? 'text-alert' : 'text-muted')}>
+                    {isBroken ? text : gets.join(', ') || t('Gets nothing on its own')}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
+        </Section>
+      )}
+      <Services only={isMessenger} onOpen={(service) => setOpen({ service })} />
+      {open && (
+        <ConnectService
+          key={open.connection?.id ?? open.service.id}
+          {...open}
+          onClose={() => setOpen(undefined)}
+        />
+      )}
     </>
   )
 }
@@ -285,7 +357,7 @@ function Recent() {
 
 export function Rules({ kind }: { kind: RuleKind }) {
   const rules = useRules(kind)
-  const run = useRun()
+  const actions = useRuleActions()
   const [editing, setEditing] = useState<Rule | 'new'>()
   const [dialog, confirm] = useConfirm()
   const text = ruleKinds[kind]
@@ -308,7 +380,7 @@ export function Rules({ kind }: { kind: RuleKind }) {
               { label: t('Edit'), run: () => setEditing(rule) },
               {
                 label: t(rule.enabled ? 'Pause' : 'Switch on'),
-                run: () => void run('rules.save', { ...rule, enabled: !rule.enabled }),
+                run: () => void actions.pause(rule),
               },
               {
                 label: t('Delete'),
@@ -320,7 +392,7 @@ export function Rules({ kind }: { kind: RuleKind }) {
                       action: t('Delete'),
                     })
                   )
-                    await run('rules.remove', { id: rule.id })
+                    await actions.remove(rule)
                 },
               },
             ]}
@@ -346,19 +418,23 @@ export function Rules({ kind }: { kind: RuleKind }) {
 function EditRule({ kind, rule, onClose }: { kind: RuleKind; rule?: Rule; onClose: () => void }) {
   const form = useRuleForm(kind, rule)
   const { words, where, change } = form
+  const { settings } = useSettings()
+  const channels = settings?.notifications.channels
   return (
     <Dialog title={rule ? rule.name : t(ruleKinds[kind].add)} open onClose={onClose}>
       <form
         className="grid gap-4"
         onSubmit={async (event) => {
           event.preventDefault()
-          if (await form.save()) onClose()
+          if (!(await form.save())) return
+          onClose()
+          if (kind === 'alert' && channels?.includes('app')) await askToNotify()
         }}
       >
         <Field
           label={t('Words')}
           placeholder={t('For example {words}', { words: t(ruleKinds[kind].example) })}
-          hint={t('Separate several with commas. /CVE-\\d+/ is a regular expression.')}
+          hint={form.found || t('Separate several with commas.')}
           value={form.terms}
           onChange={(event) => change({ terms: event.target.value })}
         />

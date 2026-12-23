@@ -3,6 +3,8 @@ import { toMarkdown } from '../content/markdown.ts'
 import { parseContent } from '../content/nodes.ts'
 import { type Command, type Context, UserError } from '../context.ts'
 import { first } from '../db.ts'
+import { catalog } from '../feed/catalog.ts'
+import { completeUrl } from '../feed/discover.ts'
 import { newId } from '../id.ts'
 import { readSettings } from '../settings.ts'
 import { askFor, type Message, type Tool, type ToolCall } from './ask.ts'
@@ -42,16 +44,37 @@ const maxSteps = 10
 export const chatCommands = (registry: Registry) =>
   Object.entries(registry).filter(([name, { access }]) => !access && !name.startsWith('chat.'))
 
-/** Deleting, exporting and changing settings always need a yes. So does any web address the person did not type. */
+/** Besides everything that deletes, these change what the person sees or wrote, or carry data out of the app. */
+const asksAlways = new Set([
+  'settings.update',
+  'rules.save',
+  'articles.note',
+  'connections.send',
+  'feeds.import',
+  'feeds.export',
+])
+
+/** An article could talk the assistant into things, so what matters needs a yes from the person. */
 export function needsYes(name: string, command: Command, input: unknown, typed: string): boolean {
-  if (command.effect === 'danger' || name === 'settings.update' || name.endsWith('.export'))
-    return true
-  const urls = JSON.stringify(input ?? {}).match(/[\w-]+(\.[\w-]+)+/g) ?? []
-  // An article could tell the assistant to visit an address that carries private data away.
-  return (
-    (name === 'feeds.add' || name === 'feeds.find') &&
-    urls.some((url) => !typed.toLowerCase().includes(url.toLowerCase()))
-  )
+  if (command.effect === 'danger' || asksAlways.has(name)) return true
+  const { url, bookmarked } = (input ?? {}) as { url?: unknown; bookmarked?: unknown }
+  if (name === 'articles.mark') return bookmarked === false
+  return (name === 'feeds.add' || name === 'feeds.find') && !isKnownAddress(url, typed)
+}
+
+/** True for the catalog and for what the person typed. Any other address could carry private data away. */
+function isKnownAddress(address: unknown, typed: string): boolean {
+  const target = typeof address === 'string' ? completeUrl(address) : undefined
+  if (!target) return false
+  if (catalog.some(({ url }) => url === target)) return true
+  const { host, search } = new URL(target)
+  return (typed.match(/[^\s<>"'()]+\.[^\s<>"'()]+/g) ?? []).some((word) => {
+    const own = completeUrl(word.replace(/[.,;:!?]+$/, ''))
+    return (
+      own === target ||
+      (!search && own && new URL(own).host.replace(/^www\./, '') === host.replace(/^www\./, ''))
+    )
+  })
 }
 
 /** One line for each command, such as: feeds.add {url, folderId?, title?}: Subscribe to a feed. */

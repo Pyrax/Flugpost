@@ -1,0 +1,56 @@
+import { hashId } from './id.ts'
+
+/** A Markdown file for a notes app. The path has no leading slash. */
+export interface MarkdownFile {
+  path: string
+  /** Used when another item already has the first path. */
+  otherPath: string
+  content: string
+  /** The article or summary it was made from. */
+  source: { kind: 'article' | 'summary'; id: string }
+}
+
+/** Remembers which file belongs to which article, and what was written into it. */
+export interface FileLog {
+  find(id: string): Promise<{ path: string; hash: string } | undefined>
+  keep(id: string, path: string, hash: string): Promise<void>
+}
+
+export interface Disk {
+  read(path: string): Promise<string | undefined>
+  write(path: string, content: string): Promise<void>
+}
+
+/**
+ * Writes a file without ever touching the work of a person. A file that was changed, moved or deleted since Flugpost
+ * wrote it belongs to them now, and so does a file that was there before. Tells whether something was written.
+ */
+export async function writeCarefully(
+  disk: Disk,
+  log: FileLog,
+  { source, path, otherPath, content }: MarkdownFile,
+): Promise<boolean> {
+  const write = async (path: string) => {
+    await disk.write(path, content)
+    await log.keep(source.id, path, hashId(content))
+    return true
+  }
+  const known = await log.find(source.id)
+  if (known) {
+    const there = await disk.read(known.path)
+    return there !== undefined && hashId(there) === known.hash && there !== content
+      ? write(known.path)
+      : false
+  }
+  // Another device may have written this article into the same vault.
+  const mark = /^(source|kind): .+$/m.exec(content)?.[0]
+  for (const place of [path, otherPath]) {
+    const there = await disk.read(place)
+    if (there === undefined) return write(place)
+    if (mark && there.includes(mark)) {
+      await log.keep(source.id, place, there === content ? hashId(content) : '')
+      return false
+    }
+  }
+  return false
+}

@@ -1,0 +1,119 @@
+import type { Output, Sends } from '@flugpost/core'
+import { useMemo, useState } from 'react'
+import { useData, useRun } from './data.ts'
+import { play } from './feedback.ts'
+import { plural, shortTime, t } from './language.ts'
+import { toast } from './toast.ts'
+
+type Catalog = Output<'connections.catalog'>
+export type Service = Catalog['connectors'][number]
+export type Connection = Output<'connections.list'>[number]
+
+/** What a service can get on its own, in the words of the settings. */
+export const wishes: [id: keyof Sends, label: string][] = [
+  ['bookmarks', 'Bookmarks and notes'],
+  ['summaries', 'Summaries'],
+  ['alerts', 'Alerts'],
+  ['news', 'New articles, as one message'],
+]
+
+export function useConnections() {
+  const run = useRun()
+  const { data: list } = useData('connections.list')
+  const { data: catalog } = useData('connections.catalog')
+  return {
+    list,
+    services: catalog?.connectors,
+    serviceOf: (id: string) => catalog?.connectors.find((service) => service.id === id),
+    async test({ id, name }: Connection) {
+      if ((await run('connections.test', { id })) !== false)
+        toast(t('Sent. Look for it in {name}.', { name }))
+    },
+    toggle: ({ id }: Connection, wish: keyof Sends, on: boolean) =>
+      run('connections.change', { id, sends: { [wish]: on } }),
+    remove: ({ id }: Connection) => run('connections.remove', { id }),
+  }
+}
+
+/** The services that match what someone types, in their groups. */
+export function useServices(query: string) {
+  const { data } = useData('connections.catalog')
+  return useMemo(() => {
+    const words = query.trim().toLowerCase()
+    const found = (data?.connectors ?? []).filter(({ name, id }) =>
+      `${name} ${id}`.toLowerCase().includes(words),
+    )
+    return Object.entries(data?.groups ?? {})
+      .map(([id, name]) => ({
+        id,
+        name,
+        services: found
+          .filter(({ group }) => group === id)
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      }))
+      .filter(({ services }) => services.length > 0)
+  }, [data, query])
+}
+
+/** Tells in one line how a connection is doing. */
+export function stateOf({ sentAt, error, waiting, lost }: Connection): {
+  text: string
+  isBroken: boolean
+} {
+  if (error)
+    return {
+      text: [
+        error,
+        waiting > 0 && t('It is tried again on its own.'),
+        lost > 0 && plural(lost, '{n} thing did not arrive.', '{n} things did not arrive.'),
+      ]
+        .filter(Boolean)
+        .join(' '),
+      isBroken: true,
+    }
+  return {
+    text: sentAt ? t('Last used: {time}', { time: shortTime(sentAt) }) : t('Nothing sent yet'),
+    isBroken: false,
+  }
+}
+
+/** Everything one enters to connect a service or to change it later. */
+export function useConnectionForm(service: Service, connection?: Connection) {
+  const run = useRun()
+  const [busy, setBusy] = useState(false)
+  const [name, setName] = useState(connection?.name ?? service.name)
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      service.fields.map(({ id, value }) => [id, connection?.values[id] ?? value ?? '']),
+    ),
+  )
+  const [sends, setSends] = useState<Partial<Sends>>(connection?.sends ?? service.suggests)
+  return {
+    busy,
+    name,
+    setName,
+    values,
+    change: (id: string, value: string) => setValues((now) => ({ ...now, [id]: value })),
+    sends,
+    wish: (id: keyof Sends, on: boolean) => setSends((now) => ({ ...now, [id]: on })),
+    isComplete: service.fields.every(
+      ({ id, optional, secret }) =>
+        optional || Boolean(values[id]?.trim()) || Boolean(secret && connection),
+    ),
+    async save(): Promise<boolean> {
+      setBusy(true)
+      const result = await run('connections.save', {
+        id: connection?.id,
+        connector: service.id,
+        name: name.trim() || service.name,
+        values,
+        sends,
+      })
+      setBusy(false)
+      if (!result) return false
+      play('done')
+      toast(t('A test is on its way to {name}.', { name: name.trim() || service.name }))
+      return true
+    },
+  }
+}

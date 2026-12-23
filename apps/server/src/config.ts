@@ -15,9 +15,9 @@ export const readConfig = (env: NodeJS.ProcessEnv = process.env) => {
     /** The address people open, such as https://news.example.org. Used in e-mails and for push. */
     url: env.FLUGPOST_URL?.replace(/\/+$/, ''),
     /** The first account needs this code, so nobody else can take over a new server. */
-    setupCode: isLocal
-      ? undefined
-      : (env.FLUGPOST_SETUP_CODE ?? randomBytes(4).toString('hex').toUpperCase()),
+    setupCode:
+      env.FLUGPOST_SETUP_CODE?.trim() ||
+      (isLocal ? undefined : randomBytes(4).toString('hex').toUpperCase()),
     allowPrivate: yes(env.FLUGPOST_ALLOW_PRIVATE_NETWORK),
     /** Behind a proxy the address of the visitor is in X-Forwarded-For. */
     trustProxy: yes(env.FLUGPOST_TRUST_PROXY),

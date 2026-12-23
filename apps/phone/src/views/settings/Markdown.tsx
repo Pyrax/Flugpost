@@ -76,22 +76,6 @@ export function MarkdownSettings() {
           />
         </view>
       </Group>
-      <Group
-        title={t('Other programs')}
-        about={t(
-          'Every saved item can also be sent to an address as JSON with its Markdown, for example to n8n or a script.',
-        )}
-      >
-        <view className="pt-2">
-          <SavedField
-            label={t('Webhook')}
-            placeholder="https://"
-            problem={state?.webhookError ?? undefined}
-            value={markdown.webhook}
-            onSave={(webhook) => void set({ markdown: { webhook } })}
-          />
-        </view>
-      </Group>
     </>
   )
 }

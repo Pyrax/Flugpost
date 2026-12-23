@@ -2,7 +2,7 @@ import { queries, useMarks, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import type { Article, ArticleRow } from '@flugpost/core'
-import { saveFile } from '../ui/index.tsx'
+import { saveFile, toClipboard } from '../ui/index.tsx'
 
 /** Everything one can do with an article, used by the reader, the lists and the keyboard. */
 export function useArticleActions() {
@@ -35,7 +35,7 @@ export function useArticleActions() {
       // Long texts do not fit into an address on every system, so they travel over the clipboard.
       if (file.content.length < 6000) target.set('content', file.content)
       else {
-        await navigator.clipboard.writeText(file.content)
+        if (!(await toClipboard(file.content))) return
         target.set('clipboard', 'true')
       }
       location.href = `obsidian://new?${target.toString().replace(/\+/g, '%20')}`
@@ -57,10 +57,5 @@ export function useArticleActions() {
 }
 
 async function copy(text: string, done: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    toast(done)
-  } catch {
-    toast(t('The browser did not allow copying.'), { tone: 'error' })
-  }
+  if (await toClipboard(text)) toast(done)
 }

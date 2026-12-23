@@ -8,7 +8,8 @@ services:
     image: flugpost
     restart: unless-stopped
     ports:
-      - "${PORT:-4400}:4400"
+      # Only this computer can open Flugpost until you put HTTPS in front, or set BIND=0.0.0.0 for your home network.
+      - "${BIND:-127.0.0.1}:${PORT:-4400}:4400"
     volumes:
       - flugpost:/data
       # Bookmarks, notes and summaries as Markdown, for example in an Obsidian vault:

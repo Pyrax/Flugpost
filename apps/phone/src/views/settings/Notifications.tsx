@@ -1,13 +1,16 @@
+import type { Service } from '@flugpost/app/connections'
 import { useData } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
 import { choices, useSettings } from '@flugpost/app/settings'
-import { toast } from '@flugpost/app/toast'
 import type { Settings } from '@flugpost/core'
-import { ask as askPhone } from '../../native.ts'
+import { askToNotify } from '../../allow.ts'
 import { navigate } from '../../router.ts'
-import { Choice, SavedField, TimeChoice } from '../../ui/form.tsx'
+import { Choice, TimeChoice } from '../../ui/form.tsx'
 import { Group, Line, Toggle } from '../../ui/index.tsx'
+import { Connected, Services } from './Connections.tsx'
 import { Rules } from './Rules.tsx'
+
+const isMessenger = ({ group }: Service) => group === 'chat' || group === 'push'
 
 type Channel = Settings['notifications']['channels'][number]
 
@@ -33,7 +36,10 @@ export function Notifications() {
         <Toggle
           title={t('Tell me about new articles')}
           on={notifications.enabled}
-          onChange={(enabled) => change({ enabled })}
+          onChange={(enabled) => {
+            change({ enabled })
+            if (enabled && has('app')) void askToNotify()
+          }}
         />
         {notifications.enabled ? (
           <>
@@ -57,33 +63,11 @@ export function Notifications() {
           title={t('On this phone')}
           about={t('Android looks for news about every 15 minutes while the app is closed.')}
           on={has('app')}
-          onChange={async (on) => {
-            const isAllowed =
-              !on || (await askPhone<boolean>((native, done) => native.allowNotes(done)))
-            if (!isAllowed)
-              toast(t('Android blocks notifications of this app. Allow them in its settings.'), {
-                tone: 'error',
-              })
-            channel('app', on && isAllowed)
-          }}
+          onChange={async (on) => channel('app', on && (await askToNotify()))}
         />
-        <Toggle
-          title="ntfy"
-          about={t('A free app that receives messages from any program')}
-          on={has('ntfy')}
-          onChange={(on) => channel('ntfy', on)}
-        />
-        {has('ntfy') ? (
-          <view className="pt-4">
-            <SavedField
-              label={t('Address of your topic')}
-              placeholder="https://ntfy.sh/…"
-              value={notifications.ntfy}
-              onSave={(ntfy) => change({ ntfy })}
-            />
-          </view>
-        ) : null}
       </Group>
+      <Connected only={isMessenger} />
+      <Services only={isMessenger} />
       <Group title={t('Quiet hours')}>
         <Toggle
           title={t('Hold notifications during quiet hours')}

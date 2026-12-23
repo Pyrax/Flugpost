@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { createSession, createUser, login, readSession, setPassword } from '../src/accounts.ts'
-import type { Host } from '../src/index.ts'
+import { connectors } from '../src/connectors/index.ts'
+import { forUser, type Host } from '../src/context.ts'
 import { rss, setup } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
@@ -55,32 +56,179 @@ test('two devices end up the same, whatever the order', async () => {
   expect((await phone.client.call('settings.get', {})).theme).toBe('station')
 })
 
-test('writes bookmarks and notes into a folder and to a webhook', async () => {
+const bookmark = async ({ client }: Awaited<ReturnType<typeof setup>>, query: string) => {
+  const [article] = (await client.call('articles.list', { query })).articles
+  const id = article?.id ?? ''
+  await client.call('articles.mark', { ids: [id], bookmarked: true })
+  return id
+}
+
+test('writes bookmarks and notes into a folder and leaves changed files alone', async () => {
   const { disk, files } = sharedFiles()
-  const { client, engine, pages: web, requests, pass } = await setup(pages(), { files })
-  web['https://hook.example/in'] = 'ok'
+  const app = await setup(pages(), { files })
+  const { client, engine, pass } = app
   await client.call('feeds.add', { url: feed })
-  await client.call('settings.update', {
-    markdown: { folder: 'vault/News', webhook: 'https://hook.example/in' },
-    digests: { daily: false },
-  })
-  const [article] = (await client.call('articles.list', { query: 'One' })).articles
-  await client.call('articles.mark', { ids: [article?.id ?? ''], bookmarked: true })
-  await client.call('articles.note', { id: article?.id ?? '', text: 'Mine' })
+  await client.call('settings.update', { markdown: { folder: 'vault' }, digests: { daily: false } })
+  const id = await bookmark(app, 'One')
+  await client.call('articles.note', { id, text: 'Mine' })
   pass(1)
   await engine.tick()
-  expect([...disk.keys()]).toEqual(['vault/News/Articles/2026-12-23 One.md'])
-  expect([...disk.values()][0]).toContain('## Note\n\nMine')
-  expect([...disk.values()][0]).toContain('First **text**')
-  const sent = requests.filter(({ url }) => url === 'https://hook.example/in')
-  expect(sent).toHaveLength(1)
-  expect(JSON.parse(sent[0]?.body ?? '')).toMatchObject({
-    type: 'article',
-    path: 'Articles/2026-12-23 One.md',
-  })
+  const path = 'vault/Articles/2026-12-23 One.md'
+  expect([...disk.keys()]).toEqual([path])
+  expect(disk.get(path)).toContain('## Note\n\nMine')
+  expect(disk.get(path)).toContain('First **text**')
+
+  await client.call('articles.note', { id, text: 'Changed here' })
   pass(1)
   await engine.tick()
-  expect(requests.filter(({ url }) => url === 'https://hook.example/in')).toHaveLength(1)
+  expect(disk.get(path)).toContain('Changed here')
+
+  disk.set(path, 'My own words')
+  await client.call('articles.note', { id, text: 'Changed again' })
+  pass(1)
+  await engine.tick()
+  expect([...disk]).toEqual([[path, 'My own words']])
+})
+
+test('gives two articles with the same title and day two files', async () => {
+  const { disk, files } = sharedFiles()
+  const other = 'https://beta.example/feed'
+  const items = [{ title: 'Morning briefing' }]
+  const app = await setup(
+    {
+      [feed]: rss('Alpha', items),
+      [other]: rss('Beta', items).replace('/Morning', '/other/Morning'),
+    },
+    { files },
+  )
+  await app.client.call('feeds.add', { url: feed })
+  await app.client.call('feeds.add', { url: other })
+  await app.client.call('settings.update', { markdown: { folder: 'vault' } })
+  const { articles } = await app.client.call('articles.list', { view: 'all' })
+  await app.client.call('articles.mark', { ids: articles.map(({ id }) => id), bookmarked: true })
+  app.pass(1)
+  await app.engine.tick()
+  const names = [...disk.keys()].filter((path) => path.includes('Articles/'))
+  expect(names).toHaveLength(2)
+  expect(names[1]).toMatch(/Morning briefing \((Alpha|Beta), \w{4}\)\.md$/)
+})
+
+test('sends bookmarks and alerts to a connection and tries again after a failure', async () => {
+  const app = await setup(pages())
+  const { client, engine, pages: web, requests, pass } = app
+  const url = 'https://hook.example/in'
+  const sent = () =>
+    requests.filter((request) => request.url === url).map(({ body }) => JSON.parse(body ?? ''))
+  await expect(
+    client.call('connections.save', { connector: 'webhook', values: { url } }),
+  ).rejects.toThrow('hook.example')
+  web[url] = 'ok'
+  const { id } = await client.call('connections.save', {
+    connector: 'webhook',
+    values: { url },
+    sends: { bookmarks: true, alerts: true },
+  })
+  await client.call('rules.save', { kind: 'alert', name: 'Two', spec: { terms: ['Two'] } })
+  await client.call('feeds.add', { url: feed })
+  requests.length = 0
+
+  delete web[url]
+  pass(1)
+  const article = await bookmark(app, 'One')
+  await engine.tick()
+  expect((await client.call('connections.list', {}))[0]).toMatchObject({ id, waiting: 1 })
+  web[url] = 'ok'
+  await engine.tick()
+  const before = sent().length
+  pass(10)
+  await engine.tick()
+  expect(sent().length).toBeGreaterThan(before)
+  const all = sent().slice(before)
+  expect(all.map(({ kind }) => kind).sort()).toEqual(['article'])
+  expect(all[0]).toMatchObject({ id: article, title: 'One' })
+  pass(10)
+  await engine.tick()
+  expect(sent()).toHaveLength(before + 1)
+  const [connection] = await client.call('connections.list', {})
+  expect(connection).toMatchObject({ waiting: 0, lost: 0, error: null })
+  expect(JSON.stringify(connection)).not.toContain('hook.example')
+})
+
+test('knows how to talk to every service', async () => {
+  const requests: string[] = []
+  const answer = JSON.stringify({
+    id: 1,
+    key: 'k',
+    ok: true,
+    result: [{ message: { chat: { id: 7 } } }],
+    results: [{ id: 'p', object: 'page' }],
+    accessJwt: 'j',
+    did: 'did:plc:x',
+    access_token: 't',
+    userID: 5,
+    sha: 'abc',
+    content: {},
+    items: [],
+    data: [],
+  })
+  const { engine } = await setup({}, { sendMail: async (to) => void requests.push(to) })
+  const http = async (url: string) => {
+    requests.push(new URL(url).host)
+    return { ok: true, status: 200, url, text: answer, headers: new Headers() }
+  }
+  const context = forUser({ ...engine.system, http }, 'local')
+  for (const connector of connectors) {
+    const values = Object.fromEntries(
+      connector.fields.map(({ id, value, placeholder }) => [
+        id,
+        value ||
+          { ntfy: 'https://ntfy.sh/mine', notion: `Notes-${'0a'.repeat(16)}` }[connector.id] ||
+          (/url|server|address|homeserver/i.test(id)
+            ? 'https://my.example'
+            : placeholder?.includes('/')
+              ? 'me/notes'
+              : 'me@my.example'),
+      ]),
+    )
+    requests.length = 0
+    const ready = (await connector.prepare?.(context, values)) ?? values
+    for (const kind of ['article', 'summary', 'alert'] as const)
+      await connector.send(context, ready, {
+        id: 'a1',
+        kind,
+        title: 'A <title>',
+        url: kind === 'summary' ? null : 'https://site.example/a',
+        text: 'Text',
+        markdown: 'Some **text**',
+        tags: ['news'],
+        outlet: 'Alpha',
+        publishedAt: 0,
+        note: 'Mine',
+        file: { path: 'Articles/A.md', content: '# A' },
+      })
+    expect(requests.length, connector.id).toBeGreaterThan(1)
+  }
+})
+
+test('keeps plugins on the device where they were installed', async () => {
+  const { files } = sharedFiles()
+  const laptop = await setup(pages(), { files })
+  const phone = await setup(pages(), { files })
+  for (const { client } of [laptop, phone])
+    await client.call('sync.connect', { kind: 'folder', folder: 'Sync' })
+  await laptop.client.call('plugins.install', {
+    source: JSON.stringify({
+      flugpost: 1,
+      id: 'dusk',
+      name: 'Dusk',
+      version: '1.0.0',
+      theme: { base: 'archive' },
+    }),
+  })
+  await laptop.client.call('sync.now', {})
+  await phone.client.call('sync.now', {})
+  expect(await laptop.client.call('plugins.list', {})).toHaveLength(1)
+  expect(await phone.client.call('plugins.list', {})).toEqual([])
 })
 
 test('signs people in and forgets old sessions with a new password', async () => {

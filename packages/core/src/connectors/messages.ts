@@ -1,0 +1,558 @@
+import { UserError } from '../context.ts'
+import { newId } from '../id.ts'
+import { mailOf } from './mail.ts'
+import { github, repoOf } from './notes.ts'
+import { asMarkdown, at, basic, bearer, cut, parsed, plain, request, withNote } from './request.ts'
+import type { Connector, Item } from './types.ts'
+
+const suggests = { alerts: true, summaries: true }
+const key = { id: 'key', label: 'Key', secret: true }
+const webhook = { id: 'url', label: 'Webhook address', secret: true }
+
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** What a chat shows below the linked title. Articles are short here, because everyone can open them. */
+const bodyOf = (item: Item, length: number) =>
+  cut(item.kind === 'summary' ? item.markdown : withNote(item), length)
+
+const linked = (item: Item) =>
+  item.url ? `[${item.title.replace(/[[\]]/g, '')}](${item.url})` : `**${item.title}**`
+
+/** Slack has its own signs: <address|text> and one star for bold. */
+const slackText = (text: string) =>
+  escapeHtml(text)
+    .replace(/\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g, '<$2|$1>')
+    .replace(/^#{1,6}\s+(.+)$/gm, '*$1*')
+    .replace(/\*\*([^*\n]+)\*\*/g, '*$1*')
+    .replace(/^- /gm, '• ')
+
+export const messages: Connector[] = [
+  {
+    id: 'telegram',
+    name: 'Telegram',
+    group: 'chat',
+    help: 'Write /newbot to @BotFather in Telegram and copy the token it answers with. Then send your new bot any message, so Flugpost finds the chat.',
+    link: 'https://t.me/BotFather',
+    fields: [
+      { ...key, label: 'Token of the bot' },
+      { id: 'chat', label: 'Chat ID', optional: true, placeholder: 'Found on its own' },
+    ],
+    suggests,
+    async prepare(context, values) {
+      if (values.chat) return values
+      type Update = Record<string, { chat?: { id: number } } | undefined>
+      const { result } = parsed<{ result?: Update[] }>(
+        await request(context, `https://api.telegram.org/bot${values.key}/getUpdates`),
+      )
+      const chat = result
+        ?.flatMap((update) => Object.values(update).map((entry) => entry?.chat?.id))
+        .findLast(Boolean)
+      if (!chat) throw new UserError('Send your bot a message in Telegram first, then try again.')
+      return { ...values, chat: String(chat) }
+    },
+    async send(context, { key, chat }, item) {
+      const title = item.url
+        ? `<a href="${escapeHtml(item.url).replace(/"/g, '&quot;')}">${escapeHtml(item.title)}</a>`
+        : escapeHtml(item.title)
+      await request(context, `https://api.telegram.org/bot${key}/sendMessage`, {
+        json: {
+          chat_id: chat,
+          parse_mode: 'HTML',
+          text: `<b>${title}</b>\n${escapeHtml(bodyOf(item, 3500))}`,
+        },
+      })
+    },
+  },
+  {
+    id: 'discord',
+    name: 'Discord',
+    group: 'chat',
+    help: 'Open the settings of a channel, then Integrations, Webhooks. Create one and copy its address.',
+    fields: [{ ...webhook, placeholder: 'https://discord.com/api/webhooks/…' }],
+    suggests,
+    async send(context, { url = '' }, item) {
+      await request(context, url, {
+        json: {
+          username: 'Flugpost',
+          // Nobody is called by a name that happens to be in an article.
+          allowed_mentions: { parse: [] },
+          embeds: [
+            {
+              title: cut(item.title, 250),
+              url: item.url ?? undefined,
+              description: bodyOf(item, 4000),
+              image: item.image ? { url: item.image } : undefined,
+              footer: item.outlet ? { text: item.outlet } : undefined,
+            },
+          ],
+        },
+      })
+    },
+  },
+  {
+    id: 'slack',
+    name: 'Slack',
+    group: 'chat',
+    help: 'Create an app on this page, switch on Incoming Webhooks and add one to a channel.',
+    link: 'https://api.slack.com/apps',
+    fields: [{ ...webhook, placeholder: 'https://hooks.slack.com/services/…' }],
+    suggests,
+    async send(context, { url = '' }, item) {
+      await request(context, url, {
+        json: { text: slackText(`${linked(item)}\n${bodyOf(item, 3000)}`), unfurl_links: false },
+      })
+    },
+  },
+  {
+    id: 'teams',
+    name: 'Microsoft Teams',
+    group: 'chat',
+    help: 'Open the menu of a channel, choose Workflows and the template for webhook requests. Copy the address it shows.',
+    fields: [{ ...webhook, placeholder: 'https://…' }],
+    suggests,
+    async send(context, { url = '' }, item) {
+      await request(context, url, {
+        json: {
+          type: 'message',
+          attachments: [
+            {
+              contentType: 'application/vnd.microsoft.card.adaptive',
+              contentUrl: null,
+              content: {
+                $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+                type: 'AdaptiveCard',
+                version: '1.4',
+                body: [
+                  {
+                    type: 'TextBlock',
+                    text: item.title,
+                    weight: 'Bolder',
+                    size: 'Medium',
+                    wrap: true,
+                  },
+                  { type: 'TextBlock', text: bodyOf(item, 5000) || ' ', wrap: true },
+                ],
+                actions: item.url
+                  ? [{ type: 'Action.OpenUrl', title: 'Read the article', url: item.url }]
+                  : [],
+              },
+            },
+          ],
+        },
+      })
+    },
+  },
+  {
+    id: 'mattermost',
+    name: 'Mattermost or Rocket.Chat',
+    group: 'chat',
+    help: 'Create an incoming webhook under Integrations and copy its address.',
+    fields: [{ ...webhook, placeholder: 'https://chat.example.org/hooks/…' }],
+    suggests,
+    async send(context, { url = '' }, item) {
+      await request(context, url, {
+        json: { username: 'Flugpost', text: `**${linked(item)}**\n${bodyOf(item, 4000)}` },
+      })
+    },
+  },
+  {
+    id: 'google-chat',
+    name: 'Google Chat',
+    group: 'chat',
+    help: 'Open a space, then Apps & integrations, Webhooks. Create one and copy its address.',
+    fields: [{ ...webhook, placeholder: 'https://chat.googleapis.com/v1/spaces/…' }],
+    suggests,
+    async send(context, { url = '' }, item) {
+      await request(context, url, {
+        json: { text: slackText(`${linked(item)}\n${bodyOf(item, 3500)}`) },
+      })
+    },
+  },
+  {
+    id: 'matrix',
+    name: 'Matrix (Element)',
+    group: 'chat',
+    help: 'Use an account for your bot. Its access token is in Element under Settings, Help & About. Invite the bot into the room first.',
+    fields: [
+      { id: 'url', label: 'Home server', value: 'https://matrix.org' },
+      { ...key, label: 'Access token' },
+      { id: 'room', label: 'Room', placeholder: '#news:matrix.org' },
+    ],
+    suggests,
+    async prepare(context, values) {
+      const { url = '', key, room = '' } = values
+      // Joining works for names and for ids, and changes nothing for someone who is inside already.
+      const { room_id: id } = parsed<{ room_id: string }>(
+        await request(context, at(url, `/_matrix/client/v3/join/${encodeURIComponent(room)}`), {
+          headers: bearer(key),
+          json: {},
+        }),
+      )
+      return { ...values, room: id }
+    },
+    async send(context, { url = '', key, room = '' }, item) {
+      const path = `/_matrix/client/v3/rooms/${encodeURIComponent(room)}/send/m.room.message/${newId(context.now())}`
+      const title = escapeHtml(item.title)
+      await request(context, at(url, path), {
+        method: 'PUT',
+        headers: bearer(key),
+        json: {
+          msgtype: 'm.text',
+          body: `${item.title}\n${plain(item)}`,
+          format: 'org.matrix.custom.html',
+          formatted_body: `<b>${item.url ? `<a href="${escapeHtml(item.url).replace(/"/g, '&quot;')}">${title}</a>` : title}</b><br>${escapeHtml(bodyOf(item, 3000)).replace(/\n/g, '<br>')}`,
+        },
+      })
+    },
+  },
+  {
+    id: 'signal',
+    name: 'Signal',
+    group: 'chat',
+    help: 'Needs signal-cli-rest-api on a computer of yours, linked to a number.',
+    link: 'https://github.com/bbernhard/signal-cli-rest-api',
+    fields: [
+      { id: 'url', label: 'Address', value: 'http://127.0.0.1:8080' },
+      { id: 'from', label: 'Number it sends from', placeholder: '+49…' },
+      { id: 'to', label: 'Number or group that receives', placeholder: '+49…' },
+    ],
+    suggests,
+    async send(context, { url = '', from, to }, item) {
+      await request(context, at(url, '/v2/send'), {
+        json: { number: from, recipients: [to], message: `${item.title}\n${plain(item)}` },
+      })
+    },
+  },
+  {
+    id: 'email',
+    name: 'Email',
+    group: 'push',
+    help: 'Summaries arrive as a newsletter, alerts as a short mail. Many services also have an address that takes mails, such as Kindle or Evernote.',
+    fields: [{ id: 'to', label: 'Email address', placeholder: 'name@example.org' }],
+    suggests,
+    isAvailable: ({ host }) => Boolean(host.sendMail),
+    async prepare(_, values) {
+      if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(values.to ?? ''))
+        throw new UserError('Enter an email address.')
+      return values
+    },
+    async send(context, { to = '' }, item) {
+      try {
+        await context.host.sendMail?.(to, mailOf(item, context.host.url))
+      } catch (error) {
+        throw new UserError(
+          `The mail server refused this: ${error instanceof Error ? error.message : error}`,
+        )
+      }
+    },
+  },
+  {
+    id: 'ntfy',
+    name: 'ntfy',
+    group: 'push',
+    help: 'A free app for phones that receives messages from any program. Subscribe to a topic in it and enter the same here. Choose a name that nobody guesses.',
+    link: 'https://ntfy.sh',
+    fields: [
+      { id: 'url', label: 'Address of the topic', placeholder: 'https://ntfy.sh/…' },
+      { ...key, label: 'Access token', optional: true },
+    ],
+    suggests: { alerts: true, news: true, summaries: true },
+    async send(context, { url = '', key }, item) {
+      const { origin, pathname } = new URL(at(url, ''))
+      const topic = pathname.split('/').filter(Boolean).at(-1)
+      if (!topic) throw new UserError('Enter the address with the topic, such as ntfy.sh/news-7f3.')
+      await request(context, origin, {
+        headers: key ? bearer(key) : {},
+        json: {
+          topic,
+          title: item.title,
+          message: cut(item.text || item.title, 1500),
+          click: item.url ?? context.host.url,
+          priority: item.kind === 'alert' ? 4 : 3,
+        },
+      })
+    },
+  },
+  {
+    id: 'pushover',
+    name: 'Pushover',
+    group: 'push',
+    help: 'This page shows your user key. Create an application there to get a token.',
+    link: 'https://pushover.net',
+    fields: [
+      { id: 'user', label: 'User key', secret: true },
+      { ...key, label: 'Token of the application' },
+    ],
+    suggests: { alerts: true },
+    async send(context, { user, key }, item) {
+      await request(context, 'https://api.pushover.net/1/messages.json', {
+        json: {
+          token: key,
+          user,
+          title: cut(item.title, 240),
+          message: cut(item.text || item.title, 1000),
+          url: item.url ?? undefined,
+          url_title: item.url ? 'Read the article' : undefined,
+        },
+      })
+    },
+  },
+  {
+    id: 'gotify',
+    name: 'Gotify',
+    group: 'push',
+    help: 'Create an application in Gotify under Apps and copy its token.',
+    fields: [
+      { id: 'url', label: 'Address', placeholder: 'https://gotify.example.org' },
+      { ...key, label: 'Token' },
+    ],
+    suggests: { alerts: true },
+    async send(context, { url = '', key = '' }, item) {
+      await request(context, at(url, '/message'), {
+        headers: { 'X-Gotify-Key': key },
+        json: {
+          title: item.title,
+          message: plain(item, 2000),
+          priority: item.kind === 'alert' ? 8 : 4,
+          extras: item.url ? { 'client::notification': { click: { url: item.url } } } : undefined,
+        },
+      })
+    },
+  },
+  {
+    id: 'home-assistant',
+    name: 'Home Assistant',
+    group: 'push',
+    help: 'Sends a notification to your phones. Create a long-lived access token in your profile, under Security.',
+    fields: [
+      { id: 'url', label: 'Address', placeholder: 'http://homeassistant.local:8123' },
+      { ...key, label: 'Access token' },
+      { id: 'service', label: 'Service', value: 'notify' },
+    ],
+    suggests: { alerts: true },
+    async send(context, { url = '', key, service = 'notify' }, item) {
+      const name = service.replace(/^notify\./, '')
+      await request(context, at(url, `/api/services/notify/${encodeURIComponent(name)}`), {
+        headers: bearer(key),
+        json: {
+          title: item.title,
+          message: cut(item.text || item.title, 1000),
+          data: item.url ? { url: item.url, clickAction: item.url } : undefined,
+        },
+      })
+    },
+  },
+  {
+    id: 'apprise',
+    name: 'Apprise',
+    group: 'push',
+    help: 'Reaches over 100 more services through an Apprise server of yours. Enter the address of a saved configuration.',
+    link: 'https://github.com/caronc/apprise-api',
+    fields: [
+      { id: 'url', label: 'Address', placeholder: 'http://apprise.local:8000/notify/flugpost' },
+      { id: 'tag', label: 'Tag', optional: true },
+    ],
+    suggests: { alerts: true },
+    async send(context, { url = '', tag }, item) {
+      await request(context, at(url, ''), {
+        json: {
+          title: item.title,
+          body: [bodyOf(item, 4000), item.url].filter(Boolean).join('\n\n') || item.title,
+          type: item.kind === 'alert' ? 'warning' : 'info',
+          format: 'markdown',
+          ...(tag ? { tag } : {}),
+        },
+      })
+    },
+  },
+]
+
+/** Where something should happen with an article. */
+export const work: Connector[] = [
+  {
+    id: 'todoist',
+    name: 'Todoist',
+    group: 'work',
+    help: 'Copy the API token from this page. Each item becomes a task in the inbox.',
+    link: 'https://app.todoist.com/app/settings/integrations/developer',
+    fields: [{ ...key, label: 'API token' }],
+    suggests: {},
+    async send(context, { key }, item) {
+      await request(context, 'https://api.todoist.com/api/v1/tasks', {
+        headers: bearer(key),
+        json: { content: linked(item), description: cut(withNote(item), 2000) },
+      })
+    },
+  },
+  {
+    id: 'github',
+    name: 'GitHub issues',
+    group: 'work',
+    help: 'For example an issue for every alert about a vulnerability. The token needs the permission Issues: Read and write.',
+    link: 'https://github.com/settings/personal-access-tokens/new',
+    fields: [
+      { id: 'repo', label: 'Repository', placeholder: 'name/repository' },
+      { ...key, label: 'Token' },
+      { id: 'labels', label: 'Labels', optional: true, placeholder: 'news, security' },
+    ],
+    suggests: {},
+    async send(context, { repo = '', key, labels = '' }, item) {
+      await request(context, `https://api.github.com/repos/${repoOf(repo)}/issues`, {
+        headers: github(key),
+        json: { title: item.title, body: issueText(item), labels: wordsOf(labels) },
+      })
+    },
+  },
+  {
+    id: 'gitlab',
+    name: 'GitLab issues',
+    group: 'work',
+    help: 'Create a token with the scope api in GitLab under Preferences, Access tokens.',
+    fields: [
+      { id: 'url', label: 'Address', value: 'https://gitlab.com' },
+      { id: 'project', label: 'Project', placeholder: 'group/project' },
+      { ...key, label: 'Token' },
+      { id: 'labels', label: 'Labels', optional: true, placeholder: 'news, security' },
+    ],
+    suggests: {},
+    async send(context, { url = '', project = '', key = '', labels = '' }, item) {
+      await request(context, at(url, `/api/v4/projects/${encodeURIComponent(project)}/issues`), {
+        headers: { 'PRIVATE-TOKEN': key },
+        json: { title: item.title, description: issueText(item), labels },
+      })
+    },
+  },
+  {
+    id: 'jira',
+    name: 'Jira',
+    group: 'work',
+    help: 'Create an API token on this page. The project key is the short name in front of every issue number.',
+    link: 'https://id.atlassian.com/manage-profile/security/api-tokens',
+    fields: [
+      { id: 'url', label: 'Address', placeholder: 'https://company.atlassian.net' },
+      { id: 'user', label: 'Email address of your account' },
+      { ...key, label: 'API token' },
+      { id: 'project', label: 'Project key', placeholder: 'SEC' },
+      { id: 'type', label: 'Type of issue', value: 'Task' },
+    ],
+    suggests: {},
+    async send(context, { url = '', user, key, project, type }, item) {
+      await request(context, at(url, '/rest/api/2/issue'), {
+        headers: basic(user, key),
+        json: {
+          fields: {
+            project: { key: project },
+            issuetype: { name: type },
+            summary: cut(item.title.replace(/\s+/g, ' '), 250),
+            description: plain(item, 20_000),
+          },
+        },
+      })
+    },
+  },
+]
+
+export const social: Connector[] = [
+  {
+    id: 'mastodon',
+    name: 'Mastodon',
+    group: 'social',
+    help: 'In Mastodon, create an application under Preferences, Development, with the permission write:statuses. Everything you send becomes a public post.',
+    fields: [
+      { id: 'url', label: 'Server', placeholder: 'https://mastodon.social' },
+      { ...key, label: 'Access token' },
+    ],
+    suggests: {},
+    async send(context, { url = '', key }, item) {
+      const text = item.note || item.title
+      await request(context, at(url, '/api/v1/statuses'), {
+        headers: bearer(key),
+        json: { status: [cut(text, 440), item.url].filter(Boolean).join('\n\n') },
+      })
+    },
+  },
+  {
+    id: 'bluesky',
+    name: 'Bluesky',
+    group: 'social',
+    help: 'Create an app password on this page. Everything you send becomes a public post.',
+    link: 'https://bsky.app/settings/app-passwords',
+    fields: [
+      { id: 'user', label: 'Handle', placeholder: 'name.bsky.social' },
+      { id: 'password', label: 'App password', secret: true },
+    ],
+    suggests: {},
+    async send(context, { user = '', password }, item) {
+      const host = 'https://bsky.social/xrpc'
+      const { accessJwt, did } = parsed<{ accessJwt: string; did: string }>(
+        await request(context, `${host}/com.atproto.server.createSession`, {
+          json: { identifier: user.replace(/^@/, ''), password },
+        }),
+      )
+      await request(context, `${host}/com.atproto.repo.createRecord`, {
+        headers: bearer(accessJwt),
+        json: {
+          repo: did,
+          collection: 'app.bsky.feed.post',
+          record: {
+            $type: 'app.bsky.feed.post',
+            text: cut(item.note || item.title, 290),
+            createdAt: new Date(context.now()).toISOString(),
+            embed: item.url
+              ? {
+                  $type: 'app.bsky.embed.external',
+                  external: { uri: item.url, title: item.title, description: cut(item.text, 280) },
+                }
+              : undefined,
+          },
+        },
+      })
+    },
+  },
+]
+
+export const more: Connector[] = [
+  {
+    id: 'webhook',
+    name: 'Webhook',
+    group: 'more',
+    help: 'Sends everything as JSON with its Markdown to any address, for example to n8n, Zapier, Make, Node-RED or a script.',
+    fields: [
+      { ...webhook, label: 'Address', placeholder: 'https://' },
+      { id: 'secret', label: 'Bearer token', secret: true, optional: true },
+    ],
+    suggests: { bookmarks: true, summaries: true, alerts: true },
+    updates: true,
+    async send(context, { url = '', secret }, { file, markdown, ...item }) {
+      await request(context, at(url, ''), {
+        headers: secret ? bearer(secret) : {},
+        json: { ...item, markdown: file?.content ?? markdown, path: file?.path },
+      })
+    },
+  },
+  {
+    id: 'ifttt',
+    name: 'IFTTT',
+    group: 'more',
+    help: 'Create an applet with "Receive a web request with a JSON payload" and enter the name of its event. This page shows the key under Documentation.',
+    link: 'https://ifttt.com/maker_webhooks',
+    fields: [{ id: 'event', label: 'Event', value: 'flugpost' }, { ...key }],
+    suggests: { bookmarks: true },
+    async send(context, { event = '', key }, item) {
+      const { title, url, text, tags, outlet } = item
+      await request(
+        context,
+        `https://maker.ifttt.com/trigger/${encodeURIComponent(event)}/json/with/key/${key}`,
+        { json: { title, url, text, tags, outlet } },
+      )
+    },
+  },
+]
+
+const issueText = (item: Item) => cut(asMarkdown(item), 60_000)
+const wordsOf = (text: string) =>
+  text
+    .split(',')
+    .map((word) => word.trim())
+    .filter(Boolean)

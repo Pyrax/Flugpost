@@ -18,14 +18,6 @@ export const mayPluginsUse = (name: string, { access, effect }: Command) =>
   !name.startsWith('sync.') &&
   !name.startsWith('chat.')
 
-async function read(context: Context): Promise<Plugin[]> {
-  const list = (await readValue<unknown[]>(context.db, context.userId, pluginsKey)) ?? []
-  return list.flatMap((entry) => {
-    const parsed = installedSchema.safeParse(entry)
-    return parsed.success ? [parsed.data] : []
-  })
-}
-
 async function write(context: Context, list: Plugin[]): Promise<void> {
   const { sql, params } = writeValue(context.userId, pluginsKey, list, context.now())
   await context.db.run(sql, params)
@@ -76,6 +68,20 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
         throw new UserError(`This plugin asks for "${name}", which plugins may not use.`)
     }
     return manifest
+  }
+
+  async function read(context: Context): Promise<Plugin[]> {
+    const list = (await readValue<unknown[]>(context.db, context.userId, pluginsKey)) ?? []
+    return list.flatMap((entry) => {
+      const parsed = installedSchema.safeParse(entry)
+      if (!parsed.success) return []
+      // Checked again, because what plugins may use can change between versions.
+      const commands = parsed.data.commands.filter((name) => {
+        const target = registry()[name]
+        return target && mayPluginsUse(name, target)
+      })
+      return [{ ...parsed.data, commands }]
+    })
   }
 
   return {

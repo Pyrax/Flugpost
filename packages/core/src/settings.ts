@@ -91,16 +91,11 @@ export const settingsShape = {
       quietTo: hour.default('07:00'),
       quiet: z.boolean().default(true).describe('Hold notifications during quiet hours'),
       channels: z
-        .array(z.enum(['app', 'push', 'email', 'ntfy']))
+        .array(z.enum(['app', 'push']))
         .default(['app'])
         .describe(
-          'app: while Flugpost is open. push: browser push. email and ntfy: need an address.',
+          'app: while Flugpost is open. push: browser push. Other services are connections of their own.',
         ),
-      email: z.union([z.literal(''), z.email()]).default(''),
-      ntfy: z
-        .union([z.literal(''), z.url({ protocol: /^https?$/ })])
-        .default('')
-        .describe('Address of an ntfy topic'),
     })
     .prefault({}),
   ai: aiChoices
@@ -151,13 +146,25 @@ export const settingsShape = {
       tags: z.array(z.string().trim().min(1).max(60)).max(20).default(['flugpost']),
       fullText: z.boolean().default(true).describe('Save the whole article, not only its summary'),
       summaries: z.boolean().default(true).describe('Save summaries too'),
-      webhook: z
-        .union([z.literal(''), z.url({ protocol: /^https?$/ })])
-        .default('')
-        .describe('Address that receives every saved item as JSON with its Markdown'),
     })
     .prefault({})
     .describe('Bookmarks, notes and summaries as Markdown files'),
+  shareLinks: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, 'Enter a name.').max(40),
+        url: z
+          .string()
+          .trim()
+          .max(500)
+          .regex(/^https?:\/\/\S*\{(url|title|text)\}/, 'Use an address with {url} in it.'),
+      }),
+    )
+    .max(20)
+    .default([])
+    .describe(
+      'Own links in the menu of an article, such as https://example.org/save?u={url}&t={title}',
+    ),
   timeZone: z
     .string()
     .default('UTC')

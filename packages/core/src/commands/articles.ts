@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { extractArticle } from '../content/extract.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, type Db, first, marks, type Value } from '../db.ts'
+import { searchHelp, searchSql } from '../search.ts'
 import { readSettings } from '../settings.ts'
 
 export interface ArticleRow {
@@ -34,6 +35,7 @@ export interface Article extends ArticleRow {
   feedTitle: string
   siteUrl: string | null
   noteText: string
+  bookmarkedAt: number | null
   /** Everything needed to compare the AI version with the original. */
   change?: AiChange
 }
@@ -73,7 +75,12 @@ const scope = z.object({
   view: z.enum(['all', 'unread', 'bookmarks', 'alerts']).default('all'),
   feedId: z.string().optional(),
   folderId: z.string().optional(),
-  query: z.string().trim().max(200).optional().describe('Full-text search in titles and articles'),
+  query: z
+    .string()
+    .trim()
+    .max(200)
+    .optional()
+    .describe(`Search in titles, texts and names of outlets. ${searchHelp}`),
 })
 type Scope = z.output<typeof scope>
 
@@ -99,22 +106,12 @@ function where(input: Scope, a = 'a', m = 'm'): { sql: string; params: Value[] }
     )
     params.push('$user', input.folderId)
   }
-  const query = input.query && ftsQuery(input.query)
-  if (query) {
-    parts.push(`${a}.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)`)
-    params.push(query)
+  const search = input.query ? searchSql(input.query, a, m) : undefined
+  if (search?.sql) {
+    parts.push(search.sql)
+    params.push(...search.params)
   }
   return { sql: parts.join(' AND '), params }
-}
-
-/** Turns what people type into a safe full-text query: every word must appear, the last one may be unfinished. */
-export function ftsQuery(input: string): string {
-  const words = input.match(/"[^"]+"|[\p{L}\p{N}]+/gu) ?? []
-  return words
-    .map((word, i) =>
-      word.startsWith('"') ? word : `"${word}"${i === words.length - 1 ? '*' : ''}`,
-    )
-    .join(' ')
 }
 
 const joins = (input: Scope, a = 'a', m = 'm') =>
@@ -219,18 +216,19 @@ const get = command({
         feedTitle: string
         siteUrl: string | null
         noteText: string | null
+        bookmarkedAt: number | null
       }
     >(
       db,
       `SELECT ${columns}, a.content, a.full_content AS fullContent, a.tags, coalesce(s.title, f.title) AS feedTitle,
-        f.site_url AS siteUrl, m.note AS noteText
+        f.site_url AS siteUrl, m.note AS noteText, m.bookmarked_at AS bookmarkedAt
         FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ? AND s.feed_id = f.id
         LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin}
-        WHERE a.id = ? AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL)`,
+        WHERE a.id = ? AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
       [userId, userId, userId, id],
     )
     if (!row) throw new UserError('This article is no longer available.', 404)
-    const { fullContent, content, tags, feedTitle, siteUrl, noteText, ...rest } = row
+    const { fullContent, content, tags, feedTitle, siteUrl, noteText, bookmarkedAt, ...rest } = row
     const article = toRow(rest)
     const [change] = await Promise.all([
       changeOf(db, userId, id),
@@ -244,6 +242,7 @@ const get = command({
       feedTitle,
       siteUrl,
       noteText: noteText ?? '',
+      bookmarkedAt,
       change,
     }
   },
@@ -309,12 +308,14 @@ const mark = command({
     const time = now()
     const sets = ['updated_at = excluded.updated_at']
     if (read !== undefined) sets.push('read = excluded.read')
-    if (bookmarked !== undefined) sets.push('bookmarked_at = excluded.bookmarked_at')
+    if (bookmarked !== undefined)
+      sets.push('bookmarked_at = excluded.bookmarked_at', 'saved_at = excluded.saved_at')
+    const saved = bookmarked ? time : null
     await db.batch(
       ids.map((id) => ({
-        sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, updated_at) VALUES (?, ?, ?, ?, ?)
+        sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, saved_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
           ON CONFLICT (user_id, article_id) DO UPDATE SET ${sets.join(', ')}`,
-        params: [userId, id, Number(read ?? false), bookmarked ? time : null, time],
+        params: [userId, id, Number(read ?? false), saved, saved, time],
       })),
     )
     changed('articles')
@@ -332,7 +333,7 @@ const markAllRead = command({
     const filter = where(list)
     const time = now()
     const rows = await db.all<{ id: string }>(
-      `SELECT a.id FROM articles a ${joins(list)} WHERE ${filter.sql} AND a.fetched_at <= ? LIMIT 20000`,
+      `SELECT a.id FROM articles a ${joins(list)} WHERE ${filter.sql} AND a.fetched_at <= ?`,
       [
         ...joinParams(list, userId),
         ...filter.params.map((value) => (value === '$user' ? userId : value)),

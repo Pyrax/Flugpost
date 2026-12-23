@@ -152,6 +152,7 @@ function YourFeeds() {
   const refresh = useRefresh()
   const remove = useUnsubscribe()
   const [filter, setFilter] = useState('')
+  const [onlyBroken, setOnlyBroken] = useState(false)
   const [editing, setEditing] = useState<Feed>()
   const [folder, setFolder] = useState<Folder | 'new'>()
   const [dialog, confirm] = useConfirm()
@@ -159,10 +160,12 @@ function YourFeeds() {
   if (!data) return <Loading />
 
   const words = filter.trim().toLowerCase()
-  const matches = data.feeds.filter(({ title, url }) =>
-    `${title} ${url}`.toLowerCase().includes(words),
-  )
   const broken = data.feeds.filter(({ error }) => error)
+  const matches = data.feeds.filter(
+    ({ title, url, error }) =>
+      `${title} ${url}`.toLowerCase().includes(words) &&
+      (error || !onlyBroken || broken.length === 0),
+  )
 
   const row = (feed: Feed) => (
     <div key={feed.id} className="feed-row">
@@ -245,14 +248,24 @@ function YourFeeds() {
         </div>
       )}
       {broken.length > 0 && !words && (
-        <p className="flex items-start gap-2 rounded-ui bg-alert-fill px-4 py-3 text-[0.9375rem] text-on-alert-fill">
-          <CircleAlert className="mt-0.5 size-4 flex-none" />
-          {plural(broken.length, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')}{' '}
-          {broken
-            .map(({ title }) => title)
-            .slice(0, 3)
-            .join(', ')}
-        </p>
+        <div className="rounded-ui bg-alert-fill px-4 py-3 text-[0.9375rem] text-on-alert-fill">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="flex flex-1 basis-56 items-start gap-2">
+              <CircleAlert className="mt-0.5 size-4 flex-none" />
+              {plural(
+                broken.length,
+                '{n} feed could not be loaded.',
+                '{n} feeds could not be loaded.',
+              )}
+            </p>
+            <Button small onClick={() => setOnlyBroken(!onlyBroken)}>
+              {t(onlyBroken ? 'Show all feeds' : 'Show them')}
+            </Button>
+            <Button small onClick={() => void refresh()}>
+              {t('Try again')}
+            </Button>
+          </div>
+        </div>
       )}
       {data.feeds.length === 0 && (
         <Empty
@@ -273,7 +286,7 @@ function YourFeeds() {
       )}
       {data.folders.map((entry) => {
         const feeds = matches.filter(({ folderId }) => folderId === entry.id)
-        if (words && feeds.length === 0) return null
+        if ((words || onlyBroken) && feeds.length === 0) return null
         return (
           <section key={entry.id}>
             <div className="flex items-center gap-2 border-line border-b pb-1.5">

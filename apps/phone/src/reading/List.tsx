@@ -1,6 +1,13 @@
 import { queries, useArticles, useData, useMarks, useRun } from '@flugpost/app/data'
 import { dayName, plural, t } from '@flugpost/app/language'
-import { inputOf, useMarkAll, useNewer, useRefresh } from '@flugpost/app/lists'
+import {
+  inputOf,
+  onlyUnread,
+  searchExamples,
+  useMarkAll,
+  useNewer,
+  useRefresh,
+} from '@flugpost/app/lists'
 import { shown } from '@flugpost/app/shown'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { ArrowUp, CheckCheck, SlidersHorizontal } from 'lucide'
@@ -20,18 +27,31 @@ import {
 import { Refreshable } from '../ui/refresh.tsx'
 import { Entries, type Item, openSheet } from '../ui/sheet.tsx'
 import { Row } from './Row.tsx'
+import { openFeeds, useTrouble } from './trouble.tsx'
 import { useRows } from './useRows.ts'
 
 /** Which parts of an article a list shows, and in which order. */
-const openLayout = () => openSheet({ title: t('Layout of the list'), body: <LayoutSheet /> })
+const openLayout = (canFilter: boolean) =>
+  openSheet({ title: t('Layout of the list'), body: <LayoutSheet canFilter={canFilter} /> })
 
-function LayoutSheet() {
+function LayoutSheet({ canFilter }: { canFilter: boolean }) {
   const run = useRun()
+  const unread = onlyUnread.use()
   const { data: settings } = useData('settings.get')
   if (!settings) return null
   const { list, order, mergeStories } = settings
   const show = (patch: Partial<Settings['list']>) => void run('settings.update', { list: patch })
   const items: Item[] = [
+    ...(canFilter
+      ? [
+          {
+            label: t('Only unread'),
+            checked: unread,
+            run: () => onlyUnread.set(!unread),
+          },
+          'line' as const,
+        ]
+      : []),
     {
       label: t('Title'),
       checked: list.title,
@@ -91,13 +111,14 @@ const titles: Partial<Record<Route['view'], () => string>> = {
 
 export function ArticleList({ route, search }: { route: Route; search?: ReactNode }) {
   const { view, id } = route
-  const input = useMemo(() => inputOf({ view, id }), [view, id])
+  const unread = onlyUnread.use()
+  const input = useMemo(() => inputOf({ view, id }, unread), [view, id, unread])
   const { data: feeds } = useData('feeds.list')
   const { data: home } = useData('home.get')
   const { settings, show, outlets, alerts, handlers } = useRows({ view, id })
   const isIdle = view === 'search' && !id
   const list = useArticles(input, !isIdle)
-  const refresh = useRefresh()
+  const refresh = useRefresh(openFeeds)
   const markAll = useMarkAll()
   const marks = useMarks()
   const listId = useRef(`list-${Math.random().toString(36).slice(2, 9)}`)
@@ -150,7 +171,7 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
           icon={SlidersHorizontal}
           color="onScene"
           label={t('Layout of the list')}
-          onTap={openLayout}
+          onTap={() => openLayout(view === 'feed' || view === 'folder')}
         />
       </Header>
       {isInbox ? (
@@ -188,13 +209,13 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
             {isIdle || list.isPending || list.isError || articles.length === 0 ? (
               <list-item key="state" item-key="state" full-span={true}>
                 {isIdle ? (
-                  <Empty title={t('Search titles and full texts')} />
+                  <SearchHelp />
                 ) : list.isPending ? (
                   <Loading />
                 ) : list.isError ? (
                   <Problem error={list.error} retry={() => void list.refetch()} />
                 ) : (
-                  <NothingHere view={view} />
+                  <NothingHere route={{ view, id }} />
                 )}
               </list-item>
             ) : null}
@@ -249,7 +270,31 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
   )
 }
 
-function NothingHere({ view }: { view: Route['view'] }) {
+const SearchHelp = () => (
+  <view className="flex flex-col gap-3.5 px-5 pt-7">
+    <text className="font-head text-ink text-xl leading-head">
+      {t('Search titles, texts and outlets')}
+    </text>
+    {searchExamples.map(([example, meaning]) => (
+      <view key={example} className="flex flex-col gap-0.5">
+        <text className="font-strong text-base text-ink">{example}</text>
+        <text className="text-muted text-sm leading-snug">{t(meaning)}</text>
+      </view>
+    ))}
+  </view>
+)
+
+function NothingHere({ route }: { route: Route }) {
+  const { view } = route
+  const unread = onlyUnread.use()
+  const trouble = useTrouble(route)
+  if (trouble && (view === 'all' || view === 'feed')) return trouble
+  if (unread && (view === 'feed' || view === 'folder'))
+    return (
+      <Empty title={t('All read')}>
+        <Button onTap={() => onlyUnread.set(false)}>{t('Show read articles too')}</Button>
+      </Empty>
+    )
   switch (view) {
     case 'unread':
       return (

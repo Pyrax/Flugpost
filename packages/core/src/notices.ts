@@ -1,9 +1,8 @@
-import { marked } from 'marked'
-import type { Context, PushSubscription } from './context.ts'
-import type { Statement } from './db.ts'
+import { readConnections } from './connectors/connections.ts'
+import { type Context, type PushSubscription, UserError } from './context.ts'
+import { first, type Statement } from './db.ts'
 import { newId } from './id.ts'
 import { readSettings, readValue, type Settings, writeValue } from './settings.ts'
-import { getSummary } from './summaries.ts'
 
 export type NoticeStatus = 'new' | 'seen' | 'held' | 'asking' | 'rejected'
 
@@ -37,10 +36,13 @@ export const noticeStatement = (notice: NoticeInput): Statement => ({
 })
 
 /** Tells a reader about new articles, no more often than they asked for. */
-export async function announceNews({ db, userId, now: clock, changed }: Context): Promise<void> {
+export async function announceNews(context: Context): Promise<void> {
+  const { db, userId, now: clock, changed } = context
   const now = clock()
   const { notifications, timeZone } = await readSettings(db, userId)
-  if (!notifications.enabled || isQuiet(notifications, timeZone, now)) return
+  const isWanted =
+    notifications.enabled || (await readConnections(context)).some(({ sends }) => sends.news)
+  if (!isWanted || isQuiet(notifications, timeZone, now)) return
   const last =
     (await readValue<number>(db, userId, 'news-sent')) ?? now - notifications.everyMinutes * 60_000
   if (now - last < notifications.everyMinutes * 60_000) return
@@ -105,101 +107,34 @@ export async function savePushSubscriptions(
   await context.db.run(sql, params)
 }
 
-interface Outgoing {
-  id: string
-  kind: NoticeInput['kind']
-  title: string
-  body: string
-  articleId: string | null
-  summaryId: string | null
-  url: string | null
-}
-
-/** Sends new notices by push, e-mail and ntfy. Open apps show them on their own. */
-export async function sendNotices(context: Context): Promise<void> {
-  const { db, userId, host, http, now } = context
-  const { notifications } = await readSettings(db, userId)
-  const { channels, email, ntfy } = notifications
-  const outside = channels.filter((channel) => channel !== 'app')
-  if (!notifications.enabled || outside.length === 0) return
-  const notices = await db.all<Outgoing>(
-    `SELECT n.id, n.kind, n.title, n.body, n.article_id AS articleId, n.summary_id AS summaryId, a.url FROM notices n
-      LEFT JOIN articles a ON a.id = n.article_id
-      WHERE n.user_id = ? AND n.status = 'new' AND n.sent = 0 AND n.created_at > ? ORDER BY n.created_at LIMIT 20`,
-    [userId, now() - 86_400_000],
+/** Shows a notice in every browser and phone where the person allowed it, even while Flugpost is closed. */
+export async function pushOut(context: Context, id: string): Promise<void> {
+  const { db, userId, host } = context
+  const notice = await first<{
+    title: string
+    body: string
+    articleId: string | null
+    summaryId: string | null
+  }>(
+    db,
+    'SELECT title, body, article_id AS articleId, summary_id AS summaryId FROM notices WHERE user_id = ? AND id = ?',
+    [userId, id],
   )
-  if (notices.length === 0) return
-  // Marked first: a notice that is lost is better than one that arrives every minute.
-  await db.batch(
-    notices.map(({ id }) => ({ sql: 'UPDATE notices SET sent = 1 WHERE id = ?', params: [id] })),
-  )
-  const subscriptions =
-    channels.includes('push') && host.sendPush ? await readPushSubscriptions(context) : []
+  const subscriptions = await readPushSubscriptions(context)
+  if (!notice || !host.sendPush || subscriptions.length === 0) return
+  const payload = JSON.stringify({ ...notice, body: notice.body.slice(0, 300) })
   const gone = new Set<string>()
-  for (const notice of notices) {
-    const jobs: Promise<unknown>[] = []
-    for (const subscription of subscriptions) {
-      const payload = JSON.stringify({
-        title: notice.title,
-        body: notice.body.slice(0, 300),
-        articleId: notice.articleId,
-        summaryId: notice.summaryId,
-      })
-      jobs.push(
-        host
-          .sendPush?.(subscription, payload)
-          .then((alive) => alive || gone.add(subscription.endpoint)) ?? Promise.resolve(),
-      )
-    }
-    if (channels.includes('email') && email && host.sendMail)
-      jobs.push(mailFor(context, notice).then((mail) => host.sendMail?.(email, mail)))
-    if (channels.includes('ntfy') && ntfy) {
-      const { origin, pathname } = new URL(ntfy)
-      jobs.push(
-        http(origin, {
-          method: 'POST',
-          own: true,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            topic: pathname.split('/').filter(Boolean).at(-1),
-            title: notice.title,
-            message: notice.body || notice.title,
-            ...(notice.url ? { click: notice.url } : {}),
-            priority: notice.kind === 'alert' ? 4 : 3,
-          }),
-        }),
-      )
-    }
-    await Promise.allSettled(jobs)
-  }
+  const results = await Promise.allSettled(
+    subscriptions.map(async (subscription) => {
+      if (!(await host.sendPush?.(subscription, payload))) gone.add(subscription.endpoint)
+    }),
+  )
   if (gone.size > 0)
     await savePushSubscriptions(
       context,
       subscriptions.filter(({ endpoint }) => !gone.has(endpoint)),
     )
-}
-
-async function mailFor(context: Context, notice: Outgoing) {
-  const summary = notice.summaryId
-    ? await getSummary(context, notice.summaryId).catch(() => undefined)
-    : undefined
-  const escapeHtml = (text: string) =>
-    text.replace(
-      /[&<>"]/g,
-      (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[sign] ?? sign,
-    )
-  if (!summary) {
-    const text = [notice.body, notice.url].filter(Boolean).join('\n\n')
-    const html = `<p>${escapeHtml(notice.body).replace(/\n/g, '<br>')}</p>${notice.url ? `<p><a href="${escapeHtml(notice.url)}">Read the article</a></p>` : ''}`
-    return { subject: notice.title, text, html }
-  }
-  const sources = summary.sources.map(
-    ({ title, outlet, url }) =>
-      `<li>${url ? `<a href="${escapeHtml(url)}">${escapeHtml(title)}</a>` : escapeHtml(title)}, ${escapeHtml(outlet)}</li>`,
-  )
-  return {
-    subject: `${summary.title}: your summary`,
-    text: `${summary.content}\n\n${summary.sources.map(({ title, url }, index) => `[${index + 1}] ${title} ${url ?? ''}`).join('\n')}`,
-    html: `${marked.parse(escapeHtml(summary.content), { async: false })}<h2>Sources</h2><ol>${sources.join('')}</ol>`,
-  }
+  // One browser that got it is enough. Trying again would show it twice there.
+  if (results.every(({ status }) => status === 'rejected'))
+    throw new UserError('No browser could be reached for a notification.')
 }

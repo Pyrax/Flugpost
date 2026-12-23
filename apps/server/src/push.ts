@@ -1,4 +1,4 @@
-import type { Db, PushSubscription } from '@flugpost/core'
+import type { Db, Host, PushSubscription } from '@flugpost/core'
 import { readValue, writeValue } from '@flugpost/core/settings'
 import * as push from 'web-push'
 
@@ -10,6 +10,7 @@ interface Keys {
 /** The keys that prove to browsers that messages come from this server. Made once, kept in the database. */
 export async function createPush(
   db: Db,
+  fetch: Host['fetch'],
   url?: string,
 ): Promise<{ key: string; send: (to: PushSubscription, payload: string) => Promise<boolean> }> {
   let keys = await readValue<Keys>(db, 'server', 'secret:push')

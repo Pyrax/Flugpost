@@ -1,4 +1,5 @@
 import { t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import { Check, ChevronDown, LoaderCircle, X } from 'lucide-react'
 import {
   type ButtonHTMLAttributes,
@@ -516,3 +517,29 @@ export const pickFile = (accept: string) =>
     input.oncancel = () => resolve(undefined)
     input.click()
   })
+
+/** Copies a text. Browsers offer the new way only over https, but many people open their server at home over http. */
+export async function toClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+    const field = document.createElement('textarea')
+    field.value = text
+    field.style.position = 'fixed'
+    field.style.opacity = '0'
+    const before = document.activeElement as HTMLElement | null
+    // An open dialog blocks everything outside of it.
+    ;(document.querySelector('dialog[open]') ?? document.body).append(field)
+    field.select()
+    const done = document.execCommand('copy')
+    field.remove()
+    before?.focus()
+    if (done) return true
+  } catch {}
+  toast(t('The browser did not allow copying. Select the text and copy it yourself.'), {
+    tone: 'error',
+  })
+  return false
+}

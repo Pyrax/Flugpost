@@ -35,17 +35,30 @@ const PROGRAMS: [(&str, &[&str], &[&str]); 3] = [
             "--sandbox",
             "--skip-git-repo-check",
             "--ephemeral",
+            "--ignore-user-config",
+            "--no-subagents",
+            "--web-search",
+            "--disable",
             "--model",
             "-",
         ],
-        &["--sandbox", "read-only"],
+        &["--disable", "shell_tool", "--disable", "unified_exec"],
     ),
     ("opencode", &["--pure", "--format", "--model"], &["--pure"]),
+];
+
+/// OpenCode takes its limits from here and not as options.
+const ENVIRONMENT: [(&str, &str); 2] = [
+    ("OPENCODE_PERMISSION", r#"{"*":"deny"}"#),
+    ("OPENCODE_DISABLE_PROJECT_CONFIG", "1"),
 ];
 
 const LIMIT: Duration = Duration::from_secs(300);
 
 fn check(program: &str, args: &[String]) -> Result<(), String> {
+    if program == "opencode" && args == ["--version"] {
+        return Ok(());
+    }
     let (_, allowed, needed) = PROGRAMS
         .iter()
         .find(|(name, ..)| *name == program)
@@ -182,7 +195,10 @@ pub fn run_program(program: &str, args: Vec<String>, input: &str) -> Result<Stri
         find(program).ok_or_else(|| format!("{program} is not installed on this computer."))?;
     let folder = EmptyFolder::new().map_err(|error| error.to_string())?;
     let mut command = Command::new(&path);
-    command.args(args).current_dir(&folder.0);
+    command
+        .args(args)
+        .envs(ENVIRONMENT)
+        .current_dir(&folder.0);
     // Programs written in JavaScript need to find node, which usually lies next to them.
     let mut places = search_path().clone();
     places.insert(0, path.parent().unwrap_or(Path::new("/")).into());
@@ -222,13 +238,8 @@ mod tests {
             )
             .is_err()
         );
-        assert!(
-            check(
-                "codex",
-                &args(&["exec", "--sandbox", "danger-full-access", "-"])
-            )
-            .is_err()
-        );
+        assert!(check("codex", &args(&["exec", "--sandbox", "read-only", "-"])).is_err());
+        assert!(check("opencode", &args(&["run", "--auto"])).is_err());
         assert!(check("bash", &args(&[])).is_err());
     }
 

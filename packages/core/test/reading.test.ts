@@ -95,10 +95,8 @@ test('mutes, bookmarks and alerts, with a daily maximum', async () => {
   expect(
     (await client.call('articles.list', { view: 'bookmarks' })).articles.map(({ title }) => title),
   ).toEqual(['A study on sleep'])
-  expect((await client.call('notices.list', {})).map(({ status }) => status).sort()).toEqual([
-    'held',
-    'new',
-  ])
+  const alerts = (await client.call('notices.list', {})).filter(({ kind }) => kind === 'alert')
+  expect(alerts.map(({ status }) => status).sort()).toEqual(['held', 'new'])
   expect((await client.call('articles.list', { view: 'alerts' })).articles).toHaveLength(2)
 })
 
@@ -151,4 +149,42 @@ test('looks up what a feed leaves out on the website, once', async () => {
   const visits = requests.length
   await engine.tick()
   expect(requests).toHaveLength(visits)
+})
+
+test('mute rules also count for articles that are already here, and can be taken back', async () => {
+  const { client } = await setup({
+    [alpha]: rss('Alpha', [{ title: 'Football tonight' }, { title: 'A study on sleep' }]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const spec = { terms: ['football'] }
+  expect(await client.call('rules.try', { spec })).toEqual({
+    count: 1,
+    titles: ['Football tonight'],
+  })
+  const { id, hidden } = await client.call('rules.save', { kind: 'mute', name: 'Football', spec })
+  expect(hidden).toBe(1)
+  expect((await client.call('articles.list', {})).articles).toHaveLength(1)
+  expect(await client.call('rules.remove', { id })).toEqual({ hidden: 0, back: 1 })
+  expect((await client.call('articles.list', {})).articles).toHaveLength(2)
+})
+
+test('searches in texts and outlets, with exceptions and filters', async () => {
+  const { client } = await setup({
+    [alpha]: rss('Alpha News', [
+      { title: 'Rust 2.0 is out', text: '<p>A new language release.</p>', age: 1 },
+      { title: 'Python gets faster', text: '<p>The language is quicker now.</p>', age: 50 },
+    ]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const search = async (query: string) =>
+    (await client.call('articles.list', { query })).articles.map(({ title }) => title.split(' ')[0])
+  expect(await search('language')).toEqual(['Rust', 'Python'])
+  expect(await search('alpha lang')).toEqual(['Rust', 'Python'])
+  expect(await search('language -python')).toEqual(['Rust'])
+  expect(await search('title:language')).toEqual([])
+  expect(await search('python OR rust')).toEqual(['Rust', 'Python'])
+  expect(await search('"new language"')).toEqual(['Rust'])
+  expect(await search('site:alpha before:2026-12-22')).toEqual(['Python'])
+  expect(await search('is:unread nothing')).toEqual([])
+  expect(await search('"')).toHaveLength(2)
 })

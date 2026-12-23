@@ -6,6 +6,8 @@ export interface Platform {
   /** Shows a notification of the system. */
   notify(title: string, body: string, path?: string): void
   mayNotify(): Promise<boolean>
+  /** Whether the system shows notifications: yes, not asked yet, or refused by the person. */
+  noticeState(): 'yes' | 'ask' | 'no'
   /** What belongs to this computer and is never synced. */
   computer?: {
     read(): Promise<{ background: boolean; autostart: boolean }>
@@ -26,6 +28,10 @@ export const web: Platform = {
       if (path) location.hash = path
       note.close()
     }
+  },
+  noticeState() {
+    if (!('Notification' in window)) return 'no'
+    return { granted: 'yes', default: 'ask', denied: 'no' }[Notification.permission] as 'yes'
   },
   async mayNotify() {
     if (!('Notification' in window)) return false

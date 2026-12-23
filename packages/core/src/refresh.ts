@@ -148,10 +148,10 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
     id: articleId(feed.url, article.guid),
     publishedAt: article.publishedAt ?? now - index * 1000,
   }))
-  const known = new Map<string, { title: string; content: string }>()
+  const known = new Map<string, { title: string; content: string; feedId: string }>()
   for (const ids of chunk(incoming.map((article) => article.id))) {
-    const rows = await db.all<{ id: string; title: string; content: string }>(
-      `SELECT id, title, content FROM articles WHERE id IN (${marks(ids.length)})`,
+    const rows = await db.all<{ id: string; title: string; content: string; feedId: string }>(
+      `SELECT id, title, content, feed_id AS feedId FROM articles WHERE id IN (${marks(ids.length)})`,
       ids,
     )
     for (const row of rows) known.set(row.id, row)
@@ -164,7 +164,10 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
   const edited = incoming.filter((article) => {
     const old = known.get(article.id)
     return (
-      old && (old.title !== article.title || old.content !== article.content.slice(0, maxContent))
+      old &&
+      (old.title !== article.title ||
+        old.content !== article.content.slice(0, maxContent) ||
+        old.feedId !== feed.id)
     )
   })
 
@@ -211,8 +214,10 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
   for (const article of edited) {
     statements.push(
       {
-        sql: 'UPDATE articles SET title = ?, excerpt = ?, content = ?, words = ? WHERE id = ?',
+        // It may have been one person's bookmark until now, see sync.ts.
+        sql: 'UPDATE articles SET feed_id = ?, title = ?, excerpt = ?, content = ?, words = ? WHERE id = ?',
         params: [
+          feed.id,
           article.title,
           article.excerpt,
           article.content.slice(0, maxContent),
@@ -297,9 +302,9 @@ async function ruleStatements(
     if (row.kind === 'mute') {
       for (const hit of hits) {
         statements.push({
-          sql: `INSERT INTO marks (user_id, article_id, muted, updated_at) VALUES (?, ?, 1, ?)
-            ON CONFLICT (user_id, article_id) DO UPDATE SET muted = 1, updated_at = excluded.updated_at`,
-          params: [row.user_id, hit.id, now],
+          sql: `INSERT INTO marks (user_id, article_id, muted, updated_at) VALUES (?, ?, 1, 0)
+            ON CONFLICT (user_id, article_id) DO UPDATE SET muted = 1`,
+          params: [row.user_id, hit.id],
         })
       }
       continue
@@ -308,9 +313,10 @@ async function ruleStatements(
       if (!feed.fetched_at) continue
       for (const hit of hits) {
         statements.push({
-          sql: `INSERT INTO marks (user_id, article_id, bookmarked_at, updated_at) VALUES (?, ?, ?, ?)
-            ON CONFLICT (user_id, article_id) DO UPDATE SET bookmarked_at = excluded.bookmarked_at, updated_at = excluded.updated_at`,
-          params: [row.user_id, hit.id, now, now],
+          sql: `INSERT INTO marks (user_id, article_id, bookmarked_at, saved_at, updated_at) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (user_id, article_id) DO UPDATE SET bookmarked_at = excluded.bookmarked_at,
+            saved_at = excluded.saved_at, updated_at = excluded.updated_at`,
+          params: [row.user_id, hit.id, now, now, now],
         })
       }
       continue
@@ -388,6 +394,11 @@ export async function prune(system: System): Promise<void> {
       params: [now() - 30 * day],
     },
     { sql: 'DELETE FROM notices WHERE created_at < ?', params: [now() - 60 * day] },
+    // Folders keep theirs, so that a file is never written over by another one.
+    {
+      sql: "DELETE FROM deliveries WHERE target NOT LIKE 'folder:%' AND ifnull(sent_at, retry_at) < ?",
+      params: [now() - 60 * day],
+    },
     {
       sql: `DELETE FROM marks WHERE bookmarked_at IS NULL AND note IS NULL AND updated_at < ? AND NOT EXISTS
         (SELECT 1 FROM articles a WHERE a.id = marks.article_id)`,
