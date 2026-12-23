@@ -15,6 +15,8 @@ export interface Host {
   }
   /** Runs an AI program that is installed on this computer, such as Claude Code. The text goes to its input. */
   runProgram?(program: string, args: string[], input: string): Promise<string>
+  /** Some hosts allow only a few requests each time they wake up. This many feeds and this many pages are visited then. */
+  visitsAtOnce?: number
   /** The Google Cloud project of this build, for syncing with Google Drive. */
   google?: { id: string; secret: string }
   sendMail?(to: string, mail: { subject: string; text: string; html: string }): Promise<void>

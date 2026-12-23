@@ -65,8 +65,11 @@ interface Row {
   image_small: number
 }
 
-/** Many feeds leave out the picture or the teaser. The page of a new article is asked for them, once. */
-export async function fillGaps(system: System, limit = 48, parallel = 8): Promise<void> {
+/**
+ * Many feeds leave out the picture or the teaser. The page of a new article is asked for them, once.
+ * Returns whether there may be more to do.
+ */
+export async function fillGaps(system: System, limit = 48, parallel = 8): Promise<boolean> {
   const { db, http, now } = system
   const rows = await db.all<Row>(
     `SELECT a.id, a.feed_id, a.url, a.excerpt, a.image_url, a.image_small FROM articles a
@@ -77,7 +80,7 @@ export async function fillGaps(system: System, limit = 48, parallel = 8): Promis
       ORDER BY a.published_at DESC LIMIT ?`,
     [now() - 48 * hour, limit],
   )
-  if (rows.length === 0) return
+  if (rows.length === 0) return false
   const statements: Statement[] = []
   const queue = [...rows]
   const work = async () => {
@@ -104,4 +107,5 @@ export async function fillGaps(system: System, limit = 48, parallel = 8): Promis
     })
   await db.batch(statements)
   system.emit({ type: 'changed', topics: ['articles'] })
+  return rows.length === limit
 }

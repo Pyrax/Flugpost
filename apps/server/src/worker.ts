@@ -23,7 +23,7 @@ interface Env {
 
 const minute = 60_000
 /** The free plan allows 50 requests to other servers in one go. */
-const feedsAtOnce = 15
+const visitsAtOnce = 15
 
 export default {
   // Files of the web app are served before this runs, see wrangler.jsonc.
@@ -49,6 +49,7 @@ export class Flugpost extends DurableObject<Env> {
       http: httpOver(send),
       host: {
         kind: 'server',
+        visitsAtOnce,
         fetch: send,
         sendMail: createMailer(env.SMTP_URL, env.MAIL_FROM),
         sendPush: push.send,
@@ -78,7 +79,7 @@ export class Flugpost extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(Date.now() + minute)
     const { engine } = await this.#ready
     try {
-      await engine.tick(feedsAtOnce)
+      await engine.tick()
       if (new Date().getUTCHours() === 3 && new Date().getUTCMinutes() === 0) await engine.prune()
     } catch (error) {
       console.error('Flugpost:', error)

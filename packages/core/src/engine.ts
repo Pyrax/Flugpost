@@ -98,11 +98,19 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
 
   let working: Promise<number> | undefined
 
-  async function work(limit?: number): Promise<number> {
-    const added = await refreshDue(system, limit)
-    await fillGaps(system, limit).catch((error) =>
-      console.error('Flugpost: previews failed.', error),
-    )
+  async function lookUp(): Promise<void> {
+    const { visitsAtOnce } = host
+    try {
+      for (let round = 0; round < (visitsAtOnce ? 1 : 6); round++)
+        if (!(await fillGaps(system, visitsAtOnce))) return
+    } catch (error) {
+      console.error('Flugpost: looking up pictures failed.', error)
+    }
+  }
+
+  async function work(): Promise<number> {
+    const added = await refreshDue(system, host.visitsAtOnce)
+    await lookUp()
     const users = await db.all<{ user_id: string }>(
       'SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0',
     )
@@ -114,8 +122,8 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     system,
     call,
     /** Called on a timer by the host, about once a minute. Returns the number of new articles. */
-    tick(limit?: number): Promise<number> {
-      working ??= work(limit).finally(() => {
+    tick(): Promise<number> {
+      working ??= work().finally(() => {
         working = undefined
       })
       return working

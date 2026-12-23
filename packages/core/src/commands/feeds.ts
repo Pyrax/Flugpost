@@ -260,7 +260,7 @@ const refresh = command({
         (SELECT feed_id FROM subscriptions WHERE user_id = ? AND deleted = 0)`,
       [context.now() - 120_000, context.userId],
     )
-    return { added: await refreshDue(context, 500) }
+    return { added: await refreshDue(context, context.host.visitsAtOnce ?? 500) }
   },
 })
 
