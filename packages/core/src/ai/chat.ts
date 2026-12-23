@@ -132,8 +132,8 @@ async function append(context: Context, chatId: string, message: Stored): Promis
   return id
 }
 
-/** The first sentence of a description says what happens. The rest is for the model. */
-const inShort = (summary: string) => summary.replace(/\.(\s.*)?$/s, '')
+/** The beginning of a description says what happens. The rest is for the model. */
+const inShort = (summary: string) => summary.replace(/[.:](\s.*)?$/s, '')
 
 export async function readChat(
   context: Context,

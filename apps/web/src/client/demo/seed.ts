@@ -1,11 +1,17 @@
 import { type Client, createEngine, type Db, forUser, type Http, type Input } from '@flugpost/core'
 import { demoAi } from './ai.ts'
-import { type DemoItem, feeds } from './content.ts'
+import { type DemoItem, feeds as today } from './content.ts'
+import { interest, pastItems } from './past.ts'
 
 /** The address of a photo in the folder beside this file. */
 type Photo = (name: string) => string
 
 const hour = 3_600_000
+
+const feeds = today.map((feed) => ({
+  ...feed,
+  items: [...feed.items, ...pastItems(feed.host, feed.lang)],
+}))
 
 const safe = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const slug = (text: string) =>
@@ -123,8 +129,9 @@ export async function startEngine({
     ],
   )
   await client.call('settings.update', { ai: { language: 'English' }, list: { image: true } })
-  for (const { items } of feeds)
-    for (const { title, ai, age } of items) {
+  const read: string[] = []
+  for (const { items, host } of feeds)
+    for (const [index, { title, ai, age }] of items.entries()) {
       const id = find(title)
       if (!id) continue
       if (ai)
@@ -143,8 +150,17 @@ export async function startEngine({
             now() - age * hour + 120_000,
           ],
         )
-      if (age > 14) await client.call('articles.mark', { ids: [id], read: true })
+      if (age <= 14) continue
+      read.push(id)
+      if ((index * 0.37) % 1 < (interest[host] ?? 0))
+        await db.run(
+          `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at) VALUES ('local', ?, ?, ?, ?)
+            ON CONFLICT DO UPDATE SET opened_at = excluded.opened_at, seconds = excluded.seconds`,
+          [id, now() - (age - 3) * hour, 40 + ((index * 61) % 190), now()],
+        )
     }
+  await client.call('articles.mark', { ids: read, read: true })
+  await db.run('UPDATE subscriptions SET added_at = ?', [now() - 40 * 24 * hour])
   const library = find('The library that stays open until midnight')
   const cluster = find('What we learned from moving 400 services to one cluster')
   if (library) await client.call('articles.mark', { ids: [library], bookmarked: true })

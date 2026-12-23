@@ -60,7 +60,7 @@ export function demoAi(now: () => number): Host['fetch'] {
     if (/hardly|drop|unsubscribe/.test(question)) {
       if (!result) return { run: { command: 'stats.reading', input: {} } }
       return {
-        text: 'You have opened nothing from **Cluster Notes** and **Night Desk** so far, but the demo only knows today. After two weeks of reading, Statistics under Feeds shows which feeds are worth your time.',
+        text: 'You opened nothing from **Ledger & Loom** and **Orbit Report** in the last 30 days, although each sent 11 articles. Your favorite is **Kernel Weekly**.\n\nStatistics under Feeds shows all numbers. You can unsubscribe there, or tell me to do it.',
       }
     }
     if (/astronomy|add a/.test(question)) {

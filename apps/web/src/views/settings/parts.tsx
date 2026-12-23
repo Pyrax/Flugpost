@@ -7,13 +7,13 @@ export function Section({
   about,
   children,
 }: {
-  title: string
+  title?: string
   about?: ReactNode
   children: ReactNode
 }) {
   return (
     <section className="settings-section">
-      <h2 className="head text-xl">{title}</h2>
+      {title && <h2 className="head text-xl">{title}</h2>}
       {about && (
         <p className="mt-1 max-w-[62ch] text-[0.9375rem] text-muted leading-relaxed">{about}</p>
       )}

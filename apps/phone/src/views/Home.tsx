@@ -1,7 +1,7 @@
 import { openChat } from '@flugpost/app/chat'
 import { useData } from '@flugpost/app/data'
 import { type HomeModel, places, useHome } from '@flugpost/app/home'
-import { t } from '@flugpost/app/language'
+import { plural, t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
 import { useMainThreadRef } from '@lynx-js/react'
 import type { MainThread } from '@lynx-js/types'
@@ -44,7 +44,7 @@ function Top() {
           <IconButton
             icon={Bell}
             color="onScene"
-            label={t('{n} new alerts', { n: alerts })}
+            label={plural(alerts, '{n} new alert', '{n} new alerts')}
             onTap={() => navigate({ view: 'alerts' })}
           >
             <view

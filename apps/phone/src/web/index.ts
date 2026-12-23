@@ -14,9 +14,10 @@ const scope = globalThis as unknown as Record<string, unknown>
 /** Lists of characters, written in by the build. */
 declare const __UNICODE__: Record<string, string>
 
+/** The build writes out what stands between slashes, so only a pattern made from text tells what the engine knows. */
 const knowsUnicode = () => {
   try {
-    return /\p{L}/u.test('ü')
+    return new RegExp(['\\p{L}', '[\\-]'].join('|'), 'u').test('ü')
   } catch {
     return false
   }

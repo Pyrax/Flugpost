@@ -1,7 +1,7 @@
 import { chatPanel, openChat, useChatEvents } from '@flugpost/app/chat'
 import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { useHome } from '@flugpost/app/home'
-import { number, t } from '@flugpost/app/language'
+import { number, plural, t } from '@flugpost/app/language'
 import { inputOf, useMarkAll, useRefresh } from '@flugpost/app/lists'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import type { Plugin } from '@flugpost/core'
@@ -402,7 +402,7 @@ function Top({ route }: { route: Route }) {
       <div className="tools">
         {alerts > 0 && (
           <IconButton
-            label={t('{n} new alerts', { n: alerts })}
+            label={plural(alerts, '{n} new alert', '{n} new alerts')}
             className="relative"
             onClick={() => navigate({ view: 'alerts' })}
           >

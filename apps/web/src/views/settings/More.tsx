@@ -300,7 +300,6 @@ function SyncPlace() {
   if (!state) return <Loading />
   return (
     <Section
-      title={t('Sync')}
       about={t(
         'Feeds, folders, rules, settings, bookmarks, notes and what you have read stay the same on all your devices. AI keys never leave this one.',
       )}
@@ -607,7 +606,6 @@ export function Plugins() {
 
   return (
     <Section
-      title={t('Plugins')}
       about={t(
         'Plugins add themes, article actions and pages. They run in a closed frame and can only use what you agree to.',
       )}
@@ -662,7 +660,7 @@ export function Plugins() {
           onChange={(event) => setUrl(event.target.value)}
         />
         <Button type="submit" busy={busy} disabled={!url.trim()}>
-          {t('Look at it')}
+          {t('Continue')}
         </Button>
         <Button
           onClick={async () => {
