@@ -1,0 +1,31 @@
+{
+  "flugpost": 1,
+  "id": "paper",
+  "name": "Paper",
+  "version": "1.0.0",
+  "description": "The Altitude theme in warm paper and ink colors.",
+  "author": "Flugpost",
+  "theme": {
+    "base": "altitude",
+    "light": {
+      "bg": "#F6F1E7",
+      "panel": "#FBF8F1",
+      "raised": "#EFE8DA",
+      "ink": "#2B2620",
+      "muted": "#6B6256",
+      "line": "#E2D9C8",
+      "accent": "#8A3B12",
+      "onAccent": "#FFFFFF"
+    },
+    "dark": {
+      "bg": "#171410",
+      "panel": "#1D1915",
+      "raised": "#2A251F",
+      "ink": "#EFE7DA",
+      "muted": "#A79C8B",
+      "line": "#353027",
+      "accent": "#E8A06A",
+      "onAccent": "#241405"
+    }
+  }
+}

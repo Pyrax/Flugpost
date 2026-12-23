@@ -3,6 +3,9 @@ name: Catalog
 
 on:
   workflow_dispatch:
+    inputs:
+      addresses:
+        description: Look for feeds at these addresses instead, separated by spaces
   schedule:
     - cron: "17 5 3 * *"
 
@@ -19,4 +22,5 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile --filter @flugpost/core
-      - run: node packages/core/scripts/catalog.ts
+      - run: node packages/core/scripts/catalog.ts $ADDRESSES
+        env: { ADDRESSES: "${{ inputs.addresses }}" }

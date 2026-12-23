@@ -585,6 +585,18 @@ function Password({ name }: { name: string }) {
   )
 }
 
+/** Plugins that come with the app. They are also the examples for writing one. */
+const included = [
+  { id: 'trends', name: 'Trends', about: 'A page with the words that fill your headlines' },
+  { id: 'paper', name: 'Paper', about: 'A theme in warm paper and ink colors' },
+]
+
+async function readIncluded(id: string): Promise<{ source: string }> {
+  const read = async (file: string) => (await fetch(`./plugins/${file}`)).text()
+  const { main, ...manifest } = JSON.parse(await read(`${id}.json`)) as Manifest
+  return { source: JSON.stringify({ ...manifest, code: main && (await read(main)) }) }
+}
+
 export function Plugins() {
   const run = useRun()
   const client = useClient()
@@ -671,6 +683,23 @@ export function Plugins() {
           {t('From a file')}
         </Button>
       </form>
+      {included
+        .filter(({ id }) => plugins && !plugins.some((plugin) => plugin.id === id))
+        .map(({ id, name, about }) => (
+          <div key={id} className="feed-row">
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold">{name}</div>
+              <div className="text-muted text-sm">{t(about)}</div>
+            </div>
+            <Button
+              small
+              aria-label={t('Add {name}', { name })}
+              onClick={async () => void look(await readIncluded(id))}
+            >
+              {t('Add')}
+            </Button>
+          </div>
+        ))}
       <Dialog
         title={preview?.plugin.name ?? ''}
         open={Boolean(preview)}

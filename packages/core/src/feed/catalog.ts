@@ -59,7 +59,7 @@ export const catalog: CatalogFeed[] = [
   ]),
   ...list('World', 'fr', [
     ['Le Monde', 'https://www.lemonde.fr/rss/une.xml', "À la une de l'actualité"],
-    ['France Info', 'https://www.francetvinfo.fr/titres.rss', "L'actualité en continu"],
+    ['France Info', 'https://www.franceinfo.fr/titres.rss', "L'actualité en continu"],
   ]),
   ...list('World', 'es', [
     ['El País', 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada', 'Portada'],
@@ -89,11 +89,7 @@ export const catalog: CatalogFeed[] = [
       'https://www.cisa.gov/cybersecurity-advisories/all.xml',
       'Official warnings of the US agency',
     ],
-    [
-      'Google Project Zero',
-      'https://googleprojectzero.blogspot.com/feeds/posts/default',
-      'Deep vulnerability research',
-    ],
+    ['Google Project Zero', 'https://projectzero.google/feed.xml', 'Deep vulnerability research'],
   ]),
   ...list('Security', 'de', [
     [
@@ -114,7 +110,7 @@ export const catalog: CatalogFeed[] = [
       'Mathematics, physics and biology, told well',
     ],
     ['Nature', 'https://www.nature.com/nature.rss', 'Research and news'],
-    ['New Scientist', 'https://www.newscientist.com/feed/home/', 'Science news'],
+    ['New Scientist', 'https://www.newscientist.com/feed/', 'Science news'],
     ['Phys.org', 'https://phys.org/rss-feed/', 'New research every day'],
   ]),
   ...list('Science', 'de', [
@@ -126,7 +122,11 @@ export const catalog: CatalogFeed[] = [
     ['scinexx', 'https://www.scinexx.de/feed/', 'Das Wissensmagazin'],
   ]),
   ...list('Business', 'en', [
-    ['Financial Times', 'https://www.ft.com/rss/home', 'Headlines from the business daily'],
+    [
+      'Financial Times',
+      'https://www.ft.com/rss/home/international',
+      'Headlines from the business daily',
+    ],
     [
       'The Economist',
       'https://www.economist.com/finance-and-economics/rss.xml',
@@ -137,7 +137,7 @@ export const catalog: CatalogFeed[] = [
   ...list('Business', 'de', [
     [
       'Handelsblatt',
-      'https://www.handelsblatt.com/contentexport/feed/schlagzeilen',
+      'https://feeds.cms.handelsblatt.com/schlagzeilen',
       'Schlagzeilen aus der Wirtschaft',
     ],
     [
@@ -154,7 +154,7 @@ export const catalog: CatalogFeed[] = [
   ]),
   ...list('Development', 'en', [
     ['Lobsters', 'https://lobste.rs/rss', 'Links about computing'],
-    ['GitHub Blog', 'https://github.blog/feed/', 'Product and engineering'],
+    ['GitHub Blog', 'https://blog.github.com/feed/', 'Product and engineering'],
     ['Cloudflare Blog', 'https://blog.cloudflare.com/rss/', 'Networks and performance'],
     ['CSS-Tricks', 'https://css-tricks.com/feed/', 'Front-end techniques'],
     ['Julia Evans', 'https://jvns.ca/atom.xml', 'How computers work, explained with joy'],
@@ -213,7 +213,7 @@ export const catalog: CatalogFeed[] = [
     ],
   ]),
   ...list('Climate', 'en', [
-    ['Carbon Brief', 'https://www.carbonbrief.org/feed/', 'Climate science and policy'],
+    ['Carbon Brief', 'https://www.carbonbrief.org/feed', 'Climate science and policy'],
     ['Grist', 'https://grist.org/feed/', 'Climate, justice and solutions'],
     ['Yale Environment 360', 'https://e360.yale.edu/feed.xml', 'Environment reports and opinion'],
   ]),
