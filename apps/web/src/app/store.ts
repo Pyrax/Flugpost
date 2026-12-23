@@ -4,6 +4,7 @@ export interface Store<T> {
   get(): T
   set(next: T | ((current: T) => T)): void
   use(): T
+  subscribe(listener: () => void): () => void
 }
 
 /** A value that several components share. With a key it is kept in this browser. */
@@ -38,5 +39,6 @@ export function store<T>(initial: T, key?: string): Store<T> {
       for (const listener of listeners) listener()
     },
     use: () => useSyncExternalStore(subscribe, () => value),
+    subscribe,
   }
 }

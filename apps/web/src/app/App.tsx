@@ -1,6 +1,7 @@
 import type { Plugin } from '@flugpost/core'
-import { Bell, MessageCircle, Search, Settings as Gear } from 'lucide-react'
+import { Bell, Settings as Gear, MessageCircle, Search } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
+import { PluginPage, useNewArticleHooks, usePlugins } from '../plugins/host.tsx'
 import { useArticleActions } from '../reading/actions.ts'
 import { ArticleList, inputOf, treeOpen, useMarkAll, useRefresh } from '../reading/List.tsx'
 import { Reader } from '../reading/Reader.tsx'
@@ -11,9 +12,8 @@ import type { ThemeModule } from '../themes/types.ts'
 import { Button, cx, Dialog, Empty, IconButton, Loading, Problem } from '../ui/index.tsx'
 import { ChatPage, ChatPanel, chatPanel, openChat, useChatEvents } from '../views/Chat.tsx'
 import { useHome } from '../views/home.ts'
-import { saveToBrowserFolder } from './folder.ts'
-import { PluginPage, useNewArticleHooks, usePlugins } from '../plugins/host.tsx'
 import { queries, useClient, useData, useLiveUpdates } from './data.ts'
+import { saveToBrowserFolder } from './folder.ts'
 import { useKeys } from './keys.ts'
 import { number, t } from './language.ts'
 import { platform } from './platform.ts'
@@ -22,7 +22,9 @@ import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { dismiss, toasts } from './toast.ts'
 
-const Summaries = lazy(() => import('../views/Summaries.tsx').then((m) => ({ default: m.Summaries })))
+const Summaries = lazy(() =>
+  import('../views/Summaries.tsx').then((m) => ({ default: m.Summaries })),
+)
 const Feeds = lazy(() => import('../views/Feeds.tsx').then((m) => ({ default: m.Feeds })))
 const SettingsView = lazy(() =>
   import('../views/settings/index.tsx').then((m) => ({ default: m.SettingsView })),
@@ -77,7 +79,10 @@ export function App() {
   useChatEvents()
   const theme = useTheme()
   const { data: feeds, error } = useData('feeds.list')
-  const [started, setStarted] = useState(false)
+  // Someone without feeds sees the welcome screen until they are done there, also after they added the first one.
+  const [welcoming, setWelcoming] = useState<boolean>()
+  if (feeds && welcoming === undefined)
+    setWelcoming(feeds.feeds.length === 0 && sessionStorage.getItem('flugpost:started') !== 'yes')
   useTimeZone()
   if (error && !feeds)
     return (
@@ -86,14 +91,14 @@ export function App() {
       </div>
     )
   if (!theme || !feeds) return <Loading />
-  if (feeds.feeds.length === 0 && !started && sessionStorage.getItem('flugpost:started') !== 'yes')
+  if (welcoming)
     return (
       <Suspense fallback={<Loading />}>
         <Welcome
           theme={theme}
           onDone={() => {
             sessionStorage.setItem('flugpost:started', 'yes')
-            setStarted(true)
+            setWelcoming(false)
           }}
         />
         <Toasts />
@@ -109,7 +114,8 @@ function useTimeZone() {
   const zone = settings?.timeZone
   useEffect(() => {
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone
-    if (zone && here && zone !== here) void client.call('settings.update', { timeZone: here }).catch(() => {})
+    if (zone && here && zone !== here)
+      void client.call('settings.update', { timeZone: here }).catch(() => {})
   }, [client, zone])
 }
 
@@ -127,13 +133,26 @@ function Main({ theme }: { theme: ThemeModule }) {
     <div
       className="app"
       data-view={route.view}
-      data-kind={route.article && !isList ? 'article' : isList ? 'reading' : route.view === 'home' ? 'home' : 'page'}
+      data-kind={
+        route.article && !isList
+          ? 'article'
+          : isList
+            ? 'reading'
+            : route.view === 'home'
+              ? 'home'
+              : 'page'
+      }
       data-article={Boolean(route.article)}
     >
-      <a href="#main" className="skip" onClick={(event) => {
-        event.preventDefault()
-        document.querySelector<HTMLElement>('main')?.focus()
-      }}>
+      {/* biome-ignore lint/a11y/useValidAnchor: the address holds the page, so the jump needs a handler */}
+      <a
+        href="#main"
+        className="skip"
+        onClick={(event) => {
+          event.preventDefault()
+          document.querySelector<HTMLElement>('main')?.focus()
+        }}
+      >
         {t('Skip to the content')}
       </a>
       <Scene view={route.view} reading={Boolean(route.article)} />
@@ -246,7 +265,8 @@ function Reading({ route, theme }: { route: Route; theme: ThemeModule }) {
 
 const Hint = () => (
   <p className="hint-keys">
-    <kbd className="kbd">j</kbd> {t('opens the first article')} <kbd className="kbd">?</kbd> {t('shows all keys')}
+    <kbd className="kbd">j</kbd> {t('opens the first article')} <kbd className="kbd">?</kbd>{' '}
+    {t('shows all keys')}
   </p>
 )
 
@@ -262,7 +282,10 @@ function SearchBox({ route }: { route: Route }) {
   }, [text, route.id])
   return (
     <label className="relative min-w-0 flex-1">
-      <Search aria-hidden className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+      <Search
+        aria-hidden
+        className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+      />
       <input
         id="search"
         type="search"
@@ -292,7 +315,9 @@ function NothingHere({ route }: { route: Route }) {
       return (
         <Empty
           title={t('All read')}
-          action={<Button onClick={() => navigate({ view: 'all' })}>{t('Show all articles')}</Button>}
+          action={
+            <Button onClick={() => navigate({ view: 'all' })}>{t('Show all articles')}</Button>
+          }
         >
           {t('New articles appear here as they arrive.')}
         </Empty>
@@ -300,7 +325,9 @@ function NothingHere({ route }: { route: Route }) {
     case 'bookmarks':
       return (
         <Empty title={t('No bookmarks yet')}>
-          {t('Press s or the bookmark button in an article. Bookmarks stay, even when their feed is gone.')}
+          {t(
+            'Press s or the bookmark button in an article. Bookmarks stay, even when their feed is gone.',
+          )}
         </Empty>
       )
     case 'alerts':
@@ -308,10 +335,14 @@ function NothingHere({ route }: { route: Route }) {
         <Empty
           title={t('No alerts')}
           action={
-            <Button onClick={() => navigate({ view: 'settings', id: 'notifications' })}>{t('Set up an alert')}</Button>
+            <Button onClick={() => navigate({ view: 'settings', id: 'notifications' })}>
+              {t('Set up an alert')}
+            </Button>
           }
         >
-          {t('Name the words that matter to you, and Flugpost tells you at once when they come up.')}
+          {t(
+            'Name the words that matter to you, and Flugpost tells you at once when they come up.',
+          )}
         </Empty>
       )
     case 'search':
@@ -411,7 +442,6 @@ export function Toasts() {
   const list = toasts.use()
   const box = useRef<HTMLDivElement>(null)
   // As a popover the messages also show above an open dialog.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: comes to the front with every new message
   useEffect(() => {
     const popover = box.current
     if (!popover) return
@@ -540,7 +570,8 @@ function useAlerts() {
       )
   }, [notices, settings])
   useEffect(() => {
-    if (route.view === 'alerts' && notices?.length) void client.call('notices.see', {}).catch(() => {})
+    if (route.view === 'alerts' && notices?.length)
+      void client.call('notices.see', {}).catch(() => {})
   }, [route.view, notices, client])
 }
 
@@ -552,7 +583,10 @@ function useFolderSaving() {
     const save = () => void saveToBrowserFolder(client).catch(() => {})
     save()
     return client.subscribe((event) => {
-      if (event.type === 'changed' && event.topics.some((topic) => topic === 'articles' || topic === 'summaries'))
+      if (
+        event.type === 'changed' &&
+        event.topics.some((topic) => topic === 'articles' || topic === 'summaries')
+      )
         setTimeout(save, 1500)
     })
   }, [client, data])
@@ -567,4 +601,3 @@ function useMoveSound(route: Route) {
     else if (route.view !== old.view || route.id !== old.id) play('move')
   }, [route])
 }
-

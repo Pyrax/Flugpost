@@ -108,9 +108,7 @@ export function useRun() {
 }
 
 export const messageOf = (error: unknown) =>
-  error instanceof Error && error.message
-    ? error.message
-    : t('Something went wrong. Try it again.')
+  error instanceof Error && error.message ? error.message : t('Something went wrong. Try it again.')
 
 /** Changes rows in every loaded list at once, before the engine has answered. */
 export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
@@ -159,9 +157,7 @@ export function useMarks() {
 export function useLiveUpdates(client: Client): void {
   useEffect(() => {
     let topics = new Set<Topic>()
-    let timer: ReturnType<typeof setTimeout> | undefined
     const flush = () => {
-      timer = undefined
       const now = topics
       topics = new Set()
       void queries.invalidateQueries({
@@ -175,8 +171,8 @@ export function useLiveUpdates(client: Client): void {
     }
     return client.subscribe((event: EngineEvent) => {
       if (event.type !== 'changed') return
+      if (topics.size === 0) setTimeout(flush, 150)
       for (const topic of event.topics) topics.add(topic)
-      timer ??= setTimeout(flush, 150)
     })
   }, [client])
 }

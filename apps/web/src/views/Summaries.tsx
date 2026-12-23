@@ -1,5 +1,14 @@
 import type { Summary, SummaryKind } from '@flugpost/core'
-import { ArrowLeft, Ellipsis, FileDown, FileText, NotebookPen, Plus, Sparkles, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  Ellipsis,
+  FileDown,
+  FileText,
+  NotebookPen,
+  Plus,
+  Sparkles,
+  Trash2,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useClient, useData, useRun } from '../app/data.ts'
 import { fullDate, longTime, plural, shortTime, t } from '../app/language.ts'
@@ -128,7 +137,11 @@ function SummaryView({ id }: { id: string }) {
   return (
     <>
       <div className="reader-tools">
-        <Button look="quiet" className="back back-phone" onClick={() => goBack({ view: 'summaries' })}>
+        <Button
+          look="quiet"
+          className="back back-phone"
+          onClick={() => goBack({ view: 'summaries' })}
+        >
           <ArrowLeft className="size-5" /> {t('Back')}
         </Button>
         <div className="ms-auto">
@@ -171,7 +184,8 @@ function SummaryView({ id }: { id: string }) {
                 icon: <Trash2 />,
                 danger: true,
                 run: async () => {
-                  if (!(await confirm({ title: t('Delete this summary?'), action: t('Delete') }))) return
+                  if (!(await confirm({ title: t('Delete this summary?'), action: t('Delete') })))
+                    return
                   await run('summaries.remove', { id })
                   navigate({ view: 'summaries' }, { replace: true })
                 },
@@ -188,7 +202,11 @@ function SummaryView({ id }: { id: string }) {
               <span>{period(summary)}</span>
               <span>
                 {plural(summary.articles, '{n} article', '{n} articles')},{' '}
-                {plural(new Set(summary.sources.map(({ outlet }) => outlet)).size, '{n} outlet', '{n} outlets')}
+                {plural(
+                  new Set(summary.sources.map(({ outlet }) => outlet)).size,
+                  '{n} outlet',
+                  '{n} outlets',
+                )}
               </span>
             </div>
             <WrittenBy summary={summary} />
@@ -203,7 +221,10 @@ function SummaryView({ id }: { id: string }) {
                 <ol className="mt-3 grid gap-2.5 text-[0.9375rem]">
                   {summary.sources.map((source) => (
                     <li key={source.id}>
-                      <a className="hover:underline" href={pathOf({ view: 'summaries', id, article: source.id })}>
+                      <a
+                        className="hover:underline"
+                        href={pathOf({ view: 'summaries', id, article: source.id })}
+                      >
                         <span className="text-muted">{source.outlet}</span> {source.title}
                       </a>
                     </li>
@@ -259,7 +280,10 @@ function Create({ open, onClose }: { open: boolean; onClose: () => void }) {
         onSubmit={async (event) => {
           event.preventDefault()
           setBusy(true)
-          const summary = await run('summaries.create', { period: length, topic: topic || undefined })
+          const summary = await run('summaries.create', {
+            period: length,
+            topic: topic || undefined,
+          })
           setBusy(false)
           if (!summary) return
           play('news')

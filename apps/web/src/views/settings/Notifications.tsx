@@ -26,8 +26,14 @@ type Channel = Settings['notifications']['channels'][number]
 export function Notifications() {
   const { settings, set } = useSettings()
   const { data: me } = useData('accounts.me')
-  const email = useDraft(settings?.notifications.email ?? '', (next) => void set({ notifications: { email: next } }))
-  const ntfy = useDraft(settings?.notifications.ntfy ?? '', (next) => void set({ notifications: { ntfy: next } }))
+  const email = useDraft(
+    settings?.notifications.email ?? '',
+    (next) => void set({ notifications: { email: next } }),
+  )
+  const ntfy = useDraft(
+    settings?.notifications.ntfy ?? '',
+    (next) => void set({ notifications: { ntfy: next } }),
+  )
   if (!settings || !me) return null
   const { notifications } = settings
   const change = (patch: Partial<Settings['notifications']>) => void set({ notifications: patch })
@@ -79,19 +85,32 @@ export function Notifications() {
       </Section>
       <Section title={t('Where they arrive')}>
         <Switch
-          label={t(platform().kind === 'desktop' ? 'On this computer' : 'In this browser while Flugpost is open')}
+          label={t(
+            platform().kind === 'desktop'
+              ? 'On this computer'
+              : 'In this browser while Flugpost is open',
+          )}
           checked={has('app')}
           onChange={async (on) => {
             if (on && !(await platform().mayNotify()))
-              toast(t('The browser blocks notifications for this page. Allow them in its settings.'), { tone: 'error' })
+              toast(
+                t('The browser blocks notifications for this page. Allow them in its settings.'),
+                { tone: 'error' },
+              )
             channel('app', on)
           }}
         />
         {me.can.push && <Push on={has('push')} onChange={(on) => channel('push', on)} />}
         {me.can.mail && (
           <>
-            <Switch label={t('By email')} checked={has('email')} onChange={(on) => channel('email', on)} />
-            {has('email') && <Field className="pb-3" type="email" label={t('Email address')} {...email} />}
+            <Switch
+              label={t('By email')}
+              checked={has('email')}
+              onChange={(on) => channel('email', on)}
+            />
+            {has('email') && (
+              <Field className="pb-3" type="email" label={t('Email address')} {...email} />
+            )}
           </>
         )}
         <Switch
@@ -101,7 +120,13 @@ export function Notifications() {
           onChange={(on) => channel('ntfy', on)}
         />
         {has('ntfy') && (
-          <Field className="pb-3" type="url" label={t('Address of your topic')} placeholder="https://ntfy.sh/…" {...ntfy} />
+          <Field
+            className="pb-3"
+            type="url"
+            label={t('Address of your topic')}
+            placeholder="https://ntfy.sh/…"
+            {...ntfy}
+          />
         )}
       </Section>
       <Section title={t('Quiet hours')}>
@@ -119,7 +144,9 @@ export function Notifications() {
                 aria-label={t('From')}
                 className="input !w-auto"
                 value={notifications.quietFrom}
-                onChange={(event) => event.target.value && change({ quietFrom: event.target.value })}
+                onChange={(event) =>
+                  event.target.value && change({ quietFrom: event.target.value })
+                }
               />
               <input
                 type="time"
@@ -156,7 +183,8 @@ function Push({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }
     try {
       const worker = await navigator.serviceWorker.ready
       if (next) {
-        if (!(await platform().mayNotify())) throw new Error(t('The browser blocks notifications for this page.'))
+        if (!(await platform().mayNotify()))
+          throw new Error(t('The browser blocks notifications for this page.'))
         const { key } = (await (await fetch('./api/push-key')).json()) as { key: string }
         const subscription = await worker.pushManager.subscribe({
           userVisibleOnly: true,
@@ -210,7 +238,9 @@ function Recent() {
         >
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{notice.title}</span>
-            {notice.body && <span className="block truncate text-muted text-sm">{notice.body}</span>}
+            {notice.body && (
+              <span className="block truncate text-muted text-sm">{notice.body}</span>
+            )}
           </span>
           <span className="text-end text-muted text-sm">
             {shortTime(notice.createdAt)}
@@ -222,26 +252,27 @@ function Recent() {
   )
 }
 
-const kinds: Record<Rule['kind'], { title: string; about: string; add: string; example: string }> = {
-  alert: {
-    title: 'Alerts',
-    about: 'You are told at once when an article matches, up to a limit for each day.',
-    add: 'New alert',
-    example: 'CVE, Linux kernel',
-  },
-  mute: {
-    title: 'Muted',
-    about: 'Matching articles never show up.',
-    add: 'Mute something',
-    example: 'horoscope, transfer rumours',
-  },
-  save: {
-    title: 'Bookmarked automatically',
-    about: 'Matching articles become bookmarks, and Markdown files if you save those.',
-    add: 'New rule',
-    example: 'SQLite',
-  },
-}
+const kinds: Record<Rule['kind'], { title: string; about: string; add: string; example: string }> =
+  {
+    alert: {
+      title: 'Alerts',
+      about: 'You are told at once when an article matches, up to a limit for each day.',
+      add: 'New alert',
+      example: 'CVE, Linux kernel',
+    },
+    mute: {
+      title: 'Muted',
+      about: 'Matching articles never show up.',
+      add: 'Mute something',
+      example: 'horoscope, transfer rumours',
+    },
+    save: {
+      title: 'Bookmarked automatically',
+      about: 'Matching articles become bookmarks, and Markdown files if you save those.',
+      add: 'New rule',
+      example: 'SQLite',
+    },
+  }
 
 export function Rules({ kind }: { kind: Rule['kind'] }) {
   const { data: rules } = useData('rules.list')
@@ -257,7 +288,10 @@ export function Rules({ kind }: { kind: Rule['kind'] }) {
   const describe = ({ spec }: Rule) =>
     [
       spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', '),
-      [...spec.feeds, ...spec.folders].map((id) => names.get(id)).filter(Boolean).join(', '),
+      [...spec.feeds, ...spec.folders]
+        .map((id) => names.get(id))
+        .filter(Boolean)
+        .join(', '),
       spec.question,
       kind === 'alert' && t('at most {n} a day', { n: spec.maxPerDay }),
     ]
@@ -269,7 +303,11 @@ export function Rules({ kind }: { kind: Rule['kind'] }) {
         ?.filter((rule) => rule.kind === kind)
         .map((rule) => (
           <div key={rule.id} className={cx('feed-row', !rule.enabled && 'opacity-60')}>
-            <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setEditing(rule)}>
+            <button
+              type="button"
+              className="min-w-0 flex-1 text-start"
+              onClick={() => setEditing(rule)}
+            >
               <span className="block font-medium">{rule.name}</span>
               <span className="block text-muted text-sm">{describe(rule)}</span>
             </button>
@@ -286,7 +324,12 @@ export function Rules({ kind }: { kind: Rule['kind'] }) {
                   label: t('Delete'),
                   danger: true,
                   run: async () => {
-                    if (await confirm({ title: t('Delete {name}?', { name: rule.name }), action: t('Delete') }))
+                    if (
+                      await confirm({
+                        title: t('Delete {name}?', { name: rule.name }),
+                        action: t('Delete'),
+                      })
+                    )
                       await run('rules.remove', { id: rule.id })
                   },
                 },
@@ -295,10 +338,15 @@ export function Rules({ kind }: { kind: Rule['kind'] }) {
           </div>
         ))}
       <Button className="mt-3" onClick={() => setEditing('new')}>
-        {kind === 'alert' ? <BellRing className="size-4" /> : <Plus className="size-4" />} {t(text.add)}
+        {kind === 'alert' ? <BellRing className="size-4" /> : <Plus className="size-4" />}{' '}
+        {t(text.add)}
       </Button>
       {editing && (
-        <EditRule kind={kind} rule={editing === 'new' ? undefined : editing} onClose={() => setEditing(undefined)} />
+        <EditRule
+          kind={kind}
+          rule={editing === 'new' ? undefined : editing}
+          onClose={() => setEditing(undefined)}
+        />
       )}
       {dialog}
     </Section>
@@ -308,7 +356,15 @@ export function Rules({ kind }: { kind: Rule['kind'] }) {
 const splitTerms = (text: string) =>
   (text.match(/\/[^/]+\/i?|[^,\n]+/g) ?? []).map((term) => term.trim()).filter(Boolean)
 
-function EditRule({ kind, rule, onClose }: { kind: Rule['kind']; rule?: Rule; onClose: () => void }) {
+function EditRule({
+  kind,
+  rule,
+  onClose,
+}: {
+  kind: Rule['kind']
+  rule?: Rule
+  onClose: () => void
+}) {
   const run = useRun()
   const { data: feeds } = useData('feeds.list')
   const { data: ai } = useData('ai.state')
@@ -370,7 +426,9 @@ function EditRule({ kind, rule, onClose }: { kind: Rule['kind']; rule?: Rule; on
         {kind === 'alert' && canAsk && (
           <TextArea
             label={t('Question for the AI')}
-            hint={t('The alert is sent only when the AI answers yes. It only reads articles with one of the words above.')}
+            hint={t(
+              'The alert is sent only when the AI answers yes. It only reads articles with one of the words above.',
+            )}
             placeholder={t('For example: Does this affect servers that run Debian?')}
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
@@ -389,7 +447,9 @@ function EditRule({ kind, rule, onClose }: { kind: Rule['kind']; rule?: Rule; on
                   checked={where.includes(entry.id)}
                   onChange={(event) =>
                     setWhere((list) =>
-                      event.target.checked ? [...list, entry.id] : list.filter((id) => id !== entry.id),
+                      event.target.checked
+                        ? [...list, entry.id]
+                        : list.filter((id) => id !== entry.id),
                     )
                   }
                 />

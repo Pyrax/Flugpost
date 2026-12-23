@@ -1,4 +1,4 @@
-import { readRoute, navigate, type Route } from '../app/router.ts'
+import { navigate, type Route, readRoute } from '../app/router.ts'
 import { store } from '../app/store.ts'
 
 /** The articles on the screen in their order, so the reader and the keyboard know what comes next. */

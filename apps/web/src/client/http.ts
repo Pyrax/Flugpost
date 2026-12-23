@@ -47,7 +47,8 @@ export function httpClient(base = './api', onSignedOut: () => void = () => {}): 
 
   /** Marks made without a connection wait here and are sent when it is back. */
   const waitingKey = 'flugpost:waiting'
-  const readWaiting = (): [string, unknown][] => JSON.parse(localStorage.getItem(waitingKey) ?? '[]')
+  const readWaiting = (): [string, unknown][] =>
+    JSON.parse(localStorage.getItem(waitingKey) ?? '[]')
   const sendWaiting = async () => {
     const list = readWaiting()
     if (list.length === 0) return
@@ -71,7 +72,10 @@ export function httpClient(base = './api', onSignedOut: () => void = () => {}): 
           if (old !== undefined) return old as never
         }
         if (later.has(name)) {
-          localStorage.setItem(waitingKey, JSON.stringify([...readWaiting(), [name, input]].slice(-500)))
+          localStorage.setItem(
+            waitingKey,
+            JSON.stringify([...readWaiting(), [name, input]].slice(-500)),
+          )
           return undefined as never
         }
         throw new Error(t('There is no connection to your server.'))
@@ -103,7 +107,13 @@ const kept = new Set([
   'ai.state',
   'markdown.state',
 ])
-const later = new Set(['articles.mark', 'articles.note', 'articles.track', 'home.visit', 'notices.see'])
+const later = new Set([
+  'articles.mark',
+  'articles.note',
+  'articles.track',
+  'home.visit',
+  'notices.see',
+])
 
 const cacheName = 'flugpost-answers'
 const cacheUrl = (key: string) => `https://answers.invalid/${encodeURIComponent(key)}`

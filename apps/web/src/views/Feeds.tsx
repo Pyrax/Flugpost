@@ -28,8 +28,8 @@ import {
   Field,
   Loading,
   Menu,
-  pickFile,
   Problem,
+  pickFile,
   Segments,
   Select,
   Switch,
@@ -59,7 +59,10 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
               ['statistics', t('Statistics')],
             ]}
             onChange={(next) =>
-              navigate({ view: 'feeds', id: next === 'yours' ? undefined : next }, { replace: true })
+              navigate(
+                { view: 'feeds', id: next === 'yours' ? undefined : next },
+                { replace: true },
+              )
             }
           />
         </div>
@@ -72,7 +75,13 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
 }
 
 /** Adds a feed by the address of a feed or a website. When a site offers several, the person chooses. */
-export function AddFeed({ folderId, onAdded }: { folderId?: string; onAdded?: (id: string) => void }) {
+export function AddFeed({
+  folderId,
+  onAdded,
+}: {
+  folderId?: string
+  onAdded?: (id: string) => void
+}) {
   const run = useRun()
   const client = useClient()
   const [url, setUrl] = useState('')
@@ -88,9 +97,12 @@ export function AddFeed({ folderId, onAdded }: { folderId?: string; onAdded?: (i
     play('save')
     setUrl('')
     setFound(undefined)
-    toast(result.isNew ? t('{name} added', { name: feed.title }) : t('You already read this feed'), {
-      action: { label: t('Open'), run: () => navigate({ view: 'feed', id: result.id }) },
-    })
+    toast(
+      result.isNew ? t('{name} added', { name: feed.title }) : t('You already read this feed'),
+      {
+        action: { label: t('Open'), run: () => navigate({ view: 'feed', id: result.id }) },
+      },
+    )
     onAdded?.(result.id)
   }
 
@@ -149,7 +161,10 @@ export function AddFeed({ folderId, onAdded }: { folderId?: string; onAdded?: (i
             {t('This website has several feeds')}
           </p>
           {found.map((feed) => (
-            <div key={feed.url} className="flex items-center gap-3 border-line px-4 py-2.5 not-first:border-t">
+            <div
+              key={feed.url}
+              className="flex items-center gap-3 border-line px-4 py-2.5 not-first:border-t"
+            >
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{feed.title}</div>
                 <div className="truncate text-muted text-sm">{feed.url}</div>
@@ -201,7 +216,9 @@ function YourFeeds() {
   if (!data) return <Loading />
 
   const words = filter.trim().toLowerCase()
-  const matches = data.feeds.filter(({ title, url }) => `${title} ${url}`.toLowerCase().includes(words))
+  const matches = data.feeds.filter(({ title, url }) =>
+    `${title} ${url}`.toLowerCase().includes(words),
+  )
   const broken = data.feeds.filter(({ error }) => error)
 
   const remove = async (feed: Feed) => {
@@ -216,7 +233,10 @@ function YourFeeds() {
     <div key={feed.id} className="feed-row">
       <FeedIcon feed={feed} className="!size-5" />
       <div className="min-w-0 flex-1">
-        <a href={pathOf({ view: 'feed', id: feed.id })} className="block truncate font-medium hover:underline">
+        <a
+          href={pathOf({ view: 'feed', id: feed.id })}
+          className="block truncate font-medium hover:underline"
+        >
           {feed.title}
         </a>
         <div className={cx('truncate text-sm', feed.error ? 'text-alert' : 'text-muted')}>
@@ -253,7 +273,10 @@ function YourFeeds() {
       {data.feeds.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-48 flex-1">
-            <Search aria-hidden className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+            <Search
+              aria-hidden
+              className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+            />
             <input
               className="input !ps-9"
               aria-label={t('Filter your feeds')}
@@ -270,8 +293,18 @@ function YourFeeds() {
             className="button button-line"
             trigger={<Ellipsis className="size-5" />}
             items={[
-              { label: t('Import feeds'), hint: t('OPML file'), icon: <Upload />, run: () => void opml.load() },
-              { label: t('Export feeds'), hint: t('OPML file'), icon: <Download />, run: () => void opml.save() },
+              {
+                label: t('Import feeds'),
+                hint: t('OPML file'),
+                icon: <Upload />,
+                run: () => void opml.load(),
+              },
+              {
+                label: t('Export feeds'),
+                hint: t('OPML file'),
+                icon: <Download />,
+                run: () => void opml.save(),
+              },
             ]}
           />
         </div>
@@ -280,7 +313,10 @@ function YourFeeds() {
         <p className="flex items-start gap-2 rounded-ui bg-alert-fill px-4 py-3 text-[0.9375rem] text-on-alert-fill">
           <CircleAlert className="mt-0.5 size-4 flex-none" />
           {plural(broken.length, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')}{' '}
-          {broken.map(({ title }) => title).slice(0, 3).join(', ')}
+          {broken
+            .map(({ title }) => title)
+            .slice(0, 3)
+            .join(', ')}
         </p>
       )}
       {data.feeds.length === 0 && (
@@ -295,7 +331,9 @@ function YourFeeds() {
             </>
           }
         >
-          {t('Add a website above, pick from well-known feeds or bring your feeds from another reader.')}
+          {t(
+            'Add a website above, pick from well-known feeds or bring your feeds from another reader.',
+          )}
         </Empty>
       )}
       {data.folders.map((entry) => {
@@ -359,7 +397,11 @@ function YourFeeds() {
       )}
       {folder && (
         <EditFolder
-          folder={folder === 'new' ? undefined : (data.folders.find(({ id }) => id === folder.id) ?? folder)}
+          folder={
+            folder === 'new'
+              ? undefined
+              : (data.folders.find(({ id }) => id === folder.id) ?? folder)
+          }
           onClose={() => setFolder(undefined)}
         />
       )}
@@ -369,11 +411,19 @@ function YourFeeds() {
 }
 
 /** What AI does in one feed or folder. An empty choice takes the setting from above. */
-function AiOptions({ value, onChange }: { value: AiChoices; onChange: (patch: AiChoices) => void }) {
+function AiOptions({
+  value,
+  onChange,
+}: {
+  value: AiChoices
+  onChange: (patch: AiChoices) => void
+}) {
   const { data: ai } = useData('ai.state')
   const { data: settings } = useData('settings.get')
   const language = useDraft(value.language ?? '', (next) => onChange({ language: next || null }))
-  const instructions = useDraft(value.instructions ?? '', (next) => onChange({ instructions: next || null }))
+  const instructions = useDraft(value.instructions ?? '', (next) =>
+    onChange({ instructions: next || null }),
+  )
   if (!ai?.ready.texts) return null
   const titles = { never: t('Never'), clickbait: t('Only clickbait'), always: t('Always') }
   const usual = settings?.ai.titles ?? 'clickbait'
@@ -393,7 +443,13 @@ function AiOptions({ value, onChange }: { value: AiChoices; onChange: (patch: Ai
       />
       <Choice<string>
         label={t('Write summaries')}
-        value={value.summaries === undefined || value.summaries === null ? '' : value.summaries ? 'yes' : 'no'}
+        value={
+          value.summaries === undefined || value.summaries === null
+            ? ''
+            : value.summaries
+              ? 'yes'
+              : 'no'
+        }
         options={[
           ['', t('As usual ({value})', { value: settings?.ai.summaries ? t('yes') : t('no') })],
           ['yes', t('Yes')],
@@ -417,14 +473,29 @@ function AiOptions({ value, onChange }: { value: AiChoices; onChange: (patch: Ai
   )
 }
 
-function EditFeed({ feed, folders, onClose }: { feed: Feed; folders: Folder[]; onClose: () => void }) {
+function EditFeed({
+  feed,
+  folders,
+  onClose,
+}: {
+  feed: Feed
+  folders: Folder[]
+  onClose: () => void
+}) {
   const run = useRun()
-  const title = useDraft(feed.title, (next) => void run('feeds.update', { id: feed.id, title: next }))
+  const title = useDraft(
+    feed.title,
+    (next) => void run('feeds.update', { id: feed.id, title: next }),
+  )
   const set = (options: Feed['options']) => void run('feeds.update', { id: feed.id, options })
   return (
     <Dialog title={feed.title} open onClose={onClose}>
       <div className="grid gap-4">
-        <Field label={t('Name')} hint={t('Empty brings back the name of the publisher.')} {...title} />
+        <Field
+          label={t('Name')}
+          hint={t('Empty brings back the name of the publisher.')}
+          {...title}
+        />
         <div className="field">
           <label htmlFor="feed-folder">{t('Folder')}</label>
           <Select
@@ -505,4 +576,3 @@ function EditFolder({ folder, onClose }: { folder?: Folder; onClose: () => void 
     </Dialog>
   )
 }
-

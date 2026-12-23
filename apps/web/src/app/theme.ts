@@ -26,7 +26,8 @@ export function lookOf(settings: Settings, plugins: Plugin[]): Look {
   }
 }
 
-const cssName = (name: string) => `--${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
+const cssName = (name: string) =>
+  `--${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
 
 export function colorsOf(theme: Theme, mode: Mode): React.CSSProperties {
   return Object.fromEntries(

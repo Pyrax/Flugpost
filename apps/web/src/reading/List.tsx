@@ -16,7 +16,7 @@ import { dayName, plural, t } from '../app/language.ts'
 import type { Route } from '../app/router.ts'
 import { store } from '../app/store.ts'
 import { toast } from '../app/toast.ts'
-import { Empty, IconButton, Loading, Menu, Problem, Spinner } from '../ui/index.tsx'
+import { IconButton, Loading, Menu, Problem, Spinner } from '../ui/index.tsx'
 import { Row } from './Row.tsx'
 import { shown } from './shown.ts'
 
@@ -49,7 +49,11 @@ export function useRefresh() {
     refreshing.set(false)
     if (!result) return
     await queries.invalidateQueries({ queryKey: ['articles.list'] })
-    toast(result.added > 0 ? plural(result.added, '{n} new article', '{n} new articles') : t('Nothing new'))
+    toast(
+      result.added > 0
+        ? plural(result.added, '{n} new article', '{n} new articles')
+        : t('Nothing new'),
+    )
   }
 }
 
@@ -128,7 +132,9 @@ function useNewer(input: ListInput, top: ArticleRow | undefined, newest: boolean
     staleTime: Number.POSITIVE_INFINITY,
   })
   if (!data || !top) return 0
-  return data.articles.filter(({ fetchedAt, publishedAt }) => fetchedAt > top.fetchedAt && publishedAt > top.publishedAt).length
+  return data.articles.filter(
+    ({ fetchedAt, publishedAt }) => fetchedAt > top.fetchedAt && publishedAt > top.publishedAt,
+  ).length
 }
 
 export function ArticleList({
@@ -143,6 +149,7 @@ export function ArticleList({
   heading?: ReactNode
   empty: ReactNode
 }) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: an opened article does not change the list
   const input = useMemo(() => inputOf(route), [route.view, route.id])
   const { data: settings } = useData('settings.get')
   const { data: feeds } = useData('feeds.list')
@@ -157,10 +164,14 @@ export function ArticleList({
   const scroller = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
 
-  const articles = useMemo(() => list.data?.pages.flatMap((page) => page.articles) ?? [], [list.data])
+  const articles = useMemo(
+    () => list.data?.pages.flatMap((page) => page.articles) ?? [],
+    [list.data],
+  )
   const outlets = useMemo(() => new Map(feeds?.feeds.map((feed) => [feed.id, feed.title])), [feeds])
   const alerts = useMemo(
-    () => new Set(notices?.filter(({ kind }) => kind === 'alert').map(({ articleId }) => articleId)),
+    () =>
+      new Set(notices?.filter(({ kind }) => kind === 'alert').map(({ articleId }) => articleId)),
     [notices],
   )
   const newer = useNewer(input, articles[0], settings?.order !== 'oldest')
@@ -185,7 +196,12 @@ export function ArticleList({
     return () => observer.disconnect()
   }, [hasNextPage, fetchNextPage])
 
-  useReadOnScroll(scroller, articles, settings?.readOnScroll ?? false, (ids) => void marks.read(ids))
+  useReadOnScroll(
+    scroller,
+    articles,
+    settings?.readOnScroll ?? false,
+    (ids) => void marks.read(ids),
+  )
 
   const showDays = settings && route.view !== 'bookmarks' && route.view !== 'search'
   let day = ''
@@ -255,7 +271,15 @@ export function ArticleList({
                   article={article}
                   list={{ view: route.view, id: route.id }}
                   outlet={route.view === 'feed' ? undefined : outlets.get(article.feedId)}
-                  show={settings?.list ?? { title: true, summary: true, date: true, image: false, lines: 2 }}
+                  show={
+                    settings?.list ?? {
+                      title: true,
+                      summary: true,
+                      date: true,
+                      image: false,
+                      lines: 2,
+                    }
+                  }
                   open={article.id === route.article}
                   fresh={Boolean(home?.since && article.fetchedAt > home.since)}
                   alert={alerts.has(article.id)}
@@ -291,7 +315,9 @@ function useReadOnScroll(
     const check = () => {
       timer = undefined
       const top = box.getBoundingClientRect().top
-      const unread = new Set(latest.current.articles.filter(({ read }) => !read).map(({ id }) => id))
+      const unread = new Set(
+        latest.current.articles.filter(({ read }) => !read).map(({ id }) => id),
+      )
       const passed = [...box.querySelectorAll<HTMLElement>('.row')]
         .filter((row) => row.getBoundingClientRect().bottom < top)
         .map((row) => row.dataset.id ?? '')

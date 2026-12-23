@@ -7,7 +7,8 @@ type Folder = FileSystemDirectoryHandle & {
   queryPermission?(options: { mode: 'readwrite' }): Promise<PermissionState>
   requestPermission?(options: { mode: 'readwrite' }): Promise<PermissionState>
 }
-const picker = (window as { showDirectoryPicker?: (options: object) => Promise<Folder> }).showDirectoryPicker
+const picker = (window as { showDirectoryPicker?: (options: object) => Promise<Folder> })
+  .showDirectoryPicker
 
 /** Folder handles cannot be written as text, so they live in IndexedDB. */
 const open = () =>
@@ -20,9 +21,15 @@ const open = () =>
 async function kept(change?: Folder | null): Promise<Folder | undefined> {
   const db = await open()
   return new Promise((resolve, reject) => {
-    const values = db.transaction('values', change === undefined ? 'readonly' : 'readwrite').objectStore('values')
+    const values = db
+      .transaction('values', change === undefined ? 'readonly' : 'readwrite')
+      .objectStore('values')
     const request =
-      change === undefined ? values.get('folder') : change === null ? values.delete('folder') : values.put(change, 'folder')
+      change === undefined
+        ? values.get('folder')
+        : change === null
+          ? values.delete('folder')
+          : values.put(change, 'folder')
     request.onsuccess = () => resolve(change === undefined ? request.result : (change ?? undefined))
     request.onerror = () => reject(request.error)
   })
@@ -35,7 +42,10 @@ const savedUntil = store(0, 'folder-until')
 export function useBrowserFolder() {
   const name = folderName.use()
   useEffect(() => {
-    if (picker) void kept().then((folder) => folderName.set(folder?.name)).catch(() => {})
+    if (picker)
+      void kept()
+        .then((folder) => folderName.set(folder?.name))
+        .catch(() => {})
   }, [])
   return {
     supported: Boolean(picker),
@@ -70,7 +80,9 @@ export async function saveToBrowserFolder(client: Client): Promise<number> {
     const folder = await kept()
     if (!folder || (await folder.queryPermission?.({ mode: 'readwrite' })) !== 'granted') return 0
     for (;;) {
-      const { files, until, more } = await client.call('markdown.changes', { since: savedUntil.get() })
+      const { files, until, more } = await client.call('markdown.changes', {
+        since: savedUntil.get(),
+      })
       for (const { path, content } of files) {
         const parts = path.split('/')
         const name = parts.pop() as string

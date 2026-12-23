@@ -40,6 +40,7 @@ interface RawItem {
   date?: string
 }
 
+// biome-ignore lint/suspicious/noExplicitAny: feeds hold anything
 type Loose = Record<string, any>
 
 export const feedId = (url: string) => hashId(url)

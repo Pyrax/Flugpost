@@ -39,7 +39,11 @@ const Privacy = ({ kind }: { kind: ProviderView['privacy'] }) => (
 )
 
 const roles: { role: AiRole; name: string; hint: string }[] = [
-  { role: 'texts', name: 'Titles and rewriting', hint: 'Used often. A small, cheap model is enough.' },
+  {
+    role: 'texts',
+    name: 'Titles and rewriting',
+    hint: 'Used often. A small, cheap model is enough.',
+  },
   { role: 'chat', name: 'Assistant and summaries', hint: 'Used rarely. A strong model pays off.' },
   {
     role: 'decisions',
@@ -72,7 +76,11 @@ export function Ai() {
             })}
           </p>
         )}
-        <Button look={ready ? 'line' : 'solid'} className="mt-3" onClick={() => setAdding('choose')}>
+        <Button
+          look={ready ? 'line' : 'solid'}
+          className="mt-3"
+          onClick={() => setAdding('choose')}
+        >
           <Plus className="size-4" /> {t('Connect an AI')}
         </Button>
       </Section>
@@ -106,7 +114,9 @@ export function Ai() {
       {isServerOwner && (
         <Section
           title={t('For everyone on this server')}
-          about={t('People without their own connection use these. Each person has their own monthly limit.')}
+          about={t(
+            'People without their own connection use these. Each person has their own monthly limit.',
+          )}
         >
           <Connections state={ai} shared />
           {ai.shared.connections.length > 0 &&
@@ -128,7 +138,8 @@ function Connections({ state, shared }: { state: State; shared: boolean }) {
   const run = useRun()
   const [dialog, confirm] = useConfirm()
   const list = shared ? state.shared.connections : state.own.connections
-  if (list.length === 0) return shared ? <p className="py-2 text-muted">{t('Nothing is shared yet.')}</p> : null
+  if (list.length === 0)
+    return shared ? <p className="py-2 text-muted">{t('Nothing is shared yet.')}</p> : null
   return (
     <div>
       {list.map((connection) => {
@@ -192,7 +203,13 @@ function RolePicker({
         </span>
       </Button>
       {open && (
-        <PickModel role={role} title={t(name)} state={state} shared={shared} onClose={() => setOpen(false)} />
+        <PickModel
+          role={role}
+          title={t(name)}
+          state={state}
+          shared={shared}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   )
@@ -213,10 +230,19 @@ function PickModel({
 }) {
   const run = useRun()
   const config = shared ? state.shared : state.own
-  const [connection, setConnection] = useState(config.roles[role]?.connection ?? config.connections[0]?.id ?? '')
+  const [connection, setConnection] = useState(
+    config.roles[role]?.connection ?? config.connections[0]?.id ?? '',
+  )
   const [model, setModel] = useState(config.roles[role]?.model ?? '')
-  const { data, error, isFetching } = useData('ai.models', { id: connection, shared }, { enabled: Boolean(connection) })
-  const suggestions = role === 'decisions' ? [...(data?.decisions ?? []), ...(data?.models ?? [])] : (data?.models ?? [])
+  const { data, error, isFetching } = useData(
+    'ai.models',
+    { id: connection, shared },
+    { enabled: Boolean(connection) },
+  )
+  const suggestions =
+    role === 'decisions'
+      ? [...(data?.decisions ?? []), ...(data?.models ?? [])]
+      : (data?.models ?? [])
   const save = async (next?: string) => {
     if ((await run('ai.assign', { role, connection: next, model, shared })) !== false) onClose()
   }
@@ -249,7 +275,17 @@ function PickModel({
               value={model}
               spellCheck={false}
               autoCapitalize="none"
-              hint={error ? messageOf(error) : suggestions.length > 0 ? plural(suggestions.length, '{n} model to choose from', '{n} models to choose from') : undefined}
+              hint={
+                error
+                  ? messageOf(error)
+                  : suggestions.length > 0
+                    ? plural(
+                        suggestions.length,
+                        '{n} model to choose from',
+                        '{n} models to choose from',
+                      )
+                    : undefined
+              }
               onChange={(event) => setModel(event.target.value)}
             />
             <datalist id="models">
@@ -272,8 +308,14 @@ function PickModel({
 
 function Wishes() {
   const { settings, set } = useSettings()
-  const language = useDraft(settings?.ai.language ?? '', (next) => void set({ ai: { language: next } }))
-  const instructions = useDraft(settings?.ai.instructions ?? '', (next) => void set({ ai: { instructions: next } }))
+  const language = useDraft(
+    settings?.ai.language ?? '',
+    (next) => void set({ ai: { language: next } }),
+  )
+  const instructions = useDraft(
+    settings?.ai.instructions ?? '',
+    (next) => void set({ ai: { instructions: next } }),
+  )
   if (!settings) return null
   const { ai } = settings
   return (
@@ -307,7 +349,9 @@ function Wishes() {
       <Field
         className="py-3"
         label={t('Rewrite other languages into')}
-        hint={t('Titles and summaries in other languages appear in yours. Empty leaves them as they are.')}
+        hint={t(
+          'Titles and summaries in other languages appear in yours. Empty leaves them as they are.',
+        )}
         placeholder={t('For example English')}
         {...language}
       />
@@ -375,7 +419,12 @@ function Connect({
       ) : (
         <div className="grid gap-2.5 sm:grid-cols-2">
           {state.providers.map((entry) => (
-            <button key={entry.id} type="button" className="provider" onClick={() => onChoose(entry)}>
+            <button
+              key={entry.id}
+              type="button"
+              className="provider"
+              onClick={() => onChoose(entry)}
+            >
               <span className="font-semibold">{entry.name}</span>
               <span className="text-muted text-sm leading-snug">{t(entry.hint)}</span>
               <span className="mt-auto pt-1.5">
@@ -404,7 +453,8 @@ function ConnectForm({
   const [shared, setShared] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  const needsUrl = provider.id === 'custom' || provider.privacy === 'local' || provider.id === 'cloudflare'
+  const needsUrl =
+    provider.id === 'custom' || provider.privacy === 'local' || provider.id === 'cloudflare'
   return (
     <form
       className="grid gap-4"

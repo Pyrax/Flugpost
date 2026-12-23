@@ -27,13 +27,21 @@ export function Meta({
       <span>
         {outlet}
         {outlet && time && ', '}
-        {time && <time dateTime={new Date(article.publishedAt).toISOString()}>{shortTime(article.publishedAt)}</time>}
+        {time && (
+          <time dateTime={new Date(article.publishedAt).toISOString()}>
+            {shortTime(article.publishedAt)}
+          </time>
+        )}
       </span>
       {outlets.size > 0 && <span>{plural(outlets.size + 1, '{n} outlet', '{n} outlets')}</span>}
       {article.ai.title && <span className="ai">{t('AI title')}</span>}
       {!article.ai.title && article.ai.excerpt && <span className="ai">{t('AI summary')}</span>}
       {article.bookmarked && (
-        <Bookmark role="img" aria-label={t('Bookmarked')} className="size-3 self-center fill-current" />
+        <Bookmark
+          role="img"
+          aria-label={t('Bookmarked')}
+          className="size-3 self-center fill-current"
+        />
       )}
       {article.note && (
         <NotebookPen role="img" aria-label={t('Has a note')} className="size-3 self-center" />

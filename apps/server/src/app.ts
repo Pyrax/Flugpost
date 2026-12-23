@@ -1,0 +1,219 @@
+import {
+  type CommandName,
+  commands,
+  type Engine,
+  type EngineEvent,
+  UserError,
+} from '@flugpost/core'
+import {
+  createSession,
+  createUser,
+  endSession,
+  hasUsers,
+  login,
+  readSession,
+  type Session,
+  setPassword,
+} from '@flugpost/core/accounts'
+import { type Context, Hono } from 'hono'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
+import { streamSSE } from 'hono/streaming'
+import { createLimit } from './limit.ts'
+import { answerMcp } from './mcp.ts'
+
+export interface AppOptions {
+  engine: Engine
+  /** The first account needs this code. Without one, whoever comes first may create it. */
+  setupCode?: string
+  /** The public key for push notifications. */
+  pushKey?: string
+  /** The address of the visitor, to slow down guessing of passwords. */
+  addressOf?: (c: Context) => string
+  /** Whether this process lives long enough to report changes as they happen. */
+  live?: boolean
+}
+
+type Env = { Variables: { session: Session; token: string } }
+
+const cookie = 'flugpost'
+const quarter = 90 * 86_400
+
+const isSecure = (c: Context) =>
+  new URL(c.req.url).protocol === 'https:' || c.req.header('x-forwarded-proto') === 'https'
+
+/** Only pages of this server may use its cookie. Browsers tell where a request comes from. */
+function isOwnPage(c: Context): boolean {
+  const site = c.req.header('sec-fetch-site')
+  if (site) return site === 'same-origin' || site === 'none'
+  const origin = c.req.header('origin')
+  return !origin || new URL(origin).host === c.req.header('host')
+}
+
+const deviceName = (agent = '') => {
+  const system = /Android|iPhone|iPad|Windows|Mac OS|Linux/
+    .exec(agent)?.[0]
+    .replace('Mac OS', 'Mac')
+  const browser = /Edg|OPR|Firefox|Chrome|Safari/
+    .exec(agent)?.[0]
+    .replace('Edg', 'Edge')
+    .replace('OPR', 'Opera')
+  return [browser, system].filter(Boolean).join(', ') || 'Browser'
+}
+
+async function fields(c: Context) {
+  const body = await c.req
+    .json<Record<string, unknown>>()
+    .catch(() => ({}) as Record<string, unknown>)
+  const text = (name: string) => String(body[name] ?? '').slice(0, 400)
+  return { name: text('name'), password: text('password'), code: text('code') }
+}
+
+export function createApp({ engine, setupCode, pushKey, addressOf, live = true }: AppOptions) {
+  const { system } = engine
+  const app = new Hono<Env>()
+  const guesses = createLimit(12, 15 * 60_000, system.now)
+
+  app.onError((error, c) => {
+    if (error instanceof UserError) return c.json({ error: error.message }, error.status as 400)
+    console.error('Flugpost:', error)
+    return c.json({ error: 'The server had a problem.' }, 500)
+  })
+
+  app.use(async (c, next) => {
+    await next()
+    const { headers } = c.res
+    headers.set('X-Content-Type-Options', 'nosniff')
+    headers.set('Referrer-Policy', 'no-referrer')
+    // Only the frame of a plugin is shown inside a page, and only inside our own.
+    headers.set(
+      'Content-Security-Policy',
+      c.req.path.endsWith('/plugin.html') ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+    )
+    if (isSecure(c)) headers.set('Strict-Transport-Security', 'max-age=31536000')
+  })
+
+  const signIn = async (c: Context, userId: string) => {
+    const token = await createSession(system, userId, 'web', deviceName(c.req.header('user-agent')))
+    setCookie(c, cookie, token, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'Lax',
+      secure: isSecure(c),
+      maxAge: quarter,
+    })
+    return c.json({})
+  }
+
+  const guard = (c: Context) => {
+    if (!guesses(addressOf?.(c) ?? 'all'))
+      throw new UserError('Too many attempts. Wait a few minutes.', 429)
+  }
+
+  app.get('/api/health', (c) => c.json({ ok: true }))
+
+  app.get('/api/door', async (c) => {
+    const token = getCookie(c, cookie)
+    const signedIn = Boolean(token && (await readSession(system, token)))
+    const fresh = !signedIn && !(await hasUsers(system))
+    return c.json({ fresh, needsCode: Boolean(setupCode), signedIn })
+  })
+
+  const door = new Hono<Env>()
+  door.use(async (c, next) => {
+    if (!isOwnPage(c)) throw new UserError('This came from another website.', 403)
+    await next()
+  })
+  door.post('/setup', async (c) => {
+    guard(c)
+    const { name, password, code } = await fields(c)
+    if (await hasUsers(system)) throw new UserError('This server already has an account.', 403)
+    if (setupCode && code.trim().toUpperCase() !== setupCode.toUpperCase())
+      throw new UserError('This is not the code from the log of the server.', 403)
+    return signIn(c, await createUser(system, { name, password, role: 'owner' }))
+  })
+  door.post('/login', async (c) => {
+    guard(c)
+    const { name, password } = await fields(c)
+    const userId = await login(system, name, password)
+    if (!userId) throw new UserError('This name or password is not right.', 403)
+    return signIn(c, userId)
+  })
+  door.post('/invite', async (c) => {
+    guard(c)
+    const { code, password } = await fields(c)
+    const session = await readSession(system, code)
+    if (session?.kind !== 'invite')
+      throw new UserError('This link was used already or is too old. Ask for a new one.', 403)
+    await setPassword(system, session.userId, password)
+    await endSession(system, code)
+    return signIn(c, session.userId)
+  })
+  door.post('/logout', async (c) => {
+    const token = getCookie(c, cookie)
+    if (token) await endSession(system, token)
+    deleteCookie(c, cookie, { path: '/' })
+    return c.json({})
+  })
+  app.route('/api', door)
+
+  /** Browsers come with a cookie, apps and scripts with a key. An invitation opens nothing but its own page. */
+  const signedIn = async (c: Context<Env>, next: () => Promise<void>) => {
+    const key = c.req.header('authorization')?.replace(/^Bearer\s+/i, '')
+    const token = key ?? getCookie(c, cookie)
+    const session = token ? await readSession(system, token) : undefined
+    if (!session || session.kind === 'invite')
+      return c.json({ error: 'Please sign in.' }, 401, {
+        'WWW-Authenticate': 'Bearer realm="Flugpost"',
+      })
+    if (!key && !isOwnPage(c)) throw new UserError('This came from another website.', 403)
+    c.set('session', session)
+    await next()
+  }
+
+  app.post('/api/call/:name', signedIn, async (c) => {
+    const session = c.get('session')
+    const name = c.req.param('name') as CommandName
+    if (session.kind === 'device' && !allowedForKeys(name))
+      throw new UserError('This needs a person who is signed in.', 403)
+    const input = await c.req.json().catch(() => {
+      throw new UserError('This is not JSON.')
+    })
+    const answer = await engine.call(session, name, input)
+    return c.json(answer ?? null)
+  })
+
+  app.get('/api/events', signedIn, (c) => {
+    // An empty answer with 204 tells the browser not to ask again.
+    if (!live) return c.body(null, 204)
+    const { userId } = c.get('session')
+    return streamSSE(c, async (stream) => {
+      const send = (event: EngineEvent) => {
+        if (!event.userId || event.userId === userId)
+          void stream.writeSSE({ data: JSON.stringify(event) })
+      }
+      const stop = engine.subscribe(send)
+      stream.onAbort(stop)
+      while (!stream.aborted) {
+        await stream.write(': still here\n\n')
+        await stream.sleep(25_000)
+      }
+    })
+  })
+
+  app.get('/api/push-key', signedIn, (c) =>
+    pushKey ? c.json({ key: pushKey }) : c.json({ error: 'Push is not set up.' }, 404),
+  )
+
+  app.all('/mcp', signedIn, (c) =>
+    answerMcp(c.req.raw, (name, input) => engine.call(c.get('session'), name, input)),
+  )
+
+  app.all('/api/*', (c) => c.json({ error: 'There is nothing at this address.' }, 404))
+  return app
+}
+
+/** A key works for reading and syncing, not for managing people, passwords or other keys. */
+const allowedForKeys = (name: string) => {
+  const access = Object.hasOwn(commands, name) ? commands[name as CommandName].access : undefined
+  return !access || name.startsWith('sync.') || name === 'accounts.me'
+}

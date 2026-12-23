@@ -72,9 +72,13 @@ export function Door({ state, onOpen }: { state: DoorState; onOpen: () => void }
               action={t('Create the account')}
               withName
               withCode={state.needsCode}
+              code={route.view === 'setup' ? route.id : undefined}
               newPassword
               onSubmit={(fields) => send('setup', fields)}
-              onDone={onOpen}
+              onDone={() => {
+                navigate({ view: 'home' }, { replace: true })
+                onOpen()
+              }}
             />
           ) : (
             <Form
@@ -97,6 +101,7 @@ function Form({
   action,
   withName,
   withCode,
+  code: codeFromLink = '',
   newPassword,
   onSubmit,
   onDone,
@@ -106,13 +111,19 @@ function Form({
   action: string
   withName: boolean
   withCode?: boolean
+  /** From the link that the server printed. */
+  code?: string
   newPassword?: boolean
-  onSubmit: (fields: { name: string; password: string; code?: string }) => Promise<string | undefined>
+  onSubmit: (fields: {
+    name: string
+    password: string
+    code?: string
+  }) => Promise<string | undefined>
   onDone: () => void
 }) {
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(codeFromLink)
   const [problem, setProblem] = useState<string>()
   const [busy, setBusy] = useState(false)
   const submit = async (event: FormEvent) => {

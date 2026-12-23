@@ -2,10 +2,10 @@ import type { Manifest, Output } from '@flugpost/core'
 import { Copy, FolderOpen, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useClient, useData, useRun } from '../../app/data.ts'
+import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
 import { longTime, shortTime, t } from '../../app/language.ts'
 import { platform } from '../../app/platform.ts'
 import { toast } from '../../app/toast.ts'
-import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
 import {
   Button,
   Dialog,
@@ -37,7 +37,10 @@ function Words({
 }) {
   const [text, setText] = useState('')
   const add = () => {
-    const words = text.split(',').map((word) => word.trim()).filter((word) => word && !value.includes(word))
+    const words = text
+      .split(',')
+      .map((word) => word.trim())
+      .filter((word) => word && !value.includes(word))
     if (words.length > 0) onChange([...value, ...words])
     setText('')
   }
@@ -46,7 +49,10 @@ function Words({
       <span className="font-semibold text-[0.9375rem]">{label}</span>
       <div className="flex flex-wrap gap-1.5">
         {value.map((word) => (
-          <span key={word} className="inline-flex items-center rounded-ui bg-raised ps-3 text-[0.9375rem]">
+          <span
+            key={word}
+            className="inline-flex items-center rounded-ui bg-raised ps-3 text-[0.9375rem]"
+          >
             {word}
             <button
               type="button"
@@ -84,9 +90,15 @@ export function SummarySettings() {
   return (
     <Section
       title={t('Written on a schedule')}
-      about={t('They compare what the outlets say, with links to every article. Without an AI you get the most reported stories as a list.')}
+      about={t(
+        'They compare what the outlets say, with links to every article. Without an AI you get the most reported stories as a list.',
+      )}
     >
-      <Switch label={t('Every day')} checked={digests.daily} onChange={(daily) => void set({ digests: { daily } })} />
+      <Switch
+        label={t('Every day')}
+        checked={digests.daily}
+        onChange={(daily) => void set({ digests: { daily } })}
+      />
       <Switch
         label={t('Every week')}
         hint={t('On Mondays')}
@@ -106,7 +118,9 @@ export function SummarySettings() {
           type="time"
           className="input !w-auto"
           value={digests.at}
-          onChange={(event) => event.target.value && void set({ digests: { at: event.target.value } })}
+          onChange={(event) =>
+            event.target.value && void set({ digests: { at: event.target.value } })
+          }
         />
       </div>
       <Switch
@@ -129,9 +143,18 @@ export function MarkdownSettings() {
   const { settings, set } = useSettings()
   const { data: me } = useData('accounts.me')
   const { data: state } = useData('markdown.state')
-  const folder = useDraft(settings?.markdown.folder ?? '', (next) => void set({ markdown: { folder: next } }))
-  const vault = useDraft(settings?.markdown.vault ?? '', (next) => void set({ markdown: { vault: next } }))
-  const webhook = useDraft(settings?.markdown.webhook ?? '', (next) => void set({ markdown: { webhook: next } }))
+  const folder = useDraft(
+    settings?.markdown.folder ?? '',
+    (next) => void set({ markdown: { folder: next } }),
+  )
+  const vault = useDraft(
+    settings?.markdown.vault ?? '',
+    (next) => void set({ markdown: { vault: next } }),
+  )
+  const webhook = useDraft(
+    settings?.markdown.webhook ?? '',
+    (next) => void set({ markdown: { webhook: next } }),
+  )
   if (!settings || !me) return <Loading />
   const { markdown } = settings
   const pick = platform().pickFolder
@@ -148,7 +171,13 @@ export function MarkdownSettings() {
             <Field
               className="flex-1"
               label={t(me.host === 'server' ? 'Folder on the server' : 'Folder')}
-              hint={state?.folderError ? <span className="text-alert">{state.folderError}</span> : t('For example a folder inside your Obsidian vault. Empty saves nothing.')}
+              hint={
+                state?.folderError ? (
+                  <span className="text-alert">{state.folderError}</span>
+                ) : (
+                  t('For example a folder inside your Obsidian vault. Empty saves nothing.')
+                )
+              }
               spellCheck={false}
               {...folder}
             />
@@ -194,7 +223,9 @@ export function MarkdownSettings() {
       </Section>
       <Section
         title={t('Other programs')}
-        about={t('Every saved item can also be sent to an address as JSON with its Markdown, for example to n8n or a script.')}
+        about={t(
+          'Every saved item can also be sent to an address as JSON with its Markdown, for example to n8n or a script.',
+        )}
       >
         <Field
           className="py-3"
@@ -206,7 +237,9 @@ export function MarkdownSettings() {
         />
         {me.host === 'server' && (
           <p className="text-[0.9375rem] text-muted leading-relaxed">
-            {t('Scripts and MCP clients can use the same commands as this app. Create a key for them under Devices.')}
+            {t(
+              'Scripts and MCP clients can use the same commands as this app. Create a key for them under Devices.',
+            )}
           </p>
         )}
       </Section>
@@ -230,7 +263,11 @@ function BrowserFolder() {
         </div>
       </div>
       <span className="flex gap-2">
-        {name && <Button small onClick={() => void forget()}>{t('Stop')}</Button>}
+        {name && (
+          <Button small onClick={() => void forget()}>
+            {t('Stop')}
+          </Button>
+        )}
         <Button
           small
           onClick={async () => {
@@ -247,7 +284,12 @@ function BrowserFolder() {
   )
 }
 
-const placeNames = { server: 'Flugpost server', folder: 'Folder', webdav: 'WebDAV', drive: 'Google Drive' }
+const placeNames = {
+  server: 'Flugpost server',
+  folder: 'Folder',
+  webdav: 'WebDAV',
+  drive: 'Google Drive',
+}
 
 export function SyncSettings() {
   const { data: me } = useData('accounts.me')
@@ -264,7 +306,9 @@ function SyncPlace() {
   return (
     <Section
       title={t('Sync')}
-      about={t('Feeds, folders, rules, settings, bookmarks, notes and what you have read stay the same on all your devices. AI keys never leave this one.')}
+      about={t(
+        'Feeds, folders, rules, settings, bookmarks, notes and what you have read stay the same on all your devices. AI keys never leave this one.',
+      )}
     >
       {state.kind ? (
         <div className="grid gap-4 py-3">
@@ -277,7 +321,9 @@ function SyncPlace() {
               <p className="text-alert">{state.error}</p>
             ) : (
               <p className="text-muted">
-                {state.at ? t('Last synced {time}', { time: longTime(state.at) }) : t('Not synced yet')}
+                {state.at
+                  ? t('Last synced {time}', { time: longTime(state.at) })
+                  : t('Not synced yet')}
               </p>
             )}
           </div>
@@ -299,8 +345,16 @@ function SyncPlace() {
         <div className="grid gap-2.5 py-3 sm:grid-cols-2">
           {(
             [
-              ['folder', 'A folder that another program syncs, such as Dropbox, Syncthing or iCloud', state.can.folder],
-              ['drive', 'A hidden app folder in your Google Drive. Flugpost sees nothing else there.', state.can.drive],
+              [
+                'folder',
+                'A folder that another program syncs, such as Dropbox, Syncthing or iCloud',
+                state.can.folder,
+              ],
+              [
+                'drive',
+                'A hidden app folder in your Google Drive. Flugpost sees nothing else there.',
+                state.can.drive,
+              ],
               ['webdav', 'Nextcloud, ownCloud and many hard drives in home networks', true],
               ['server', 'Your own server, also used in the browser', true],
             ] as const
@@ -323,14 +377,21 @@ function SyncPlace() {
   )
 }
 
-function ConnectPlace({ kind, onClose }: { kind: 'server' | 'folder' | 'webdav'; onClose: () => void }) {
+function ConnectPlace({
+  kind,
+  onClose,
+}: {
+  kind: 'server' | 'folder' | 'webdav'
+  onClose: () => void
+}) {
   const run = useRun()
   const [fields, setFields] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const field = (name: string) => ({
     value: fields[name] ?? '',
     required: true,
-    onChange: (event: { target: { value: string } }) => setFields((all) => ({ ...all, [name]: event.target.value })),
+    onChange: (event: { target: { value: string } }) =>
+      setFields((all) => ({ ...all, [name]: event.target.value })),
   })
   const get = (name: string) => fields[name] ?? ''
   const pick = platform().pickFolder
@@ -412,7 +473,9 @@ function ConnectDrive({ onClose }: { onClose: () => void }) {
       if (!code) return onClose()
       setStart(code)
       const ask = async () => {
-        const result = await client.call('sync.finishDrive', { deviceCode: code.deviceCode }).catch(() => undefined)
+        const result = await client
+          .call('sync.finishDrive', { deviceCode: code.deviceCode })
+          .catch(() => undefined)
         if (stopped) return
         if (!result || result.done) return onClose()
         timer = setTimeout(ask, code.interval * 1000)
@@ -454,7 +517,9 @@ function Devices() {
     <>
       <Section
         title={t('Apps, scripts and MCP')}
-        about={t('Each app gets its own key, so you can sign out one without the others. The key can do everything you can.')}
+        about={t(
+          'Each app gets its own key, so you can sign out one without the others. The key can do everything you can.',
+        )}
       >
         <form
           className="flex items-end gap-2 py-3"
@@ -489,12 +554,17 @@ function Devices() {
           <div key={device.id} className="feed-row">
             <div className="min-w-0 flex-1">
               <div className="truncate font-medium">{device.name}</div>
-              <div className="text-muted text-sm">{t('Last used {time}', { time: shortTime(device.usedAt) })}</div>
+              <div className="text-muted text-sm">
+                {t('Last used {time}', { time: shortTime(device.usedAt) })}
+              </div>
             </div>
             <Button
               small
               onClick={async () => {
-                const yes = await confirm({ title: t('Sign out {name}?', { name: device.name }), action: t('Sign out') })
+                const yes = await confirm({
+                  title: t('Sign out {name}?', { name: device.name }),
+                  action: t('Sign out'),
+                })
                 if (!yes) return
                 await run('accounts.removeDevice', { id: device.id })
                 void refetch()
@@ -560,7 +630,9 @@ function Password({ name }: { name: string }) {
           <Button type="submit" disabled={!current || next.length < 10}>
             {t('Change the password')}
           </Button>
-          {platform().signOut && <Button onClick={() => void platform().signOut?.()}>{t('Sign out')}</Button>}
+          {platform().signOut && (
+            <Button onClick={() => void platform().signOut?.()}>{t('Sign out')}</Button>
+          )}
         </div>
       </form>
     </Section>
@@ -589,7 +661,9 @@ export function Plugins() {
   return (
     <Section
       title={t('Plugins')}
-      about={t('Plugins add themes, article actions and pages. They run in a closed frame and can only use what you agree to.')}
+      about={t(
+        'Plugins add themes, article actions and pages. They run in a closed frame and can only use what you agree to.',
+      )}
     >
       {plugins?.map((plugin) => (
         <div key={plugin.id} className="feed-row">
@@ -605,12 +679,19 @@ export function Plugins() {
             className="switch"
             aria-label={plugin.name}
             checked={plugin.enabled}
-            onChange={(event) => void run('plugins.enable', { id: plugin.id, enabled: event.target.checked })}
+            onChange={(event) =>
+              void run('plugins.enable', { id: plugin.id, enabled: event.target.checked })
+            }
           />
           <IconButton
             label={t('Remove {name}', { name: plugin.name })}
             onClick={async () => {
-              if (await confirm({ title: t('Remove {name}?', { name: plugin.name }), action: t('Remove') }))
+              if (
+                await confirm({
+                  title: t('Remove {name}?', { name: plugin.name }),
+                  action: t('Remove'),
+                })
+              )
                 await run('plugins.remove', { id: plugin.id })
             }}
           >
@@ -645,11 +726,16 @@ export function Plugins() {
           {t('From a file')}
         </Button>
       </form>
-      <Dialog title={preview?.plugin.name ?? ''} open={Boolean(preview)} onClose={() => setPreview(undefined)}>
+      <Dialog
+        title={preview?.plugin.name ?? ''}
+        open={Boolean(preview)}
+        onClose={() => setPreview(undefined)}
+      >
         {preview && (
           <>
             <p className="text-muted">
-              {preview.plugin.description} {preview.plugin.author && t('By {name}.', { name: preview.plugin.author })}{' '}
+              {preview.plugin.description}{' '}
+              {preview.plugin.author && t('By {name}.', { name: preview.plugin.author })}{' '}
               {preview.plugin.version}
             </p>
             {preview.plugin.can.length > 0 ? (
@@ -676,7 +762,8 @@ export function Plugins() {
                 onClick={async () => {
                   if (await run('plugins.install', preview.origin)) {
                     toast(t('{name} is installed', { name: preview.plugin.name }))
-                    if (preview.plugin.theme) await client.call('settings.update', { theme: preview.plugin.id })
+                    if (preview.plugin.theme)
+                      await client.call('settings.update', { theme: preview.plugin.id })
                     setPreview(undefined)
                     setUrl('')
                   }
@@ -699,7 +786,10 @@ export function Data() {
   const [dialog, confirm] = useConfirm()
   return (
     <>
-      <Section title={t('Feeds')} about={t('OPML is the format that every feed reader understands.')}>
+      <Section
+        title={t('Feeds')}
+        about={t('OPML is the format that every feed reader understands.')}
+      >
         <div className="flex flex-wrap gap-2 py-3">
           <Button onClick={() => void opml.load()}>{t('Import feeds')}</Button>
           <Button onClick={() => void opml.save()}>{t('Export feeds')}</Button>
@@ -707,7 +797,9 @@ export function Data() {
       </Section>
       <Section
         title={t('Everything')}
-        about={t('Feeds, folders, rules, settings, bookmarks, notes and what you have read, in one file. AI keys are left out.')}
+        about={t(
+          'Feeds, folders, rules, settings, bookmarks, notes and what you have read, in one file. AI keys are left out.',
+        )}
       >
         <div className="flex flex-wrap gap-2 py-3">
           <Button
@@ -729,7 +821,9 @@ export function Data() {
               if (!text) return
               const yes = await confirm({
                 title: t('Import this file?'),
-                text: t('It is added to what is here. Where both know the same thing, the newer one wins.'),
+                text: t(
+                  'It is added to what is here. Where both know the same thing, the newer one wins.',
+                ),
                 action: t('Import'),
               })
               if (!yes) return
@@ -790,16 +884,31 @@ export const Shortcuts = () => (
 
 const photos: [string, string, string, string][] = [
   ['Altitude, day', 'Kaushik Panchal', 'CC0', 'https://creativecommons.org/publicdomain/zero/1.0/'],
-  ['Altitude, night', 'Tomas Sobek, "Milky Way before the dawn"', 'CC BY-SA 2.0', 'https://creativecommons.org/licenses/by-sa/2.0/'],
+  [
+    'Altitude, night',
+    'Tomas Sobek, "Milky Way before the dawn"',
+    'CC BY-SA 2.0',
+    'https://creativecommons.org/licenses/by-sa/2.0/',
+  ],
   ['Night market', 'Brain Fox', 'CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'],
 ]
 
 export function About() {
   return (
     <>
-      <Section title="Flugpost 0.1.0" about={t('Your news by airmail. An open-source reader for feeds, with AI only where you want it.')}>
+      <Section
+        title="Flugpost 0.1.0"
+        about={t(
+          'Your news by airmail. An open-source reader for feeds, with AI only where you want it.',
+        )}
+      >
         <p className="py-3">
-          <a className="link" href="https://github.com/Pyrax/flugpost" target="_blank" rel="noopener noreferrer">
+          <a
+            className="link"
+            href="https://github.com/Pyrax/flugpost"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             {t('Source code and help')}
           </a>
         </p>
@@ -824,4 +933,3 @@ export function About() {
     </>
   )
 }
-

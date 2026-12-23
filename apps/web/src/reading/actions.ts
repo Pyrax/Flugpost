@@ -44,7 +44,11 @@ export function useArticleActions() {
       const full = await run('articles.loadFull', { id: article.id })
       if (full) queries.setQueryData(['articles.get', { id: article.id }], full)
     },
-    async rewrite(id: string, style: 'translate' | 'shorten' | 'simplify' | 'points', language?: string) {
+    async rewrite(
+      id: string,
+      style: 'translate' | 'shorten' | 'simplify' | 'points',
+      language?: string,
+    ) {
       const article = await run('articles.rewrite', { id, style, language })
       if (article) queries.setQueryData(['articles.get', { id }], article)
       return article

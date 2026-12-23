@@ -8,7 +8,10 @@ export function Reading() {
   const { list } = settings
   return (
     <>
-      <Section title={t('Lists')} about={t('What each row shows. The same menu is above every list.')}>
+      <Section
+        title={t('Lists')}
+        about={t('What each row shows. The same menu is above every list.')}
+      >
         <Switch
           label={t('Title')}
           checked={list.title}
@@ -29,8 +32,16 @@ export function Reading() {
             onChange={(lines) => void set({ list: { lines } })}
           />
         )}
-        <Switch label={t('Time')} checked={list.date} onChange={(date) => void set({ list: { date } })} />
-        <Switch label={t('Photo')} checked={list.image} onChange={(image) => void set({ list: { image } })} />
+        <Switch
+          label={t('Time')}
+          checked={list.date}
+          onChange={(date) => void set({ list: { date } })}
+        />
+        <Switch
+          label={t('Photo')}
+          checked={list.image}
+          onChange={(image) => void set({ list: { image } })}
+        />
         <Choice
           label={t('Order')}
           value={settings.order}

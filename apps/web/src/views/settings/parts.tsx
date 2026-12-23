@@ -38,7 +38,9 @@ export function Section({
   return (
     <section className="settings-section">
       <h2 className="head text-xl">{title}</h2>
-      {about && <p className="mt-1 max-w-[62ch] text-[0.9375rem] text-muted leading-relaxed">{about}</p>}
+      {about && (
+        <p className="mt-1 max-w-[62ch] text-[0.9375rem] text-muted leading-relaxed">{about}</p>
+      )}
       <div className="mt-2">{children}</div>
     </section>
   )

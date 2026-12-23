@@ -23,4 +23,3 @@ export function loadTheme(id: ThemeId): Promise<ThemeModule> {
   return known
 }
 export const loadedTheme = (id: ThemeId) => loaded.get(id)
-

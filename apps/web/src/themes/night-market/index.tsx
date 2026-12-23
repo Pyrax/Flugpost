@@ -1,4 +1,70 @@
-import { PlainHero } from '../../reading/Reader.tsx'
+import '@fontsource/chakra-petch/latin-400.css'
+import '@fontsource/chakra-petch/latin-500.css'
+import '@fontsource/chakra-petch/latin-600.css'
+import '@fontsource/chakra-petch/latin-ext-400.css'
+import '@fontsource/chakra-petch/latin-ext-500.css'
+import '@fontsource/chakra-petch/latin-ext-600.css'
+import './style.css'
+import { t } from '../../app/language.ts'
+import { mode } from '../../app/theme.ts'
+import { Photo } from '../../ui/index.tsx'
+import type { HomeModel } from '../../views/home.ts'
+import { Briefing, Counts, Latest, places, Story } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
+import street from './street.webp'
 
-export const theme: ThemeModule = { Scene: () => null, Home: () => null, Hero: PlainHero }
+const Scene = () => (
+  <div className="scene" aria-hidden="true">
+    {mode.use() === 'dark' && <img src={street} alt="" />}
+  </div>
+)
+
+function Home({ home }: { home: HomeModel }) {
+  const { take, rest } = places(home)
+  const [alert] = take(home.alerts, 1)
+  const [lead] = take([...(home.lead ? [home.lead] : []), ...home.latest], 1)
+  const stalls = take([...home.features, ...home.latest], 3)
+  const list = take(home.latest, 5)
+  return (
+    <div className="home">
+      <div className="market">
+        <div className="market-main">
+          {lead && <Story article={lead} home={home} look="lead" />}
+          <div className="stalls">
+            {stalls.map((article) => (
+              <Story key={article.id} article={article} home={home} look="stall" />
+            ))}
+          </div>
+        </div>
+        <div className="market-side">
+          {alert && <Story article={alert} home={home} look="alert" photo={false} />}
+          <section className="cut board">
+            <h1 className="board-title">
+              <span>{home.news.count}</span> {home.news.since}
+            </h1>
+            {list.map((article) => (
+              <Story key={article.id} article={article} home={home} look="small" />
+            ))}
+          </section>
+        </div>
+      </div>
+      <div className="market-rest">
+        <section className="cut machine">
+          <Briefing home={home} />
+          <Counts home={home} />
+        </section>
+        <div className="cut">
+          <Latest home={home} articles={rest()} title={t('Latest')} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const Hero: ThemeModule['Hero'] = ({ article }) => (
+  <div className="hero-cut">
+    <Photo src={article.imageUrl} eager />
+  </div>
+)
+
+export const theme: ThemeModule = { Scene, Home, Hero }

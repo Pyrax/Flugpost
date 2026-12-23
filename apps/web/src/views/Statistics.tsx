@@ -58,7 +58,9 @@ export function Statistics() {
       </div>
       {opened === 0 ? (
         <Empty title={t('Nothing read in this time')}>
-          {t('Read a few articles and come back. This page then shows which feeds are worth your time.')}
+          {t(
+            'Read a few articles and come back. This page then shows which feeds are worth your time.',
+          )}
         </Empty>
       ) : (
         <>
@@ -74,7 +76,11 @@ export function Statistics() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{name(row)}</div>
                     <div className="text-muted text-sm">
-                      {plural(row.received, '{n} article, none opened', '{n} articles, none opened')}
+                      {plural(
+                        row.received,
+                        '{n} article, none opened',
+                        '{n} articles, none opened',
+                      )}
                     </div>
                   </div>
                   <Button small onClick={() => void unsubscribe(row)}>
@@ -110,7 +116,10 @@ export function Statistics() {
                   return (
                     <tr key={row.feedId}>
                       <th scope="row">
-                        <a href={pathOf({ view: 'feed', id: row.feedId })} className="flex items-center gap-2.5 hover:underline">
+                        <a
+                          href={pathOf({ view: 'feed', id: row.feedId })}
+                          className="flex items-center gap-2.5 hover:underline"
+                        >
                           {feed && <FeedIcon feed={feed} />}
                           <span className="min-w-0 truncate">{name(row)}</span>
                         </a>
@@ -127,7 +136,9 @@ export function Statistics() {
                         </span>
                       </td>
                       <td>{number(row.received)}</td>
-                      <td className="whitespace-nowrap">{row.seconds > 0 ? duration(row.seconds) : ''}</td>
+                      <td className="whitespace-nowrap">
+                        {row.seconds > 0 ? duration(row.seconds) : ''}
+                      </td>
                     </tr>
                   )
                 })}
@@ -141,7 +152,13 @@ export function Statistics() {
 }
 
 /** One bar for each day, today at the right. */
-function Days({ days, daily }: { days: number; daily: { day: number; opened: number; seconds: number }[] }) {
+function Days({
+  days,
+  daily,
+}: {
+  days: number
+  daily: { day: number; opened: number; seconds: number }[]
+}) {
   const byDay = new Map(daily.map((entry) => [entry.day, entry]))
   const most = Math.max(1, ...daily.map(({ opened }) => opened))
   const bars = Array.from({ length: days }, (_, index) => {

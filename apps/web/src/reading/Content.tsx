@@ -2,7 +2,7 @@ import { type Element, fromMarkdown, type Node, parseContent, type Source } from
 import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, type ReactNode, useMemo } from 'react'
 import { t } from '../app/language.ts'
-import { type Route, pathOf, readRoute } from '../app/router.ts'
+import { pathOf, type Route, readRoute } from '../app/router.ts'
 
 type LinkFor = (href: string) => { href: string; label?: string; title?: string } | undefined
 
@@ -176,7 +176,10 @@ export function AiText({
 /** The content parser only lets web addresses pass, so links inside the app travel under two reserved names. */
 const linkCitations = (text: string, sources: Source[]) =>
   text
-    .replace(/\]\(article:([^)\s]+)\)/g, (_, id) => `](https://article.invalid/${encodeURIComponent(id)})`)
+    .replace(
+      /\]\(article:([^)\s]+)\)/g,
+      (_, id) => `](https://article.invalid/${encodeURIComponent(id)})`,
+    )
     .replace(/\[(\d+(?:\s*,\s*\d+)*)\](?!\()/g, (match, list: string) => {
       const numbers = list.split(',').map((entry) => Number(entry.trim()))
       return numbers.every((entry) => sources[entry - 1])

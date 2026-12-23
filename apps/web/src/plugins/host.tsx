@@ -32,10 +32,9 @@ function connect(frame: HTMLIFrameElement, plugin: Plugin, client: Client) {
     if (message.type === 'loaded') {
       const style = getComputedStyle(document.documentElement)
       const colors = Object.fromEntries(
-        ['bg', 'panel', 'raised', 'ink', 'muted', 'line', 'accent', 'on-accent', 'ai'].map((name) => [
-          name,
-          style.getPropertyValue(`--${name}`),
-        ]),
+        ['bg', 'panel', 'raised', 'ink', 'muted', 'line', 'accent', 'on-accent', 'ai'].map(
+          (name) => [name, style.getPropertyValue(`--${name}`)],
+        ),
       )
       send({
         type: 'start',
@@ -93,7 +92,12 @@ const frameFor = (plugin: Plugin) => {
 }
 
 /** Runs one hook without showing anything, and then removes the frame again. */
-async function runHidden(client: Client, plugin: Plugin, hook: string, payload: unknown): Promise<void> {
+async function runHidden(
+  client: Client,
+  plugin: Plugin,
+  hook: string,
+  payload: unknown,
+): Promise<void> {
   const frame = frameFor(plugin)
   frame.hidden = true
   const connection = connect(frame, plugin, client)

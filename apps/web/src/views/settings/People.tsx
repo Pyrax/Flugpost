@@ -22,7 +22,12 @@ export function People() {
   if (!people || !groups) return <Loading />
   return (
     <>
-      <Section title={t('People')} about={t('Everyone has their own feeds, bookmarks and settings. Nobody sees what others read, not even you.')}>
+      <Section
+        title={t('People')}
+        about={t(
+          'Everyone has their own feeds, bookmarks and settings. Nobody sees what others read, not even you.',
+        )}
+      >
         {people.map((person) => (
           <div key={person.id} className="feed-row">
             <div className="min-w-0 flex-1">
@@ -44,14 +49,18 @@ export function People() {
               trigger={<Ellipsis className="size-5" />}
               items={[
                 {
-                  label: t(person.hasPassword ? 'New link to set a password' : 'New invitation link'),
+                  label: t(
+                    person.hasPassword ? 'New link to set a password' : 'New invitation link',
+                  ),
                   run: async () => {
                     const result = await run('accounts.reinvite', { id: person.id })
                     if (result) setLink({ name: person.name, url: linkFor(result.code) })
                   },
                 },
                 {
-                  label: t(person.role === 'owner' ? 'Make a normal member' : 'Make an administrator'),
+                  label: t(
+                    person.role === 'owner' ? 'Make a normal member' : 'Make an administrator',
+                  ),
                   run: () =>
                     void run('accounts.setRole', {
                       id: person.id,
@@ -65,7 +74,9 @@ export function People() {
                   run: async () => {
                     const yes = await confirm({
                       title: t('Remove {name}?', { name: person.name }),
-                      text: t('Their feeds, bookmarks and notes are deleted. This cannot be undone.'),
+                      text: t(
+                        'Their feeds, bookmarks and notes are deleted. This cannot be undone.',
+                      ),
                       action: t('Remove {name}', { name: person.name }),
                     })
                     if (yes) await run('accounts.remove', { id: person.id })
@@ -81,10 +92,17 @@ export function People() {
       </Section>
       <Section
         title={t('Groups')}
-        about={t('A group gives its members a set of feeds. They appear in a folder with the name of the group.')}
+        about={t(
+          'A group gives its members a set of feeds. They appear in a folder with the name of the group.',
+        )}
       >
         {groups.map((entry) => (
-          <button key={entry.id} type="button" className="feed-row w-full text-start" onClick={() => setGroup(entry)}>
+          <button
+            key={entry.id}
+            type="button"
+            className="feed-row w-full text-start"
+            onClick={() => setGroup(entry)}
+          >
             <span className="min-w-0 flex-1">
               <span className="block font-medium">{entry.name}</span>
               <span className="block text-muted text-sm">
@@ -106,7 +124,11 @@ export function People() {
           setLink({ name, url: linkFor(code) })
         }}
       />
-      <Dialog title={t('Link for {name}', { name: link?.name ?? '' })} open={Boolean(link)} onClose={() => setLink(undefined)}>
+      <Dialog
+        title={t('Link for {name}', { name: link?.name ?? '' })}
+        open={Boolean(link)}
+        onClose={() => setLink(undefined)}
+      >
         <p className="text-muted">
           {t('Send this link. Whoever opens it chooses a password. It works once, for 7 days.')}
         </p>
@@ -123,7 +145,11 @@ export function People() {
         </Button>
       </Dialog>
       {group && (
-        <EditGroup group={group === 'new' ? undefined : group} people={people} onClose={() => setGroup(undefined)} />
+        <EditGroup
+          group={group === 'new' ? undefined : group}
+          people={people}
+          onClose={() => setGroup(undefined)}
+        />
       )}
       {dialog}
     </>
@@ -194,7 +220,9 @@ function EditGroup({
   const known = new Set(own.map(({ id }) => id))
   const all = [
     ...own,
-    ...(group?.feeds.filter(({ id }) => !known.has(id)).map(({ id, title }) => ({ id, name: title })) ?? []),
+    ...(group?.feeds
+      .filter(({ id }) => !known.has(id))
+      .map(({ id, title }) => ({ id, name: title })) ?? []),
   ]
   return (
     <Dialog title={group?.name ?? t('New group')} open onClose={onClose}>
@@ -274,7 +302,9 @@ function Checks({
               className="size-4 accent-accent"
               checked={value.includes(id)}
               onChange={(event) =>
-                onChange(event.target.checked ? [...value, id] : value.filter((entry) => entry !== id))
+                onChange(
+                  event.target.checked ? [...value, id] : value.filter((entry) => entry !== id),
+                )
               }
             />
             {name}

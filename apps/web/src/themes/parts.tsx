@@ -2,10 +2,11 @@ import type { ArticleRow } from '@flugpost/core'
 import { Fragment, type ReactNode, useEffect, useRef } from 'react'
 import { useData } from '../app/data.ts'
 import { dayName, plural, t } from '../app/language.ts'
-import { pathOf } from '../app/router.ts'
+import { navigate, pathOf } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Meta, Row } from '../reading/Row.tsx'
 import { cx, Photo } from '../ui/index.tsx'
+import { compareQuestion, openChat } from '../views/Chat.tsx'
 import type { HomeModel } from '../views/home.ts'
 
 export const storyPath = (article: ArticleRow) => pathOf({ view: 'home', article: article.id })
@@ -17,6 +18,7 @@ export function Story({
   look,
   photo = true,
   excerpt,
+  time,
   children,
 }: {
   article: ArticleRow
@@ -24,6 +26,7 @@ export function Story({
   look: string
   photo?: boolean
   excerpt?: boolean
+  time?: boolean
   children?: ReactNode
 }) {
   return (
@@ -37,12 +40,29 @@ export function Story({
       <span className="story-text">
         <span className="story-title">{article.title || article.excerpt || t('Untitled')}</span>
         {excerpt && article.excerpt && <span className="story-excerpt">{article.excerpt}</span>}
-        <Meta article={article} outlet={home.outletOf(article)} alert={home.isAlert(article)} />
+        <Meta
+          article={article}
+          outlet={home.outletOf(article)}
+          alert={home.isAlert(article)}
+          time={time}
+        />
         {children}
       </span>
     </a>
   )
 }
+
+/** Opens a story that several outlets report on, with the assistant beside it when there is one. */
+export function useCompare() {
+  const { data: ai } = useData('ai.state')
+  return (article: ArticleRow) => {
+    navigate({ view: 'home', article: article.id })
+    if (ai?.ready.chat) openChat({ articleId: article.id, send: compareQuestion() })
+  }
+}
+
+export const outletCount = (article: ArticleRow) =>
+  new Set([article.feedId, ...article.others.map(({ feedId }) => feedId)]).size
 
 /** What happened since the last visit, in a few lines. Without AI it is a list of the biggest stories. */
 export function Briefing({ home, className }: { home: HomeModel; className?: string }) {
@@ -62,7 +82,9 @@ export function Counts({ home, className }: { home: HomeModel; className?: strin
   if (!counts) return null
   return (
     <p className={cx('counts', className)}>
-      <a href={pathOf({ view: 'unread' })}>{t('{n} unread', { n: counts.unread })}</a>
+      {home.news.since && (
+        <a href={pathOf({ view: 'unread' })}>{t('{n} unread', { n: counts.unread })}</a>
+      )}
       {counts.readToday > 0 && <span>{t('{n} read today', { n: counts.readToday })}</span>}
       <a href={pathOf({ view: 'feeds', id: 'statistics' })}>
         {plural(counts.feedsToday, '{n} active feed', '{n} active feeds')}
@@ -88,9 +110,12 @@ export function Latest({
   more.current = loadMore
   useEffect(() => {
     if (!hasMore || !end.current) return
-    const observer = new IntersectionObserver(([entry]) => entry?.isIntersecting && more.current(), {
-      rootMargin: '900px',
-    })
+    const observer = new IntersectionObserver(
+      ([entry]) => entry?.isIntersecting && more.current(),
+      {
+        rootMargin: '900px',
+      },
+    )
     observer.observe(end.current)
     return () => observer.disconnect()
   }, [hasMore])
@@ -110,7 +135,9 @@ export function Latest({
               article={article}
               list={{ view: 'home' }}
               outlet={home.outletOf(article)}
-              show={settings?.list ?? { title: true, summary: true, date: true, image: true, lines: 2 }}
+              show={
+                settings?.list ?? { title: true, summary: true, date: true, image: true, lines: 2 }
+              }
               fresh={home.isFresh(article)}
               alert={home.isAlert(article)}
             />
@@ -126,8 +153,13 @@ export function Latest({
 export function places(home: HomeModel) {
   const used = new Set<string>()
   const take = (from: ArticleRow[], count: number) => {
-    const chosen = from.filter(({ id }) => !used.has(id)).slice(0, count)
-    for (const { id } of chosen) used.add(id)
+    const chosen: ArticleRow[] = []
+    for (const article of from) {
+      if (chosen.length >= count) break
+      if (used.has(article.id)) continue
+      used.add(article.id)
+      chosen.push(article)
+    }
     return chosen
   }
   return { take, rest: () => home.latest.filter(({ id }) => !used.has(id)) }

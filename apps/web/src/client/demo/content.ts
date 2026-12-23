@@ -141,7 +141,8 @@ Tour operators object: visitors without a slot will simply crowd into other temp
         ],
         ai: {
           title: 'Singapore cools its towers with cold water pipes',
-          excerpt: 'One plant under the bay replaces thousands of air conditioners and needs 40 percent less power.',
+          excerpt:
+            'One plant under the bay replaces thousands of air conditioners and needs 40 percent less power.',
           reason: 'Rewritten from Japanese',
         },
       },
@@ -154,7 +155,8 @@ Tour operators object: visitors without a slot will simply crowd into other temp
         ],
         ai: {
           title: 'Small stations become libraries',
-          excerpt: 'Residents put bookshelves into twelve unstaffed stations. Only eleven books went missing in six months.',
+          excerpt:
+            'Residents put bookshelves into twelve unstaffed stations. Only eleven books went missing in six months.',
           reason: 'Rewritten from Japanese',
         },
       },
@@ -238,7 +240,8 @@ Tour operators object: visitors without a slot will simply crowd into other temp
         ],
         ai: {
           title: 'Frankfurt turns empty office towers into flats',
-          excerpt: '1,900 flats are planned in eleven buildings. The first tenants move in next autumn.',
+          excerpt:
+            '1,900 flats are planned in eleven buildings. The first tenants move in next autumn.',
           reason: 'Rewritten from German',
         },
       },
@@ -253,7 +256,8 @@ Tour operators object: visitors without a slot will simply crowd into other temp
         ],
         ai: {
           title: 'Street lights that dim when nobody drives by',
-          excerpt: 'The test road used 58 percent less power over one winter, without more accidents.',
+          excerpt:
+            'The test road used 58 percent less power over one winter, without more accidents.',
           reason: 'Rewritten from German',
         },
       },
@@ -267,7 +271,8 @@ Tour operators object: visitors without a slot will simply crowd into other temp
         ],
         ai: {
           title: 'Bikes beat cars on the way to work in nine cities',
-          excerpt: 'On trips under six kilometres bikes were four minutes faster on average, door to door.',
+          excerpt:
+            'On trips under six kilometres bikes were four minutes faster on average, door to door.',
           reason: 'Rewritten from German',
         },
       },
@@ -328,7 +333,8 @@ Tour operators object: visitors without a slot will simply crowd into other temp
         ],
         ai: {
           title: 'Linux update costs laptops eight percent battery life',
-          excerpt: 'A power setting is off by default. One line in the config file brings the old values back.',
+          excerpt:
+            'A power setting is off by default. One line in the config file brings the old values back.',
           reason: 'The title held back the point',
         },
       },

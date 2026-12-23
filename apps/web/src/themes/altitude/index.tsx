@@ -18,8 +18,9 @@ const Scene = () => (
 function Home({ home }: { home: HomeModel }) {
   const { take, rest } = places(home)
   const alerts = take(home.alerts, 2)
-  const main = take([...(home.lead ? [home.lead] : []), ...home.features], 2)
-  const more = take([...alerts, ...home.features], 6 - alerts.length)
+  const best = [...(home.lead ? [home.lead] : []), ...home.features, ...home.latest]
+  const main = take(best, 2)
+  const more = take(best, 6 - alerts.length)
   return (
     <div className="home">
       <div className="sky">

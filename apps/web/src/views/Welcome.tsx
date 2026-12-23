@@ -27,8 +27,8 @@ export function Welcome({ theme: { Scene }, onDone }: { theme: ThemeModule; onDo
           {t('Skip')}
         </button>
       </header>
-      <main className="main page">
-        <div className="page-inner panel page-panel !max-w-3xl">
+      <main className="main page !pb-0">
+        <div className="page-inner panel page-panel mb-10 !max-w-3xl">
           {step === 'feeds' ? (
             <ChooseFeeds
               onNext={() => {
@@ -39,7 +39,9 @@ export function Welcome({ theme: { Scene }, onDone }: { theme: ThemeModule; onDo
           ) : (
             <Step
               title={t('Choose a look')}
-              about={t('Each theme has its own place, layout and sounds. You can change it at any time.')}
+              about={t(
+                'Each theme has its own place, layout and sounds. You can change it at any time.',
+              )}
               action={
                 <Button
                   look="solid"
@@ -80,7 +82,9 @@ function Step({
         <p className="mt-2 text-muted leading-relaxed">{about}</p>
       </div>
       {children}
-      <div className="sticky bottom-0 -mx-1 flex justify-end border-line border-t bg-panel px-1 py-4">{action}</div>
+      <div className="sticky bottom-0 -mx-1 -mb-3 flex justify-end border-line border-t bg-panel px-1 pt-4 pb-3">
+        {action}
+      </div>
     </div>
   )
 }
@@ -89,7 +93,9 @@ function ChooseFeeds({ onNext }: { onNext: () => void }) {
   const run = useRun()
   const opml = useOpml()
   const own = navigator.languages.map((code) => code.slice(0, 2))
-  const [language, setLanguage] = useState<Language>(languages.find((code) => own.includes(code)) ?? 'en')
+  const [language, setLanguage] = useState<Language>(
+    languages.find((code) => own.includes(code)) ?? 'en',
+  )
   const [chosen, setChosen] = useState<Topic[]>([])
   const [left, setLeft] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -98,7 +104,11 @@ function ChooseFeeds({ onNext }: { onNext: () => void }) {
   const hasFeeds = (mine?.feeds.length ?? 0) > 0
 
   const suggested = useMemo(
-    () => chosen.map((topic) => ({ topic, feeds: (all ?? []).filter((feed) => feed.topic === topic).slice(0, 5) })),
+    () =>
+      chosen.map((topic) => ({
+        topic,
+        feeds: (all ?? []).filter((feed) => feed.topic === topic).slice(0, 5),
+      })),
     [all, chosen],
   )
   const selected = suggested.flatMap(({ feeds }) => feeds).filter(({ url }) => !left.has(url))
@@ -111,17 +121,23 @@ function ChooseFeeds({ onNext }: { onNext: () => void }) {
   const finish = async () => {
     if (selected.length === 0) return onNext()
     setBusy(true)
-    const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+    const safe = (text: string) =>
+      text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
     const outlines = suggested
       .map(
         ({ topic, feeds }) =>
-          `<outline text="${escape(t(topic))}">${feeds
+          `<outline text="${safe(t(topic))}">${feeds
             .filter(({ url }) => !left.has(url))
-            .map(({ title, url }) => `<outline type="rss" text="${escape(title)}" xmlUrl="${escape(url)}"/>`)
+            .map(
+              ({ title, url }) =>
+                `<outline type="rss" text="${safe(title)}" xmlUrl="${safe(url)}"/>`,
+            )
             .join('')}</outline>`,
       )
       .join('')
-    const result = await run('feeds.import', { opml: `<opml version="2.0"><body>${outlines}</body></opml>` })
+    const result = await run('feeds.import', {
+      opml: `<opml version="2.0"><body>${outlines}</body></opml>`,
+    })
     setBusy(false)
     if (result) onNext()
   }
@@ -131,8 +147,15 @@ function ChooseFeeds({ onNext }: { onNext: () => void }) {
       title={t('What do you want to read?')}
       about={t('Pick a few topics to start with. You can add any website later.')}
       action={
-        <Button look="solid" busy={busy} disabled={selected.length === 0 && !hasFeeds} onClick={() => void finish()}>
-          {selected.length > 0 ? plural(selected.length, 'Add {n} feed', 'Add {n} feeds') : t('Continue')}
+        <Button
+          look="solid"
+          busy={busy}
+          disabled={selected.length === 0 && !hasFeeds}
+          onClick={() => void finish()}
+        >
+          {selected.length > 0
+            ? plural(selected.length, 'Add {n} feed', 'Add {n} feeds')
+            : t('Continue')}
           <ArrowRight className="size-4" />
         </Button>
       }
@@ -189,7 +212,7 @@ function ChooseFeeds({ onNext }: { onNext: () => void }) {
         </fieldset>
       ))}
       <div className="grid gap-3 border-line border-t pt-5">
-        <h2 className="head text-xl">{t('Do you know what you want?')}</h2>
+        <h2 className="head text-xl">{t('Or add a website you already know')}</h2>
         <AddFeed />
         {hasFeeds && (
           <p className="flex items-center gap-2 text-muted">

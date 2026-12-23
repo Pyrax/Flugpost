@@ -45,9 +45,15 @@ const altitude: Set = {
     ],
     room: 0.3,
   },
-  save: { tones: [tone('sine', 659, 320, 0.22), tone('sine', 880, 420, 0.18, { at: 90 })], room: 0.4 },
+  save: {
+    tones: [tone('sine', 659, 320, 0.22), tone('sine', 880, 420, 0.18, { at: 90 })],
+    room: 0.4,
+  },
   done: { tones: [tone('sine', 523, 140, 0.14)], room: 0.2 },
-  news: { tones: [tone('sine', 784, 700, 0.26), tone('sine', 622, 900, 0.24, { at: 320 })], room: 0.5 },
+  news: {
+    tones: [tone('sine', 784, 700, 0.26), tone('sine', 622, 900, 0.24, { at: 320 })],
+    room: 0.5,
+  },
   alert: {
     tones: [
       tone('sine', 988, 420, 0.3),
@@ -130,8 +136,14 @@ const airship: Set = {
 /** Pings that come back from far away. */
 const station: Set = {
   move: { tones: [tone('sine', 1320, 40, 0.1)], room: 0.35 },
-  open: { tones: [tone('sine', 440, 220, 0.16, { to: 660 }), tone('sine', 1760, 60, 0.06, { at: 140 })], room: 0.5 },
-  save: { tones: [tone('sine', 880, 90, 0.16), tone('sine', 1760, 240, 0.1, { at: 80 })], room: 0.6 },
+  open: {
+    tones: [tone('sine', 440, 220, 0.16, { to: 660 }), tone('sine', 1760, 60, 0.06, { at: 140 })],
+    room: 0.5,
+  },
+  save: {
+    tones: [tone('sine', 880, 90, 0.16), tone('sine', 1760, 240, 0.1, { at: 80 })],
+    room: 0.6,
+  },
   done: { tones: [tone('sine', 990, 50, 0.12, { to: 660 })], room: 0.3 },
   news: { tones: [tone('sine', 1175, 900, 0.24, { to: 1165 })], room: 0.8 },
   alert: {
@@ -142,12 +154,18 @@ const station: Set = {
     ],
     room: 0.6,
   },
-  error: { tones: [tone('sine', 311, 160, 0.22), tone('sine', 233, 300, 0.22, { at: 150 })], room: 0.4 },
+  error: {
+    tones: [tone('sine', 311, 160, 0.22), tone('sine', 233, 300, 0.22, { at: 150 })],
+    room: 0.4,
+  },
 }
 
 /** Steps and doors in a very large hall. */
 const archive: Set = {
-  move: { tones: [tone('sine', 96, 110, 0.4, { to: 62 }), tone('noise', 1800, 24, 0.07)], room: 0.6 },
+  move: {
+    tones: [tone('sine', 96, 110, 0.4, { to: 62 }), tone('noise', 1800, 24, 0.07)],
+    room: 0.6,
+  },
   open: {
     tones: [
       tone('sine', 82, 260, 0.42, { to: 55 }),
@@ -155,9 +173,18 @@ const archive: Set = {
     ],
     room: 0.8,
   },
-  save: { tones: [tone('sine', 392, 120, 0.2), tone('sine', 98, 200, 0.34, { to: 70 })], room: 0.7 },
+  save: {
+    tones: [tone('sine', 392, 120, 0.2), tone('sine', 98, 200, 0.34, { to: 70 })],
+    room: 0.7,
+  },
   done: { tones: [tone('sine', 130, 90, 0.36, { to: 92 })], room: 0.5 },
-  news: { tones: [tone('sine', 262, 900, 0.22, { attack: 60 }), tone('sine', 392, 1000, 0.16, { at: 120, attack: 90 })], room: 0.9 },
+  news: {
+    tones: [
+      tone('sine', 262, 900, 0.22, { attack: 60 }),
+      tone('sine', 392, 1000, 0.16, { at: 120, attack: 90 }),
+    ],
+    room: 0.9,
+  },
   alert: {
     tones: [
       tone('sine', 392, 500, 0.28),

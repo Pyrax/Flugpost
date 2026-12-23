@@ -1,3 +1,5 @@
+import { UserError } from './context.ts'
+
 export interface HttpResponse {
   ok: boolean
   status: number
@@ -44,4 +46,77 @@ export function decodeBody(bytes: Uint8Array, contentType?: string | null): stri
   } catch {
     return new TextDecoder().decode(bytes)
   }
+}
+
+const redirects = new Set([301, 302, 303, 307, 308])
+
+/**
+ * Builds an Http from any fetch that can leave redirects to us. `check` sees every address on the way
+ * and throws for the ones this host must not visit.
+ */
+export const httpOver =
+  (
+    send: (url: string, init: RequestInit) => Promise<Response>,
+    check?: (url: URL, own: boolean) => void | Promise<void>,
+  ): Http =>
+  async (address, options = {}) => {
+    const { maxBytes = 12_000_000, timeout = 20_000, own = false } = options
+    const signal = AbortSignal.timeout(timeout)
+    let { method = 'GET', body } = options
+    const headers = new Headers({ 'User-Agent': userAgent, ...options.headers })
+    let url = new URL(address)
+    let permanent = true
+    for (let hop = 0; hop < 7; hop++) {
+      if (url.protocol !== 'https:' && url.protocol !== 'http:')
+        throw new UserError('Only web addresses work here.')
+      await check?.(url, own)
+      const response = await send(url.href, { method, headers, body, redirect: 'manual', signal })
+      const location = redirects.has(response.status) ? response.headers.get('location') : null
+      if (!location) {
+        const text = decodeBody(
+          await readLimited(response, maxBytes),
+          response.headers.get('content-type'),
+        )
+        return {
+          ok: response.ok,
+          status: response.status,
+          url: url.href,
+          movedTo: hop > 0 && permanent ? url.href : undefined,
+          text,
+          headers: response.headers,
+        }
+      }
+      await response.body?.cancel()
+      permanent &&= response.status === 301 || response.status === 308
+      const next = new URL(location, url)
+      // A key for one website must not follow the redirect to another.
+      if (next.origin !== url.origin) headers.delete('Authorization')
+      if (response.status === 303 || (method === 'POST' && response.status < 303)) {
+        method = 'GET'
+        body = undefined
+      }
+      url = next
+    }
+    throw new UserError('This address leads in circles.')
+  }
+
+async function readLimited(response: Response, maxBytes: number): Promise<Uint8Array> {
+  if (Number(response.headers.get('content-length')) > maxBytes) {
+    await response.body?.cancel()
+    throw new UserError('This page is too large.')
+  }
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of (response.body ?? []) as AsyncIterable<Uint8Array>) {
+    size += chunk.length
+    if (size > maxBytes) throw new UserError('This page is too large.')
+    chunks.push(chunk)
+  }
+  const bytes = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, at)
+    at += chunk.length
+  }
+  return bytes
 }

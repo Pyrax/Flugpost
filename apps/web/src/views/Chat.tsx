@@ -31,6 +31,11 @@ export const openChat = (next: Omit<Panel, 'open'> = {}) =>
     send: next.send,
   }))
 
+export const compareQuestion = () =>
+  t(
+    'Compare how the outlets report on this story. What do they agree on, and where do they differ?',
+  )
+
 export function useChatEvents(): void {
   const client = useClient()
   useEffect(
@@ -52,7 +57,11 @@ function useSend() {
   return async (text: string) => {
     const { chatId, articleId } = chatPanel.get()
     live.set({ chatId, text: '', question: text })
-    const result = await run('chat.send', { chatId, articleId: chatId ? undefined : articleId, text })
+    const result = await run('chat.send', {
+      chatId,
+      articleId: chatId ? undefined : articleId,
+      text,
+    })
     if (result) chatPanel.set((panel) => ({ ...panel, chatId: result.chatId, send: undefined }))
     live.set(undefined)
     return Boolean(result)
@@ -80,7 +89,11 @@ export function Chat({ page }: { page?: boolean }) {
   const { data: ai } = useData('ai.state')
   const { data: chat } = useData('chat.get', { id: chatId ?? '' }, { enabled: Boolean(chatId) })
   const about = chat?.articleId ?? articleId
-  const { data: article } = useData('articles.get', { id: about ?? '' }, { enabled: Boolean(about) })
+  const { data: article } = useData(
+    'articles.get',
+    { id: about ?? '' },
+    { enabled: Boolean(about) },
+  )
   const send = useSend()
   const [text, setText] = useState('')
   const end = useRef<HTMLDivElement>(null)
@@ -132,7 +145,10 @@ export function Chat({ page }: { page?: boolean }) {
 
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col', page && 'mx-auto w-full max-w-3xl')}>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4" aria-live="polite">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"
+        aria-live="polite"
+      >
         {article && (
           <a
             href={`#/home/read/${encodeURIComponent(article.id)}`}
@@ -144,7 +160,9 @@ export function Chat({ page }: { page?: boolean }) {
         )}
         {messages.length === 0 && !writing && (
           <div className="grid justify-items-start gap-2">
-            <p className="head mb-2 text-xl">{t(article ? 'Ask about this article' : 'What do you want to know?')}</p>
+            <p className="head mb-2 text-xl">
+              {t(article ? 'Ask about this article' : 'What do you want to know?')}
+            </p>
             {starters(Boolean(article)).map((question) => (
               <button
                 key={question}
@@ -205,7 +223,13 @@ export function Chat({ page }: { page?: boolean }) {
               }
             }}
           />
-          <Button look="solid" type="submit" aria-label={t('Send')} disabled={!text.trim() || Boolean(writing)} className="!px-2.5">
+          <Button
+            look="solid"
+            type="submit"
+            aria-label={t('Send')}
+            disabled={!text.trim() || Boolean(writing)}
+            className="!px-2.5"
+          >
             <ArrowUp className="size-5" />
           </Button>
         </div>
@@ -303,7 +327,12 @@ function ChatTools({ page }: { page?: boolean }) {
   const run = useRun()
   const [dialog, confirm] = useConfirm()
   const show = (next: Partial<Panel>) =>
-    chatPanel.set((panel) => ({ open: panel.open, chatId: undefined, articleId: undefined, ...next }))
+    chatPanel.set((panel) => ({
+      open: panel.open,
+      chatId: undefined,
+      articleId: undefined,
+      ...next,
+    }))
   return (
     <>
       <IconButton label={t('New chat')} onClick={() => show({})}>

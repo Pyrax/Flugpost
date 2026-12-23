@@ -55,7 +55,10 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
     void client.call('home.visit', {}).catch(() => {})
   }, [client])
 
-  const latest = useMemo(() => list.data?.pages.flatMap(({ articles }) => articles) ?? [], [list.data])
+  const latest = useMemo(
+    () => list.data?.pages.flatMap(({ articles }) => articles) ?? [],
+    [list.data],
+  )
   const best = useMemo(() => {
     const key = latest
       .slice(0, 60)

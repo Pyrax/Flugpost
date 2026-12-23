@@ -16,11 +16,25 @@ export function ThemePicker() {
   if (!settings) return null
   const own = plugins?.filter(({ enabled, theme }) => enabled && theme) ?? []
   const options = [
-    ...themes.map((theme) => ({ id: theme.id as string, name: theme.name, about: theme.about, theme, colors: {} })),
+    ...themes.map((theme) => ({
+      id: theme.id as string,
+      name: theme.name,
+      about: theme.about,
+      theme,
+      colors: {},
+    })),
     ...own.flatMap((plugin) => {
       const theme = themes.find(({ id }) => id === plugin.theme?.base)
       return theme
-        ? [{ id: plugin.id, name: plugin.name, about: plugin.description, theme, colors: plugin.theme?.[now] ?? {} }]
+        ? [
+            {
+              id: plugin.id,
+              name: plugin.name,
+              about: plugin.description,
+              theme,
+              colors: plugin.theme?.[now] ?? {},
+            },
+          ]
         : []
     }),
   ]
@@ -48,7 +62,9 @@ export function ThemePicker() {
               <span className="flex items-center gap-2 px-4 pt-3 font-semibold">
                 {name} {chosen && <Check aria-hidden className="size-4 text-accent" />}
               </span>
-              <span className="block px-4 pt-0.5 pb-3.5 pe-12 text-muted text-sm leading-snug">{about}</span>
+              <span className="block px-4 pt-0.5 pb-3.5 pe-12 text-muted text-sm leading-snug">
+                {about}
+              </span>
             </label>
             <IconButton
               label={t('Hear {name}', { name })}

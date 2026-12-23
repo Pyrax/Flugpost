@@ -1,0 +1,157 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { createEngine, httpOver } from '@flugpost/core'
+import { openNodeDb } from '@flugpost/core/sqlite-node'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createApp } from '../src/app.ts'
+import { createFetch, isPrivate } from '../src/network.ts'
+
+const open = async (setupCode?: string) => {
+  const engine = await createEngine({
+    db: openNodeDb(':memory:'),
+    http: async () => {
+      throw new Error('No network in this test')
+    },
+    host: { kind: 'server', fetch },
+  })
+  const app = createApp({ engine, setupCode, addressOf: () => '203.0.113.5' })
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+    app.request(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    })
+  const cookieOf = (response: Response) => ({
+    Cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '',
+  })
+  return { app, post, cookieOf }
+}
+
+const password = 'correct horse battery'
+
+describe('the door of the server', () => {
+  it('lets the first person in only with the code from the log, and only once', async () => {
+    const { app, post, cookieOf } = await open('ABCD1234')
+    expect(await (await app.request('/api/door')).json()).toEqual({
+      fresh: true,
+      needsCode: true,
+      signedIn: false,
+    })
+    expect((await post('/api/setup', { name: 'Ada', password, code: 'nope' })).status).toBe(403)
+    const first = await post('/api/setup', { name: 'Ada', password, code: 'abcd1234' })
+    expect(first.status).toBe(200)
+    expect(first.headers.get('set-cookie')).toMatch(/HttpOnly.*SameSite=Lax/)
+    expect((await post('/api/setup', { name: 'Eve', password, code: 'ABCD1234' })).status).toBe(403)
+
+    const me = await post('/api/call/accounts.me', {}, cookieOf(first))
+    expect(await me.json()).toMatchObject({ name: 'Ada', role: 'owner', host: 'server' })
+    expect((await post('/api/call/accounts.me', {})).status).toBe(401)
+  })
+
+  it('refuses requests from other websites', async () => {
+    const { post, cookieOf } = await open()
+    const cookie = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+    const from = (headers: object) => post('/api/call/feeds.list', {}, { ...cookie, ...headers })
+    expect((await from({ 'Sec-Fetch-Site': 'same-origin' })).status).toBe(200)
+    expect((await from({ 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403)
+    expect((await from({ Origin: 'https://evil.example', Host: 'news.example' })).status).toBe(403)
+  })
+
+  it('slows down guessing', async () => {
+    const { post } = await open()
+    await post('/api/setup', { name: 'Ada', password })
+    const tries = []
+    for (let i = 0; i < 14; i++)
+      tries.push((await post('/api/login', { name: 'Ada', password: `guess number ${i}` })).status)
+    expect(tries[0]).toBe(403)
+    expect(tries.at(-1)).toBe(429)
+  })
+
+  it('turns an invitation into an account that manages nobody', async () => {
+    const { post, cookieOf } = await open()
+    const owner = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+    const { code } = await (await post('/api/call/accounts.invite', { name: 'Ben' }, owner)).json()
+    // The invitation itself opens nothing.
+    expect(
+      (await post('/api/call/feeds.list', {}, { Authorization: `Bearer ${code}` })).status,
+    ).toBe(401)
+    const joined = await post('/api/invite', { code, password })
+    expect(joined.status).toBe(200)
+    expect((await post('/api/invite', { code, password })).status).toBe(403)
+    const ben = cookieOf(joined)
+    expect((await post('/api/call/feeds.list', {}, ben)).status).toBe(200)
+    expect((await post('/api/call/accounts.list', {}, ben)).status).toBe(403)
+  })
+})
+
+describe('keys and MCP', () => {
+  it('lists commands as tools and runs them, but never manages accounts', async () => {
+    const { post, cookieOf } = await open()
+    const owner = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+    const { key } = await (
+      await post('/api/call/accounts.addDevice', { name: 'Script' }, owner)
+    ).json()
+    const auth = { Authorization: `Bearer ${key}` }
+    expect((await post('/api/call/accounts.list', {}, auth)).status).toBe(403)
+    expect((await post('/api/call/accounts.addDevice', { name: 'More' }, auth)).status).toBe(403)
+
+    const ask = async (method: string, params?: object) =>
+      (await post('/mcp', { jsonrpc: '2.0', id: 1, method, params }, auth)).json()
+    expect((await ask('initialize', { protocolVersion: '2025-06-18' })).result).toMatchObject({
+      protocolVersion: '2025-06-18',
+    })
+    const { tools } = (await ask('tools/list')).result
+    const names = tools.map(({ name }: { name: string }) => name)
+    expect(names).toContain('articles_list')
+    expect(names.some((name: string) => name.startsWith('accounts'))).toBe(false)
+    const { result } = await ask('tools/call', { name: 'folders_add', arguments: { name: 'Tech' } })
+    expect(result.isError).toBeUndefined()
+    const list = await (await post('/api/call/feeds.list', {}, auth)).json()
+    expect(list.folders[0].name).toBe('Tech')
+    expect((await ask('tools/call', { name: 'accounts_list' })).error.code).toBe(-32602)
+  })
+})
+
+describe('addresses on the own network', () => {
+  it('knows private addresses in every spelling', () => {
+    for (const address of [
+      '127.0.0.1',
+      '10.1.2.3',
+      '192.168.1.1',
+      '169.254.169.254',
+      '100.100.1.1',
+      '::1',
+      'fd00::1',
+      'fe80::1',
+      '::ffff:127.0.0.1',
+      '::ffff:7f00:1',
+    ])
+      expect(isPrivate(address), address).toBe(true)
+    for (const address of ['93.184.216.34', '2606:2800:220:1::1'])
+      expect(isPrivate(address), address).toBe(false)
+  })
+
+  let port = 0
+  const server = createServer((request, response) => {
+    if (request.url === '/moved') response.writeHead(301, { Location: '/new' }).end()
+    else response.end(`hello ${request.headers.authorization ?? 'nobody'}`)
+  })
+  beforeAll(async () => {
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+    port = (server.address() as AddressInfo).port
+  })
+  afterAll(() => {
+    server.close()
+  })
+
+  it('blocks them, by number and by name, unless the administrator allows them', async () => {
+    const strict = httpOver(createFetch(false))
+    await expect(strict(`http://127.0.0.1:${port}/`)).rejects.toThrow('own network')
+    await expect(strict(`http://localhost:${port}/`)).rejects.toThrow('own network')
+    await expect(strict(`http://[::ffff:127.0.0.1]:${port}/`)).rejects.toThrow('own network')
+    await expect(strict('file:///etc/passwd')).rejects.toThrow('web addresses')
+    const answer = await httpOver(createFetch(true))(`http://localhost:${port}/moved`)
+    expect(answer).toMatchObject({ ok: true, text: 'hello nobody' })
+    expect(answer.movedTo).toMatch(/\/new$/)
+  })
+})

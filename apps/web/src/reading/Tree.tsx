@@ -10,7 +10,13 @@ import { cx } from '../ui/index.tsx'
 const closedFolders = store<string[]>([], 'closed-folders')
 
 /** The icon of a website, or its first letter. */
-export function FeedIcon({ feed, className }: { feed: Pick<Feed, 'title' | 'iconUrl'>; className?: string }) {
+export function FeedIcon({
+  feed,
+  className,
+}: {
+  feed: Pick<Feed, 'title' | 'iconUrl'>
+  className?: string
+}) {
   const [broken, setBroken] = useState(false)
   return feed.iconUrl && !broken ? (
     <img

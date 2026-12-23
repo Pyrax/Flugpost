@@ -15,6 +15,7 @@ export type View =
   | 'settings'
   | 'plugin'
   | 'invite'
+  | 'setup'
 
 export interface Route {
   view: View
@@ -39,6 +40,7 @@ const views = new Set<string>([
   'settings',
   'plugin',
   'invite',
+  'setup',
 ])
 
 /** Addresses live behind the #, so the app works from any folder, server or window. */

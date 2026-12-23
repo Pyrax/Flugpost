@@ -23,13 +23,17 @@ const pairs: [keyof Colors, keyof Colors, number][] = [
   ['onSceneAccent', 'scrim', 4.5],
 ]
 
-test.each(themes.flatMap((theme) => (['light', 'dark'] as const).map((mode) => [theme, mode] as const)))(
-  'text in %s stays readable',
-  (theme, mode) => {
-    const weak = pairs
-      .map(([text, back, need]) => ({ text, back, need, has: contrast(theme[mode][text], theme[mode][back]) }))
-      .filter(({ has, need }) => has < need)
-      .map(({ text, back, has }) => `${text} on ${back}: ${has.toFixed(2)}`)
-    expect({ theme: theme.id, mode, weak }).toEqual({ theme: theme.id, mode, weak: [] })
-  },
-)
+test.each(
+  themes.flatMap((theme) => (['light', 'dark'] as const).map((mode) => [theme, mode] as const)),
+)('text in %s stays readable', (theme, mode) => {
+  const weak = pairs
+    .map(([text, back, need]) => ({
+      text,
+      back,
+      need,
+      has: contrast(theme[mode][text], theme[mode][back]),
+    }))
+    .filter(({ has, need }) => has < need)
+    .map(({ text, back, has }) => `${text} on ${back}: ${has.toFixed(2)}`)
+  expect({ theme: theme.id, mode, weak }).toEqual({ theme: theme.id, mode, weak: [] })
+})

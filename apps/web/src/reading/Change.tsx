@@ -17,7 +17,10 @@ import { AiText, Content } from './Content.tsx'
 /** Shows what was added and removed. Two texts without common ground are shown one after the other instead. */
 export function Diff({ before, after }: { before: string; after: string }) {
   const changes = useMemo(() => diffWords(before, after), [before, after])
-  const kept = changes.reduce((sum, { type, text }) => (type === 'same' ? sum + text.trim().length : sum), 0)
+  const kept = changes.reduce(
+    (sum, { type, text }) => (type === 'same' ? sum + text.trim().length : sum),
+    0,
+  )
   if (kept < after.length * 0.3)
     return (
       <span className="grid gap-1.5">
@@ -29,9 +32,7 @@ export function Diff({ before, after }: { before: string; after: string }) {
 }
 
 const renderChange = ({ type, text }: Change, index: number): ReactNode => {
-  // biome-ignore lint/suspicious/noArrayIndexKey: the parts belong to one finished comparison
   if (type === 'added') return <ins key={index}>{text}</ins>
-  // biome-ignore lint/suspicious/noArrayIndexKey: the parts belong to one finished comparison
   if (type === 'removed') return <del key={index}>{text}</del>
   return text
 }
@@ -70,7 +71,8 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
   const [open, setOpen] = useState(false)
   const { title, excerpt, originalTitle, originalExcerpt, hidden } = change
   if (title === null && excerpt === null) return null
-  const what = title && excerpt ? t('AI title and summary') : title ? t('AI title') : t('AI summary')
+  const what =
+    title && excerpt ? t('AI title and summary') : title ? t('AI title') : t('AI summary')
   return (
     <div className="change">
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
@@ -117,7 +119,13 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
 type Version = 'ai' | 'original' | 'compare'
 
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
-export function ArticleText({ article, skipImage }: { article: Article; skipImage?: string | null }) {
+export function ArticleText({
+  article,
+  skipImage,
+}: {
+  article: Article
+  skipImage?: string | null
+}) {
   const [version, setVersion] = useState<Version>('ai')
   const { change } = article
   const original = useMemo(
@@ -157,7 +165,10 @@ export function ArticleText({ article, skipImage }: { article: Article; skipImag
 
 function Comparison({ before, after }: { before: string; after: string }) {
   const changes = useMemo(() => diffWords(before, after), [before, after])
-  const kept = changes.reduce((sum, { type, text }) => (type === 'same' ? sum + text.trim().length : sum), 0)
+  const kept = changes.reduce(
+    (sum, { type, text }) => (type === 'same' ? sum + text.trim().length : sum),
+    0,
+  )
   // A translation shares almost no words with its original, so both stand side by side.
   if (kept < after.length * 0.35)
     return (

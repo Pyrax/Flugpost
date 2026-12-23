@@ -1,0 +1,430 @@
+/* An endless hall. The walls carry the photos of the news, and walking on means going back in time. */
+:root[data-theme="archive"] {
+  --head: "Encode Sans Expanded", system-ui, sans-serif;
+  --body: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --head-weight: 500;
+  --head-tracking: -0.035em;
+  --head-leading: 1.12;
+  --row-weight: 600;
+  --row-size: 1rem;
+  --radius: 2px;
+  --top: 78px;
+
+  .brand {
+    font-weight: 500;
+    font-size: 1.3125rem;
+    letter-spacing: -0.03em;
+  }
+  .row-title {
+    font-family: var(--body);
+    letter-spacing: 0;
+  }
+  .reader-title {
+    font-size: clamp(1.6rem, 1.1rem + 1.25vw, 2.3rem);
+  }
+
+  /* The hall */
+  .scene {
+    --u: 1vw;
+    --d: calc(27 * var(--u));
+    --eye: 45%;
+    --axis: 63%;
+    --wall: #0c1518;
+    --lamp: #eafcff;
+    background: var(--bg);
+  }
+  &[data-mode="light"] .scene {
+    --wall: #f2f5f5;
+    --lamp: #ffffff;
+    background: #e3e8e9;
+  }
+  .hall {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    perspective: calc(62 * var(--u));
+    perspective-origin: var(--axis) var(--eye);
+    transition: opacity 500ms;
+  }
+  .hall-room,
+  .bay {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+  }
+  .hall-room {
+    transform: translateZ(calc(34 * var(--u) + var(--walk, 0) * 5 * var(--d)));
+    transition: transform 1100ms cubic-bezier(0.3, 0.1, 0.1, 1);
+  }
+  .bay {
+    transform: translateZ(calc(var(--bay) * -1 * var(--d)));
+  }
+  .wall {
+    position: absolute;
+    top: calc(var(--eye) - 20 * var(--u));
+    width: calc(var(--d) + 1px);
+    height: calc(35 * var(--u));
+    background: var(--wall);
+    transform-origin: 0 50%;
+    transform: rotateY(90deg);
+    opacity: calc(1 - var(--bay) * 0.09);
+  }
+  .wall-left {
+    left: calc(var(--axis) - 25 * var(--u));
+  }
+  .wall-right {
+    left: calc(var(--axis) + 25 * var(--u));
+  }
+  .frame {
+    position: absolute;
+    left: 7%;
+    right: 7%;
+    top: 5%;
+    height: 41%;
+  }
+  .frame + .frame {
+    top: 52%;
+  }
+  .frame .photo {
+    width: 100%;
+    height: 100%;
+    background: none;
+    filter: brightness(1.05);
+  }
+  .wall-right .frame {
+    transform: scaleX(-1);
+  }
+  .frame.mirror {
+    top: 107%;
+    transform: scaleY(-1);
+    opacity: 0.26;
+  }
+  .wall-right .frame.mirror {
+    transform: scale(-1);
+  }
+  .mirror .photo {
+    filter: blur(3px);
+  }
+  .lamp {
+    position: absolute;
+    top: calc(var(--eye) - 20 * var(--u));
+    left: calc(var(--axis) - 10 * var(--u));
+    width: calc(20 * var(--u));
+    height: calc(var(--d) * 0.72);
+    transform-origin: 50% 0;
+    transform: rotateX(-90deg);
+    background: linear-gradient(90deg, var(--lamp) 0 7%, transparent 7% 93%, var(--lamp) 93%);
+    opacity: calc(1 - var(--bay) * 0.05);
+  }
+  .shine {
+    top: calc(var(--eye) + 15.5 * var(--u));
+    opacity: calc(0.22 - var(--bay) * 0.015);
+    filter: blur(5px);
+  }
+  &[data-mode="light"] .shine {
+    opacity: 0.7;
+  }
+  .hall-end {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      circle at var(--axis) var(--eye),
+      color-mix(in oklab, var(--lamp) 60%, transparent) 0,
+      color-mix(in oklab, var(--wall) 92%, #6fa3b4) 1.4vw,
+      color-mix(in oklab, var(--wall) 70%, transparent) 5vw,
+      transparent 17vw
+    );
+  }
+  /* Calm behind the texts */
+  .scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(to bottom, color-mix(in oklab, var(--bg) 80%, transparent), transparent 22%),
+      linear-gradient(to top, var(--bg) 2%, transparent 34%),
+      linear-gradient(100deg, color-mix(in oklab, var(--bg) 88%, transparent) 12%, transparent 58%);
+  }
+  .scene[data-calm="true"] .hall {
+    opacity: 0.4;
+  }
+
+  /* Home */
+  .home {
+    mask-image: linear-gradient(to bottom, transparent, #000 18px);
+  }
+  .deck {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1.35fr) minmax(300px, 0.8fr);
+    gap: 1.4rem clamp(40px, 11vw, 220px);
+    min-height: calc(100dvh - var(--top));
+    padding: 1.4rem var(--gutter) 1.9rem;
+    color: var(--on-scene);
+  }
+  .front {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+  .story-lead {
+    display: block;
+    animation: arrive 520ms var(--ease);
+  }
+  .front-photo {
+    display: block;
+    width: min(100%, calc((100dvh - var(--top) - 21rem) * 1.78));
+    min-width: min(100%, 20rem);
+    margin-bottom: 1.7rem;
+  }
+  .front-photo .photo {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.12),
+      0 30px 80px rgb(0 0 0 / 0.55);
+  }
+  &[data-mode="light"] .front-photo .photo {
+    box-shadow: 0 24px 60px rgb(20 40 46 / 0.35);
+  }
+  .story-lead .story-title {
+    max-width: 22ch;
+    font-size: clamp(1.75rem, 0.8rem + 2.05vw, 3rem);
+  }
+  .story-lead .story-excerpt {
+    max-width: 40em;
+    font-size: 1.0625rem;
+    -webkit-line-clamp: 2;
+  }
+  .story-lead .meta {
+    margin-top: 0.8rem;
+    color: var(--on-scene);
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+  .shelf {
+    align-self: center;
+    padding: 0.6rem 1.25rem;
+    margin-inline-end: -0.6rem;
+    background: color-mix(in oklab, var(--bg) 80%, transparent);
+  }
+  .shelf-row {
+    display: grid;
+    grid-template-columns: 4.4rem minmax(0, 1fr);
+    padding-block: 0.72rem;
+  }
+  .shelf-row + .shelf-row {
+    border-top: 1px solid color-mix(in oklab, var(--on-scene) 16%, transparent);
+  }
+  .shelf-row > time {
+    padding-top: 0.06rem;
+    color: var(--on-scene-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .shelf-row[data-fresh="true"] > time {
+    color: var(--on-scene-accent);
+    font-weight: 700;
+  }
+  .story-line .story-title {
+    font-family: var(--body);
+    font-size: 1rem;
+    font-weight: 650;
+    letter-spacing: 0;
+  }
+  .story-line .meta {
+    margin-top: 0.15rem;
+    color: var(--on-scene-muted);
+  }
+
+  /* The time bar */
+  .timebar {
+    grid-column: 1 / -1;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .timebar-line {
+    position: relative;
+    height: 28px;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .timebar-line::before,
+  .timebar-new {
+    content: "";
+    position: absolute;
+    top: 12px;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: color-mix(in oklab, var(--on-scene) 28%, transparent);
+  }
+  .timebar-new {
+    right: auto;
+    top: 11px;
+    height: 5px;
+    background: var(--on-scene-accent);
+  }
+  .timebar-line > i {
+    position: absolute;
+    top: 6px;
+    width: 1.5px;
+    height: 15px;
+    margin-left: -0.75px;
+    background: var(--on-scene);
+    opacity: 0.62;
+  }
+  .timebar-line > i[data-read="true"] {
+    opacity: 0.25;
+  }
+  .timebar-line > b {
+    position: absolute;
+    top: 3px;
+    width: 9px;
+    height: 21px;
+    margin-left: -4px;
+    background: var(--on-scene);
+    border-radius: 2px;
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--bg) 60%, transparent);
+    transition: left 160ms var(--ease);
+  }
+  .timebar-marks {
+    display: flex;
+    justify-content: space-between;
+    color: var(--on-scene-muted);
+  }
+  .timebar-marks > button {
+    width: 0;
+    display: flex;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .timebar-marks > button:hover {
+    color: var(--on-scene);
+  }
+  .timebar-marks > button:first-child {
+    justify-content: flex-start;
+    color: var(--on-scene-accent);
+  }
+  .timebar-marks > button:last-child {
+    justify-content: flex-end;
+  }
+
+  .hold {
+    display: grid;
+    grid-template-columns: minmax(270px, 1fr) minmax(0, 2fr);
+    gap: 3rem;
+    align-items: start;
+    padding: 3rem var(--gutter) 5rem;
+    background: var(--panel);
+  }
+  .hold-side {
+    position: sticky;
+    top: 3rem;
+    display: grid;
+    gap: 1.6rem;
+  }
+
+  /* Lists and articles */
+  .tree {
+    color: var(--on-scene);
+  }
+  .reading .list,
+  .reading .article,
+  .split > .pane,
+  .page-fill {
+    background: var(--panel);
+  }
+  .app[data-kind="article"] .article {
+    max-width: 66rem;
+    height: 100%;
+    margin-inline: auto;
+    background: var(--panel);
+  }
+  .reading .list,
+  .split > .list {
+    border-inline-end: 1px solid var(--line);
+  }
+  .exhibit {
+    position: relative;
+    max-width: 50rem;
+    margin: 0.6rem auto 0;
+    padding: 0 clamp(20px, 4vw, 48px);
+  }
+  .exhibit > .photo {
+    width: 100%;
+    max-height: min(50vh, 30rem);
+    aspect-ratio: 16 / 9;
+  }
+  /* The photo stands on a polished floor. */
+  .exhibit-floor {
+    display: block;
+    height: 34px;
+    overflow: hidden;
+    opacity: 0.34;
+    mask-image: linear-gradient(to bottom, #000, transparent);
+  }
+  .exhibit-floor .photo {
+    width: 100%;
+    max-height: min(50vh, 30rem);
+    aspect-ratio: 16 / 9;
+    transform: scaleY(-1);
+    filter: blur(2px);
+  }
+  .exhibit + .reader-text {
+    padding-top: 0.6rem;
+  }
+
+  @media (max-width: 1000px) {
+    .scene {
+      --u: 1.9vw;
+      --axis: 52%;
+      --eye: 30%;
+    }
+    .deck {
+      grid-template: auto auto auto / minmax(0, 1fr);
+      gap: 1.6rem;
+      min-height: 0;
+    }
+    .front-photo {
+      width: 100%;
+    }
+    .timebar {
+      grid-row: 2;
+    }
+    .timebar-marks > button:nth-child(even) {
+      visibility: hidden;
+    }
+    .shelf {
+      margin-inline: -0.6rem;
+      padding-inline: 0.6rem;
+    }
+    .hold {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.5rem;
+    }
+    .hold-side {
+      position: static;
+    }
+    .hold .latest {
+      margin-inline: calc(var(--gutter) * -1);
+    }
+  }
+  @media (max-width: 820px) {
+    .front-photo {
+      width: calc(100% + 2 * var(--gutter));
+      max-width: none;
+      margin-inline: calc(var(--gutter) * -1);
+    }
+    .exhibit {
+      padding: 0;
+      margin-top: 0;
+    }
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}

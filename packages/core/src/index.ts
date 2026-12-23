@@ -33,7 +33,14 @@ export {
 export { type CatalogFeed, languages, topics } from './feed/catalog.ts'
 export type { FeedCandidate } from './feed/discover.ts'
 export { hostOf } from './feed/parse.ts'
-export { decodeBody, type Http, type HttpOptions, type HttpResponse, userAgent } from './http.ts'
+export {
+  decodeBody,
+  type Http,
+  type HttpOptions,
+  type HttpResponse,
+  httpOver,
+  userAgent,
+} from './http.ts'
 export type { Manifest, Plugin } from './plugins.ts'
 export type { RuleSpec } from './rules.ts'
 export { type AiChoices, type Settings, settingsSchema } from './settings.ts'

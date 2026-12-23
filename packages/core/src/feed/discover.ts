@@ -18,8 +18,10 @@ const guesses = ['/feed', '/rss', '/rss.xml', '/feed.xml', '/atom.xml', '/index.
 export function completeUrl(input: string): string | undefined {
   const text = input.trim().replace(/^feed:(\/\/)?/i, '')
   if (!text || /\s/.test(text)) return undefined
-  const url = safeUrl(/^https?:\/\//i.test(text) ? text : `https://${text}`)
-  return url && new URL(url).hostname.includes('.') ? url : undefined
+  const isComplete = /^https?:\/\//i.test(text)
+  const url = safeUrl(isComplete ? text : `https://${text}`)
+  // Without https:// in front, a single word is more likely a search than the name of a computer at home.
+  return url && (isComplete || new URL(url).hostname.includes('.')) ? url : undefined
 }
 
 /** Finds the feeds behind any address: a feed itself, a page that links to one, or a page with one in a usual place. */

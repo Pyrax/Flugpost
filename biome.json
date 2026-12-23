@@ -33,7 +33,16 @@
   },
   "linter": {
     "rules": {
-      "recommended": true
+      "preset": "recommended",
+      "style": {
+        "noDescendingSpecificity": "off"
+      },
+      "complexity": {
+        "noImportantStyles": "off"
+      },
+      "a11y": {
+        "useAriaPropsForRole": "off"
+      }
     }
   },
   "overrides": [

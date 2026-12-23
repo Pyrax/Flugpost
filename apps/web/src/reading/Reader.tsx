@@ -22,8 +22,8 @@ import { goBack, navigate, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { store } from '../app/store.ts'
 import { runArticleAction, usePlugins } from '../plugins/host.tsx'
-import { Button, cx, IconButton, Loading, Menu, Photo, Problem, Spinner } from '../ui/index.tsx'
-import { openChat } from '../views/Chat.tsx'
+import { Button, cx, Loading, Menu, Photo, Problem, Spinner } from '../ui/index.tsx'
+import { compareQuestion, openChat } from '../views/Chat.tsx'
 import { useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
 import { neighbor, openNeighbor, shown } from './shown.ts'
@@ -35,7 +35,12 @@ const rewriting = store<string | undefined>(undefined)
 
 export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone?: boolean }) {
   const id = route.article ?? ''
-  const { data: article, error, isPending, refetch } = useData('articles.get', { id }, { enabled: Boolean(id) })
+  const {
+    data: article,
+    error,
+    isPending,
+    refetch,
+  } = useData('articles.get', { id }, { enabled: Boolean(id) })
   const scroller = useRef<HTMLDivElement>(null)
   useOpened(article)
   useTracking(id)
@@ -58,7 +63,10 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
         tabIndex={0}
         onScroll={({ currentTarget: box }) => {
           const room = box.scrollHeight - box.clientHeight
-          box.style.setProperty('--progress', String(room > 0 ? Math.min(1, box.scrollTop / room) : 1))
+          box.style.setProperty(
+            '--progress',
+            String(room > 0 ? Math.min(1, box.scrollTop / room) : 1),
+          )
         }}
       >
         {isPending ? (
@@ -101,10 +109,15 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
         <header>
           <h1 className="reader-title head">{article.title || t('Untitled')}</h1>
           <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
-            <a href={pathOf({ view: 'feed', id: article.feedId })} className="font-semibold text-ink hover:underline">
+            <a
+              href={pathOf({ view: 'feed', id: article.feedId })}
+              className="font-semibold text-ink hover:underline"
+            >
               {article.feedTitle}
             </a>
-            <time dateTime={new Date(article.publishedAt).toISOString()}>{longTime(article.publishedAt)}</time>
+            <time dateTime={new Date(article.publishedAt).toISOString()}>
+              {longTime(article.publishedAt)}
+            </time>
             {article.words > 0 && <span>{t('{n} min', { n: minutes })}</span>}
             {article.author && <span>{article.author}</span>}
           </div>
@@ -131,12 +144,20 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
         <Note article={article} />
         <footer className="mt-10 flex flex-wrap items-center gap-3 border-line border-t pt-5">
           {settings?.markdown.vault && (
-            <Button small onClick={() => void actions.openInObsidian(article.id, settings.markdown.vault)}>
+            <Button
+              small
+              onClick={() => void actions.openInObsidian(article.id, settings.markdown.vault)}
+            >
               {t('Open in Obsidian')}
             </Button>
           )}
           {article.url && (
-            <a href={article.url} target="_blank" rel="noopener noreferrer" className="link inline-flex items-center gap-1.5">
+            <a
+              href={article.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="link inline-flex items-center gap-1.5"
+            >
               {t('Read on the website')} <ExternalLink className="size-3.5" />
             </a>
           )}
@@ -191,12 +212,7 @@ function Others({ article, list }: { article: Article; list: Route }) {
             <Button
               small
               className="my-2.5"
-              onClick={() =>
-                openChat({
-                  articleId: article.id,
-                  send: t('Compare how the outlets report on this story. What do they agree on, and where do they differ?'),
-                })
-              }
+              onClick={() => openChat({ articleId: article.id, send: compareQuestion() })}
             >
               <Sparkles className="size-4 text-ai" />
               {t('Compare the opinions')}
@@ -242,7 +258,10 @@ function Note({ article }: { article: Article }) {
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Escape' || (event.key === 'Enter' && (event.metaKey || event.ctrlKey))) {
+              if (
+                event.key === 'Escape' ||
+                (event.key === 'Enter' && (event.metaKey || event.ctrlKey))
+              ) {
                 event.stopPropagation()
                 void save()
               }
@@ -281,7 +300,11 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
     if (!article) return
     if (!ai?.ready.texts) return navigate({ view: 'settings', id: 'ai' })
     rewriting.set(article.id)
-    await actions.rewrite(article.id, style, style === 'translate' ? settings?.ai.language || 'English' : undefined)
+    await actions.rewrite(
+      article.id,
+      style,
+      style === 'translate' ? settings?.ai.language || 'English' : undefined,
+    )
     rewriting.set(undefined)
   }
 
@@ -306,15 +329,25 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             <Bookmark className={cx('size-[1.1rem]', article.bookmarked && 'fill-current')} />
             <span className="tool-label">{t(article.bookmarked ? 'Bookmarked' : 'Bookmark')}</span>
           </Button>
-          <Button look="quiet" title={`${t('Ask the assistant')} (a)`} onClick={() => openChat({ articleId: article.id })}>
+          <Button
+            look="quiet"
+            title={`${t('Ask the assistant')} (a)`}
+            onClick={() => openChat({ articleId: article.id })}
+          >
             <Sparkles className="size-[1.1rem] text-ai" />
             <span className="tool-label">{t('Ask')}</span>
           </Button>
           <Menu
             label={t('Rewrite with AI')}
-            trigger={busy === article.id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />}
+            trigger={
+              busy === article.id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />
+            }
             items={[
-              { heading: ai?.ready.texts ? t('Rewrite with AI. The original stays.') : t('This needs an AI') },
+              {
+                heading: ai?.ready.texts
+                  ? t('Rewrite with AI. The original stays.')
+                  : t('This needs an AI'),
+              },
               { label: t('Main points'), run: () => void rewrite('points') },
               { label: t('Shorter'), run: () => void rewrite('shorten') },
               { label: t('Simpler words'), run: () => void rewrite('simplify') },
@@ -353,7 +386,11 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                   goBack(list)
                 },
               },
-              { label: t('Write a note'), icon: <NotebookPen />, run: () => editing.set(article.id) },
+              {
+                label: t('Write a note'),
+                icon: <NotebookPen />,
+                run: () => editing.set(article.id),
+              },
               'line',
               {
                 label: t('Copy the link'),
@@ -366,10 +403,20 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 icon: <Share2 />,
                 disabled: !article.url,
                 run: () =>
-                  void navigator.share({ title: article.title, url: article.url ?? undefined }).catch(() => {}),
+                  void navigator
+                    .share({ title: article.title, url: article.url ?? undefined })
+                    .catch(() => {}),
               },
-              { label: t('Copy as Markdown'), icon: <FileText />, run: () => void actions.copyMarkdown(article.id) },
-              { label: t('Save as Markdown file'), icon: <FileDown />, run: () => void actions.saveMarkdown(article.id) },
+              {
+                label: t('Copy as Markdown'),
+                icon: <FileText />,
+                run: () => void actions.copyMarkdown(article.id),
+              },
+              {
+                label: t('Save as Markdown file'),
+                icon: <FileDown />,
+                run: () => void actions.saveMarkdown(article.id),
+              },
               {
                 label: t('Open in Obsidian'),
                 icon: <NotebookPen />,

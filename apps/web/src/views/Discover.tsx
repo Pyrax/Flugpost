@@ -50,7 +50,10 @@ export function Discover() {
     <div className="grid gap-6">
       <div className="flex flex-wrap gap-2">
         <label className="relative min-w-48 flex-1">
-          <Search aria-hidden className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+          <Search
+            aria-hidden
+            className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+          />
           <input
             className="input !ps-9"
             aria-label={t('Search well-known feeds')}
@@ -82,7 +85,9 @@ export function Discover() {
       {!data ? (
         <Loading />
       ) : data.length === 0 ? (
-        <p className="py-6 text-muted">{t('No feed matches. You can add any website under "Your feeds".')}</p>
+        <p className="py-6 text-muted">
+          {t('No feed matches. You can add any website under "Your feeds".')}
+        </p>
       ) : (
         <div className="grid gap-x-8 md:grid-cols-2">
           {data.map((feed) => (
@@ -149,7 +154,9 @@ function GoogleNews({ language }: { language: (typeof languages)[number] }) {
         </Button>
       </div>
       <p className="hint">
-        {t('Google allows this for personal use only. Google sees which searches this server or device asks for.')}
+        {t(
+          'Google allows this for personal use only. Google sees which searches this server or device asks for.',
+        )}
       </p>
     </form>
   )

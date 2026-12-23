@@ -1,0 +1,80 @@
+import { lookup } from 'node:dns/promises'
+import { BlockList, isIP } from 'node:net'
+import { UserError } from '@flugpost/core'
+import { Agent, fetch as send } from 'undici'
+
+const blocked = new BlockList()
+for (const [address, bits] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['224.0.0.0', 3],
+] as const)
+  blocked.addSubnet(address, bits)
+for (const [address, bits] of [
+  ['::', 127],
+  ['64:ff9b::', 96],
+  ['2002::', 16],
+  ['fc00::', 7],
+  ['fe80::', 10],
+  ['ff00::', 8],
+] as const)
+  blocked.addSubnet(address, bits, 'ipv6')
+
+export function isPrivate(address: string): boolean {
+  // An IPv4 address can be written as an IPv6 one, such as ::ffff:127.0.0.1.
+  const inside = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1]
+  if (inside) return isPrivate(inside)
+  if (/^::ffff:/i.test(address)) return true
+  return blocked.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4')
+}
+
+const refuse = () =>
+  new UserError(
+    'This server does not open addresses on its own network. Its administrator can allow it with FLUGPOST_ALLOW_PRIVATE_NETWORK=yes.',
+  )
+
+/**
+ * People can type any address, so the server must not become a way into the network it runs in.
+ * The check happens where the name is resolved for the connection, so a name cannot change its address in between.
+ */
+const guarded = new Agent({
+  connect: {
+    lookup(hostname, options, callback) {
+      lookup(hostname, { all: true, family: options.family as number | undefined }).then(
+        (found) => {
+          const [first] = found
+          if (!first || found.some(({ address }) => isPrivate(address)))
+            return callback(refuse(), '', 4)
+          if (options.all) callback(null, found as never)
+          else callback(null, first.address, first.family)
+        },
+        (error) => callback(error, '', 4),
+      )
+    },
+  },
+})
+const open = new Agent()
+
+export function createFetch(allowPrivate: boolean) {
+  return async (url: string, init: RequestInit = {}): Promise<Response> => {
+    const { hostname } = new URL(url)
+    const host = hostname.replace(/^\[|\]$/g, '')
+    if (!allowPrivate && isIP(host) && isPrivate(host)) throw refuse()
+    try {
+      return (await send(url, {
+        ...(init as object),
+        dispatcher: allowPrivate ? open : guarded,
+      })) as unknown as Response
+    } catch (error) {
+      if (error instanceof Error && error.cause instanceof UserError) throw error.cause
+      throw error
+    }
+  }
+}

@@ -184,7 +184,8 @@ export function Menu({
       >
         {entries.map((item, index) => {
           if (!item) return null
-          const key = typeof item === 'object' ? ('heading' in item ? item.heading : item.label) : index
+          const key =
+            typeof item === 'object' ? ('heading' in item ? item.heading : item.label) : index
           if (item === 'line') return <hr key={key} className="my-1.5 border-line" />
           if ('heading' in item)
             return (
@@ -196,8 +197,9 @@ export function Menu({
             <button
               key={key}
               type="button"
-              role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-              aria-checked={item.checked}
+              {...(item.checked === undefined
+                ? { role: 'menuitem' }
+                : { role: 'menuitemcheckbox', 'aria-checked': item.checked })}
               disabled={item.disabled}
               className={cx('menu-item', item.danger && 'text-alert')}
               onClick={() => {

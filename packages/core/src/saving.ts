@@ -2,6 +2,7 @@ import { articleCommands } from './commands/articles.ts'
 import { toMarkdown } from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
 import type { Context } from './context.ts'
+import { first } from './db.ts'
 import { readSettings, readValue, type Settings, writeValue } from './settings.ts'
 import { getSummary } from './summaries.ts'
 
@@ -136,7 +137,8 @@ export async function filesSince(
   const last = rows.at(-1)
   const more = rows.length === limit
   // An import saves many articles at the same moment. They must not be split over two answers.
-  if (more && last) rows = [...rows.filter(({ time }) => time < last.time), ...(await read('=', last.time, ''))]
+  if (more && last)
+    rows = [...rows.filter(({ time }) => time < last.time), ...(await read('=', last.time, ''))]
   const files: MarkdownFile[] = []
   for (const row of rows) {
     if (row.kind === 'article') files.push(await articleFile(context, row.id, settings))
@@ -150,6 +152,19 @@ interface Progress {
   error?: string
 }
 
+/** On a server everyone shares one disk, so each member writes below a folder with their own name. */
+async function folderOf({ db, userId, host }: Context, folder: string): Promise<string> {
+  if (host.kind !== 'server') return folder
+  const inside = folder.split('/').filter((part) => part && !/^\.+$/.test(part))
+  const user = await first<{ name: string; role: string }>(
+    db,
+    'SELECT name, role FROM users WHERE id = ?',
+    [userId],
+  )
+  if (user?.role === 'member') inside.unshift('people', fileName(user.name))
+  return inside.join('/')
+}
+
 /** Writes new files into the chosen folder and sends them to the webhook. Each target keeps its own place. */
 export async function saveFiles(context: Context): Promise<void> {
   const { db, userId, host, http, now } = context
@@ -157,10 +172,11 @@ export async function saveFiles(context: Context): Promise<void> {
   const targets: [key: string, address: string, send: (file: MarkdownFile) => Promise<void>][] = []
   const { files } = host
   if (markdown.folder && files) {
+    const folder = await folderOf(context, markdown.folder)
     targets.push([
       `device:folder:${markdown.folder}`,
       markdown.folder,
-      (file) => files.write(markdown.folder, file.path, file.content),
+      (file) => files.write(folder, file.path, file.content),
     ])
   }
   if (markdown.webhook && host.kind !== 'browser') {

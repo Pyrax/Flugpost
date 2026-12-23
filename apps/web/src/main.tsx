@@ -46,10 +46,10 @@ function Remote() {
   const look = () => {
     askDoor().then(setDoor, () => setDoor('offline'))
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: asks once
   useEffect(look, [])
   if (!door) return <Loading />
-  if (door === 'offline' || (door.signedIn && !location.hash.startsWith('#/invite'))) return <Ready client={client} />
+  if (door === 'offline' || (door.signedIn && !location.hash.startsWith('#/invite')))
+    return <Ready client={client} />
   return (
     <>
       <Door

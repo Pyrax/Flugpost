@@ -61,7 +61,11 @@ export function SettingsView({ id }: { id?: string }) {
       </section>
       <div className="pane article">
         <div className="reader-tools phone-only">
-          <Button look="quiet" className="back back-phone" onClick={() => goBack({ view: 'settings' })}>
+          <Button
+            look="quiet"
+            className="back back-phone"
+            onClick={() => goBack({ view: 'settings' })}
+          >
             <ArrowLeft className="size-5" /> {t('Settings')}
           </Button>
         </div>
