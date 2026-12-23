@@ -13,11 +13,19 @@
     "dev": "pnpm --parallel --filter @flugpost/server --filter @flugpost/web dev",
     "build": "pnpm --filter @flugpost/web build && pnpm --filter @flugpost/server build",
     "start": "pnpm --filter @flugpost/server start",
+    "deploy": "pnpm dlx wrangler@4.177.0 deploy",
     "check": "biome check .",
     "fix": "biome check --write .",
     "types": "pnpm -r --parallel types",
     "test": "vitest run",
     "e2e": "playwright test"
+  },
+  "cloudflare": {
+    "bindings": {
+      "FLUGPOST_SETUP_CODE": {
+        "description": "Any word or number you choose. You type it once, when you create the first account."
+      }
+    }
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

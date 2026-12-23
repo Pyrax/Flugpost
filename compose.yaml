@@ -1,0 +1,50 @@
+# docker compose up -d
+# docker compose logs flugpost      shows the link for the first account
+#
+# All settings: docs/self-hosting.md
+services:
+  flugpost:
+    build: .
+    image: flugpost
+    restart: unless-stopped
+    ports:
+      - "${PORT:-4400}:4400"
+    volumes:
+      - flugpost:/data
+      # Bookmarks, notes and summaries as Markdown, for example in an Obsidian vault:
+      # - ./vault:/vault
+    environment:
+      TZ: ${TZ:-UTC}
+      # FLUGPOST_URL: https://news.example.org
+      # FLUGPOST_FOLDER: /vault
+      # SMTP_URL: smtps://name:password@mail.example.org
+      # MAIL_FROM: Flugpost <news@example.org>
+  # Reach Flugpost from your own devices only, with HTTPS and without opening a port:
+  # TS_AUTHKEY=tskey-auth-... docker compose --profile tailscale up -d
+  tailscale:
+    profiles: [tailscale]
+    image: tailscale/tailscale
+    hostname: flugpost
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /serve.json
+      TS_USERSPACE: "true"
+    configs:
+      - source: serve
+        target: /serve.json
+    volumes:
+      - tailscale:/var/lib/tailscale
+
+configs:
+  serve:
+    content: |
+      {
+        "TCP": { "443": { "HTTPS": true } },
+        "Web": { "$${TS_CERT_DOMAIN}:443": { "Handlers": { "/": { "Proxy": "http://flugpost:4400" } } } }
+      }
+
+volumes:
+  flugpost:
+  tailscale:

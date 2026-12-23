@@ -1,0 +1,17 @@
+{
+  // Flugpost in your own Cloudflare account, see docs/cloudflare.md.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "flugpost",
+  "main": "apps/server/src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "apps/web/dist",
+    "run_worker_first": ["/api/*", "/mcp"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "FLUGPOST", "class_name": "Flugpost" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Flugpost"] }],
+  "observability": { "enabled": true }
+}

@@ -6,27 +6,23 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createEngine, type Host, httpOver, UserError } from '@flugpost/core'
 import { hasUsers } from '@flugpost/core/accounts'
+import { migrate } from '@flugpost/core/schema'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { serveStatic } from '@hono/node-server/serve-static'
-import nodemailer from 'nodemailer'
 import { createApp } from './app.ts'
-import { type Config, readConfig } from './config.ts'
+import { readConfig } from './config.ts'
+import { createMailer } from './mail.ts'
 import { createFetch } from './network.ts'
 import { createPush } from './push.ts'
 
 const config = readConfig()
 await mkdir(config.data, { recursive: true })
 const db = openNodeDb(join(config.data, 'flugpost.db'))
-const push = await openPush()
-
-/** The settings table must exist before the keys for push can be read, so this waits for the engine. */
-async function openPush() {
-  const { migrate } = await import('@flugpost/core/schema')
-  await migrate(db)
-  return createPush(db, config.url?.startsWith('https:') ? config.url : undefined)
-}
+// The keys for push are in the database, so its tables must exist first.
+await migrate(db)
+const push = await createPush(db, config.url)
 
 const send = createFetch(config.allowPrivate)
 const host: Host = {
@@ -35,7 +31,7 @@ const host: Host = {
   files: config.folder ? filesBelow(config.folder) : undefined,
   runProgram: config.programs.length > 0 ? programs(config.programs) : undefined,
   google: config.google,
-  sendMail: mailer(config),
+  sendMail: createMailer(config.mail.url, config.mail.from),
   sendPush: push.send,
 }
 const engine = await createEngine({ db, http: httpOver(send), host })
@@ -112,14 +108,6 @@ function localAddress(): string {
     .flat()
     .find((entry) => entry && !entry.internal && entry.family === 'IPv4')
   return existsSync('/.dockerenv') || !found ? 'localhost' : found.address
-}
-
-function mailer({ mail }: Config): Host['sendMail'] {
-  if (!mail) return undefined
-  const transport = nodemailer.createTransport(mail.url)
-  return async (to, { subject, text, html }) => {
-    await transport.sendMail({ from: mail.from, to, subject, text, html })
-  }
 }
 
 /** Files for Obsidian and other programs. Nothing outside the folder of the administrator can be reached. */

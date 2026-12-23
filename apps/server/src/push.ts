@@ -10,7 +10,7 @@ interface Keys {
 /** The keys that prove to browsers that messages come from this server. Made once, kept in the database. */
 export async function createPush(
   db: Db,
-  subject = 'https://github.com/Pyrax/Flugpost',
+  url?: string,
 ): Promise<{ key: string; send: (to: PushSubscription, payload: string) => Promise<boolean> }> {
   let keys = await readValue<Keys>(db, 'server', 'secret:push')
   if (!keys) {
@@ -19,6 +19,8 @@ export async function createPush(
     await db.run(sql, params)
   }
   const { publicKey, privateKey } = keys
+  // Push services want to know whom to ask about a server that misbehaves.
+  const subject = url?.startsWith('https:') ? url : 'https://github.com/Pyrax/Flugpost'
   return {
     key: publicKey,
     async send(subscription, payload) {

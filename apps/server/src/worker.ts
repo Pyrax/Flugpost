@@ -1,0 +1,112 @@
+import { DurableObject, type ObjectState, type Storage } from 'cloudflare:workers'
+import { createEngine, type Db, type Engine, httpOver, type Value } from '@flugpost/core'
+import { hasUsers } from '@flugpost/core/accounts'
+import { migrate } from '@flugpost/core/schema'
+import { readValue, writeValue } from '@flugpost/core/settings'
+import { createApp } from './app.ts'
+import { createMailer } from './mail.ts'
+import { createPush } from './push.ts'
+
+/**
+ * Flugpost in a Cloudflare account. One object holds the database and the engine, so everything works
+ * as on a server of your own, and the free plan is enough for a family or a small team.
+ */
+interface Env {
+  FLUGPOST: { getByName(name: string): { fetch(request: Request): Promise<Response> } }
+  FLUGPOST_SETUP_CODE?: string
+  FLUGPOST_URL?: string
+  SMTP_URL?: string
+  MAIL_FROM?: string
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+}
+
+const minute = 60_000
+/** The free plan allows 50 requests to other servers in one go. */
+const feedsAtOnce = 15
+
+export default {
+  // Files of the web app are served before this runs, see wrangler.jsonc.
+  fetch: (request: Request, env: Env) => env.FLUGPOST.getByName('main').fetch(request),
+}
+
+export class Flugpost extends DurableObject<Env> {
+  readonly #ready: Promise<{ engine: Engine; app: ReturnType<typeof createApp> }>
+
+  constructor(ctx: ObjectState, env: Env) {
+    super(ctx, env)
+    this.#ready = ctx.blockConcurrencyWhile(() => this.#start())
+  }
+
+  async #start() {
+    const { env, ctx } = this
+    const db = openObjectDb(ctx.storage)
+    await migrate(db)
+    const push = await createPush(db, env.FLUGPOST_URL)
+    const send = (url: string, init?: RequestInit) => fetch(url, init)
+    const engine = await createEngine({
+      db,
+      http: httpOver(send),
+      host: {
+        kind: 'server',
+        fetch: send,
+        sendMail: createMailer(env.SMTP_URL, env.MAIL_FROM),
+        sendPush: push.send,
+        google:
+          env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+            ? { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET }
+            : undefined,
+      },
+    })
+    const app = createApp({
+      engine,
+      setupCode: env.FLUGPOST_SETUP_CODE?.trim() || (await ownSetupCode(engine)),
+      pushKey: push.key,
+      addressOf: (c) => c.req.header('cf-connecting-ip') ?? 'unknown',
+    })
+    if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + minute)
+    return { engine, app }
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const { app } = await this.#ready
+    return app.fetch(request)
+  }
+
+  /** The clock of the engine. Cloudflare wakes the object for it, also when nobody has the page open. */
+  async alarm(): Promise<void> {
+    await this.ctx.storage.setAlarm(Date.now() + minute)
+    const { engine } = await this.#ready
+    try {
+      await engine.tick(feedsAtOnce)
+      if (new Date().getUTCHours() === 3 && new Date().getUTCMinutes() === 0) await engine.prune()
+    } catch (error) {
+      console.error('Flugpost:', error)
+    }
+  }
+}
+
+/** Without a chosen code the object makes one and shows it in the log until the first account exists. */
+async function ownSetupCode({ system }: Engine): Promise<string> {
+  const { db } = system
+  let code = await readValue<string>(db, 'server', 'secret:setup')
+  if (!code) {
+    code = crypto.randomUUID().slice(0, 8).toUpperCase()
+    const { sql, params } = writeValue('server', 'secret:setup', code, Date.now())
+    await db.run(sql, params)
+  }
+  if (!(await hasUsers(system))) console.log(`Flugpost is running. Setup code: ${code}`)
+  return code
+}
+
+const openObjectDb = (storage: Storage): Db => ({
+  all: async <T>(text: string, params: Value[] = []) =>
+    storage.sql.exec(text, ...params).toArray() as T[],
+  run: async (text, params = []) => {
+    storage.sql.exec(text, ...params)
+  },
+  batch: async (statements) =>
+    storage.transactionSync(() => {
+      for (const { sql: text, params = [] } of statements) storage.sql.exec(text, ...params)
+    }),
+})

@@ -155,3 +155,46 @@ describe('addresses on the own network', () => {
     expect(answer.movedTo).toMatch(/\/new$/)
   })
 })
+
+it('keeps two devices of one person in step', async () => {
+  const feed =
+    '<rss version="2.0"><channel><title>Alpha</title><item><title>One</title><guid>1</guid></item></channel></rss>'
+  const { app, post, cookieOf } = await open()
+  const owner = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+  const http = httpOver(async (url, init) =>
+    url.startsWith('https://news.example/')
+      ? app.request(url, init)
+      : new Response(feed, { headers: { 'Content-Type': 'application/rss+xml' } }),
+  )
+  const device = async (name: string) => {
+    const engine = await createEngine({
+      db: openNodeDb(':memory:'),
+      http,
+      host: { kind: 'desktop', fetch },
+    })
+    const { key } = await (await post('/api/call/accounts.addDevice', { name }, owner)).json()
+    const client = engine.client()
+    const connect = () =>
+      client.call('sync.connect', { kind: 'server', url: 'https://news.example', token: key })
+    return { client, connect }
+  }
+  const laptop = await device('Laptop')
+  const phone = await device('Phone')
+  await laptop.client.call('feeds.add', { url: 'https://alpha.example/feed' })
+  await laptop.connect()
+  await phone.connect()
+  await phone.client.call('feeds.refresh', {})
+  const [article] = (await phone.client.call('articles.list', {})).articles
+  const id = article?.id ?? ''
+  await phone.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await phone.client.call('sync.now', {})
+  await laptop.client.call('sync.now', {})
+  expect(await laptop.client.call('articles.get', { id })).toMatchObject({ bookmarked: true })
+  await expect(
+    phone.client.call('sync.connect', {
+      kind: 'server',
+      url: 'https://news.example',
+      token: 'not the right key',
+    }),
+  ).rejects.toThrow()
+})

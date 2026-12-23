@@ -26,10 +26,7 @@ export const readConfig = (env: NodeJS.ProcessEnv = process.env) => {
       .split(',')
       .map((name) => name.trim())
       .filter(Boolean),
-    mail: env.SMTP_URL && {
-      url: env.SMTP_URL,
-      from: env.MAIL_FROM ?? 'Flugpost <flugpost@localhost>',
-    },
+    mail: { url: env.SMTP_URL, from: env.MAIL_FROM },
     google:
       env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET }
