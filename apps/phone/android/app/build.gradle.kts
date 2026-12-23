@@ -17,13 +17,24 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // A release is signed with the key from the environment, see docs/releasing.md. Without one the debug key of this
+    // computer lets anyone build and install the app.
+    val keyFile = System.getenv("ANDROID_KEY_FILE")
+    signingConfigs {
+        if (keyFile != null) create("release") {
+            storeFile = file(keyFile)
+            storePassword = System.getenv("ANDROID_KEY_PASSWORD")
+            keyAlias = "flugpost"
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // There is no store release yet. The debug key lets anyone build and install the app.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keyFile != null) "release" else "debug")
         }
         create("emulator") {
             initWith(getByName("release"))

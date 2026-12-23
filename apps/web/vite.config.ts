@@ -14,6 +14,7 @@ const policy = [
   "style-src 'self' 'unsafe-inline'",
   'img-src * data: blob:',
   'media-src * data: blob:',
+  "font-src 'self' data:",
   "connect-src 'self' ipc: http://ipc.localhost data:",
   "object-src 'none'",
   "base-uri 'none'",

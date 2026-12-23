@@ -3,11 +3,7 @@ name: Android
 
 on:
   workflow_dispatch:
-    inputs:
-      try:
-        description: Also start the app in an emulator and take pictures
-        type: boolean
-        default: false
+  workflow_call:
 
 permissions:
   contents: read
@@ -26,8 +22,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: pnpm install --frozen-lockfile --filter @flugpost/phone...
       - run: pnpm --filter @flugpost/phone build
+      # Without a key the app is signed with a throwaway one, and cannot update an app that is already installed.
+      - run: |
+          [ -z "$KEY" ] && exit 0
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/flugpost.jks"
+          echo "ANDROID_KEY_FILE=$RUNNER_TEMP/flugpost.jks" >> "$GITHUB_ENV"
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
       - run: ./gradlew assembleRelease --console=plain
         working-directory: apps/phone/android
+        env:
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v6
         with:
           name: flugpost-android
