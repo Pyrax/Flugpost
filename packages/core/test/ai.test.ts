@@ -265,6 +265,10 @@ test('tells when an AI sends nothing usable, and does not pay for it again', asy
   await expect(client.call('summaries.create', { period: 'day' })).rejects.toThrow(
     'no usable answer',
   )
+  // Whoever took the advice and chose another model does not read about the one of before.
+  const [{ id } = { id: '' }] = (await client.call('ai.state', {})).own.connections
+  await client.call('ai.assign', { role: 'texts', connection: id, model: 'other' })
+  expect((await client.call('ai.state', {})).trouble).toBeUndefined()
 })
 
 test('asks an AI before an alert with a question', async () => {
