@@ -41,6 +41,11 @@
 .pane-head:has(> .button-line:last-child) {
   padding-inline-end: 1.25rem;
 }
+/* With very large text on a small phone, the icons move together. Otherwise the one that closes the chat is cut off. */
+.chat-panel > .pane-head > .icon-button {
+  flex: 0 1 2.5rem;
+  min-width: 1.9rem;
+}
 .tree-row {
   display: flex;
   align-items: center;
