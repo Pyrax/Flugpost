@@ -273,15 +273,23 @@ export function Switch({
 }) {
   const id = useId()
   return (
-    <div className="setting">
+    <div className="setting relative">
       <div className="max-w-full flex-1">
-        <label htmlFor={id}>{label}</label>
-        {hint && <div className="hint wrap-anywhere">{hint}</div>}
+        {/* It reaches over the whole row, below the switch and links. A tap anywhere is meant for the switch. */}
+        <label htmlFor={id} className="after:absolute after:inset-0">
+          {label}
+        </label>
+        {hint && (
+          <div id={`${id}hint`} className="hint wrap-anywhere [&_a]:relative [&_a]:z-1">
+            {hint}
+          </div>
+        )}
       </div>
       <input
         id={id}
         type="checkbox"
         role="switch"
+        aria-describedby={hint ? `${id}hint` : undefined}
         className="switch"
         checked={checked}
         disabled={disabled}
