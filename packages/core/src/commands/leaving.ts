@@ -3,6 +3,7 @@ import { asideChanges } from '../aside.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { discover, type FeedCandidate } from '../feed/discover.ts'
+import { applyMutes } from '../muting.ts'
 
 /** Feeds that an administrator assigned are not the person's to remove. */
 export async function assertOwn({ db, userId }: Context, id: string): Promise<void> {
@@ -18,15 +19,18 @@ export async function assertOwn({ db, userId }: Context, id: string): Promise<vo
 }
 
 async function place(
-  { db, userId, now, changed }: Context,
+  context: Context,
   id: string,
   { isFollowed = false, isAside = false }: { isFollowed?: boolean; isAside?: boolean },
 ) {
+  const { db, userId, now, changed } = context
   await db.run(
     `UPDATE subscriptions SET deleted = ?, ${asideChanges[`${isAside}`]}, updated_at = ?
       WHERE user_id = ? AND feed_id = ?`,
     [Number(!isFollowed), now(), now(), userId, id],
   )
+  // The rules may have changed while it was away.
+  if (isFollowed) await applyMutes(context)
   changed('feeds', 'articles', 'lists')
 }
 

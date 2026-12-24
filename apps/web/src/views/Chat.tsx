@@ -1,5 +1,6 @@
 import {
   chatPanel,
+  closeChat,
   type Panel,
   type Step,
   starters,
@@ -14,16 +15,18 @@ import { shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
 import { ArrowUp, Check, History, Maximize2, Plus, Trash2, X } from 'lucide-react'
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { softly } from '../app/moves.ts'
+import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Confirm } from '../app/parts.tsx'
-import { isNarrow, isTouch } from '../app/platform.ts'
+import { isTouch, useNarrow, useSingle } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
 import { drawn } from '../app/wait.ts'
 import { AiText } from '../reading/Content.tsx'
 import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
+
+/** What someone has typed. It stays when they close the assistant, or go to the settings after an error. */
+const draft = store('')
 
 function Chat({ page }: { page?: boolean }) {
   const { send: waiting } = chatPanel.use()
@@ -35,7 +38,7 @@ function Chat({ page }: { page?: boolean }) {
     { enabled: Boolean(about) },
   )
   const send = useSend()
-  const [text, setText] = useState('')
+  const text = draft.use()
   const talk = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const ready = Boolean(ai?.ready.chat)
@@ -46,11 +49,11 @@ function Chat({ page }: { page?: boolean }) {
     void send(waiting)
   }, [waiting, ready, send])
 
-  // A chat opens at its end. A new question moves to the top, and its answer then grows below without moving anything.
+  // A chat opens at its end, and the examples of a new one at their beginning. A new question moves to the top, and its answer then grows below without moving anything.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only another chat or a new question scrolls
   useLayoutEffect(() => {
     const isNew = isBusy && turns.length > 1
-    const top = talk.current?.scrollHeight
+    const top = turns.length && talk.current?.scrollHeight
     talk.current?.scrollTo({ top, behavior: isNew ? 'smooth' : 'instant' })
   }, [chatId, turns.length])
 
@@ -62,10 +65,10 @@ function Chat({ page }: { page?: boolean }) {
 
   const submit = async (value: string) => {
     if (!value.trim() || isBusy) return
-    setText('')
+    draft.set('')
     // The keyboard of a phone would cover the answer.
     if (isTouch() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (!(await send(value.trim()))) setText(value)
+    if (!(await send(value.trim()))) draft.set((now) => now || value)
   }
 
   if (ai && !ready)
@@ -136,7 +139,7 @@ function Chat({ page }: { page?: boolean }) {
         ))}
       </div>
       <form
-        className="flex-none border-line border-t p-3"
+        className="flex-none border-line border-t px-5 py-3"
         onSubmit={(event) => {
           event.preventDefault()
           void submit(text)
@@ -150,7 +153,7 @@ function Chat({ page }: { page?: boolean }) {
             className="input !min-h-10 resize-none"
             rows={1}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => draft.set(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
@@ -261,7 +264,12 @@ function ChatTools({ page }: { page?: boolean }) {
         <IconButton
           label={t('Delete this chat')}
           onClick={async () => {
-            if (!(await confirm({ title: t('Delete this chat?'), action: t('Delete') }))) return
+            const question = {
+              title: t('Delete this chat?'),
+              text: t('This cannot be undone.'),
+              action: t('Delete'),
+            }
+            if (!(await confirm(question))) return
             await run('chat.remove', { id: chatId })
             show({})
           }}
@@ -286,31 +294,26 @@ function ChatTools({ page }: { page?: boolean }) {
   )
 }
 
-/** Whether the assistant is on the screen. It comes and goes together with the room that others make for it. */
-export const isAsking = store(false)
-chatPanel.subscribe(() => {
-  if (chatPanel.get().open !== isAsking.get()) softly(() => isAsking.set(chatPanel.get().open))
-})
-
-/** Leaves the chat as it is, for whoever opens it again. */
-export const closeChat = () => chatPanel.set((panel) => ({ ...panel, open: false }))
-
 /** The assistant next to the article, so both stay visible. */
 export function ChatPanel() {
-  const open = isAsking.use()
-  // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone.
-  const coversAll = isNarrow()
-  useLayer(open && coversAll, closeChat)
-  // Before the field in it takes the focus.
+  const title = useRef<HTMLHeadingElement>(null)
+  // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone, but on a
+  // phone that lies on its side, the back button still closes what was opened last.
+  const coversAll = useNarrow()
+  useLayer(useSingle(), closeChat)
+  // Before the field in it takes the focus. On a phone it does not, because of the keyboard.
+  const before = useRef<Element>(null)
   useLayoutEffect(() => {
-    if (!open) return
-    const before = document.activeElement
+    before.current ??= document.activeElement
+    if (isTouch()) title.current?.focus({ preventScroll: true })
     return () => {
       // On a phone the page is still hidden behind the assistant. A focus in there now would leave it hidden for good.
-      if (before instanceof HTMLElement) void drawn().then(() => before.focus())
+      void drawn().then(() => {
+        const isGone = !document.querySelector('.chat-panel')
+        if (isGone && before.current instanceof HTMLElement) before.current.focus()
+      })
     }
-  }, [open])
-  if (!open) return null
+  }, [])
   return (
     <aside
       aria-label={t('Assistant')}
@@ -327,7 +330,9 @@ export function ChatPanel() {
       }}
     >
       <header className="pane-head">
-        <h2 className="head flex-1 text-lg">{t('Assistant')}</h2>
+        <h2 ref={title} tabIndex={-1} className="head flex-1 text-lg outline-none">
+          {t('Assistant')}
+        </h2>
         <ChatTools />
         <IconButton label={t('Close')} onClick={closeChat}>
           <X className="size-5" />

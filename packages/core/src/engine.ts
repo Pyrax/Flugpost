@@ -19,6 +19,8 @@ import { savingCommands } from './commands/saving.ts'
 import { statisticsCommands } from './commands/statistics.ts'
 import { summaryCommands } from './commands/summaries.ts'
 import { syncCommands } from './commands/sync.ts'
+import { wholeCommands } from './commands/whole.ts'
+import { syncIfDue } from './connecting.ts'
 import {
   type Command,
   type Context,
@@ -36,7 +38,6 @@ import { fillGaps } from './feed/previews.ts'
 import type { Http } from './http.ts'
 import { runForOthers } from './mail/privacy.ts'
 import { announceNews } from './notices.ts'
-import { syncIfDue } from './places.ts'
 import { prune } from './prune.ts'
 import { refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'
@@ -47,6 +48,7 @@ const registry = (): Record<string, Command> => commands as unknown as Record<st
 
 export const commands = {
   ...articleCommands,
+  ...wholeCommands,
   ...feedCommands,
   ...packageCommands,
   ...personalCommands,
@@ -138,31 +140,67 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     }
   }
 
+  /** A round that is running does not know what a hub has told since it began. So another one follows it. */
+  let isWaiting = false
   async function fetchNews(): Promise<number> {
-    const added = await refreshDue(system, host.visitsAtOnce)
-    await lookUp()
+    // A server spreads the feeds of all its people over the next minutes. On a device, one person waits for all of theirs.
+    const limit = host.visitsAtOnce ?? (host.kind === 'server' ? 40 : 500)
+    let added = 0
+    do {
+      isWaiting = false
+      added += await refreshDue(system, limit)
+      await lookUp()
+      // Cloudflare allows only so many requests in one go.
+    } while (isWaiting && !host.visitsAtOnce)
     return added
   }
 
+  const syncFor = (userId: string) =>
+    once(`sync ${userId}`, () => {
+      const context = forUser(system, userId)
+      return quietly(context, 'sync', () => syncIfDue(context))
+    })
+
+  const sendTo = (userId: string) =>
+    once(`send ${userId}`, async () => {
+      // What was read on another device is no news here. But a slow storage does not hold up messages.
+      await isDoneIn(syncFor(userId), 30_000)
+      await sendFor(forUser(system, userId))
+    })
+
   /** Messages go first and people do not wait for each other, because an AI can take minutes to answer. */
   async function workFor(userId: string): Promise<void> {
-    const context = forUser(system, userId)
-    const send = () => once(`send ${userId}`, () => sendFor(context))
-    await send()
-    const wrote = await once(`think ${userId}`, () => thinkFor(context))
-    if (wrote) await send()
+    await sendTo(userId)
+    const wrote = await once(`think ${userId}`, () => thinkFor(forUser(system, userId)))
+    if (wrote) await sendTo(userId)
   }
 
-  async function work(): Promise<number> {
-    const added = await once('fetch', fetchNews)
+  async function forEveryone(run: (userId: string) => Promise<unknown>): Promise<void> {
     // Whoever used the shared AI least goes first. What they pay for, the others get for free.
     const users = await db.all<{ user_id: string }>(
-      `SELECT user_id FROM (SELECT user_id FROM subscriptions WHERE deleted = 0
+      // Goes from person to person instead of through all that they follow, because this happens every minute.
+      `WITH RECURSIVE readers (user_id) AS (SELECT min(user_id) FROM subscriptions UNION ALL
+          SELECT (SELECT min(s.user_id) FROM subscriptions s WHERE s.user_id > r.user_id) FROM readers r WHERE r.user_id IS NOT NULL)
+        SELECT user_id FROM (SELECT user_id FROM readers r WHERE EXISTS
+            (SELECT 1 FROM subscriptions s WHERE s.user_id = r.user_id AND s.deleted = 0)
           UNION SELECT user_id FROM settings WHERE key IN ('secret:sync', 'secret:sync-open') AND value <> 'null') s ORDER BY
         (SELECT sum(input + output) FROM ai_usage u WHERE u.user_id = s.user_id AND u.month = ? AND u.shared = 1)`,
       [monthOf(system.now())],
     )
-    await Promise.all(users.map(({ user_id: userId }) => workFor(userId)))
+    await Promise.all(users.map(({ user_id: userId }) => run(userId)))
+  }
+
+  async function work(): Promise<number> {
+    isWaiting = true
+    // The feeds can take minutes, and until this is done, all that was read elsewhere looks new.
+    const syncing = forEveryone(syncFor)
+    // Whoever waits for it hears of a failure, also when the feeds fail first.
+    syncing.catch(() => {})
+    const fetching = once('fetch', fetchNews)
+    // A phone ends all this after some minutes, so what is there by then does not wait for the slowest websites.
+    if (host.wakesRarely && !(await isDoneIn(fetching, 3 * 60_000))) await forEveryone(sendTo)
+    const added = await fetching
+    await Promise.all([forEveryone(workFor), syncing])
     return added
   }
 
@@ -183,10 +221,22 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 }
 
+/** A failure counts as done, and whoever waits for the work itself hears of it. */
+async function isDoneIn(work: Promise<unknown>, time: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const isLate = new Promise<false>((done) => {
+    timer = setTimeout(done, time, false)
+  })
+  const isDone = work.then(
+    () => true,
+    () => true,
+  )
+  return Promise.race([isDone, isLate]).finally(() => clearTimeout(timer))
+}
+
 async function sendFor(context: Context): Promise<void> {
   await quietly(context, 'news', () => announceNews(context))
   await quietly(context, 'messages', () => deliver(context))
-  await quietly(context, 'sync', () => syncIfDue(context))
 }
 
 /** Tells whether there is something new to send. */
@@ -195,6 +245,8 @@ async function thinkFor(context: Context): Promise<boolean> {
   const wrote = await quietly(context, 'summaries', () => writeDueSummaries(context))
   return Boolean(asked || wrote)
 }
+
+const rest = 10 * 60_000
 
 /**
  * After a failure, a step rests for ten minutes instead of failing every minute. The steps do not depend on each other:
@@ -207,7 +259,8 @@ async function quietly<T>(
 ): Promise<T | undefined> {
   const { db, userId, now } = context
   const trouble = await readTrouble(db, userId, step)
-  if (trouble && trouble.until > now()) return undefined
+  // A later time is from a clock that was ahead for a while.
+  if (trouble && trouble.until > now() && trouble.until <= now() + rest) return undefined
   let next: Trouble | null = null
   let result: T | undefined
   try {
@@ -215,7 +268,7 @@ async function quietly<T>(
   } catch (error) {
     next = {
       message: error instanceof UserError ? error.message : 'This failed for an unknown reason.',
-      until: now() + 10 * 60_000,
+      until: now() + rest,
     }
     if (!(error instanceof UserError)) console.error(`Flugpost: ${step} failed. ${error}`, error)
   }

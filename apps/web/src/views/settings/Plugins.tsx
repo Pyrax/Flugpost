@@ -299,7 +299,7 @@ function FromElsewhere({ install }: { install: Install }) {
           }}
         >
           <Field
-            className="min-w-56 flex-1"
+            className="min-w-[min(14rem,100%)] flex-1"
             label={t('Address of a plugin')}
             placeholder="https://example.com/plugin.json"
             spellCheck={false}

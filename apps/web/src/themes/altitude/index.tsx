@@ -7,7 +7,7 @@ import night from '@flugpost/themes/pictures/altitude/night.webp'
 import mountains from '@flugpost/themes/pictures/altitude/night-near.webp'
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
-import { PlainHero } from '../../reading/Reader.tsx'
+import { PlainHero } from '../../reading/open.tsx'
 import { Briefing, Latest, Sections, Story, SummaryTeaser } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 

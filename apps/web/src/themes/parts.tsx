@@ -8,12 +8,12 @@ import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import { teaserName } from '@flugpost/app/summaries'
 import type { ArticleRow } from '@flugpost/core'
 import { ArrowUp, ScrollText, Volume2 } from 'lucide-react'
-import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
-import { navigate, pathOf } from '../app/router.ts'
-import { AiText } from '../reading/Content.tsx'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AiText } from '../app/late.tsx'
+import { cameBack, navigate, pathOf } from '../app/router.ts'
 import { Meta, Row } from '../reading/Row.tsx'
 import { SwipeHint } from '../reading/Swipes.tsx'
-import { cx, Photo } from '../ui/index.tsx'
+import { cx, Photo, Problem } from '../ui/index.tsx'
 import { FoldersHere } from './FoldersHere.tsx'
 
 export const storyPath = (article: ArticleRow) => pathOf({ view: 'home', article: article.id })
@@ -84,6 +84,20 @@ export function useCompare() {
   }
 }
 
+/**
+ * A new visit and newer articles begin with the top story again, wherever someone was before. Whoever comes back from an
+ * article goes on where they were.
+ */
+export function useBeginning({ latest }: HomeModel, begin: () => void) {
+  const newest = latest[0]?.id
+  const before = useRef(newest)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what to do is another function each time
+  useLayoutEffect(() => {
+    if (!cameBack() || before.current !== newest) begin()
+    before.current = newest
+  }, [newest])
+}
+
 /** An AI may take a while to write something. Then it makes its room softly instead of pushing the page down. */
 function useSoftRoom<Element extends HTMLElement>(isHere: boolean) {
   const box = useRef<Element>(null)
@@ -101,10 +115,20 @@ function useSoftRoom<Element extends HTMLElement>(isHere: boolean) {
   return box
 }
 
-/** What happened since the last visit, in a few lines. Without AI it is a list of the biggest stories. */
+/** What happened since the last visit, in a few lines. */
 export function Briefing({ home: { briefing } }: { home: HomeModel }) {
-  const box = useSoftRoom<HTMLElement>(Boolean(briefing?.content))
-  if (!briefing?.content) return null
+  const content = briefing?.content
+  // It makes room for all of itself, so what shows its text has to be here first.
+  const [isReady, setReady] = useState(AiText.isHere)
+  useEffect(() => {
+    const load = async () => {
+      await AiText.prepare()
+      setReady(true)
+    }
+    if (content) load().catch(() => {})
+  }, [content])
+  const box = useSoftRoom<HTMLElement>(Boolean(content && isReady))
+  if (!content || !isReady) return null
   return (
     <section ref={box} className="briefing" aria-label={t('Briefing')}>
       <AiText text={briefing.content} sources={briefing.sources} small />
@@ -113,8 +137,8 @@ export function Briefing({ home: { briefing } }: { home: HomeModel }) {
         {canListen() && (
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 hover:underline"
-            onClick={() => listenToMarkdown('briefing', t('Briefing'), briefing.content)}
+            className="reach inline-flex items-center gap-1.5 hover:underline"
+            onClick={() => listenToMarkdown({ view: 'home' }, t('Briefing'), briefing.content)}
           >
             <Volume2 className="size-4" /> {t('Read aloud')}
           </button>
@@ -163,17 +187,18 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
   const { hasMore, loadMore } = home
   const more = useRef(loadMore)
   more.current = loadMore
+  // biome-ignore lint/correctness/useExhaustiveDependencies: whoever is at the end again already gets the next ones too
   useEffect(() => {
     if (!hasMore || !end.current) return
     const observer = new IntersectionObserver(
-      ([entry]) => entry?.isIntersecting && more.current(),
+      (entries) => entries.at(-1)?.isIntersecting && more.current(),
       {
         rootMargin: '900px',
       },
     )
     observer.observe(end.current)
     return () => observer.disconnect()
-  }, [hasMore])
+  }, [hasMore, articles.length])
   if (articles.length === 0) return null
   let day = dayName(Date.now())
   // The new ones stand first.
@@ -205,6 +230,7 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
           </Fragment>
         )
       })}
+      {home.problem && <Problem error={home.problem} retry={loadMore} />}
       <div ref={end} />
     </section>
   )

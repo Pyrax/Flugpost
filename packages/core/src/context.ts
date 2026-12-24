@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import type { DeviceAi } from './ai/device.ts'
 import type { CloudKind, Registration } from './clouds/types.ts'
 import type { Db } from './db.ts'
+import type { Hub } from './feed/hub.ts'
 import type { Http } from './http.ts'
 import type { Wire } from './mail/wire.ts'
 
@@ -25,6 +26,13 @@ export interface Host {
   deviceAi?: DeviceAi
   /** Some hosts allow only a few requests each time they wake up. This many feeds and this many pages are visited then. */
   visitsAtOnce?: number
+  /** A phone wakes the app only now and then, and ends it after some minutes, see `work` in engine.ts. */
+  wakesRarely?: boolean
+  /**
+   * Whether nobody has seen the app at some moment since this time. Android then takes the network away from it and
+   * puts it to sleep, so a website that gave no answer is not to blame.
+   */
+  wasAway?(since: number): Promise<boolean>
   /** Pictures from here are shown although the address is on this computer. The demo brings its own. */
   pictures?: string
   /** The address under which people open this server. */
@@ -36,6 +44,8 @@ export interface Host {
    * server. A page in a browser has no such connections.
    */
   openMail?(server: { host: string; port: number }): Promise<Wire>
+  /** Asks a hub to tell this server about news of a feed. Only a server with a public address can be told. */
+  askHub?(feedId: string, hub: Hub): Promise<void>
   sendMail?(to: string, mail: { subject: string; text: string; html: string }): Promise<void>
   /** Returns false when the browser has cancelled the subscription. */
   sendPush?(subscription: PushSubscription, payload: string): Promise<boolean>
@@ -96,7 +106,13 @@ export type Topic =
 
 /** Without a userId an event concerns everyone, such as new articles from a shared feed. */
 export type EngineEvent =
-  | { type: 'changed'; topics: Topic[]; userId?: string }
+  | {
+      type: 'changed'
+      topics: Topic[]
+      userId?: string
+      /** Which articles were marked how. Open lists take it over and stay as they are otherwise. */
+      marks?: { ids: string[]; read?: boolean; bookmarked?: boolean }
+    }
   /** The next words of an answer. One without words says that the answer begins. */
   | { type: 'chat'; chatId: string; messageId: string; text: string; userId: string }
   /**

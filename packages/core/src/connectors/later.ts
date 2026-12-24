@@ -70,7 +70,7 @@ export const later = inGroup({ group: 'later', suggests: { bookmarks: true } }, 
     name: 'Instapaper',
     help: 'Use the name and password of your account.',
     fields: [
-      { id: 'user', label: 'E-mail or name' },
+      { id: 'user', label: 'Email or name' },
       { id: 'password', label: 'Password', secret: true, optional: true },
     ],
     async send(context, { user, password }, item) {

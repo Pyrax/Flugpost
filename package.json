@@ -7,14 +7,14 @@
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.19"
   },
   "scripts": {
     "demo": "pnpm --filter @flugpost/web demo",
     "dev": "pnpm --parallel --filter @flugpost/server --filter @flugpost/web dev",
     "build": "pnpm --filter @flugpost/web build && pnpm --filter @flugpost/server build",
     "start": "pnpm --filter @flugpost/server start",
-    "deploy": "pnpm dlx wrangler@4.177.0 deploy",
+    "deploy": "pnpm dlx --allow-build=esbuild --allow-build=workerd wrangler@4.177.0 deploy",
     "check": "biome check --error-on-warnings . && knip && node scripts/measure.ts code",
     "fix": "biome check --write .",
     "types": "pnpm -r --parallel types",

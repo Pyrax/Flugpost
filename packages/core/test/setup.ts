@@ -1,3 +1,5 @@
+import { expect, onTestFinished } from 'vitest'
+import type { Db } from '../src/db.ts'
 import { createEngine, type Host, type Http } from '../src/index.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
@@ -6,6 +8,8 @@ export const start = Date.UTC(2026, 11, 23, 12)
 
 export interface Item {
   title: string
+  /** Stays the same when the title is edited. */
+  guid?: string
   text?: string
   /** Hours before the start of the test. */
   age?: number
@@ -21,10 +25,11 @@ export const rss = (
     .map(
       ({
         title,
+        guid = title,
         text = '',
         age = 1,
-      }) => `<item><title>${title}</title><guid isPermaLink="false">${title}</guid>
-      <link>https://site.example/${encodeURIComponent(title)}</link><pubDate>${new Date(start - age * 3600_000).toUTCString()}</pubDate>
+      }) => `<item><title>${title}</title><guid isPermaLink="false">${guid}</guid>
+      <link>https://site.example/${encodeURIComponent(guid)}</link><pubDate>${new Date(start - age * 3600_000).toUTCString()}</pubDate>
       <description><![CDATA[${text || `<p>${title}.</p>`}]]></description></item>`,
     )
     .join('')}</channel></rss>`
@@ -36,6 +41,28 @@ export const hasTimes = ({ marks }: Snapshot) =>
       (bookmarkedAt === null || bookmarkChangedAt) && (note === null || noteChangedAt),
   )
 
+/** Counts by hand what the triggers of counts.ts keep up to date. */
+const wrongCounts = (db: Db) =>
+  db.all(
+    `SELECT f.id, 'articles' AS what, f.article_count AS kept, count(a.id) AS counted FROM feeds f
+      LEFT JOIN articles a ON a.feed_id = f.id GROUP BY f.id HAVING kept <> counted
+      UNION ALL SELECT u.user_id || ' ' || f.id, 'read', ifnull(r.count, 0) AS kept,
+      (SELECT count(*) FROM articles a JOIN marks m ON m.article_id = a.id
+        WHERE a.feed_id = f.id AND m.user_id = u.user_id AND (m.read = 1 OR m.muted = 1)) AS counted
+      FROM feeds f JOIN (SELECT DISTINCT user_id FROM marks UNION SELECT user_id FROM read_counts) u
+      LEFT JOIN read_counts r ON r.user_id = u.user_id AND r.feed_id = f.id WHERE kept <> counted`,
+  )
+
+/** What comes from a website that leads to another address, for the time being or for good. */
+export const redirected = async (url: string, text = '', isPermanent = false) => ({
+  ok: text !== '',
+  status: text === '' ? 404 : 200,
+  url,
+  movedTo: isPermanent ? url : undefined,
+  text,
+  headers: new Headers(),
+})
+
 /** An engine in memory whose web consists of the given pages. `service` may answer first. */
 export async function setup(
   pages: Record<string, string> = {},
@@ -44,9 +71,9 @@ export async function setup(
   db = openNodeDb(':memory:'),
 ) {
   let now = start
-  const requests: { url: string; body?: string }[] = []
+  const requests: { url: string; body?: string; isGlance?: true }[] = []
   const http: Http = async (url, options) => {
-    requests.push({ url, body: options?.body })
+    requests.push({ url, body: options?.body, isGlance: options?.method === 'HEAD' || undefined })
     const answer = service?.(url, options)
     if (answer) return answer
     const text = pages[url]
@@ -64,6 +91,9 @@ export async function setup(
     http,
     host: { kind: 'server', fetch: noAi, ...host },
     now: () => now,
+  })
+  onTestFinished(async () => {
+    expect(await wrongCounts(db)).toEqual([])
   })
   return {
     engine,

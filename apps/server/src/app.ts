@@ -21,6 +21,7 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { streamSSE } from 'hono/streaming'
+import type { Hubs } from './hubs.ts'
 import { createLimit } from './limit.ts'
 import { answerMcp } from './mcp.ts'
 
@@ -30,6 +31,8 @@ export interface AppOptions {
   setupCode?: string
   /** The public key for push notifications. */
   pushKey?: string
+  /** Takes messages about new articles from other servers. */
+  hubs?: Hubs
   /** The address of the visitor, to slow down guessing of passwords. */
   addressOf: (c: Context) => string
 }
@@ -162,6 +165,8 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
     // Whoever needs a new password may have lost a phone too, so its key ends as well.
     await setPassword(system, session.userId, password, { devices: true })
     await endSession(system, code)
+    // The list of people says that someone has not come yet.
+    system.emit({ type: 'changed', topics: ['accounts'] })
     return signIn(c, session.userId)
   })
   app.post('/api/logout', async (c) => {
@@ -236,6 +241,7 @@ export function createApp(options: AppOptions) {
   })
 
   addDoor(app, options)
+  if (options.hubs) app.route('/api/hub', options.hubs.door)
 
   /** For apps, which have no page of their own here. */
   app.post('/api/pair', sizeLimit(20_000), async (c) => {

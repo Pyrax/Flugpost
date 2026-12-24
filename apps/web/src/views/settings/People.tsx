@@ -3,8 +3,10 @@ import { number, plural, shortTime, t } from '@flugpost/app/language'
 import type { Output } from '@flugpost/core'
 import { Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Checkbox, Dialog, Field, Loading, Switch, useConfirm } from '../../ui/index.tsx'
+import { Button, Checkbox, Dialog, Field, Switch, useConfirm } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
+import { once } from '../../ui/once.ts'
+import { Waiting } from '../../ui/Waiting.tsx'
 import { isLocal, Section, ToCopy } from './parts.tsx'
 
 type Group = Output<'groups.list'>[number]
@@ -21,7 +23,7 @@ export function People() {
   const [link, setLink] = useState<{ name: string; url: string }>()
   const [group, setGroup] = useState<Group | 'new'>()
   const [dialog, confirm] = useConfirm()
-  if (!people || !groups) return <Loading />
+  if (!people || !groups) return <Waiting for={['accounts.list', 'groups.list']} />
   return (
     <>
       <Section
@@ -179,8 +181,7 @@ function Invite({
     <Dialog title={t('Invite someone')} open={open} onClose={onClose}>
       <form
         className="grid gap-3"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           const result = await run('accounts.invite', {
             name,
             role: owner ? 'owner' : 'member',
@@ -191,7 +192,7 @@ function Invite({
           setOwner(false)
           setJoins([])
           onDone(name, result.code)
-        }}
+        })}
       >
         <Field
           label={t('User name')}
@@ -246,10 +247,9 @@ function EditGroup({
     <Dialog title={group?.name ?? t('New group')} open onClose={onClose}>
       <form
         className="grid gap-4"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           if (await run('groups.save', { id: group?.id, name, members, feeds })) onClose()
-        }}
+        })}
       >
         <Field
           label={t('Name')}
@@ -338,7 +338,7 @@ function Checks({
           </Button>
         </div>
       )}
-      <div className="mt-1.5 grid max-h-52 gap-1 overflow-y-auto rounded-ui border border-line p-3">
+      <div className="choices mt-1.5">
         {shown.map(({ id, name }) => (
           <Checkbox
             key={id}

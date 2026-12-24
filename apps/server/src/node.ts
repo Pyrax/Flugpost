@@ -23,6 +23,7 @@ import { Hono } from 'hono'
 import { compress } from 'hono/compress'
 import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
+import { createHubs } from './hubs.ts'
 import { createMailer } from './mail.ts'
 import { createFetch, createMailDoor } from './network.ts'
 import { isInstalled, programs } from './programs.ts'
@@ -69,6 +70,19 @@ for (const name of config.programs)
 
 const send = createFetch(config.allowPrivate)
 const push = await createPush(db, send, config.url)
+const http = httpOver(send)
+let isWaking = false
+/** Several messages often come at once, and then one round visits all of their feeds. */
+const wake = () => {
+  if (isWaking) return
+  isWaking = true
+  setTimeout(() => {
+    isWaking = false
+    void work()
+  }, 1_000)
+}
+// Without its address, nobody on the internet can tell this server anything.
+const hubs = config.url ? await createHubs({ db, http, url: config.url, wake }) : undefined
 const host: Host = {
   kind: 'server',
   url: config.url,
@@ -79,8 +93,9 @@ const host: Host = {
   openMail: createMailDoor(config.allowPrivate),
   sendMail: createMailer(config.mail.url, config.mail.from),
   sendPush: push.send,
+  askHub: hubs?.ask,
 }
-const engine = await createEngine({ db, http: httpOver(send), host })
+const engine = await createEngine({ db, http, host })
 
 if (task) await runTask()
 
@@ -88,6 +103,7 @@ const app = createApp({
   engine,
   setupCode: config.setupCode,
   pushKey: push.key,
+  hubs,
   addressOf: (c) =>
     (config.trustProxy && c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()) ||
     getConnInfo(c).remote.address ||

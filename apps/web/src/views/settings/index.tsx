@@ -2,8 +2,10 @@ import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ComponentType } from 'react'
+import { platform } from '../../app/platform.ts'
 import { goBack, pathOf } from '../../app/router.ts'
-import { Button, cx, Loading } from '../../ui/index.tsx'
+import { Button, cx } from '../../ui/index.tsx'
+import { Waiting } from '../../ui/Waiting.tsx'
 import { Ai } from './Ai.tsx'
 import { Appearance } from './Appearance.tsx'
 import { Connections } from './Connections.tsx'
@@ -18,6 +20,17 @@ import { SyncPlace } from './Sync.tsx'
 
 type Page = [id: string, title: string, Body: ComponentType]
 
+/** Where the word alone does not say what is there. */
+const hints: Record<string, string> = {
+  Sync: 'The same feeds on all your devices',
+  Connections: 'Notion, Todoist, Telegram and others',
+  'Markdown and Obsidian': 'Bookmarks and notes as files',
+  Plugins: 'Extras to add',
+  Demo: 'What the full app does, and how to reset the demo',
+}
+/** Pages that begin a new group in the list: what is read, where it is kept and what it works with. */
+const groups = new Set(['sync', 'connections'])
+
 const Filters = () => (
   <>
     <Rules kind="mute" />
@@ -27,13 +40,14 @@ const Filters = () => (
 
 function Sync() {
   const { data: me } = useData('accounts.me')
-  if (!me) return <Loading />
+  if (!me) return <Waiting for={['accounts.me']} />
   return me.host === 'server' ? <Devices /> : <SyncPlace />
 }
 
 export function SettingsView({ id }: { id?: string }) {
   const { data: me } = useData('accounts.me')
   const onServer = me?.host === 'server'
+  const { page: own, Note } = platform()
   const sections: Page[] = [
     ['appearance', 'Appearance', Appearance],
     ['reading', 'Reading', Reading],
@@ -41,15 +55,16 @@ export function SettingsView({ id }: { id?: string }) {
     ['filters', 'Muting and filters', Filters],
     ['summaries', 'Summaries', SummarySettings],
     ['ai', 'AI', Ai],
-    ['connections', 'Connections', Connections],
-    ['markdown', 'Markdown and Obsidian', MarkdownSettings],
     ['sync', onServer ? 'Devices and account' : 'Sync', Sync],
     ...(onServer && me.role === 'owner'
       ? [['people', 'People and groups', People] satisfies Page]
       : []),
-    ['plugins', 'Plugins', Plugins],
     ['data', 'Import and export', Data],
+    ['connections', 'Connections', Connections],
+    ['markdown', 'Markdown and Obsidian', MarkdownSettings],
+    ['plugins', 'Plugins', Plugins],
     ['about', 'About', About],
+    ...(own ? [own] : []),
   ]
   const open = sections.find(([name]) => name === id)
   const [current, title, Body] = open ?? (sections[0] as Page)
@@ -65,10 +80,22 @@ export function SettingsView({ id }: { id?: string }) {
               key={name}
               href={pathOf({ view: 'settings', id: name })}
               aria-current={name === current ? 'page' : undefined}
-              className={cx('tree-row !min-h-11 px-3', !open && 'settings-first')}
+              className={cx(
+                'tree-row !min-h-11 px-2.5 max-md:py-1.5',
+                !open && 'settings-first',
+                groups.has(name) &&
+                  'relative mt-4 before:absolute before:inset-x-2.5 before:-top-2 before:border-line before:border-t',
+              )}
             >
-              {t(label)}
-              <ChevronRight className="ms-auto size-4 opacity-50 md:hidden" />
+              <span>
+                {t(label)}
+                {hints[label] && (
+                  <span className="block font-normal text-muted text-sm md:hidden">
+                    {t(hints[label])}
+                  </span>
+                )}
+              </span>
+              <ChevronRight className="ms-auto size-4 flex-none opacity-50 md:hidden" />
             </a>
           ))}
         </nav>
@@ -86,6 +113,7 @@ export function SettingsView({ id }: { id?: string }) {
         <div className="pane-scroll" key={current}>
           <div className="settings-body">
             <h1 className="head text-3xl">{t(title)}</h1>
+            {Note && <Note page={current} />}
             <Body />
           </div>
         </div>

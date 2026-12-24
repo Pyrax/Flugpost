@@ -47,7 +47,7 @@ export const news = inGroup('News and blogs', [
     id: 'substack',
     name: 'Substack',
     isPopular: true,
-    about: 'A newsletter without the e-mails',
+    about: 'A newsletter without the emails',
     label: 'Name or link of the newsletter',
     example: 'astralcodexten',
     host: /(^|\.)substack\.com$/,

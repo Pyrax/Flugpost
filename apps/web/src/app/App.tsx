@@ -4,29 +4,31 @@ import { editedFolder } from '@flugpost/app/folders'
 import { checkHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
-import { ruleAbout } from '@flugpost/app/rules'
-import { useSyncStopped } from '@flugpost/app/sync'
+import { ruleAbout } from '@flugpost/app/rule-about'
+import { prepareToListen } from '@flugpost/app/speech'
+import { useSyncStopped } from '@flugpost/app/sync-stopped'
+import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
-import { LinkMenu } from '../mouse/late.tsx'
-import { PluginPage, useNewArticleHooks } from '../plugins/host.tsx'
+import { AtWindow } from '../mouse/late.tsx'
+import { useNewArticleHooks } from '../plugins/news.ts'
 import { ArticleMenu } from '../reading/ArticleMenu.tsx'
-import { Reader } from '../reading/Reader.tsx'
+import { sendTo } from '../reading/open.tsx'
 import { Reading } from '../reading/Reading.tsx'
-import { SendTo } from '../reading/SendTo.tsx'
 import { SpeechBar } from '../reading/SpeechBar.tsx'
 import { Checking } from '../reading/trouble.tsx'
 import { loadedTheme, loadTheme } from '../themes/index.ts'
 import type { ThemeModule } from '../themes/types.ts'
 import { Dialog, Loading, Problem } from '../ui/index.tsx'
 import { Toasts } from '../ui/Toasts.tsx'
-import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { HomeScreen, rememberOpened } from '../views/Home.tsx'
 import { useAlerts } from './alerts.ts'
 import { serverOffer } from './arrivals.ts'
+import { isAsking } from './asking.ts'
 import { saveToBrowserFolder } from './folder.ts'
 import { homeStays } from './glide.ts'
 import { useShortcuts } from './keys.ts'
+import { ChatPage, ChatPanel, PluginPage, Reader } from './late.tsx'
 import { softly, useMoves } from './moves.ts'
 import { Tabs, Top } from './Nav.tsx'
 import {
@@ -36,6 +38,8 @@ import {
   loadParts,
   MailWindow,
   RuleAboutArticle,
+  renewPage,
+  SendTo,
   SettingsView,
   Shortcuts,
   Summaries,
@@ -46,8 +50,10 @@ import { isList, navigate, type Route, readRoute, useReturnToPlace, useRoute } f
 import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
-import { usePageTitle } from './title.ts'
+import { usePageTitle, useUnseen } from './title.ts'
+import { followTimeZone } from './zone.ts'
 import './voice.ts'
+import { drawn } from './wait.ts'
 
 /** Whoever skipped the first screen is not asked again on this device. */
 const startedKey = 'flugpost:started'
@@ -77,17 +83,23 @@ function useTheme(): ThemeModule | undefined {
   }, [settings, plugins, isStale])
   useEffect(() => {
     let old = false
-    void loadTheme(now.theme).then((next) => {
-      if (old) return
-      const change = () => {
-        applyLook(now)
-        setTheme(next)
-      }
-      // At the start there is nothing yet that could change.
-      if (now === shown.current) change()
-      else softly(change, scenery)
-      shown.current = now
-    })
+    void loadTheme(now.theme).then(
+      (next) => {
+        if (old) return
+        const change = () => {
+          applyLook(now)
+          setTheme(next)
+        }
+        // At the start there is nothing yet that could change.
+        if (now === shown.current) change()
+        else softly(change, scenery)
+        shown.current = now
+      },
+      (error) => {
+        if (!old && !renewPage(error))
+          toast(t('This theme could not be loaded.'), { tone: 'error' })
+      },
+    )
     return () => {
       old = true
     }
@@ -189,15 +201,17 @@ function titleOf({ view, id, article }: Route): string | undefined {
   return title && !article ? t(title) : undefined
 }
 
-/** Quiet hours and daily summaries need to know when it is night here. */
 function useTimeZone() {
   const client = useClient()
   const { data: settings } = useData('settings.get')
   const zone = settings?.timeZone
   useEffect(() => {
-    const here = Intl.DateTimeFormat().resolvedOptions().timeZone
-    if (zone && here && zone !== here)
-      void client.call('settings.update', { timeZone: here }).catch(() => {})
+    if (!zone) return
+    // A phone may keep the page for days.
+    const look = () => document.hidden || void followTimeZone(client).catch(() => {})
+    look()
+    document.addEventListener('visibilitychange', look)
+    return () => document.removeEventListener('visibilitychange', look)
   }, [client, zone])
 }
 
@@ -208,6 +222,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useShortcuts(() => setHelp(true))
   useNewArticleHooks()
   useAlerts()
+  useUnseen()
   useSyncStopped(route.view === 'settings', () => navigate({ view: 'settings', id: 'sync' }))
   useFolderSaving()
   useMoves((route, isReturn) => prepare(client, route, isReturn))
@@ -216,7 +231,13 @@ function Main({ theme }: { theme: ThemeModule }) {
   const isRule = Boolean(ruleAbout.use())
   const isFolder = Boolean(editedFolder.use())
   const isMail = Boolean(mailWindow.use())
+  const isSending = Boolean(sendTo.use())
   useEffect(() => {
+    // The first tap is most likely on an article.
+    const prepare = () => Promise.all([Reader.prepare(), prepareToListen()])
+    void drawn()
+      .then(prepare)
+      .catch(() => {})
     const timer = setTimeout(loadParts, 3000)
     return () => clearTimeout(timer)
   }, [])
@@ -264,10 +285,9 @@ function Main({ theme }: { theme: ThemeModule }) {
       </main>
       <Tabs route={route} />
       <SpeechBar />
-      <ChatPanel />
-      <SendTo />
+      <Assistant />
       <ArticleMenu />
-      <LinkMenu />
+      <AtWindow />
       {isRule && (
         <Careful place="rule">
           <Suspense>
@@ -286,6 +306,13 @@ function Main({ theme }: { theme: ThemeModule }) {
         <Careful place="mail">
           <Suspense>
             <MailWindow />
+          </Suspense>
+        </Careful>
+      )}
+      {isSending && (
+        <Careful place="send">
+          <Suspense>
+            <SendTo />
           </Suspense>
         </Careful>
       )}
@@ -325,6 +352,16 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
   }
 }
 
+/** On its own, so that the page does not have to be made again when it comes. */
+const Assistant = () =>
+  isAsking.use() && (
+    <Careful place="assistant">
+      <Suspense>
+        <ChatPanel />
+      </Suspense>
+    </Careful>
+  )
+
 function useFolderSaving() {
   const client = useClient()
   const { data } = useData('markdown.state')
@@ -347,7 +384,8 @@ function useMoveSound(route: Route) {
   useEffect(() => {
     const old = before.current
     before.current = route
-    if (route.article && route.article !== old.article) play('open')
-    else if (route.view !== old.view || route.id !== old.id) play('move')
+    // The new page comes first. Two frames later, a browser still counts the tap that allows a sound.
+    if (route.article && route.article !== old.article) void drawn().then(() => play('open'))
+    else if (route.view !== old.view || route.id !== old.id) void drawn().then(() => play('move'))
   }, [route])
 }

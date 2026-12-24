@@ -44,7 +44,7 @@ export function PackagesDialog({
               : t('All {n} packages', { n: shown.length })}
           </Checkbox>
         )}
-        <div className="grid max-h-[50vh] gap-1 overflow-y-auto rounded-ui border border-line p-3">
+        <div className="grid max-h-[50vh] grid-cols-[minmax(0,1fr)] gap-1 overflow-y-auto rounded-ui border border-line p-3">
           {shown.map((entry) => (
             <Checkbox
               key={`${entry.kind} ${entry.name}`}

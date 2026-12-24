@@ -1,12 +1,21 @@
 import { guessLanguage, langOf, lengthChange } from '@flugpost/app/content'
-import { useRun } from '@flugpost/app/data'
+import { patchArticles, queries, useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
+import { inVersion, preferOriginal, useIsOriginal } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
-import { type AiChange, type Article, parseContent, toText } from '@flugpost/core'
+import { type Article, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
-import { type ReactNode, startTransition, useMemo, useState } from 'react'
+import {
+  type ReactNode,
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { flushSync } from 'react-dom'
-import { LineComparison, TextComparison } from '../app/parts.tsx'
+import { LineComparison, TextComparison, Versions } from '../app/parts.tsx'
 import { cx, Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
 
@@ -29,17 +38,38 @@ const Prompt = ({ text }: { text: string }) => (
   </details>
 )
 
-/** The line below a title that AI has changed, with everything needed to judge the change. */
-export function TitleChange({ article, change }: { article: Article; change: AiChange }) {
+/** Changes the title and the summary to those of one version, also in the lists that are open already. */
+function useTitles(id: string) {
   const run = useRun()
+  return async (original: boolean) => {
+    if ((await run('articles.showOriginal', { id, original })) === false) return
+    const article = queries.getQueryData<Article>(['articles.get', { id }])
+    if (!article) return
+    const { title, excerpt, ai, change } = inVersion(article, original)
+    const patch = { title, excerpt, ai, change }
+    patchArticles([id], patch)
+  }
+}
+
+/** The line below a title that AI has changed, with everything needed to judge the change. */
+export function TitleChange({
+  article,
+  hasSwitch,
+}: {
+  article: Article
+  /** The switch above the text also changes the title. */
+  hasSwitch: boolean
+}) {
+  const setTitles = useTitles(article.id)
   const [open, setOpen] = useState(false)
-  const { title, excerpt, originalTitle, originalExcerpt, hidden } = change
-  if (title === null && excerpt === null) return null
+  const { change } = article
+  const { title, excerpt, originalTitle = '', originalExcerpt = '', hidden } = change ?? {}
+  if (!change || !(title || excerpt) || (hasSwitch && hidden)) return null
   const what =
     title && excerpt ? t('AI title and summary') : title ? t('AI title') : t('AI summary')
   return (
     <div className="change">
-      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
         <span className="font-semibold text-ai">{hidden ? t('Original title') : what}</span>
         {!hidden && title && (
           <span className="outside min-w-0 text-muted">
@@ -58,21 +88,19 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
         >
           {t(open ? 'Hide the changes' : 'Show the changes')}
         </button>
-        <button
-          type="button"
-          className="link"
-          onClick={() => void run('articles.showOriginal', { id: article.id, original: !hidden })}
-        >
-          {t(
-            hidden
-              ? title
-                ? 'Use the AI title'
-                : 'Use the AI summary'
-              : title
-                ? 'Use the original title'
-                : 'Use the original',
-          )}
-        </button>
+        {!hasSwitch && (
+          <button type="button" className="link" onClick={() => void setTitles(!hidden)}>
+            {t(
+              hidden
+                ? title
+                  ? 'Use the AI title'
+                  : 'Use the AI summary'
+                : title
+                  ? 'Use the original title'
+                  : 'Use the original',
+            )}
+          </button>
+        )}
       </div>
       {open && (
         <dl className="mt-3 grid grid-cols-1 gap-4.5 rounded-ui border border-line bg-raised p-4 text-[0.9375rem] leading-relaxed">
@@ -107,18 +135,14 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
 
 type Version = 'ai' | 'original' | 'compare'
 
-/** The rewritten articles whose original someone liked better, on this device. */
-const originals = store<string[]>([], 'originals')
-export const preferOriginal = (id: string, isPreferred: boolean) =>
-  originals.set((ids) => [
-    ...ids.filter((entry) => entry !== id).slice(-300),
-    ...(isPreferred ? [id] : []),
-  ])
-export const useIsOriginal = (id: string) => originals.use().includes(id)
-
 /** The article whose versions someone compares right now. */
 const comparing = store<string | undefined>(undefined)
 export const useIsComparing = (id: string) => comparing.use() === id
+
+export function useVersion(id: string): Version {
+  const isOriginal = useIsOriginal(id)
+  return useIsComparing(id) ? 'compare' : isOriginal ? 'original' : 'ai'
+}
 
 /** Where the buttons for the versions are, and every paragraph by its words. Some are in more than one version. */
 function places() {
@@ -133,19 +157,17 @@ function places() {
   })
 }
 
-/** Shows the original below each paragraph, or takes it away again. What someone is reading stays where it is. */
-export async function compare(id: string, isWanted: boolean): Promise<void> {
-  await TextComparison.prepare()?.catch(() => {})
-  const change = () => comparing.set(isWanted ? id : undefined)
+/** Shows another version. What someone is reading stays where it is, also when the title above gets another height. */
+function switchTo(show: () => void) {
   const box = document.querySelector('.reader')
   const body = document.querySelector<HTMLElement>('.reader-body')
-  if (!box || !body) return change()
+  if (!box || !body) return show()
   const start = box.getBoundingClientRect().top
   // The buttons, if they are in sight. Otherwise what is in the upper half of the screen, where people read.
   const before = places().filter(({ words, top, bottom }) =>
     words ? bottom > start + box.clientHeight / 3 : top >= start,
   )
-  flushSync(change)
+  flushSync(show)
   const after = places()
   for (const was of before) {
     const is = after.find(({ words }) => words === was.words)
@@ -158,14 +180,25 @@ export async function compare(id: string, isWanted: boolean): Promise<void> {
   }
 }
 
+/** Shows the original below each paragraph, or takes it away again. */
+export async function compare(id: string, isWanted: boolean): Promise<void> {
+  await TextComparison.prepare()?.catch(() => {})
+  switchTo(() => {
+    comparing.set(isWanted ? id : undefined)
+    if (isWanted) hideEdits(id)
+  })
+}
+
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
 export function ArticleText({
   article,
+  version,
   coming,
   end,
   children: content,
 }: {
   article: Article
+  version: Version
   /**
    * A version that is still being written: what is there of it, and what to show until its first paragraph comes.
    */
@@ -175,18 +208,16 @@ export function ArticleText({
   /** The original. */
   children: ReactNode
 }) {
-  const isComparing = useIsComparing(article.id)
-  const isOriginal = useIsOriginal(article.id)
-  const version: Version = isComparing ? 'compare' : isOriginal ? 'original' : 'ai'
+  const setTitles = useTitles(article.id)
   // Its last paragraph comes when nothing is on its way any more. Later, the whole text is just there.
   const [wasComing, setWasComing] = useState(false)
   if (wasComing !== Boolean(coming) && (coming || version !== 'ai')) setWasComing(!wasComing)
-  const { change } = article
+  const { id, change } = article
   const { original, length } = useMemo(() => {
     const original = change?.content ? parseContent(article.content, article.url) : []
     return { original, length: lengthChange(toText(original), change?.content ?? '') }
   }, [change?.content, article.content, article.url])
-  const text = coming?.text || (change?.content ?? coming?.text)
+  const text = coming ? coming.text : (change?.content ?? undefined)
   if (text === undefined) return content
   // The buttons for the versions come together with the text, because they would push down what someone is reading.
   if (!text && coming?.until && version !== 'original')
@@ -196,10 +227,26 @@ export function ArticleText({
         {end}
       </div>
     )
-  const facts = change?.content ? `${change.contentModel}, ${length}` : undefined
+  const isOld = (change?.createdAt ?? 0) < (article.editedAt ?? 0)
+  // They are about the version that is there, and not about one that takes its place.
+  const isAnew = change?.isOutdated && text !== change.content
+  const facts =
+    change?.content && !isAnew
+      ? [isOld && t('From before the edit'), change.contentModel, length].filter(Boolean).join(', ')
+      : undefined
+  const choose = (next: Version) => {
+    if (next === 'compare') return void compare(id, true)
+    const isOriginal = next === 'original'
+    switchTo(() => {
+      comparing.set(undefined)
+      preferOriginal(id, isOriginal)
+    })
+    // The lists show the title of the same version.
+    if (change?.title || change?.excerpt) void setTitles(isOriginal)
+  }
   return (
     <>
-      <div className="versions mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="versions">
         <Segments
           label={t('Version')}
           value={version}
@@ -208,13 +255,10 @@ export function ArticleText({
             ['original', t('Original')],
             ['compare', t('Compare'), !change?.content],
           ]}
-          onChange={(next) => {
-            void compare(article.id, next === 'compare')
-            if (next !== 'compare') preferOriginal(article.id, next === 'original')
-          }}
+          onChange={choose}
         />
         {/* As high as one line from the start, because someone may be reading below it when the facts come. */}
-        <span className="min-w-0 flex-[1_1_12rem] truncate text-ai text-sm" title={facts}>
+        <span className={cx('facts', version === 'compare' && 'facts-shown')} title={facts}>
           {facts ?? '\u00a0'}
         </span>
       </div>
@@ -234,3 +278,48 @@ export function ArticleText({
     </>
   )
 }
+
+/** The article whose edits are on the screen in place of its text. */
+const showingEdits = store<string | undefined>(undefined)
+export const hideEdits = (id: string) => showingEdits.set((now) => (now === id ? undefined : now))
+
+/** Says that the website has changed the text, and leads to what was changed. */
+export function Edited({ article: { id, editedAt, editedSinceRead } }: { article: Article }) {
+  const isOpen = showingEdits.use() === id
+  // It stays while the article is open, although reading it again already counts.
+  const [isNews, setNews] = useState(editedSinceRead)
+  if (editedSinceRead && !isNews) setNews(true)
+  const [openedAt] = useState(Date.now)
+  const [isShort, setShort] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  // Someone may be reading when the edit comes. The text below must not move for words that need a line of their own.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: later edits find the words already there
+  useLayoutEffect(() => {
+    if (!isNews || (editedAt ?? 0) <= openedAt) return
+    const topOf = (element?: Element | null) => element?.getBoundingClientRect().top ?? 0
+    setShort(topOf(button.current) > topOf(button.current?.previousElementSibling))
+  }, [isNews])
+  useEffect(() => () => hideEdits(id), [id])
+  if (!editedAt) return null
+  return (
+    <button
+      ref={button}
+      type="button"
+      className="link"
+      data-edits
+      aria-expanded={isOpen}
+      onClick={async () => {
+        await Versions.prepare()?.catch(() => {})
+        // It takes the place of the comparison, so the buttons for that must not look as if it was still on.
+        if (!isOpen) comparing.set(undefined)
+        showingEdits.set(isOpen ? undefined : id)
+      }}
+    >
+      {isNews && !isShort ? t('Edited since you read it') : t('Edited')}
+    </button>
+  )
+}
+
+/** The text of an article, or on demand what its website has changed in it. */
+export const WithEdits = ({ article, children }: { article: Article; children: ReactNode }) =>
+  showingEdits.use() === article.id ? <Versions article={article}>{children}</Versions> : children

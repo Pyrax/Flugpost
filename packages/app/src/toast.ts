@@ -7,6 +7,8 @@ interface Toast {
   tone: 'plain' | 'error' | 'busy'
   undo?: () => void
   action?: { label: string; run: () => void }
+  /** The command that failed. */
+  of?: string
   /** When it came, and for how many milliseconds it stays. One that is `busy` stays until the work is done. */
   at: number
   stay: number
@@ -40,7 +42,12 @@ export const rememberUndo = (undo: () => void): void => {
 
 export function toast(
   text: string,
-  { tone = 'plain', undo, action }: Partial<Pick<Toast, 'tone' | 'undo' | 'action'>> = {},
+  {
+    tone = 'plain',
+    undo,
+    action,
+    of,
+  }: Partial<Pick<Toast, 'tone' | 'undo' | 'action' | 'of'>> = {},
 ): void {
   const id = next++
   const at = Date.now()
@@ -48,7 +55,7 @@ export function toast(
   if (undo) last = { id, undo, at }
   toasts.set((list) => [
     ...list.filter((entry) => entry.undo || entry.text !== text).slice(-2),
-    { id, text, tone, undo, action, at, stay },
+    { id, text, tone, undo, action, of, at, stay },
   ])
   const leave = () => leaveIn(id, stay)
   // The desktop app also runs without a window. Then the message waits for it.
@@ -83,6 +90,11 @@ export async function during<Result>(text: string, work: Promise<Result>): Promi
     clearTimeout(timer)
     dismiss(id)
   }
+}
+
+/** The command has worked now, so nobody needs to read any longer why it did not before. */
+export function settle(command: string): void {
+  for (const { id, of } of toasts.get()) if (of === command) dismiss(id)
 }
 
 /** It fades away for a moment, in which it can no longer be used. */

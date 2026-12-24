@@ -40,6 +40,8 @@ export interface HomeModel {
   newer: number
   hasMore: boolean
   loadMore(): void
+  /** Why there is no more, although there should be. */
+  problem: Error | null
   /** Every story of the page by its id, for whoever reads one after the other. */
   ids: string[]
 }
@@ -248,7 +250,13 @@ export function prepareHome(client: Client, isReturn: boolean): Promise<unknown>
   if (queries.getQueryData<Pages>(listKey)) {
     if (!isReturn) return renewHome(client)
     const { data, isInvalidated } = queries.getQueryState(sectionsKey) ?? {}
-    return data && !isInvalidated ? fillSections(client) : prepareSections(client)
+    const sections = data && !isInvalidated ? fillSections(client) : prepareSections(client)
+    // Another summary may have been written or deleted on the page before.
+    if (!queries.getQueryState(teaserKey)?.isInvalidated) return sections
+    return Promise.all([
+      sections,
+      queries.prefetchQuery(queryOf(client, 'summaries.teaser', teaserKey[1])),
+    ])
   }
   renewedAt = Date.now()
   begun = undefined
@@ -265,10 +273,12 @@ export function prepareHome(client: Client, isReturn: boolean): Promise<unknown>
 /** Takes over what was read or changed elsewhere. Which stories the page shows and where they are stays the same. */
 export async function checkHome(client: Client): Promise<void> {
   isEarly = false
-  await Promise.all([
+  const [teaser] = await Promise.all([
+    client.call('summaries.teaser', {}).catch(() => undefined),
     checkRows(client),
-    client.call('summaries.teaser', {}).then(showTeaser, () => {}),
   ])
+  // Where there was none, it would push the page down under someone who reads it. They get it with the next visit.
+  if (queries.getQueryData(teaserKey) || isGrowing.get()) showTeaser(teaser)
 }
 
 /** Changes the newest summary on Home. Nothing happens where it is not known. */
@@ -413,9 +423,11 @@ export function useHome(
     loadMore: () => {
       if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage()
     },
+    problem: list.isFetchNextPageError ? list.error : null,
     // Whoever comes back keeps the page, also when a folder on it has to be loaded again.
     isPending: list.isPending || (isFinding && !isReturn()),
-    error: list.error,
+    // Whoever reads the page keeps it when something more could not be loaded.
+    error: list.isLoadingError ? list.error : null,
     retry: () => void list.refetch(),
   }
 }

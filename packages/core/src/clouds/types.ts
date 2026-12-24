@@ -32,7 +32,7 @@ export interface Invitation {
   until: number
 }
 
-/** A file holds everything of one device, and it may have to come through a slow connection. */
+/** A file may hold everything of one device, and it may have to come through a slow connection. */
 export const wholeFile = { maxBytes: 60_000_000, timeout: 120_000 }
 
 /** One file in the folder where devices meet. */
@@ -43,7 +43,7 @@ export interface SharedFile {
   version?: string
 }
 
-/** A folder where every device keeps one file, so that no device ever writes over another. */
+/** A folder where every device keeps files of its own, so that no device ever writes over another. */
 export interface SharedFolder {
   list(): Promise<SharedFile[]>
   /** Undefined when the file is gone. */

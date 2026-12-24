@@ -1,6 +1,7 @@
 import { t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import { knowsSwipes, swipeHints, swipes } from '@flugpost/app/swipes'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isTouch } from '../app/platform.ts'
 import { keepTaps } from '../ui/taps.ts'
 import { articleAt, type Quick, useQuickActions } from './quick.tsx'
@@ -54,6 +55,7 @@ export function Swipes() {
     }
     const clear = () => {
       clearTimeout(timer)
+      timer = undefined
       row?.style.removeProperty('transition')
       row?.style.removeProperty('transform')
       row = null
@@ -97,10 +99,7 @@ export function Swipes() {
         knowsSwipes.set(true)
       }
       move(0, true)
-      timer = setTimeout(() => {
-        clear()
-        timer = undefined
-      }, back)
+      timer = setTimeout(clear, back)
     }
     const listeners = new AbortController()
     const { signal } = listeners
@@ -130,13 +129,13 @@ export function Swipes() {
   )
 }
 
+/** Whoever swipes for the first time finds the articles where they were, so the hint stays until the next start. */
+const isHinting = store(!knowsSwipes.get() && isTouch())
+
 /** Says once what a finger can do, because nothing on the screen shows it. */
 export function SwipeHint() {
   const choice = swipes.use()
-  const [isShown, setShown] = useState(false)
-  // It does not go away under the finger that just swiped, only with the next look at the page.
-  useLayoutEffect(() => setShown(!knowsSwipes.get() && isTouch()), [])
-  if (!isShown) return null
+  if (!isHinting.use()) return null
   return (
     <div className="swipe-hint">
       <p>
@@ -149,7 +148,7 @@ export function SwipeHint() {
         className="link"
         onClick={() => {
           knowsSwipes.set(true)
-          setShown(false)
+          isHinting.set(false)
         }}
       >
         {t('Got it')}

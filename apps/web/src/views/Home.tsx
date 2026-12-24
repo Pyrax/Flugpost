@@ -4,7 +4,7 @@ import { keepStill, renewHome, useHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { useEmptyReason } from '@flugpost/app/lists'
 import { shown } from '@flugpost/app/shown'
-import { useEffect, useLayoutEffect } from 'react'
+import { memo, useEffect, useLayoutEffect } from 'react'
 import { finishMoves } from '../app/moves.ts'
 import { cameBack, navigate, returnTo } from '../app/router.ts'
 import { PullToRefresh } from '../reading/Pulls.tsx'
@@ -60,7 +60,8 @@ function useReadingOrder(all: string[]) {
   })
 }
 
-export function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
+/** Behind another page, and while an article flies out of it or back, there is nothing on it to make again. */
+export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   const { isPending, error, retry, ...home } = useHome(cameBack)
   const client = useClient()
   useRenewal()
@@ -121,7 +122,7 @@ export function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
       <Home home={home} />
     </>
   )
-}
+})
 
 function Nothing() {
   const refresh = useRefreshHere()

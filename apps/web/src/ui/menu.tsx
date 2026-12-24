@@ -105,6 +105,17 @@ export function ActionList({
     return () => watch.disconnect()
   }, [open, align])
   useEffect(() => {
+    if (!open) return
+    // Someone turned the phone, or its keyboard went away.
+    const putAgain = () => {
+      menu.current?.removeAttribute('style')
+      const from = latest.current()
+      if (menu.current && from && !isNarrow()) put(menu.current, from, align)
+    }
+    addEventListener('resize', putAgain)
+    return () => removeEventListener('resize', putAgain)
+  }, [open, align])
+  useEffect(() => {
     const element = menu.current
     return () => element?.close()
   }, [])
@@ -134,7 +145,9 @@ export function ActionList({
       onClose={onClose}
       onContextMenu={(event) => {
         event.preventDefault()
-        if (event.target === event.currentTarget) onClose()
+        // Android sends this as well while the finger that has opened the menu still lies there.
+        const isTouch = (event.nativeEvent as PointerEvent).pointerType === 'touch'
+        if (!isTouch && event.target === event.currentTarget) onClose()
       }}
       onClick={(event) => {
         // A click that nothing inside has taken happened beside the menu.

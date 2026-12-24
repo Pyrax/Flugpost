@@ -1,17 +1,10 @@
 import { z } from 'zod'
 import { safest, webAddress } from '../address.ts'
 import { cloudKinds } from '../clouds/types.ts'
+import { connect, connectServer, finishCloud, startCloud, syncNow } from '../connecting.ts'
 import { command, UserError } from '../context.ts'
-import {
-  connect,
-  finishCloud,
-  keyFor,
-  receive,
-  startCloud,
-  syncNow,
-  syncState,
-  writePlace,
-} from '../places.ts'
+import { receive } from '../exchange.ts'
+import { syncState, writePlace } from '../places.ts'
 
 const place = z.discriminatedUnion('kind', [
   z.object({
@@ -64,10 +57,7 @@ export const syncCommands = {
         throw new UserError('Only the desktop app can sync with a folder.')
       if (input.kind === 'folder') return connect(context, input)
       const place = { ...input, url: await safest(context.http, input.url) }
-      return connect(
-        context,
-        place.kind === 'server' ? { ...place, token: await keyFor(context, place) } : place,
-      )
+      return place.kind === 'server' ? connectServer(context, place) : connect(context, place)
     },
   }),
   'sync.disconnect': command({
@@ -100,7 +90,15 @@ export const syncCommands = {
     summary: 'Give a snapshot and get the merged one back. Used by other Flugpost apps.',
     effect: 'write',
     access: 'person',
-    input: z.object({ data: z.unknown() }),
-    run: (context, { data }) => receive(context, data),
+    input: z.object({
+      data: z.unknown(),
+      seen: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'Names of entries that the other app has seen. Then only the latest others come back.',
+        ),
+    }),
+    run: (context, { data, seen }) => receive(context, data, seen),
   }),
 }

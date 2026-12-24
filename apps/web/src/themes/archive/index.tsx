@@ -8,14 +8,15 @@ import '@fontsource-variable/hanken-grotesk'
 import './style.css'
 import { langOf } from '@flugpost/app/content'
 import { prepareArticles, useArticles, useClient } from '@flugpost/app/data'
-import { type HomeModel, homeInput, outletCount, places } from '@flugpost/app/home'
-import { plural, shortTime, t } from '@flugpost/app/language'
+import { type HomeModel, homeInput, places } from '@flugpost/app/home'
+import { shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow } from '@flugpost/core'
 import { useEffect, useRef, useState } from 'react'
 import { HomeTools } from '../../reading/Filters.tsx'
+import { Meta } from '../../reading/Row.tsx'
 import { Photo } from '../../ui/index.tsx'
-import { Hold, Story, storyPath } from '../parts.tsx'
+import { Hold, Story, storyPath, useBeginning } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 /** The photos on the walls. The hall stays the same while someone moves through the app. */
@@ -200,12 +201,11 @@ function TimeBar({ home, travel }: { home: HomeModel; travel: ReturnType<typeof 
 }
 
 /** Where the time bar stands. At 0 the page shows the top story, further back the story of that time. */
-function useTravel({ latest }: HomeModel) {
+function useTravel(home: HomeModel) {
+  const { latest } = home
   const client = useClient()
   // `until` leads further back than the page reaches, to a list that begins at that time.
-  const [place, setPlace] = useState<{ at: number; id?: string; top?: string; until?: number }>({
-    at: 0,
-  })
+  const [place, setPlace] = useState<{ at: number; id?: string; until?: number }>({ at: 0 })
   const [isNew, setNew] = useState(false)
   const [tall, setTall] = useState(0)
   const front = useRef<HTMLDivElement>(null)
@@ -214,10 +214,8 @@ function useTravel({ latest }: HomeModel) {
   const { until } = place
   const { data } = useArticles({ ...homeInput, until }, until !== undefined, () => true)
   const past = until === undefined ? undefined : data?.pages.flatMap(({ articles }) => articles)
-  // A list with new articles has another story there, so the page begins with them again.
-  const isStill =
-    place.top === latest[0]?.id &&
-    (past ? place.at < past.length : latest[place.at]?.id === place.id)
+  // Where something was muted or removed, another story stands there now.
+  const isStill = past ? place.at < past.length : latest[place.at]?.id === place.id
   const list = (isStill && past) || latest
   const at = isStill ? place.at : 0
   const isPast = list !== latest
@@ -228,7 +226,7 @@ function useTravel({ latest }: HomeModel) {
     last.current = Date.now()
     // Below a story the bar stays under the finger, also when the next one is shorter.
     setTall(Math.max(tall, front.current?.offsetHeight ?? 0))
-    setPlace({ at: next, id: latest[next]?.id, top: latest[0]?.id, until })
+    setPlace({ at: next, id: latest[next]?.id, until })
   }
   const move = (next: number) => {
     wanted.current = undefined
@@ -256,6 +254,11 @@ function useTravel({ latest }: HomeModel) {
     if (isPast && next < 0) move(latest.length - 1)
     else if (next >= 0 && next < list.length) show(next, until)
   }
+  useBeginning(home, () => {
+    wanted.current = undefined
+    setPlace({ at: 0 })
+    setTall(0)
+  })
   // For whoever comes back to Home the story is there already, so it arrives only once.
   return { list, at, isPast, move, leap, step, front, isNew, settle: () => setNew(false), tall }
 }
@@ -279,7 +282,6 @@ function Home({ home }: { home: HomeModel }) {
   const folders = sections()
   const front: ArticleRow | undefined = isNow ? first : travel.list[travel.at]
   const list = isNow ? take(latest, 7) : travel.list.slice(travel.at + 1, travel.at + 8)
-  const outlets = front ? outletCount(front) : 0
   return (
     <div className="home">
       <HomeTools />
@@ -290,6 +292,7 @@ function Home({ home }: { home: HomeModel }) {
               key={front.id}
               href={storyPath(front)}
               className="story story-lead"
+              data-id={front.id}
               data-read={front.read}
               data-plain={!front.imageUrl}
               data-new={isNew}
@@ -309,14 +312,7 @@ function Home({ home }: { home: HomeModel }) {
                   {front.excerpt}
                 </span>
               )}
-              <span className="meta">
-                {home.isAlert(front) && <span className="alert">{t('Alert')}</span>}
-                <span>
-                  {home.outletOf(front)}, {shortTime(front.publishedAt)}
-                </span>
-                {outlets > 1 && <span>{plural(outlets, '{n} outlet', '{n} outlets')}</span>}
-                {front.ai.title && <span className="ai">{t('AI title')}</span>}
-              </span>
+              <Meta article={front} outlet={home.outletOf(front)} alert={home.isAlert(front)} />
             </a>
           )}
         </div>

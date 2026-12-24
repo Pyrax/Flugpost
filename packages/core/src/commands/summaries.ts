@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { modelFor } from '../ai/connections.ts'
+import { hasBudget } from '../ai/usage.ts'
 import { command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { newId } from '../id.ts'
@@ -20,7 +21,7 @@ const kind = z.enum(['day', 'week', 'month', 'topic'])
 const list = command({
   summary: 'List the summaries written so far, newest first',
   effect: 'read',
-  input: z.object({ kind: kind.optional(), limit: z.number().int().min(1).max(200).default(40) }),
+  input: z.object({ kind: kind.optional(), limit: z.number().int().min(1).max(2000).default(40) }),
   run: (context, { kind, limit }) => listSummaries(context, kind, limit),
 })
 
@@ -105,6 +106,8 @@ const visit = command({
       [userId, id],
     )
     if (existing) return getSummary(context, id)
+    // The list of titles that stands in for a summary would only say what stands below the briefing on Home anyway.
+    if (!(await hasBudget(context, userId, model))) return null
     const since = Math.max(before, now() - 3 * 86_400_000)
     const fresh = await first<{ count: number }>(
       db,
