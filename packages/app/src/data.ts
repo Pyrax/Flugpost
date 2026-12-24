@@ -267,18 +267,27 @@ export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
   change<Output<'articles.get'>>(['articles.get'], apply)
 }
 
-/** An article that some list or page has loaded already. */
-export const knownArticle = (id: string): ArticleRow | undefined =>
-  queries.getQueryData<ArticleRow>(['articles.get', { id }]) ??
-  queries.getQueryData<ArticleRow[]>(['articles.top', {}])?.find((row) => row.id === id) ??
-  queries
-    .getQueriesData<Output<'articles.sections'>>({ queryKey: ['articles.sections'] })
-    .flatMap(([, sections]) => sections?.flatMap(({ articles }) => articles) ?? [])
-    .find((row) => row.id === id) ??
-  queries
-    .getQueriesData<InfiniteData<ListPage>>({ queryKey: ['articles.list'] })
-    .flatMap(([, data]) => data?.pages.flatMap(({ articles }) => articles) ?? [])
-    .find((row) => row.id === id)
+/** An article that some list or page has loaded already, as whoever asked last got it. The others may be older. */
+export function knownArticle(id: string): ArticleRow | undefined {
+  const copies = <Data>(queryKey: QueryKey, rowsOf: (data: Data) => ArticleRow[]) =>
+    queries
+      .getQueryCache()
+      .findAll({ queryKey })
+      .flatMap(({ state: { data, dataUpdatedAt: at } }) => {
+        const row = (data ? rowsOf(data as Data) : []).find((row) => row.id === id)
+        return row ? [{ row, at }] : []
+      })
+  return [
+    ...copies<ArticleRow>(['articles.get', { id }], (article) => [article]),
+    ...copies<ArticleRow[]>(['articles.top'], (top) => top),
+    ...copies<Output<'articles.sections'>>(['articles.sections'], (sections) =>
+      sections.flatMap(({ articles }) => articles),
+    ),
+    ...copies<InfiniteData<ListPage>>(['articles.list'], ({ pages }) =>
+      pages.flatMap(({ articles }) => articles),
+    ),
+  ].sort((a, b) => b.at - a.at)[0]?.row
+}
 
 export function useMarks() {
   const run = useRun()
