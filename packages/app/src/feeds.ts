@@ -440,13 +440,13 @@ export function useNewAddress(feed: Left, onDone: (moved?: { id: string }) => vo
   const run = useRun()
   const again = useBringBack()
   const [busy, setBusy] = useState<string>()
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     ...queryOf(client, 'feeds.trace', { id }),
     gcTime: 0,
   })
   return {
-    /** Empty while it is still looking. */
-    found: data,
+    /** Empty while it is still looking. Without a server, nothing was found either. */
+    found: isError ? { works: false, feeds: [] } : data,
     /** The address that is being tried right now. */
     busy,
     async bringBack() {
