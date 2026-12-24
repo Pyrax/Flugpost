@@ -1,0 +1,40 @@
+e1 02:51:45
+e2 02:52:08 ok 1
+f1 02:52:09
+f2 02:53:21 stuck 1
+f3 02:53:47 stuck 0
+d1 02:53:47
+d2 02:53:58 stuck 0
+a1 02:53:58
+a2 02:54:09 stuck 0
+a3 02:54:15 stuck 0
+a4 02:54:17 stuck 0
+a5 02:54:19 stuck 0
+b1 02:54:24 stuck 0
+b2 02:54:25 stuck 0
+b5 02:54:29 stuck 0
+c1 02:54:29
+c2 02:54:41 stuck 0
+c3 02:54:43 stuck 0
+c4 02:54:46 stuck 0
+c5 02:54:49 stuck 0
+c6 02:54:52 stuck 0
+g1 02:54:56 stuck 0
+               total        used        free      shared  buff/cache   available
+Mem:           15983        3886       10143          50        2348       12096
+Swap:           3071           0        3071
+[    9.707268] audit: type=1400 audit(1798080374.990:188): apparmor="DENIED" operation="capable" class="cap" profile="systemd-detect-virt" pid=1091 comm="systemd-detect-" capability=38  capname="perfmon"
+[    9.708734] audit: type=1400 audit(1798080374.992:189): apparmor="DENIED" operation="sendmsg" class="file" profile="systemd-detect-virt" name="/att/systemd-detect-virt/run/systemd/notify" pid=1091 comm="systemd-detect-" requested_mask="w" denied_mask="w" fsuid=0 ouid=0
+[    9.989098] block nvme0n1: No UUID available providing old NGUID
+[   10.441139] loop0: detected capacity change from 0 to 8
+[   10.503293] NET: Registered PF_QIPCRTR protocol family
+[   10.565405] audit: type=1400 audit(1798080375.848:190): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="/usr/lib/snapd/snap-confine" pid=1253 comm="apparmor_parser"
+[   11.375553] audit: type=1400 audit(1798080376.658:191): apparmor="STATUS" operation="profile_load" profile="unconfined" name="docker-default" pid=1445 comm="apparmor_parser"
+[   11.631135] Initializing XFRM netlink socket
+[   11.645753] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+[   11.820304] systemd-fstab-generator[1716]: 'ephemeral0' is not a device path, ignoring x-systemd.device-timeout= option.
+[   12.154968] Adding 3145724k swap on /swapfile.  Priority:-1 extents:17 across:154894336k SS
+[   12.850455] systemd-fstab-generator[1894]: 'ephemeral0' is not a device path, ignoring x-systemd.device-timeout= option.
+[   48.853056] hv_balloon: Max. dynamic memory size: 16384 MB
+[   99.441307] /proc/cgroups lists only v1 controllers, use cgroup.controllers of root cgroup for v2 info
+[  275.740599] kvm: kvm [3437]: vcpu0, guest rIP: 0xffffffff90409cbd Unhandled WRMSR(0xc0010007) = 0xffff
