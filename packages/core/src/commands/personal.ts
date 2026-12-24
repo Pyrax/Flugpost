@@ -294,16 +294,20 @@ const countKept = async ({ db, userId }: Context) =>
 
 const importData = command({
   summary:
-    'Import a file made by the export. Newer entries win, nothing is deleted, and what was removed since then comes back. Returns how many feeds and bookmarks came along.',
+    'Import a file made by the export. Newer entries win, nothing is deleted, and what was removed since then comes back. Returns how many feeds and bookmarks came along, and whether anything did.',
   effect: 'danger',
   access: 'person',
   input: z.object({ data: z.unknown() }),
   async run(context, { data }) {
     const snapshot = checkSnapshot(data, 'This is not a Flugpost export.')
     const before = await countKept(context)
-    await bringIn(context, snapshot, true)
+    const isNew = await bringIn(context, snapshot, true)
     const after = await countKept(context)
-    return { feeds: after.feeds - before.feeds, bookmarks: after.bookmarks - before.bookmarks }
+    return {
+      feeds: after.feeds - before.feeds,
+      bookmarks: after.bookmarks - before.bookmarks,
+      isNew,
+    }
   },
 })
 

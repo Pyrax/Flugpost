@@ -108,9 +108,9 @@ export function useAddFeed(open?: (id: string) => void) {
 }
 
 /** What an import of everything brought along. */
-export const imported = ({ feeds, bookmarks }: Output<'data.import'>) =>
+export const imported = ({ feeds, bookmarks, isNew }: Output<'data.import'>) =>
   feeds + bookmarks === 0
-    ? t('Everything in this file was here already')
+    ? t(isNew ? 'Imported' : 'Everything in this file was here already')
     : t('Imported: {list}', {
         list: [
           plural(feeds, '{n} feed', '{n} feeds'),

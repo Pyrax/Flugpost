@@ -351,12 +351,15 @@ async function fileName(context: Context, anew = false): Promise<string> {
   return `flugpost-${id}.json`
 }
 
-/** Takes over what changed elsewhere. New mute rules then also count for the articles that are here. */
+/**
+ * Takes over what changed elsewhere, and returns whether anything did. New mute rules then also count for the articles
+ * that are here.
+ */
 export async function bringIn(
   context: Context,
   snapshot: Snapshot,
   restores = false,
-): Promise<void> {
+): Promise<boolean> {
   const { db, userId, changed } = context
   const visited = async () =>
     (
@@ -374,12 +377,13 @@ export async function bringIn(
     )
   const before = await rules()
   const known = new Set(await visited())
-  if (!(await mergeSnapshot(context, snapshot, restores))) return
+  if (!(await mergeSnapshot(context, snapshot, restores))) return false
   // Someone else on this server follows the feed for long, so its first visit is over.
   for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
   const after = await rules()
   if (before?.state !== after?.state) await applyMutes(context)
   changed('feeds', 'articles', 'settings', 'rules', 'summaries')
+  return true
 }
 
 /** Undefined when the text is not complete. */

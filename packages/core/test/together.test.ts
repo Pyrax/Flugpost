@@ -124,6 +124,11 @@ test('an export brings back what was removed after it', async () => {
   const one = await bookmark(app, 'One')
   const two = await bookmark(app, 'Two')
   await client.call('articles.note', { id: one, text: 'Mine' })
+  const rule = await client.call('rules.save', {
+    kind: 'mute',
+    name: 'Zebra',
+    spec: { terms: ['zebra'] },
+  })
   const data = await client.call('data.export', {})
   pass(1)
   await client.call('articles.mark', { ids: [one], bookmarked: false })
@@ -132,11 +137,20 @@ test('an export brings back what was removed after it', async () => {
   await client.call('feeds.remove', { id })
   pass(1)
 
-  expect(await client.call('data.import', { data })).toEqual({ feeds: 1, bookmarks: 1 })
+  expect(await client.call('data.import', { data })).toEqual({
+    feeds: 1,
+    bookmarks: 1,
+    isNew: true,
+  })
   expect((await client.call('feeds.list', {})).feeds).toHaveLength(1)
   const read = async (id: string) => (await client.call('articles.get', { id })).noteText
   expect([await read(one), await read(two)]).toEqual(['Mine', 'Written later'])
-  expect(await client.call('data.import', { data })).toEqual({ feeds: 0, bookmarks: 0 })
+  const nothing = { feeds: 0, bookmarks: 0, isNew: false }
+  expect(await client.call('data.import', { data })).toEqual(nothing)
+  await client.call('rules.remove', { id: rule.id })
+  pass(1)
+  expect(await client.call('data.import', { data })).toEqual({ ...nothing, isNew: true })
+  expect(await client.call('rules.list', {})).toHaveLength(1)
 })
 
 test('bookmarks keep their mark and their whole text on another server', async () => {
@@ -158,7 +172,10 @@ test('bookmarks keep their mark and their whole text on another server', async (
   const data = await old.client.call('data.export', {})
 
   const next = await setup({ ...teaser })
-  expect(await next.client.call('data.import', { data })).toEqual({ feeds: 1, bookmarks: 2 })
+  expect(await next.client.call('data.import', { data })).toMatchObject({
+    feeds: 1,
+    bookmarks: 2,
+  })
   next.pass(5)
   await next.engine.tick()
   const { articles } = await next.client.call('articles.list', { view: 'bookmarks' })
