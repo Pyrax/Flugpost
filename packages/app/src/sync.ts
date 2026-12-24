@@ -2,6 +2,7 @@ import type { CloudKind, Input, Output } from '@flugpost/core'
 import { useEffect, useState } from 'react'
 import { useClient, useData, useRun } from './data.ts'
 import { t } from './language.ts'
+import { useVisit } from './lists.ts'
 import { toast } from './toast.ts'
 
 export type PlaceKind = Input<'sync.connect'>['kind']
@@ -190,12 +191,15 @@ export function placeTitle({ kind, name = '', url = '' }: SyncState): string {
 export function useCloud(kind: CloudKind, onDone: () => void) {
   const run = useRun()
   const client = useClient()
+  const visit = useVisit()
   const [invitation, setInvitation] = useState<Output<'sync.startCloud'>>()
   const [busy, setBusy] = useState(false)
   const sync = async () => {
     setBusy(true)
-    await run('sync.now', {})
+    const isSynced = await run('sync.now', {})
     setBusy(false)
+    // The feeds are here, and nobody has looked for their articles yet.
+    if (isSynced) void visit()
     onDone()
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: one sign-in for each time this opens
