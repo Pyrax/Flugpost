@@ -369,10 +369,10 @@ export function Checkbox({
   children: ReactNode
 }) {
   return (
-    <label className={cx('flex items-center text-[0.9375rem]', className)}>
+    <label className={cx('flex items-center wrap-anywhere text-[0.9375rem]', className)}>
       <input
         type="checkbox"
-        className="size-4 accent-accent"
+        className="size-4 flex-none accent-accent"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />
