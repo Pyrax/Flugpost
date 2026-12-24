@@ -82,6 +82,26 @@ test('applies rules to what the AI wrote, once', async () => {
   })
 })
 
+test('counts the alerts for articles that the AI rewrote together', async () => {
+  const { client, engine, pages, pass } = await withAi(({ messages }) => {
+    const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+    return JSON.stringify(list.map(({ id, title }) => ({ id, title: `Quake: ${title}` })))
+  })
+  await engine.tick()
+  const spec = { terms: ['quake'], maxPerDay: 2 }
+  await client.call('rules.save', { kind: 'alert', name: 'Quakes', spec })
+  pass(120)
+  const titles = ['Erdbeben', 'Beben im Norden', 'Terremoto', 'Seismic shock']
+  pages[feed] = rss(
+    'Alpha',
+    titles.map((title) => ({ title, age: -2 })),
+  )
+  await engine.tick()
+  await engine.tick()
+  const alerts = await client.call('notices.list', {})
+  expect(alerts.map(({ status }) => status).sort()).toEqual(['held', 'held', 'new', 'new'])
+})
+
 test('keeps keys inside the engine', async () => {
   const { client } = await withAi(() => '')
   const seen = JSON.stringify([

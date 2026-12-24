@@ -2,7 +2,7 @@ import { htmlToText } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
 import { chunk, marks, runAll, type Statement } from '../db.ts'
 import { readSpec } from '../rules.ts'
-import { alertsLeft, rewrittenStatements } from '../rulings.ts'
+import { alertsLeft, judgeRewritten } from '../rulings.ts'
 import { type AiChoices, readSettings, type Settings } from '../settings.ts'
 import { declined, noUse, readJson } from './answer.ts'
 import { askFor } from './ask.ts'
@@ -305,7 +305,7 @@ async function retell(
   texts: { id: string; title: string | null; summary: string | null }[],
 ): Promise<void> {
   const better = texts.filter(({ title, summary }) => title || summary)
-  if (better.length > 0) await runAll(context.db, await rewrittenStatements(context, better))
+  if (better.length > 0) await judgeRewritten(context, better)
   context.changed('articles')
 }
 

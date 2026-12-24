@@ -1,7 +1,7 @@
 import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
-import { chunk, type Db, first, marks, type Statement } from './db.ts'
+import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { noticeStatement } from './notices.ts'
 import { matches, type RuleSpec, readSpec } from './rules.ts'
 
@@ -164,10 +164,10 @@ async function toldStories(db: Db, rule: Rule, hits: Fresh[]): Promise<Set<strin
  * Rules also count for what an AI wrote for one person, such as an English title for a Japanese article.
  * Whatever the original matched was already handled when the article arrived.
  */
-export async function rewrittenStatements(
+export async function judgeRewritten(
   { db, userId, now }: Pick<Context, 'db' | 'userId' | 'now'>,
   texts: { id: string; title: string | null; summary: string | null }[],
-): Promise<Statement[]> {
+): Promise<void> {
   const rows = await db.all<{
     id: string
     feedId: string
@@ -185,14 +185,13 @@ export async function rewrittenStatements(
     [userId, ...texts.map(({ id }) => id)],
   )
   const written = new Map(texts.map((text) => [text.id, text]))
-  const statements: Statement[] = []
   for (const { feedId, isNews, content, ...row } of rows) {
     const before = { ...row, text: htmlToText(content), tags: JSON.parse(row.tags) }
     const { title, summary } = written.get(row.id) ?? {}
     const after = { ...before, title: title ?? row.title, text: summary ?? '', before }
     const feed = { id: feedId, fetched_at: isNews || null }
     const rules = await rulesFor(db, feedId, userId)
-    statements.push(...(await ruleStatements(db, feed, rules, [after], now())))
+    // One after the other, so that an alert counts for the next article: one for each story, and so many a day.
+    await runAll(db, await ruleStatements(db, feed, rules, [after], now()))
   }
-  return statements
 }
