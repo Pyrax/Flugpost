@@ -1,7 +1,9 @@
+import { queries } from '@flugpost/app/data'
 import { toast } from '@flugpost/app/toast'
+import { type Query, useIsFetching } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
-import { Button, toClipboard } from '../../ui/index.tsx'
+import { Button, Loading, Problem, toClipboard } from '../../ui/index.tsx'
 
 /** Whether only this computer knows an address. */
 export const isLocal = (address: string) => /^(localhost|127\.|\[::1\])/.test(new URL(address).host)
@@ -23,6 +25,23 @@ export function Section({
       )}
       <div className="mt-2">{children}</div>
     </section>
+  )
+}
+
+const failed = {
+  type: 'active',
+  predicate: ({ state }: Query) => Boolean(state.error && !state.data),
+} as const
+
+/** Until a page has what it shows. When that cannot be loaded, it says why and offers to try again. */
+export function Waiting() {
+  // Whenever something has arrived or failed, this looks again.
+  useIsFetching()
+  const error = queries.getQueryCache().findAll(failed)[0]?.state.error
+  return error ? (
+    <Problem error={error} retry={() => void queries.refetchQueries(failed)} />
+  ) : (
+    <Loading />
   )
 }
 

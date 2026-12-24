@@ -35,7 +35,6 @@ import {
   Dialog,
   Field,
   IconButton,
-  Loading,
   Switch,
   TextArea,
   useConfirm,
@@ -43,7 +42,7 @@ import {
   WebLink,
 } from '../../ui/index.tsx'
 import { DeviceAi } from './DeviceAi.tsx'
-import { Section } from './parts.tsx'
+import { Section, Waiting } from './parts.tsx'
 
 const privacyIcons: Record<Provider['privacy'], ReactNode> = {
   device: <Smartphone />,
@@ -68,7 +67,7 @@ export function Ai() {
   const run = useRun()
   const [adding, setAdding] = useState<Provider | 'choose'>()
   const trouble = useAiTrouble()
-  if (!ai || !settings) return <Loading />
+  if (!ai || !settings) return <Waiting />
   const ready = Boolean(ai.ready.texts || ai.ready.chat)
   const isConnected = ready || hasOwnService(ai)
   const isServerOwner = me?.host === 'server' && me.role === 'owner'
