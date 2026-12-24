@@ -539,6 +539,22 @@ test('searches in texts and outlets, with exceptions and filters', async () => {
   expect(await search('"')).toHaveLength(3)
 })
 
+test('searches in other languages than English', async () => {
+  const { client } = await setup({
+    [alpha]: rss('朝日新聞', [
+      { title: '東京で大雪、交通に影響', text: '<p>AIの時代</p>', age: 1 },
+      { title: '北京大学宣布新的研究计划', age: 2 },
+    ]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const search = async (query: string) =>
+    (await client.call('articles.list', { query })).articles.map(({ title }) => title.slice(0, 2))
+  expect(await search('大雪')).toEqual(['東京'])
+  expect(await search('title:交通 時代')).toEqual(['東京'])
+  expect(await search('研究 -大雪')).toEqual(['北京'])
+  expect(await search('新聞')).toEqual(['東京', '北京'])
+})
+
 test('shows what was bookmarked last at the top, on every page of the list', async () => {
   const { client, pass } = await setup({
     [alpha]: rss('Alpha', [

@@ -1,3 +1,4 @@
+import { dense } from './content/dense.ts'
 import type { Put, Statement } from './db.ts'
 
 /** Shown to people and to AIs, so both know what a search can do. */
@@ -111,7 +112,9 @@ function termSql(
   const words = text.match(/[\p{L}\p{N}]+/gu) ?? []
   const phrase = `"${words.join(' ')}"${isUnfinished ? '*' : ''}`
   // The index knows only letters and digits, so C++, C# and emoji are looked up in the text itself.
-  const hasSigns = words.length === 0 || /[\p{L}\p{N}][+#]/u.test(text)
+  const hasSigns = /[\p{L}\p{N}][+#]/u.test(text)
+  // It takes a whole sentence without spaces for one word, so it does not help to find what stands inside.
+  const isUnknown = words.length === 0 || new RegExp(`[${dense}]`).test(text)
 
   const like = (what: string, pattern: string) => `${what} LIKE ${put(pattern)} ESCAPE '\\'`
   const inFullText = (query: string) =>
@@ -121,7 +124,7 @@ function termSql(
   const outlet = 'coalesce(x.title, f.title)'
   const inOutlet = () =>
     `+${a}.feed_id IN (SELECT f.id FROM feeds f LEFT JOIN subscriptions x ON x.feed_id = f.id AND x.user_id = ${put(userId)}
-      WHERE ${like(outlet, `${part}%`)} OR ${like(outlet, `% ${part}%`)}
+      WHERE ${like(outlet, `${isUnknown ? '%' : ''}${part}%`)} OR ${like(outlet, `% ${part}%`)}
       OR ${like('f.site_url', `%//${text.includes('.') ? '%' : ''}${part}%`)})`
 
   switch (field) {
@@ -129,8 +132,7 @@ function termSql(
       return `+${a}.feed_id IN (SELECT y.feed_id FROM subscriptions y JOIN folders g ON g.id = y.folder_id
         WHERE y.user_id = ${put(userId)} AND y.deleted = 0 AND ${like('g.name', `%${part}%`)})`
     case 'title':
-      if (hasSigns) return like(`${a}.title`, `%${part}%`)
-      return `(${inFullText(`title : ${phrase}`)} OR ${inAiText('title')})`
+      return `(${hasSigns || isUnknown ? like(`${a}.title`, `%${part}%`) : inFullText(`title : ${phrase}`)} OR ${inAiText('title')})`
     case 'site':
       return inOutlet()
     case 'author':
@@ -152,10 +154,10 @@ function termSql(
       return `${a}.published_at ${field === 'after' ? '>=' : '<'} ${put(time)}`
     }
   }
-  const whole = `(${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content)`
-  if (words.length === 0) return `(${like(whole, `%${part}%`)})`
-  if (hasSigns) return `(${inFullText(`"${words.join(' ')}"`)} AND ${like(whole, `%${part}%`)})`
-  return `(${inFullText(phrase)} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
+  const inText = () =>
+    like(`(${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content)`, `%${part}%`)
+  if (hasSigns && !isUnknown) return `(${inFullText(`"${words.join(' ')}"`)} AND ${inText()})`
+  return `(${isUnknown ? inText() : inFullText(phrase)} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
 }
 
 /**
