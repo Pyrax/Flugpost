@@ -8,7 +8,9 @@
 @import "./reading.css" layer(components);
 @import "./justify.css" layer(components);
 @import "./read.css";
+@import "./toast.css" layer(components);
 @import "./filters.css";
+@import "./compare.css";
 @import "./touch.css";
 @import "./widths.css";
 

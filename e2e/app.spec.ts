@@ -104,6 +104,16 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await expect(page).toHaveURL(/connections$/)
 })
 
+test('follows something by its name on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/#/feeds/discover')
+  await page.getByRole('button', { name: 'YouTube' }).click()
+  // An open window that nobody sees would block the whole page.
+  await expect(page.getByRole('dialog').getByLabel('Channel or link')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('dialog')).toBeHidden()
+})
+
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
   test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')
@@ -255,6 +265,24 @@ test.describe('with a finger', () => {
       await goThereAndBack(story)
       await expect(story.locator('.photo')).toBeVisible()
     })
+  })
+
+  test('compares the AI version with the original, and keeps the place', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 480 })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Kyoto limits visitors/ }).tap()
+    const button = page.getByRole('button', { name: 'Compare with the original' })
+    const paragraph = page.getByText('The city wants to relieve its buses')
+    const original = page.getByText('昨年の紅葉の季節')
+    await paragraph.evaluate((it) => it.scrollIntoView())
+    const place = async () => Math.round((await paragraph.boundingBox())?.y ?? 0)
+    const before = await place()
+    await button.tap()
+    await expect(original).toBeInViewport()
+    expect(await place()).toBe(before)
+    await button.tap()
+    await expect(original).toBeHidden()
+    expect(await place()).toBe(before)
   })
 
   test('keeps an article as wide as the screen', async ({ page }) => {

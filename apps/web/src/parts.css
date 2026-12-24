@@ -106,6 +106,13 @@
 .appear {
   animation: appear 300ms;
 }
+/* A text that is still being written gets one paragraph after the other. */
+.coming .prose > * {
+  animation: appear 300ms;
+}
+.coming .prose:not(:empty) + * {
+  margin-top: 1.25rem;
+}
 /* Its button keeps its width when the word changes. */
 .tool-label {
   display: inline-grid;
@@ -454,6 +461,7 @@ body:has(.chat-panel) .toasts {
   position: sticky;
   top: 3rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.6rem;
 }
 .story {
@@ -551,7 +559,7 @@ body:has(.chat-panel) .toasts {
 }
 /* On a phone, the feeds of the list below come into sight first. */
 @media (max-width: 820px) {
-  [data-all="false"] > .services > :nth-child(n + 5),
+  [data-all="false"] > .services > .service:nth-child(n + 5),
   [data-all="false"] > .packages {
     display: none;
   }

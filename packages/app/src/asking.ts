@@ -205,6 +205,7 @@ const fieldNames: Record<string, string> = {
   'ai.titles': 'Rewrite titles',
   'ai.summaries': 'Write a short summary for each article',
   'ai.language': 'Rewrite other languages into',
+  'ai.articles': 'Translate whole articles',
   'ai.instructions': 'Your instructions',
   briefing: 'Briefing on Home',
   monthlyTokens: 'Stop for the month after',

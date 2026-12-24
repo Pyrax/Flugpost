@@ -1,4 +1,5 @@
-import type { ArticleRow, Node, Source } from '@flugpost/core'
+import { type ArticleRow, countWords, type Node, type Source } from '@flugpost/core'
+import { number, t } from './language.ts'
 import { parseRoute, pathOf, type Route } from './route.ts'
 
 /** What different sizes of one picture have in common: the file name without its size and ending. */
@@ -43,6 +44,18 @@ export function langOf(article: ArticleRow, part?: 'title' | 'excerpt'): string 
   const isByAi = part && ai[part]
   const text = isByAi ? article[part] : `${ai.title ? '' : title} ${ai.excerpt ? '' : excerpt}`
   return guessLanguage(text) || (isByAi ? undefined : lang) || undefined
+}
+
+const hasSpaces = (text: string) => !/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/.test(text)
+
+/** 420 to 130 words, 69% shorter. */
+export function lengthChange(before: string, after: string): string {
+  const [a, b] = [countWords(before), countWords(after)]
+  const words = t('{a} to {b} words', { a: number(a), b: number(b) })
+  // Between languages with and without spaces, a percentage says nothing about the length.
+  if (a === 0 || a === b || hasSpaces(before) !== hasSpaces(after)) return words
+  const percent = Math.round((Math.abs(b - a) / a) * 100)
+  return `${words}, ${t(b < a ? '{n}% shorter' : '{n}% longer', { n: number(percent) })}`
 }
 
 /** Many articles start with the photo that is already shown above the title. */

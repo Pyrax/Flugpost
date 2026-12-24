@@ -1,5 +1,5 @@
 import type { System } from '../context.ts'
-import { type Answer, estimate, problemOf, type Question, reported } from './answer.ts'
+import { type Answer, estimate, problemOf, type Question, reported, send } from './answer.ts'
 import type { Model } from './connections.ts'
 import { detailOf, headersOf, linesOf, toolsOf, urlBeside } from './openai.ts'
 
@@ -23,7 +23,7 @@ export async function askOllama(
   question: Question,
 ): Promise<Answer> {
   const needed = estimate(question, '').input * 1.5 + question.maxTokens
-  const response = await system.host.fetch(urlBeside(target, '/api/chat'), {
+  const response = await send(system, urlBeside(target, '/api/chat'), {
     method: 'POST',
     headers: headersOf(target),
     body: JSON.stringify({

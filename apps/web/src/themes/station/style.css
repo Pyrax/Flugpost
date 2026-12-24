@@ -355,6 +355,54 @@
       border-radius: 0;
     }
   }
+
+  /* A message has the ring of the window at its side, and its point goes around once while there is time to answer. */
+  .toast {
+    --side: 0.8rem;
+    --mark: 1.75rem;
+    --toast-edge: var(--line);
+    padding-inline-start: var(--side);
+    border-radius: 1.7rem;
+    font-weight: 600;
+  }
+  .toast-mark {
+    display: grid;
+    width: var(--mark);
+    height: var(--mark);
+    border: 1.5px solid color-mix(in oklab, var(--ink) 34%, transparent);
+    border-radius: 50%;
+  }
+  .toast[data-tone="error"] .toast-mark {
+    border-color: var(--alert);
+  }
+  .toast[data-tone="busy"] .toast-mark {
+    border-color: transparent;
+  }
+  .toast[data-tone="busy"] .toast-time,
+  .toast[data-tone="error"][data-runs="false"] .toast-time {
+    display: none;
+  }
+  .toast-button {
+    border-radius: 1.3rem;
+  }
+  .toast-time {
+    display: block;
+    /* The ring, and around it the room for the half of the point that is outside. */
+    inset: 0 auto 0 calc(var(--side) - 4px);
+    width: calc(var(--mark) + 8px);
+    height: calc(var(--mark) + 8px);
+    margin-block: auto;
+    background: radial-gradient(
+      circle at calc(100% - 4.75px) 50%,
+      var(--accent) 3.5px,
+      transparent 4px
+    );
+    transform-origin: 50%;
+    animation: turn var(--stay) linear both;
+  }
+  [data-runs="false"] > .toast-time {
+    animation: none;
+  }
 }
 
 @keyframes ruler {
@@ -363,5 +411,11 @@
       0 100%,
       0 0,
       0 0;
+  }
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
   }
 }
