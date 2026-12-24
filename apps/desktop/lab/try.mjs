@@ -16,6 +16,7 @@ import {
   sleep,
   snap,
   step,
+  swipe,
   tap,
   until,
 } from './device.mjs'
@@ -170,36 +171,17 @@ for (const [theme, mode] of [
           width: innerWidth * devicePixelRatio,
           height: innerHeight * devicePixelRatio,
         }))
-        // A tap has no movement. Whether Android sent one tells if an article opened for a reason.
-        await ask(() => {
-          window.touches_ = []
-          for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click'])
-            document.addEventListener(
-              type,
-              ({ timeStamp, clientY }) =>
-                window.touches_.push(
-                  `${type.slice(-4)} ${Math.round(timeStamp)} ${Math.round(clientY)}`,
-                ),
-              true,
-            )
-        })
-        const swipe = (from, to, time) =>
-          shell(
-            `input swipe ${Math.round(width / 2)} ${Math.round(height * from)} ${Math.round(width / 2)} ${Math.round(height * to)} ${time}`,
-          )
-        swipe(0.7, 0.45, 450)
+        const move = (from, to, steps) =>
+          swipe(width / 2, height * from, width / 2, height * to, steps)
+        move(0.7, 0.45, 12)
         await sleep(300)
         const top = await ask(() => document.querySelector('.home').scrollTop)
-        const touches = () => ask(() => window.touches_.splice(0).join(', ').slice(0, 900))
-        log('touches', await touches())
         await snap(`p-${name}`, 500)
-        swipe(0.7, 0.3, 350)
+        move(0.7, 0.3, 5)
         await sleep(900)
-        log('touches', await touches())
         const far = await ask(() => document.querySelector('.home').scrollTop)
-        swipe(0.3, 0.8, 350)
+        move(0.3, 0.8, 5)
         await sleep(1500)
-        log('touches', await touches())
         log('Home at', top, far, await ask(() => document.querySelector('.home').scrollTop))
         check(top > 50 && far > top, 'Home did not scroll')
       })
@@ -246,7 +228,7 @@ await step('a list scrolls, and keeps its place', async () => {
   })
   await film('d-list', 6, async () => {
     for (let i = 0; i < 3; i++) {
-      shell(`input swipe ${x} ${from} ${x} ${to} 320`)
+      swipe(x, from, x, to)
       await sleep(900)
     }
   })
@@ -267,7 +249,7 @@ await step('a list scrolls, and keeps its place', async () => {
   shell(`input tap ${at} ${y}`)
   await until(() => Boolean(document.querySelector('.reader-text')))
   await sleep(1500)
-  shell(`input swipe ${x} ${from} ${x} ${to} 320`)
+  swipe(x, from, x, to)
   await sleep(1200)
   log('article at', await ask(() => document.querySelector('.reader').scrollTop))
   await snap('d2-article')
@@ -291,7 +273,7 @@ await step('swipes an article and holds it for its menu', async () => {
     )
   log('before', await rows())
   await snap('t0-list')
-  shell(`input swipe ${x - 200} ${y} ${x + 420} ${y} 300`)
+  swipe(x - 200, y, x + 420, y)
   await snap('t1-swiped', 1200)
   log('after a swipe', await rows())
   await snap('t1-swiped-later', 2500)

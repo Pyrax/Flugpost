@@ -146,6 +146,20 @@ export const tap = async (selector, text) => {
   const { x, y } = await placeOf(selector, text)
   shell(`input tap ${x} ${y}`)
 }
+/**
+ * Moves a finger. "input swipe" waits for the app after each event, so a busy one gets no movement at all, which is a tap.
+ * Here every step is sent, however long it takes.
+ */
+export const swipe = (fromX, fromY, toX, toY, steps = 8) => {
+  const at = (step) =>
+    [fromX + ((toX - fromX) * step) / steps, fromY + ((toY - fromY) * step) / steps]
+      .map(Math.round)
+      .join(' ')
+  const moves = Array.from({ length: steps }, (_, step) => `input motionevent MOVE ${at(step + 1)}`)
+  shell(
+    [`input motionevent DOWN ${at(0)}`, ...moves, `input motionevent UP ${at(steps)}`].join('; '),
+  )
+}
 export const back = () => shell('input keyevent 4')
 export const go = async (hash) => {
   await ask((hash) => location.assign(hash), hash)
