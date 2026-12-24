@@ -151,15 +151,33 @@ function stepOf(
     : { name, summary }
 }
 
+/** The chats that are being answered right now. */
+const answering = new Set<string>()
+
+async function answerIn(context: Context, chatId: string, work: () => Promise<unknown>) {
+  answering.add(chatId)
+  try {
+    await work()
+  } finally {
+    answering.delete(chatId)
+    context.changed('chats')
+  }
+}
+
+/** Whether a chat ends without an answer and none is on its way: it failed, or the app was closed too early. */
+const isUnanswered = (chatId: string, stored: Stored[]) =>
+  !answering.has(chatId) && stored.length > 0 && stored.at(-1)?.role !== 'assistant'
+
 /** In the order in which it happened, so that nothing new ever appears above what a person reads already. */
 export async function readChat(
   context: Context,
   registry: Registry,
   chatId: string,
-): Promise<ChatMessage[]> {
+): Promise<{ messages: ChatMessage[]; isUnanswered: boolean }> {
   const shown: ChatMessage[] = []
   const calls = new Map<string, { name?: string; steps: ChatMessage['steps'] }>()
-  for (const message of await readStored(context, chatId)) {
+  const stored = await readStored(context, chatId)
+  for (const message of stored) {
     if (message.role === 'tool') {
       const { name, steps } = calls.get(message.callId) ?? {}
       if (name && message.text !== notAsked) steps?.push(stepOf(registry, name, message))
@@ -175,7 +193,12 @@ export async function readChat(
         })
     }
   }
-  return shown.filter(({ text, steps, pending }) => text.trim() || steps.length > 0 || pending)
+  return {
+    messages: shown.filter(
+      ({ text, steps, pending }) => text.trim() || steps.length > 0 || pending,
+    ),
+    isUnanswered: isUnanswered(chatId, stored),
+  }
 }
 
 export async function send(
@@ -184,26 +207,31 @@ export async function send(
   input: { chatId?: string; text: string; articleId?: string },
 ): Promise<{ chatId: string }> {
   const { db, userId, now } = context
-  let { chatId } = input
-  if (chatId) {
+  const { chatId = newId(now()), text } = input
+  if (input.chatId) {
     const chat = await first(db, 'SELECT 1 AS yes FROM chats WHERE id = ? AND user_id = ?', [
       chatId,
       userId,
     ])
     if (!chat) throw new UserError('This chat no longer exists.', 404)
-    // A new message instead of an answer to a question means no.
-    await settle(context, registry, chatId, [])
   } else {
-    chatId = newId(now())
-    const title = input.text.replace(/\s+/g, ' ').slice(0, 80)
+    const title = text.replace(/\s+/g, ' ').slice(0, 80)
     await db.run(
       'INSERT INTO chats (id, user_id, title, article_id, updated_at) VALUES (?, ?, ?, ?, ?)',
       [chatId, userId, title, input.articleId ?? null, now()],
     )
   }
-  await append(context, chatId, { role: 'user', text: input.text })
-  context.changed('chats')
-  await think(context, registry, chatId)
+  const stored = await readStored(context, chatId)
+  // Who asks the same once more after a failure wants an answer, and not the question twice.
+  const isAgain =
+    isUnanswered(chatId, stored) && text === stored.findLast(({ role }) => role === 'user')?.text
+  await answerIn(context, chatId, async () => {
+    // A new message instead of an answer to a question means no.
+    await settle(context, registry, chatId, [])
+    if (!isAgain) await append(context, chatId, { role: 'user', text })
+    context.changed('chats')
+    await think(context, registry, chatId)
+  })
   return { chatId }
 }
 
@@ -214,7 +242,9 @@ export async function confirm(
   chatId: string,
   callIds: string[],
 ): Promise<void> {
-  if (await settle(context, registry, chatId, callIds)) await think(context, registry, chatId)
+  await answerIn(context, chatId, async () => {
+    if (await settle(context, registry, chatId, callIds)) await think(context, registry, chatId)
+  })
 }
 
 async function settle(

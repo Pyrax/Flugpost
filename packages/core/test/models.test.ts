@@ -163,6 +163,20 @@ test('says so when the assistant gets nothing, and the chat goes on', async () =
   expect(contents.every(Boolean)).toBe(true)
 })
 
+test('keeps a question that got no answer, and asks it again without a copy', async () => {
+  const replies = [new Response('', { status: 500 }), said('Hello')]
+  const { client, send } = await connected('mistral', { reply: () => replies.shift() as object })
+  await expect(send('Hi')).rejects.toThrow('has a problem')
+  const [chat] = await client.call('chat.list', {})
+  const read = () => client.call('chat.get', { id: chat?.id ?? '' })
+  expect(await read()).toMatchObject({ isUnanswered: true, messages: [{ text: 'Hi' }] })
+  await send('Hi', chat?.id)
+  expect(await read()).toMatchObject({
+    isUnanswered: false,
+    messages: [{ text: 'Hi' }, { text: 'Hello' }],
+  })
+})
+
 test('sends each service the history of a chat as it wants it', async () => {
   const call = (thoughts?: string) => ({
     choices: [

@@ -27,7 +27,7 @@ import { Menu } from '../ui/menu.tsx'
 
 function Chat({ page }: { page?: boolean }) {
   const { send: waiting } = chatPanel.use()
-  const { chatId, about, turns, isLoading, isBusy } = useChat()
+  const { chatId, about, turns, isLoading, isBusy, unanswered } = useChat()
   const { data: ai } = useData('ai.state')
   const { data: article } = useData(
     'articles.get',
@@ -62,10 +62,10 @@ function Chat({ page }: { page?: boolean }) {
 
   const submit = async (value: string) => {
     if (!value.trim() || isBusy) return
-    setText('')
+    if (value === text) setText('')
     // The keyboard of a phone would cover the answer.
     if (isTouch() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (!(await send(value.trim()))) setText(value)
+    if (!(await send(value.trim()))) setText((now) => now || value)
   }
 
   if (ai && !ready)
@@ -134,6 +134,18 @@ function Chat({ page }: { page?: boolean }) {
           // biome-ignore lint/suspicious/noArrayIndexKey: turns are only ever added
           <TurnView key={index} turn={turn} />
         ))}
+        {unanswered && (
+          <p className="mt-5 text-[0.9375rem] text-muted" role="status">
+            {t('This question has no answer.')}{' '}
+            <button
+              type="button"
+              className="ms-1 text-accent underline-offset-4 hover:underline"
+              onClick={() => void submit(unanswered)}
+            >
+              {t('Ask again')}
+            </button>
+          </p>
+        )}
       </div>
       <form
         className="flex-none border-line border-t p-3"

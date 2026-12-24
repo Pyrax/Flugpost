@@ -28,7 +28,7 @@ export const chatCommandsOf = (registry: () => Record<string, Command>) => ({
         [id, context.userId],
       )
       if (!chat) throw new UserError('This chat no longer exists.', 404)
-      return { ...chat, messages: await readChat(context, registry(), id) }
+      return { ...chat, ...(await readChat(context, registry(), id)) }
     },
   }),
   'chat.send': command({

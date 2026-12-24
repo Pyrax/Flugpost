@@ -32,6 +32,7 @@ export interface Live {
   before: number
   answers: { id: string; text: string }[]
   isBusy: boolean
+  hasFailed?: boolean
 }
 const live = store<Live | undefined>(undefined)
 
@@ -69,7 +70,7 @@ export function turnsOf(stored: ChatMessage[], now?: Live): Turn[] {
 }
 
 const readChat = (chatId?: string) =>
-  queries.getQueryData<Output<'chat.get'>>(['chat.get', { id: chatId }])?.messages ?? []
+  queries.getQueryData<Output<'chat.get'>>(['chat.get', { id: chatId }])
 
 /** The chat that is open. */
 export function useChat() {
@@ -77,12 +78,18 @@ export function useChat() {
   const now = live.use()
   const { data: chat } = useData('chat.get', { id: chatId ?? '' }, { enabled: Boolean(chatId) })
   const isHere = now?.chatId === chatId
+  const turns = turnsOf((chatId && chat?.messages) || [], isHere ? now : undefined)
+  const isBusy = Boolean(now?.isBusy)
+  // A server that could not be reached does not know the question.
+  const isUnsent = isHere && now?.hasFailed && turns.at(-1)?.answers.length === 0
   return {
     chatId,
     about: chat?.articleId ?? articleId,
-    turns: turnsOf((chatId && chat?.messages) || [], isHere ? now : undefined),
+    turns,
     isLoading: Boolean(chatId) && !chat && !isHere,
-    isBusy: Boolean(now?.isBusy),
+    isBusy,
+    /** The last question of the chat, when it can be asked again. */
+    unanswered: !isBusy && (chat?.isUnanswered || isUnsent) ? turns.at(-1)?.question : undefined,
   }
 }
 
@@ -117,15 +124,22 @@ export function useChatEvents(): void {
   )
 }
 
-/** Shows what comes back while the assistant works. Holds false when that failed. */
+/** Shows what comes back while the assistant works. After a failure, the question stays in its chat, if it got one. */
 async function follow<T>(start: Pick<Live, 'chatId' | 'question'>, work: () => Promise<T | false>) {
-  const before = turnsOf(readChat(start.chatId)).length
-  live.set({ ...start, before, answers: [], isBusy: true })
+  const { messages = [], isUnanswered } = readChat(start.chatId) ?? {}
+  const turns = turnsOf(messages)
+  // A question that is asked again stands there already.
+  const isAgain = isUnanswered && turns.at(-1)?.question === start.question
+  live.set({ ...start, before: turns.length - Number(isAgain), answers: [], isBusy: true })
   const result = await work()
-  live.set((now) => (result === false ? undefined : now && { ...now, isBusy: false }))
+  live.set((now) => {
+    if (result !== false) return now && { ...now, isBusy: false }
+    return now?.chatId ? { ...now, answers: [], isBusy: false, hasFailed: true } : undefined
+  })
   return result
 }
 
+/** Holds false when the question did not get into a chat. */
 export function useSend() {
   const run = useRun()
   return async (text: string) => {
@@ -133,9 +147,7 @@ export function useSend() {
     const input = { chatId, articleId: chatId ? undefined : articleId, text }
     const result = await follow({ chatId, question: text }, () => run('chat.send', input))
     if (result) nameChat(result.chatId)
-    // The question is back in its field then, so a new chat starts anew as well.
-    else chatPanel.set((panel) => ({ ...panel, chatId }))
-    return Boolean(result)
+    return Boolean(live.get())
   }
 }
 
