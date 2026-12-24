@@ -6,7 +6,7 @@ import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { realId } from './id.ts'
 import { longestKeep } from './prune.ts'
-import { ruleStatements } from './rulings.ts'
+import { type Rule, ruleStatements, rulesFor } from './rulings.ts'
 import { indexStatement } from './search.ts'
 import { readTerms, Stories, type StoryItem, termsOf, writeTerms } from './stories.ts'
 
@@ -16,6 +16,7 @@ const maxContent = 400_000
 /** What the visits of many feeds share, so that it is read from the database only once. */
 export interface Round {
   stories?: Stories
+  keepDays?: Promise<number>
 }
 
 interface Target {
@@ -26,13 +27,21 @@ interface Target {
 
 type Incoming = ParsedArticle & { id: string; publishedAt: number }
 
-/** Stores what is new or was edited. Returns how many articles are new. */
-export async function storeArticles(
+/** What a visit brought, next to what is here already. */
+interface Found {
+  fresh: Incoming[]
+  edited: Incoming[]
+  rules: Rule[]
+  lang?: string
+}
+
+/** Reads all that is needed to store the articles. Several feeds can do that at the same time. */
+export async function compareArticles(
   system: System,
   feed: Target,
   parsed: ParsedFeed,
   round: Round,
-): Promise<number> {
+): Promise<Found> {
   const { db } = system
   const now = system.now()
   const incoming = parsed.articles.map(
@@ -47,24 +56,47 @@ export async function storeArticles(
     }),
   )
   await keepOldIds(db, feed, incoming)
-  const { fresh, edited } = await compare(db, feed, incoming, now)
+  const [changes, rules] = await Promise.all([
+    compare(db, feed, incoming, now, round),
+    rulesFor(db, feed.id),
+  ])
+  return { ...changes, rules, lang: parsed.lang }
+}
+
+/**
+ * Stores what is new or was edited, and does the rest of the visit in the same go. Returns how many articles are new.
+ * Feeds do this one after the other. Otherwise two that bring the same story at once would not see each other, and each
+ * could use up the daily maximum of an alert.
+ */
+export async function storeArticles(
+  system: System,
+  feed: Target,
+  { fresh, edited, rules, lang }: Found,
+  round: Round,
+  rest: Statement[],
+): Promise<number> {
+  const { db, host } = system
+  const now = system.now()
   const items = await toItems(db, feed, fresh, now, round)
   const news = fresh.map((article, index) => ({ ...article, item: items[index] as StoryItem }))
   const statements = [
-    ...news.flatMap((article) => insertion(article, feed.id, parsed.lang, now)),
+    ...news.flatMap((article) => insertion(article, feed.id, lang, now)),
     ...edited.flatMap((article) => correction(article, feed.id)),
     ...(await ruleStatements(
       db,
       feed,
+      rules,
       news.map(({ item, ...article }) => ({ ...article, storyId: item.storyId })),
       now,
     )),
+    ...rest,
   ]
   for (const part of chunk(statements, 60)) {
     await breathe()
     await db.batch(part)
   }
-  if (fresh.length > 0) await adoptCopies(db, feed)
+  // On a device, nobody else can have brought one.
+  if (fresh.length > 0 && host.kind === 'server') await adoptCopies(db, feed)
   return fresh.length
 }
 
@@ -80,22 +112,22 @@ async function keepOldIds(db: Db, feed: Target, incoming: Incoming[]): Promise<v
 }
 
 /** Tells apart what is new, what was edited and what needs no work. */
-async function compare(db: Db, feed: Target, incoming: Incoming[], now: number) {
-  const known = new Map<string, { title: string; content: string; feedId: string }>()
-  const gone = new Set<string>()
-  for (const ids of chunk(incoming.map((article) => article.id))) {
-    const rows = await db.all<{ id: string; title: string; content: string; feedId: string }>(
-      `SELECT id, title, content, feed_id AS feedId FROM articles WHERE id IN (${marks(ids.length)})`,
-      ids,
-    )
-    for (const row of rows) known.set(row.id, row)
-    const removed = await db.all<{ id: string }>(
-      `SELECT id FROM gone WHERE id IN (${marks(ids.length)})`,
-      ids,
-    )
-    for (const { id } of removed) gone.add(id)
-  }
-  const cutoff = feed.fetched_at ? now - (await longestKeep(db)) * day : 0
+async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, round: Round) {
+  type Known = { id: string; title: string; content: string; feedId: string; isGone: number }
+  const lists = await Promise.all(
+    chunk(incoming.map(({ id }) => id)).map((ids) =>
+      db.all<Known>(
+        `SELECT id, title, content, feed_id AS feedId, 0 AS isGone FROM articles WHERE id IN (${marks(ids.length)})
+          UNION ALL SELECT id, '', '', '', 1 FROM gone WHERE id IN (${marks(ids.length)})`,
+        [...ids, ...ids],
+      ),
+    ),
+  )
+  const rows = lists.flat()
+  const known = new Map(rows.filter(({ isGone }) => !isGone).map((row) => [row.id, row]))
+  const gone = new Set(rows.filter(({ isGone }) => isGone).map(({ id }) => id))
+  if (feed.fetched_at) round.keepDays ??= longestKeep(db)
+  const cutoff = round.keepDays && feed.fetched_at ? now - (await round.keepDays) * day : 0
   return {
     fresh: incoming.filter(
       ({ id, publishedAt }) => !known.has(id) && !gone.has(id) && publishedAt >= cutoff,
