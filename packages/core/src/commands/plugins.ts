@@ -13,7 +13,7 @@ import {
 } from '../plugins.ts'
 import { readValue, saveValue } from '../settings.ts'
 
-type Registry = Record<string, Command>
+export type Registry = Record<string, Command>
 
 /** Plugins run in a closed frame and reach the app only through commands. These are the ones they may ask for. */
 const mayUse = (name: string, { access, effect }: Command) =>
@@ -24,7 +24,10 @@ const mayUse = (name: string, { access, effect }: Command) =>
   !name.startsWith('chat.')
 
 /** The installed plugins. Their commands are checked again, because what they may use can change between versions. */
-async function installed({ db, userId }: Context, registry: Registry): Promise<Plugin[]> {
+export async function installedPlugins(
+  { db, userId }: Context,
+  registry: Registry,
+): Promise<Plugin[]> {
   const list = (await readValue<unknown[]>(db, userId, pluginsKey)) ?? []
   return list.flatMap((entry) => {
     const { success, data } = installedSchema.safeParse(entry)
@@ -74,7 +77,7 @@ const origin = z.object({
 type Origin = z.infer<typeof origin>
 
 /** Marks the plugins that come with the app. */
-const ours = 'flugpost'
+export const ours = 'flugpost'
 const sourceOf = ({ url, isOurs }: Origin) => url ?? (isOurs ? ours : null)
 
 async function load(context: Context, { url, source }: Origin, registry: Registry) {
@@ -226,7 +229,7 @@ async function callFor(
 
 /** Plugins use the full list of commands, which contains these here. The engine passes it in. */
 export const pluginCommandsOf = (registry: () => Registry) => {
-  const read = (context: Context) => installed(context, registry())
+  const read = (context: Context) => installedPlugins(context, registry())
   const change = async (context: Context, id: string, changed: (plugin: Plugin) => Plugin) => {
     const list = await read(context)
     const next = list.map((plugin) => (plugin.id === id ? changed(plugin) : plugin))
