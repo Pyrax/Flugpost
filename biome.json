@@ -90,7 +90,6 @@
         "apps/web/src/client/demo/ai.ts",
         "apps/web/src/client/demo/seed.ts",
         "apps/web/src/plugins/host.tsx",
-        "apps/web/src/views/Door.tsx",
         "packages/core/src/http.ts"
       ],
       "linter": {
@@ -105,12 +104,9 @@
       "includes": [
         "apps/server/src/app.ts",
         "apps/web/public/plugin.html",
-        "apps/web/src/client/demo/ai.ts",
         "apps/web/src/client/demo/seed.ts",
         "apps/web/src/reading/List.tsx",
-        "apps/web/src/reading/Reader.tsx",
-        "apps/web/src/views/Feeds.tsx",
-        "apps/web/src/views/settings/Plugins.tsx"
+        "apps/web/src/reading/Reader.tsx"
       ],
       "linter": {
         "rules": {
@@ -121,11 +117,7 @@
       }
     },
     {
-      "includes": [
-        "apps/web/src/app/App.tsx",
-        "apps/web/src/style.css",
-        "apps/web/src/views/settings/More.tsx"
-      ],
+      "includes": ["apps/web/src/app/App.tsx", "apps/web/src/style.css"],
       "linter": {
         "rules": {
           "style": {
