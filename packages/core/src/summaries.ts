@@ -7,6 +7,7 @@ import { hasBudget } from './ai/usage.ts'
 import { firstLine } from './content/markdown.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
+import { noAnswer } from './feed/health.ts'
 import { mayLeave, mayTell } from './mail/privacy.ts'
 import { noticeStatement } from './notices.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
@@ -349,6 +350,19 @@ function localTime(now: number, timeZone: string) {
   }
 }
 
+/**
+ * Whether this device has no network, as far as the feeds can tell. A summary would have only the articles of yesterday
+ * then, and after three tries it would be one without the AI.
+ */
+async function isAway({ db, now }: Context): Promise<boolean> {
+  const feeds = await first<{ lost: number; loadedAt: number | null }>(
+    db,
+    'SELECT count(CASE WHEN error = ? THEN 1 END) AS lost, max(fetched_at) AS loadedAt FROM feeds',
+    [noAnswer],
+  )
+  return Boolean(feeds?.lost) && now() - (feeds?.loadedAt ?? 0) > 10 * 60_000
+}
+
 interface DigestState {
   date: string
   /** How often writing failed on this day. */
@@ -372,7 +386,7 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
     return false
   }
   const state = before.date === date ? before : { date, failures: 0, isDone: false }
-  if (time < digests.at || state.isDone) return false
+  if (time < digests.at || state.isDone || (await isAway(context))) return false
   const due: { kind: keyof typeof lengths; topic?: string }[] = []
   if (digests.daily) due.push({ kind: 'day' })
   if (digests.weekly && weekday === 'Mon') due.push({ kind: 'week' })

@@ -490,6 +490,33 @@ test('writes a daily summary with and without an AI', async () => {
   })
 })
 
+test('waits with the summary of the day until there is a network', async () => {
+  let isOnline = true
+  const ai = fakeAi(() => 'The budget dominated [1].')
+  const { client, engine, pass } = await setup(
+    { [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]) },
+    {
+      fetch: (url, init) =>
+        isOnline ? ai.fetch(url, init) : Promise.reject(new Error('fetch failed')),
+    },
+    () => (isOnline ? undefined : Promise.reject(new Error('fetch failed'))),
+  )
+  await client.call('feeds.add', { url: feed })
+  await client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1' })
+  await engine.tick()
+  isOnline = false
+  pass(20 * 60)
+  for (let minute = 0; minute < 45; minute += 5) {
+    await engine.tick()
+    pass(5)
+  }
+  expect(await client.call('summaries.list', {})).toEqual([])
+  isOnline = true
+  pass(60)
+  await engine.tick()
+  expect(await client.call('summaries.list', {})).toMatchObject([{ model: 'small' }])
+})
+
 test('writes the first summary on the same day when its time is still to come', async () => {
   const { client, engine, pass } = await setup({
     [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]),
