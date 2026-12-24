@@ -1,7 +1,6 @@
 import '@fontsource-variable/figtree'
 import './style.css'
 import { type HomeModel, places } from '@flugpost/app/home'
-import { t } from '@flugpost/app/language'
 import day from '@flugpost/themes/pictures/altitude/day.webp'
 import clouds from '@flugpost/themes/pictures/altitude/day-near.webp'
 import night from '@flugpost/themes/pictures/altitude/night.webp'
@@ -50,7 +49,7 @@ function Home({ home }: { home: HomeModel }) {
             <Story key={article.id} article={article} home={home} look="small" />
           ))}
         </div>
-        <Latest home={home} articles={rest()} title={t('Latest')} />
+        <Latest home={home} articles={rest()} />
       </div>
     </div>
   )

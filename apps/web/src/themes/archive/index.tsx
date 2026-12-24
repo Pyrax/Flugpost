@@ -11,10 +11,10 @@ import { type HomeModel, outletCount, places } from '@flugpost/app/home'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow } from '@flugpost/core'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Photo } from '../../ui/index.tsx'
-import { Briefing, Counts, Latest, Story, storyPath } from '../parts.tsx'
+import { Hold, Story, storyPath } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 /** The photos on the walls. The hall stays the same while someone moves through the app. */
@@ -208,10 +208,7 @@ function Home({ home }: { home: HomeModel }) {
   const { at, move, front: place, isNew, settle, tall } = useTravel()
   const { latest, lead: top } = home
   const { take, rest } = places(home)
-  const photos = useMemo(
-    () => [...new Set(home.features.flatMap(({ imageUrl }) => imageUrl ?? []))].slice(0, 16),
-    [home.features],
-  )
+  const photos = [...new Set(home.features.flatMap(({ imageUrl }) => imageUrl ?? []))].slice(0, 16)
   const key = photos.join()
   // biome-ignore lint/correctness/useExhaustiveDependencies: the photos are in the key
   useEffect(() => {
@@ -274,16 +271,11 @@ function Home({ home }: { home: HomeModel }) {
         </section>
         <TimeBar home={home} at={at} onMove={move} />
       </div>
-      <div className="hold">
-        <div className="hold-side">
-          <h1 className="head text-3xl">
-            {home.news.count} {home.news.since}
-          </h1>
-          <Briefing home={home} />
-          <Counts home={home} />
-        </div>
-        <Latest home={home} articles={at === 0 ? rest() : latest} title={t('Latest')} />
-      </div>
+      <Hold home={home} articles={at === 0 ? rest() : latest}>
+        <h1 className="head text-3xl">
+          {home.news.count} {home.news.since}
+        </h1>
+      </Hold>
     </div>
   )
 }
