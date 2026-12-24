@@ -1,6 +1,12 @@
 import { useRun } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
-import { languageFrom, languageNames, useAddFeed, useFirstFeeds } from '@flugpost/app/feeds'
+import {
+  foundAbout,
+  languageFrom,
+  languageNames,
+  useAddFeed,
+  useFirstFeeds,
+} from '@flugpost/app/feeds'
 import { plural, t } from '@flugpost/app/language'
 import { toasts } from '@flugpost/app/toast'
 import { languages } from '@flugpost/core'
@@ -189,14 +195,14 @@ function ChooseFeeds({ onNext, onSkip }: { onNext: () => void; onSkip: () => voi
           {t('Or add a website you already know')}
         </text>
         <Field
-          value={website.url}
-          onChange={website.setUrl}
+          value={website.text}
+          onChange={website.setText}
           onDone={(url) => void website.find(url)}
           done="go"
-          placeholder={t('Address of a website or feed')}
+          placeholder={t('Website, r/community, @name@server')}
           problem={website.problem}
         />
-        {website.url.trim() ? (
+        {website.text.trim() ? (
           <Button icon={Plus} busy={website.busy} onTap={() => void website.find()}>
             {t('Add')}
           </Button>
@@ -210,7 +216,7 @@ function ChooseFeeds({ onNext, onSkip }: { onNext: () => void; onSkip: () => voi
             <view className="flex min-w-0 flex-1 flex-col gap-0.5">
               <text className="text-base text-ink leading-snug">{feed.title}</text>
               <text className="text-muted text-sm" text-maxline="1">
-                {feed.url}
+                {foundAbout(feed)}
               </text>
             </view>
             <Icon icon={Plus} color="accent" />

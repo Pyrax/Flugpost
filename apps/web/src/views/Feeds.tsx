@@ -39,6 +39,7 @@ import {
   useDraft,
 } from '../ui/index.tsx'
 import { Discover } from './Discover.tsx'
+import { Found } from './Sources.tsx'
 import { Statistics } from './Statistics.tsx'
 
 type Tab = 'yours' | 'discover' | 'statistics'
@@ -78,7 +79,8 @@ const openFeed = (id: string) => navigate({ view: 'feed', id })
 
 /** Adds a feed by the address of a feed or a website. When a site offers several, the person chooses. */
 export function AddFeed() {
-  const { url, setUrl, busy, adding, found, problem, find, add } = useAddFeed(openFeed)
+  const finder = useAddFeed(openFeed)
+  const { text, setText, busy, problem, find } = finder
   return (
     <div className="grid gap-3">
       <form
@@ -90,51 +92,20 @@ export function AddFeed() {
       >
         <input
           className="input"
-          aria-label={t('Address of a website or feed')}
-          placeholder={t('Address of a website or feed')}
-          inputMode="url"
+          aria-label={t('Website or feed')}
+          placeholder={t('Website, r/community, @name@server')}
           autoCapitalize="none"
           spellCheck={false}
-          value={url}
+          value={text}
           aria-invalid={Boolean(problem)}
-          onChange={(event) => setUrl(event.target.value)}
+          onChange={(event) => setText(event.target.value)}
         />
-        <Button look="solid" type="submit" busy={busy} disabled={!url.trim()}>
+        <Button look="solid" type="submit" busy={busy} disabled={!text.trim()}>
           {!busy && <Plus className="size-4" />}
           {t('Add')}
         </Button>
       </form>
-      {problem && (
-        <p role="alert" className="flex items-start gap-2 text-[0.9375rem] text-alert">
-          <CircleAlert className="mt-0.5 size-4 flex-none" /> {problem}
-        </p>
-      )}
-      {found && (
-        <div className="rounded-ui border border-line">
-          <p className="px-4 pt-3 pb-1 font-semibold text-[0.9375rem]">
-            {t('This website has several feeds')}
-          </p>
-          {found.map((feed) => (
-            <div
-              key={feed.url}
-              className="flex items-center gap-3 border-line px-4 py-2.5 not-first:border-t"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{feed.title}</div>
-                <div className="truncate text-muted text-sm">{feed.url}</div>
-              </div>
-              <Button
-                small
-                busy={adding === feed.url}
-                disabled={Boolean(adding)}
-                onClick={() => void add(feed)}
-              >
-                {t('Add')}
-              </Button>
-            </div>
-          ))}
-        </div>
-      )}
+      <Found finder={finder} />
     </div>
   )
 }

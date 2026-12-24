@@ -1,6 +1,7 @@
 import type { System } from './context.ts'
 import { chunk, type Db, first, marks, type Statement } from './db.ts'
-import { articleId, type ParsedFeed, parseFeed } from './feed/parse.ts'
+import { isPage, readFeed } from './feed/page.ts'
+import { articleId, type ParsedFeed } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
 import type { HttpResponse } from './http.ts'
 import { noticeStatement } from './notices.ts'
@@ -56,9 +57,10 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
       return 0
     }
     if (!response.ok) throw new Error(statusText(response.status))
-    const parsed = parseFeed(response.text, feed.fetch_url, now())
+    const parsed = readFeed(response.text, isPage(feed.url) ? feed.url : feed.fetch_url, now())
     const added = await storeArticles(system, feed, parsed)
-    if (!feed.fetched_at) await markOldRead(system, feed.id)
+    // Pages often have no dates, so only the top of the list counts as new there.
+    if (!feed.fetched_at) await markOldRead(system, feed.id, undefined, isPage(feed.url) ? 0 : 7)
     const icon =
       feed.icon_url ??
       parsed.iconUrl ??
@@ -80,13 +82,18 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
 }
 
 /** A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. */
-export async function markOldRead({ db, now }: System, id: string, userId?: string): Promise<void> {
+export async function markOldRead(
+  { db, now }: System,
+  id: string,
+  userId?: string,
+  days = 7,
+): Promise<void> {
   await db.run(
     `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT s.user_id, a.id, 1, ? FROM
       (SELECT id, published_at, row_number() OVER (ORDER BY published_at DESC) AS place FROM articles WHERE feed_id = ?) a
       JOIN subscriptions s ON s.feed_id = ? AND s.deleted = 0 ${userId ? 'AND s.user_id = ?' : ''}
       WHERE a.place > 5 AND a.published_at < ? ON CONFLICT DO NOTHING`,
-    [now(), id, id, ...(userId ? [userId] : []), now() - 7 * day],
+    [now(), id, id, ...(userId ? [userId] : []), now() - days * day],
   )
 }
 

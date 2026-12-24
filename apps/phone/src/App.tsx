@@ -24,7 +24,7 @@ import { useTheme } from './themes/index.ts'
 import { cx, Problem, Tap } from './ui/index.tsx'
 import { closeSheet, hasSheet, Sheets } from './ui/sheet.tsx'
 import { Chat } from './views/Chat.tsx'
-import { Discover } from './views/Discover.tsx'
+import { Discover, FollowSource } from './views/Discover.tsx'
 import { EditFeed, EditFolder } from './views/EditFeed.tsx'
 import { Feeds } from './views/Feeds.tsx'
 import { Home } from './views/Home.tsx'
@@ -165,12 +165,14 @@ function Screen({ route }: { route: Route }): ReactNode {
   }
 }
 
-/** "discover", "discover https://…", "statistics", "edit …" and "folder …" are screens of their own. */
+/** "discover", "discover https://…", "source youtube", "statistics", "edit …" and "folder …" are screens of their own. */
 function FeedsScreen({ id = '' }: { id?: string }) {
   const [name, rest] = id.split(' ')
   switch (name) {
     case 'discover':
       return <Discover address={rest} />
+    case 'source':
+      return <FollowSource id={rest ?? ''} />
     case 'statistics':
       return <Statistics />
     case 'edit':

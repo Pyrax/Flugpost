@@ -2,8 +2,9 @@ import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, first, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
-import { completeUrl, discover } from '../feed/discover.ts'
+import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
 import { feedId, hostOf, shortTitle } from '../feed/parse.ts'
+import { sourceOfShort } from '../feed/sources.ts'
 import { newId } from '../id.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { type FeedRow, markOldRead, refreshDue, refreshFeed } from '../refresh.ts'
@@ -93,13 +94,23 @@ const list = command({
 })
 
 const find = command({
-  summary: 'Find the feeds behind a web address',
+  summary:
+    'Find the feeds behind a web address, a short form such as r/linux, or the name of a well-known outlet',
   effect: 'read',
   input: z.object({ url: z.string().trim().min(3).max(2000) }),
-  async run({ http }, { url }) {
-    if (!completeUrl(url))
-      throw new UserError('Enter the address of a website or feed, such as example.com.')
+  async run({ http }, { url }): Promise<{ feeds: FeedCandidate[] }> {
     try {
+      const source = sourceOfShort(url)
+      if (source) return { feeds: await findAt(source, url, http) }
+      if (!completeUrl(url)) {
+        const words = url.toLowerCase().split(/\s+/)
+        const feeds = catalog.filter(({ title }) =>
+          words.every((word) => title.toLowerCase().includes(word)),
+        )
+        if (feeds.length > 0)
+          return { feeds: feeds.slice(0, 8).map((feed) => ({ ...feed, description: feed.about })) }
+        throw new UserError('Enter the address of a website or feed, such as example.com.')
+      }
       return { feeds: await discover(url, http) }
     } catch (error) {
       if (error instanceof UserError) throw error

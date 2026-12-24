@@ -1,4 +1,10 @@
-import { type CatalogFeed, type FeedCandidate, languages, topics } from '@flugpost/core'
+import {
+  type CatalogFeed,
+  type FeedCandidate,
+  languages,
+  type Output,
+  topics,
+} from '@flugpost/core'
 import { useMemo, useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
@@ -43,23 +49,23 @@ export function useFollow(open: (id: string) => void) {
   }
 }
 
-/** Finds the feeds of a website. When there is only one it is added at once, otherwise the person chooses. */
-export function useAddFeed(open: (id: string) => void) {
-  const client = useClient()
+/** Looks for feeds. When there is only one it is added at once, otherwise the person chooses. */
+function useFinder(open: (id: string) => void, look: (text: string) => Promise<FeedCandidate[]>) {
   const { follow, busy } = useFollow(open)
-  const [url, setAddress] = useState('')
+  const [text, setWords] = useState('')
   const [finding, setFinding] = useState(false)
   const [found, setFound] = useState<FeedCandidate[]>()
   const [problem, setProblem] = useState('')
   const add = async (feed: FeedCandidate) => {
-    if (!(await follow(feed))) return
-    setAddress('')
+    if (!(await follow(feed))) return false
+    setWords('')
     setFound(undefined)
+    return true
   }
   return {
-    url,
-    setUrl(next: string) {
-      setAddress(next)
+    text,
+    setText(next: string) {
+      setWords(next)
       setProblem('')
     },
     busy: finding || (Boolean(busy) && !found),
@@ -67,43 +73,63 @@ export function useAddFeed(open: (id: string) => void) {
     found,
     problem,
     add,
-    async find(address = url) {
-      if (!address.trim()) return
+    /** Returns true when a feed was added. */
+    async find(words = text): Promise<boolean> {
+      if (!words.trim()) return false
       setProblem('')
       setFound(undefined)
       setFinding(true)
       try {
-        const { feeds } = await client.call('feeds.find', { url: address.trim() })
+        const feeds = await look(words.trim())
         const [first] = feeds
-        if (!first) setProblem(t('This website does not offer a feed.'))
-        else if (feeds.length === 1) await add(first)
+        if (!first) setProblem(t('No feed was found there.'))
+        else if (feeds.length === 1 && !first.isPage) return await add(first)
         else setFound(feeds)
       } catch (error) {
         setProblem(messageOf(error))
+      } finally {
+        setFinding(false)
       }
-      setFinding(false)
+      return false
     },
   }
 }
 
-/** Google allows its feeds for personal use only, so this is never the default and says so. */
-export function useGoogleNews(language: Language, open: (id: string) => void) {
-  const run = useRun()
-  const { follow } = useFollow(open)
-  const [query, setQuery] = useState('')
-  const [busy, setBusy] = useState(false)
-  return {
-    query,
-    setQuery,
-    busy,
-    async add() {
-      setBusy(true)
-      const feed = await run('discover.googleNews', { query, language })
-      if (feed && (await follow(feed))) setQuery('')
-      setBusy(false)
-    },
-  }
+/** Adds a feed by the address of a website, or by a name such as r/linux. */
+export function useAddFeed(open: (id: string) => void) {
+  const client = useClient()
+  return useFinder(open, async (url) => (await client.call('feeds.find', { url })).feeds)
 }
+
+export type Source = Output<'discover.sources'>[number]
+
+/** Services such as YouTube or Reddit, where a name is enough. */
+export function useSources(query = ''): Source[] {
+  const { data } = useData('discover.sources')
+  const words = query.toLowerCase().split(/\s+/)
+  return (data ?? []).filter(({ name, about, group }) => {
+    const text = `${name} ${about} ${group}`.toLowerCase()
+    return words.every((word) => text.includes(word))
+  })
+}
+
+export function useSource(source: Source, language: Language, open: (id: string) => void) {
+  const client = useClient()
+  return useFinder(
+    open,
+    async (text) =>
+      (await client.call('discover.find', { source: source.id, text, language })).feeds,
+  )
+}
+
+/** Why there is something to choose. */
+export const foundTitle = (found: FeedCandidate[]) =>
+  found.some(({ isPage }) => isPage)
+    ? t('This website has no feed. Flugpost can read the list of articles on the page instead:')
+    : t('Several feeds were found')
+/** What helps to tell one feed from another. */
+export const foundAbout = ({ description, latest, isPage, url }: FeedCandidate) =>
+  (isPage ? latest?.map(({ title }) => title).join(' · ') : description) || url
 
 const safe = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')

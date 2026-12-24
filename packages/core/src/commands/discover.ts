@@ -1,6 +1,8 @@
 import { z } from 'zod'
-import { command } from '../context.ts'
+import { command, UserError } from '../context.ts'
 import { catalog, languages, topics } from '../feed/catalog.ts'
+import { findAt } from '../feed/discover.ts'
+import { type FeedSource, sources } from '../feed/sources.ts'
 
 const browse = command({
   summary: 'Browse well-known feeds by topic and language',
@@ -30,21 +32,47 @@ const browse = command({
   },
 })
 
-const search = command({
+const sourceList = command({
   summary:
-    'Get the address of a Google News feed for any search, such as a company or a place. For personal use only.',
+    'List the services that can be followed by a name instead of an address, such as YouTube, Reddit, GitHub, podcasts or a Google News search',
+  effect: 'read',
+  input: z.object({}),
+  run: async () =>
+    sources.map(({ id, name, group, about, label, example, note, isPopular }) => ({
+      id,
+      name,
+      group,
+      about,
+      label,
+      example,
+      note,
+      isPopular,
+    })),
+})
+
+const findInSource = command({
+  summary:
+    'Find feeds at one of the services, from a name, a link or search words. Subscribe to one with feeds.add.',
   effect: 'read',
   input: z.object({
-    query: z.string().trim().min(1, 'Enter what to look for.').max(120),
+    source: z.enum(sources.map(({ id }) => id) as [string, ...string[]]),
+    text: z.string().trim().min(1, 'Enter a name.').max(500),
     language: z.enum(languages).default('en'),
   }),
-  async run(_, { query, language }) {
-    const country = { en: 'US', de: 'DE', fr: 'FR', es: 'ES' }[language]
-    return {
-      url: `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=${language}&gl=${country}&ceid=${country}:${language}`,
-      title: `${query} (Google News)`,
-    }
+  async run({ http }, { source: id, text, language }) {
+    const source = sources.find((entry) => entry.id === id) as FeedSource
+    const feeds = await findAt(source, text, http, language).catch((error) => {
+      if (error instanceof UserError) throw error
+      throw new UserError(`${source.name} could not be reached. Try again later.`)
+    })
+    if (feeds.length === 0)
+      throw new UserError(`Nothing was found there. An example: ${source.example}`)
+    return { feeds }
   },
 })
 
-export const discoverCommands = { 'discover.browse': browse, 'discover.googleNews': search }
+export const discoverCommands = {
+  'discover.browse': browse,
+  'discover.sources': sourceList,
+  'discover.find': findInSource,
+}

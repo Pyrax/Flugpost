@@ -1,0 +1,145 @@
+import {
+  foundAbout,
+  foundTitle,
+  type Language,
+  type Source,
+  useSource,
+  useSources,
+} from '@flugpost/app/feeds'
+import { t } from '@flugpost/app/language'
+import type { FeedCandidate } from '@flugpost/core'
+import { CircleAlert } from 'lucide-react'
+import { useState } from 'react'
+import { navigate } from '../app/router.ts'
+import { Button, Dialog, Field } from '../ui/index.tsx'
+
+const openFeed = (id: string) => navigate({ view: 'feed', id })
+
+/** Services such as YouTube, Reddit or GitHub, where a name is enough to follow something. */
+export function Sources({ query, language }: { query: string; language: Language }) {
+  const sources = useSources(query)
+  const [all, setAll] = useState(false)
+  const [open, setOpen] = useState<Source>()
+  if (sources.length === 0) return null
+  const shown = all || query ? sources : sources.filter(({ isPopular }) => isPopular)
+  return (
+    <section className="grid gap-3">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="head text-xl">{t('Follow by name')}</h2>
+        {!query && (
+          <button type="button" className="link" onClick={() => setAll(!all)}>
+            {all ? t('Show fewer') : t('Show all {n}', { n: sources.length })}
+          </button>
+        )}
+      </div>
+      <div className="services">
+        {shown.map((source) => (
+          <button
+            key={source.id}
+            type="button"
+            className="service"
+            title={t(source.about)}
+            onClick={() => setOpen(source)}
+          >
+            {source.name}
+          </button>
+        ))}
+      </div>
+      {open && (
+        <Dialog title={open.name} open onClose={() => setOpen(undefined)}>
+          <SourceForm source={open} language={language} onDone={() => setOpen(undefined)} />
+        </Dialog>
+      )}
+    </section>
+  )
+}
+
+function SourceForm({
+  source,
+  language,
+  onDone,
+}: {
+  source: Source
+  language: Language
+  onDone: () => void
+}) {
+  const finder = useSource(source, language, openFeed)
+  return (
+    <div className="grid gap-4">
+      <p className="text-muted leading-relaxed">{t(source.about)}</p>
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          if (await finder.find()) onDone()
+        }}
+      >
+        <Field
+          className="min-w-52 flex-1"
+          label={t(source.label)}
+          placeholder={source.example}
+          value={finder.text}
+          autoFocus
+          autoCapitalize="none"
+          spellCheck={false}
+          onChange={(event) => finder.setText(event.target.value)}
+        />
+        <Button look="solid" type="submit" busy={finder.busy} disabled={!finder.text.trim()}>
+          {t('Follow')}
+        </Button>
+      </form>
+      <Found finder={finder} onAdded={onDone} />
+      {source.note && <p className="hint">{t(source.note)}</p>}
+    </div>
+  )
+}
+
+/** What a search for feeds found, or why it found nothing. */
+export function Found({
+  finder: { found, problem, adding, add },
+  onAdded,
+}: {
+  finder: {
+    found: FeedCandidate[] | undefined
+    problem: string
+    adding: string | undefined
+    add(feed: FeedCandidate): Promise<boolean>
+  }
+  onAdded?: () => void
+}) {
+  if (problem)
+    return (
+      <p role="alert" className="flex items-start gap-2 text-[0.9375rem] text-alert">
+        <CircleAlert className="mt-0.5 size-4 flex-none" /> {problem}
+      </p>
+    )
+  if (!found) return null
+  return (
+    <div className="rounded-ui border border-line">
+      <p className="px-4 pt-3 pb-1 font-semibold text-[0.9375rem]">{foundTitle(found)}</p>
+      {found.map((feed) => (
+        <div
+          key={feed.url}
+          className="flex items-center gap-3 border-line px-4 py-2.5 not-first:border-t"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium">{feed.title}</div>
+            <div className={feed.isPage ? 'text-muted text-sm' : 'truncate text-muted text-sm'}>
+              {foundAbout(feed)}
+            </div>
+          </div>
+          <Button
+            small
+            busy={adding === feed.url}
+            disabled={Boolean(adding)}
+            onClick={async () => {
+              if (await add(feed)) onAdded?.()
+            }}
+          >
+            {t('Add')}
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}

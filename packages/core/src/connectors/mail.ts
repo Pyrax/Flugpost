@@ -1,11 +1,6 @@
 import { marked } from 'marked'
+import { escapeHtml } from '../content/text.ts'
 import type { Item } from './types.ts'
-
-const escapeHtml = (text: string) =>
-  text.replace(
-    /[&<>"]/g,
-    (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[sign] ?? sign,
-  )
 
 /** Mail programs ignore most styles, so this stays plain: one column, large text, links that say where they lead. */
 export function mailOf(item: Item, home?: string) {

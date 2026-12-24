@@ -5,14 +5,14 @@ import {
   languageFrom,
   languageNames,
   useFollow,
-  useGoogleNews,
 } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
 import { languages, topics } from '@flugpost/core'
 import { Check, Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { navigate } from '../app/router.ts'
-import { Button, cx, Field, Loading, Segments, Select } from '../ui/index.tsx'
+import { Button, cx, Loading, Segments, Select } from '../ui/index.tsx'
+import { Sources } from './Sources.tsx'
 
 type Choice = Language | 'every'
 
@@ -40,8 +40,8 @@ export function Discover() {
           />
           <input
             className="input !ps-9"
-            aria-label={t('Search well-known feeds')}
-            placeholder={t('Search well-known feeds')}
+            aria-label={t('Search outlets and services')}
+            placeholder={t('Search outlets and services')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -59,6 +59,7 @@ export function Discover() {
           ))}
         </Select>
       </div>
+      {!topic && <Sources query={words} language={language === 'every' ? 'en' : language} />}
       <Segments<string>
         label={t('Topic')}
         value={topic ?? ''}
@@ -98,38 +99,6 @@ export function Discover() {
           ))}
         </div>
       )}
-      <GoogleNews language={language === 'every' ? 'en' : language} />
     </div>
-  )
-}
-
-function GoogleNews({ language }: { language: Language }) {
-  const { query, setQuery, busy, add } = useGoogleNews(language, openFeed)
-  return (
-    <form
-      className="grid gap-3 rounded-ui border border-line p-5"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void add()
-      }}
-    >
-      <div className="flex flex-wrap items-end gap-2">
-        <Field
-          className="min-w-52 flex-1"
-          label={t('Follow a search on Google News')}
-          placeholder={t('A company, a place, a topic')}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <Button type="submit" busy={busy} disabled={!query.trim()}>
-          {t('Follow')}
-        </Button>
-      </div>
-      <p className="hint">
-        {t(
-          'Google allows this for personal use only. Google sees which searches this server or device asks for.',
-        )}
-      </p>
-    </form>
   )
 }

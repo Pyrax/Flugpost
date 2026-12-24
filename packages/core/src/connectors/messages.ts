@@ -1,3 +1,4 @@
+import { escapeHtml } from '../content/text.ts'
 import { UserError } from '../context.ts'
 import { newId } from '../id.ts'
 import { mailOf } from './mail.ts'
@@ -8,9 +9,6 @@ import type { Connector, Item } from './types.ts'
 const suggests = { alerts: true, summaries: true }
 const key = { id: 'key', label: 'Key', secret: true }
 const webhook = { id: 'url', label: 'Webhook address', secret: true }
-
-const escapeHtml = (text: string) =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /** What a chat shows below the linked title. Articles are short here, because everyone can open them. */
 const bodyOf = (item: Item, length: number) =>

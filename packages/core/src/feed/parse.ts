@@ -1,6 +1,6 @@
 import { parseFeed as parse } from 'feedsmith'
 import { type Node, parseContent, safeUrl } from '../content/nodes.ts'
-import { countWords, excerpt, firstImage, toLine, toText } from '../content/text.ts'
+import { countWords, escapeHtml, excerpt, firstImage, toLine, toText } from '../content/text.ts'
 import { hashId } from '../id.ts'
 
 export interface ParsedFeed {
@@ -43,6 +43,7 @@ interface RawItem {
   title?: string
   summary?: string
   content?: string
+  player?: string
   author?: string
   image?: Picture
   tags?: (string | undefined)[]
@@ -101,7 +102,7 @@ function normalize(item: RawItem, base: string, now: number): ParsedArticle | un
     title,
     // Some feeds send only a link that says "Comments".
     excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser),
-    content: body,
+    content: `${item.player ?? ''}${body}`,
     text,
     author: toLine(item.author ?? '') || undefined,
     imageUrl: safeUrl(item.image?.url, base) ?? firstImage(nodes),
@@ -152,6 +153,7 @@ function fromRss(item: Loose): RawItem {
     title: item.title ?? item.dc?.titles?.[0],
     summary: item.description,
     content: item.content?.encoded,
+    player: player(item.enclosures),
     author: personOf(item.authors?.[0]) ?? item.dc?.creators?.[0] ?? item.itunes?.author,
     image:
       pickImage(media) ??
@@ -162,11 +164,20 @@ function fromRss(item: Loose): RawItem {
   }
 }
 
+/** Podcasts and videos can be played above their text. */
+const player = (enclosures: Loose[] | undefined) => {
+  const file = enclosures?.find(({ type, url }) => url && /^(audio|video)\//.test(type ?? ''))
+  const tag = file?.type.startsWith('video/') ? 'video' : 'audio'
+  return file ? `<${tag} src="${escapeHtml(file.url)}"></${tag}>` : ''
+}
+
+const fromPlain = (text: string) => escapeHtml(text).replace(/\n{2,}/g, '<p>')
+
 function fromAtom(entry: Loose): RawItem {
   const group = entry.media?.group ?? entry.media?.groups?.[0]
   const text = (value?: Loose) =>
     value && (value.type === undefined || value.type === 'text')
-      ? escapeHtml(value.value ?? '')
+      ? fromPlain(value.value ?? '')
       : value?.value
   return {
     guid: entry.id,
@@ -174,7 +185,7 @@ function fromAtom(entry: Loose): RawItem {
     title: text(entry.title),
     summary:
       text(entry.summary) ??
-      (group?.description?.value ? escapeHtml(group.description.value) : undefined),
+      (group?.description?.value ? fromPlain(group.description.value) : undefined),
     content: text(entry.content),
     author: personOf(entry.authors?.[0]),
     image: group?.thumbnails?.[0] ?? entry.media?.thumbnails?.[0],
@@ -207,13 +218,6 @@ const pickLink = (links?: Loose[]): string | undefined =>
     links?.find((link) => link.rel === undefined || link.rel === 'alternate') ??
     links?.find((link) => link.rel !== 'self')
   )?.href
-
-const escapeHtml = (text: string) =>
-  text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/\n{2,}/g, '<p>')
 
 export const hostOf = (url: string) => {
   try {

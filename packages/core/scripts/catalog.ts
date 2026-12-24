@@ -1,10 +1,12 @@
 import { catalog } from '../src/feed/catalog.ts'
-import { discover } from '../src/feed/discover.ts'
+import { discover, findAt } from '../src/feed/discover.ts'
 import { parseFeed } from '../src/feed/parse.ts'
+import { sources } from '../src/feed/sources.ts'
 import { httpOver } from '../src/http.ts'
 
 /**
- * Visits every feed of the catalog and names those that are gone, empty or asleep.
+ * Visits every feed of the catalog and names those that are gone, empty or asleep. Then it tries the example of every
+ * service that can be followed by a name.
  * With addresses behind the command it looks for feeds there instead.
  */
 const month = 30 * 24 * 3_600_000
@@ -41,9 +43,27 @@ const problems = await Promise.all(
   }),
 )
 
-const found = problems.filter(Boolean)
+const failures = await Promise.all(
+  (addresses.length > 0 ? [] : sources).map(async (source) => {
+    try {
+      const feeds = await findAt(source, source.example, http)
+      const [first] = feeds
+      if (!first) return `${source.name}: nothing found for ${source.example}`
+      const { ok, status, text, url } = await http(first.url)
+      if (!ok) return `${source.name}: ${first.url} answers with ${status}`
+      if (parseFeed(text, url).articles.length === 0)
+        return `${source.name}: ${first.url} has no articles`
+    } catch (error) {
+      return `${source.name}: ${source.example} fails with ${reasonOf(error)}`
+    }
+  }),
+)
 if (addresses.length === 0)
-  console.log(`${catalog.length - found.length} of ${catalog.length} feeds work.`)
+  console.log(`${failures.filter((text) => !text).length} of ${sources.length} services work.`)
+
+const found = [...problems, ...failures].filter(Boolean)
+if (addresses.length === 0)
+  console.log(`${problems.filter((text) => !text).length} of ${catalog.length} feeds work.`)
 if (found.length > 0) {
   console.error(found.join('\n'))
   process.exitCode = 1

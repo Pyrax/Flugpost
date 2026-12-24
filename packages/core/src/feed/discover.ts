@@ -2,14 +2,19 @@ import { Parser } from 'htmlparser2'
 import { safeUrl } from '../content/nodes.ts'
 import type { Http } from '../http.ts'
 import { catalog } from './catalog.ts'
+import { isPage, pageMark, parsePage, readFeed } from './page.ts'
 import { type ParsedFeed, parseFeed } from './parse.ts'
+import { addressAt, type FeedSource, sourceOf } from './sources.ts'
 
 export interface FeedCandidate {
   url: string
   title: string
   description?: string
   siteUrl?: string
-  articles: number
+  /** This website has no feed. Flugpost would read the list of articles on the page itself. */
+  isPage?: boolean
+  /** How many articles it holds right now. Unknown for the results of a search. */
+  articles?: number
   latest?: { title: string; publishedAt?: number }[]
 }
 
@@ -32,16 +37,30 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
   // Some large sites hide their feeds or refuse everything but browsers. The catalog knows theirs.
   const site = siteOf(url)
   const known = catalog.filter((feed) => siteOf(feed.url) === site).map((feed) => feed.url)
-  const page = await http(rewrite(url)).catch((error) => {
-    if (known.length === 0) throw error
+  if (isPage(url)) return [describe(url, readFeed((await http(url)).text, url))]
+  const source = sourceOf(url)
+  const page = await http(url).catch((error) => {
+    if (known.length === 0 && !source) throw error
     return { ok: false, text: '', url }
   })
   const direct = page.ok ? attempt(page.text, page.url) : undefined
   if (direct) return [describe(page.url, direct)]
+  const better = source ? await findAt(source, url, http).catch(() => []) : []
+  if (better.length > 0) return better
 
   const links = feedLinks(page.text, page.url)
   const more = known.length > 0 ? known : guesses.map((path) => new URL(path, page.url).href)
   const urls = links.length > 0 ? links : more
+  const feeds = await visit(urls, http)
+  if (feeds.length > 0 || !page.ok) return feeds
+  try {
+    return [{ ...describe(url + pageMark, parsePage(page.text, page.url)), isPage: true }]
+  } catch {
+    return []
+  }
+}
+
+async function visit(urls: string[], http: Http): Promise<FeedCandidate[]> {
   const found = await Promise.all(
     urls.slice(0, 8).map(async (candidate) => {
       try {
@@ -67,14 +86,26 @@ function siteOf(url: string): string {
   return parts.slice(isLong ? -3 : -2).join('.')
 }
 
-/** Sites whose feeds are not linked from the page people copy. */
-function rewrite(url: string): string {
-  const { hostname, pathname, origin } = new URL(url)
-  if (/(^|\.)reddit\.com$/.test(hostname) && /^\/r\/[^/]+\/?$/.test(pathname))
-    return `${origin}${pathname.replace(/\/$/, '')}/.rss`
-  if (hostname === 'github.com' && /^\/[^/]+\/[^/]+\/?$/.test(pathname))
-    return `${origin}${pathname.replace(/\/$/, '')}/releases.atom`
-  return url
+/** Finds feeds at a service from whatever a person typed there. */
+export async function findAt(
+  source: FeedSource,
+  text: string,
+  http: Http,
+  language?: string,
+): Promise<FeedCandidate[]> {
+  if (source.search)
+    return (await source.search(text, http)).map(({ url, title, about }) => ({
+      url,
+      title,
+      description: about,
+    }))
+  const url = addressAt(source, text, language)
+  if (!url) return []
+  const page = await http(url)
+  if (!page.ok) return []
+  const feed = attempt(page.text, page.url)
+  // Some addresses are pages that name their feed, such as a channel on YouTube.
+  return feed ? [describe(url, feed)] : visit(feedLinks(page.text, page.url), http)
 }
 
 function attempt(source: string, url: string): ParsedFeed | undefined {

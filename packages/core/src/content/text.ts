@@ -44,6 +44,12 @@ export function firstImage(nodes: Node[]): string | undefined {
   return undefined
 }
 
+export const escapeHtml = (text: string) =>
+  text.replace(
+    /[&<>"]/g,
+    (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[sign] ?? sign,
+  )
+
 export function excerpt(text: string, max = 280): string {
   const line = text.replace(/\s+/g, ' ').trim()
   if (line.length <= max) return line
