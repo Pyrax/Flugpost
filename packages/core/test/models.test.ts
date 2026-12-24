@@ -509,6 +509,19 @@ test('does not take half an answer for a rewritten article', async () => {
   expect((await rewrite()).change?.content).toBe('One.\n\nTwo "three".')
 })
 
+test('does not take a refusal in plain words for a translation', async () => {
+  const feed = 'https://alpha.example/feed'
+  const whole = 'Der Hafen ist zu. '.repeat(30).trim()
+  const texts = ["I'm sorry, but I can't help with that.", whole]
+  const { client, pages } = await connected('mistral', { reply: () => said(texts.shift()) })
+  pages[feed] = rss('Alpha', [{ title: 'Harbour', text: 'The harbour is closed. '.repeat(30) }])
+  await client.call('feeds.add', { url: feed })
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  const wish = { id, style: 'translate', language: 'German' } as const
+  await expect(client.call('articles.rewrite', wish)).rejects.toThrow('no usable answer')
+  expect((await client.call('articles.rewrite', wish)).change?.content).toBe(whole)
+})
+
 test('makes nothing up for an article without a text, but translates its title', async () => {
   const feed = 'https://alpha.example/feed'
   const reply = () => said('{"title": "Nur ein Titel", "text": ""}')
