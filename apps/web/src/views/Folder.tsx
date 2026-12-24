@@ -4,7 +4,7 @@ import { editedFolder, wantedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { problemWith } from '@flugpost/app/languages'
 import { toast } from '@flugpost/app/toast'
-import type { AiChoices, Folder } from '@flugpost/core'
+import type { AiChoices, Feed, Folder } from '@flugpost/core'
 import { Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { leavePage, navigate } from '../app/router.ts'
@@ -200,8 +200,17 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
   const run = useRun()
   const { data } = useData('feeds.list')
   const [shownAt] = useState(Date.now)
+  /**
+   * What is in the folder stands above all others, and what is in none above what would leave another one. Nothing moves
+   * while someone chooses.
+   */
+  const [order] = useState(() => {
+    const rank = ({ folderId }: Feed) => (folderId === folder.id ? 0 : folderId ? 2 : 1)
+    return new Map(data?.feeds.map((feed) => [feed.id, rank(feed)]))
+  })
   /** The dialog grows with a new folder, and the second half of a double click would hit what appears there. */
   const isTooSoon = () => Date.now() - shownAt < 500
+  const byPlace = (a: Feed, b: Feed) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)
   const name = useDraft(
     folder.name,
     (next) => next.trim() && void run('folders.update', { id: folder.id, name: next }),
@@ -217,7 +226,7 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
         <fieldset className="min-w-0">
           <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
           <div className="choices">
-            {data.feeds.map((feed) => (
+            {data.feeds.toSorted(byPlace).map((feed) => (
               <Checkbox
                 key={feed.id}
                 checked={feed.folderId === folder.id}

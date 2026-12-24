@@ -33,7 +33,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { siteOffer } from '../app/arrivals.ts'
-import { leavePage, navigate, pathOf } from '../app/router.ts'
+import { cameBack, leavePage, navigate, pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import {
   Button,
@@ -150,11 +150,15 @@ export const useOpmlFiles = () =>
     (name, text) => saveFile(name, text, 'text/x-opml'),
   )
 
+/** What the list was filtered for. Whoever comes back from one of its feeds finds the same list. */
+let lastFilter = ''
+
 function YourFeeds({ isNew }: { isNew: boolean }) {
   const { data, error } = useData('feeds.list')
   const opml = useOpmlFiles()
   const packages = usePackageFile()
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useState(() => (cameBack() ? lastFilter : ''))
+  lastFilter = filter
   const [editing, setEditing] = useState<Feed>()
   const [looking, setLooking] = useState<Feed>()
   const bringBack = useBringBack()
