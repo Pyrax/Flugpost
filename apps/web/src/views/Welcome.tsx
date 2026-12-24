@@ -27,6 +27,7 @@ export function Welcome({
 }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
   useLayer(step === 'look', () => setStep('feeds'))
+  // Lives here, so that whoever comes back finds the topics as they were.
   const feeds = useFirstFeeds(languageFrom(navigator.languages))
   useShell(true)
   const visit = useVisit()

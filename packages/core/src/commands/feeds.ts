@@ -179,7 +179,9 @@ const find = command({
       )
     } catch (error) {
       if (error instanceof UserError) throw error
-      throw new UserError('This website could not be reached. Check the address and try again.')
+      throw new UserError(
+        'This website could not be reached. Check the address and your connection.',
+      )
     }
   },
 })

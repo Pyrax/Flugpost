@@ -148,7 +148,7 @@ async function forgive(system: System, desk: Desk): Promise<void> {
  */
 export async function refreshDue(
   system: System,
-  limit = 40,
+  limit: number,
   onVisit?: (done: number, total: number) => void,
 ): Promise<number> {
   // No pause is much longer than a day. A later time is from a clock that was ahead for a while. New feeds go first, and
@@ -293,6 +293,7 @@ async function visitWebsite(
       const [readers, times] = await Promise.all([readersOf(db, feed.id), timesOf(db, feed.id)])
       await db.batch([visitStatement(system, feed, response, { readers, times })])
       followHub(system, desk, feed)
+      if (feed.error) system.emit({ type: 'changed', topics: ['feeds'] })
       return 0
     }
     rest = askedToWait(response.headers, now())
@@ -399,8 +400,9 @@ async function take(
   if (hub) followHub(system, desk, feed, hub)
   if (!feed.icon_url && !parsed.iconUrl && !feed.mail)
     desk.later.push(() => saveIcon(system, feed, parsed).catch(() => {}))
-  // Rules may have raised an alert for one of them.
-  if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds', 'notices'] })
+  // Rules may have raised an alert for one of them. And a feed that works again says so, also without news.
+  if (added > 0 || feed.error)
+    system.emit({ type: 'changed', topics: ['articles', 'feeds', 'notices'] })
   return added
 }
 

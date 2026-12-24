@@ -143,10 +143,12 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   /** A round that is running does not know what a hub has told since it began. So another one follows it. */
   let isWaiting = false
   async function fetchNews(): Promise<number> {
+    // A server spreads the feeds of all its people over the next minutes. On a device, one person waits for all of theirs.
+    const limit = host.visitsAtOnce ?? (host.kind === 'server' ? 40 : 500)
     let added = 0
     do {
       isWaiting = false
-      added += await refreshDue(system, host.visitsAtOnce ?? (host.wakesRarely ? 500 : 40))
+      added += await refreshDue(system, limit)
       await lookUp()
       // Cloudflare allows only so many requests in one go.
     } while (isWaiting && !host.visitsAtOnce)
