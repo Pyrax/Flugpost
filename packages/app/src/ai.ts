@@ -89,7 +89,8 @@ export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
     ...new Set([...(role === 'decisions' ? (data?.decisions ?? []) : []), ...(data?.models ?? [])]),
   ]
   const wanted = query.trim().toLowerCase()
-  const fits = models.filter((name) => name.toLowerCase().includes(wanted))
+  const isWanted = (name: string) => wanted.split(/\s+/).every((word) => name.includes(word))
+  const fits = models.filter((name) => isWanted(name.toLowerCase()))
   /** Some services do not list everything they have, so another name can still be right. */
   const isUnknown = Boolean(model) && models.length > 0 && !models.includes(model)
   const chosen = connections.find(({ id }) => id === connection)
