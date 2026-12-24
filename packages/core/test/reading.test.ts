@@ -434,6 +434,38 @@ test('looks up what a feed leaves out on the website, once', async () => {
   expect(requests).toHaveLength(visits)
 })
 
+test('leaves out a picture that a website shows on every page', async () => {
+  const feed = 'https://links.example/rss'
+  const page = (image: string) => `<meta property="og:image" content="/${image}">`
+  const pages: Record<string, string> = {
+    [feed]: rss('Links', [
+      { title: 'One' },
+      { title: 'Two' },
+      { title: 'Three' },
+      { title: 'Own' },
+    ]),
+    'https://site.example/One': page('logo.png'),
+    'https://site.example/Two': page('logo.png'),
+    'https://site.example/Own': page('own.jpg'),
+  }
+  const { engine, client, pass } = await setup(pages)
+  const pictures = async () => {
+    const { articles } = await client.call('articles.list', {})
+    return Object.fromEntries(articles.map(({ title, imageUrl }) => [title, imageUrl]))
+  }
+  await client.call('feeds.add', { url: feed })
+  await engine.tick()
+  // Two articles may share a picture.
+  const logo = 'https://site.example/logo.png'
+  const own = 'https://site.example/own.jpg'
+  expect(await pictures()).toEqual({ One: logo, Two: logo, Three: null, Own: own })
+  pages[feed] = rss('Links', [{ title: 'Four', age: 0 }, { title: 'One' }, { title: 'Two' }])
+  pages['https://site.example/Four'] = page('logo.png')
+  pass(90)
+  await engine.tick()
+  expect(await pictures()).toEqual({ One: null, Two: null, Three: null, Four: null, Own: own })
+})
+
 test('asks every minute what to look up without going through all articles', async () => {
   const db = openNodeDb(':memory:')
   const all = vi.spyOn(db, 'all')
