@@ -4,7 +4,6 @@ import { type Element, fromMarkdown, type Node, type Source, toText } from '@flu
 import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, memo, type ReactNode, useMemo } from 'react'
 import { pathOf, readRoute } from '../app/router.ts'
-import { shell } from '../app/shell.ts'
 import { Picture } from './Picture.tsx'
 
 type LinkFor = (href: string) => { href: string; label?: string; title?: string } | undefined
@@ -50,7 +49,8 @@ function renderElement(element: Element, options: Options): ReactNode {
         <Picture src={src} {...{ alt, title, width, height }} />
       ) : null
     case 'video':
-      return src && options.trusted ? <Video src={src} /> : null
+      // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
+      return src && options.trusted ? <video src={src} controls preload="none" /> : null
     case 'audio':
       // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
       return src && options.trusted ? <audio src={src} controls preload="none" /> : null
@@ -83,12 +83,6 @@ function renderElement(element: Element, options: Options): ReactNode {
       return createElement(tag, lang ? { lang } : null, inside)
   }
 }
-
-/** The web view of Android would show a button for the whole screen that does nothing. */
-const Video = ({ src }: { src: string }) => (
-  // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
-  <video src={src} controls controlsList={shell ? 'nofullscreen' : undefined} preload="none" />
-)
 
 function Embed({ src }: { src: string }) {
   const host = new URL(src).hostname.replace(/^www\./, '')
