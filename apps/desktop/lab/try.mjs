@@ -456,6 +456,39 @@ await step('follows the system into the night', async () => {
   await until(() => document.querySelector('#main').textContent.includes('Hafenpost'))
   await snap('f1-night', 4000)
 })
+await step('shows a short message above the tabs, and takes the change back', async () => {
+  const unread = () => ask(() => document.querySelector('.filter[aria-current]')?.textContent)
+  for (const theme of ['Night market', 'Archive', 'Altitude']) {
+    await go('#/settings/appearance')
+    await tap('.theme-card', theme)
+    await sleep(2500)
+    await go('#/unread')
+    await until(() => document.querySelectorAll('.list a[href*="unread/"]').length > 3)
+    await sleep(1500)
+    log(theme, 'before', await unread())
+    await tap('[data-mark-all]')
+    // When a lot of it is old, a menu asks how much.
+    const next = await until(() =>
+      document.querySelector('.toast') ? 'toast' : document.querySelector('dialog[open]') && 'menu',
+    )
+    if (next === 'menu') await tap('dialog[open] [role="menuitem"]')
+    await until(() => Boolean(document.querySelector('.toast')))
+    await snap(`g-message-${theme.split(' ')[0].toLowerCase()}`, 700)
+    log(
+      theme,
+      await unread(),
+      await ask(() => {
+        const [toast, tabs] = ['.toast', '.tabs'].map((name) =>
+          document.querySelector(name).getBoundingClientRect(),
+        )
+        return { text: document.querySelector('.toast').textContent, room: tabs.top - toast.bottom }
+      }),
+    )
+    await tap('.toast-button', 'Undo')
+    await sleep(1500)
+    log('after going back', await unread())
+  }
+})
 await step('marks the theme that was chosen', async () => {
   await go('#/settings/appearance')
   for (const name of ['Station', 'Night market', 'Archive', 'Airship', 'Altitude']) {
