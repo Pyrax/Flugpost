@@ -164,6 +164,7 @@
   }
   .ground {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2rem;
     max-width: 74rem;
     padding: 0.6rem var(--gutter) 4rem;
@@ -195,6 +196,10 @@
     padding-block: 0.9rem;
     border-top: 1px solid var(--line);
   }
+  .story-small .story-text {
+    flex: 1;
+    min-width: 0;
+  }
   .story-small .photo {
     flex: none;
     width: 6.2rem;
@@ -204,7 +209,7 @@
     --column: 40%;
   }
   .latest {
-    margin-inline: -1.25rem;
+    margin-inline: max(-1.25rem, var(--gutter) * -1);
   }
 
   @media (max-width: 1080px) {

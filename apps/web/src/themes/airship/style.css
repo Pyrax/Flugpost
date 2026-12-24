@@ -233,7 +233,7 @@
     --latest: 2.1fr;
   }
   .hold .latest {
-    margin-inline: -1.25rem;
+    margin-inline: max(-1.25rem, var(--gutter) * -1);
   }
   /* The briefing below has no heading, and would seem to belong to the last folder. */
   .hold > .sections {
