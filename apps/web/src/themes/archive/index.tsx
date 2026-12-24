@@ -111,7 +111,7 @@ function TimeBar({
 }) {
   const now = Date.now()
   const list = home.latest
-  const since = home.counts?.since
+  const { since } = home
   const current = list[at]
   const go = (place: number) => {
     let best = 0
@@ -184,7 +184,7 @@ function TimeBar({
             aria-hidden="true"
             onClick={() => go(index / (steps.length - 1))}
           >
-            {index === 0 && since ? home.news.count : name()}
+            {name()}
           </button>
         ))}
       </div>
@@ -272,7 +272,11 @@ function Home({ home }: { home: HomeModel }) {
         </div>
         <section className="shelf" aria-label={t('Latest')}>
           {list.map((article) => (
-            <div key={article.id} className="shelf-row" data-fresh={home.isFresh(article)}>
+            <div
+              key={article.id}
+              className="shelf-row"
+              data-fresh={home.isNew(article) && !article.read}
+            >
               <time dateTime={new Date(article.publishedAt).toISOString()}>
                 {shortTime(article.publishedAt)}
               </time>
@@ -282,11 +286,7 @@ function Home({ home }: { home: HomeModel }) {
         </section>
         <TimeBar home={home} at={at} onMove={move} />
       </div>
-      <Hold home={home} sections={folders} articles={at === 0 ? rest() : latest}>
-        <h1 className="head text-3xl">
-          {home.news.count} {home.news.since}
-        </h1>
-      </Hold>
+      <Hold home={home} sections={folders} articles={at === 0 ? rest() : home.list} />
     </div>
   )
 }

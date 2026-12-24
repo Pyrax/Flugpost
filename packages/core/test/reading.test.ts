@@ -177,7 +177,12 @@ test('Home tells news from the past of a feed that was just added', async () => 
   await client.call('feeds.add', { url: late })
   const { fresh, arrived, unread } = await client.call('home.get', {})
   expect({ fresh, arrived, unread }).toEqual({ fresh: 0, arrived: 0, unread: 2 })
-  web[url] = rss('Alpha', [{ title: 'Today', age: -23 }, old])
+  // An old one that a feed brings later is not news either.
+  web[url] = rss('Alpha', [
+    { title: 'Today', age: -23 },
+    { title: 'Release 1.1', age: 24 * 5 },
+    old,
+  ])
   await engine.tick()
   const news = await client.call('home.get', {})
   expect([news.fresh, news.arrived]).toEqual([1, 1])

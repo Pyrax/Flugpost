@@ -22,33 +22,24 @@ const Scene = () => (
 
 function Home({ home }: { home: HomeModel }) {
   const { take, rest, sections } = places(home)
-  const [alert] = take(home.alerts, 1)
+  const alerts = take(home.alerts, 1)
   const [lead] = take([home.lead, ...home.latest], 1)
   const folders = sections()
-  const stalls = take([...home.features, ...home.latest], 3)
-  const list = take(home.latest, 5)
+  const stalls = take([...home.features, ...home.latest], 4 - alerts.length)
   return (
     <div className="home">
       <HomeTools />
       <div className="market">
-        <div className="market-main">
-          {lead && <Story article={lead} home={home} look="lead" window />}
+        {lead && <Story article={lead} home={home} look="lead" window />}
+        <div className="market-side">
+          {alerts.map((article) => (
+            <Story key={article.id} article={article} home={home} look="alert" photo={false} />
+          ))}
           <div className="stalls">
             {stalls.map((article) => (
               <Story key={article.id} article={article} home={home} look="stall" />
             ))}
           </div>
-        </div>
-        <div className="market-side">
-          {alert && <Story article={alert} home={home} look="alert" photo={false} />}
-          <section className="cut board">
-            <h1 className="board-title">
-              <span>{home.news.count}</span> {home.news.since}
-            </h1>
-            {list.map((article) => (
-              <Story key={article.id} article={article} home={home} look="small" />
-            ))}
-          </section>
         </div>
       </div>
       <Sections home={home} sections={folders} panel="cut" />
