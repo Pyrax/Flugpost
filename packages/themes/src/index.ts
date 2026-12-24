@@ -6,7 +6,7 @@ export type { Recipe, SoundName } from './sounds.ts'
 export type ThemeId = 'altitude' | 'night-market' | 'airship' | 'station' | 'archive'
 export type Mode = 'light' | 'dark'
 
-/** The colors every screen is built from. Web and phone read the same list. */
+/** The colors every screen is built from. */
 export interface Colors {
   /** The page behind everything. */
   bg: string
@@ -36,7 +36,6 @@ export interface Theme {
   id: ThemeId
   name: string
   about: string
-  fonts: { head: string; body: string }
   light: Colors
   dark: Colors
   sounds: Record<SoundName, Recipe>
@@ -47,7 +46,6 @@ export const themes: Theme[] = [
     id: 'altitude',
     name: 'Altitude',
     about: 'The view from a window seat: clouds by day, the Milky Way by night.',
-    fonts: { head: 'Figtree', body: 'Figtree' },
     light: {
       bg: '#FFFFFF',
       panel: '#FFFFFF',
@@ -90,7 +88,6 @@ export const themes: Theme[] = [
     id: 'night-market',
     name: 'Night market',
     about: 'Neon signs over wet cobblestones. Pink is the city, cyan is the machine.',
-    fonts: { head: 'Chakra Petch', body: 'Chakra Petch' },
     light: {
       bg: '#E6E4EC',
       panel: '#FAF9FC',
@@ -133,7 +130,6 @@ export const themes: Theme[] = [
     id: 'airship',
     name: 'Airship',
     about: 'A slow airship carries the top story over a giant city.',
-    fonts: { head: 'Barlow Condensed', body: 'Barlow' },
     light: {
       bg: '#F6E7CF',
       panel: '#F6E7CF',
@@ -176,7 +172,6 @@ export const themes: Theme[] = [
     id: 'station',
     name: 'Station',
     about: 'A round window and a ring that shows the last 24 hours.',
-    fonts: { head: 'Jura', body: 'Jura' },
     light: {
       bg: '#E6EAEC',
       panel: '#F2F5F6',
@@ -219,7 +214,6 @@ export const themes: Theme[] = [
     id: 'archive',
     name: 'Archive',
     about: 'An endless hall of lit photos. The further back, the older the news.',
-    fonts: { head: 'Encode Sans Expanded', body: 'Hanken Grotesk' },
     light: {
       bg: '#E9EDEE',
       panel: '#F6F8F8',
@@ -262,16 +256,3 @@ export const themes: Theme[] = [
 
 export const themeOf = (id: string): Theme =>
   themes.find((theme) => theme.id === id) ?? (themes[0] as Theme)
-
-const channel = (hex: string, at: number) => {
-  const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255
-  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-}
-const luminance = (hex: string) =>
-  0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5)
-
-/** WCAG contrast between two colors such as #1C62B8. */
-export function contrast(a: string, b: string): number {
-  const [light = 0, dark = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (light + 0.05) / (dark + 0.05)
-}
