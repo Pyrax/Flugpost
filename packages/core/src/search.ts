@@ -9,7 +9,7 @@ interface Term {
   field?: string
   text: string
   /** In quotation marks, so nothing may follow the last word. */
-  isPhrase?: boolean
+  isPhrase: boolean
 }
 
 const fields = new Set([
@@ -48,9 +48,9 @@ function readSearch(input: string): Term[][] {
     if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text)) continue
     const term: Term = {
       not: Boolean(minus) || isExcluded,
+      field: isField ? field : undefined,
       text,
-      ...(isField ? { field } : {}),
-      ...(phrase ? { isPhrase: true } : {}),
+      isPhrase: Boolean(phrase),
     }
     const last = groups.at(-1)
     if (isAlternative && last) last.push(term)
@@ -85,71 +85,73 @@ export const findsOnlyKept = (input: string) =>
 
 /** SQL for one search. `a` and `m` are the aliases of the article and its marks. */
 export function searchSql(input: string, userId: string, put: Put, a: string, m: string): string {
-  const like = (what: string, pattern: string) => `${what} LIKE ${put(pattern)} ESCAPE '\\'`
   const groups = readSearch(input)
   const lastWord = groups.at(-1)?.at(-1)
-
-  const sqlOf = (term: Term): string => {
-    const { field, text } = term
-    const part = text.replace(/[\\%_]/g, '\\$&')
-    const words = text.match(/[\p{L}\p{N}]+/gu) ?? []
-    // The index knows only letters and digits, so C++, C# and emoji are looked up in the text itself.
-    const hasSigns = words.length === 0 || /[\p{L}\p{N}][+#]/u.test(text)
+  const sqlOf = (term: Term) => {
     // The last word may be unfinished, because the list changes while someone types.
-    const phrase = `"${words.join(' ')}"${term === lastWord && !term.isPhrase ? '*' : ''}`
-    const inFullText = (query: string) =>
-      `${a}.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ${put(query)})`
-    const inAiText = (what: string) =>
-      `${a}.id IN (SELECT article_id FROM ai_texts WHERE user_id = ${put(userId)} AND hidden = 0 AND ${like(what, `%${part}%`)})`
-    const inOutlet = () => {
-      const name = 'coalesce(x.title, f.title)'
-      return `${a}.feed_id IN (SELECT f.id FROM feeds f LEFT JOIN subscriptions x ON x.feed_id = f.id AND x.user_id = ${put(userId)}
-        WHERE ${like(name, `${part}%`)} OR ${like(name, `% ${part}%`)}
-        OR ${like('f.site_url', `%//${text.includes('.') ? '%' : ''}${part}%`)})`
-    }
-    switch (field) {
-      case 'folder':
-        return `${a}.feed_id IN (SELECT y.feed_id FROM subscriptions y JOIN folders g ON g.id = y.folder_id
-          WHERE y.user_id = ${put(userId)} AND y.deleted = 0 AND ${like('g.name', `%${part}%`)})`
-      case 'title':
-        if (hasSigns) return like(`${a}.title`, `%${part}%`)
-        return `(${inFullText(`title : ${phrase}`)} OR ${inAiText('title')})`
-      case 'site':
-        return inOutlet()
-      case 'author':
-        return like(`ifnull(${a}.author, '')`, `%${part}%`)
-      case 'tag':
-        return like(`${a}.tags`, `%"${part}%`)
-      case 'lang':
-        return like(`ifnull(${a}.lang, '')`, `${part}%`)
-      case 'is':
-        if (/^unread$/i.test(text)) return `ifnull(${m}.read, 0) = 0`
-        return /^read$/i.test(text) ? `${m}.read = 1` : `${m}.bookmarked_at IS NOT NULL`
-      case 'has':
-        return /^image|photo/i.test(text) ? `${a}.image_url IS NOT NULL` : `${m}.note IS NOT NULL`
-      case 'after':
-      case 'before': {
-        const time = dayOf(text)
-        // A date nobody understands finds nothing, instead of pretending that it was looked at.
-        if (Number.isNaN(time)) return '1 = 0'
-        return `${a}.published_at ${field === 'after' ? '>=' : '<'} ${put(time)}`
-      }
-      default: {
-        const whole = `(${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content)`
-        if (words.length === 0) return `(${like(whole, `%${part}%`)})`
-        if (hasSigns)
-          return `(${inFullText(`"${words.join(' ')}"`)} AND ${like(whole, `%${part}%`)})`
-        return `(${inFullText(phrase)} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
-      }
+    const sql = termSql(term, term === lastWord && !term.isPhrase, userId, put, a, m)
+    return term.not ? `NOT ifnull(${sql}, 0)` : sql
+  }
+  return groups.map((group) => `(${group.map(sqlOf).join(' OR ')})`).join(' AND ')
+}
+
+function termSql(
+  { field, text }: Term,
+  isUnfinished: boolean,
+  userId: string,
+  put: Put,
+  a: string,
+  m: string,
+): string {
+  const part = text.replace(/[\\%_]/g, '\\$&')
+  const words = text.match(/[\p{L}\p{N}]+/gu) ?? []
+  const phrase = `"${words.join(' ')}"${isUnfinished ? '*' : ''}`
+  // The index knows only letters and digits, so C++, C# and emoji are looked up in the text itself.
+  const hasSigns = words.length === 0 || /[\p{L}\p{N}][+#]/u.test(text)
+
+  const like = (what: string, pattern: string) => `${what} LIKE ${put(pattern)} ESCAPE '\\'`
+  const inFullText = (query: string) =>
+    `${a}.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ${put(query)})`
+  const inAiText = (what: string) =>
+    `${a}.id IN (SELECT article_id FROM ai_texts WHERE user_id = ${put(userId)} AND hidden = 0 AND ${like(what, `%${part}%`)})`
+  const outlet = 'coalesce(x.title, f.title)'
+  const inOutlet = () =>
+    `${a}.feed_id IN (SELECT f.id FROM feeds f LEFT JOIN subscriptions x ON x.feed_id = f.id AND x.user_id = ${put(userId)}
+      WHERE ${like(outlet, `${part}%`)} OR ${like(outlet, `% ${part}%`)}
+      OR ${like('f.site_url', `%//${text.includes('.') ? '%' : ''}${part}%`)})`
+
+  switch (field) {
+    case 'folder':
+      return `${a}.feed_id IN (SELECT y.feed_id FROM subscriptions y JOIN folders g ON g.id = y.folder_id
+        WHERE y.user_id = ${put(userId)} AND y.deleted = 0 AND ${like('g.name', `%${part}%`)})`
+    case 'title':
+      if (hasSigns) return like(`${a}.title`, `%${part}%`)
+      return `(${inFullText(`title : ${phrase}`)} OR ${inAiText('title')})`
+    case 'site':
+      return inOutlet()
+    case 'author':
+      return like(`ifnull(${a}.author, '')`, `%${part}%`)
+    case 'tag':
+      return like(`${a}.tags`, `%"${part}%`)
+    case 'lang':
+      return like(`ifnull(${a}.lang, '')`, `${part}%`)
+    case 'is':
+      if (/^unread$/i.test(text)) return `ifnull(${m}.read, 0) = 0`
+      return /^read$/i.test(text) ? `${m}.read = 1` : `${m}.bookmarked_at IS NOT NULL`
+    case 'has':
+      return /^image|photo/i.test(text) ? `${a}.image_url IS NOT NULL` : `${m}.note IS NOT NULL`
+    case 'after':
+    case 'before': {
+      const time = dayOf(text)
+      // A date nobody understands finds nothing, instead of pretending that it was looked at.
+      if (Number.isNaN(time)) return '1 = 0'
+      return `${a}.published_at ${field === 'after' ? '>=' : '<'} ${put(time)}`
     }
   }
-
-  return groups
-    .map(
-      (group) =>
-        `(${group.map((term) => (term.not ? `NOT ifnull(${sqlOf(term)}, 0)` : sqlOf(term))).join(' OR ')})`,
-    )
-    .join(' AND ')
+  const whole = `(${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content)`
+  if (words.length === 0) return `(${like(whole, `%${part}%`)})`
+  if (hasSigns) return `(${inFullText(`"${words.join(' ')}"`)} AND ${like(whole, `%${part}%`)})`
+  return `(${inFullText(phrase)} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
 }
 
 /** Whoever stores an article also has to tell the index, or a search never finds it. */
