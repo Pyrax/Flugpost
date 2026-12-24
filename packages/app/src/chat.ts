@@ -152,6 +152,7 @@ export const starters = (hasArticle: boolean) =>
         t('Which of my feeds do I hardly read?'),
         t('Alert me about security flaws in Linux, at most twice a day.'),
         t('Find and add a good feed about astronomy.'),
+        t('How do I save articles to Obsidian?'),
       ]
 
 /** Says yes or no to what the assistant wants to change. */

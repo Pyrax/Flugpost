@@ -76,6 +76,10 @@ export function demoAi(now: () => number): Host['fetch'] {
         text: 'In the full app I would look through the well-known feeds about space and add one for you. The demo has no connection to the web, so nothing was added.',
       }
     }
+    if (/obsidian|markdown/.test(question))
+      return {
+        text: 'Choose a folder in your vault under [Settings, Markdown and Obsidian](page:settings/markdown). From then on, every bookmark, note and summary appears there as a Markdown file. With the name of your vault, articles also get the button **Open in Obsidian**.',
+      }
     if (/outlet|compare|differ/.test(question)) {
       // The app names the article that is open in its first message.
       const story = demoComparisons.find(({ about }) =>
@@ -117,9 +121,9 @@ export function demoAi(now: () => number): Host['fetch'] {
     let text = ''
     let run: { command: string; input: object } | undefined
     if (body.tools) ({ text = '', run } = talk(body.messages))
-    else if (system.startsWith('You prepare news')) text = '[]'
-    else if (system.startsWith('You brief')) text = cite(demoBriefing, user)
-    else if (system.startsWith('You write a news summary')) text = cite(demoSummary, user)
+    else if (system.includes('You prepare news')) text = '[]'
+    else if (system.includes('You brief')) text = cite(demoBriefing, user)
+    else if (system.includes('You write a news summary')) text = cite(demoSummary, user)
     else if (/main points/.test(system))
       text = JSON.stringify({
         text: 'The demo has no real AI, so this text is always the same.\n\n- In the full app, the main points of the article appear here.\n- The original stays one click away.\n- "Compare" shows what was changed.',

@@ -115,7 +115,7 @@ const currentList = (): Route => {
   return { view, id }
 }
 
-/** A text written by AI, as Markdown. Citations such as [1] and links to articles open inside the app. */
+/** A text written by AI, as Markdown. Citations such as [1] and links to articles and pages open inside the app. */
 export const AiText = memo(function AiText({
   text,
   sources = [],
@@ -128,6 +128,7 @@ export const AiText = memo(function AiText({
   const nodes = useMemo(() => fromMarkdown(linkCitations(text, sources)), [text, sources])
   const link: LinkFor = (href) => {
     const target = readLink(href, sources)
+    if (target && 'page' in target) return { href: pathOf(target.page) }
     return (
       target && {
         href: openArticle(target.article),
