@@ -1,4 +1,4 @@
-import type { Pending } from '@flugpost/core'
+import type { ChatMessage, Pending } from '@flugpost/core'
 import { useEffect, useState } from 'react'
 import { useClient, useRun } from './data.ts'
 import { t } from './language.ts'
@@ -111,6 +111,7 @@ const done: Record<string, string> = {
   'feeds.list': 'Looked at your feeds',
   'feeds.refresh': 'Checked your feeds',
   'feeds.remove': 'Unsubscribed from a feed',
+  'feeds.replace': 'Replaced a feed',
   'feeds.restore': 'Brought a feed back',
   'feeds.update': 'Changed a feed',
   'folders.add': 'Created a folder',
@@ -131,17 +132,25 @@ const done: Record<string, string> = {
   'summaries.remove': 'Deleted a summary',
 }
 
-export const stepText = ({ name, summary }: { name: string; summary: string }) =>
-  t(done[name] ?? summary)
+export type Step = ChatMessage['steps'][number]
+
+/** What did not happen must not sound as if it did. */
+export function stepText({ name, summary, failed }: Step): string {
+  if (!failed) return t(done[name] ?? summary)
+  const what = wishOf(name, summary)
+  return failed === 'refused'
+    ? t('You said no: {what}', { what })
+    : t('This did not work: {what}', { what })
+}
+
+const wishOf = (name: string, summary: string) =>
+  t(name === 'settings.update' ? 'Change your settings' : summary)
 
 /** What the assistant wants to do, with the names of what it is about. */
 export function askText({ name, summary, about = [] }: Pending): string {
   const names = about.slice(0, namesInText).join(', ')
   const rest = about.length - namesInText
-  return [
-    t(name === 'settings.update' ? 'Change your settings' : summary),
-    rest > 0 ? t('{names} and {n} more', { names, n: rest }) : names,
-  ]
+  return [wishOf(name, summary), rest > 0 ? t('{names} and {n} more', { names, n: rest }) : names]
     .filter(Boolean)
     .join(': ')
 }

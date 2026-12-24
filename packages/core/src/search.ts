@@ -74,6 +74,17 @@ function dayOf(text: string): number {
 
 const like = (text: string) => text.replace(/[\\%_]/g, '\\$&')
 
+/** Whether a search can only find what the person kept. That stays, also after its feed is gone. */
+export const findsOnlyKept = (input: string) =>
+  readSearch(input).some((group) =>
+    group.every(
+      ({ field, not, text }) =>
+        !not &&
+        ((field === 'is' && !/^(?:un)?read$/i.test(text)) ||
+          (field === 'has' && !/^image|photo/i.test(text))),
+    ),
+  )
+
 /** SQL for one search. `a` and `m` are the aliases of the article and its marks, and '$user' stands for the person. */
 export function searchSql(input: string, a = 'a', m = 'm'): { sql: string; params: Value[] } {
   const params: Value[] = []

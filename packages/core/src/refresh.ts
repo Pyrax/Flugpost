@@ -45,7 +45,9 @@ export async function refreshDue(
   const queue = [...due]
   const worker = async () => {
     for (let feed = queue.shift(); feed; feed = queue.shift()) {
-      added += await refreshFeed(system, feed)
+      // Six work side by side, so the sum is read only after the visit.
+      const found = await refreshFeed(system, feed)
+      added += found
       onVisit?.(++done, due.length)
     }
   }
@@ -407,9 +409,10 @@ async function ruleStatements(
     name: string
     spec: string
     folder_id: string | null
+    outlet: string
   }>(
-    `SELECT r.user_id, r.id, r.kind, r.name, r.spec, s.folder_id FROM rules r
-      JOIN subscriptions s ON s.user_id = r.user_id AND s.feed_id = ? AND s.deleted = 0
+    `SELECT r.user_id, r.id, r.kind, r.name, r.spec, s.folder_id, coalesce(s.title, f.title) AS outlet FROM rules r
+      JOIN subscriptions s ON s.user_id = r.user_id AND s.feed_id = ? AND s.deleted = 0 JOIN feeds f ON f.id = s.feed_id
       WHERE r.enabled = 1 AND r.deleted = 0 ${onlyFor ? 'AND r.user_id = ?' : ''}`,
     onlyFor ? [feed.id, onlyFor] : [feed.id],
   )
@@ -464,7 +467,7 @@ async function ruleStatements(
           userId: row.user_id,
           kind: 'alert',
           title: hit.title,
-          body: row.name,
+          body: `${row.name} · ${row.outlet}`,
           articleId: hit.id,
           ruleId: row.id,
           status,

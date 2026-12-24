@@ -2,7 +2,8 @@ import { expect, test } from 'vitest'
 import { readPackages } from '../src/feed/packages.ts'
 import { setup } from './setup.ts'
 
-const names = (text: string) => readPackages(text)?.map(({ kind, name }) => `${kind} ${name}`)
+const names = (text: string) =>
+  readPackages(text)?.packages.map(({ kind, name }) => `${kind} ${name}`)
 
 test('finds packages in the files of many package managers', () => {
   const file = (data: object) => names(JSON.stringify(data))
@@ -55,8 +56,55 @@ test('finds packages in the files of many package managers', () => {
   expect(names('<Project><PackageReference Include="Serilog" Version="4" /></Project>')).toEqual([
     'nuget Serilog',
   ])
+  expect(
+    names(
+      'module example.com/x\ngo 1.24\nrequire (\n\tgithub.com/a/b v1.0.0\n\tgithub.com/c/d v1.0.0\n\tgithub.com/e/f v1.0.0\n\tgolang.org/x/net v0.40.0\n\tgopkg.in/yaml.v3 v3.0.1\n)\n',
+    ),
+  ).toEqual(['github a/b', 'github c/d', 'github e/f', 'github go-yaml/yaml', 'github golang/net'])
+  expect(
+    names(
+      '[tool.poetry]\nname = "x"\n[tool.poetry.dependencies]\npython = "^3.13"\nhttpx = "^0.28"\nlocal = { path = "../local" }\n[tool.poetry.group.dev.dependencies]\npytest = { version = "^8" }\n',
+    ),
+  ).toEqual(['pypi httpx', 'pypi pytest'])
+  expect(
+    file({
+      dependencies: {
+        alias: 'npm:lodash@4',
+        '@own/part': 'workspace:*',
+        fork: 'github:someone/fork#main',
+      },
+    }),
+  ).toEqual(['npm lodash', 'github someone/fork'])
+  expect(names('./local/pkg\nflask==3\n')).toEqual(['pypi flask'])
   expect(names('Dear reader, this is a letter.')).toBeUndefined()
   expect(names('{"title":"x"}')).toBeUndefined()
+})
+
+test('says what it leaves out, and is quick with a file made to be slow', () => {
+  const parts = [
+    { purl: 'pkg:maven/org.example/one@1' },
+    {
+      purl: 'pkg:maven/org.example/two@1',
+      externalReferences: [{ type: 'vcs', url: 'https://github.com/example/two.git' }],
+    },
+    { purl: 'pkg:deb/debian/curl@8' },
+    { purl: 'pkg:npm/100%@1' },
+  ]
+  expect(readPackages(JSON.stringify({ components: parts }))).toEqual({
+    packages: [
+      { kind: 'npm', name: '100%' },
+      { kind: 'github', name: 'example/two' },
+    ],
+    others: [
+      { from: 'Debian', count: 1 },
+      { from: 'Maven', count: 1 },
+    ],
+  })
+  const start = performance.now()
+  for (const text of ['\n'.repeat(400_000), 'a = [\n'.repeat(60_000), '['.repeat(400_000)])
+    readPackages(text)
+  readPackages(`{"components":${'['.repeat(4000)}${']'.repeat(4000)}}`)
+  expect(performance.now() - start).toBeLessThan(2000)
 })
 
 test('follows new versions in a folder of their own', async () => {

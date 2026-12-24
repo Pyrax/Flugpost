@@ -59,6 +59,14 @@
         const html = (parts, ...values) =>
           new Html(parts.reduce((text, part, index) => text + write(values[index - 1]) + part))
 
+        // A call between browsers could carry data past the policy below, so there are none. New frames would have
+        // them again, but nothing runs there without the word that only this script knows.
+        for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection'])
+          if (name in window) Object.defineProperty(window, name, { value: undefined })
+        const word = crypto.randomUUID()
+        const setNonce = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'nonce').set
+        for (const kind of [HTMLElement, SVGElement, window.MathMLElement]) delete kind?.prototype.nonce
+
         const main = document.querySelector('main')
         const flugpost = {
           call: (name, input = {}) => ask({ type: 'call', name, input }),
@@ -122,8 +130,10 @@
             const policy = document.createElement('meta')
             policy.httpEquiv = 'Content-Security-Policy'
             const hosts = message.hosts.map((host) => `https://${host}`).join(' ')
-            policy.content = `connect-src ${hosts || "'none'"}; img-src data: blob: ${hosts}`
+            policy.content = `script-src 'nonce-${word}'; connect-src ${hosts || "'none'"}; img-src data: blob: ${hosts}`
             document.head.append(policy)
+            // It stays in force, and the plugin cannot read the word in it.
+            policy.remove()
             for (const [name, value] of Object.entries(message.colors))
               document.documentElement.style.setProperty(`--${name}`, value)
             document.documentElement.style.setProperty('--font', message.font)
@@ -142,6 +152,7 @@
             flugpost.kept = message.memory
             window.flugpost = flugpost
             const script = document.createElement('script')
+            setNonce.call(script, word)
             script.textContent = `(async () => {\n${message.code}\n})().catch((error) => flugpost.toast(error.message)).finally(() => dispatchEvent(new Event('plugin-ready')))`
             addEventListener('plugin-ready', () => send({ type: 'started' }), { once: true })
             document.body.append(script)

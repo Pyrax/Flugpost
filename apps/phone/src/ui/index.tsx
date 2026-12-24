@@ -4,7 +4,7 @@ import type { Colors } from '@flugpost/themes'
 import type { MainThread, StandardProps } from '@lynx-js/types'
 import { ChevronRight, type IconNode, X } from 'lucide'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { around } from '../look.ts'
+import { around, useColors } from '../look.ts'
 import { Icon } from './icons.tsx'
 
 export { Icon } from './icons.tsx'
@@ -296,6 +296,7 @@ export function Field({
   lines,
   done = 'done',
   autoFocus,
+  onScene,
   look = 'border border-edge bg-raised text-ink rounded-ui px-3.5 text-base',
 }: {
   value: string
@@ -312,9 +313,12 @@ export function Field({
   lines?: number
   done?: 'done' | 'search' | 'send' | 'next' | 'go'
   autoFocus?: boolean
+  /** Stands on the picture of a theme, not on the page. */
+  onScene?: boolean
   /** Classes in place of the usual frame. */
   look?: string
 }) {
+  const { muted, onSceneMuted } = useColors()
   const typed = useRef(value)
   const [first] = useState(value)
   const input = useRef<never>(null)
@@ -346,6 +350,8 @@ export function Field({
     id: id.current,
     ref: input,
     placeholder,
+    // Without a color of its own, Android writes it in the light gray of its system.
+    'placeholder-color': onScene ? onSceneMuted : muted,
     'accessibility-label': label ?? placeholder,
     'default-value': first,
     bindinput: change,

@@ -9,13 +9,14 @@ import {
   basic,
   bearer,
   cut,
+  ifShort,
   linked,
   linkOf,
   parsed,
   pick,
   plain,
   request,
-  withNote,
+  said,
 } from './request.ts'
 import type { Connector, Item, Values } from './types.ts'
 
@@ -23,13 +24,13 @@ const suggests = { alerts: true, summaries: true }
 
 /** For the small space of a notification. A summary begins with what matters most, and a tap opens the rest. */
 const shortOf = (item: Item, length: number) =>
-  cut(item.kind === 'summary' ? asText(item.markdown) : withNote(item), length) || item.title
+  cut(item.kind === 'summary' ? asText(item.markdown) : said(item), length) || item.title
 const key = { id: 'key', label: 'Key', secret: true }
 const webhook = { id: 'url', label: 'Webhook address', secret: true }
 
 /** What a chat shows below the linked title. Articles are short here, because everyone can open them. */
 const bodyOf = (item: Item, length: number) =>
-  cut(item.kind === 'summary' ? item.markdown : withNote(item), length)
+  cut(item.kind === 'summary' ? item.markdown : said(item), length)
 
 /** The same with its linked title above, as Markdown that is then written the way a chat wants it. */
 const messageOf = (item: Item, length: number) => {
@@ -41,7 +42,7 @@ const messageOf = (item: Item, length: number) => {
 const markdownOf = (item: Item, length: number) =>
   item.kind === 'summary'
     ? cut(item.markdown, length)
-    : withoutSigns(cut(withNote(item), length)).replace(/\n/g, '  \n')
+    : withoutSigns(cut(said(item), length)).replace(/\n/g, '  \n')
 
 const withoutSigns = (text: string) => text.replace(/[\\`*_[\]<>#~|&]/g, '\\$&')
 
@@ -99,7 +100,6 @@ export const messages: Connector[] = [
               url: item.url ?? undefined,
               description: bodyOf(item, 4000),
               image: item.image ? { url: item.image } : undefined,
-              footer: item.outlet ? { text: item.outlet } : undefined,
             },
           ],
         },
@@ -260,15 +260,30 @@ export const messages: Connector[] = [
     id: 'matrix',
     name: 'Matrix (Element)',
     group: 'chat',
-    help: 'Use an account for your bot. Its access token is in Element under Settings, Help & About. Invite the bot into the room first.',
+    help: 'Use an account for your bot and invite it into the room first. The password is only used once, to sign in, and is not kept. An access token from Element runs out after minutes on matrix.org and other servers with the new sign-in.',
     fields: [
       { id: 'url', label: 'Home server', value: 'https://matrix.org' },
-      { ...key, label: 'Access token' },
+      { id: 'user', label: 'User name', optional: true, placeholder: '@news-bot:matrix.org' },
+      { id: 'password', label: 'Password', secret: true, optional: true },
+      { ...key, label: 'Or an access token', optional: true },
       { id: 'room', label: 'Room', placeholder: '#news:matrix.org' },
     ],
     suggests,
     async prepare(context, values) {
-      const { url = '', key, room = '' } = values
+      const { url = '', user, password, room = '' } = values
+      let { key } = values
+      if (user && password) {
+        const answer = await request(context, at(url, '/_matrix/client/v3/login'), {
+          json: {
+            type: 'm.login.password',
+            identifier: { type: 'm.id.user', user },
+            password,
+            initial_device_display_name: 'Flugpost',
+          },
+        })
+        key = parsed<{ access_token: string }>(answer).access_token
+      }
+      if (!key) throw new UserError('Enter a user name and password, or an access token.')
       // Joining works for names and for ids, and changes nothing for someone who is inside already.
       const { room_id: id } = parsed<{ room_id: string }>(
         await request(context, at(url, `/_matrix/client/v3/join/${encodeURIComponent(room)}`), {
@@ -276,7 +291,7 @@ export const messages: Connector[] = [
           json: {},
         }),
       )
-      return { ...values, room: id }
+      return { ...values, key, password: '', room: id }
     },
     async send(context, { url = '', key, room = '' }, item) {
       const path = `/_matrix/client/v3/rooms/${encodeURIComponent(room)}/send/m.room.message/${newId(context.now())}`
@@ -433,7 +448,7 @@ export const messages: Connector[] = [
           user,
           title: cut(item.title, 240),
           message: shortOf(item, 900),
-          url: linkOf(item, context),
+          url: ifShort(linkOf(item, context), 512),
           url_title: item.url ? 'Read the article' : undefined,
         },
       })

@@ -5,7 +5,7 @@ import { parseContent } from '../content/nodes.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, type Db, first, marks, type Value } from '../db.ts'
 import { mayOpen } from '../http.ts'
-import { searchHelp, searchSql } from '../search.ts'
+import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings } from '../settings.ts'
 
 export interface ArticleRow {
@@ -121,16 +121,19 @@ function where(input: Scope, a = 'a', m = 'm'): { sql: string; params: Value[] }
 const isWhole = ({ view, feedId, folderId, query }: Scope) =>
   (view === 'all' || view === 'unread') && !feedId && !folderId && !query
 
+/** What a person kept stays after its feed is removed. */
+const isKept = ({ view, query }: Scope) =>
+  view === 'bookmarks' || Boolean(query && findsOnlyKept(query))
+
 const joins = (input: Scope, a = 'a', m = 'm') =>
   `${
-    // Bookmarks stay after a feed is removed.
-    input.view === 'bookmarks'
+    isKept(input)
       ? ''
       : `${isWhole(input) ? 'CROSS ' : ''}JOIN subscriptions s_${a} ON s_${a}.user_id = ? AND s_${a}.feed_id = ${a}.feed_id AND s_${a}.deleted = 0`
   } LEFT JOIN marks ${m} ON ${m}.user_id = ? AND ${m}.article_id = ${a}.id`
 
 const joinParams = (input: Scope, userId: string): Value[] =>
-  input.view === 'bookmarks' ? [userId] : [userId, userId]
+  isKept(input) ? [userId] : [userId, userId]
 
 const list = command({
   summary: 'List articles, newest first. Returns titles and excerpts, not full texts.',
@@ -358,6 +361,21 @@ const loadFull = command({
   },
 })
 
+/** Someone can only mark what one of their feeds brought, or what they kept. It takes the person twice. */
+const isReachable = `(EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = ? AND s.feed_id = a.feed_id)
+  OR EXISTS (SELECT 1 FROM marks k WHERE k.user_id = ? AND k.article_id = a.id))`
+
+export async function assertKnown({ db, userId }: Pick<Context, 'db' | 'userId'>, id = '') {
+  if (
+    !(await first(db, `SELECT 1 FROM articles a WHERE a.id = ? AND ${isReachable}`, [
+      id,
+      userId,
+      userId,
+    ]))
+  )
+    throw new UserError('This article is no longer available.', 404)
+}
+
 const mark = command({
   summary: 'Mark articles as read or unread, or add and remove bookmarks',
   effect: 'write',
@@ -378,11 +396,12 @@ const mark = command({
           : ['saved_at = CASE WHEN note IS NULL THEN NULL ELSE saved_at END']),
       )
     const saved = bookmarked ? time : null
+    if (ids.length === 1) await assertKnown({ db, userId }, ids[0])
     await db.batch(
       ids.map((id) => ({
-        sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, saved_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-          ON CONFLICT (user_id, article_id) DO UPDATE SET ${sets.join(', ')}`,
-        params: [userId, id, Number(read ?? false), saved, saved, time],
+        sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, saved_at, updated_at) SELECT ?, id, ?, ?, ?, ?
+          FROM articles a WHERE a.id = ? AND ${isReachable} ON CONFLICT (user_id, article_id) DO UPDATE SET ${sets.join(', ')}`,
+        params: [userId, Number(read ?? false), saved, saved, time, id, userId, userId],
       })),
     )
     changed('articles')

@@ -11,6 +11,7 @@ import {
   pick,
   plain,
   request,
+  said,
   toHtml,
   withNote,
 } from './request.ts'
@@ -32,7 +33,11 @@ export const work: Connector[] = [
     async send(context, { key }, item) {
       await request(context, 'https://api.todoist.com/api/v1/tasks', {
         headers: bearer(key),
-        json: { content: linked(item), description: cut(withNote(item), 2000) },
+        // The name of a task has room for 500 signs, which a long address alone can fill.
+        json:
+          linked(item).length <= 500
+            ? { content: linked(item), description: cut(said(item), 2000) }
+            : { content: cut(item.title, 480), description: plain(item, 2000) },
       })
     },
   },
@@ -51,7 +56,7 @@ export const work: Connector[] = [
     async send(context, { repo = '', key, labels = '' }, item) {
       await request(context, `https://api.github.com/repos/${repoOf(repo)}/issues`, {
         headers: github(key),
-        json: { title: item.title, body: issueText(item), labels: wordsOf(labels) },
+        json: { title: cut(item.title, 250), body: issueText(item), labels: wordsOf(labels) },
       })
     },
   },
@@ -70,7 +75,7 @@ export const work: Connector[] = [
     async send(context, { url = '', project = '', key = '', labels = '' }, item) {
       await request(context, at(url, `/api/v4/projects/${encodeURIComponent(project)}/issues`), {
         headers: { 'PRIVATE-TOKEN': key },
-        json: { title: item.title, description: issueText(item), labels },
+        json: { title: cut(item.title, 250), description: issueText(item), labels },
       })
     },
   },
@@ -400,6 +405,12 @@ export const security: Connector[] = [
     ],
     suggests: { alerts: true },
     takes: ['alerts'],
+    async prepare(_, values) {
+      const severity = values.severity?.toLowerCase() ?? ''
+      if (!['critical', 'error', 'warning', 'info'].includes(severity))
+        throw new UserError('The severity is one of critical, error, warning or info.')
+      return { ...values, severity }
+    },
     async check(context, { key }) {
       // A test opens an incident that wakes someone, so it is closed in the next moment.
       const test = { routing_key: key, dedup_key: `flugpost-test-${context.now()}` }
@@ -418,8 +429,7 @@ export const security: Connector[] = [
           payload: {
             summary: cut(item.title, 1000),
             source: item.outlet || 'Flugpost',
-            severity:
-              ['critical', 'error', 'info'].find((level) => level === severity) ?? 'warning',
+            severity,
             custom_details: { text: cut(item.text, 4000), note: item.note },
           },
           links: item.url ? [{ href: item.url, text: item.outlet || 'Article' }] : [],

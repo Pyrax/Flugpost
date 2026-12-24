@@ -1,7 +1,14 @@
 import { type FileLog, writeCarefully } from './careful.ts'
 import { type Connection, readConnections } from './connectors/connections.ts'
 import { connectorOf } from './connectors/index.ts'
-import { type Connector, type Item, isLoud, savesLinks, takesOf } from './connectors/types.ts'
+import {
+  type Connector,
+  type Item,
+  isLoud,
+  savesLinks,
+  takesLateNotes,
+  takesOf,
+} from './connectors/types.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
 import { hashId } from './id.ts'
@@ -72,7 +79,7 @@ async function targetsOf(context: Context, settings: Settings): Promise<Target[]
           what: what === 'alerts' ? 'alert' : what,
           since: Math.max(connection.since?.[what] ?? connection.createdAt, now() - 30 * day),
         })),
-      updates: connector.updates || connector.group === 'notes',
+      updates: takesLateNotes(connector),
       isLoud: isLoud(connector),
       maxTries: 60, // With pauses of up to six hours, that is two weeks.
       async send(entry) {
@@ -199,23 +206,25 @@ export async function noticeItem(context: Context, id: string): Promise<Item> {
     title: string
     body: string
     articleId: string | null
+    rule: string | null
   }>(
     context.db,
-    'SELECT kind, title, body, article_id AS articleId FROM notices WHERE user_id = ? AND id = ?',
+    `SELECT n.kind, n.title, n.body, n.article_id AS articleId, r.name AS rule FROM notices n
+      LEFT JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id WHERE n.user_id = ? AND n.id = ?`,
     [context.userId, id],
   )
   if (!notice) throw new UserError('This message no longer exists.', 404)
-  const { title, body, kind, articleId } = notice
+  const { title, body, kind, articleId, rule } = notice
   if (!articleId)
     return { id, kind: 'news', title, url: null, text: body, markdown: body, tags: [] }
   const { file: _, ...article } = await articleItem(context, articleId)
-  // The name of the rule says why this came.
+  // The name of the rule and of the outlet say why this came and from where.
   return {
     ...article,
     id,
     kind: kind === 'alert' ? 'alert' : 'news',
     text: [body, article.text].filter(Boolean).join('\n'),
-    tags: [body, ...article.tags].filter(Boolean),
+    tags: [rule ?? '', ...article.tags].filter(Boolean),
   }
 }
 
@@ -324,6 +333,8 @@ export interface DeliveryState {
   sentAt: number | null
   /** What went wrong since then, if anything did. */
   error: string | null
+  /** Why something older is still waiting or was given up. */
+  reason: string | null
   /** How many are waiting for the next try, and how many were given up. */
   waiting: number
   lost: number
@@ -333,24 +344,26 @@ export async function stateOf(
   { db, userId, now }: Context,
   target: string,
 ): Promise<DeliveryState> {
-  const row = await first<DeliveryState & { failedAt: number | null }>(
+  const row = await first<Omit<DeliveryState, 'error' | 'reason'> & { failedAt: number | null }>(
     db,
     `SELECT max(CASE WHEN error IS NULL THEN sent_at END) AS sentAt, max(CASE WHEN error IS NOT NULL THEN sent_at END) AS failedAt,
       ifnull(sum(error IS NOT NULL AND retry_at IS NOT NULL), 0) AS waiting,
       ifnull(sum(error IS NOT NULL AND retry_at IS NULL AND sent_at > ?), 0) AS lost FROM deliveries WHERE user_id = ? AND target = ?`,
     [now() - 30 * day, userId, target],
   )
-  if (!row) return { sentAt: null, error: null, waiting: 0, lost: 0 }
+  if (!row) return { sentAt: null, error: null, reason: null, waiting: 0, lost: 0 }
   const { failedAt, sentAt, waiting, lost } = row
   const isBroken = failedAt !== null && failedAt > (sentAt ?? 0)
-  const problem = isBroken
-    ? await first<{ error: string }>(
-        db,
-        'SELECT error FROM deliveries WHERE user_id = ? AND target = ? AND error IS NOT NULL ORDER BY sent_at DESC LIMIT 1',
-        [userId, target],
-      )
-    : undefined
-  return { sentAt, waiting, lost, error: problem?.error ?? null }
+  const problem =
+    isBroken || waiting + lost > 0
+      ? await first<{ error: string }>(
+          db,
+          'SELECT error FROM deliveries WHERE user_id = ? AND target = ? AND error IS NOT NULL ORDER BY sent_at DESC LIMIT 1',
+          [userId, target],
+        )
+      : undefined
+  const reason = problem?.error ?? null
+  return { sentAt, waiting, lost, error: isBroken ? reason : null, reason }
 }
 
 export async function folderError(context: Context): Promise<string | undefined> {

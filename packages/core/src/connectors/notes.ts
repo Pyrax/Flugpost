@@ -6,6 +6,7 @@ import {
   basic,
   bearer,
   cut,
+  cutBytes,
   parsed,
   pick,
   refusal,
@@ -443,7 +444,8 @@ export const notes: Connector[] = [
       await request(context, at(url, '/api/v1/memos'), {
         headers: bearer(key),
         json: {
-          content: `# ${item.title}\n\n${asMarkdown(item)}\n\n${tags}`,
+          // Memos takes 8 KB unless its administrator allows more. The link to the whole article comes first.
+          content: `${cutBytes(`# ${item.title}\n\n${asMarkdown(item)}`, 7800 - tags.length)}\n\n${tags}`,
           visibility: 'PRIVATE',
         },
       })

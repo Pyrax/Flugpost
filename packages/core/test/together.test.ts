@@ -29,8 +29,8 @@ function sharedFiles() {
 
 test('two devices end up the same, whatever the order', async () => {
   const { files } = sharedFiles()
-  const laptop = await setup(pages(), { files })
-  const phone = await setup(pages(), { files })
+  const laptop = await setup(pages(), { files, kind: 'desktop' })
+  const phone = await setup(pages(), { files, kind: 'desktop' })
   await laptop.client.call('feeds.add', { url: feed })
   await laptop.client.call('sync.connect', { kind: 'folder', folder: 'sync' })
   await phone.client.call('sync.connect', { kind: 'folder', folder: 'sync' })
@@ -64,6 +64,39 @@ test('two devices end up the same, whatever the order', async () => {
   expect(articles.map(({ title }) => title)).toEqual(['One'])
 })
 
+test('folders with the same name on two devices become one', async () => {
+  const { files } = sharedFiles()
+  const devices = []
+  for (const url of [feed, 'https://beta.example/feed']) {
+    const device = await setup(
+      { ...pages(), 'https://beta.example/feed': rss('Beta', [{ title: 'Three' }]) },
+      { files, kind: 'desktop' },
+    )
+    const { id } = await device.client.call('folders.add', { name: 'News' })
+    await device.client.call('feeds.add', { url, folderId: id })
+    await device.client.call('sync.connect', { kind: 'folder', folder: 'sync' })
+    devices.push(device)
+  }
+  for (let round = 0; round < 2; round++)
+    for (const { client, pass } of devices) {
+      pass(1)
+      await client.call('sync.now', {})
+    }
+  const lists = await Promise.all(devices.map(({ client }) => client.call('feeds.list', {})))
+  for (const { folders, feeds } of lists) {
+    expect(folders.map(({ id }) => id)).toEqual([lists[0]?.folders[0]?.id])
+    expect(feeds.map(({ folderId }) => folderId)).toEqual([folders[0]?.id, folders[0]?.id])
+  }
+})
+
+test('a server writes into no folder that a person names', async () => {
+  const { files } = sharedFiles()
+  const { client } = await setup(pages(), { files })
+  await expect(
+    client.call('sync.connect', { kind: 'folder', folder: '/etc/flugpost' }),
+  ).rejects.toThrow()
+})
+
 const bookmark = async ({ client }: Awaited<ReturnType<typeof setup>>, query: string) => {
   const [article] = (await client.call('articles.list', { query })).articles
   const id = article?.id ?? ''
@@ -73,7 +106,7 @@ const bookmark = async ({ client }: Awaited<ReturnType<typeof setup>>, query: st
 
 test('writes bookmarks and notes into a folder and leaves changed files alone', async () => {
   const { disk, files } = sharedFiles()
-  const app = await setup(pages(), { files })
+  const app = await setup(pages(), { files, kind: 'desktop' })
   const { client, engine, pass } = app
   await client.call('feeds.add', { url: feed })
   await client.call('settings.update', { markdown: { folder: 'vault' }, digests: { daily: false } })
@@ -301,8 +334,8 @@ test('knows how to talk to every service', async () => {
 
 test('keeps plugins on the device where they were installed', async () => {
   const { files } = sharedFiles()
-  const laptop = await setup(pages(), { files })
-  const phone = await setup(pages(), { files })
+  const laptop = await setup(pages(), { files, kind: 'desktop' })
+  const phone = await setup(pages(), { files, kind: 'desktop' })
   for (const { client } of [laptop, phone])
     await client.call('sync.connect', { kind: 'folder', folder: 'Sync' })
   await laptop.client.call('plugins.install', {

@@ -58,7 +58,7 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
 })
 
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
-  test(`${theme} opens in light and dark`, async ({ page }) => {
+  test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')
     await page.getByText(theme, { exact: true }).click()
     for (const mode of ['Dark', 'Light']) {
@@ -67,4 +67,15 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
       await page.getByRole('link', { name: 'Home' }).click()
       await expect(page.getByRole('link', { name: /Night trains return/ }).first()).toBeVisible()
     }
+    // An article that was opened on Home has to scroll in every theme.
+    await page.setViewportSize({ width: 1280, height: 420 })
+    await page
+      .getByRole('link', { name: /Night trains return/ })
+      .first()
+      .click()
+    await page.getByRole('heading', { level: 1, name: /Night trains return/ }).hover()
+    await page.mouse.wheel(0, 300)
+    await expect(
+      page.getByRole('heading', { level: 1, name: /Night trains return/ }),
+    ).not.toBeInViewport()
   })

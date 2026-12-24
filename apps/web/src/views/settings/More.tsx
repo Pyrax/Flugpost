@@ -1,4 +1,4 @@
-import { useClient, useData, useRun } from '@flugpost/app/data'
+import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, shortTime, t } from '@flugpost/app/language'
 import { about } from '@flugpost/app/settings'
 import { type PlaceKind, placeNames, syncPlaces, useDriveCode } from '@flugpost/app/sync'
@@ -22,7 +22,7 @@ import {
   useDraft,
 } from '../../ui/index.tsx'
 import { useOpmlFiles } from '../Feeds.tsx'
-import { Section, useSettings } from './parts.tsx'
+import { isLocal, Section, useSettings } from './parts.tsx'
 
 /** A list of short words, such as topics or tags. Enter or a comma adds one. */
 function Words({
@@ -446,7 +446,7 @@ const connectAddress = (address: string, key: string) => `${address}#/connect/${
 function ConnectPhone({ address }: { address: string }) {
   const run = useRun()
   const [offer, setOffer] = useState<Output<'accounts.pairPhone'>>()
-  const isOnlyHere = /^(localhost|127\.|\[::1\])/.test(new URL(address).host)
+  const isOnlyHere = isLocal(address)
   const { data: devices } = useData('accounts.devices', {}, { every: offer ? 2000 : undefined })
   const isUsed = devices?.some(
     ({ kind, createdAt }) => kind === 'device' && offer && createdAt >= offer.createdAt,
@@ -625,6 +625,8 @@ function Password({ name }: { name: string }) {
           if ((await run('accounts.changePassword', { current, next, devices })) === false) return
           setCurrent('')
           setNext('')
+          // Other browsers were signed out by this.
+          void queries.invalidateQueries({ queryKey: ['accounts.devices'] })
           toast(t('Password changed'))
         }}
       >

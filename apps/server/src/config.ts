@@ -31,6 +31,8 @@ export const readConfig = (env: NodeJS.ProcessEnv = process.env) => {
   return {
     host,
     port,
+    /** In a container the computer may open another port than the one inside. */
+    outsidePort: Number(env.OUTSIDE_PORT) || port,
     // Beside the server and not where the command was typed, so that a backup finds the same place.
     data: resolve(env.FLUGPOST_DATA ?? fileURLToPath(new URL('../data', import.meta.url))),
     web: env.FLUGPOST_WEB && resolve(env.FLUGPOST_WEB),

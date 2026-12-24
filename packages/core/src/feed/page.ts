@@ -1,4 +1,5 @@
 import { parseHTML } from 'linkedom'
+import { isSensible } from '../content/nesting.ts'
 import { safeUrl } from '../content/nodes.ts'
 import { countWords, escapeHtml } from '../content/text.ts'
 import { type ParsedArticle, type ParsedFeed, parseFeed, shortTitle } from './parse.ts'
@@ -32,6 +33,7 @@ interface Found {
 
 /** Turns a page that lists articles into a feed: finds the links that look like titles, with their date and photo. */
 export function parsePage(html: string, url: string, now = Date.now()): ParsedFeed {
+  if (!isSensible(html)) throw new Error('This page is too large to be read as a list of articles.')
   const { document } = parseHTML(html)
   const found = new Map<string, Found>()
   for (const link of document.querySelectorAll('a[href]') as unknown as Iterable<Element>) {

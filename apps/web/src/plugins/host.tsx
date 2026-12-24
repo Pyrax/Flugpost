@@ -7,6 +7,17 @@ import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
 import { Button, Empty, saveFile, toClipboard } from '../ui/index.tsx'
 
+let touchedAt = 0
+for (const kind of ['pointerdown', 'keydown'])
+  addEventListener(kind, () => (touchedAt = Date.now()), { capture: true, passive: true })
+
+/**
+ * Whether the person just clicked inside of the frame. The browser only tells that they clicked somewhere, and for five
+ * seconds. A click in the app itself, such as the one that opened the plugin, must not count.
+ */
+const isClickInside = () =>
+  navigator.userActivation?.isActive !== false && Date.now() - touchedAt > 5000
+
 const pluginColors = [
   ...['bg', 'panel', 'raised', 'ink', 'muted', 'line', 'accent', 'on-accent', 'ai'],
   ...['alert', 'alert-fill', 'on-alert-fill'],
@@ -141,14 +152,36 @@ function connect(
     }
     // These touch what the person is doing, so a plugin that works in the background cannot use them.
     if (place === 'background') return
-    if (message.type === 'copy' && (await toClipboard(message.text.slice(0, 200_000))))
-      toast(t('Copied'))
-    if (message.type === 'save') saveFile(message.name.replace(/[\\/]/g, ' '), message.text)
+    /** An address can carry away what the code has read, so only a click opens one. Our own plugins need no second one. */
+    const ask = (question: string, label: string, run: () => void) => {
+      if (
+        plugin.source === 'flugpost'
+          ? navigator.userActivation?.isActive !== false
+          : isClickInside()
+      )
+        run()
+      else toast(question, { action: { label, run } })
+    }
+    const { name } = plugin
+    if (message.type === 'copy')
+      ask(t('{name} wants to copy something for you.', { name }), t('Copy'), async () => {
+        if (await toClipboard(String(message.text).slice(0, 200_000))) toast(t('Copied'))
+      })
+    if (message.type === 'save') {
+      const file = String(message.name).replace(/[\\/]/g, ' ').slice(0, 120)
+      ask(t('{name} wants to save the file {file}.', { name, file }), t('Save'), () =>
+        saveFile(file, String(message.text)),
+      )
+    }
     if (message.type === 'open') {
-      // An address can carry away what the code has read, so only a click of the person opens one.
-      if (navigator.userActivation?.isActive === false) return
-      if (/^https?:\/\//.test(message.target)) open(message.target, '_blank', 'noopener,noreferrer')
-      else navigate({ view: 'home', article: message.target })
+      const target = String(message.target)
+      if (/^https?:\/\//.test(target))
+        ask(
+          t('{name} wants to open {address}', { name, address: target.slice(0, 160) }),
+          t('Open'),
+          () => open(target, '_blank', 'noopener,noreferrer'),
+        )
+      else navigate({ view: 'home', article: target })
     }
   }
   addEventListener('message', receive)

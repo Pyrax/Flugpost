@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { readDecisions } from '../src/ai/decide.ts'
 import { readCalls } from '../src/ai/program.ts'
+import type { Host } from '../src/index.ts'
 import { fakeAi, rss, setup } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
@@ -194,6 +195,37 @@ test('asks before it looks for a feed at an address that nobody typed', async ()
   )
   const { chatId } = await other.call('chat.send', { text: 'What is new?' })
   expect((await other.call('chat.get', { id: chatId })).messages.at(-1)?.pending).toHaveLength(1)
+})
+
+test('tells a no from something that failed', async () => {
+  const { client } = await withAi((body) =>
+    body.messages.at(-1).role === 'user'
+      ? [
+          { name: 'run', input: { command: 'articles.get', input: { id: 'nowhere' } } },
+          { name: 'run', input: { command: 'feeds.remove', input: { id: 'x' } } },
+        ]
+      : 'All right.',
+  )
+  const { chatId } = await client.call('chat.send', { text: 'Clean up' })
+  await client.call('chat.confirm', { chatId, callIds: [] })
+  const { messages } = await client.call('chat.get', { id: chatId })
+  expect(messages.at(-1)?.steps.map(({ name, failed }) => [name, failed])).toEqual([
+    ['articles.get', 'problem'],
+    ['feeds.remove', 'refused'],
+  ])
+})
+
+test('only administrators of a server let it start programs', async () => {
+  const ran: string[] = []
+  const runProgram: Host['runProgram'] = async (program) => {
+    ran.push(program)
+    return JSON.stringify({ result: 'Hello' })
+  }
+  const { client, engine } = await setup({}, { runProgram })
+  const ada = await client.call('accounts.invite', { name: 'Ada' })
+  const member = engine.client(ada.id, 'member')
+  await expect(member.call('ai.connect', { provider: 'claude-code' })).rejects.toThrow()
+  expect(ran).toEqual([])
 })
 
 test('has no way around the question', async () => {

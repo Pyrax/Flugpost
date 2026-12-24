@@ -286,16 +286,12 @@ export function Plugins() {
                 <p className="font-semibold">{t('This plugin can:')}</p>
                 <ul className="mt-1.5 list-disc ps-5 leading-relaxed">
                   {preview.plugin.can.map((line) => (
-                    <li key={line}>{line}</li>
+                    <li key={line}>{t(line)}</li>
                   ))}
                 </ul>
               </div>
             ) : (
-              <p>
-                {preview.plugin.hooks.articlePanel || preview.plugin.hooks.articleActions.length > 0
-                  ? t('It reads the article that is open, and nothing else.')
-                  : t('It cannot read or change anything.')}
-              </p>
+              <p>{t('It cannot read or change anything.')}</p>
             )}
             {(preview.plugin.reachesAnywhere || hostsOf(preview.plugin)) && (
               <p className="rounded-ui bg-alert-fill p-3 text-on-alert-fill">

@@ -115,10 +115,29 @@ export const cut = (text: string, length: number) =>
 /** The note comes first, because it is what the person thought. */
 export const withNote = (item: Item) => [item.note, item.text].filter(Boolean).join('\n\n')
 
+/** The same for a message, which also has to say where an article comes from. Alerts say it in their text already. */
+export const said = (item: Item) =>
+  [item.note, [item.kind === 'article' && item.outlet, item.text].filter(Boolean).join('\n')]
+    .filter(Boolean)
+    .join('\n\n')
+
+/** Some services refuse a message when an address is longer than they expect. */
+export const ifShort = (url: string | null | undefined, most: number) =>
+  url && url.length <= most ? url : undefined
+
+/** Cuts to a number of bytes, because some services count those. */
+export function cutBytes(text: string, most: number): string {
+  let kept = text
+  for (let size = sizeOf(kept); size > most; size = sizeOf(kept))
+    kept = kept.slice(0, Math.floor((kept.length * (most - 4)) / size))
+  return kept === text ? text : `${kept.trimEnd()}…`
+}
+const sizeOf = (text: string) => new TextEncoder().encode(text).length
+
 /** A message without formatting, for services that only know text. */
 export const plain = (item: Item, length = 3000) =>
   [
-    cut(item.kind === 'summary' ? asText(item.markdown) : withNote(item), length) || item.title,
+    cut(item.kind === 'summary' ? asText(item.markdown) : said(item), length) || item.title,
     item.url,
   ]
     .filter(Boolean)
@@ -132,7 +151,7 @@ export const linkOf = (item: Item, { host }: Context) =>
 export const linked = (item: Item) =>
   item.url
     ? `[${item.title.replace(/[[\]]/g, '')}](${item.url.replace(/\(/g, '%28').replace(/\)/g, '%29')})`
-    : `**${item.title}**`
+    : item.title
 
 /** Finds what a person named in a list from the service. Names are rarely typed exactly. */
 export const pick = <T>(list: T[] = [], name = '', nameOf: (entry: T) => string) => {

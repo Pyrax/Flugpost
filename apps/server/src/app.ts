@@ -49,7 +49,8 @@ function isOwnPage(c: Context): boolean {
   const site = c.req.header('sec-fetch-site')
   if (site) return site === 'same-origin' || site === 'none'
   const origin = c.req.header('origin')
-  return !origin || new URL(origin).host === c.req.header('host')
+  // A page without an address of its own says "null".
+  return !origin || (URL.canParse(origin) && new URL(origin).host === c.req.header('host'))
 }
 
 const deviceName = (agent = '') => {
@@ -217,6 +218,7 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
       })
     if (!key && !isOwnPage(c)) throw new UserError('This came from another website.', 403)
     c.set('session', session)
+    c.set('token', token as string)
     await next()
   }
 
@@ -237,17 +239,34 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     // An empty answer with 204 tells the browser not to ask again.
     if (!live) return c.body(null, 204)
     const { userId } = c.get('session')
+    const token = c.get('token')
     return streamSSE(c, async (stream) => {
+      let checkedAt = Date.now()
+      let isOpen = true
+      /** Someone may sign this device out or remove the person while the connection stays open. */
+      const isSignedIn = async () => {
+        if (isOpen && Date.now() - checkedAt > 1000) {
+          checkedAt = Date.now()
+          isOpen = Boolean(await readSession(system, token))
+        }
+        return isOpen
+      }
+      // One after the other, because the parts of an answer have to keep their order.
+      let sending: Promise<void> = Promise.resolve()
       const send = (event: EngineEvent) => {
-        if (!event.userId || event.userId === userId)
-          void stream.writeSSE({ data: JSON.stringify(event) })
+        if (event.userId && event.userId !== userId) return
+        sending = sending.then(async () => {
+          if (await isSignedIn()) await stream.writeSSE({ data: JSON.stringify(event) })
+          else await stream.close()
+        })
       }
       const stop = engine.subscribe(send)
       stream.onAbort(stop)
-      while (!stream.aborted) {
+      while (!stream.aborted && !stream.closed && (await isSignedIn())) {
         await stream.write(': still here\n\n')
         await stream.sleep(25_000)
       }
+      stop()
     })
   })
 

@@ -226,20 +226,26 @@ const update = command({
   },
 })
 
+/** Feeds that an administrator assigned are not the person's to remove. */
+async function assertOwn({ db, userId }: Context, id: string): Promise<void> {
+  const row = await first<{ name: string }>(
+    db,
+    'SELECT g.name FROM subscriptions s JOIN groups g ON g.id = s.group_id WHERE s.user_id = ? AND s.feed_id = ?',
+    [userId, id],
+  )
+  if (row)
+    throw new UserError(
+      `This feed comes from the group ${row.name}. An administrator can remove it.`,
+    )
+}
+
 const remove = command({
   summary: 'Unsubscribe from a feed. Bookmarks from it are kept.',
   effect: 'danger',
   input: z.object({ id: z.string() }),
-  async run({ db, userId, now, changed }, { id }) {
-    const row = await first<{ name: string | null }>(
-      db,
-      'SELECT g.name FROM subscriptions s JOIN groups g ON g.id = s.group_id WHERE s.user_id = ? AND s.feed_id = ?',
-      [userId, id],
-    )
-    if (row)
-      throw new UserError(
-        `This feed comes from the group ${row.name}. An administrator can remove it.`,
-      )
+  async run(context, { id }) {
+    const { db, userId, now, changed } = context
+    await assertOwn(context, id)
     await db.run(
       'UPDATE subscriptions SET deleted = 1, updated_at = ? WHERE user_id = ? AND feed_id = ?',
       [now(), userId, id],
@@ -249,8 +255,9 @@ const remove = command({
 })
 
 const replace = command({
-  summary: 'Change the address of a feed that has moved. Its name, folder and options stay.',
-  effect: 'write',
+  summary:
+    'Replace a feed by the one at another address, for one that has moved. Name, folder, options and what was read stay.',
+  effect: 'danger',
   opens: 'url',
   input: z.object({ id: z.string(), url: website }),
   async run(context, input) {
@@ -261,18 +268,68 @@ const replace = command({
       [userId, input.id],
     )
     if (!old) throw new UserError('This feed is not in your list.')
-    const { id } = await add.run(context, { url: input.url, folderId: old.folder_id })
-    if (id === input.id) return { id }
-    await remove.run(context, { id: input.id })
+    await assertOwn(context, input.id)
+    const { id, isNew } = await add.run(context, { url: input.url, folderId: old.folder_id })
+    if (id === input.id)
+      throw new UserError('This address leads to the same feed as before. Nothing was changed.')
+    const next = await first<{ title: string; error: string | null }>(
+      db,
+      `SELECT coalesce(s.title, f.title) AS title, f.error FROM feeds f
+        JOIN subscriptions s ON s.feed_id = f.id AND s.user_id = ? WHERE f.id = ?`,
+      [userId, id],
+    )
+    if (!isNew)
+      throw new UserError(`${next?.title} is behind this address and in your list already.`)
+    if (next?.error) {
+      await remove.run(context, { id })
+      throw new UserError(`The feed at this address could not be loaded: ${next.error}`)
+    }
     await db.run(
       `UPDATE subscriptions SET title = coalesce(?, title), folder_id = ?, options = ?, updated_at = ?
         WHERE user_id = ? AND feed_id = ?`,
       [old.title, old.folder_id, old.options, now(), userId, id],
     )
+    await moveMarks(context, input.id, id)
+    await remove.run(context, { id: input.id })
     context.changed('feeds', 'articles')
     return { id }
   },
 })
+
+/** The same articles come with the new address again. What a person read, saved and wrote moves over to them. */
+async function moveMarks({ db, userId, now }: Context, from: string, to: string): Promise<void> {
+  type Known = { id: string; guid: string; url: string | null }
+  const [old, fresh] = await Promise.all([
+    db.all<Known>(
+      'SELECT a.id, a.guid, a.url FROM articles a JOIN marks m ON m.article_id = a.id AND m.user_id = ? WHERE a.feed_id = ?',
+      [userId, from],
+    ),
+    db.all<Known>('SELECT id, guid, url FROM articles WHERE feed_id = ?', [to]),
+  ])
+  const byGuid = new Map(fresh.map((article) => [article.guid, article.id]))
+  const byUrl = new Map(fresh.map((article) => [article.url, article.id]))
+  const statements = old.flatMap(({ id, guid, url }): Statement[] => {
+    const next = byGuid.get(guid) ?? (url ? byUrl.get(url) : undefined)
+    if (!next) return []
+    return [
+      {
+        sql: `INSERT OR REPLACE INTO marks (user_id, article_id, read, bookmarked_at, muted, opened_at, seconds, note, saved_at, updated_at)
+          SELECT user_id, ?, read, bookmarked_at, muted, opened_at, seconds, note, saved_at, ? FROM marks WHERE user_id = ? AND article_id = ?`,
+        params: [next, now(), userId, id],
+      },
+      {
+        sql: 'UPDATE marks SET bookmarked_at = NULL, note = NULL, saved_at = NULL, updated_at = ? WHERE user_id = ? AND article_id = ?',
+        params: [now(), userId, id],
+      },
+      // Folders and services have it already.
+      {
+        sql: 'UPDATE OR IGNORE deliveries SET item_id = ? WHERE user_id = ? AND item_id = ?',
+        params: [next, userId, id],
+      },
+    ]
+  })
+  for (const part of chunk(statements, 60)) await db.batch(part)
+}
 
 const restore = command({
   summary: 'Undo unsubscribing from a feed',
@@ -303,7 +360,12 @@ const refresh = command({
         id ? [userId, id] : [userId],
       )
     if (id) {
-      const feed = await first<FeedRow>(db, 'SELECT * FROM feeds WHERE id = ?', [id])
+      const feed = await first<FeedRow>(
+        db,
+        `SELECT f.* FROM feeds f JOIN subscriptions s ON s.feed_id = f.id AND s.user_id = ? AND s.deleted = 0
+          WHERE f.id = ?`,
+        [userId, id],
+      )
       return { added: feed ? await refreshFeed(context, feed) : 0, broken: await broken() }
     }
     // Feeds checked in the last two minutes are left alone, so pressing the button twice does no harm.
@@ -358,14 +420,20 @@ const findPackages = command({
   effect: 'read',
   input: z.object({ text: z.string().max(20_000_000) }),
   async run(_, { text }) {
-    const packages = readPackages(text)
-    if (!packages)
+    const found = readPackages(text)
+    if (!found)
       throw new UserError(
         'No packages were found in this file. It can be an SBOM as JSON, package.json, composer.json, requirements.txt, pyproject.toml, Cargo.toml, go.mod, a Gemfile or a .csproj file.',
+      )
+    const { packages, others } = found
+    if (packages.length === 0)
+      throw new UserError(
+        `Nobody announces new versions of what is in this file, which comes from ${others.map(({ from }) => from).join(', ')}.`,
       )
     const names = new Map(sources.map(({ id, name }) => [id, name]))
     return {
       packages: packages.map((entry) => ({ ...entry, service: names.get(entry.kind) ?? '' })),
+      others,
     }
   },
 })

@@ -187,6 +187,11 @@ const Wishes = ({
         </label>
       ))}
     </div>
+    {sends.bookmarks && !service.lateNotes && (
+      <p className="text-muted text-sm">
+        {t('A note goes along when it is there first. One you write later stays in Flugpost.')}
+      </p>
+    )}
   </fieldset>
 )
 

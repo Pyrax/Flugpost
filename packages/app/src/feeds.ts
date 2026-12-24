@@ -228,51 +228,75 @@ export function useOpml(
   }
 }
 
-type Package = Output<'packages.find'>['packages'][number]
+type Found = Output<'packages.find'>
+type Package = Found['packages'][number]
 
 /** Follows the new versions of everything a program is made of. */
 export function usePackages(pick: () => Promise<string | undefined>) {
   const run = useRun()
   const visit = useVisit()
-  const [packages, setPackages] = useState<Package[]>()
+  const [found, setFound] = useState<Found>()
   const [chosen, setChosen] = useState<ReadonlySet<Package>>(new Set())
   const [busy, setBusy] = useState(false)
   return {
     /** What the file names, once one was chosen. */
-    packages,
+    packages: found?.packages,
+    /** What the file names too, but nobody announces new versions of. */
+    others: found?.others ?? [],
     chosen,
     busy,
     async load() {
       const text = await pick()
       if (!text) return
-      const found = await run('packages.find', { text })
-      if (!found) return
-      setPackages(found.packages)
+      const result = await run('packages.find', { text })
+      if (!result) return
+      setFound(result)
       // A short list is what the person wrote, a long one has every small part in it.
-      setChosen(new Set(found.packages.length > 40 ? [] : found.packages))
+      setChosen(new Set(result.packages.length > 40 ? [] : result.packages))
+    },
+    /** Chooses all of these, or none of them when all are chosen already. */
+    toggleAll(list: Package[]) {
+      const isAll = list.every((entry) => chosen.has(entry))
+      const next = new Set(chosen)
+      for (const entry of list) isAll ? next.delete(entry) : next.add(entry)
+      setChosen(next)
     },
     toggle(entry: Package) {
       const next = new Set(chosen)
       if (!next.delete(entry)) next.add(entry)
       setChosen(next)
     },
-    close: () => setPackages(undefined),
+    close: () => setFound(undefined),
     async follow() {
       setBusy(true)
-      const result = await run('packages.follow', { packages: [...chosen] })
+      const waiting = [...chosen]
+      const unknown: string[] = []
+      let added = 0
+      while (waiting.length > 0) {
+        const result = await run('packages.follow', { packages: waiting.splice(0, 100) })
+        if (!result) break
+        added += result.added
+        unknown.push(...result.unknown)
+      }
       setBusy(false)
-      if (!result) return
-      setPackages(undefined)
+      // Nothing worked, and the reason was shown already.
+      if (added === 0 && unknown.length === 0 && waiting.length > 0) return
+      setFound(undefined)
+      const more = unknown.length - 5
       toast(
         [
-          plural(result.added, '{n} feed added', '{n} feeds added'),
-          result.unknown.length > 0 &&
-            t('without releases: {names}', { names: result.unknown.slice(0, 5).join(', ') }),
+          plural(added, '{n} feed added', '{n} feeds added'),
+          unknown.length > 0 &&
+            t('without releases: {names}', {
+              names: [...unknown.slice(0, 5), more > 0 && t('{n} more', { n: more })]
+                .filter(Boolean)
+                .join(', '),
+            }),
         ]
           .filter(Boolean)
           .join(', '),
       )
-      void visit()
+      if (added > 0) void visit()
     },
   }
 }

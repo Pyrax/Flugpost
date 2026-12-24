@@ -28,13 +28,25 @@ import { createMailer } from './mail.ts'
 import { createFetch } from './network.ts'
 import { createPush } from './push.ts'
 import { resetLink } from './reset.ts'
+import { restore } from './restore.ts'
 
 const config = read()
 const file = join(config.data, 'flugpost.db')
 
 // node server.js reset NAME      for an administrator who is locked out
 // node server.js backup FILE     while the server runs
+// node server.js restore FILE    while it does not run
 const [task, value = ''] = process.argv.slice(2)
+if (task === 'restore') {
+  await mkdir(config.data, { recursive: true })
+  const isRunning = await fetch(`http://127.0.0.1:${config.port}/api/health`).then(
+    ({ ok }) => ok,
+    () => false,
+  )
+  if (isRunning) stop('The server is running. Stop it first.')
+  console.log(await restore(value, file).catch((error: Error) => stop(error.message)))
+  process.exit(0)
+}
 // A task on a new, empty database would look like a success.
 if (task && !existsSync(file))
   stop(`There is no database at ${file}. Set FLUGPOST_DATA to the folder that the server uses.`)
@@ -111,7 +123,7 @@ app.notFound((c) =>
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, async () => {
   const address =
     config.url ??
-    `http://${config.host === '0.0.0.0' ? localAddress() : config.host}:${config.port}`
+    `http://${config.host === '0.0.0.0' ? localAddress() : config.host}:${config.outsidePort}`
   if (await hasUsers(engine.system)) console.log(`Flugpost is running at ${address}`)
   else if (config.setupCode)
     console.log(
@@ -154,9 +166,11 @@ function stop(problem: string): never {
 async function runTask(): Promise<void> {
   if (task === 'reset')
     console.log(
-      await resetLink(engine.system, value, config.url ?? `http://localhost:${config.port}`).catch(
-        (error: Error) => stop(error.message),
-      ),
+      await resetLink(
+        engine.system,
+        value,
+        config.url ?? `http://localhost:${config.outsidePort}`,
+      ).catch((error: Error) => stop(error.message)),
     )
   else if (task === 'backup') {
     const target = resolve(value || 'flugpost-backup.db')
@@ -167,7 +181,7 @@ async function runTask(): Promise<void> {
       'SELECT (SELECT count(*) FROM users) AS people, (SELECT count(*) FROM articles) AS articles',
     )
     console.log(`Saved ${saved?.people} accounts and ${saved?.articles} articles in ${target}`)
-  } else stop(`There is no task named ${task}. There are: reset NAME, backup FILE`)
+  } else stop(`There is no task named ${task}. There are: reset NAME, backup FILE, restore FILE`)
   process.exit(0)
 }
 

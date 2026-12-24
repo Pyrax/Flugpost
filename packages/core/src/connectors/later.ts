@@ -74,8 +74,19 @@ export const later: Connector[] = [
     link: 'https://app.raindrop.io/settings/integrations',
     fields: [{ ...key, label: 'Test token' }],
     suggests,
-    async send(context, { key }, item) {
-      await request(context, 'https://api.raindrop.io/rest/v1/raindrop', {
+    updates: true,
+    async send(context, { key }, item, log) {
+      const address = 'https://api.raindrop.io/rest/v1/raindrop'
+      const known = (await log.find(item.id))?.path
+      if (known) {
+        await request(context, `${address}/${known}`, {
+          method: 'PUT',
+          headers: bearer(key),
+          json: { note: item.note ?? '', tags: item.tags },
+        })
+        return
+      }
+      const answer = await request(context, address, {
         headers: bearer(key),
         json: {
           link: item.url,
@@ -86,6 +97,8 @@ export const later: Connector[] = [
           pleaseParse: {},
         },
       })
+      const { item: saved } = parsed<{ item?: { _id?: number } }>(answer)
+      if (saved?._id) await log.keep(item.id, String(saved._id), '')
     },
   },
   {
@@ -96,6 +109,8 @@ export const later: Connector[] = [
     link: 'https://pinboard.in/settings/password',
     fields: [{ ...key, label: 'API token' }],
     suggests,
+    // The same address replaces the old entry there.
+    updates: true,
     async send(context, { key = '' }, item) {
       const query = formOf({
         auth_token: key,
@@ -115,8 +130,18 @@ export const later: Connector[] = [
     help: 'Create a key in Karakeep under Settings, API Keys.',
     fields: [address('https://keep.example.org'), key],
     suggests,
-    async send(context, { url = '', key }, item) {
+    updates: true,
+    async send(context, { url = '', key }, item, log) {
       const headers = bearer(key)
+      const known = (await log.find(item.id))?.path
+      if (known) {
+        await request(context, at(url, `/api/v1/bookmarks/${known}`), {
+          method: 'PATCH',
+          headers,
+          json: { note: item.note ?? '' },
+        })
+        return
+      }
       const { id } = parsed<{ id: string }>(
         await request(context, at(url, '/api/v1/bookmarks'), {
           headers,
@@ -128,6 +153,7 @@ export const later: Connector[] = [
           headers,
           json: { tags: item.tags.map((tagName) => ({ tagName })) },
         })
+      await log.keep(item.id, id, '')
     },
   },
   {
@@ -173,9 +199,26 @@ export const later: Connector[] = [
     help: 'Create a token in Linkwarden under Settings, Access Tokens.',
     fields: [{ ...address(''), value: 'https://cloud.linkwarden.app' }, key],
     suggests,
-    async send(context, { url = '', key }, item) {
-      await request(context, at(url, '/api/v1/links'), {
-        headers: bearer(key),
+    updates: true,
+    async send(context, { url = '', key }, item, log) {
+      type Answer = { response?: { id?: number } }
+      const headers = bearer(key)
+      const known = (await log.find(item.id))?.path
+      if (known) {
+        const link = at(url, `/api/v1/links/${known}`)
+        const { response } = parsed<Answer>(
+          await request(context, link, { method: 'GET', headers }),
+        )
+        // It wants the whole entry back and not only what is new.
+        await request(context, link, {
+          method: 'PUT',
+          headers,
+          json: { ...response, description: withNote(item).slice(0, 2000) },
+        })
+        return
+      }
+      const answer = await request(context, at(url, '/api/v1/links'), {
+        headers,
         json: {
           url: item.url,
           name: item.title.slice(0, 250),
@@ -183,6 +226,8 @@ export const later: Connector[] = [
           tags: item.tags.map((name) => ({ name })),
         },
       })
+      const { response } = parsed<Answer>(answer)
+      if (response?.id) await log.keep(item.id, String(response.id), '')
     },
   },
   {

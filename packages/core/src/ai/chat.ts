@@ -27,7 +27,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant'
   text: string
   /** What the assistant did on the way to this answer. */
-  steps: { name: string; summary: string; failed?: boolean }[]
+  steps: { name: string; summary: string; failed?: 'refused' | 'problem' }[]
   pending?: Pending[]
   createdAt: number
 }
@@ -42,6 +42,8 @@ export interface Chat {
 type Registry = Record<string, Command>
 
 const maxSteps = 10
+/** The answer a model gets for a command that the person did not allow. */
+const saidNo = 'The person said no.'
 
 /** Everything the assistant may use. Keys, accounts, plugins and imports always stay with the person. */
 export const chatCommands = (registry: Registry) =>
@@ -74,17 +76,25 @@ const isHarmless = (value: unknown, typed: string) =>
     typed.toLowerCase().includes(value.toLowerCase()) ||
     isKnownAddress(value, typed))
 
-/** True for the catalog and for what the person typed. Any other address could carry private data away. */
+/**
+ * True for the catalog and for what the person typed, or the usual place of a feed on that website. Any other address
+ * could carry private data away.
+ */
 function isKnownAddress(address: unknown, typed: string): boolean {
   const target = typeof address === 'string' ? completeUrl(address) : undefined
   if (!target) return false
   if (catalog.some(({ url }) => url === target)) return true
-  const { host, search } = new URL(target)
+  const { host, search, pathname } = new URL(target)
+  const isUsual =
+    !search &&
+    /^\/(?:(?:blog|news|feeds?|rss)\/)?(?:feeds?|rss|atom|index)?(?:\.(?:xml|rss|json|atom))?\/?$/i.test(
+      pathname,
+    )
   return (typed.match(/[^\s<>"'()]+\.[^\s<>"'()]+/g) ?? []).some((word) => {
     const own = completeUrl(word.replace(/[.,;:!?]+$/, ''))
     return (
       own === target ||
-      (!search && own && new URL(own).host.replace(/^www\./, '') === host.replace(/^www\./, ''))
+      (isUsual && own && new URL(own).host.replace(/^www\./, '') === host.replace(/^www\./, ''))
     )
   })
 }
@@ -177,6 +187,7 @@ export async function readChat(
 ): Promise<ChatMessage[]> {
   const shown: ChatMessage[] = []
   let steps: ChatMessage['steps'] = []
+  const byCall = new Map<string, ChatMessage['steps'][number]>()
   for (const message of await readStored(context, chatId)) {
     if (message.role === 'user')
       shown.push({
@@ -194,7 +205,9 @@ export async function readChat(
           command &&
           !message.pending?.some(({ callId }) => callId === call.id)
         ) {
-          steps.push({ name: command, summary: inShort(registry[command]?.summary ?? command) })
+          const step = { name: command, summary: inShort(registry[command]?.summary ?? command) }
+          byCall.set(call.id, step)
+          steps.push(step)
         }
       }
       if (message.calls?.length && !message.pending?.length) continue
@@ -208,8 +221,8 @@ export async function readChat(
       })
       steps = []
     } else if (message.failed) {
-      const last = steps.at(-1)
-      if (last) last.failed = true
+      const step = byCall.get(message.callId)
+      if (step) step.failed = message.text === saidNo ? 'refused' : 'problem'
     }
   }
   return shown
@@ -276,7 +289,7 @@ async function settle(
         role: 'tool',
         callId: call.id,
         name: call.name,
-        text: 'The person said no.',
+        text: saidNo,
         failed: true,
       })
     } else

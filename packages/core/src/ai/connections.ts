@@ -1,5 +1,6 @@
 import type { Context, System } from '../context.ts'
 import { UserError } from '../context.ts'
+import { first } from '../db.ts'
 import { readValue, writeValue } from '../settings.ts'
 import { type Provider, providerOf } from './providers.ts'
 
@@ -47,7 +48,9 @@ export async function writeConfig(
     throw new UserError('Only an administrator can do this.', 403)
   const { sql, params } = writeValue(shared ? everyone : context.userId, key, config, context.now())
   await context.db.run(sql, params)
-  context.changed('ai')
+  // What is shared changes for everyone.
+  if (shared) context.emit({ type: 'changed', topics: ['ai'] })
+  else context.changed('ai')
 }
 
 export interface Model {
@@ -56,6 +59,14 @@ export interface Model {
   model: string
   /** The connection belongs to the administrator, who can limit it. */
   shared?: boolean
+}
+
+/** Programs run with the account that is signed in on the server, so there they are for administrators only. */
+async function mayRunPrograms({ db, host }: System, userId: string): Promise<boolean> {
+  if (!host.runProgram) return false
+  if (host.kind !== 'server') return true
+  const user = await first<{ role: string }>(db, 'SELECT role FROM users WHERE id = ?', [userId])
+  return user?.role === 'owner'
 }
 
 /** The model for a job: the person's own choice first, then what the administrator shared. */
@@ -70,7 +81,7 @@ export async function modelFor(
     const connection = config.connections.find(({ id }) => id === assignment?.connection)
     const provider = connection && providerOf(connection.provider)
     if (!assignment || !connection || !provider) continue
-    if (provider.kind === 'program' && !system.host.runProgram) continue
+    if (provider.kind === 'program' && !(await mayRunPrograms(system, userId))) continue
     return { provider, connection, model: assignment.model, shared }
   }
   return undefined

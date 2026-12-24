@@ -3,6 +3,7 @@ import {
   chatPanel,
   live,
   type Panel,
+  type Step,
   starters,
   stepText,
   useAnswer,
@@ -235,7 +236,7 @@ const Question = ({ text }: { text: string }) => (
   </view>
 )
 
-function Steps({ steps }: { steps: { name: string; summary: string; failed?: boolean }[] }) {
+function Steps({ steps }: { steps: Step[] }) {
   if (steps.length === 0) return null
   return (
     <view className="flex flex-col gap-1.5">
@@ -247,7 +248,7 @@ function Steps({ steps }: { steps: { name: string; summary: string; failed?: boo
           </view>
           <text
             className="min-w-0 flex-1 text-muted text-sm leading-snug"
-            accessibility-label={step.failed ? `${t('Failed')}: ${stepText(step)}` : stepText(step)}
+            accessibility-label={stepText(step)}
           >
             {stepText(step)}
           </text>

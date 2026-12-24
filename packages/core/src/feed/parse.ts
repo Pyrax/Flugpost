@@ -45,6 +45,8 @@ export interface RawItem {
   content?: string
   player?: string
   author?: string
+  /** What addresses in it are relative to, when that is not the website. */
+  base?: string
   image?: Picture
   tags?: (string | undefined)[]
   date?: string
@@ -67,14 +69,18 @@ export function parseFeed(source: string, feedUrl: string, now = Date.now()): Pa
     : (feed.items ?? []).map(format === 'json' ? fromJson : fromRss)
   const seen = new Set<string>()
   const articles: ParsedArticle[] = []
+  const title = shortTitle(toLine(textOf(feed.title) ?? '')) || hostOf(siteUrl ?? feedUrl)
+  const product = productOf(feedUrl)
+  const above = feed.xml?.base && safeUrl(feed.xml.base, feedUrl)
   for (const item of raw) {
-    const article = normalize(item, siteUrl ?? feedUrl, now)
+    const base = item.base ? safeUrl(item.base, above ?? feedUrl) : above
+    const article = normalize(item, base ?? siteUrl ?? feedUrl, now)
     if (!article || seen.has(article.guid)) continue
     seen.add(article.guid)
-    articles.push(article)
+    articles.push({ ...article, title: withProduct(article.title, title, product) })
   }
   return {
-    title: shortTitle(toLine(textOf(feed.title) ?? '')) || hostOf(siteUrl ?? feedUrl),
+    title,
     description: toLine(textOf(feed.subtitle) ?? textOf(feed.description) ?? '') || undefined,
     siteUrl,
     iconUrl: safeUrl(feed.icon ?? feed.favicon, feedUrl),
@@ -85,10 +91,31 @@ export function parseFeed(source: string, feedUrl: string, now = Date.now()): Pa
   }
 }
 
+/** The program or package whose new versions a feed announces, from its address. */
+const productOf = (url: string): string | undefined =>
+  (/^https:\/\/(?:github\.com|codeberg\.org)\/[^/]+\/([^/]+)\/(?:releases|tags)\b/.exec(url) ??
+    /^https:\/\/gitlab\.com\/(?:[^/]+\/)+([^/]+)\/-\/tags/.exec(url) ??
+    /^https:\/\/pypi\.org\/rss\/project\/([^/]+)/.exec(url) ??
+    /^https:\/\/rubygems\.org\/gems\/([^/]+)/.exec(url) ??
+    /^https:\/\/packagist\.org\/feeds\/package\.[^/]+\/([^/]+)\.rss/.exec(url) ??
+    /^https:\/\/www\.nuget\.org\/packages\/([^/]+)/.exec(url))?.[1]
+
+/** Many projects call a release only "v19.2.5". Outside of their own page nobody would know what that is. */
+function withProduct(title: string, feed: string, product?: string): string {
+  const isNumber = /^(?:version |release )?v?\d+(?:\.\d+)+(?:[-+.]?\w+)*$/i.test(title)
+  const name = product ?? (isNumber ? feed : '')
+  const plain = (text: string) => text.toLowerCase().replace(/[\s_.-]+/g, '')
+  return name && !plain(title).includes(plain(name)) ? `${name} ${title}` : title
+}
+
+/** Newsletters and statistics add these to a link, and some change them at every visit. */
+const withoutTracking = (url: string) =>
+  url.replace(/([?&])(?:utm_\w+|fbclid|gclid|mc_[ce]id)=[^&#]*&?/g, '$1').replace(/[?&](?=#|$)/, '')
+
 /** Turns what a feed says about an article into one shape. */
 export function normalize(item: RawItem, base: string, now: number): ParsedArticle | undefined {
   const url = safeUrl(item.url, base)
-  const guid = item.guid ?? url ?? item.title
+  const guid = item.guid ?? (url && withoutTracking(url)) ?? item.title
   if (!guid) return undefined
   const body = item.content || item.summary || ''
   const nodes = parseContent(body, url ?? base)
@@ -183,6 +210,7 @@ function fromAtom(entry: Loose): RawItem {
   return {
     guid: entry.id,
     url: pickLink(entry.links),
+    base: entry.xml?.base,
     title: text(entry.title),
     summary:
       text(entry.summary) ??

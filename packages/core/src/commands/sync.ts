@@ -48,6 +48,9 @@ export const syncCommands = {
     access: 'person',
     input: place,
     async run(context, input) {
+      // On a server the folder would be one that all its people share.
+      if (input.kind === 'folder' && context.host.kind !== 'desktop')
+        throw new UserError('Only the desktop app can sync with a folder.')
       const place =
         input.kind === 'server' ? { ...input, token: await keyFor(context, input) } : input
       await writePlace(context, place)

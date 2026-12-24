@@ -71,11 +71,12 @@ export class Flugpost extends DurableObject<Env> {
     })
     if (env.FLUGPOST_RESET)
       console.log(
+        // A name with a mistake must not keep the server from starting.
         await resetLink(
           engine.system,
           env.FLUGPOST_RESET,
           env.FLUGPOST_URL ?? 'https://YOUR-ADDRESS',
-        ),
+        ).catch((error: Error) => error.message),
       )
     if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + minute)
     return { engine, app }

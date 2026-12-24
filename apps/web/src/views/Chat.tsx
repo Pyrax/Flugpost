@@ -3,6 +3,7 @@ import {
   chatPanel,
   live,
   type Panel,
+  type Step,
   starters,
   stepText,
   useAnswer,
@@ -179,7 +180,7 @@ const Question = ({ text }: { text: string }) => (
   </p>
 )
 
-function Steps({ steps }: { steps: { name: string; summary: string; failed?: boolean }[] }) {
+function Steps({ steps }: { steps: Step[] }) {
   if (steps.length === 0) return null
   return (
     <ul className="grid gap-1 text-muted text-sm">
@@ -187,7 +188,7 @@ function Steps({ steps }: { steps: { name: string; summary: string; failed?: boo
         // biome-ignore lint/suspicious/noArrayIndexKey: steps are only ever added
         <li key={index} className="flex items-start gap-2">
           {step.failed ? (
-            <X role="img" aria-label={t('Failed')} className="mt-0.5 size-4 flex-none text-alert" />
+            <X aria-hidden className="mt-0.5 size-4 flex-none text-alert" />
           ) : (
             <Check aria-hidden className="mt-0.5 size-4 flex-none text-ai" />
           )}

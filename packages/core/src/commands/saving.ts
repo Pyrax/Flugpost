@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { command, UserError } from '../context.ts'
 import { folderError } from '../deliver.ts'
 import { articleItem, filesSince, summaryItem } from '../saving.ts'
+import { assertKnown } from './articles.ts'
 
 const note = command({
   summary:
@@ -9,6 +10,7 @@ const note = command({
   effect: 'write',
   input: z.object({ id: z.string(), text: z.string().max(20_000) }),
   async run({ db, userId, now, changed }, { id, text }) {
+    await assertKnown({ db, userId }, id)
     const time = now()
     await db.run(
       `INSERT INTO marks (user_id, article_id, note, saved_at, updated_at) VALUES (?, ?, ?, ?, ?)

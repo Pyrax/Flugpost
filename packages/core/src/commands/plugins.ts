@@ -29,6 +29,15 @@ async function write(context: Context, list: Plugin[]): Promise<void> {
 const forget = ({ db, userId }: Context, id: string) =>
   db.run('DELETE FROM settings WHERE user_id = ? AND key = ?', [userId, memoryKey(id)])
 
+/** What the code gets without asking for any command. */
+const readsFrom = ({ hooks }: Pick<Manifest, 'hooks'>): string[] => [
+  ...(hooks.articlePanel ? ['Read every article you open'] : []),
+  ...(hooks.articleActions.length > 0 ? ['Read an article when you choose it in its menu'] : []),
+  ...(hooks.newArticles
+    ? ['Read title and beginning of every article that arrives while the app is open']
+    : []),
+]
+
 const origin = z.object({
   url: z.string().trim().max(2000).optional().describe('Address of the manifest'),
   source: z
@@ -156,7 +165,10 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
           replaces:
             old && !isUpdate(old, manifest, sourceOf(input), registry()) ? old.name : undefined,
           reachesAnywhere: manifest.commands.some((name) => Boolean(registry()[name]?.opens)),
-          can: manifest.commands.map((name) => registry()[name]?.summary ?? name),
+          can: [
+            ...readsFrom(manifest),
+            ...manifest.commands.map((name) => registry()[name]?.summary ?? name),
+          ],
         }
       },
     }),
@@ -260,7 +272,12 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
             throw new UserError(`This plugin may not contact ${hostname}.`)
         }
         check(url)
-        const response = await context.http(url, { ...options, own: isOwn, maxBytes: 12_000_000 })
+        const response = await context
+          .http(url, { ...options, own: isOwn, maxBytes: 12_000_000 })
+          .catch((error) => {
+            if (error instanceof UserError) throw error
+            throw new UserError(`${new URL(url).host} could not be reached.`)
+          })
         // A redirect must not bring back something from a host the person never saw.
         check(response.url)
         return { ok: response.ok, status: response.status, text: response.text }

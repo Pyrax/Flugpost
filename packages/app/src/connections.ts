@@ -78,7 +78,7 @@ export function useMailHint(): string | undefined {
 }
 
 /** Tells in one line how a connection is doing. */
-export function stateOf({ sentAt, error, waiting, lost }: Connection): {
+export function stateOf({ sentAt, error, reason, waiting, lost }: Connection): {
   text: string
   isBroken: boolean
   /** Something is left that can be sent again. */
@@ -95,6 +95,7 @@ export function stateOf({ sentAt, error, waiting, lost }: Connection): {
         '{n} things are waiting and are tried again on their own.',
       ),
     lost > 0 && plural(lost, '{n} thing did not arrive.', '{n} things did not arrive.'),
+    !error && waiting + lost > 0 && reason,
   ]
     .filter(Boolean)
     .join(' ')

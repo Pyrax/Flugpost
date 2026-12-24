@@ -7,6 +7,7 @@ import {
   groups,
   type Item,
   type Sends,
+  takesLateNotes,
   takesOf,
   type Values,
 } from '../connectors/types.ts'
@@ -135,6 +136,7 @@ const catalog = command({
       ({ send: _, prepare: __, isAvailable: ___, check, ...connector }) => ({
         ...connector,
         takes: takesOf(connector),
+        lateNotes: takesLateNotes(connector),
         /** False where a test would be seen by others, so only the key is checked. */
         sendsTest: !check,
       }),

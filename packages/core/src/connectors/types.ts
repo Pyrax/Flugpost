@@ -89,6 +89,10 @@ export const takesOf = ({ takes, group }: Pick<Connector, 'takes' | 'group'>): (
       ? ['bookmarks', 'alerts']
       : ['bookmarks', 'summaries', 'alerts'])
 
+/** Whether a note arrives that was written after the article. */
+export const takesLateNotes = ({ updates, group }: Pick<Connector, 'updates' | 'group'>) =>
+  Boolean(updates) || group === 'notes'
+
 /** Most places to read later only save addresses. */
 export const savesLinks = (connector: Connector) =>
   connector.group === 'later' && !takesOf(connector).includes('summaries')

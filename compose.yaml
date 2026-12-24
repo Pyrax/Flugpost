@@ -20,6 +20,7 @@ services:
       # Inside of the container. PORT and BIND in .env say where the computer opens it.
       HOST: 0.0.0.0
       PORT: "4400"
+      OUTSIDE_PORT: ${PORT:-4400}
     extra_hosts:
       # For an AI such as Ollama that runs on the same computer.
       - host.docker.internal:host-gateway

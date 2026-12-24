@@ -23,6 +23,7 @@ export function Search() {
             placeholder={t('Search')}
             done="search"
             autoFocus
+            onScene
             look="on-scene-field text-scene text-lg px-1"
           />
         </view>

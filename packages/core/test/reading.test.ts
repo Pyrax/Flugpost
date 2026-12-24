@@ -371,9 +371,60 @@ test('a feed that moved keeps its name, folder and options', async () => {
   const { id: folderId } = await client.call('folders.add', { name: 'News' })
   const { id } = await client.call('feeds.add', { url: from, title: 'Mine', folderId })
   await client.call('feeds.update', { id, options: { fullText: true } })
+  const [old] = (await client.call('articles.list', {})).articles
+  await client.call('articles.mark', { ids: [old?.id ?? ''], read: true, bookmarked: true })
+  await client.call('articles.note', { id: old?.id ?? '', text: 'Mine too' })
   await client.call('feeds.replace', { id, url: to })
   const { feeds } = await client.call('feeds.list', {})
   expect(feeds).toMatchObject([{ url: to, title: 'Mine', folderId, options: { fullText: true } }])
+  const [same] = (await client.call('articles.list', { query: 'has:note' })).articles
+  expect(same).toMatchObject({ title: 'One', read: true, bookmarked: true })
+})
+
+test('finds notes and bookmarks after their feed is gone, and marks only what someone can read', async () => {
+  const { client, engine } = await setup(pages())
+  const { id: feedId } = await client.call('feeds.add', { url: alpha })
+  const [article] = (await client.call('articles.list', { query: 'bread' })).articles
+  const id = article?.id ?? ''
+  await client.call('articles.note', { id, text: 'With rye' })
+  await client.call('feeds.remove', { id: feedId })
+  const titles = async (query: string) =>
+    (await client.call('articles.list', { query })).articles.map(({ title }) => title)
+  expect(await titles('has:note')).toEqual(['Old recipe for bread'])
+  expect(await titles('')).toEqual([])
+
+  const other = engine.client('ada', 'member')
+  await expect(other.call('articles.note', { id, text: 'Mine?' })).rejects.toThrow()
+  await expect(other.call('articles.mark', { ids: [id], bookmarked: true })).rejects.toThrow()
+})
+
+test('puts the product in front of a bare version, and never opens the private feed of someone else', async () => {
+  const release = (name: string) => `https://github.com/acme/${name}/releases.atom`
+  const { client } = await setup({
+    [release('rocket')]: rss('Release notes from rocket', [
+      { title: 'v2.0.1' },
+      { title: 'Rocket 2.0.0' },
+    ]),
+  })
+  await client.call('feeds.add', { url: release('rocket') })
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ title }) => title).sort()).toEqual(['Rocket 2.0.0', 'rocket v2.0.1'])
+  await expect(client.call('feeds.add', { url: `${release('rocket')}#only-ada` })).rejects.toThrow()
+})
+
+test('a rule reaches every article, however many there are', async () => {
+  const { client } = await setup({
+    [alpha]: rss('Alpha', [
+      ...Array.from({ length: 4500 }, (_, index) => ({ title: `Story ${index}`, age: 1 })),
+      { title: 'Celebrity gossip', age: 300 },
+    ]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const gossip = async () =>
+    (await client.call('articles.list', { query: 'gossip' })).articles.length
+  expect(await gossip()).toBe(1)
+  await client.call('rules.save', { kind: 'mute', name: 'Gossip', spec: { terms: ['gossip'] } })
+  expect(await gossip()).toBe(0)
 })
 
 test('lists what was saved lately, and understands words in a search', async () => {

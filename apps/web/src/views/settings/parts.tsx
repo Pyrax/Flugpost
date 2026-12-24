@@ -2,6 +2,9 @@ import type { ReactNode } from 'react'
 
 export { useSettings } from '@flugpost/app/settings'
 
+/** Whether only this computer knows an address. */
+export const isLocal = (address: string) => /^(localhost|127\.|\[::1\])/.test(new URL(address).host)
+
 export function Section({
   title,
   about,

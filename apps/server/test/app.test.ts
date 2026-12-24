@@ -1,10 +1,14 @@
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createEngine, httpOver } from '@flugpost/core'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { createFetch, isPrivate } from '../src/network.ts'
+import { restore } from '../src/restore.ts'
 
 const open = async (setupCode?: string) => {
   const engine = await createEngine({
@@ -188,6 +192,51 @@ describe('addresses on the own network', () => {
     expect(answer).toMatchObject({ ok: true, text: 'hello nobody' })
     expect(answer.movedTo).toMatch(/\/new$/)
   })
+})
+
+it('tells nothing more to a browser that signed out', async () => {
+  const { app, post, cookieOf } = await open()
+  const cookie = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+  const stream = await app.request('/api/events', { headers: cookie })
+  const reader = stream.body?.getReader()
+  const read = async () => new TextDecoder().decode((await reader?.read())?.value)
+  await read()
+  await post('/api/call/settings.update', { theme: 'station' }, cookie)
+  expect(await read()).toContain('settings')
+  const other = cookieOf(await post('/api/login', { name: 'Ada', password }))
+  await post('/api/logout', {}, cookie)
+  // It looks once a second whether the person is still signed in.
+  await new Promise((done) => setTimeout(done, 1100))
+  await post('/api/call/settings.update', { theme: 'archive' }, other)
+  expect((await reader?.read())?.done).toBe(true)
+})
+
+it('restores a backup, and keeps the old database when the file is none', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'flugpost-'))
+  const [file, backup] = [join(folder, 'flugpost.db'), join(folder, 'backup.db')]
+  const names = async (path: string, add?: string) => {
+    const db = openNodeDb(path)
+    const engine = await createEngine({
+      db,
+      http: async () => {
+        throw new Error('No network in this test')
+      },
+      host: { kind: 'server', fetch },
+    })
+    const client = engine.client()
+    if (add) await client.call('folders.add', { name: add })
+    const { folders } = await client.call('feeds.list', {})
+    await db.run('VACUUM')
+    await db.run('PRAGMA wal_checkpoint(TRUNCATE)')
+    return folders.map(({ name }) => name)
+  }
+  await names(backup, 'From the backup')
+  await names(file, 'Newer')
+  await writeFile(join(folder, 'letter.txt'), 'Dear Ada')
+  await expect(restore(join(folder, 'letter.txt'), file)).rejects.toThrow('no backup')
+  expect(await names(file)).toEqual(['Newer'])
+  await restore(backup, file)
+  expect(await names(file)).toEqual(['From the backup'])
 })
 
 it('keeps two devices of one person in step', async () => {

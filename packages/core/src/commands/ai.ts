@@ -135,6 +135,8 @@ const addConnection = command({
   async run(context, { shared, ...input }) {
     const provider = available(context).find(({ id }) => id === input.provider)
     if (!provider) throw new UserError('This AI is not available here.')
+    if (shared && provider.kind === 'program')
+      throw new UserError('A program is only for administrators and cannot be shared.')
     if (provider.kind !== 'program' && !(input.baseUrl ?? provider.baseUrl))
       throw new UserError('Enter the address of the service.')
     if (input.baseUrl?.includes('ACCOUNT_ID'))

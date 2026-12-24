@@ -44,6 +44,7 @@ export function demoAi(now: () => number): Host['fetch'] {
             },
           },
         }
+      if (result.includes('said no')) return { text: 'All right, no alert was set up.' }
       return {
         text: 'Done. You get an alert when an article mentions Linux, CVE or kernel, at most twice a day. You can change it under Settings, Notifications.',
       }

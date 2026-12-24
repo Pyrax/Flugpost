@@ -33,6 +33,8 @@ pnpm start
 TS_AUTHKEY=tskey-auth-... docker compose --profile tailscale up -d
 ```
 
+Then set `FLUGPOST_URL` to the address it got, such as `https://flugpost.tail1234.ts.net`, and `FLUGPOST_TRUST_PROXY=yes` ([where](#settings)).
+
 **With a domain.** Put a proxy such as Caddy in front, which takes care of HTTPS:
 
 ```
@@ -90,13 +92,19 @@ docker compose cp flugpost:/data/backup.db . && docker compose exec flugpost rm 
 node apps/server/dist/server.js backup backup.db
 ```
 
-The file contains the keys of connected services, so keep it as safe as a password. To restore it, stop the server and put the file in the place of `flugpost.db`:
+The file contains the keys of connected services, so keep it as safe as a password. To restore it, stop the server first:
 
 ```sh
-docker compose stop
-docker compose run --rm --no-deps -v ./backup.db:/backup.db:ro flugpost sh -c "rm -f /data/flugpost.db* && cp /backup.db /data/flugpost.db"
+# With Docker
+docker compose stop flugpost
+docker compose run --rm --no-deps --user root -v ./backup.db:/backup.db:ro flugpost node server/server.js restore /backup.db
 docker compose up -d
+
+# Without Docker
+node apps/server/dist/server.js restore backup.db
 ```
+
+The backup is checked before anything changes, and the database from before stays next to it as `flugpost.db.old`.
 
 Each person can also export everything of theirs under Settings, Import and export.
 

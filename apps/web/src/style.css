@@ -354,6 +354,8 @@
     background: var(--on-accent);
   }
   .segments {
+    /* Holds its hidden legend, as a segment holds its input. */
+    position: relative;
     display: inline-flex;
     flex-wrap: wrap;
     gap: 2px;
@@ -528,6 +530,10 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+  /* An article opened from Home stands alone here. Without a height it could not scroll. */
+  .main > .pane {
+    height: 100%;
   }
   .pane-scroll {
     flex: 1;

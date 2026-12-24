@@ -1,4 +1,5 @@
 import { parseHTML } from 'linkedom'
+import { isSensible } from '../content/nesting.ts'
 import { safeUrl } from '../content/nodes.ts'
 import { escapeHtml } from '../content/text.ts'
 import { normalize, type ParsedArticle, type ParsedFeed } from './parse.ts'
@@ -10,6 +11,7 @@ const pictureOf = (element: Element | null) =>
 
 /** Reads the page that Telegram shows of every public channel, so nobody needs an account or a bot. */
 export function parseChannel(html: string, url: string, now = Date.now()): ParsedFeed {
+  if (!isSensible(html)) throw new Error('This page is too large to be read.')
   const { document } = parseHTML(html)
   const text = (selector: string) => document.querySelector(selector)?.textContent?.trim() ?? ''
   const posts = [...document.querySelectorAll('[data-post]')] as unknown as Element[]

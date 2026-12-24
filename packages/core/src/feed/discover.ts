@@ -33,7 +33,8 @@ const guesses = [
 
 export function completeUrl(input: string): string | undefined {
   const text = input.trim().replace(/^feed:(\/\/)?/i, '')
-  if (!text || /\s/.test(text)) return undefined
+  // The part behind # marks bookmarks of one person, see sync.ts. Nobody else may read them.
+  if (!text || /\s/.test(text) || text.includes('#only-')) return undefined
   const isComplete = /^https?:\/\//i.test(text)
   const url = safeUrl(isComplete ? text : `https://${text}`)
   // Without https:// in front, a single word is more likely a search than the name of a computer at home.

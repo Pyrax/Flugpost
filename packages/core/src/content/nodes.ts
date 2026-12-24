@@ -1,4 +1,5 @@
 import { Parser } from 'htmlparser2'
+import { isSensible } from './nesting.ts'
 
 /**
  * Article HTML is never shown as HTML. It is parsed into this small tree, which keeps only known tags and safe
@@ -120,8 +121,13 @@ const dropped = new Set([
 /** No article nests this far. Every step down costs room on the stack of the functions that walk the tree. */
 const deepest = 60
 const voids = new Set<string>(['br', 'hr', 'img', 'embed'])
+/** Longer than any article. */
+const longest = 2_000_000
 
-export function parseContent(html: string, baseUrl?: string | null): Node[] {
+export function parseContent(source: string, baseUrl?: string | null): Node[] {
+  const text = source.slice(0, longest)
+  // What is nested to keep this app busy is shown as plain text.
+  const html = isSensible(text, 250, 200_000) ? text : text.replace(/<[^<>]*>?/g, ' ')
   const root: Element = { tag: 'p', children: [] }
   const stack: { name: string; element: Element }[] = [{ name: '', element: root }]
   let skipping = 0

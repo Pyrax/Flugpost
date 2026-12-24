@@ -14,7 +14,7 @@ import {
   toClipboard,
   useConfirm,
 } from '../../ui/index.tsx'
-import { Section } from './parts.tsx'
+import { isLocal, Section } from './parts.tsx'
 
 type Group = Output<'groups.list'>[number]
 
@@ -146,6 +146,14 @@ export function People() {
         <p className="text-muted">
           {t('Send this link. Whoever opens it chooses a password. It works once, for 7 days.')}
         </p>
+        {link && isLocal(link.url) && (
+          <p role="alert" className="text-alert leading-relaxed">
+            {t(
+              'Only this computer can open this link, because it begins with {host}. Open Flugpost by the address that others use, or set FLUGPOST_URL on the server, and make a new one.',
+              { host: new URL(link.url).host },
+            )}
+          </p>
+        )}
         <code className="select-all break-all rounded-ui bg-raised p-3">{link?.url}</code>
         <Button
           look="solid"

@@ -282,6 +282,7 @@ export async function mergeSnapshot(
     )
   }
   for (const feed of snapshot.feeds) {
+    if (feed.url.includes('#only-')) continue
     const id = feedId(feed.url)
     add(
       'INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) VALUES (?, ?, ?, ?, ?)',
@@ -445,7 +446,39 @@ export async function mergeSnapshot(
     )
   }
   for (const part of chunk(statements, 60)) await db.batch(part)
+  await joinFolders(db, userId, now)
   return (await newest(db, userId)) !== before
+}
+
+/**
+ * Two devices that began with the same feeds have the same folders under different ids. The oldest one of each name
+ * takes the feeds of the others. Every device comes to the same result on its own.
+ */
+async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
+  const folders = await db.all<{ id: string; name: string; options: string }>(
+    'SELECT id, name, options FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY id',
+    [userId],
+  )
+  for (const [keep, ...others] of Map.groupBy(folders, ({ name }) =>
+    name.trim().toLowerCase(),
+  ).values()) {
+    if (!keep) continue
+    for (const { id, options } of others)
+      await db.batch([
+        {
+          sql: 'UPDATE subscriptions SET folder_id = ?, updated_at = ? WHERE user_id = ? AND folder_id = ?',
+          params: [keep.id, now, userId, id],
+        },
+        {
+          sql: "UPDATE folders SET options = ?, updated_at = ? WHERE user_id = ? AND id = ? AND options = '{}' AND ? <> '{}'",
+          params: [options, now, userId, keep.id, options],
+        },
+        {
+          sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?',
+          params: [now, userId, id],
+        },
+      ])
+  }
 }
 
 /**
@@ -478,7 +511,7 @@ async function copiesFor(
   ])
 }
 
-/** A feed nobody can subscribe to. It holds one person's bookmarks until the real feed brings those articles. */
+/** A feed nobody can subscribe to, because no command takes such an address. It holds one person's bookmarks until the real feed brings those articles. */
 const privateFeed = (url: string, userId: string) => `${url}#only-${userId}`
 
 /** Changes whenever something personal changes. */

@@ -457,7 +457,7 @@ function ConnectForm({
           onChange={(event) => change({ key: event.target.value })}
         />
       )}
-      {canShare && (
+      {canShare && provider.kind !== 'program' && (
         <Switch
           label={t('Everyone on this server may use it')}
           hint={t('Only you can see and change it.')}
