@@ -156,6 +156,38 @@ test('a feed that someone follows again starts like a new one', async () => {
   expect(await state()).toEqual(first)
 })
 
+test('goes back to the own address of a feed when the one it moved to is gone', async () => {
+  const moved = 'https://moved.example/feed'
+  let isMoved = true
+  const web = { [moved]: rss('Alpha', [{ title: 'One' }]) }
+  const { client, pages, pass } = await setup(web, {}, (url) =>
+    url === alpha && isMoved
+      ? Promise.resolve({
+          ok: true,
+          status: 200,
+          url: moved,
+          movedTo: moved,
+          text: pages[moved] ?? '',
+          headers: new Headers(),
+        })
+      : undefined,
+  )
+  await client.call('feeds.import', { opml: opml(alpha) })
+  await client.call('feeds.refresh', {})
+  expect((await client.call('feeds.export', {})).opml).toContain(moved)
+
+  delete pages[moved]
+  isMoved = false
+  pass(60)
+  await client.call('feeds.refresh', {})
+  const state = async () => (await client.call('feeds.list', {})).feeds[0]?.error
+  expect(await state()).toBe('The website cannot find this feed.')
+  pages[alpha] = rss('Alpha', [{ title: 'Two' }])
+  await client.call('feeds.refresh', {})
+  expect(await state()).toBe(null)
+  expect((await client.call('feeds.export', {})).opml).toContain(alpha)
+})
+
 test('a feed that never brought an article also waits for years', async () => {
   const { client, engine, pass } = await setup()
   await client.call('feeds.import', { opml: opml(alpha) })

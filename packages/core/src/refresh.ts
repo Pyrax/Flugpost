@@ -205,32 +205,17 @@ function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promi
 
 /** Visits a feed and stores what is new. Never throws: a failure is saved with the feed and shown to the reader. */
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
-  const { db, http, now } = system
+  const { db, now } = system
   try {
     if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
-    const headers = wantsFeed(feed.fetch_url)
-    if (feed.etag) headers['If-None-Match'] = feed.etag
-    if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
-    const found = feed.fetched_at ? undefined : takePage(http, feed.fetch_url)
-    const response = found ?? (await http(feed.fetch_url, { headers }))
-    if (!isAtHome(feed.url)) desk.isOnline = true
-    // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
-    // the days that articles are kept, and on this version of the app.
-    desk.round.keepDays ??= longestKeep(db)
-    const print = response.ok
-      ? hashId(`${userAgent} ${await desk.round.keepDays} ${response.text}`)
-      : feed.print
-    // A page without dates always counts as new, and an icon that was not found is looked for again.
-    const isSame = response.ok && print === feed.print && feed.icon_url && !isPage(feed.url)
-    if (response.status === 304 || isSame) {
-      const readers = await readersOf(db, feed.id)
-      await db.batch([visitStatement(feed, response, undefined, readers, now())])
-      return 0
-    }
-    if (!response.ok) throw new Error(sourceOf(feed.url)?.gone ?? statusText(response.status))
-    const address = isPage(feed.url) ? feed.url : feed.fetch_url
-    const parsed = await inTurn(desk, 'read', () => readCalmly(response.text, address, now()))
-    return await take(system, desk, { ...feed, print }, response, parsed)
+    return await visitWebsite(system, desk, feed).catch((error) => {
+      if (feed.fetch_url === feed.url) throw error
+      // The address it moved to may be gone, while its own works again.
+      const own = { ...feed, fetch_url: feed.url, etag: null, last_modified: null, print: null }
+      return visitWebsite(system, desk, own).catch(() => {
+        throw error
+      })
+    })
   } catch (error) {
     const problem = explain(error)
     const isUnsure = problem === noWebsite && feed.error !== noWebsite
@@ -247,6 +232,33 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     system.emit({ type: 'changed', topics: ['feeds'] })
     return 0
   }
+}
+
+async function visitWebsite(system: System, desk: Desk, feed: FeedRow): Promise<number> {
+  const { db, http, now } = system
+  const headers = wantsFeed(feed.fetch_url)
+  if (feed.etag) headers['If-None-Match'] = feed.etag
+  if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
+  const found = feed.fetched_at ? undefined : takePage(http, feed.fetch_url)
+  const response = found ?? (await http(feed.fetch_url, { headers }))
+  if (!isAtHome(feed.url)) desk.isOnline = true
+  // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
+  // the days that articles are kept, and on this version of the app.
+  desk.round.keepDays ??= longestKeep(db)
+  const print = response.ok
+    ? hashId(`${userAgent} ${await desk.round.keepDays} ${response.text}`)
+    : feed.print
+  // A page without dates always counts as new, and an icon that was not found is looked for again.
+  const isSame = response.ok && print === feed.print && feed.icon_url && !isPage(feed.url)
+  if (response.status === 304 || isSame) {
+    const readers = await readersOf(db, feed.id)
+    await db.batch([visitStatement(feed, response, undefined, readers, now())])
+    return 0
+  }
+  if (!response.ok) throw new Error(sourceOf(feed.url)?.gone ?? statusText(response.status))
+  const address = isPage(feed.url) ? feed.url : feed.fetch_url
+  const parsed = await inTurn(desk, 'read', () => readCalmly(response.text, address, now()))
+  return take(system, desk, { ...feed, print }, response, parsed)
 }
 
 /** What a visit leaves behind besides the articles. */
