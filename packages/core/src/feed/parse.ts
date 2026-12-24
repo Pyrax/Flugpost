@@ -169,6 +169,32 @@ const withoutTracking = (url: string) =>
     .replace(/(?<=[?&])(?:utm_\w+|fbclid|gclid|mc_[ce]id)=[^&#]*&?/g, '')
     .replace(/[?&](?=#|$)/, '')
 
+/** Zones that feeds name and `Date.parse` does not know. */
+const zones: Record<string, string> = {
+  BST: '+0100',
+  CET: '+0100',
+  MEZ: '+0100',
+  CEST: '+0200',
+  MESZ: '+0200',
+  EET: '+0200',
+  EEST: '+0300',
+  MSK: '+0300',
+  IST: '+0530',
+  HKT: '+0800',
+  SGT: '+0800',
+  JST: '+0900',
+  KST: '+0900',
+  AEST: '+1000',
+  AEDT: '+1100',
+}
+
+/** When something was published, as far as that can be. Some programs write the year 1 when they do not know. */
+export function readDate(date: string | null | undefined, now: number): number | undefined {
+  const time = Date.parse((date ?? '').replace(/\b[A-Z]{3,4}$/, (name) => zones[name] ?? name))
+  // A date in the future would pin an article to the top for ever.
+  return time > 0 ? Math.min(time, now) : undefined
+}
+
 /** Turns what a feed says about an article into one shape. */
 export function normalize(item: RawItem, base: string, now: number): ParsedArticle | undefined {
   const url = safeUrl(item.url, base)
@@ -180,7 +206,6 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   const teaser =
     (item.summary && item.content ? toText(parseContent(item.summary, url ?? base)) : '') || text
   const title = titleToLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
-  const date = item.date ? Date.parse(item.date) : Number.NaN
   const width = Number(item.image?.width)
   const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
   return {
@@ -198,8 +223,7 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
       ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [titleToLine(tag)] : []))),
     ].slice(0, 12),
     words: countWords(text),
-    // A date in the future would pin an article to the top for ever.
-    publishedAt: Number.isNaN(date) ? undefined : Math.min(date, now),
+    publishedAt: readDate(item.date, now),
   }
 }
 

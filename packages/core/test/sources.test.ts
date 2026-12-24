@@ -522,6 +522,18 @@ test('keeps a tag that a title is about, and drops those that format it', () => 
   expect(titleOf('&lt;b class="x"&gt;Bold&lt;/b&gt; &amp;amp; 1 &lt; 2')).toBe('Bold & 1 < 2')
 })
 
+test('reads dates with the zones that feeds name, and takes an impossible one for none', () => {
+  const dateOf = (date: string) =>
+    parseFeed(
+      rss('Blog', `<item><title>One</title><pubDate>${date}</pubDate></item>`),
+      'https://a.example/feed',
+      Date.UTC(2026, 11, 24),
+    ).articles[0]?.publishedAt
+  expect(dateOf('Wed, 23 Dec 2026 10:00:00 CET')).toBe(Date.UTC(2026, 11, 23, 9))
+  expect(dateOf('Wed, 23 Dec 2026 10:00:00 EST')).toBe(Date.UTC(2026, 11, 23, 15))
+  expect(dateOf('0001-01-01T00:00:00Z')).toBeUndefined()
+})
+
 test('knows an article without an id again, whatever its link counts', () => {
   const guidOf = (query: string) =>
     parseFeed(

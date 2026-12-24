@@ -8,6 +8,7 @@ import {
   openFeed,
   type ParsedArticle,
   type ParsedFeed,
+  readDate,
   shortTitle,
 } from './parse.ts'
 import { isChannel, parseChannel } from './telegram.ts'
@@ -122,7 +123,6 @@ function toArticle(
 ): ParsedArticle {
   const card = cardOf(link)
   const time = card.querySelector('time[datetime], [datetime]')?.getAttribute('datetime')
-  const date = time ? Date.parse(time) : Number.NaN
   const summary = ([...card.querySelectorAll('p')] as Element[])
     .map(line)
     .filter((text) => text.length > 40 && text !== title)
@@ -143,7 +143,7 @@ function toArticle(
     tags: [],
     words: countWords(summary ?? ''),
     // Without a date the order of the page is kept.
-    publishedAt: Number.isNaN(date) ? now - index * 1000 : Math.min(date, now),
+    publishedAt: readDate(time, now) ?? now - index * 1000,
   }
 }
 
