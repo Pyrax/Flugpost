@@ -211,6 +211,7 @@ export function useShortcuts(help: () => void) {
       openChat({ articleId: here() })
     },
     c: () => press('[data-compare]'),
+    e: () => press('[data-edits]'),
     '+': () => textSize.more?.(),
     '-': () => textSize.less?.(),
     A: () => press('[data-mark-all]'),

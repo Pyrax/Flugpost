@@ -389,6 +389,7 @@ export const shortcuts: [string[], string][] = [
   [['l'], 'Read aloud, pause'],
   [['+', '-'], 'Larger or smaller text'],
   [['c'], 'Compare with the original'],
+  [['e'], 'What the website has changed'],
   [['a'], 'Ask the assistant'],
   [['/'], 'Search'],
   [['r'], 'Check for new articles'],
