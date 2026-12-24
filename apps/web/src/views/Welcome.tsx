@@ -150,7 +150,7 @@ function ChooseFeeds({
         value={feeds.language}
         options={languages.map((code) => [code, languageNames[code]])}
         onChange={feeds.setLanguage}
-        className="justify-self-start"
+        className="segments-tabs justify-self-start max-[520px]:justify-self-stretch"
       />
       <div className="flex flex-wrap gap-2">
         {feeds.topics.map((topic) => {

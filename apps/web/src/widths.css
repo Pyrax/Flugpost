@@ -95,9 +95,9 @@
   }
 }
 
-/* Above the buttons of the first start. */
+/* On the first start, the fields and buttons that one needs next are at the lower edge. */
 body:has([data-kind="welcome"]) .toasts {
-  inset-block-end: calc(7.5rem + var(--inset-bottom));
+  inset-block: calc(var(--top) + var(--inset-top)) auto;
 }
 
 @media (max-width: 820px) {
