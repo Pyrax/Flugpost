@@ -254,7 +254,7 @@ export async function send(
     await settle(context, registry, chatId, [])
     if (!isAgain) await append(context, chatId, { role: 'user', text })
     context.changed('chats')
-    // A new chat is known by this. It can be left or stopped then, however long its article takes to load.
+    // The app knows a new chat by this. It can be left or stopped then, however long its article takes to load.
     context.emit({ type: 'chat', chatId, messageId: '', text: '', userId })
     await think(context, registry, chatId, signal)
   })

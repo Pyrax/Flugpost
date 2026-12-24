@@ -95,7 +95,10 @@ export type Topic =
 /** Without a userId an event concerns everyone, such as new articles from a shared feed. */
 export type EngineEvent =
   | { type: 'changed'; topics: Topic[]; userId?: string }
-  /** The next words of an answer. One without words says that the answer begins. */
+  /**
+   * The next words of an answer. One without words says that the answer begins, and one without a message that the
+   * question is stored.
+   */
   | { type: 'chat'; chatId: string; messageId: string; text: string; userId: string }
   /**
    * The paragraphs of a translation that are finished so far, all of them each time. A new title stands above them, so

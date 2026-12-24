@@ -99,7 +99,7 @@ export function useChat() {
   }
 }
 
-/** A new chat gets its id with the first sign of an answer. From then on its stored messages can be read. */
+/** A new chat gets its id as soon as its question is stored. From then on its messages can be read. */
 function nameChat(chatId: string) {
   const unnamed = liveOf()
   if (!unnamed || liveOf(chatId)) return
@@ -113,10 +113,11 @@ export function useChatEvents(): void {
     () =>
       client.subscribe((event) => {
         if (event.type !== 'chat') return
-        nameChat(event.chatId)
-        const now = liveOf(event.chatId)
+        const { chatId, messageId: id, text } = event
+        // Words may also belong to a chat in another window.
+        if (!id) return nameChat(chatId)
+        const now = liveOf(chatId)
         if (!now?.isBusy) return
-        const { messageId: id, text } = event
         const last = now.answers.at(-1)
         change(now.key, {
           answers:
