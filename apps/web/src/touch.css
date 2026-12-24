@@ -5,6 +5,10 @@
 .home :is(.row, .story) {
   touch-action: pan-y;
 }
+/* See ui/taps.ts. */
+[data-touch] :is(.row, .story, .reader):focus-visible {
+  outline: none;
+}
 .swipe {
   position: absolute;
   inset-inline: 0;
