@@ -145,6 +145,31 @@ await step('a notification leads to its place', async () => {
   back()
   await until(() => location.hash.length < 3)
 })
+await step('a long press on the icon offers places', async () => {
+  const known = shell('dumpsys shortcut | grep -oE "shortLabel=[^,]*" | sort -u')
+  log(known)
+  check(/Bookmarks/.test(known) && /Search/.test(known) && /Add a feed/.test(known), known)
+  const before = shell(`pidof ${app}`)
+  shell('input keyevent 3')
+  await sleep(1500)
+  shell('input swipe 540 1900 540 500 200')
+  await sleep(2500)
+  const icon = spots(/^Flugpost/)[0]
+  await snap('m8-drawer')
+  if (!icon) return log('the launcher does not show the icon')
+  const [left, top, right, bottom] = icon.box
+  const middle = `${(left + right) / 2} ${(top + bottom) / 2}`
+  shell(`input swipe ${middle} ${middle} 900`)
+  await sleep(1500)
+  await snap('m9-shortcuts')
+  await press(/^Bookmarks/)
+  await sleep(2500)
+  await connect()
+  await until(() => location.hash === '#/bookmarks')
+  check(before === shell(`pidof ${app}`), 'the app started again')
+  back()
+  await until(() => location.hash.length < 3)
+})
 /** What the lock screen shows about the text that is read. */
 const media = () =>
   shell('dumpsys media_session')
