@@ -17,6 +17,8 @@ export interface Element {
   lang?: string
   /** The number of the first item, where a list goes on after a picture or a paragraph. */
   start?: number
+  /** A list that counts down. It always has a `start`. */
+  reversed?: boolean
   /** The size of a picture, so that its place is kept free before it has loaded. */
   width?: string
   height?: string
@@ -247,6 +249,7 @@ function build(
     if (src) element.src = src
     else if (tag === 'embed') return undefined
   }
+  if (tag === 'ol' && attributes.reversed !== undefined) element.reversed = true
   if (tag === 'mfrac' && /^0/.test(attributes.linethickness ?? '')) element.linethickness = '0'
   if (attributes.lang) element.lang = attributes.lang
   return element
@@ -362,6 +365,8 @@ function clean(node: Element): Element | undefined {
         : child,
     )
     node.children = trim(children.filter((child) => child !== undefined))
+    if (node.reversed)
+      node.start ??= node.children.filter((child) => typeof child === 'object').length
   }
   const empty = node.children.length === 0 && !node.src && node.tag !== 'hr'
   return empty ? undefined : node

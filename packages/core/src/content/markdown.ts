@@ -88,11 +88,12 @@ function inline(node: Node): string {
 }
 
 function list(node: Element, depth: number): string {
-  let number = (node.start ?? 1) - 1
+  let number = node.start ?? 1
   return node.children
     .flatMap((item) => {
       if (typeof item === 'string') return []
-      const mark = node.tag === 'ol' ? `${++number}.` : '-'
+      const mark = node.tag === 'ol' ? `${number}.` : '-'
+      number += node.reversed ? -1 : 1
       const nested = item.children.filter(
         (child): child is Element =>
           typeof child === 'object' && (child.tag === 'ul' || child.tag === 'ol'),

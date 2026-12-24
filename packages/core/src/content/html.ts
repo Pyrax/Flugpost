@@ -8,6 +8,7 @@ const attributes = [
   'title',
   'lang',
   'start',
+  'reversed',
   'width',
   'height',
   'linethickness',

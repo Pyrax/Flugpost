@@ -225,6 +225,12 @@ test('goes on counting where a list goes on below a picture', () => {
   const markdown = '1. Peel\n\n---\n\n2. Cut\n3. Fry'
   expect(toMarkdown(nodes)).toBe(markdown)
   expect(toMarkdown(fromMarkdown(markdown))).toBe(markdown)
+  // The ten best of something are often told from the last to the first.
+  const down = parseContent(
+    '<ol reversed start="10"><li>D</li><li>C</li></ol><hr><ol reversed><li>B</li> <li>A</li></ol>',
+  )
+  expect(parseContent(toHtml(down))).toEqual(down)
+  expect(toMarkdown(down)).toBe('10. D\n9. C\n\n---\n\n2. B\n1. A')
 })
 
 test('goes on where a teaser stopped, or keeps a summary above the article', () => {
