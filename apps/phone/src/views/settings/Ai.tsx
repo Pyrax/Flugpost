@@ -252,10 +252,10 @@ function ConnectForm({ provider }: { provider: Provider }) {
           type="password"
           value={form.key}
           onChange={(key) => change({ key })}
-          problem={form.problem}
         />
-      ) : form.problem ? (
-        <text className="text-alert text-sm">{form.problem}</text>
+      ) : null}
+      {form.problem ? (
+        <text className="text-alert text-base leading-normal">{form.problem}</text>
       ) : null}
       <Button
         look="solid"

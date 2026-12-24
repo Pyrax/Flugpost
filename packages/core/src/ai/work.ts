@@ -1,10 +1,10 @@
 import { htmlToText } from '../content/text.ts'
-import type { Context } from '../context.ts'
+import { type Context, UserError } from '../context.ts'
 import { chunk, first, marks, type Statement } from '../db.ts'
 import { rewrittenStatements } from '../refresh.ts'
 import { readSpec } from '../rules.ts'
 import { type AiChoices, readSettings, type Settings } from '../settings.ts'
-import { askFor, readJson } from './ask.ts'
+import { askFor, noUse, readJson } from './ask.ts'
 import { type Model, modelFor } from './connections.ts'
 import { decide } from './decide.ts'
 import { hasBudget, nameOf } from './usage.ts'
@@ -238,6 +238,14 @@ async function improveGroup(
       ],
       maxTokens: 250 * batch.length + 500,
     })
+    if (readJson(answer.text) === undefined) {
+      // The same articles would most likely fail and cost again every ten minutes.
+      await store(
+        db,
+        batch.map(({ id }) => untouched(userId, id, answer.model, now())),
+      )
+      throw new UserError(noUse)
+    }
     const answers = readAnswers(answer.text)
     // The person may have connected an AI of their own in the meantime.
     const origin = { model: answer.model, prompt, shared: isForAll && answer.shared }

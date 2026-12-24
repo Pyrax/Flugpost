@@ -1,4 +1,4 @@
-import { askFor } from './ai/ask.ts'
+import { askFor, noUse } from './ai/ask.ts'
 import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
 import { hasBudget } from './ai/usage.ts'
@@ -253,7 +253,10 @@ Where several outlets report the same story and their view, emphasis or facts di
     ],
     maxTokens: period.kind === 'visit' ? 700 : 3000,
   })
-  return { content: answer.text.trim(), model: answer.model, prompt }
+  const content = answer.text.trim()
+  // The briefing on Home is asked for again and again, so an empty one is kept and not shown.
+  if (!content && period.kind !== 'visit') throw new UserError(noUse)
+  return { content, model: answer.model, prompt }
 }
 
 /** The free summary: what most outlets reported, then the rest. */

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { webAddress } from '../address.ts'
 import { connect } from '../ai/anthropic.ts'
-import { ask, askFor, problemOf, readJson } from '../ai/ask.ts'
+import { ask, askFor, noUse, problemOf, readJson } from '../ai/ask.ts'
 import {
   type AiConfig,
   type AiRole,
@@ -69,9 +69,19 @@ const state = command({
   },
 })
 
+/** What to check when nothing answered. A server asks from its own connection, not from the one of the person. */
+function unreachable({ name, privacy, baseUrl }: Provider, isServer: boolean): string {
+  if (privacy === 'local')
+    return isServer
+      ? `${name} does not answer. It has to run on this server, or the address has to lead to it.`
+      : `${name} does not answer. Is it running on this computer?`
+  if (!baseUrl) return `${name} could not be reached. Check the address.`
+  return `${name} could not be reached.${isServer ? '' : ' Check your connection.'}`
+}
+
 /** Why a service did not list its models. It did answer, so nobody has to check their connection. */
 function refusal({ id, name }: Provider, status: number, detail = ''): UserError {
-  if (id === 'cloudflare' && [401, 403, 404].includes(status))
+  if (id === 'cloudflare' && [400, 401, 403, 404].includes(status))
     return new UserError(
       'Cloudflare did not accept this key for this account ID. Copy both again, and give the key the right to use Workers AI.',
     )
@@ -121,7 +131,8 @@ async function listModels(
       headers: headersOf({ connection }),
     })
     if (!response.ok) throw refusal(provider, response.status, await detailOf(response))
-    const body = (await response.json().catch(() => {
+    const body = (await response.json().catch((error) => {
+      if (!(error instanceof SyntaxError)) throw error
       throw new UserError(`${provider.name} answered, but not like an AI. Check the address.`)
     })) as { data?: { id: string }[] }
     return (body.data ?? []).map(({ id }) => id.replace(/^models\//, ''))
@@ -129,18 +140,15 @@ async function listModels(
     if (error instanceof UserError) throw error
     const { status } = error as { status?: number }
     if (status) throw refusal(provider, status)
-    throw new UserError(
-      provider.privacy === 'local'
-        ? context.host.kind === 'server'
-          ? `${provider.name} does not answer. It has to run on this server, or the address has to lead to it.`
-          : `${provider.name} does not answer. Is it running on this computer?`
-        : `${provider.name} could not be reached. Check your connection.`,
-    )
+    throw new UserError(unreachable(provider, context.host.kind === 'server'))
   }
 }
 
-const suggest = (models: string[], wishes: RegExp[]) => {
-  for (const wish of wishes) {
+/** The model for people who do not choose one. */
+function usual({ decisions, prefer }: Provider, models: string[], role: AiRole): string {
+  if (role === 'decisions' && decisions)
+    return decisions.models.find((model) => models.includes(model)) ?? decisions.models[0] ?? ''
+  for (const wish of prefer[role === 'chat' ? 'chat' : 'texts']) {
     const match = models.find((model) => wish.test(model))
     if (match) return match
   }
@@ -160,7 +168,13 @@ const addConnection = command({
       .max(500)
       .optional()
       .describe('Cloudflare only: the account ID, or an address of the dashboard that contains it'),
-    key: z.string().trim().max(500).optional(),
+    key: z
+      .string()
+      .trim()
+      .max(500)
+      // Examples show the key with this word in front.
+      .transform((key) => key.replace(/^Bearer\s+/i, ''))
+      .optional(),
     shared: z
       .boolean()
       .default(false)
@@ -190,14 +204,10 @@ const addConnection = command({
     const models = await listModels(context, provider, connection)
     if (provider.kind === 'program') await tryOut(context, provider, connection)
     const config = shared ? await readShared(context) : await readConfig(context, context.userId)
-    const pick = (role: 'texts' | 'chat') => ({
+    const pick = (role: AiRole) => ({
       connection: connection.id,
-      model: suggest(models, provider.prefer[role]),
+      model: usual(provider, models, role),
     })
-    const decisionModel =
-      provider.decisions &&
-      (provider.decisions.models.find((model) => models.includes(model)) ??
-        provider.decisions.models[0])
     await writeConfig(
       context,
       {
@@ -211,9 +221,7 @@ const addConnection = command({
           // Decision models cost money at some services, so a free setup is not changed without asking.
           decisions:
             config.roles.decisions ??
-            (decisionModel && provider.id !== 'openrouter'
-              ? { connection: connection.id, model: decisionModel }
-              : undefined),
+            (provider.decisions && provider.id !== 'openrouter' ? pick('decisions') : undefined),
         },
       },
       shared,
@@ -288,13 +296,21 @@ const assign = command({
   input: z.object({
     role: roles,
     connection: z.string().optional().describe('Leave out to switch this job off'),
-    model: z.string().trim().max(200).default(''),
+    model: z.string().trim().max(200).default('').describe('Empty for the usual one'),
     shared: z.boolean().default(false),
   }),
   async run(context, { role, connection, model, shared }) {
-    const config = shared ? await readShared(context) : await readConfig(context, context.userId)
+    const read = () => (shared ? readShared(context) : readConfig(context, context.userId))
+    const chosen = connection && (await read()).connections.find(({ id }) => id === connection)
+    const provider = chosen && providerOf(chosen.provider)
+    // Programs have a usual model of their own.
+    const name =
+      model || !provider || provider.kind === 'program'
+        ? model
+        : usual(provider, await listModels(context, provider, chosen), role)
+    const config = await read()
     const next: Partial<Record<AiRole, { connection: string; model: string }>> = { ...config.roles }
-    if (connection) next[role] = { connection, model }
+    if (connection) next[role] = { connection, model: name }
     else delete next[role]
     await writeConfig(context, { ...config, roles: next }, shared)
   },
@@ -358,8 +374,7 @@ const rewrite = command({
     })
     const answer = readJson(text) as { title?: string; text?: string } | undefined
     const content = answer?.text?.trim() || (answer ? '' : text.trim())
-    if (!content)
-      throw new UserError('The AI sent no usable answer. Try again or choose another model.')
+    if (!content) throw new UserError(noUse)
     const title = style === 'translate' ? (answer?.title?.trim() ?? null) : null
     await db.run(
       `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, content, content_model, content_prompt, created_at)

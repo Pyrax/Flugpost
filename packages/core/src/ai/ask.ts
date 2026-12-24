@@ -1,6 +1,6 @@
 import { type System, UserError } from '../context.ts'
 import { askClaude } from './anthropic.ts'
-import { type Model, modelFor } from './connections.ts'
+import { type AiRole, type Model, modelFor } from './connections.ts'
 import { askOpenAi } from './openai.ts'
 import { askProgram } from './program.ts'
 import { nameOf, needBudget, type Usage, usageStatement } from './usage.ts'
@@ -64,7 +64,7 @@ export function ask(system: System, target: Model, question: Question): Promise<
 export async function askFor(
   system: System,
   userId: string,
-  role: 'texts' | 'chat',
+  role: AiRole,
   purpose: string,
   question: Question,
 ): Promise<Answer & { model: string; shared: boolean }> {
@@ -102,6 +102,8 @@ export function problemOf(status: number, detail: string): UserError {
     `The AI service refused the request${detail ? `: ${detail.slice(0, 200)}` : '.'}`,
   )
 }
+
+export const noUse = 'The AI sent no usable answer. Another model may do better.'
 
 /** Reads JSON from an answer, also when the model wrapped it in a code block or added a sentence. */
 export function readJson(text: string): unknown {

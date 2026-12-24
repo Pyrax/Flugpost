@@ -137,15 +137,17 @@ test('connects Cloudflare, which lists its models at a place of its own', async 
 
 test('says why an AI service cannot be connected', async () => {
   let answer = () => Promise.resolve(new Response('', { status: 500 }))
-  const { client } = await setup({}, { fetch: () => answer() })
-  const connect = (provider: string) =>
-    client.call('ai.connect', { provider, key: 'k', account: 'a'.repeat(32) })
+  const { client } = await setup({}, { kind: 'phone', fetch: () => answer() })
+  const connect = (provider: string, baseUrl?: string) =>
+    client.call('ai.connect', { provider, key: 'k', account: 'a'.repeat(32), baseUrl })
   const refuse = (status: number, body: unknown = {}) => {
     answer = async () => Response.json(body, { status })
   }
   await expect(connect('mistral')).rejects.toThrow('has a problem right now')
   refuse(401)
   await expect(connect('mistral')).rejects.toThrow('Mistral did not accept the key.')
+  await expect(connect('cloudflare')).rejects.toThrow('this key for this account ID')
+  refuse(400, { errors: [{ code: 6003, message: 'Invalid request headers' }] })
   await expect(connect('cloudflare')).rejects.toThrow('this key for this account ID')
   refuse(400, [{ error: { message: 'API key not valid.' } }])
   await expect(connect('gemini')).rejects.toThrow('refused the request: API key not valid.')
@@ -154,6 +156,79 @@ test('says why an AI service cannot be connected', async () => {
   answer = () => Promise.reject(new TypeError('fetch failed'))
   for (const provider of ['mistral', 'cloudflare'])
     await expect(connect(provider)).rejects.toThrow('could not be reached. Check your connection.')
+  await expect(connect('custom', 'https://ai.exmaple/v1')).rejects.toThrow('Check the address.')
+})
+
+test('asks the models of Cloudflare each in their own way', async () => {
+  const root = `https://api.cloudflare.com/client/v4/accounts/${'a'.repeat(32)}/ai`
+  const gemma = '@cf/google/gemma-4-26b-a4b-it'
+  const asked: { url: string; body: any; key: string | undefined }[] = []
+  const { client, engine, pages, pass } = await setup(
+    { [feed]: rss('Alpha', [{ title: 'Old news' }]) },
+    {
+      fetch: async (url, init) => {
+        if (url.includes('/models/search'))
+          return Response.json({ result: [{ name: gemma }, { name: '@cf/meta/llama-3.3-70b' }] })
+        const { Authorization: key } = (init?.headers ?? {}) as Record<string, string>
+        asked.push({ url: url.replace(root, ''), body: JSON.parse(String(init?.body)), key })
+        return url.includes('/run/')
+          ? Response.json({ result: { answers: { article_0: { type: 'noul', noul: 0.9 } } } })
+          : Response.json({ choices: [{ message: { content: '{"article_0": 0.9}' } }] })
+      },
+    },
+  )
+  await client.call('settings.update', { ai: { titles: 'never' }, digests: { daily: false } })
+  await client.call('feeds.add', { url: feed })
+  const account = 'a'.repeat(32)
+  const { id } = await client.call('ai.connect', {
+    provider: 'cloudflare',
+    key: 'Bearer secret',
+    account,
+  })
+  await client.call('rules.save', { kind: 'alert', name: 'Attacks', spec: { question: 'One?' } })
+
+  const alertsAfter = async (title: string) => {
+    pages[feed] = rss('Alpha', [{ title }])
+    pass(60)
+    await engine.tick()
+    return (await client.call('notices.list', {})).filter(({ kind }) => kind === 'alert').length
+  }
+  expect(await alertsAfter('Hackers stop a factory')).toBe(1)
+  expect(asked.at(-1)).toMatchObject({
+    url: '/run/@cf/cloudflare/clef-flash',
+    body: { model: 'clef-flash' },
+    key: 'Bearer secret',
+  })
+
+  // Any other model answers in words. Gemma must not use up its answer by thinking.
+  await client.call('ai.assign', { role: 'decisions', connection: id, model: gemma })
+  expect(await alertsAfter('Hackers stop a second factory')).toBe(2)
+  expect(asked.at(-1)).toMatchObject({
+    url: '/v1/chat/completions',
+    body: { model: gemma, chat_template_kwargs: { enable_thinking: false } },
+  })
+
+  // The name as Cloudflare writes it, and no name at all.
+  for (const model of ['@cf/cloudflare/clef-flash', '']) {
+    await client.call('ai.assign', { role: 'decisions', connection: id, model })
+    await alertsAfter(`Hackers stop a factory with ${model || 'nothing'}`)
+    expect(asked.at(-1)?.url).toBe('/run/@cf/cloudflare/clef-flash')
+  }
+  await client.call('ai.assign', { role: 'texts', connection: id })
+  expect((await client.call('ai.state', {})).own.roles.texts?.model).toBe(gemma)
+})
+
+test('tells when an AI sends nothing usable, and does not pay for it again', async () => {
+  const { client, engine, bodies, pass } = await withAi(() => '')
+  await client.call('settings.update', { digests: { daily: false } })
+  await engine.tick()
+  expect((await client.call('ai.state', {})).trouble).toContain('no usable answer')
+  pass(60)
+  await engine.tick()
+  expect(bodies).toHaveLength(1)
+  await expect(client.call('summaries.create', { period: 'day' })).rejects.toThrow(
+    'no usable answer',
+  )
 })
 
 test('asks an AI before an alert with a question', async () => {

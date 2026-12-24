@@ -41,6 +41,10 @@ export async function askOpenAi(
       // OpenAI itself renamed this field. Everyone else kept the old name.
       [target.provider.id === 'openai' ? 'max_completion_tokens' : 'max_tokens']:
         question.maxTokens,
+      // Gemma thinks at Cloudflare unless told not to. That counts as part of the answer, so short ones stayed empty.
+      ...(target.provider.id === 'cloudflare' && /\/gemma-4-/.test(target.model)
+        ? { chat_template_kwargs: { enable_thinking: false } }
+        : {}),
       messages: [{ role: 'system', content: question.system }, ...question.messages.map(toMessage)],
       ...(question.tools?.length
         ? {
