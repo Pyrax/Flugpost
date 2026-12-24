@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { navigate } from '../../app/router.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Button, Photo } from '../../ui/index.tsx'
-import { Briefing, Latest, Story, storyPath, useCompare } from '../parts.tsx'
+import { Hold, Story, storyPath, useCompare } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 const Scene = () => <div className="scene" aria-hidden="true" />
@@ -110,7 +110,7 @@ const Ring = ({
 }
 
 /** Thin lines from the newest dots on the ring to their headlines. */
-function useLines(count: number, times: number[], now: number) {
+function useLines(times: number[], now: number) {
   const box = useRef<HTMLDivElement>(null)
   const [lines, setLines] = useState<string[]>([])
   const key = times.join()
@@ -121,7 +121,7 @@ function useLines(count: number, times: number[], now: number) {
     const measure = () => {
       const from = element.getBoundingClientRect()
       const ring = element.querySelector('.dial')?.getBoundingClientRect()
-      const rows = [...element.querySelectorAll('.orbit .story-small')].slice(0, count)
+      const rows = [...element.querySelectorAll('.orbit .story-small')]
       if (!ring || rows.length === 0) return setLines([])
       const scale = ring.width / 1048
       setLines(
@@ -142,7 +142,7 @@ function useLines(count: number, times: number[], now: number) {
     observer.observe(element)
     void document.fonts.ready.then(measure)
     return () => observer.disconnect()
-  }, [count, key, now])
+  }, [key, now])
   return { box, lines }
 }
 
@@ -158,7 +158,6 @@ function Home({ home }: { home: HomeModel }) {
   const orbit = take(home.latest, 4)
   const today = home.latest.filter(({ publishedAt }) => now - publishedAt < day).slice(0, 60)
   const { box, lines } = useLines(
-    orbit.length,
     orbit.map(({ publishedAt }) => publishedAt),
     now,
   )
@@ -194,8 +193,8 @@ function Home({ home }: { home: HomeModel }) {
                   </span>
                 )}
             {pointed && (
-              <span className="window-title" data-alone={!pointed.imageUrl || undefined}>
-                <span>{pointed.title}</span>
+              <span className="window-title">
+                <span className="line-clamp-4">{pointed.title}</span>
                 <small>
                   {home.outletOf(pointed)}, {clock(pointed.publishedAt)}
                 </small>
@@ -246,14 +245,7 @@ function Home({ home }: { home: HomeModel }) {
           ))}
         </div>
       </div>
-      <div className="hold">
-        {home.briefing !== null && (
-          <div className="hold-side">
-            <Briefing home={home} />
-          </div>
-        )}
-        <Latest home={home} articles={rest()} title={t('Latest')} />
-      </div>
+      <Hold home={home} articles={rest()} />
     </div>
   )
 }

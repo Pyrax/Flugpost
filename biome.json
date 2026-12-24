@@ -84,16 +84,6 @@
           }
         }
       }
-    },
-    {
-      "includes": ["apps/web/src/style.css"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noExcessiveLinesPerFile": "off"
-          }
-        }
-      }
     }
   ]
 }

@@ -17,52 +17,21 @@ const sizes = {
   appImage: 95_000,
 }
 
-/**
- * The linter refuses anything new above its limits. What was there before, on 24 December 2026, is in files that
- * biome.json lists as exceptions. These numbers watch over them: how many there are, and the worst of them.
- */
-const known: Known[] = [
-  {
-    rule: 'complexity/noExcessiveCognitiveComplexity',
-    name: 'Functions above complexity 25',
-    limit: 0,
-  },
-  {
-    rule: 'complexity/noExcessiveLinesPerFunction',
-    name: 'Functions above 100 lines',
-    limit: 0,
-  },
-  {
-    rule: 'style/noExcessiveLinesPerFile',
-    name: 'Files above 600 lines',
-    limit: 1,
-    worst: { name: 'Longest file', limit: 1_100 },
-  },
-  { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 0 },
+/** Limits that biome.json sets for every file. */
+const limits = [
+  'complexity/noExcessiveCognitiveComplexity',
+  'complexity/noExcessiveLinesPerFunction',
+  'style/noExcessiveLinesPerFile',
+  'suspicious/noImportCycles',
 ]
-
-interface Known {
-  rule: string
-  name: string
-  limit: number
-  worst?: { name: string; limit: number }
-}
 
 interface Row {
   name: string
   now: string
   limit?: string
   isTooMuch?: boolean
-  /** An exception went away, so the limit can follow. */
-  canSink?: boolean
   /** The places to look at when it is too much. */
   places?: string[]
-}
-
-interface Finding {
-  category: string
-  message: string
-  location: { path: string; start: { line: number } }
 }
 
 const web = 'apps/web/dist'
@@ -75,7 +44,7 @@ const parts: Record<string, () => Row[]> = {
     count('Lines, web app', linesIn('apps/web')),
     count('Lines, logic of the screens', linesIn('packages/app', 'packages/themes')),
     count('Lines, server, Linux and Android', linesIn('apps/server', 'apps/desktop')),
-    ...exceptions(),
+    hidden(),
     duplicated(),
     count('Packages in pnpm-lock.yaml', matches('pnpm-lock.yaml', /^ {2}\S.*:\n {4}resolution:/gm)),
     count(
@@ -161,42 +130,16 @@ function linesIn(...folders: string[]) {
   return sources(...folders).reduce((all, file) => all + matches(file, /^.*\S/gm), 0)
 }
 
-/** What is above a limit of the linter in the files where biome.json allows it, and where a comment hides it. */
-function exceptions(): Row[] {
-  const report = run(
-    'node_modules/.bin/biome',
-    'lint',
-    ...known.map(({ rule }) => `--only=${rule}`),
-    '--reporter=json',
-    '--max-diagnostics=none',
-  )
-  const found = (JSON.parse(report) as { diagnostics: Finding[] }).diagnostics
-    .filter(({ location }) => !/(^|\/)(test|e2e)\//.test(location.path))
-    .map(({ category, message, location }) => ({
-      rule: category.replace('lint/', ''),
-      value: Number(/\d+/.exec(message)?.[0]),
-      place: `${location.path}:${location.start.line} ${message}`,
-    }))
+/** Biome refuses what is above a limit, except where a comment tells it not to look. */
+function hidden(): Row {
   // A comment can name the rule, its group or everything.
-  const comments = known
-    .map(({ rule }) => rule.split('/'))
+  const comments = limits
+    .map((rule) => rule.split('/'))
     .map(([group, name]) => new RegExp(`biome-ignore\\S* lint(/${group}(/${name})?)?[:(\\s]`))
-  const hidden = sources('apps', 'packages').filter((file) =>
+  const places = sources('apps', 'packages').filter((file) =>
     comments.some((comment) => comment.test(read(file))),
   )
-  const rows = known.flatMap(({ rule, name, limit, worst }) => {
-    const all = found.filter((one) => one.rule === rule).sort((a, b) => b.value - a.value)
-    const places = all.map(({ place }) => place)
-    const row = { ...count(name, all.length, limit), canSink: all.length < limit, places }
-    const top = all[0]?.value ?? 0
-    if (!worst) return [row]
-    if (Number.isNaN(top)) throw new Error(`Biome gave no number for ${rule}.`)
-    return [row, { ...count(worst.name, top, worst.limit), places: places.slice(0, 1) }]
-  })
-  return [
-    ...rows,
-    { ...count('Limits switched off by a comment', hidden.length, 0), places: hidden },
-  ]
+  return { ...count('Limits switched off by a comment', places.length, 0), places }
 }
 
 function duplicated(): Row {
@@ -219,10 +162,10 @@ const rows = names.flatMap((name) => parts[name]?.() ?? [])
 const table = [
   '| | Now | Limit |',
   '| --- | ---: | ---: |',
-  ...rows.map(({ name, now, limit = '', isTooMuch, canSink }) => {
-    const note = isTooMuch ? ' ❌' : canSink ? ' ↓ can be lower now' : ''
-    return `| ${name} | ${now} | ${limit}${note} |`
-  }),
+  ...rows.map(
+    ({ name, now, limit = '', isTooMuch }) =>
+      `| ${name} | ${now} | ${limit}${isTooMuch ? ' ❌' : ''} |`,
+  ),
 ].join('\n')
 console.log(table)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n`)
