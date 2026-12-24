@@ -50,6 +50,9 @@
     > .top {
       gap: 1rem;
     }
+    .tree-toggle {
+      display: none;
+    }
     .reading {
       grid-template-columns: clamp(16rem, 37.5%, 36rem) minmax(0, 1fr);
     }
@@ -59,11 +62,23 @@
         grid-template-columns: minmax(0, 1fr);
       }
       .split[data-open="false"] {
-        grid-template-columns: minmax(12rem, 0.4fr) minmax(0, 1fr);
+        grid-template-columns: minmax(13rem, 0.4fr) minmax(0, 1fr);
+      }
+      .split.settings[data-open="false"] {
+        grid-template-columns: minmax(9rem, 0.4fr) minmax(0, 1fr);
       }
       :is(.reading, .split)[data-open="true"] > .list,
       .reading[data-open="false"] > .article {
         display: none;
+      }
+    }
+    /* Beside the list, the lines of the newest summary would be too short in half a window. So it stands below. */
+    @media (max-width: 1000px) and (min-height: 700px) {
+      .split[data-open="false"]:not(.settings) {
+        grid-template: 16rem minmax(0, 1fr) / minmax(0, 1fr);
+        > .list {
+          border-block-end: 1px solid var(--line);
+        }
       }
     }
   }
@@ -89,13 +104,18 @@
   }
   @container top (max-width: 37rem) {
     /* What still does not fit fades out, and can be scrolled. */
-    .nav {
+    :root .app > .top > .nav {
       gap: 0.55rem;
-      margin-inline-end: -1rem;
-      padding-inline-end: 0.9rem;
-      scroll-padding-inline-end: 0.9rem;
+      margin-inline: -0.9rem -1rem;
+      padding-inline: 0.9rem;
+      scroll-padding-inline: 0.9rem;
       font-size: 0.875rem;
-      mask-image: linear-gradient(to left, transparent, #000 0.9rem);
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 0.9rem calc(100% - 0.9rem),
+        transparent
+      );
     }
     .tools {
       gap: 0;
