@@ -15,7 +15,7 @@ import { tokensThisMonth, usageThisMonth } from '../ai/usage.ts'
 import { htmlToText } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
-import { readSettings } from '../settings.ts'
+import { readSettings, readTrouble } from '../settings.ts'
 import { articleCommands } from './articles.ts'
 
 const roles = z.enum(['texts', 'chat', 'decisions'])
@@ -41,16 +41,20 @@ const state = command({
   effect: 'read',
   input: z.object({}),
   async run(context) {
-    const [own, shared, used, usage] = await Promise.all([
+    const { db, userId } = context
+    const [own, shared, used, usage, ...troubles] = await Promise.all([
       readConfig(context, context.userId),
       readShared(context),
       tokensThisMonth(context, context.userId),
       usageThisMonth(context, context.userId),
+      ...['ai', 'summaries'].map((step) => readTrouble(db, userId, step)),
     ])
     return {
       own: publicView(own),
       shared: publicView(shared),
       ready: { ...shared.roles, ...own.roles },
+      /** Why the AI could not do its work in the background the last time. */
+      trouble: troubles.find(Boolean)?.message,
       used,
       usage,
       providers: available(context).map(({ prefer: _, ...provider }) => ({

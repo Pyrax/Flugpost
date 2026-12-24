@@ -78,8 +78,8 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
 const openFeed = (id: string) => navigate({ view: 'feed', id })
 
 /** Adds a feed by the address of a feed or a website. When a site offers several, the person chooses. */
-export function AddFeed() {
-  const finder = useAddFeed(openFeed)
+export function AddFeed({ stay }: { stay?: boolean }) {
+  const finder = useAddFeed(stay ? undefined : openFeed)
   const { text, setText, busy, problem, find } = finder
   return (
     <div className="grid gap-3">
@@ -235,6 +235,11 @@ function YourFeeds() {
             <Button small onClick={() => void refresh()}>
               {t('Try again')}
             </Button>
+            {onlyBroken && (
+              <Button small onClick={() => void remove(...broken.filter((feed) => !feed.groupId))}>
+                {t('Unsubscribe from all')}
+              </Button>
+            )}
           </div>
         </div>
       )}

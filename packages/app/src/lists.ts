@@ -14,7 +14,8 @@ import type { Route } from './route.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
 
-export const refreshing = store(false)
+/** How many feeds were visited so far, while all of them are being checked. */
+export const refreshing = store<{ done: number; total: number } | undefined>(undefined)
 /** Folders and feeds show everything or only what is unread. */
 export const onlyUnread = store(false, 'only-unread')
 
@@ -36,14 +37,28 @@ export function inputOf({ view, id }: Route, unread = onlyUnread.get()): ListInp
   }
 }
 
-/** Checks one feed or all of them, and says so when some could not be loaded. */
-export function useRefresh(showBroken?: () => void) {
+/** Checks one feed or all of them. */
+export function useVisit() {
   const run = useRun()
+  const client = useClient()
   return async (id?: string) => {
-    if (refreshing.get()) return
-    refreshing.set(true)
+    if (refreshing.get()) return false
+    refreshing.set({ done: 0, total: 0 })
+    const stop = client.subscribe((event) => {
+      if (event.type === 'refresh') refreshing.set({ done: event.done, total: event.total })
+    })
     const result = await run('feeds.refresh', { id })
-    refreshing.set(false)
+    stop()
+    refreshing.set(undefined)
+    return result
+  }
+}
+
+/** Checks one feed or all of them, and says what came of it. */
+export function useRefresh(showBroken?: () => void) {
+  const visit = useVisit()
+  return async (id?: string) => {
+    const result = await visit(id)
     if (!result) return
     await queries.invalidateQueries({ queryKey: ['articles.list'] })
     const { added, broken } = result

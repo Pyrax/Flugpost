@@ -45,6 +45,7 @@ test('two devices end up the same, whatever the order', async () => {
   await phone.client.call('articles.note', { id: article?.id ?? '', text: 'Remember this' })
   laptop.pass(1)
   await laptop.client.call('settings.update', { theme: 'station' })
+  await laptop.client.call('rules.save', { kind: 'mute', name: 'Two', spec: { terms: ['two'] } })
   await phone.client.call('sync.now', {})
   await laptop.client.call('sync.now', {})
   await phone.client.call('sync.now', {})
@@ -55,6 +56,9 @@ test('two devices end up the same, whatever the order', async () => {
     noteText: 'Remember this',
   })
   expect((await phone.client.call('settings.get', {})).theme).toBe('station')
+  // The rule from the laptop hides an article that was already on the phone.
+  const { articles } = await phone.client.call('articles.list', {})
+  expect(articles.map(({ title }) => title)).toEqual(['One'])
 })
 
 const bookmark = async ({ client }: Awaited<ReturnType<typeof setup>>, query: string) => {

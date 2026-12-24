@@ -1,5 +1,7 @@
 import { type Context, UserError } from './context.ts'
+import { first } from './db.ts'
 import { hashId, newId } from './id.ts'
+import { applyMutes } from './muting.ts'
 import { readValue, writeValue } from './settings.ts'
 import { mergeSnapshot, type Snapshot, snapshotSchema, takeSnapshot } from './sync.ts'
 
@@ -116,6 +118,22 @@ async function exchange(
   return fingerprint
 }
 
+/** Takes over what changed elsewhere. New mute rules then also count for the articles that are here. */
+export async function bringIn(context: Context, snapshot: Snapshot): Promise<void> {
+  const { db, userId, host, changed } = context
+  const rules = () =>
+    first<{ state: string }>(
+      db,
+      "SELECT count(*) || ' ' || total(updated_at) AS state FROM rules WHERE user_id = ?",
+      [userId],
+    )
+  const before = await rules()
+  if (!(await mergeSnapshot(context, snapshot, host.kind === 'server'))) return
+  const after = await rules()
+  if (before?.state !== after?.state) await applyMutes(context)
+  changed('feeds', 'articles', 'settings', 'rules', 'summaries')
+}
+
 async function take(context: Context, text: string): Promise<void> {
   let data: unknown
   try {
@@ -128,8 +146,7 @@ async function take(context: Context, text: string): Promise<void> {
     throw new UserError(
       'The synced data comes from a newer version of Flugpost. Update this device.',
     )
-  if (await mergeSnapshot(context, parsed.data, context.host.kind === 'server'))
-    context.changed('feeds', 'articles', 'settings', 'rules', 'summaries')
+  await bringIn(context, parsed.data)
 }
 
 interface Store {
@@ -306,7 +323,6 @@ export async function receive(context: Context, data: unknown): Promise<Snapshot
   const parsed = snapshotSchema.safeParse(data)
   if (!parsed.success)
     throw new UserError('This device uses another version of Flugpost. Update both.')
-  if (await mergeSnapshot(context, parsed.data, context.host.kind === 'server'))
-    context.changed('feeds', 'articles', 'settings', 'rules', 'summaries')
+  await bringIn(context, parsed.data)
   return takeSnapshot(context.db, context.userId, context.now())
 }

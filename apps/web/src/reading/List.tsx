@@ -158,10 +158,15 @@ export function ArticleList({
           <PanelLeft className="size-[1.15rem]" />
         </IconButton>
         {heading ?? <h1 className="head min-w-0 flex-1 truncate text-lg">{title}</h1>}
+        {busy && busy.total > 4 && (
+          <span className="text-muted text-sm tabular-nums" role="status">
+            {t('{done} of {total} feeds', busy)}
+          </span>
+        )}
         <IconButton
           label={t('Check for new articles')}
           shortcut="r"
-          disabled={busy}
+          disabled={Boolean(busy)}
           onClick={() => void refresh(route.view === 'feed' ? route.id : undefined)}
         >
           <RefreshCw className={`size-[1.1rem] ${busy ? 'animate-spin' : ''}`} />

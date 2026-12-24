@@ -3,14 +3,15 @@ import { t } from '@flugpost/app/language'
 import {
   perDayChoices,
   type RuleKind,
+  ruleAbout,
   ruleKinds,
   useRuleActions,
   useRuleForm,
   useRules,
 } from '@flugpost/app/rules'
-import type { Rule } from '@flugpost/core'
+import type { Article, Rule } from '@flugpost/core'
 import { BellRing, Check, ChevronDown, ChevronUp, Ellipsis, Plus } from 'lucide'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { askToNotify } from '../../allow.ts'
 import { goBack, navigate } from '../../router.ts'
 import { Choice, Page } from '../../ui/form.tsx'
@@ -26,6 +27,7 @@ import {
   Tap,
 } from '../../ui/index.tsx'
 import { ask, openSheet } from '../../ui/sheet.tsx'
+import { Chip } from '../Discover.tsx'
 
 export function Rules({ kind }: { kind: RuleKind }) {
   const rules = useRules(kind)
@@ -100,15 +102,17 @@ export function EditRule({ kind, id }: { kind: RuleKind; id?: string }) {
   const { data: rules } = useData('rules.list')
   const { data: feeds } = useData('feeds.list')
   const rule = rules?.find((entry) => entry.id === id)
+  const about = ruleAbout.use()
+  useEffect(() => () => ruleAbout.set(undefined), [])
   return (
     <Page title={rule ? rule.name : t(ruleKinds[kind].add)}>
-      {rules && feeds ? <Form kind={kind} rule={rule} /> : <Loading />}
+      {rules && feeds ? <Form kind={kind} rule={rule} about={about?.article} /> : <Loading />}
     </Page>
   )
 }
 
-function Form({ kind, rule }: { kind: RuleKind; rule?: Rule }) {
-  const form = useRuleForm(kind, rule)
+function Form({ kind, rule, about }: { kind: RuleKind; rule?: Rule; about?: Article }) {
+  const form = useRuleForm(kind, rule, about)
   const { words, where, change } = form
   const [open, setOpen] = useState(where.length > 0)
   return (
@@ -120,6 +124,13 @@ function Form({ kind, rule }: { kind: RuleKind; rule?: Rule }) {
         value={form.terms}
         onChange={(terms) => change({ terms })}
       />
+      {form.topics.length > 0 ? (
+        <view className="-mt-2 flex flex-row flex-wrap gap-2">
+          {form.topics.map(({ word, on, toggle }) => (
+            <Chip key={word} label={word} on={on} mark onTap={toggle} />
+          ))}
+        </view>
+      ) : null}
       {words.length > 1 ? (
         <Segments
           value={form.match}

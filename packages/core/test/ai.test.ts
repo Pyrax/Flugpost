@@ -53,6 +53,31 @@ test('rewrites clickbait, keeps the original and never pays twice', async () => 
   )
 })
 
+test('applies rules to what the AI wrote, once', async () => {
+  const items = [{ title: 'Alt' }]
+  const { client, engine, pages, pass } = await withAi(({ messages }) => {
+    const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+    return JSON.stringify(list.map(({ id, title }) => ({ id, title: `Quake: ${title}` })))
+  }, items)
+  await client.call('settings.update', { digests: { daily: false } })
+  await engine.tick()
+  const spec = { terms: ['quake'] }
+  await client.call('rules.save', { kind: 'alert', name: 'Quakes', spec })
+  pass(120)
+  pages[feed] = rss('Alpha', [
+    ...items,
+    { title: 'Erdbeben', age: -2 },
+    { title: 'Quake two', age: -2 },
+  ])
+  await engine.tick()
+  await engine.tick()
+  const alerts = await client.call('notices.list', {})
+  expect(alerts.map(({ title }) => title).sort()).toEqual(['Quake two', 'Quake: Erdbeben'])
+  expect(await client.call('rules.save', { kind: 'mute', name: 'Quakes', spec })).toMatchObject({
+    hidden: 3,
+  })
+})
+
 test('keeps keys inside the engine', async () => {
   const { client } = await withAi(() => '')
   const seen = JSON.stringify([

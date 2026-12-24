@@ -226,3 +226,14 @@ export const writeValue = (userId: string, key: string, value: unknown, now: num
     ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
   params: [userId, key, JSON.stringify(value), now],
 })
+
+/** Why a step in the background failed the last time, and until when it rests. */
+export interface Trouble {
+  message: string
+  until: number
+}
+
+export const troubleKey = (step: string) => `device:trouble:${step}`
+
+export const readTrouble = (db: Db, userId: string, step: string) =>
+  readValue<Trouble | null>(db, userId, troubleKey(step))

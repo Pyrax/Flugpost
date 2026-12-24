@@ -1,3 +1,4 @@
+import { useAiTrouble } from '@flugpost/app/ai'
 import { useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import {
@@ -41,6 +42,7 @@ import {
 export function Summaries({ id }: { id?: string }) {
   const [filter, setFilter] = useState<SummaryFilter>('every')
   const [creating, setCreating] = useState(false)
+  const trouble = useAiTrouble()
   const kind = filter === 'every' ? undefined : filter
   const { data, error, refetch } = useData('summaries.list', { kind }, { keep: true })
   const shown = id ?? data?.[0]?.id
@@ -64,6 +66,7 @@ export function Summaries({ id }: { id?: string }) {
           />
         </div>
         <div className="pane-scroll">
+          {trouble && <p className="border-line border-b px-4 py-3 text-alert">{trouble}</p>}
           {error ? (
             <Problem error={error} retry={() => void refetch()} />
           ) : !data ? (

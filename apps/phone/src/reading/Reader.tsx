@@ -1,8 +1,9 @@
-import { useWholeArticle } from '@flugpost/app/article'
+import { useReadOnOpen, useWholeArticle } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
 import { longTime, plural, t } from '@flugpost/app/language'
+import { type RuleKind, ruleAbout } from '@flugpost/app/rules'
 import { shown } from '@flugpost/app/shown'
 import { store } from '@flugpost/app/store'
 import type { Article } from '@flugpost/core'
@@ -11,12 +12,14 @@ import type { MainThread } from '@lynx-js/types'
 import {
   ArrowLeft,
   ArrowRight,
+  BellRing,
   Bookmark,
   ChevronDown,
   ChevronUp,
   Copy,
   Ellipsis,
   ExternalLink,
+  EyeOff,
   FileDown,
   FileText,
   MailOpen,
@@ -68,7 +71,7 @@ export function Reader({ route }: { route: Route }) {
   const { data: article, error, isPending, refetch } = useData('articles.get', { id })
   const { insets } = around.use()
   const progress = useMainThreadRef<MainThread.Element>(null)
-  useOpened(article)
+  useReadOnOpen(id)
   useTracking(id)
   usePrefetchNext(id)
 
@@ -340,6 +343,10 @@ function Toolbar({ article }: { article: Article | undefined }) {
   const openMore = () => {
     if (!article) return
     const { url } = article
+    const startRule = (kind: RuleKind) => {
+      ruleAbout.set({ kind, article })
+      navigate({ view: 'settings', id: `rule ${kind}` })
+    }
     const items: (Item | false)[] = [
       {
         label: article.read ? t('Mark as unread') : t('Mark as read'),
@@ -359,6 +366,8 @@ function Toolbar({ article }: { article: Article | undefined }) {
         },
       'line',
       { label: t('Send to'), icon: Send, run: () => void sendTo(article.id) },
+      { label: t('Mute a topic'), icon: EyeOff, run: () => startRule('mute') },
+      { label: t('Alert for a topic'), icon: BellRing, run: () => startRule('alert') },
       Boolean(url) && { label: t('Share'), icon: Share2, run: () => actions.share(article) },
       Boolean(url) && {
         label: t('Copy the link'),
@@ -420,17 +429,6 @@ function Toolbar({ article }: { article: Article | undefined }) {
       ) : null}
     </view>
   )
-}
-
-/** Opening an article marks it as read. Its statistics stay on this device. */
-function useOpened(article: Article | undefined) {
-  const actions = useArticleActions()
-  const id = article?.id
-  const read = article?.read
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when another article opens
-  useEffect(() => {
-    if (article && !read) void actions.readStory(article)
-  }, [id])
 }
 
 function useTracking(id: string) {

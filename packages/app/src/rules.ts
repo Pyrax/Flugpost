@@ -1,7 +1,9 @@
-import type { Input, Rule } from '@flugpost/core'
+import type { Article, Input, Rule } from '@flugpost/core'
+import { topicsOf } from '@flugpost/core/stories'
 import { useEffect, useState } from 'react'
 import { useClient, useData, useRun } from './data.ts'
 import { plural, t } from './language.ts'
+import { store } from './store.ts'
 import { toast } from './toast.ts'
 
 export type RuleKind = Rule['kind']
@@ -60,8 +62,11 @@ export function useRules(kind: RuleKind) {
 const splitTerms = (text: string) =>
   (text.match(/\/[^/]+\/i?|[^,\n]+/g) ?? []).map((term) => term.trim()).filter(Boolean)
 
-/** Everything one can say about a rule while writing it. */
-export function useRuleForm(kind: RuleKind, rule: Rule | undefined) {
+/** A rule someone starts from an article, such as "no more of this". */
+export const ruleAbout = store<{ kind: RuleKind; article: Article } | undefined>(undefined)
+
+/** Everything one can say about a rule while writing it. An article suggests words. */
+export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Article) {
   const run = useRun()
   const { data: feeds } = useData('feeds.list')
   const { data: ai } = useData('ai.state')
@@ -77,6 +82,8 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined) {
   const words = splitTerms(form.terms)
   const folderIds = new Set(feeds?.folders.map(({ id }) => id))
   const usualName = words.slice(0, 3).join(', ')
+  const change = (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch }))
+  const has = (word: string) => words.some((term) => term.toLowerCase() === word.toLowerCase())
   const found = useTry({
     terms: words,
     match: form.match,
@@ -86,8 +93,23 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined) {
   })
   return {
     ...form,
-    change: (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch })),
+    change,
     words,
+    topics: about
+      ? topicsOf(about.title, about.tags)
+          .slice(0, 10)
+          .map((word) => ({
+            word,
+            on: has(word),
+            toggle: () =>
+              change({
+                terms: (has(word)
+                  ? words.filter((term) => term.toLowerCase() !== word.toLowerCase())
+                  : [...words, word]
+                ).join(', '),
+              }),
+          }))
+      : [],
     usualName,
     /** What the rule would have found in the last week. */
     found,

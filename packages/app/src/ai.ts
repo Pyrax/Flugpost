@@ -154,3 +154,11 @@ export function useAiChoices() {
 export const answerOf = (value: boolean | null | undefined) =>
   value === undefined || value === null ? '' : value ? 'yes' : 'no'
 export const fromAnswer = (value: string) => (value === '' ? null : value === 'yes')
+
+/** Work in the background fails without anyone watching, so it is told where people look for its results. */
+export function useAiTrouble(): string | undefined {
+  const { data: ai } = useData('ai.state')
+  return (
+    ai?.trouble && t('The AI could not finish its last task: {problem}', { problem: ai.trouble })
+  )
+}

@@ -1,3 +1,4 @@
+import { useAiTrouble } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import {
@@ -46,6 +47,7 @@ const write = () => openSheet({ title: t('New summary'), body: <Create /> })
 function List() {
   const [filter, setFilter] = useState<SummaryFilter>('every')
   const kind = filter === 'every' ? undefined : filter
+  const trouble = useAiTrouble()
   const { data, error, refetch } = useData('summaries.list', { kind }, { keep: true })
   return (
     <Page
@@ -57,6 +59,11 @@ function List() {
       <view className="border-line border-b px-5 py-2.5">
         <Segments value={filter} options={summaryFilters()} onChange={setFilter} />
       </view>
+      {trouble ? (
+        <text className="border-line border-b px-5 py-3 text-alert text-base leading-normal">
+          {trouble}
+        </text>
+      ) : null}
       {error ? <Problem error={error} retry={() => void refetch()} /> : null}
       {!data && !error ? <Loading /> : null}
       {data?.length === 0 ? (

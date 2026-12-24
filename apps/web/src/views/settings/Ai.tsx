@@ -4,6 +4,7 @@ import {
   modelOf,
   type Provider,
   privacyTexts,
+  useAiTrouble,
   useConnect,
   useModelChoice,
 } from '@flugpost/app/ai'
@@ -48,6 +49,7 @@ export function Ai() {
   const { settings, set } = useSettings()
   const run = useRun()
   const [adding, setAdding] = useState<Provider | 'choose'>()
+  const trouble = useAiTrouble()
   if (!ai || !settings) return <Loading />
   const ready = Boolean(ai.ready.texts || ai.ready.chat)
   const isServerOwner = me?.host === 'server' && me.role === 'owner'
@@ -60,6 +62,7 @@ export function Ai() {
         )}
       >
         <Connections state={ai} shared={false} />
+        {trouble && <p className="py-3 text-alert">{trouble}</p>}
         {ai.shared.connections.length > 0 && (
           <p className="py-3 text-muted text-[0.9375rem]">
             {t('Shared by your administrator: {names}', {

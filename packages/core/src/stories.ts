@@ -20,6 +20,25 @@ const wordsOf = (text: string) =>
     ?.filter((word) => word.length > 2 && !stop.has(word))
     .map((word) => (word.length > 5 ? word.replace(/(ings?|ern?|en|es|ed|s)$/, '') : word)) ?? []
 
+/** Words of a headline that make sense in a filter, written as they are there. Longer ones say more. */
+export function topicsOf(title: string, tags: string[] = []): string[] {
+  const words = title.match(/[\p{L}\p{N}][\p{L}\p{N}.+-]*[\p{L}\p{N}]/gu) ?? []
+  const good = words.filter(
+    (word) =>
+      !stop.has(word.toLowerCase()) &&
+      !/^[\d.+-]+$/.test(word) &&
+      // Short words help only as names, such as AI, EU or Go.
+      (word.length > 3 || /^\p{Lu}/u.test(word)),
+  )
+  const seen = new Set<string>()
+  return [...tags.slice(0, 4), ...good].filter((word) => {
+    const key = word.toLowerCase()
+    if (word.length > 40 || word.includes(',') || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 /** The words that matter. Those of the title come first, because they say most about the story. */
 export interface Terms {
   title: string[]

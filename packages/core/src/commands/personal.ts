@@ -3,6 +3,7 @@ import { command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { newId } from '../id.ts'
 import { applyMutes, tryRule } from '../muting.ts'
+import { bringIn } from '../places.ts'
 import { isSafePattern, type RuleSpec, ruleSpec } from '../rules.ts'
 import {
   readSettings,
@@ -12,7 +13,7 @@ import {
   settingsShape,
   writeValue,
 } from '../settings.ts'
-import { mergeSnapshot, snapshotSchema, takeSnapshot } from '../sync.ts'
+import { snapshotSchema, takeSnapshot } from '../sync.ts'
 
 const day = 86_400_000
 const visitGap = 30 * 60_000
@@ -302,11 +303,9 @@ const importData = command({
   access: 'person',
   input: z.object({ data: z.unknown() }),
   async run(context, { data }) {
-    const { host, changed } = context
     const snapshot = snapshotSchema.safeParse(data)
     if (!snapshot.success) throw new UserError('This is not a Flugpost export.')
-    await mergeSnapshot(context, snapshot.data, host.kind === 'server')
-    changed('feeds', 'articles', 'settings', 'rules')
+    await bringIn(context, snapshot.data)
     return {
       feeds: snapshot.data.feeds.filter((feed) => !feed.deleted).length,
       bookmarks: snapshot.data.bookmarks.length,

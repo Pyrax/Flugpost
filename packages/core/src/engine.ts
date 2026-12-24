@@ -30,7 +30,7 @@ import { announceNews } from './notices.ts'
 import { syncIfDue } from './places.ts'
 import { prune, refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'
-import { readValue, writeValue } from './settings.ts'
+import { readTrouble, type Trouble, troubleKey, writeValue } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
 
 const registry = (): Record<string, Command> => commands as unknown as Record<string, Command>
@@ -184,11 +184,6 @@ async function thinkFor(context: Context): Promise<boolean> {
   return Boolean(asked || wrote)
 }
 
-interface Trouble {
-  message: string
-  until: number
-}
-
 /**
  * After a failure, a step rests for ten minutes instead of failing every minute. The steps do not depend on each other:
  * a failing AI service must not stop messages or syncing.
@@ -199,8 +194,7 @@ async function quietly<T>(
   run: () => Promise<T>,
 ): Promise<T | undefined> {
   const { db, userId, now } = context
-  const key = `device:trouble:${step}`
-  const trouble = await readValue<Trouble | null>(db, userId, key)
+  const trouble = await readTrouble(db, userId, step)
   if (trouble && trouble.until > now()) return undefined
   let next: Trouble | null = null
   let result: T | undefined
@@ -214,7 +208,7 @@ async function quietly<T>(
     if (!(error instanceof UserError)) console.error(`Flugpost: ${step} failed. ${error}`, error)
   }
   if (!next && !trouble) return result
-  const { sql, params } = writeValue(userId, key, next, now())
+  const { sql, params } = writeValue(userId, troubleKey(step), next, now())
   await db.run(sql, params)
   context.changed(step === 'ai' || step === 'summaries' ? 'ai' : 'settings')
   return result

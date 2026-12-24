@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
 import { plural, t } from './language.ts'
+import { useVisit } from './lists.ts'
 import { toast } from './toast.ts'
 
 export type Language = (typeof languages)[number]
@@ -27,8 +28,8 @@ export const languageFrom = (codes: readonly string[]): Language => {
   return languages.find((code) => own.includes(code)) ?? 'en'
 }
 
-/** Adds a feed and offers to open it. */
-export function useFollow(open: (id: string) => void) {
+/** Adds a feed and offers to open it, where that is possible. */
+export function useFollow(open?: (id: string) => void) {
   const run = useRun()
   const [busy, setBusy] = useState<string>()
   return {
@@ -42,7 +43,7 @@ export function useFollow(open: (id: string) => void) {
       play('save')
       toast(
         result.isNew ? t('{name} added', { name: feed.title }) : t('You already read this feed'),
-        { action: { label: t('Open'), run: () => open(result.id) } },
+        { action: open && { label: t('Open'), run: () => open(result.id) } },
       )
       return result.id
     },
@@ -50,7 +51,10 @@ export function useFollow(open: (id: string) => void) {
 }
 
 /** Looks for feeds. When there is only one it is added at once, otherwise the person chooses. */
-function useFinder(open: (id: string) => void, look: (text: string) => Promise<FeedCandidate[]>) {
+function useFinder(
+  open: ((id: string) => void) | undefined,
+  look: (text: string) => Promise<FeedCandidate[]>,
+) {
   const { follow, busy } = useFollow(open)
   const [text, setWords] = useState('')
   const [finding, setFinding] = useState(false)
@@ -96,7 +100,7 @@ function useFinder(open: (id: string) => void, look: (text: string) => Promise<F
 }
 
 /** Adds a feed by the address of a website, or by a name such as r/linux. */
-export function useAddFeed(open: (id: string) => void) {
+export function useAddFeed(open?: (id: string) => void) {
   const client = useClient()
   return useFinder(open, async (url) => (await client.call('feeds.find', { url })).feeds)
 }
@@ -172,7 +176,8 @@ export function useFirstFeeds(start: Language) {
       setLeft(next)
     },
     count: groups.flatMap(({ feeds }) => feeds).filter(({ url }) => isOn(url)).length,
-    already: mine?.feeds.length ?? 0,
+    /** The names of feeds that were added one by one. */
+    already: mine?.feeds.map(({ title }) => title) ?? [],
     busy,
     /** Puts every topic into a folder of its own. */
     async add() {
@@ -202,6 +207,7 @@ export function useOpml(
   save: (name: string, text: string) => void,
 ) {
   const run = useRun()
+  const visit = useVisit()
   return {
     async load() {
       const opml = await pick()
@@ -213,7 +219,7 @@ export function useOpml(
           ? t('{added} feeds added, {skipped} were already there', result)
           : plural(result.added, '{n} feed added', '{n} feeds added'),
       )
-      void run('feeds.refresh', {})
+      void visit()
     },
     async save() {
       const result = await run('feeds.export', {})
@@ -224,10 +230,21 @@ export function useOpml(
 
 export function useUnsubscribe() {
   const run = useRun()
-  return async ({ id, title }: { id: string; title: string }) => {
-    if ((await run('feeds.remove', { id })) === false) return
-    toast(t('{name} removed', { name: title }), {
-      undo: () => void run('feeds.restore', { id }),
-    })
+  return async (...feeds: { id: string; title: string }[]) => {
+    const gone: typeof feeds = []
+    for (const feed of feeds)
+      if ((await run('feeds.remove', { id: feed.id })) !== false) gone.push(feed)
+    const [first] = gone
+    if (!first) return
+    toast(
+      gone.length === 1
+        ? t('{name} removed', { name: first.title })
+        : t('{n} feeds removed', { n: gone.length }),
+      {
+        undo: async () => {
+          for (const { id } of gone) await run('feeds.restore', { id })
+        },
+      },
+    )
   }
 }

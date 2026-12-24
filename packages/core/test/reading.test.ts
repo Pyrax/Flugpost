@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest'
+import { readOpml } from '../src/opml.ts'
+import { topicsOf } from '../src/stories.ts'
 import { rss, setup } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
@@ -108,6 +110,35 @@ test('keeps folders and feeds through OPML', async () => {
   const other = await setup(pages())
   expect(await other.client.call('feeds.import', { opml })).toEqual({ added: 1, skipped: 0 })
   expect((await other.client.call('feeds.list', {})).folders[0]?.name).toBe('World')
+  // Some readers list a feed twice: in its folder and at the top.
+  const [row] = opml.match(/<outline[^>]*xmlUrl[^>]*>/) ?? []
+  expect(readOpml(opml.replace('</body>', `${row}</body>`))).toMatchObject([
+    { url: alpha, folder: 'World' },
+  ])
+})
+
+test('tells how many feeds were visited while someone waits', async () => {
+  const { client, pass } = await setup(pages())
+  for (const url of [alpha, beta]) await client.call('feeds.add', { url })
+  pass(5)
+  const seen: string[] = []
+  client.subscribe((event) => {
+    if (event.type === 'refresh') seen.push(`${event.done}/${event.total}`)
+  })
+  await client.call('feeds.refresh', {})
+  expect(seen).toEqual(['1/2', '2/2'])
+})
+
+test('suggests words of a headline for a rule', () => {
+  expect(topicsOf('EU will fine Apple over the App Store rules in 2026', ['Tech'])).toEqual([
+    'Tech',
+    'EU',
+    'fine',
+    'Apple',
+    'App',
+    'Store',
+    'rules',
+  ])
 })
 
 test('changes one setting without touching the others', async () => {

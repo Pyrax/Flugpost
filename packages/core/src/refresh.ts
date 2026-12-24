@@ -1,4 +1,5 @@
-import type { System } from './context.ts'
+import { htmlToText } from './content/text.ts'
+import type { Context, System } from './context.ts'
 import { chunk, type Db, first, marks, type Statement } from './db.ts'
 import { isPage, readFeed } from './feed/page.ts'
 import { articleId, type ParsedFeed } from './feed/parse.ts'
@@ -28,19 +29,26 @@ const day = 86_400_000
 const maxContent = 400_000
 
 /** Visits every feed that is due. */
-export async function refreshDue(system: System, limit = 40, parallel = 6): Promise<number> {
+export async function refreshDue(
+  system: System,
+  limit = 40,
+  onVisit?: (done: number, total: number) => void,
+): Promise<number> {
   const due = await system.db.all<FeedRow>(
     `SELECT f.* FROM feeds f WHERE next_fetch_at <= ? AND EXISTS
       (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id AND s.deleted = 0) ORDER BY next_fetch_at LIMIT ?`,
     [system.now(), limit],
   )
   let added = 0
+  let done = 0
   const queue = [...due]
   const worker = async () => {
-    for (let feed = queue.shift(); feed; feed = queue.shift())
+    for (let feed = queue.shift(); feed; feed = queue.shift()) {
       added += await refreshFeed(system, feed)
+      onVisit?.(++done, due.length)
+    }
   }
-  await Promise.all(Array.from({ length: Math.min(parallel, due.length) }, worker))
+  await Promise.all(Array.from({ length: Math.min(6, due.length) }, worker))
   return added
 }
 
@@ -282,9 +290,10 @@ type Fresh = {
 /** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed. */
 async function ruleStatements(
   db: Db,
-  feed: FeedRow,
-  fresh: Fresh[],
+  feed: Pick<FeedRow, 'id' | 'fetched_at'>,
+  fresh: (Fresh & { before?: Fresh })[],
   now: number,
+  onlyFor?: string,
 ): Promise<Statement[]> {
   if (fresh.length === 0) return []
   const rows = await db.all<{
@@ -296,14 +305,17 @@ async function ruleStatements(
     folder_id: string | null
   }>(
     `SELECT r.user_id, r.id, r.kind, r.name, r.spec, s.folder_id FROM rules r
-      JOIN subscriptions s ON s.user_id = r.user_id AND s.feed_id = ? AND s.deleted = 0 WHERE r.enabled = 1 AND r.deleted = 0`,
-    [feed.id],
+      JOIN subscriptions s ON s.user_id = r.user_id AND s.feed_id = ? AND s.deleted = 0
+      WHERE r.enabled = 1 AND r.deleted = 0 ${onlyFor ? 'AND r.user_id = ?' : ''}`,
+    onlyFor ? [feed.id, onlyFor] : [feed.id],
   )
   const statements: Statement[] = []
   for (const row of rows) {
     const spec = JSON.parse(row.spec) as RuleSpec
-    const hits = fresh.filter((article) =>
-      matches(spec, { ...article, feedId: feed.id, folderId: row.folder_id }),
+    const isHit = (article: Fresh) =>
+      matches(spec, { ...article, feedId: feed.id, folderId: row.folder_id })
+    const hits = fresh.filter(
+      (article) => isHit(article) && !(article.before && isHit(article.before)),
     )
     if (hits.length === 0) continue
     if (row.kind === 'mute') {
@@ -350,6 +362,46 @@ async function ruleStatements(
         }),
       )
     }
+  }
+  return statements
+}
+
+/**
+ * Rules also count for what an AI wrote for one person, such as an English title for a Japanese article.
+ * Whatever the original matched was already handled when the article arrived.
+ */
+export async function rewrittenStatements(
+  { db, userId, now }: Pick<Context, 'db' | 'userId' | 'now'>,
+  texts: { id: string; title: string | null; summary: string | null }[],
+): Promise<Statement[]> {
+  const rows = await db.all<{
+    id: string
+    feedId: string
+    title: string
+    excerpt: string
+    content: string
+    author: string | null
+    tags: string
+    isNews: number
+  }>(
+    `SELECT a.id, a.feed_id AS feedId, a.title, a.excerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags,
+      a.fetched_at > s.added_at + 60000 AS isNews FROM articles a
+      JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0 WHERE a.id IN (${marks(texts.length)})`,
+    [userId, ...texts.map(({ id }) => id)],
+  )
+  const written = new Map(texts.map((text) => [text.id, text]))
+  const statements: Statement[] = []
+  for (const { feedId, isNews, content, author, ...row } of rows) {
+    const before: Fresh = {
+      ...row,
+      text: htmlToText(content),
+      author: author ?? undefined,
+      tags: JSON.parse(row.tags),
+    }
+    const { title, summary } = written.get(row.id) ?? {}
+    const after = { ...before, title: title ?? row.title, text: summary ?? '', before }
+    const feed = { id: feedId, fetched_at: isNews || null }
+    statements.push(...(await ruleStatements(db, feed, [after], now(), userId)))
   }
   return statements
 }

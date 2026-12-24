@@ -24,7 +24,8 @@ export function readOpml(source: string): OpmlFeed[] {
     for (const outline of outlines) {
       const name = outline.title || outline.text
       const url = outline.xmlUrl && completeUrl(outline.xmlUrl)
-      if (url)
+      // Some readers list a feed at the top and in a folder. The folder says more.
+      if (url && (path.length > 0 || !feeds.has(url)))
         feeds.set(url, {
           url,
           title: name,

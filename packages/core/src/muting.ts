@@ -10,6 +10,9 @@ const reach = 4000
 interface Candidate {
   id: string
   title: string
+  /** What an AI wrote instead. People see this one, so rules count for both. */
+  newTitle: string | null
+  newExcerpt: string | null
   content: string
   author: string | null
   tags: string
@@ -23,12 +26,13 @@ async function* recent({ db, userId, now }: Context, days: number): AsyncGenerat
   let cursor = { time: Number.MAX_SAFE_INTEGER, id: '' }
   for (let seen = 0; seen < reach; ) {
     const rows = await db.all<Candidate & { time: number }>(
-      `SELECT a.id, a.title, substr(a.content, 1, 30000) AS content, a.author, a.tags, a.feed_id AS feedId,
+      `SELECT a.id, a.title, t.title AS newTitle, t.excerpt AS newExcerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags, a.feed_id AS feedId,
         s.folder_id AS folderId, ifnull(m.muted, 0) AS muted, a.published_at AS time FROM articles a
         JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
         LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
+        LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
         WHERE a.published_at > ? AND (a.published_at < ? OR (a.published_at = ? AND a.id > ?)) ORDER BY a.published_at DESC, a.id LIMIT 250`,
-      [userId, userId, now() - days * day, cursor.time, cursor.time, cursor.id],
+      [userId, userId, userId, now() - days * day, cursor.time, cursor.time, cursor.id],
     )
     yield* rows
     const last = rows.at(-1)
@@ -38,11 +42,15 @@ async function* recent({ db, userId, now }: Context, days: number): AsyncGenerat
   }
 }
 
-const isHit = (spec: RuleSpec, { content, tags, ...row }: Candidate) =>
+const isHit = (spec: RuleSpec, { content, tags, newTitle, newExcerpt, ...row }: Candidate) =>
   matches(spec, {
     ...row,
+    title: [row.title, newTitle].filter(Boolean).join('\n'),
     // Reading a whole article is only needed when the text counts.
-    text: spec.fields.includes('text') && spec.terms.length > 0 ? htmlToText(content) : '',
+    text:
+      spec.fields.includes('text') && spec.terms.length > 0
+        ? `${newExcerpt ?? ''}\n${htmlToText(content)}`
+        : '',
     tags: JSON.parse(tags),
   })
 
@@ -83,7 +91,7 @@ export async function tryRule(
   for await (const article of recent(context, 7)) {
     if (!isHit(spec, article)) continue
     count++
-    if (titles.length < 3) titles.push(article.title)
+    if (titles.length < 3) titles.push(article.newTitle ?? article.title)
   }
   return { count, titles }
 }

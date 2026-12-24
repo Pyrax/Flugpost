@@ -1,7 +1,7 @@
 import { useData } from '@flugpost/app/data'
 import { number, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
-import type { Feed } from '@flugpost/core'
+import type { Feed, Output } from '@flugpost/core'
 import { ChevronRight, CircleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { pathOf, type Route } from '../app/router.ts'
@@ -39,6 +39,12 @@ export function FeedIcon({
     </span>
   )
 }
+
+/** Every feed in the order of the list below: folder by folder, then the ones without. */
+export const feedsInOrder = ({ folders, feeds }: Output<'feeds.list'>): Feed[] => [
+  ...folders.flatMap(({ id }) => feeds.filter(({ folderId }) => folderId === id)),
+  ...feeds.filter(({ folderId }) => !folderId),
+]
 
 const Count = ({ value }: { value: number }) =>
   value > 0 ? <span className="count">{number(value)}</span> : null

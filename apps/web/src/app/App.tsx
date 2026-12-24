@@ -21,7 +21,7 @@ import { ArticleList, treeOpen } from '../reading/List.tsx'
 import { noteEditor, Reader } from '../reading/Reader.tsx'
 import { SendTo, sendTo } from '../reading/SendTo.tsx'
 import { openNeighbor } from '../reading/shown.ts'
-import { Tree } from '../reading/Tree.tsx'
+import { feedsInOrder, Tree } from '../reading/Tree.tsx'
 import { loadedTheme, loadTheme } from '../themes/index.ts'
 import type { ThemeModule } from '../themes/types.ts'
 import {
@@ -54,6 +54,10 @@ const SettingsView = lazy(() =>
 const Welcome = lazy(() => import('../views/Welcome.tsx').then((m) => ({ default: m.Welcome })))
 const Shortcuts = lazy(() =>
   import('../views/settings/More.tsx').then((m) => ({ default: m.Shortcuts })),
+)
+
+const RuleAboutArticle = lazy(() =>
+  import('../views/settings/Rules.tsx').then((m) => ({ default: m.RuleAboutArticle })),
 )
 
 const lists = new Set<Route['view']>([
@@ -197,6 +201,9 @@ function Main({ theme }: { theme: ThemeModule }) {
       <Tabs route={route} />
       <ChatPanel />
       <SendTo />
+      <Suspense>
+        <RuleAboutArticle />
+      </Suspense>
       <Dialog title={t('Keyboard')} open={help} onClose={() => setHelp(false)} wide>
         <Suspense fallback={<Loading />}>
           <Shortcuts />
@@ -621,6 +628,18 @@ function useShortcuts(help: () => void) {
     if (openNeighbor(1)) play('open')
   }
   const go = (view: Route['view']) => () => navigate({ view })
+  /** The next feed with something to read, in the order of the feed list. */
+  const openFeedAround = async (step: 1 | -1) => {
+    const data = await queries.ensureQueryData({
+      queryKey: ['feeds.list', {}],
+      queryFn: () => client.call('feeds.list', {}),
+    })
+    const all = feedsInOrder(data)
+    const at = all.findIndex(({ id }) => route.view === 'feed' && id === route.id)
+    const rest = step > 0 ? all.slice(at + 1) : all.slice(0, Math.max(at, 0)).reverse()
+    const next = rest.find(({ unread }) => unread > 0)
+    if (next) navigate({ view: 'feed', id: next.id })
+  }
   useKeys({
     j: next,
     k: () => {
@@ -671,7 +690,10 @@ function useShortcuts(help: () => void) {
       document.getElementById('search')?.focus()
     },
     '?': help,
+    J: () => openFeedAround(1),
+    K: () => openFeedAround(-1),
     'g h': go('home'),
+    'g a': go('all'),
     'g u': go('unread'),
     'g b': go('bookmarks'),
     'g s': go('summaries'),

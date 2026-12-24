@@ -15,6 +15,7 @@ import { type ReactNode, useState } from 'react'
 import { useOpmlFiles } from '../files.ts'
 import { around } from '../look.ts'
 import { surroundings } from '../phone.ts'
+import { navigate } from '../router.ts'
 import { useTheme } from '../themes/index.ts'
 import { Button, cx, Field, Icon, Segments, Tap } from '../ui/index.tsx'
 import { Chip } from './Discover.tsx'
@@ -118,20 +119,22 @@ function Step({
 function ChooseFeeds({ onNext, onSkip }: { onNext: () => void; onSkip: () => void }) {
   const opml = useOpmlFiles()
   const feeds = useFirstFeeds(languageFrom([surroundings().language]))
-  const website = useAddFeed(() => {})
+  const website = useAddFeed()
   const { count, already, chosen } = feeds
   return (
     <Step
       key="feeds"
       title={t('What do you want to read?')}
-      about={t('Pick a few topics to start with. You can add any website later.')}
+      about={t(
+        'Websites announce their new articles in a feed, and Flugpost collects them. Pick a few topics to start with. You can add any website later.',
+      )}
       onSkip={onSkip}
       action={
         <Button
           look="solid"
           icon={ArrowRight}
           busy={feeds.busy}
-          disabled={count === 0 && already === 0}
+          disabled={count === 0 && already.length === 0}
           onTap={async () => {
             if (count === 0 || (await feeds.add())) onNext()
           }}
@@ -222,15 +225,28 @@ function ChooseFeeds({ onNext, onSkip }: { onNext: () => void; onSkip: () => voi
             <Icon icon={Plus} color="accent" />
           </Tap>
         ))}
-        {already > 0 ? (
-          <text className="text-base text-muted">
-            {plural(already, '{n} feed so far', '{n} feeds so far')}
-          </text>
-        ) : null}
+        {already.slice(0, 30).map((name) => (
+          <view key={name} className="flex flex-row items-center gap-2">
+            <Icon icon={Check} color="accent" size={16} />
+            <text className="min-w-0 flex-1 text-base text-ink">{name}</text>
+          </view>
+        ))}
         <Tap onTap={() => void opml.load()} className="py-2">
           <text className="text-base text-muted leading-normal">
             {`${t('Coming from another reader?')} `}
             <text className="text-accent">{t('Import your feeds')}</text>
+          </text>
+        </Tap>
+        <Tap
+          onTap={() => {
+            onSkip()
+            navigate({ view: 'settings', id: 'sync' })
+          }}
+          className="py-2"
+        >
+          <text className="text-base text-muted leading-normal">
+            {`${t('Already using Flugpost elsewhere?')} `}
+            <text className="text-accent">{t('Connect this device')}</text>
           </text>
         </Tap>
       </view>

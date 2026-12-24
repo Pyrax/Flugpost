@@ -1,8 +1,27 @@
 import type { Output } from '@flugpost/core'
 import { useEffect, useState } from 'react'
-import { queries, useClient, useData, useRun } from './data.ts'
+import { queries, useClient, useData, useMarks, useRun } from './data.ts'
 
 type Article = Output<'articles.get'>
+
+/** Opening an article marks it as read, also when someone moves on before it is on the screen. */
+export function useReadOnOpen(id: string) {
+  const client = useClient()
+  const marks = useMarks()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when another article opens
+  useEffect(() => {
+    if (!id) return
+    queries
+      .ensureQueryData({
+        queryKey: ['articles.get', { id }],
+        queryFn: () => client.call('articles.get', { id }),
+      })
+      .then((article) => {
+        if (!article.read) void marks.readStory(article)
+      })
+      .catch(() => {})
+  }, [id])
+}
 
 /** Articles whose website has nothing more. They are not asked again until the app starts anew. */
 const refused = new Set<string>()

@@ -4,6 +4,7 @@ import {
   modelOf,
   type Provider,
   privacyTexts,
+  useAiTrouble,
   useConnect,
   useModelChoice,
 } from '@flugpost/app/ai'
@@ -49,6 +50,7 @@ export function Ai() {
   const { data: ai } = useData('ai.state')
   const { settings, set } = useSettings()
   const run = useRun()
+  const trouble = useAiTrouble()
   if (!ai || !settings) return <Loading />
   const isReady = Boolean(ai.ready.texts || ai.ready.chat)
   return (
@@ -87,6 +89,9 @@ export function Ai() {
             </view>
           )
         })}
+        {trouble ? (
+          <text className="py-3 text-alert text-base leading-normal">{trouble}</text>
+        ) : null}
         <view className="flex flex-row pt-3">
           <Button
             look={isReady ? 'line' : 'solid'}

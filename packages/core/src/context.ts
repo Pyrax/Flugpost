@@ -77,6 +77,8 @@ export type Topic =
 export type EngineEvent =
   | { type: 'changed'; topics: Topic[]; userId?: string }
   | { type: 'chat'; chatId: string; text: string; userId: string }
+  /** How many feeds were visited, while someone waits for all of them. */
+  | { type: 'refresh'; done: number; total: number; userId: string }
 
 export const forUser = (
   system: System,

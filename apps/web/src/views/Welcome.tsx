@@ -5,6 +5,7 @@ import { toasts } from '@flugpost/app/toast'
 import { languages } from '@flugpost/core'
 import { ArrowRight, Check } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { platform } from '../app/platform.ts'
 import { navigate } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import type { ThemeModule } from '../themes/types.ts'
@@ -33,6 +34,10 @@ export function Welcome({ theme: { Scene }, onDone }: { theme: ThemeModule; onDo
                 void run('feeds.refresh', {})
                 toasts.set([])
                 setStep('look')
+              }}
+              onSync={() => {
+                onDone()
+                navigate({ view: 'settings', id: 'sync' })
               }}
             />
           ) : (
@@ -88,19 +93,21 @@ function Step({
   )
 }
 
-function ChooseFeeds({ onNext }: { onNext: () => void }) {
+function ChooseFeeds({ onNext, onSync }: { onNext: () => void; onSync: () => void }) {
   const opml = useOpmlFiles()
   const feeds = useFirstFeeds(languageFrom(navigator.languages))
   const { count, already, chosen } = feeds
   return (
     <Step
       title={t('What do you want to read?')}
-      about={t('Pick a few topics to start with. You can add any website later.')}
+      about={t(
+        'Websites announce their new articles in a feed, and Flugpost collects them. Pick a few topics to start with. You can add any website later.',
+      )}
       action={
         <Button
           look="solid"
           busy={feeds.busy}
-          disabled={count === 0 && already === 0}
+          disabled={count === 0 && already.length === 0}
           onClick={async () => (count === 0 || (await feeds.add())) && onNext()}
         >
           {count > 0 ? plural(count, 'Add {n} feed', 'Add {n} feeds') : t('Continue')}
@@ -157,12 +164,16 @@ function ChooseFeeds({ onNext }: { onNext: () => void }) {
       ))}
       <div className="grid gap-3 border-line border-t pt-5">
         <h2 className="head text-xl">{t('Or add a website you already know')}</h2>
-        <AddFeed />
-        {already > 0 && (
-          <p className="flex items-center gap-2 text-muted">
-            <Check className="size-4 text-accent" />
-            {plural(already, '{n} feed so far', '{n} feeds so far')}
-          </p>
+        <AddFeed stay />
+        {already.length > 0 && (
+          <ul className="flex flex-wrap gap-x-5 gap-y-1">
+            {already.slice(0, 30).map((name) => (
+              <li key={name} className="flex items-center gap-1.5">
+                <Check className="size-4 text-accent" /> {name}
+              </li>
+            ))}
+            {already.length > 30 && <li className="text-muted">+{already.length - 30}</li>}
+          </ul>
         )}
         <p className="text-muted">
           {t('Coming from another reader?')}{' '}
@@ -170,6 +181,14 @@ function ChooseFeeds({ onNext }: { onNext: () => void }) {
             {t('Import your feeds')}
           </button>
         </p>
+        {platform().kind === 'desktop' && (
+          <p className="text-muted">
+            {t('Already using Flugpost elsewhere?')}{' '}
+            <button type="button" className="link" onClick={onSync}>
+              {t('Connect this device')}
+            </button>
+          </p>
+        )}
       </div>
     </Step>
   )

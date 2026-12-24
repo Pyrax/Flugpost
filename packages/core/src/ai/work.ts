@@ -1,6 +1,7 @@
 import { htmlToText } from '../content/text.ts'
 import type { Context } from '../context.ts'
 import { chunk, first, type Statement } from '../db.ts'
+import { rewrittenStatements } from '../refresh.ts'
 import type { RuleSpec } from '../rules.ts'
 import { type AiChoices, readSettings, type Settings } from '../settings.ts'
 import { askFor, readJson } from './ask.ts'
@@ -189,29 +190,31 @@ async function improveTexts(context: Context, limit: number): Promise<void> {
         maxTokens: 250 * batch.length + 500,
       })
       const answers = readAnswers(text)
+      const written = batch.map((job, index) => {
+        const answer = answers.get(`a${index}`)
+        const title = answer?.title && answer.title !== job.title ? answer.title : null
+        return { job, title, summary: answer?.summary ?? null, reason: answer?.reason ?? null }
+      })
       await store(
         db,
-        batch.map((job, index) => {
-          const answer = answers.get(`a${index}`)
-          const title = answer?.title && answer.title !== job.title ? answer.title : null
-          const summary = answer?.summary ?? null
+        written.map(({ job, title, summary, reason }) => {
           if (!title && !summary) return untouched(userId, job.id, model, now())
           return {
             sql: `INSERT OR IGNORE INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, created_at)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            params: [
-              userId,
-              job.id,
-              title,
-              summary,
-              title ? (answer?.reason ?? null) : null,
-              model,
-              prompt,
-              now(),
-            ],
+            params: [userId, job.id, title, summary, title ? reason : null, model, prompt, now()],
           }
         }),
       )
+      const better = written.filter(({ title, summary }) => title || summary)
+      if (better.length > 0)
+        await store(
+          db,
+          await rewrittenStatements(
+            context,
+            better.map(({ job, title, summary }) => ({ id: job.id, title, summary })),
+          ),
+        )
       changed('articles')
     }
   }

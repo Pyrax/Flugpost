@@ -1,16 +1,19 @@
-import { useWholeArticle } from '@flugpost/app/article'
+import { useReadOnOpen, useWholeArticle } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { langOf } from '@flugpost/app/content'
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
+import { ruleAbout } from '@flugpost/app/rules'
 import { store } from '@flugpost/app/store'
 import type { Article } from '@flugpost/core'
 import {
   ArrowLeft,
   ArrowRight,
+  BellRing,
   Bookmark,
   Ellipsis,
   ExternalLink,
+  EyeOff,
   FileDown,
   FileText,
   Link,
@@ -47,7 +50,7 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
     refetch,
   } = useData('articles.get', { id }, { enabled: Boolean(id) })
   const scroller = useRef<HTMLElement>(null)
-  useOpened(article)
+  useReadOnOpen(id)
   usePageTitle(article?.title)
   useTracking(id)
   usePrefetchNext(id)
@@ -410,6 +413,17 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
               },
               'line',
               {
+                label: t('Mute a topic'),
+                icon: <EyeOff />,
+                run: () => ruleAbout.set({ kind: 'mute', article }),
+              },
+              {
+                label: t('Alert for a topic'),
+                icon: <BellRing />,
+                run: () => ruleAbout.set({ kind: 'alert', article }),
+              },
+              'line',
+              {
                 label: t('Copy the link'),
                 icon: <Link />,
                 disabled: !article.url,
@@ -454,17 +468,6 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
       )}
     </div>
   )
-}
-
-/** Opening an article marks it as read. Its statistics stay on this server or device. */
-function useOpened(article: Article | undefined) {
-  const actions = useArticleActions()
-  const id = article?.id
-  const read = article?.read
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when another article opens
-  useEffect(() => {
-    if (article && !read) void actions.readStory(article)
-  }, [id])
 }
 
 function useTracking(id: string) {

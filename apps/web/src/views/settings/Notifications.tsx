@@ -7,35 +7,16 @@ import {
 } from '@flugpost/app/connections'
 import { messageOf, useClient, useData } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
-import {
-  perDayChoices,
-  type RuleKind,
-  ruleKinds,
-  useRuleActions,
-  useRuleForm,
-  useRules,
-} from '@flugpost/app/rules'
 import { choices } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
-import type { Rule, Settings } from '@flugpost/core'
-import { BellRing, Ellipsis, Plus } from 'lucide-react'
+import type { Settings } from '@flugpost/core'
 import { useEffect, useState } from 'react'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
-import {
-  Button,
-  Choice,
-  cx,
-  Dialog,
-  Field,
-  Menu,
-  Segments,
-  Switch,
-  TextArea,
-  useConfirm,
-} from '../../ui/index.tsx'
+import { Button, Choice, cx, Switch } from '../../ui/index.tsx'
 import { ConnectService, Services } from './Connections.tsx'
 import { Section, useSettings } from './parts.tsx'
+import { askToNotify, Rules } from './Rules.tsx'
 
 type Channel = Settings['notifications']['channels'][number]
 
@@ -135,15 +116,6 @@ export function Notifications() {
       <Recent />
     </>
   )
-}
-
-/** Asks the browser for permission and explains what to do when it says no. */
-async function askToNotify(): Promise<boolean> {
-  if (await platform().mayNotify()) return true
-  toast(t('The browser blocks notifications for this page. Allow them in its settings.'), {
-    tone: 'error',
-  })
-  return false
 }
 
 /** Without the permission of the browser, nothing would ever show up. */
@@ -352,159 +324,5 @@ function Recent() {
         </a>
       ))}
     </Section>
-  )
-}
-
-export function Rules({ kind }: { kind: RuleKind }) {
-  const rules = useRules(kind)
-  const actions = useRuleActions()
-  const [editing, setEditing] = useState<Rule | 'new'>()
-  const [dialog, confirm] = useConfirm()
-  const text = ruleKinds[kind]
-  return (
-    <Section title={t(text.title)} about={t(text.about)}>
-      {rules?.map(({ rule, about }) => (
-        <div key={rule.id} className={cx('feed-row', !rule.enabled && 'opacity-60')}>
-          <button
-            type="button"
-            className="min-w-0 flex-1 text-start"
-            onClick={() => setEditing(rule)}
-          >
-            <span className="block font-medium">{rule.name}</span>
-            <span className="block text-muted text-sm">{about}</span>
-          </button>
-          <Menu
-            label={t('Options for {name}', { name: rule.name })}
-            trigger={<Ellipsis className="size-5" />}
-            items={[
-              { label: t('Edit'), run: () => setEditing(rule) },
-              {
-                label: t(rule.enabled ? 'Pause' : 'Switch on'),
-                run: () => void actions.pause(rule),
-              },
-              {
-                label: t('Delete'),
-                danger: true,
-                run: async () => {
-                  if (
-                    await confirm({
-                      title: t('Delete {name}?', { name: rule.name }),
-                      action: t('Delete'),
-                    })
-                  )
-                    await actions.remove(rule)
-                },
-              },
-            ]}
-          />
-        </div>
-      ))}
-      <Button className="mt-3" onClick={() => setEditing('new')}>
-        {kind === 'alert' ? <BellRing className="size-4" /> : <Plus className="size-4" />}{' '}
-        {t(text.add)}
-      </Button>
-      {editing && (
-        <EditRule
-          kind={kind}
-          rule={editing === 'new' ? undefined : editing}
-          onClose={() => setEditing(undefined)}
-        />
-      )}
-      {dialog}
-    </Section>
-  )
-}
-
-function EditRule({ kind, rule, onClose }: { kind: RuleKind; rule?: Rule; onClose: () => void }) {
-  const form = useRuleForm(kind, rule)
-  const { words, where, change } = form
-  const { settings } = useSettings()
-  const channels = settings?.notifications.channels
-  return (
-    <Dialog title={rule ? rule.name : t(ruleKinds[kind].add)} open onClose={onClose}>
-      <form
-        className="grid gap-4"
-        onSubmit={async (event) => {
-          event.preventDefault()
-          if (!(await form.save())) return
-          onClose()
-          if (kind === 'alert' && channels?.includes('app')) await askToNotify()
-        }}
-      >
-        <Field
-          label={t('Words')}
-          placeholder={t('For example {words}', { words: t(ruleKinds[kind].example) })}
-          hint={form.found || t('Separate several with commas.')}
-          value={form.terms}
-          onChange={(event) => change({ terms: event.target.value })}
-        />
-        {words.length > 1 && (
-          <Segments
-            label={t('Match')}
-            value={form.match}
-            options={[
-              ['any', t('One of them')],
-              ['all', t('All of them')],
-            ]}
-            onChange={(match) => change({ match })}
-            className="justify-self-start"
-          />
-        )}
-        {form.canAsk && (
-          <TextArea
-            label={t('Question for the AI')}
-            hint={t(
-              'The alert is sent only when the AI answers yes. It only reads articles with one of the words above.',
-            )}
-            placeholder={t('For example: Does this affect servers that run Debian?')}
-            value={form.question}
-            onChange={(event) => change({ question: event.target.value })}
-          />
-        )}
-        <details open={where.length > 0}>
-          <summary className="cursor-pointer font-semibold text-[0.9375rem]">
-            {where.length === 0 ? t('In every feed') : t('Only in chosen feeds')}
-          </summary>
-          <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
-            {form.places.map(({ id, name, isFolder }) => (
-              <label key={id} className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-accent"
-                  checked={where.includes(id)}
-                  onChange={(event) =>
-                    change({
-                      where: event.target.checked
-                        ? [...where, id]
-                        : where.filter((entry) => entry !== id),
-                    })
-                  }
-                />
-                <span className={cx(isFolder && 'font-semibold')}>{name}</span>
-              </label>
-            ))}
-          </div>
-        </details>
-        {kind === 'alert' && (
-          <Choice
-            label={t('At most each day')}
-            hint={t('More matches wait under Alerts.')}
-            value={form.perDay}
-            options={perDayChoices}
-            onChange={(perDay) => change({ perDay })}
-          />
-        )}
-        <Field
-          label={t('Name')}
-          placeholder={form.usualName}
-          value={form.name}
-          maxLength={80}
-          onChange={(event) => change({ name: event.target.value })}
-        />
-        <Button look="solid" type="submit" busy={form.busy} className="justify-self-end">
-          {t('Save')}
-        </Button>
-      </form>
-    </Dialog>
   )
 }

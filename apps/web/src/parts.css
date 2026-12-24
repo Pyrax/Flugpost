@@ -251,6 +251,11 @@
   border-radius: calc(var(--radius) + 2px);
   font-weight: 500;
 }
+.topic-small {
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  font-size: 0.9375rem;
+}
 .topic:hover {
   border-color: var(--accent);
 }
