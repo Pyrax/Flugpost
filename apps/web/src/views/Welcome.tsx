@@ -6,7 +6,7 @@ import { languages } from '@flugpost/core'
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { platform } from '../app/platform.ts'
-import { navigate } from '../app/router.ts'
+import { navigate, useLayer } from '../app/router.ts'
 import { useShell } from '../app/shell.ts'
 import { play } from '../app/sound.ts'
 import type { ThemeModule } from '../themes/types.ts'
@@ -26,7 +26,7 @@ export function Welcome({
   onSync: () => void
 }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
-  // Lives here, so that whoever comes back finds the topics as they were.
+  useLayer(step === 'look', () => setStep('feeds'))
   const feeds = useFirstFeeds(languageFrom(navigator.languages))
   useShell(true)
   const visit = useVisit()

@@ -6,6 +6,7 @@ import { messageOf, queryOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
 import { number, plural, t } from './language.ts'
 import { useVisit } from './lists.ts'
+import { store } from './store.ts'
 import { toast, toasts } from './toast.ts'
 
 export type Language = (typeof languages)[number]
@@ -164,23 +165,33 @@ export const foundAbout = ({ description, latest, isPage, url }: FeedCandidate) 
 export const amountOf = ({ perDay }: Pick<FeedCandidate, 'perDay'>) =>
   perDay ? t('About {n} articles a day', { n: number(perDay) }) : ''
 
+/** What someone new has chosen so far. It stays while they look at another page. */
+const firstFeeds = store<{
+  language?: Language
+  chosen: FeedTopic[]
+  left: ReadonlySet<string>
+  wasAdded: boolean
+}>({ chosen: [], left: new Set(), wasAdded: false })
+
 /** The first feeds of someone new: a few topics, and from each the best known feeds. */
 export function useFirstFeeds(start: Language) {
   const run = useRun()
   const remove = useUnsubscribe()
-  const [language, setLanguage] = useState(start)
-  const [chosen, setChosen] = useState<FeedTopic[]>([])
-  const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
+  const { language = start, chosen, left, wasAdded } = firstFeeds.use()
+  const change = (next: Partial<ReturnType<typeof firstFeeds.get>>) =>
+    firstFeeds.set((now) => ({ ...now, ...next }))
   const [busy, setBusy] = useState(false)
-  const [wasAdded, setAdded] = useState(false)
   const { data: all } = useData('discover.browse', { language })
   const { data: mine } = useData('feeds.list')
   const groups = useMemo(
     () =>
-      chosen.map((topic) => ({
-        topic,
-        feeds: (all ?? []).filter((feed) => feed.topic === topic).slice(0, 5),
-      })),
+      chosen
+        .map((topic) => ({
+          topic,
+          feeds: (all ?? []).filter((feed) => feed.topic === topic).slice(0, 5),
+        }))
+        // Not every topic has feeds in every language.
+        .filter(({ feeds }) => feeds.length > 0),
     [all, chosen],
   )
   const shown = groups.flatMap(({ feeds }) => feeds.map(({ url }) => url))
@@ -188,17 +199,14 @@ export function useFirstFeeds(start: Language) {
   const isOn = (url: string) => Boolean(followed(url)) || !left.has(url)
   return {
     language,
-    setLanguage(next: Language) {
-      setLanguage(next)
-      setLeft(new Set())
-    },
+    setLanguage: (next: Language) => change({ language: next, left: new Set() }),
     topics: topics.filter((topic) => all?.some((feed) => feed.topic === topic)),
     chosen,
     toggleTopic(topic: FeedTopic) {
       const group = groups.find((group) => group.topic === topic)
       // Whoever comes back and takes a topic out means the feeds that it has brought.
       if (group && wasAdded) void remove(...group.feeds.flatMap(({ url }) => followed(url) ?? []))
-      setChosen((now) => (group ? now.filter((entry) => entry !== topic) : [...now, topic]))
+      change({ chosen: group ? chosen.filter((entry) => entry !== topic) : [...chosen, topic] })
     },
     groups,
     isOn,
@@ -207,7 +215,7 @@ export function useFirstFeeds(start: Language) {
       if (feed) void remove(feed)
       const next = new Set(left)
       if (feed || !next.delete(url)) next.add(url)
-      setLeft(next)
+      change({ left: next })
     },
     /** How many would be new. */
     count: shown.filter((url) => isOn(url) && !followed(url)).length,
@@ -234,7 +242,7 @@ export function useFirstFeeds(start: Language) {
         opml: `<opml version="2.0"><body>${outlines.join('')}</body></opml>`,
       })
       setBusy(false)
-      setAdded(Boolean(result))
+      change({ wasAdded: Boolean(result) })
       return Boolean(result)
     },
   }

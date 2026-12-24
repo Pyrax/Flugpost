@@ -441,16 +441,20 @@ export const SearchField = ({
   </label>
 )
 
+/** The back button takes a field away while someone is still in it. What they typed is not lost. */
+export function useOnLeave(finish: () => void) {
+  const latest = useRef(finish)
+  latest.current = finish
+  useEffect(() => () => latest.current(), [])
+}
+
 /** Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. */
 export function useDraft(value: string, save: (value: string) => void) {
   const [draft, setDraft] = useState<string>()
   const finish = () => {
     if (draft !== undefined && draft !== value) save(draft)
   }
-  const latest = useRef(finish)
-  latest.current = finish
-  // The back button takes the field away while someone is still in it.
-  useEffect(() => () => latest.current(), [])
+  useOnLeave(finish)
   return {
     value: draft ?? value,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
