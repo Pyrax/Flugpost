@@ -1,3 +1,4 @@
+import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
 import { newId } from '../id.ts'
 import { asGoogleChat, asHtml, asSlack, asTelegram, asText, withoutHeadings } from './formats.ts'
@@ -186,6 +187,73 @@ export const messages: Connector[] = [
       await request(context, url, {
         json: { text: asGoogleChat(messageOf(item, 3500)) },
       })
+    },
+  },
+  {
+    id: 'nextcloud-talk',
+    name: 'Nextcloud Talk',
+    group: 'chat',
+    help: 'Copy the link of a conversation, and create an app password in Nextcloud under Settings, Security. Messages come from this account, so one of its own for Flugpost is best.',
+    fields: [
+      {
+        id: 'room',
+        label: 'Link of the conversation',
+        placeholder: 'https://cloud.example.org/call/…',
+      },
+      { id: 'user', label: 'User name' },
+      { id: 'password', label: 'App password', secret: true },
+    ],
+    suggests,
+    async prepare(_, values) {
+      const [, server, room] =
+        /^(https?:\/\/.+?)(?:\/index\.php)?\/call\/(\w+)/.exec(values.room ?? '') ?? []
+      if (!room) throw new UserError('This is not the link of a conversation in Nextcloud Talk.')
+      return { ...values, url: `${server}/ocs/v2.php/apps/spreed/api/v1/chat/${room}` }
+    },
+    async send(context, { url = '', user, password }, item) {
+      await request(context, url, {
+        headers: {
+          ...basic(user, password),
+          'OCS-APIRequest': 'true',
+          Accept: 'application/json',
+        },
+        json: { message: messageOf(item, 8000) },
+      })
+    },
+  },
+  {
+    id: 'lark',
+    name: 'Lark or Feishu',
+    group: 'chat',
+    help: 'Open the settings of a group, add a custom bot under Bots and copy its webhook address.',
+    fields: [{ ...webhook, placeholder: 'https://open.larksuite.com/open-apis/bot/v2/hook/…' }],
+    suggests,
+    async send(context, { url = '' }, item) {
+      const answer = await request(context, url, {
+        json: {
+          msg_type: 'interactive',
+          card: {
+            schema: '2.0',
+            header: { title: { tag: 'plain_text', content: cut(item.title, 200) } },
+            body: {
+              elements: [
+                {
+                  tag: 'markdown',
+                  content: [
+                    markdownOf(item, 4000),
+                    item.url && `[${withoutSigns(item.outlet ?? 'Read')}](${item.url})`,
+                  ]
+                    .filter(Boolean)
+                    .join('\n\n'),
+                },
+              ],
+            },
+          },
+        },
+      })
+      // Errors arrive as a success with a number.
+      const { code, msg } = parsed<{ code?: number; msg?: string }>(answer)
+      if (code) throw new UserError(`Lark did not take the message: ${msg}`)
     },
   },
   {
@@ -393,6 +461,32 @@ export const messages: Connector[] = [
     },
   },
   {
+    id: 'bark',
+    name: 'Bark',
+    group: 'push',
+    help: 'A free app for iPhones. Copy the address it shows, with your key in it.',
+    link: 'https://apps.apple.com/app/id1403753865',
+    fields: [{ ...webhook, label: 'Address from the app', placeholder: 'https://api.day.app/…' }],
+    suggests,
+    async prepare(_, values) {
+      const [, server, device] = /^(https?:\/\/[^/]+)\/([\w-]{8,})/.exec(values.url ?? '') ?? []
+      if (!device) throw new UserError('Copy the whole address, with the key at its end.')
+      return { ...values, server: `${server}/push`, device }
+    },
+    async send(context, { server = '', device }, item) {
+      await request(context, server, {
+        json: {
+          device_key: device,
+          title: item.title,
+          body: shortOf(item, 1000),
+          url: item.url ?? undefined,
+          group: 'Flugpost',
+          level: item.kind === 'alert' ? 'timeSensitive' : 'active',
+        },
+      })
+    },
+  },
+  {
     id: 'gotify',
     name: 'Gotify',
     group: 'push',
@@ -539,37 +633,76 @@ const signInToBluesky = async (context: Context, { user = '', password }: Values
     }),
   )
 
+/** Sends everything as JSON with its Markdown. What happens then is up to the program at that address. */
+const hook = (about: {
+  id: string
+  name: string
+  help: string
+  link?: string
+  placeholder?: string
+}): Connector => ({
+  ...about,
+  group: 'more',
+  fields: [
+    { ...webhook, label: 'Address', placeholder: about.placeholder ?? 'https://' },
+    { id: 'secret', label: 'Bearer token', secret: true, optional: true },
+  ],
+  suggests: { bookmarks: true, summaries: true, alerts: true },
+  updates: true,
+  async send(context, { url = '', secret }, { file, markdown, ...item }) {
+    // Some services insist on the slash at the end.
+    await request(context, complete(url), {
+      headers: secret ? bearer(secret) : {},
+      json: { ...item, markdown: file?.content ?? markdown, path: file?.path },
+    })
+  },
+})
+
 export const more: Connector[] = [
-  {
+  hook({
+    id: 'n8n',
+    name: 'n8n',
+    help: 'Start a workflow with a Webhook node, set its method to POST and copy the production address. The workflow has to be active.',
+    placeholder: 'https://n8n.example.org/webhook/…',
+  }),
+  hook({
+    id: 'zapier',
+    name: 'Zapier',
+    help: 'Start a Zap with Webhooks by Zapier and the event Catch Hook, and copy its address. Zapier reaches thousands of apps, such as Google Sheets, OneNote and Evernote.',
+    link: 'https://zapier.com/apps/webhook/integrations',
+    placeholder: 'https://hooks.zapier.com/hooks/catch/…',
+  }),
+  hook({
+    id: 'make',
+    name: 'Make',
+    help: 'Start a scenario with the module Webhooks, Custom webhook, and copy its address.',
+    placeholder: 'https://hook.eu2.make.com/…',
+  }),
+  hook({
+    id: 'power-automate',
+    name: 'Power Automate',
+    help: 'Start a flow with the trigger When an HTTP request is received, let anyone trigger it, and copy its address after saving. It reaches Outlook, OneNote, Microsoft To Do, Excel and SharePoint.',
+    link: 'https://make.powerautomate.com',
+    placeholder: 'https://…/workflows/…',
+  }),
+  hook({
     id: 'webhook',
     name: 'Webhook',
-    group: 'more',
-    help: 'Sends everything as JSON with its Markdown to any address, for example to n8n, Zapier, Make, Node-RED or a script.',
-    fields: [
-      { ...webhook, label: 'Address', placeholder: 'https://' },
-      { id: 'secret', label: 'Bearer token', secret: true, optional: true },
-    ],
-    suggests: { bookmarks: true, summaries: true, alerts: true },
-    updates: true,
-    async send(context, { url = '', secret }, { file, markdown, ...item }) {
-      await request(context, at(url, ''), {
-        headers: secret ? bearer(secret) : {},
-        json: { ...item, markdown: file?.content ?? markdown, path: file?.path },
-      })
-    },
-  },
+    help: 'Sends everything as JSON with its Markdown to any address, for example to Node-RED, Huginn, Activepieces or a script.',
+  }),
   {
     id: 'api',
     name: 'Any other service',
     group: 'more',
-    help: 'For everything with an API that is not in this list. Write the request the way the service wants it. These words are replaced: {title}, {url}, {text}, {markdown}, {note}, {outlet}, {tags} and {date}.',
+    help: 'For everything with an API that is not in this list. Write the request the way the service wants it, as JSON or as a form such as title={title}&link={url}. These words are replaced: {title}, {url}, {text}, {markdown}, {note}, {outlet}, {tags} and {date}.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://api.example.com/items' },
       { id: 'method', label: 'Method', value: 'POST' },
       {
         id: 'header',
-        label: 'Header',
-        secret: true,
+        label: 'Headers, one on each line',
+        isPrivate: true,
+        isLong: true,
         optional: true,
         placeholder: 'Authorization: Bearer 1234',
       },
@@ -586,8 +719,8 @@ export const more: Connector[] = [
       const method = values.method?.trim().toUpperCase() ?? ''
       if (!methods.includes(method as Method))
         throw new UserError(`The method is one of ${methods.join(', ')}.`)
-      if (values.header && !/^[\w-]+:\s*\S/.test(values.header))
-        throw new UserError('Write the header as a name, a colon and its value.')
+      if (linesOf(values.header).some((line) => !/^[\w-]+:\s*\S/.test(line)))
+        throw new UserError('Write each header as a name, a colon and its value.')
       if (isJson(values.body)) {
         try {
           JSON.parse(fill(values.body ?? '', () => ''))
@@ -598,7 +731,6 @@ export const more: Connector[] = [
       return { ...values, method }
     },
     async send(context, { url = '', method, header = '', body = '' }, item) {
-      const colon = header.indexOf(':')
       const words: Record<string, string> = {
         title: item.title,
         url: item.url ?? '',
@@ -610,7 +742,20 @@ export const more: Connector[] = [
         date: new Date(item.publishedAt ?? context.now()).toISOString(),
       }
       // Inside JSON a quotation mark or a line break in a title would end the text.
-      const quoted = isJson(body) ? (text: string) => JSON.stringify(text).slice(1, -1) : String
+      const quoted = isJson(body)
+        ? (text: string) => JSON.stringify(text).slice(1, -1)
+        : isForm(body)
+          ? encodeURIComponent
+          : String
+      const type = isJson(body)
+        ? 'application/json'
+        : isForm(body)
+          ? 'application/x-www-form-urlencoded'
+          : 'text/plain; charset=utf-8'
+      const headers = linesOf(header).map((line) => {
+        const colon = line.indexOf(':')
+        return [line.slice(0, colon), line.slice(colon + 1).trim()]
+      })
       await request(
         context,
         at(
@@ -620,8 +765,8 @@ export const more: Connector[] = [
         {
           method: method as Method,
           headers: {
-            ...(isJson(body) ? { 'Content-Type': 'application/json' } : {}),
-            ...(colon > 0 ? { [header.slice(0, colon)]: header.slice(colon + 1).trim() } : {}),
+            ...(body && !/^content-type:/im.test(header) ? { 'Content-Type': type } : {}),
+            ...Object.fromEntries(headers),
           },
           body: method === 'GET' ? undefined : fill(body, (name) => quoted(words[name] ?? '')),
         },
@@ -651,6 +796,9 @@ const methods = ['POST', 'PUT', 'PATCH', 'GET'] as const
 type Method = (typeof methods)[number]
 
 const isJson = (body = '') => /^\s*[[{]\s*["{[\]}]/.test(body)
+
+const isForm = (body = '') => /^[\w.[\]-]+=\S*$/.test(body.trim())
+const linesOf = (text = '') => text.split('\n').filter((line) => line.trim())
 
 /** Replaces words such as {title}. Everything else in braces stays, because JSON has them too. */
 const fill = (text: string, wordOf: (name: string) => string) =>

@@ -37,7 +37,7 @@ interface Picture {
   width?: number | string
 }
 
-interface RawItem {
+export interface RawItem {
   guid?: string
   url?: string
   title?: string
@@ -85,7 +85,8 @@ export function parseFeed(source: string, feedUrl: string, now = Date.now()): Pa
   }
 }
 
-function normalize(item: RawItem, base: string, now: number): ParsedArticle | undefined {
+/** Turns what a feed says about an article into one shape. */
+export function normalize(item: RawItem, base: string, now: number): ParsedArticle | undefined {
   const url = safeUrl(item.url, base)
   const guid = item.guid ?? url ?? item.title
   if (!guid) return undefined

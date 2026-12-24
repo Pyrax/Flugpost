@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { command, UserError } from '../context.ts'
 import { catalog, languages, topics } from '../feed/catalog.ts'
-import { findAt } from '../feed/discover.ts'
+import { completeUrl, discover, findAt } from '../feed/discover.ts'
 import { type FeedSource, sources } from '../feed/sources.ts'
 
 const browse = command({
@@ -65,6 +65,9 @@ const findInSource = command({
       if (error instanceof UserError) throw error
       throw new UserError(`${source.name} could not be reached. Try again later.`)
     })
+    // The address may name its feed on the page, or have it in another usual place.
+    if (feeds.length === 0 && completeUrl(text) && !source.search)
+      feeds.push(...(await discover(text, http).catch(() => [])))
     if (feeds.length === 0)
       throw new UserError(`Nothing was found there. An example: ${source.example}`)
     return { feeds }

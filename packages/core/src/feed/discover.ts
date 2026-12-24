@@ -20,7 +20,16 @@ export interface FeedCandidate {
 }
 
 const feedTypes = /^application\/(rss\+xml|atom\+xml|feed\+json|json|rdf\+xml|xml)|^text\/xml/i
-const guesses = ['/feed', '/rss', '/rss.xml', '/feed.xml', '/atom.xml', '/index.xml', '/feed.json']
+const guesses = [
+  '/feed',
+  '/rss',
+  '/rss.xml',
+  '/feed.xml',
+  '/atom.xml',
+  '/index.xml',
+  '/feed.json',
+  '/feed.rss',
+]
 
 export function completeUrl(input: string): string | undefined {
   const text = input.trim().replace(/^feed:(\/\/)?/i, '')
@@ -122,6 +131,13 @@ export async function findAt(
       `${source.name} refuses to answer right now (${page.status}). Servers in data centers are often blocked there.`,
     )
   if (!page.ok) return []
+  if (isPage(url)) {
+    try {
+      return [describe(url, readFeed(page.text, url))]
+    } catch (error) {
+      throw new UserError(error instanceof Error ? error.message : String(error))
+    }
+  }
   const feed = attempt(page.text, page.url)
   if (feed) return [describe(url, feed)]
   // Some addresses are pages that name their feed, such as a channel on YouTube.

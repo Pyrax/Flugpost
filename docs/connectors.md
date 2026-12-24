@@ -4,15 +4,15 @@
 
 Under Feeds, Discover, Follow by name, you choose a service and type a name. Nobody has to look for the address of a feed. The search field understands links to these services too, and short forms such as `r/linux` or `@name@mastodon.social`.
 
-| Kind            | Services                                                                                                       |
-| --------------- | -------------------------------------------------------------------------------------------------------------- |
-| News and blogs  | Google News, Bing News, Substack, Medium, WordPress, Tumblr, Wikipedia, Open RSS, RSSHub                       |
-| Video and audio | YouTube, Podcasts, Vimeo, SoundCloud                                                                           |
-| Social          | Reddit, Mastodon, Bluesky, Lemmy, Hacker News, Lobsters, Discourse                                             |
-| Development     | GitHub, GitLab, Codeberg and Forgejo, npm, PyPI, crates.io, Packagist, RubyGems, Stack Overflow, DEV Community |
-| Security        | New vulnerabilities, Security mailing lists                                                                    |
-| Science         | arXiv                                                                                                          |
-| Leisure         | Steam, Letterboxd, Flickr                                                                                      |
+| Kind | Services |
+| --- | --- |
+| News and blogs | Google News, Bing News, Substack, Medium, WordPress, Tumblr, Wikipedia, Open RSS, RSSHub |
+| Video and audio | YouTube, Podcasts, Vimeo, SoundCloud |
+| Social | Reddit, Mastodon, Telegram channels, Bluesky, Lemmy, Hacker News, Google Trends, Lobsters, Discourse |
+| Development | GitHub, GitLab, Codeberg and Forgejo, npm, PyPI, crates.io, Packagist, RubyGems, NuGet, Status pages, Stack Overflow, DEV Community |
+| Security | New vulnerabilities, Security mailing lists |
+| Science | arXiv, bioRxiv and medRxiv |
+| Leisure | Steam, Letterboxd, Flickr, News about shares |
 
 A website without a feed can be followed too: Flugpost looks for the list of articles on the page. Podcasts and videos play inside the article.
 
@@ -20,16 +20,17 @@ A website without a feed can be followed too: Flugpost looks for the list of art
 
 Under Settings, Connections, you choose a service, enter what it asks for and get a test message. For every connection you decide what goes there on its own: bookmarks with notes, summaries, alerts or new articles. Everything can also be sent one at a time from the menu of an article.
 
-| Kind                     | Services                                                                                                                                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read later and bookmarks | Instapaper, Karakeep, linkding, Linkwarden, Pinboard, Raindrop.io, Readeck, Readwise Reader, wallabag                                                                                           |
-| Notes and files          | Airtable, BookStack, Confluence, GitHub (Markdown files), Joplin, Logseq, Memos, Nextcloud Notes, Notion, Obsidian (Local REST API), Outline, SiYuan, Trilium Notes, WordPress (drafts), Zotero |
-| Chats                    | Discord, Google Chat, Matrix (Element), Mattermost or Rocket.Chat, Microsoft Teams, Signal, Slack, Telegram, Webex, Zulip                                                                       |
-| Notifications            | Apprise, Email, Gotify, Home Assistant, ntfy, Pushbullet, Pushover                                                                                                                              |
-| Tasks and issues         | Asana, ClickUp, GitHub issues, GitLab issues, Jira, Linear, Redmine, Todoist, Trello, Vikunja                                                                                                   |
-| Security teams           | MISP, PagerDuty, TheHive                                                                                                                                                                        |
-| Social networks          | Bluesky, Mastodon                                                                                                                                                                               |
-| Automation               | Any other service, IFTTT, Webhook                                                                                                                                                               |
+| Kind | Services |
+| --- | --- |
+| Read later and bookmarks | Instapaper, Karakeep, linkding, Linkwarden, Pinboard, Raindrop.io, Readeck, Readwise Reader, wallabag |
+| Notes and files | BookStack, Buttondown (drafts), Confluence, GitHub (Markdown files), Joplin, Logseq, Memos, Nextcloud Notes, Notion, Obsidian (Local REST API), Outline, SiYuan, Trilium Notes, WordPress (drafts), Zotero |
+| Tables | Airtable, Baserow, Coda, Grist, NocoDB |
+| Chats | Discord, Google Chat, Lark or Feishu, Matrix (Element), Mattermost or Rocket.Chat, Microsoft Teams, Nextcloud Talk, Signal, Slack, Telegram, Webex, Zulip |
+| Notifications | Apprise, Bark, Email, Gotify, Home Assistant, ntfy, Pushbullet, Pushover |
+| Tasks and issues | Asana, ClickUp, Forgejo or Gitea issues, GitHub issues, GitLab issues, Jira, Linear, monday.com, OpenProject, Redmine, Todoist, Trello, Vikunja, YouTrack |
+| Security teams | Elasticsearch or OpenSearch, MISP, PagerDuty, Splunk, TheHive |
+| Social networks | Bluesky, Mastodon |
+| Automation | Any other service, IFTTT, Make, n8n, Power Automate, Webhook, Zapier |
 
 Keys stay on your device or your server and are never shown again. When a service does not answer, Flugpost tries again later and tells you if something could not be sent.
 

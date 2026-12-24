@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parsePage } from '../src/feed/page.ts'
+import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
 import { addressAt, sources } from '../src/feed/sources.ts'
 import { diffWords, fromMarkdown, parseContent, toMarkdown } from '../src/index.ts'
@@ -117,12 +117,67 @@ test('finds the address of a feed from a name or a link', () => {
   expect(at('github', 'torvalds')).toBe('https://github.com/torvalds.atom')
   expect(at('arxiv', 'cs.CL')).toBe('https://rss.arxiv.org/rss/cs.CL')
   expect(at('arxiv', 'language models')).toContain('all:%22language%20models%22')
+  expect(at('arxiv', 'transformers')).toContain('all:%22transformers%22')
+  expect(at('biorxiv', 'Plant Biology')).toBe(
+    'https://connect.biorxiv.org/biorxiv_xml.php?subject=plant_biology',
+  )
+  expect(at('biorxiv', 'med: Epidemiology')).toBe(
+    'https://connect.medrxiv.org/medrxiv_xml.php?subject=epidemiology',
+  )
+  expect(at('reddit', 'https://www.reddit.com/r/linux/top/?t=week')).toBe(
+    'https://www.reddit.com/r/linux/top/.rss?t=week',
+  )
+  expect(at('stack-overflow', 'c#')).toBe(
+    'https://stackoverflow.com/feeds/tag?tagnames=c%23&sort=newest',
+  )
+  expect(at('stack-overflow', 'https://unix.stackexchange.com/questions/tagged/bash')).toBe(
+    'https://unix.stackexchange.com/feeds/tag?tagnames=bash&sort=newest',
+  )
+  expect(at('mailing-lists', 'Full Disclosure')).toBe('https://seclists.org/rss/fulldisclosure.rss')
+  expect(at('substack', 'https://open.substack.com/pub/ada/p/one')).toBe(
+    'https://ada.substack.com/feed',
+  )
+  expect(at('substack', 'https://substack.com/@ada')).toBe('https://ada.substack.com/feed')
+  expect(at('tumblr', 'https://ada.tumblr.com/post/123/one')).toBe('https://ada.tumblr.com/rss')
+  expect(at('status-page', 'GitHub')).toBe('https://www.githubstatus.com/history.atom')
+  expect(at('status-page', 'https://status.example.com/')).toBe(
+    'https://status.example.com/history.atom',
+  )
+  expect(at('shares', 'aapl, sap.de')).toContain('s=AAPL%2CSAP.DE&')
   expect(at('wikipedia', 'Fliegendes Schiff')).toContain('title=Fliegendes%20Schiff&action')
   expect(at('gitlab', 'https://git.example/team/app/-/tags')).toBe(
     'https://git.example/team/app/-/tags?format=atom&sort=updated_desc',
   )
   for (const source of sources)
     if (source.rules) expect(addressAt(source, source.example), source.id).toMatch(/^https:/)
+})
+
+test('reads the posts of a Telegram channel', () => {
+  const post = (id: number, html: string) => `<div class="tgme_widget_message_wrap">
+    <div class="tgme_widget_message" data-post="alpha/${id}">
+      <a class="tgme_widget_message_photo_wrap" style="width:800px;background-image:url('https://cdn.example/${id}.jpg')"></a>
+      <div class="tgme_widget_message_text js-message_text" dir="auto">${html}</div>
+      <a class="tgme_widget_message_date" href="https://t.me/alpha/${id}"><time datetime="2026-12-0${id}T10:00:00+00:00">10:00</time></a>
+    </div></div>`
+  const { title, articles } = readFeed(
+    `<div class="tgme_channel_info_header_title"><span dir="auto">Alpha News</span></div>
+     ${post(1, '<b>Trains run at night</b><br/><br/>From March, they <a href="https://a.example">run</a>.')}
+     ${post(2, 'Only one line')}`,
+    `https://t.me/s/alpha${pageMark}`,
+  )
+  expect(title).toBe('Alpha News')
+  expect(articles).toMatchObject([
+    { title: 'Only one line', url: 'https://t.me/alpha/2' },
+    {
+      title: 'Trains run at night',
+      guid: 'alpha/1',
+      imageUrl: 'https://cdn.example/1.jpg',
+      publishedAt: Date.parse('2026-12-01T10:00:00Z'),
+    },
+  ])
+  expect(() => readFeed('<p>Preview</p>', `https://t.me/s/alpha${pageMark}`)).toThrow(
+    'shows no posts',
+  )
 })
 
 test('reads the list of articles on a page without a feed', () => {

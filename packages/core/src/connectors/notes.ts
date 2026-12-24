@@ -12,7 +12,6 @@ import {
   request,
   toBase64,
   toHtml,
-  withNote,
 } from './request.ts'
 import type { Connector, Item } from './types.ts'
 
@@ -44,33 +43,87 @@ async function saveFile(
 }
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/')
 
+const notion = (key = '') => ({ ...bearer(key), 'Notion-Version': '2026-03-11' })
+
+type NotionColumns = Partial<
+  Record<'title' | 'url' | 'date' | 'multi_select' | 'rich_text', string>
+>
+
+/** When the address belongs to a database: its table, and the first column of each kind that Flugpost can fill. */
+async function notionTable(
+  context: Context,
+  key: string | undefined,
+  id: string,
+): Promise<{ source: string; columns: NotionColumns }> {
+  const read = (path: string) =>
+    context.http(`https://api.notion.com/v1/${path}`, { headers: notion(key), own: true })
+  const database = await read(`databases/${id}`)
+  if (database.status === 401) throw refusal(database.url, database)
+  const [table] = database.ok
+    ? (parsed<{ data_sources?: { id: string }[] }>(database).data_sources ?? [])
+    : []
+  if (!table) return { source: '', columns: {} }
+  const answer = await read(`data_sources/${table.id}`)
+  if (!answer.ok) throw refusal(answer.url, answer)
+  const { properties = {} } = parsed<{ properties?: Record<string, { type: string }> }>(answer)
+  const columns: Record<string, string> = {}
+  for (const [name, { type }] of Object.entries(properties)) columns[type] ??= name
+  return { source: table.id, columns }
+}
+
+function notionValues(columns: NotionColumns, item: Item): Record<string, unknown> {
+  const text = (content: string) => [{ text: { content: content.slice(0, 2000) } }]
+  const values: [string | undefined, unknown][] = [
+    [columns.title ?? 'title', { title: text(item.title) }],
+    [item.url ? columns.url : undefined, { url: item.url }],
+    [
+      item.publishedAt ? columns.date : undefined,
+      { date: { start: new Date(item.publishedAt ?? 0).toISOString() } },
+    ],
+    // A comma would split a tag in two there.
+    [
+      columns.multi_select,
+      { multi_select: item.tags.map((tag) => ({ name: tag.replace(/,/g, ' ').slice(0, 100) })) },
+    ],
+    [columns.rich_text, { rich_text: text(item.outlet ?? '') }],
+  ]
+  return Object.fromEntries(values.filter(([name]) => name))
+}
+
 /** Places for the text itself. */
 export const notes: Connector[] = [
   {
     id: 'notion',
     name: 'Notion',
     group: 'notes',
-    help: 'Create an integration on this page and copy its secret. Then open a page in Notion and add the integration under Connections.',
+    help: 'Create an integration on this page and copy its secret. Then open a page or a database in Notion and add the integration under Connections. In a database, links, dates and tags go into their columns.',
     link: 'https://www.notion.so/profile/integrations',
     fields: [
       { ...key, label: 'Secret of the integration' },
-      { id: 'page', label: 'Address of the page', placeholder: 'https://www.notion.so/…' },
+      {
+        id: 'page',
+        label: 'Address of the page or database',
+        placeholder: 'https://www.notion.so/…',
+      },
     ],
     suggests,
-    async prepare(_, values) {
+    async prepare(context, values) {
       // The id is the last part of the address: 32 digits, with or without hyphens.
       const id = values.page
         ?.replace(/[?#].*$/, '')
         .match(/[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}$/i)
-      if (!id) throw new UserError('This is not the address of a Notion page.')
-      return { ...values, page: id[0] }
+      if (!id) throw new UserError('This is not the address of a page in Notion.')
+      const { source, columns } = await notionTable(context, values.key, id[0])
+      return { ...values, page: id[0], source, columns: JSON.stringify(columns) }
     },
-    async send(context, { key, page }, item) {
+    async send(context, { key, page, source, columns = '{}' }, item) {
       await request(context, 'https://api.notion.com/v1/pages', {
-        headers: { ...bearer(key), 'Notion-Version': '2026-03-11' },
+        headers: notion(key),
         json: {
-          parent: { page_id: page },
-          properties: { title: { title: [{ text: { content: item.title.slice(0, 2000) } }] } },
+          parent: source
+            ? { type: 'data_source_id', data_source_id: source }
+            : { type: 'page_id', page_id: page },
+          properties: notionValues(JSON.parse(columns), item),
           markdown: asMarkdown(item),
         },
       })
@@ -305,42 +358,6 @@ export const notes: Connector[] = [
     },
   },
   {
-    id: 'airtable',
-    name: 'Airtable',
-    group: 'notes',
-    help: 'Create a token on this page with the scope data.records:write for your base. The table needs the text columns Title, Link, Text, Outlet and Tags.',
-    link: 'https://airtable.com/create/tokens',
-    fields: [
-      { ...key, label: 'Token' },
-      { id: 'table', label: 'Address of the table', placeholder: 'https://airtable.com/app…/tbl…' },
-    ],
-    suggests: { bookmarks: true },
-    async prepare(_, values) {
-      const table = /(app\w{10,})\/(tbl\w{10,})/.exec(values.table ?? '')
-      if (!table) throw new UserError('This is not the address of a table in Airtable.')
-      return { ...values, tableId: `${table[1]}/${table[2]}` }
-    },
-    async send(context, { key, tableId }, item) {
-      await request(context, `https://api.airtable.com/v0/${tableId}`, {
-        headers: bearer(key),
-        json: {
-          typecast: true,
-          records: [
-            {
-              fields: {
-                Title: item.title,
-                Link: item.url ?? '',
-                Text: withNote(item),
-                Outlet: item.outlet ?? '',
-                Tags: item.tags.join(', '),
-              },
-            },
-          ],
-        },
-      })
-    },
-  },
-  {
     id: 'wordpress',
     name: 'WordPress (drafts)',
     group: 'notes',
@@ -355,6 +372,21 @@ export const notes: Connector[] = [
       await request(context, at(url, '/wp-json/wp/v2/posts'), {
         headers: basic(user, key),
         json: { status: 'draft', title: item.title, content: toHtml(item) },
+      })
+    },
+  },
+  {
+    id: 'buttondown',
+    name: 'Buttondown (drafts)',
+    group: 'notes',
+    help: 'Copy the API key from this page. Everything arrives as a draft for your newsletter.',
+    link: 'https://buttondown.com/requests',
+    fields: [{ ...key, label: 'API key' }],
+    suggests: {},
+    async send(context, { key }, item) {
+      await request(context, 'https://api.buttondown.com/v1/emails', {
+        headers: { Authorization: `Token ${key}` },
+        json: { subject: item.title, body: asMarkdown(item), status: 'draft' },
       })
     },
   },

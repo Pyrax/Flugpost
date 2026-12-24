@@ -75,6 +75,115 @@ export const work: Connector[] = [
     },
   },
   {
+    id: 'forgejo',
+    name: 'Forgejo or Gitea issues',
+    group: 'work',
+    help: 'Also for Codeberg. Create a token in your settings under Applications, with write access to issues.',
+    fields: [
+      { id: 'url', label: 'Address', value: 'https://codeberg.org' },
+      { id: 'repo', label: 'Repository', placeholder: 'name/repository' },
+      { ...key, label: 'Token' },
+    ],
+    suggests: {},
+    async send(context, { url = '', repo = '', key }, item) {
+      await request(context, at(url, `/api/v1/repos/${repoOf(repo)}/issues`), {
+        headers: { Authorization: `token ${key}` },
+        json: { title: cut(item.title, 250), body: issueText(item) },
+      })
+    },
+  },
+  {
+    id: 'openproject',
+    name: 'OpenProject',
+    group: 'work',
+    help: 'Create an API token in OpenProject under My account, Access tokens. The project is the last part of its address.',
+    fields: [
+      { id: 'url', label: 'Address', placeholder: 'https://openproject.example.org' },
+      { id: 'project', label: 'Project', placeholder: 'my-project' },
+      { ...key, label: 'API token' },
+    ],
+    suggests: {},
+    async send(context, { url = '', project = '', key }, item) {
+      await request(
+        context,
+        at(url, `/api/v3/projects/${encodeURIComponent(project)}/work_packages`),
+        {
+          headers: basic('apikey', key),
+          json: {
+            subject: cut(item.title, 250),
+            description: { format: 'markdown', raw: issueText(item) },
+          },
+        },
+      )
+    },
+  },
+  {
+    id: 'youtrack',
+    name: 'YouTrack',
+    group: 'work',
+    help: 'Create a permanent token in your profile under Account Security.',
+    fields: [
+      { id: 'url', label: 'Address', placeholder: 'https://example.youtrack.cloud' },
+      { id: 'project', label: 'Short name of the project', placeholder: 'NEWS' },
+      { ...key, label: 'Token' },
+    ],
+    suggests: {},
+    async prepare(context, values) {
+      const projects = parsed<{ id: string; shortName: string; name: string }[]>(
+        await request(
+          context,
+          at(values.url ?? '', '/api/admin/projects?fields=id,shortName,name&$top=1000'),
+          { method: 'GET', headers: { ...bearer(values.key), Accept: 'application/json' } },
+        ),
+      )
+      const project =
+        pick(projects, values.project, ({ shortName }) => shortName) ??
+        pick(projects, values.project, ({ name }) => name)
+      if (!project) throw new UserError('YouTrack has no project with this name.')
+      return { ...values, projectId: project.id }
+    },
+    async send(context, { url = '', projectId, key }, item) {
+      await request(context, at(url, '/api/issues'), {
+        headers: { ...bearer(key), Accept: 'application/json' },
+        json: { project: { id: projectId }, summary: item.title, description: issueText(item) },
+      })
+    },
+  },
+  {
+    id: 'monday',
+    name: 'monday.com',
+    group: 'work',
+    help: 'Copy your API token in monday.com under Developers, My access tokens. The text arrives as an update of the new item.',
+    fields: [
+      {
+        id: 'board',
+        label: 'Address of the board',
+        placeholder: 'https://example.monday.com/boards/…',
+      },
+      { ...key, label: 'API token' },
+    ],
+    suggests: {},
+    async prepare(_, values) {
+      const id = /boards\/(\d+)/.exec(values.board ?? '')?.[1]
+      if (!id) throw new UserError('This is not the address of a board in monday.com.')
+      return { ...values, boardId: id }
+    },
+    async send(context, { boardId, key }, item) {
+      const { create_item: created } = await monday<{ create_item: { id: string } }>(
+        context,
+        key,
+        'mutation ($board: ID!, $name: String!) { create_item (board_id: $board, item_name: $name) { id } }',
+        { board: boardId, name: cut(item.title, 250) },
+      )
+      await monday(
+        context,
+        key,
+        'mutation ($item: ID!, $body: String!) { create_update (item_id: $item, body: $body) { id } }',
+        { item: created.id, body: toHtml(item) },
+      )
+    },
+  },
+  {
     id: 'linear',
     name: 'Linear',
     group: 'work',
@@ -346,6 +455,47 @@ export const security: Connector[] = [
     },
   },
   {
+    id: 'splunk',
+    name: 'Splunk',
+    group: 'security',
+    help: 'Create a token in Splunk under Settings, Data inputs, HTTP Event Collector. The address often ends with port 8088 and needs a certificate that this device trusts.',
+    fields: [
+      { id: 'url', label: 'Address', placeholder: 'https://splunk.example.org:8088' },
+      { ...key, label: 'Token' },
+    ],
+    suggests: { alerts: true },
+    async send(context, { url = '', key }, item) {
+      await request(context, at(url, '/services/collector/event'), {
+        headers: { Authorization: `Splunk ${key}` },
+        json: {
+          time: context.now() / 1000,
+          source: 'flugpost',
+          sourcetype: 'flugpost:item',
+          event: eventOf(item),
+        },
+      })
+    },
+  },
+  {
+    id: 'elasticsearch',
+    name: 'Elasticsearch or OpenSearch',
+    group: 'security',
+    help: 'Every item becomes a document in the index. Enter a user name and password, or only an API key.',
+    fields: [
+      { id: 'url', label: 'Address', placeholder: 'https://elastic.example.org:9200' },
+      { id: 'index', label: 'Index', value: 'flugpost' },
+      { id: 'user', label: 'User name', optional: true },
+      { ...key, label: 'Password or API key' },
+    ],
+    suggests: { alerts: true },
+    async send(context, { url = '', index = '', user, key = '' }, item) {
+      await request(context, at(url, `/${encodeURIComponent(index)}/_doc`), {
+        headers: user ? basic(user, key) : { Authorization: `ApiKey ${key}` },
+        json: { '@timestamp': new Date(context.now()).toISOString(), ...eventOf(item) },
+      })
+    },
+  },
+  {
     id: 'thehive',
     name: 'TheHive',
     group: 'security',
@@ -400,3 +550,33 @@ const wordsOf = (text: string) =>
     .split(',')
     .map((word) => word.trim())
     .filter(Boolean)
+
+/** For programs that search and count events. */
+const eventOf = (item: Item) => ({
+  id: item.id,
+  kind: item.kind,
+  title: item.title,
+  url: item.url,
+  text: withNote(item),
+  outlet: item.outlet,
+  tags: item.tags,
+  vulnerabilities: vulnerabilitiesIn(item),
+  published: item.publishedAt ? new Date(item.publishedAt).toISOString() : undefined,
+})
+
+async function monday<Result>(
+  context: Context,
+  key = '',
+  query: string,
+  variables: Record<string, unknown>,
+): Promise<Result> {
+  const { data, errors } = parsed<{ data?: Result; errors?: { message: string }[] }>(
+    await request(context, 'https://api.monday.com/v2', {
+      headers: { Authorization: key },
+      json: { query, variables },
+    }),
+  )
+  if (errors?.[0] || !data)
+    throw new UserError(`monday.com did not accept this: ${errors?.[0]?.message ?? 'no answer'}`)
+  return data
+}

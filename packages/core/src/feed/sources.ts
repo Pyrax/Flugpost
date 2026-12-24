@@ -1,5 +1,6 @@
 import { UserError } from '../context.ts'
 import type { Http } from '../http.ts'
+import { pageMark } from './page.ts'
 
 export const sourceGroups = [
   'News and blogs',
@@ -36,6 +37,8 @@ export interface FeedSource {
    * `$language` and `$country` are filled in too.
    */
   rules?: [pattern: RegExp, address: string][]
+  /** Writes what was typed the way the service does. */
+  prepare?(text: string): string
   /** Pasted links to these hosts are understood in every field for addresses. */
   host?: RegExp
   /** What people write for a place in this service, such as r/linux. Understood everywhere too. */
@@ -94,9 +97,11 @@ export const sources: FeedSource[] = [
     about: 'A newsletter without the e-mails',
     label: 'Name or link of the newsletter',
     example: 'astralcodexten',
-    host: /\.substack\.com$/,
+    host: /(^|\.)substack\.com$/,
     rules: [
-      [/^(?:https?:\/\/)?([\w-]+)\.substack\.com/, 'https://$1.substack.com/feed'],
+      [/open\.substack\.com\/pub\/([\w-]+)/, 'https://$1.substack.com/feed'],
+      [/^(?:https?:\/\/)?(?:www\.)?substack\.com\/@([\w-]+)/, 'https://$1.substack.com/feed'],
+      [/^(?:https?:\/\/)?(?!www\.)([\w-]+)\.substack\.com/, 'https://$1.substack.com/feed'],
       [/^https?:\/\/([^/]+)/, 'https://$1/feed'],
       [/^@?([\w-]+)$/, 'https://$1.substack.com/feed'],
     ],
@@ -133,6 +138,7 @@ export const sources: FeedSource[] = [
     example: 'staff',
     host: /(^|\.)tumblr\.com$/,
     rules: [
+      [/^(?:https?:\/\/)?(?!www\.)([\w-]+)\.tumblr\.com/, 'https://$1.tumblr.com/rss'],
       [/tumblr\.com\/(?:blog\/(?:view\/)?)?([\w-]+)/, 'https://$1.tumblr.com/rss'],
       [/^(?:https?:\/\/)?@?([\w-]+)/, 'https://$1.tumblr.com/rss'],
     ],
@@ -272,6 +278,12 @@ export const sources: FeedSource[] = [
     short: /^\/?[ru]\/[\w+-]+$/,
     rules: [
       [/(?:^|\/)r\/([\w+]+)\/?(?:[?#].*)?$/, 'https://www.reddit.com/r/$1/.rss'],
+      [
+        /(?:^|\/)r\/([\w+]+)\/top\/?(?:\?(?:.*&)?t=(\w+).*)?$/,
+        'https://www.reddit.com/r/$1/top/.rss?t=$2',
+      ],
+      [/(?:^|\/)r\/([\w+]+)\/(new|rising|hot)\/?/, 'https://www.reddit.com/r/$1/$2/.rss'],
+      [/(?:^|\/)r\/([\w+]+)\/(?:comments|wiki|about)/, 'https://www.reddit.com/r/$1/.rss'],
       [/(?:^|\/)(?:u|user)\/([\w-]+)/, 'https://www.reddit.com/user/$1/.rss'],
       [/^([^/]+)$/, 'https://www.reddit.com/search.rss?q=$1&sort=new'],
     ],
@@ -291,6 +303,24 @@ export const sources: FeedSource[] = [
       [/^https?:\/\/([^/]+)\/@([\w.-]+)\/?$/, 'https://$1/@$2.rss'],
       [/^https?:\/\/([^/]+)\/tags\/(\w+)/, 'https://$1/tags/$2.rss'],
     ],
+  },
+  {
+    id: 'telegram',
+    name: 'Telegram channels',
+    isPopular: true,
+    group: 'Social',
+    about: 'The posts of a public channel, without an account',
+    label: '@channel or link',
+    example: '@telegram',
+    host: /^(t\.me|telegram\.me)$/,
+    rules: [
+      [
+        /^(?:https?:\/\/)?(?:t|telegram)\.me\/(?:s\/)?(?![+]|joinchat)(\w{4,})/,
+        `https://t.me/s/$1${pageMark}`,
+      ],
+      [/^@?(\w{4,})$/, `https://t.me/s/$1${pageMark}`],
+    ],
+    note: 'Some channels do not show their posts on the web, and groups never do.',
   },
   {
     id: 'bluesky',
@@ -334,6 +364,15 @@ export const sources: FeedSource[] = [
       [/^https?:/, 'https://hnrss.org/frontpage'],
       [anything, 'https://hnrss.org/newest?q=$1'],
     ],
+  },
+  {
+    id: 'google-trends',
+    name: 'Google Trends',
+    group: 'Social',
+    about: 'What people in a country search for today',
+    label: 'Code of the country',
+    example: 'DE',
+    rules: [[/^([a-z]{2})$/i, 'https://trends.google.com/trending/rss?geo=$1']],
   },
   {
     id: 'lobsters',
@@ -485,14 +524,65 @@ export const sources: FeedSource[] = [
     rules: [[/^(?:.*\/gems\/)?([\w.-]+)/, 'https://rubygems.org/gems/$1/versions.atom']],
   },
   {
+    id: 'nuget',
+    name: 'NuGet',
+    group: 'Development',
+    about: 'New versions of a .NET package',
+    label: 'Package',
+    example: 'Newtonsoft.Json',
+    host: /^nuget\.org$/,
+    rules: [[/^(?:.*\/packages\/)?([\w.-]+)/, 'https://www.nuget.org/packages/$1/atom.xml']],
+  },
+  {
+    id: 'status-page',
+    name: 'Status pages',
+    isPopular: true,
+    group: 'Development',
+    about: 'Outages of a service such as GitHub, Cloudflare, Claude, Discord or Zoom',
+    label: 'Name of a well-known service, or the address of its status page',
+    example: 'githubstatus.com',
+    rules: [
+      [/^github$/i, 'https://www.githubstatus.com/history.atom'],
+      [/^cloudflare$/i, 'https://www.cloudflarestatus.com/history.atom'],
+      [/^(?:claude|anthropic)$/i, 'https://status.claude.com/history.atom'],
+      [/^(?:openai|chatgpt)$/i, 'https://status.openai.com/feed.rss'],
+      [/^(?:aws|amazon)$/i, 'https://status.aws.amazon.com/rss/all.rss'],
+      [/^google cloud$/i, 'https://status.cloud.google.com/en/feed.atom'],
+      [/^azure$/i, 'https://rssfeed.azure.status.microsoft/en-us/status/feed/'],
+      [/^slack$/i, 'https://status.slack.com/feed/rss'],
+      [/^vercel$/i, 'https://www.vercel-status.com/history.atom'],
+      [/^netlify$/i, 'https://www.netlifystatus.com/history.atom'],
+      [/^npm$/i, 'https://status.npmjs.org/history.atom'],
+      [/^stripe$/i, 'https://www.stripestatus.com/history.atom'],
+      [/^notion$/i, 'https://www.notion-status.com/history.atom'],
+      [/^discord$/i, 'https://discordstatus.com/history.atom'],
+      [/^reddit$/i, 'https://www.redditstatus.com/history.atom'],
+      [/^zoom$/i, 'https://status.zoom.us/history.atom'],
+      [/^(jira|confluence|bitbucket|trello)$/i, 'https://$1.status.atlassian.com/history.atom'],
+      [
+        /^(figma|twilio|mongodb|digitalocean|dropbox|hubspot)$/i,
+        'https://status.$1.com/history.atom',
+      ],
+      [/^(?:https?:\/\/)?([\w-]+(?:\.[\w-]+)+)/, 'https://$1/history.atom'],
+    ],
+    note: 'Any status page made with Statuspage works. For others, paste the address of their feed above.',
+  },
+  {
     id: 'stack-overflow',
     name: 'Stack Overflow',
     group: 'Development',
-    about: 'New questions about a topic',
-    label: 'Tag',
+    about: 'New questions about a topic, also from the other sites of Stack Exchange',
+    label: 'Tag, or a link to one',
     example: 'rust',
-    host: /^stackoverflow\.com$/,
-    rules: [[/^(?:.*\/tagged\/)?\[?([\w.#+-]+)\]?/, 'https://stackoverflow.com/feeds/tag/$1']],
+    host: /^stackoverflow\.com$|\.stackexchange\.com$|^(serverfault|superuser|askubuntu)\.com$/,
+    rules: [
+      [
+        /^https?:\/\/([^/]+)\/questions\/tagged\/([^\s/?]+)/,
+        'https://$1/feeds/tag?tagnames=$2&sort=newest',
+      ],
+      [/^https?:\/\/([^/]+)/, 'https://$1/feeds'],
+      [/^\[?([^\s\]]+)\]?$/, 'https://stackoverflow.com/feeds/tag?tagnames=$1&sort=newest'],
+    ],
   },
   {
     id: 'dev-to',
@@ -535,7 +625,12 @@ export const sources: FeedSource[] = [
     label: 'Name of the list',
     example: 'oss-sec',
     host: /^seclists\.org$/,
-    rules: [[/^(?:.*seclists\.org\/)?([\w-]+)/, 'https://seclists.org/rss/$1.rss']],
+    rules: [
+      [/^full[ -]?disclosure$/i, 'https://seclists.org/rss/fulldisclosure.rss'],
+      [/^oss[ -]?sec(?:urity)?$/i, 'https://seclists.org/rss/oss-sec.rss'],
+      [/^nmap[ -]?(\w+)$/i, 'https://seclists.org/rss/nmap-$1.rss'],
+      [/^(?:.*seclists\.org\/)?([\w-]+)/, 'https://seclists.org/rss/$1.rss'],
+    ],
   },
 
   // Science
@@ -550,7 +645,8 @@ export const sources: FeedSource[] = [
     host: /^(www\.)?arxiv\.org$/,
     rules: [
       [
-        /^(?:.*\/list\/)?((?:[a-z]+-)?[a-z]+(?:\.[A-Za-z-]{2,})?)(?:\/.*)?$/,
+        // A field such as cs.AI or quant-ph. Any other single word is a search.
+        /^(?:.*\/list\/)?((?:[a-z]+-)?[a-z]+\.[A-Za-z-]{2,}|cs|econ|eess|gr-qc|hep-(?:ex|lat|ph|th)|math|math-ph|nlin|nucl-(?:ex|th)|physics|q-bio|q-fin|quant-ph|stat|astro-ph|cond-mat)(?:\/.*)?$/,
         'https://rss.arxiv.org/rss/$1',
       ],
       [
@@ -558,6 +654,19 @@ export const sources: FeedSource[] = [
         'https://export.arxiv.org/api/query?search_query=all:%22$1%22&sortBy=submittedDate&sortOrder=descending&max_results=40',
       ],
     ],
+  },
+  {
+    id: 'biorxiv',
+    name: 'bioRxiv and medRxiv',
+    group: 'Science',
+    about: 'New preprints in a field of biology or medicine',
+    label: 'Field, with med: in front for medRxiv',
+    example: 'neuroscience',
+    rules: [
+      [/^med(?:rxiv)?:_*(.+)$/i, 'https://connect.medrxiv.org/medrxiv_xml.php?subject=$1'],
+      [anything, 'https://connect.biorxiv.org/biorxiv_xml.php?subject=$1'],
+    ],
+    prepare: (text) => text.toLowerCase().replace(/ /g, '_'),
   },
 
   // Leisure
@@ -605,6 +714,22 @@ export const sources: FeedSource[] = [
       ],
     ],
   },
+  {
+    id: 'shares',
+    name: 'News about shares',
+    group: 'Leisure',
+    about: 'Headlines about one or more companies on the stock exchange',
+    label: 'Symbols',
+    example: 'AAPL, SAP.DE',
+    rules: [
+      [
+        /^([\w.^=-]+(?:[ ,]+[\w.^=-]+)*)$/,
+        'https://feeds.finance.yahoo.com/rss/2.0/headline?s=$1&region=US&lang=en-US',
+      ],
+    ],
+    prepare: (text) => text.toUpperCase().replace(/[ ,]+/g, ','),
+    note: 'From Yahoo Finance.',
+  },
 ]
 
 const countries: Record<string, string> = { en: 'US', de: 'DE', fr: 'FR', es: 'ES' }
@@ -630,12 +755,12 @@ const safelyDecoded = (text: string) => {
 
 /** The address for what someone typed at a service. */
 export function addressAt(
-  { rules = [] }: FeedSource,
+  { rules = [], prepare = (text) => text }: FeedSource,
   text: string,
   language = 'en',
 ): string | undefined {
   for (const [pattern, address] of rules) {
-    const match = pattern.exec(text.trim())
+    const match = pattern.exec(prepare(text.trim()))
     if (match) return fill(address, match, language)
   }
   return undefined

@@ -176,6 +176,16 @@ test('knows how to talk to every service', async () => {
     'collections.list': { data: [entry] },
     'api/books': { data: [entry] },
     lsNotebooks: { data: { notebooks: [entry] } },
+    'api/admin/projects': [{ ...entry, shortName: 'NEWS' }],
+    'api.monday.com': { data: { create_item: { id: '7' }, create_update: { id: '8' } } },
+    'notion.com/v1/databases': { data_sources: [{ id: 'table' }] },
+    'notion.com/v1/data_sources': {
+      properties: {
+        Link: { type: 'url' },
+        Topics: { type: 'multi_select' },
+        Name: { type: 'title' },
+      },
+    },
   }
   const answer = JSON.stringify({
     id: 1,
@@ -212,6 +222,11 @@ test('knows how to talk to every service', async () => {
     clickup: 'https://app.clickup.com/9001/v/l/8cb-901100123456-1',
     airtable: 'https://airtable.com/appAAAAAAAAAAAAAA/tblBBBBBBBBBBBBBB',
     trello: 'https://trello.com/b/AbCd1234/news',
+    baserow: 'https://baserow.io/database/1/table/22/3',
+    coda: 'https://coda.io/d/News_dAbCdEf1234/All_suXyz',
+    monday: 'https://my.monday.com/boards/12345/views/1',
+    'nextcloud-talk': 'https://cloud.example/index.php/call/abcd1234',
+    bark: 'https://api.day.app/abcdefgh12345/hello',
   }
   for (const connector of connectors) {
     current = connector.id
@@ -220,7 +235,7 @@ test('knows how to talk to every service', async () => {
         id,
         value ||
           (id === 'header' && 'X-Key: 1') ||
-          (/^(url|page|project|list|table|board)$/.test(id) && !placeholder?.startsWith('To')
+          (/^(url|page|project|list|table|board|room)$/.test(id) && !placeholder?.startsWith('To')
             ? places[connector.id]
             : '') ||
           (/url|server|address|homeserver/i.test(id)
@@ -264,6 +279,19 @@ test('knows how to talk to every service', async () => {
     title: 'A <title>',
     link: 'https://site.example/a',
     text: '[Alpha](https://site.example/a)\n\n> Mine\n\nSome **text**\nand "more"',
+  })
+  // A database in Notion gets every column that Flugpost can fill.
+  expect(JSON.parse(bodies.notion ?? '')).toMatchObject({
+    parent: { data_source_id: 'table' },
+    properties: {
+      Name: { title: [{ text: { content: 'A <title>' } }] },
+      Link: { url: 'https://site.example/a' },
+      Topics: { multi_select: [{ name: 'news' }] },
+    },
+  })
+  expect(JSON.parse(bodies.elasticsearch ?? '')).toMatchObject({
+    kind: 'alert',
+    vulnerabilities: ['CVE-2026-12345'],
   })
   expect(JSON.parse(bodies.clickup ?? '')).toMatchObject({ name: 'A <title>' })
   expect(JSON.parse(bodies.misp ?? '').Attribute).toContainEqual(

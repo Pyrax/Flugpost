@@ -2,14 +2,18 @@ import { parseHTML } from 'linkedom'
 import { safeUrl } from '../content/nodes.ts'
 import { countWords, escapeHtml } from '../content/text.ts'
 import { type ParsedArticle, type ParsedFeed, parseFeed, shortTitle } from './parse.ts'
+import { isChannel, parseChannel } from './telegram.ts'
 
 /** Behind the address of a page this means: there is no feed, read the links on the page itself. It never leaves the app. */
 export const pageMark = '#follow-page'
 export const isPage = (url: string) => url.endsWith(pageMark)
 
 /** Reads whatever is behind the address of a subscription. */
-export const readFeed = (text: string, url: string, now?: number): ParsedFeed =>
-  isPage(url) ? parsePage(text, url.slice(0, -pageMark.length), now) : parseFeed(text, url, now)
+export function readFeed(text: string, url: string, now?: number): ParsedFeed {
+  if (!isPage(url)) return parseFeed(text, url, now)
+  const address = url.slice(0, -pageMark.length)
+  return (isChannel(address) ? parseChannel : parsePage)(text, address, now)
+}
 
 const headings = 'h1, h2, h3, h4'
 const line = (element: Element | null | undefined) =>

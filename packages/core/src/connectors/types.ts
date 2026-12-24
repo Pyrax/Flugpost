@@ -42,6 +42,7 @@ export type Values = Record<string, string>
 export const groups = {
   later: 'Read later and bookmarks',
   notes: 'Notes and files',
+  tables: 'Tables',
   chat: 'Chats',
   push: 'Notifications',
   work: 'Tasks and issues',
