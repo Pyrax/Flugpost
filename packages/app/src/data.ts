@@ -291,14 +291,23 @@ export const knownArticle = (id: string): ArticleRow | undefined =>
     .flatMap(([, data]) => data?.pages.flatMap(({ articles }) => articles) ?? [])
     .find((row) => row.id === id)
 
+/** Articles whose marks are on their way to the engine. What it says about them may be older than the screen. */
+const marking = new Set<string>()
+
 export function useMarks() {
   const run = useRun()
+  const save = async (input: Input<'articles.mark'>) => {
+    for (const id of input.ids) marking.add(id)
+    const answer = await run('articles.mark', input)
+    for (const id of input.ids) marking.delete(id)
+    return answer !== false
+  }
   const read = async (ids: string[], read = true) => {
     patchArticles(ids, { read })
     // One request takes 500 articles. A whole month of news can be more.
     for (let at = 0; at < ids.length; at += 500) {
       const part = ids.slice(at, at + 500)
-      if ((await run('articles.mark', { ids: part, read })) !== false) continue
+      if (await save({ ids: part, read })) continue
       patchArticles(ids.slice(at), { read: !read })
       return
     }
@@ -317,11 +326,11 @@ export function useMarks() {
     async bookmark(id: string, bookmarked: boolean) {
       patchArticles([id], { bookmarked })
       play(bookmarked ? 'save' : 'done')
-      if ((await run('articles.mark', { ids: [id], bookmarked })) === false)
+      if (!(await save({ ids: [id], bookmarked })))
         return patchArticles([id], { bookmarked: !bookmarked })
       const undo = () => {
         patchArticles([id], { bookmarked: !bookmarked })
-        void run('articles.mark', { ids: [id], bookmarked: !bookmarked })
+        void save({ ids: [id], bookmarked: !bookmarked })
       }
       if (bookmarked) rememberUndo(undo)
       else toast(t('Bookmark removed'), { undo })
@@ -350,6 +359,18 @@ export function useLiveUpdates(
   stays?: (query: Query) => boolean,
   check?: (client: Client) => Promise<void>,
 ): void {
+  useEffect(
+    () =>
+      client.subscribe((event) => {
+        if (event.type !== 'changed' || !event.marks) return
+        const { ids, ...patch } = event.marks
+        patchArticles(
+          ids.filter((id) => !marking.has(id)),
+          patch,
+        )
+      }),
+    [client],
+  )
   useEffect(
     () =>
       followChanges(client, (topics) => {

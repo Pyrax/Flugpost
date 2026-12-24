@@ -6,7 +6,8 @@ import type { ReactNode } from 'react'
 import { askToNotify } from '../app/notify.ts'
 import { pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
-import { Button, Empty, Loading } from '../ui/index.tsx'
+import { Button, Empty } from '../ui/index.tsx'
+import { Waiting } from '../ui/Waiting.tsx'
 
 type Stats = NonNullable<ReturnType<typeof useStatistics>>
 type Row = Stats['feeds'][number]
@@ -18,7 +19,7 @@ export function Statistics() {
   const keep = useKeep()
   const watch = useWatch()
   const { settings } = useSettings()
-  if (!stats) return <Loading />
+  if (!stats) return <Waiting for={['stats.reading', 'feeds.list']} />
   if (stats.isEmpty)
     return (
       <Empty title={t('Nothing here yet')}>

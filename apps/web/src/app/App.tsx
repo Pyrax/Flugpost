@@ -6,6 +6,7 @@ import { t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
 import { ruleAbout } from '@flugpost/app/rule-about'
 import { useSyncStopped } from '@flugpost/app/sync'
+import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import type { Query } from '@tanstack/react-query'
 import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
@@ -37,6 +38,7 @@ import {
   loadParts,
   MailWindow,
   RuleAboutArticle,
+  renewPage,
   SettingsView,
   Shortcuts,
   Summaries,
@@ -47,7 +49,7 @@ import { isList, navigate, type Route, readRoute, useReturnToPlace, useRoute } f
 import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
-import { usePageTitle } from './title.ts'
+import { usePageTitle, useUnseen } from './title.ts'
 import './voice.ts'
 import { drawn } from './wait.ts'
 
@@ -79,17 +81,23 @@ function useTheme(): ThemeModule | undefined {
   }, [settings, plugins, isStale])
   useEffect(() => {
     let old = false
-    void loadTheme(now.theme).then((next) => {
-      if (old) return
-      const change = () => {
-        applyLook(now)
-        setTheme(next)
-      }
-      // At the start there is nothing yet that could change.
-      if (now === shown.current) change()
-      else softly(change, scenery)
-      shown.current = now
-    })
+    void loadTheme(now.theme).then(
+      (next) => {
+        if (old) return
+        const change = () => {
+          applyLook(now)
+          setTheme(next)
+        }
+        // At the start there is nothing yet that could change.
+        if (now === shown.current) change()
+        else softly(change, scenery)
+        shown.current = now
+      },
+      (error) => {
+        if (!old && !renewPage(error))
+          toast(t('This theme could not be loaded.'), { tone: 'error' })
+      },
+    )
     return () => {
       old = true
     }
@@ -213,6 +221,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useShortcuts(() => setHelp(true))
   useNewArticleHooks()
   useAlerts()
+  useUnseen()
   useSyncStopped(route.view === 'settings', () => navigate({ view: 'settings', id: 'sync' }))
   useFolderSaving()
   useMoves((route, isReturn) => prepare(client, route, isReturn))

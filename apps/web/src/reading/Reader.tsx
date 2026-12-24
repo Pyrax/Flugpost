@@ -7,7 +7,7 @@ import {
 } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf } from '@flugpost/app/content'
-import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
+import { knownArticle, queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rule-about'
 import { choices, useSettings } from '@flugpost/app/settings'
@@ -15,7 +15,7 @@ import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
-import type { Article, Client } from '@flugpost/core'
+import type { Article, ArticleRow, Client } from '@flugpost/core'
 import {
   ALargeSmall,
   ArrowLeft,
@@ -39,7 +39,7 @@ import {
   TextQuote,
   Volume2,
 } from 'lucide-react'
-import { type ComponentType, useEffect, useRef, useState } from 'react'
+import { type ComponentType, type ReactNode, useEffect, useRef, useState } from 'react'
 import { goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
@@ -57,12 +57,12 @@ import { neighbor, openNeighbor } from './shown.ts'
 import { useText } from './Text.tsx'
 import { useTracking } from './tracking.ts'
 
-export type Hero = ComponentType<{ article: Article }>
+export type Hero = ComponentType<{ article: ArticleRow }>
 
 export function Reader({
   id,
   list,
-  hero,
+  hero: Hero,
   alone,
 }: {
   id: string
@@ -72,12 +72,14 @@ export function Reader({
   alone?: boolean
 }) {
   const { data: article, error, refetch } = useData('articles.get', { id })
+  // A list has the title and the summary already, also when the text takes a while or does not come.
+  const known = article ?? knownArticle(id)
   const scroller = useRef<HTMLElement>(null)
   useReadOnOpen(id)
   useEffect(() => {
     rememberPlace({ view: list.view, id: list.id }, id)
   }, [list.view, list.id, id])
-  usePageTitle(article?.title)
+  usePageTitle(known?.title)
   useTracking(id)
   usePrefetchNext(id)
 
@@ -88,29 +90,59 @@ export function Reader({
     scroller.current?.focus({ preventScroll: true })
   }, [id])
 
+  const wait = error ? <Problem error={error} retry={() => void refetch()} /> : <Loading />
   return (
     <article className="pane article">
       <Toolbar article={article} list={list} alone={alone} />
       <section
         ref={scroller}
         className="pane-scroll reader"
-        aria-label={article?.title ?? t('Article')}
+        aria-label={known?.title ?? t('Article')}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
         tabIndex={0}
       >
-        {error ? (
-          <Problem error={error} retry={() => void refetch()} />
-        ) : article ? (
-          <Body key={article.id} article={article} list={list} hero={hero} />
+        {known ? (
+          <div key={known.id} className="reader-body">
+            {known.imageUrl && <Hero article={known} />}
+            {article ? (
+              <Body article={article} list={list} />
+            ) : (
+              <Known article={known}>{wait}</Known>
+            )}
+          </div>
         ) : (
-          <Loading />
+          wait
         )}
       </section>
     </article>
   )
 }
 
-function Body({ article, list, hero: Hero }: { article: Article; list: Route; hero: Hero }) {
+/** What a list knows about an article, above the word that the rest is on its way or why it is not. */
+function Known({ article, children }: { article: ArticleRow; children: ReactNode }) {
+  const { data } = useData('feeds.list')
+  return (
+    <div className="reader-text">
+      <h1 className="reader-title head" lang={langOf(article, 'title')} dir="auto">
+        {article.title || t('Untitled')}
+      </h1>
+      <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
+        <span className="font-semibold text-ink">
+          {data?.feeds.find((feed) => feed.id === article.feedId)?.title}
+        </span>
+        <time dateTime={new Date(article.publishedAt).toISOString()}>
+          {longTime(article.publishedAt)}
+        </time>
+      </div>
+      <div className="prose mt-7" lang={langOf(article, 'excerpt')} dir="auto">
+        <p>{article.excerpt}</p>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function Body({ article, list }: { article: Article; list: Route }) {
   const actions = useArticleActions()
   const { data: settings } = useData('settings.get')
   const whole = useWholeArticle(article)
@@ -121,8 +153,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
   const { head, hasSwitch, isGrowing, text } = useText(article, whole, !minutes && !isLate)
 
   return (
-    <div className="reader-body">
-      {article.imageUrl && <Hero article={article} />}
+    <>
       <div className="reader-text">
         <header>
           <h1 className="reader-title head" lang={langOf(head, 'title')} dir="auto">
@@ -175,7 +206,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
         )}
       </div>
       <PullForMore ask={whole.canAsk ? () => void whole.load() : undefined} />
-    </div>
+    </>
   )
 }
 

@@ -1,9 +1,9 @@
 import { useClient, useData } from '@flugpost/app/data'
 import { useEffect, useRef } from 'react'
-import { keepTold, placeOf, sortNotices } from './notices.ts'
+import { inTurn, keepTold, placeOf, sortNotices, toldBefore } from './notices.ts'
 import { platform } from './platform.ts'
 import { useRoute } from './router.ts'
-import { play } from './sound.ts'
+import { canPlay, play } from './sound.ts'
 
 /** Alerts and other news that arrive while the app is open. */
 export function useAlerts() {
@@ -26,15 +26,25 @@ export function useAlerts() {
     const isPhone = platform().kind === 'phone'
     // What a phone finds out of sight is told at the end of that work, see client/tell.ts.
     if (isPhone && document.hidden) return
-    if (isPhone) keepTold(told)
-    if (isStart || fresh.length === 0) return
-    play(fresh.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
-    // On a phone, a notification would come with a second sound, for something that is on the screen already.
-    if (isPhone || !channels.includes('app')) return
-    void (channels.includes('push') ? isPushedHere() : Promise.resolve(false)).then((isPushed) => {
-      if (isPushed) return // Once is enough.
-      for (const notice of fresh.slice(0, 3)) platform().notify(notice, placeOf(notice))
-    })
+    const tell = () => {
+      const before = isPhone ? undefined : toldBefore()
+      // Another tab may know a newer one already, so what it wrote stays.
+      keepTold(before ? new Set([...before, ...told].slice(-300)) : told)
+      const late = fresh.filter(({ id }) => !before?.has(id))
+      if (isStart || late.length === 0) return
+      play(late.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
+      // On a phone, a notification would come with a second sound, for something that is on the screen already.
+      if (isPhone || !channels.includes('app')) return
+      void (channels.includes('push') ? isPushedHere() : Promise.resolve(false)).then(
+        (isPushed) => {
+          if (isPushed) return // Once is enough.
+          for (const notice of late.slice(0, 3)) platform().notify(notice, placeOf(notice))
+        },
+      )
+    }
+    if (isPhone) tell()
+    // A tab that nobody has clicked in yet is silent, so the others come first.
+    else setTimeout(inTurn, canPlay() ? 0 : 2000, tell)
   }, [notices, settings, isStale])
   useEffect(() => {
     if (platform().kind !== 'phone') return

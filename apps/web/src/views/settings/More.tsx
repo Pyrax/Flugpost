@@ -13,7 +13,6 @@ import {
   Button,
   cx,
   Field,
-  Loading,
   pickFile,
   Switch,
   saveFile,
@@ -22,6 +21,7 @@ import {
   useOnLeave,
   WebLink,
 } from '../../ui/index.tsx'
+import { Waiting } from '../../ui/Waiting.tsx'
 import { useOpmlFiles } from '../Feeds.tsx'
 import { Permission } from './Notifications.tsx'
 import { Section } from './parts.tsx'
@@ -169,7 +169,7 @@ export function MarkdownSettings() {
     (next) => void set({ markdown: { vault: next } }),
   )
   const browserFolder = useBrowserFolder()
-  if (!settings || !me) return <Loading />
+  if (!settings || !me) return <Waiting for={['settings.get', 'accounts.me']} />
   const { markdown } = settings
   const { kind, nameFolder, pickFolder } = platform()
   const canSave = me.can.folder || (kind !== 'phone' && browserFolder.supported)
