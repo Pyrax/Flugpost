@@ -47,7 +47,7 @@ const unitsOf = (nodes: Node[]): Element[] =>
         ? node.children
             // There are line breaks between them, too.
             .filter((item) => typeof item === 'object')
-            .map((item, at) => ({ ...node, children: [item], start: at + 1 }))
+            .map((item, at) => ({ ...node, children: [item], start: (node.start ?? 1) + at }))
         : [node],
     )
     .filter((node): node is Element => typeof node === 'object' && toText([node]) !== '')

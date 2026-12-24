@@ -15,7 +15,7 @@ export interface Element {
   alt?: string
   title?: string
   lang?: string
-  /** The number of the first item, where a list goes on. */
+  /** The number of the first item, where a list goes on after a picture or a paragraph. */
   start?: number
   /** The size of a picture, so that its place is kept free before it has loaded. */
   width?: string
@@ -200,33 +200,44 @@ function build(
   attributes: Record<string, string>,
   baseUrl?: string | null,
 ): Element | undefined {
+  if (tag === 'img') return buildPicture(attributes, baseUrl)
   const element: Element = { tag, children: [] }
   if (tag === 'a') {
     const href = safeUrl(attributes.href, baseUrl, ['http:', 'https:', 'mailto:'])
     if (href) element.href = href
-  }
-  if (tag === 'img') {
-    if (attributes.width === '1' || attributes.height === '1') return undefined // tracking pixel
-    const address =
-      attributes['data-src'] ??
-      attributes['data-lazy-src'] ??
-      attributes['data-original'] ??
-      attributes.src
-    const src = safeUrl(address, baseUrl) ?? safeUrl(largest(attributes.srcset), baseUrl)
-    if (!src) return undefined
-    element.src = src
-    if (attributes.alt) element.alt = attributes.alt
-    if (attributes.title) element.title = attributes.title
-    const { width = '', height = '' } = attributes
-    if (isSize(width) && isSize(height)) Object.assign(element, { width, height })
   }
   if (tag === 'video' || tag === 'audio' || tag === 'embed') {
     const src = safeUrl(attributes.src, baseUrl)
     if (src) element.src = src
     else if (tag === 'embed') return undefined
   }
+  if (tag === 'ol' && /^\d{1,9}$/.test(attributes.start ?? ''))
+    element.start = Number(attributes.start)
   if (attributes.lang) element.lang = attributes.lang
   return element
+}
+
+function buildPicture(
+  attributes: Record<string, string>,
+  baseUrl?: string | null,
+): Element | undefined {
+  const { width = '', height = '', alt, title } = attributes
+  if (width === '1' || height === '1') return undefined // tracking pixel
+  const address =
+    attributes['data-src'] ??
+    attributes['data-lazy-src'] ??
+    attributes['data-original'] ??
+    attributes.src
+  const src = safeUrl(address, baseUrl) ?? safeUrl(largest(attributes.srcset), baseUrl)
+  if (!src) return undefined
+  return {
+    tag: 'img',
+    children: [],
+    src,
+    ...(alt && { alt }),
+    ...(title && { title }),
+    ...(isSize(width) && isSize(height) && { width, height }),
+  }
 }
 
 const isSize = (text: string) => /^[1-9]\d{1,4}$/.test(text)

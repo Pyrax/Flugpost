@@ -167,6 +167,15 @@ test('finds the file of a film in the tag inside of it', () => {
   ).toEqual([])
 })
 
+test('keeps the numbers of a list that goes on after a picture', () => {
+  const nodes = parseContent(
+    '<ol><li>Open</li></ol><hr><ol start="2"><li>Close</li><li>Go</li></ol>',
+  )
+  expect(parseContent(toHtml(nodes))).toEqual(nodes)
+  expect(toMarkdown(nodes)).toBe('1. Open\n\n---\n\n2. Close\n3. Go')
+  expect(fromMarkdown('2. Close\n3. Go')).toMatchObject([{ tag: 'ol', start: 2 }])
+})
+
 test('goes on where a teaser stopped, or keeps a summary above the article', () => {
   const read = (html: string) => parseContent(html, 'https://a.example/')
   const whole = read(
