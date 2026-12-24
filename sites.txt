@@ -1,0 +1,70 @@
+https://www.youtube.com/watch?v=dQw4w9WgXcQ
+  https://www.youtube.com/feeds/videos.xml?channel_id=UCuAXFkgsw1L7xaCfnd5JJOw (Rick Astley, 15 articles, newest 2026-12-03)
+https://www.reddit.com/r/selfhosted/
+  Reddit refuses to answer right now (429). Servers in data centers are often blocked there.
+https://www.reddit.com/r/linux/.rss
+  Reddit refuses to answer right now (429). Servers in data centers are often blocked there.
+https://old.reddit.com/r/linux/.rss
+https://astralcodexten.substack.com/feed
+  Substack refuses to answer right now (403). Servers in data centers are often blocked there.
+https://www.astralcodexten.com/feed
+  https://www.astralcodexten.com/feed (Astral Codex Ten, 20 articles, newest 2026-12-23)
+https://vimeo.com/channels/staffpicks/videos/rss
+  https://vimeo.com/channels/staffpicks/videos/rss (Vimeo / Vimeo Staff Picks, 10 articles, newest 2026-12-23)
+https://vimeo.com/staffpicks/videos/rss
+  https://vimeo.com/rss.xml (Vimeo / Vimeo Staff Picks, 10 articles, newest 2026-12-23)
+https://cvefeed.io/rssfeed/severity/high.xml
+  https://cvefeed.io/rssfeed/severity/high.xml (Latest High/Critical Vulnerabilitiy Feed, 25 articles, newest 2026-12-23)
+https://cvefeed.io/rssfeed/severity/critical.xml
+  https://cvefeed.io/rssfeed/latest.xml (Latest Vulnerabilities, 25 articles, newest 2026-12-23)
+https://cvefeed.io/rssfeed/newsroom.xml
+  https://cvefeed.io/rssfeed/newsroom.xml (Latest Newsroom, 25 articles, newest 2026-12-23)
+https://cvefeed.io/rssfeed/
+  https://cvefeed.io/rssfeed/latest.xml (Latest Vulnerabilities, 25 articles, newest 2026-12-23)
+https://connect.biorxiv.org/biorxiv_xml.php?subject=neuroscience
+  The operation was aborted due to timeout
+https://www.biorxiv.org/collection/neuroscience
+  https://www.biorxiv.org/rss.xml (bioRxiv, 10 articles, newest 2013-08-15)
+https://connect.medrxiv.org/medrxiv_xml.php?subject=neurology
+  The operation was aborted due to timeout
+https://www.heise.de/security/feed.xml
+  https://www.heise.de/security/feed.xml (heise security News, 20 articles, newest 2026-12-23)
+https://www.heise.de/security/rss/alert-news-atom.xml
+  https://www.heise.de/security/Alerts/feed.xml (heise security Alerts, 20 articles, newest 2026-12-23)
+https://www.heise.de/rss/heise-security-atom.xml
+  https://www.heise.de/rss/heise-atom.xml (heise online News, 150 articles, newest 2026-12-23)
+https://kill-the-newsletter.com
+https://www.bundesbank.de/de/presse
+  https://www.bundesbank.de/service/rss/de/633290/feed.rss (Allgemeine Dokumente, 10 articles, newest 2026-12-22)
+  https://www.bundesbank.de/service/rss/de/878804/feed.rss (Offenmarktgeschäfte in EUR und Fremdwährung, 5 articles, newest 2026-10-27)
+  https://www.bundesbank.de/service/rss/de/633278/feed.rss (EZB Veröffentlichungen Feed, 1 articles, newest 2026-11-26)
+  https://www.bundesbank.de/service/rss/de/633280/feed.rss (Monats- und Geschaeftsberichte Feed, 0 articles, newest unknown)
+  https://www.bundesbank.de/service/rss/de/800838/feed.rss (EZB Veröffentlichungen Feed, 4 articles, newest 2026-11-12)
+  https://www.bundesbank.de/service/rss/de/633286/feed.rss (Pressemitteilungen, 10 articles, newest 2026-12-22)
+  https://www.bundesbank.de/service/rss/de/633282/feed.rss (Reden, Interviews und Gastbeiträge, 10 articles, newest 2026-12-11)
+  https://www.bundesbank.de/service/rss/de/633302/feed.rss (Aktuelle Rundschreiben, 10 articles, newest 2026-11-30)
+https://www.swr.de
+  https://www.swr.de/~atom/index.xml (Südwestrundfunk | SWR.de, 51 articles, newest 2026-12-23)
+https://www.ycombinator.com/blog
+  https://www.ycombinator.com/blog/feed (Y Combinator Blog, 15 articles, newest 2026-12-16)
+https://www.philschmid.de
+  https://www.philschmid.de/rss (philschmid.de - RSS feed, 217 articles, newest 2026-12-01)
+https://www.stadt-koeln.de/politik-und-verwaltung/presse/
+  https://www.stadt-koeln.de/externe-dienste/rss/pressemeldungen.xml (Pressemeldungen Stadt Köln, 15 articles, newest 2026-12-23)
+  https://www.stadt-koeln.de/externe-dienste/rss/veranstaltungen.xml (Veranstaltungen Stadt Köln, 7 articles, newest 2026-12-24)
+  https://www.stadt-koeln.de/externe-dienste/rss/verkehrskalender.xml (Verkehrskalender Stadt Köln, 20 articles, newest 2026-12-06)
+  https://www.stadt-koeln.de/externe-dienste/rss/Stellenausschreibungen.xml (Aktuelle Stellenausschreibungen, 10 articles, newest 2026-10-14)
+  https://www.stadt-koeln.de/externe-dienste/rss/unbebaute-grundstuecke.xml (Verkauf unbebauter Grundstücke, 1 articles, newest unknown)
+  https://www.stadt-koeln.de/externe-dienste/rss/Ingenieurstellen.xml (Stellenausschreibungen Ingenieure, 7 articles, newest 2024-06-28)
+  https://www.stadt-koeln.de/externe-dienste/rss/veranstaltungen-stadtbibliothek.xml (Veranstaltungen Stadtbibliothek Köln, 4 articles, newest 2026-12-24)
+https://www.bahn.de/aktuell
+https://about.gitlab.com/blog/
+  https://about.gitlab.com/releases.xml (GitLab Monthly Releases, 44 articles, newest 2026-12-17)
+https://docs.docker.com/desktop/release-notes/
+  https://docs.docker.com/desktop/release-notes/#follow-page (Docker Desktop release notes, 40 articles, newest 2026-12-24)
+https://www.eff.org/deeplinks
+  https://www.eff.org/rss.xml (Electronic Frontier Foundation, 10 articles, newest 2026-12-23)
+https://hamel.dev
+  https://hamel.dev/index.xml (Hamel's Blog, 14 articles, newest 2026-12-17)
+https://paulgraham.com/articles.html
+  fetch failed

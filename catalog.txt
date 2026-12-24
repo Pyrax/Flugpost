@@ -1,0 +1,10 @@
+ESA moved to https://www.esa.int/rss/latest-news-homepage.rss
+29 of 36 services work.
+102 of 102 feeds work.
+Substack: astralcodexten fails with Substack refuses to answer right now (403). Servers in data centers are often blocked there.
+RSSHub: /telegram/channel/durov fails with RSSHub refuses to answer right now (403). Servers in data centers are often blocked there.
+Vimeo: nothing found for staffpicks
+Reddit: nothing found for r/linux
+Codeberg and Forgejo: forgejo/forgejo fails with The operation was aborted due to timeout
+New vulnerabilities: nothing found for critical
+bioRxiv: neuroscience fails with The operation was aborted due to timeout
