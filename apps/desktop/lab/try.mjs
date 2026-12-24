@@ -512,6 +512,16 @@ await step('marks the theme that was chosen', async () => {
   }
 })
 shell('cmd uimode night no')
+// The film shows whether an empty page comes between the start picture and the news.
+await step('starts with the news', async () => {
+  shell(`am force-stop ${app}`)
+  await sleep(1500)
+  await film('g0-start', 9, async () => {
+    shell(
+      `am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app}/.MainActivity`,
+    )
+  })
+})
 await step('leaves with the back button and comes back', async () => {
   await open()
   await until(() => Boolean(document.querySelector('.home a')))

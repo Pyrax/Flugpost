@@ -8,7 +8,7 @@ interface Shell {
   insets(): string
   /** Whether the symbols of Android above and below should be dark, and the color behind the page. */
   bars(isDarkAbove: boolean, isDarkBelow: boolean, ground: string): void
-  /** The first screen is there. */
+  /** The first screen is there, so the start picture can go. */
   ready(): void
 }
 export const shell = (window as { FlugpostShell?: Shell }).FlugpostShell
@@ -48,13 +48,18 @@ export function useShell(isReady: boolean): void {
   useEffect(() => {
     if (!shell || !isReady) return
     // Waits for the styles of a new screen or theme.
-    const frame = requestAnimationFrame(() => {
+    let frame = requestAnimationFrame(() => {
       const above =
         document.querySelector('.app[data-article="true"] .reader-tools') ??
         document.querySelector('.top')
       const ground = getComputedStyle(document.documentElement).getPropertyValue('--bg')
       shell.bars(writesDark(above), writesDark(document.body), ground)
-      shell.ready()
+      // The start picture goes when there is something to read, and not when the page still fetches it.
+      const wait = () => {
+        if (document.querySelector('.main .loading')) frame = requestAnimationFrame(wait)
+        else shell?.ready()
+      }
+      wait()
     })
     return () => cancelAnimationFrame(frame)
   })

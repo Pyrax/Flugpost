@@ -4,9 +4,14 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.widget.FrameLayout
+import android.widget.ImageView
+import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -20,20 +25,49 @@ class MainActivity : TauriActivity() {
     private var web: WebView? = null
 
     @Volatile private var insets = "0 0 0 0"
-    @Volatile private var isReady = false
+
+    /** Lies over the page until its first screen is there. */
+    private var cover: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val start = installSplashScreen()
-        // The start picture stays until the first screen is there, but never for long.
-        start.setKeepOnScreenCondition { !isReady }
-        enableEdgeToEdge()
+        installSplashScreen()
+        // The symbols of Android are light on the start picture. Later the page chooses their color.
+        val light = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(light, light)
         // The page itself lies below the buttons of Android, so they need no gray ground.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
 
         val frame = findViewById<View>(android.R.id.content)
-        frame.postDelayed({ isReady = true }, 8_000)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
+        addCover()
+    }
+
+    /**
+     * Android takes its start picture away with the first thing that this window draws, and a page has nothing to show
+     * by then. So the same picture goes on in here. The page can work below it, and it never stays for long.
+     */
+    private fun addCover() {
+        // The size in which Android draws the icon of a start picture.
+        val size = (288 * resources.displayMetrics.density).toInt()
+        val mark = ImageView(this).apply { setImageResource(R.drawable.ic_mark) }
+        val picture = FrameLayout(this).apply {
+            setBackgroundColor(getColor(R.color.start))
+            isClickable = true
+            addView(mark, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+        }
+        val everything = ViewGroup.LayoutParams.MATCH_PARENT
+        (window.decorView as ViewGroup).addView(picture, FrameLayout.LayoutParams(everything, everything))
+        picture.postDelayed({ removeCover() }, 8_000)
+        cover = picture
+    }
+
+    private fun removeCover() {
+        val picture = cover ?: return
+        cover = null
+        picture.animate().alpha(0f).setDuration(150).withEndAction {
+            (picture.parent as? ViewGroup)?.removeView(picture)
+        }
     }
 
     /**
@@ -82,8 +116,13 @@ class MainActivity : TauriActivity() {
         fun insets(): String = insets
 
         @JavascriptInterface
-        fun ready() {
-            isReady = true
+        fun ready() = runOnUiThread {
+            if (cover == null) return@runOnUiThread
+            // What the page knows is not yet what it shows. Android says when that is drawn.
+            val isDrawn = object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) = removeCover()
+            }
+            web?.postVisualStateCallback(0, isDrawn)
         }
 
         /** Dark symbols in the bars of Android where the page is light. */
