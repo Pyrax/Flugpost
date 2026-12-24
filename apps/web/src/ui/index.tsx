@@ -133,6 +133,7 @@ export function Dialog({
   onBack,
   wide,
   stays,
+  asks,
   children,
 }: {
   title: string
@@ -143,6 +144,8 @@ export function Dialog({
   wide?: boolean
   /** For something that is never shown again. A click beside it does not close it. */
   stays?: boolean
+  /** It has nothing but a field, which then takes the focus on a phone too. */
+  asks?: boolean
   children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -158,7 +161,7 @@ export function Dialog({
     if (open && !dialog.current?.open) {
       dialog.current?.showModal()
       // The browser would choose the button that closes it. On a phone a field would open the keyboard over the text.
-      if (matchMedia('(pointer: fine)').matches)
+      if (asks || matchMedia('(pointer: fine)').matches)
         dialog.current
           ?.querySelector<HTMLElement>(
             '[data-first], input:not([type]), input[type="text"], input[type="email"]:enabled, input[type="url"], input[type="password"], input[type="search"], textarea',
@@ -166,7 +169,7 @@ export function Dialog({
           ?.focus()
     }
     if (!open && dialog.current?.open) dialog.current.close()
-  }, [open])
+  }, [open, asks])
   // When it leaves the page while it is open, closing it first brings the focus back to where it was.
   useLayoutEffect(() => {
     const element = dialog.current
@@ -438,11 +441,18 @@ export const SearchField = ({
 /** Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. */
 export function useDraft(value: string, save: (value: string) => void) {
   const [draft, setDraft] = useState<string>()
+  const finish = () => {
+    if (draft !== undefined && draft !== value) save(draft)
+  }
+  const latest = useRef(finish)
+  latest.current = finish
+  // The back button takes the field away while someone is still in it.
+  useEffect(() => () => latest.current(), [])
   return {
     value: draft ?? value,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
     onBlur: () => {
-      if (draft !== undefined && draft !== value) save(draft)
+      finish()
       setDraft(undefined)
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {

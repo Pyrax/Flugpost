@@ -181,7 +181,7 @@ const done: Record<string, string> = {
   'connections.send': 'Sent it',
   'discover.browse': 'Looked through the suggested feeds',
   'discover.find': 'Looked for a feed',
-  'feeds.add': 'Subscribed to a feed',
+  'feeds.add': 'Added a feed',
   'feeds.find': 'Looked for a feed',
   'feeds.list': 'Looked at your feeds',
   'feeds.move': 'Moved feeds',
@@ -216,7 +216,7 @@ const done: Record<string, string> = {
 const wishes: Record<string, string> = {
   'articles.mark': 'Mark articles',
   'articles.markAllRead': 'Mark articles as read',
-  'feeds.add': 'Subscribe to a feed',
+  'feeds.add': 'Add a feed',
   'feeds.move': 'Move feeds',
   'feeds.update': 'Change a feed',
   'folders.update': 'Change a folder',

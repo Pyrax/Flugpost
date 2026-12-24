@@ -1,5 +1,13 @@
 import { useData, useRun } from '@flugpost/app/data'
-import { useAddFeed, useBringBack, useOpml, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
+import {
+  isAddress,
+  languageFrom,
+  useAddFeed,
+  useBringBack,
+  useOpml,
+  useSetAside,
+  useUnsubscribe,
+} from '@flugpost/app/feeds'
 import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
@@ -48,7 +56,7 @@ import { Discover } from './Discover.tsx'
 import { AiOptions, FolderMenu } from './Folder.tsx'
 import { AsideFeeds, BrokenFeeds, lastArticle, NewAddress } from './Leaving.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
-import { Found, openFeed, ServicesFor } from './Sources.tsx'
+import { Found, NewsAbout, openFeed, ServicesFor } from './Sources.tsx'
 import { Statistics } from './Statistics.tsx'
 
 type Tab = 'yours' | 'discover' | 'statistics'
@@ -62,6 +70,7 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
           <h1 className="head text-3xl">{t('Feeds')}</h1>
           <Segments<Tab>
             label={t('Feeds')}
+            className="segments-tabs"
             value={now}
             options={[
               ['yours', t('Your feeds')],
@@ -108,7 +117,7 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
         <input
           className="input"
           aria-label={t('Website or feed')}
-          placeholder={t('Name or address of a website')}
+          placeholder={t('Name or website')}
           autoCapitalize="none"
           spellCheck={false}
           // biome-ignore lint/a11y/noAutofocus: someone who came here to add a website types it straight away
@@ -123,6 +132,13 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
         </Button>
       </form>
       <Found finder={finder} />
+      {problem && !isAddress(text) && !text.includes('@') && (
+        <NewsAbout
+          finder={finder}
+          language={languageFrom(navigator.languages)}
+          open={stay ? undefined : openFeed}
+        />
+      )}
       {!finder.found && <ServicesFor text={text} open={stay ? undefined : openFeed} />}
     </div>
   )
@@ -148,10 +164,20 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   if (!data) return <Loading />
 
   const words = filter.trim().toLowerCase()
-  const matching = (feeds: Feed[]) =>
-    feeds.filter(({ title, url }) => `${title} ${url}`.toLowerCase().includes(words))
-  const matches = matching(data.feeds)
-  const rest = matches.filter(({ folderId }) => !folderId)
+  const isMatch = (text: string) => text.toLowerCase().includes(words)
+  const matching = (feeds: Feed[]) => feeds.filter(({ title, url }) => isMatch(`${title} ${url}`))
+  const inside = (id: string | null) => data.feeds.filter(({ folderId }) => folderId === id)
+  const folders = data.folders
+    .map((folder) => {
+      const feeds = inside(folder.id)
+      // The name of a folder finds everything in it.
+      const isFound = isMatch(folder.name)
+      return { folder, isFound, feeds: isFound ? feeds : matching(feeds) }
+    })
+    .filter(({ feeds, isFound }) => isFound || feeds.length > 0)
+  const rest = matching(inside(null))
+  // What the app kept from the time before there was such a list does not have it.
+  const aside = matching(data.aside ?? [])
   const row = (feed: Feed) => (
     <FeedRow key={feed.id} feed={feed} onEdit={() => setEditing(feed)} onLook={() => look(feed)} />
   )
@@ -162,47 +188,50 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
       {data.feeds.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <SearchField
-            className="min-w-40"
+            className="min-w-20"
             label={t('Filter your feeds')}
             placeholder={t('Filter')}
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
           />
-          <Button onClick={() => editedFolder.set({})}>
-            <FolderPlus className="size-4" /> {t('New folder')}
-          </Button>
-          <Menu
-            label={t('Import and export')}
-            className="button button-line"
-            trigger={<Ellipsis className="size-5" />}
-            items={[
-              {
-                label: t('Follow emails'),
-                hint: t('Such as newsletters, from your mailbox'),
-                icon: <Mail />,
-                run: () => mailWindow.set({}),
-              },
-              'line',
-              {
-                label: t('Import feeds'),
-                hint: t('OPML file'),
-                icon: <Upload />,
-                run: () => void opml.load(),
-              },
-              {
-                label: t('Follow the packages of a project'),
-                hint: 'package.json, SBOM, requirements.txt …',
-                icon: <PackagePlus />,
-                run: () => void packages.load(),
-              },
-              {
-                label: t('Export feeds'),
-                hint: t('OPML file'),
-                icon: <Download />,
-                run: () => void opml.save(),
-              },
-            ]}
-          />
+          <div className="flex gap-2">
+            <Button onClick={() => editedFolder.set({})}>
+              <FolderPlus className="size-4 max-sm:hidden" /> {t('New folder')}
+            </Button>
+            <Menu
+              label={t('Import and export')}
+              className="button button-line"
+              trigger={<Ellipsis className="size-5" />}
+              items={[
+                {
+                  label: t('Follow emails'),
+                  hint: t('Such as newsletters, from your mailbox'),
+                  icon: <Mail />,
+                  run: () => mailWindow.set({}),
+                },
+                'line',
+                {
+                  label: t('Import feeds'),
+                  hint: t('From another reader, as an OPML file'),
+                  icon: <Upload />,
+                  run: () => void opml.load(),
+                },
+                {
+                  label: t('Export feeds'),
+                  hint: t('For another reader, as an OPML file'),
+                  icon: <Download />,
+                  run: () => void opml.save(),
+                },
+                'line',
+                {
+                  label: t('Follow the packages of a project'),
+                  hint: t('For developers: package.json, SBOM …'),
+                  icon: <PackagePlus />,
+                  run: () => void packages.load(),
+                },
+              ]}
+            />
+          </div>
         </div>
       )}
       {!words && <BrokenFeeds feeds={data.feeds.filter(({ error }) => error)} />}
@@ -223,20 +252,25 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           )}
         </Empty>
       )}
-      {data.folders.map((entry) => {
-        const feeds = matches.filter(({ folderId }) => folderId === entry.id)
-        if (words && feeds.length === 0) return null
-        return (
-          <section key={entry.id}>
-            <FolderHead folder={entry} folders={data.folders} />
-            {feeds.length > 0 ? (
-              feeds.map(row)
-            ) : (
-              <p className="py-3 text-muted text-sm">{t('This folder is empty.')}</p>
-            )}
-          </section>
-        )
-      })}
+      {folders.map(({ folder, feeds }) => (
+        <section key={folder.id}>
+          <FolderHead folder={folder} folders={data.folders} />
+          {feeds.length > 0 ? (
+            feeds.map(row)
+          ) : (
+            <p className="py-3 text-muted text-sm">
+              {t('This folder is empty.')}{' '}
+              <button
+                type="button"
+                className="link"
+                onClick={() => editedFolder.set({ id: folder.id })}
+              >
+                {t('Choose feeds')}
+              </button>
+            </p>
+          )}
+        </section>
+      ))}
       {rest.length > 0 && (
         <section>
           {data.folders.length > 0 && (
@@ -245,8 +279,12 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           {rest.map(row)}
         </section>
       )}
-      {/* What the app kept from the time before there was such a list does not have it. */}
-      <AsideFeeds feeds={matching(data.aside ?? [])} onLook={look} />
+      <AsideFeeds feeds={aside} onLook={look} />
+      {words && folders.length + rest.length + aside.length === 0 && (
+        <p className="text-muted">
+          {t('No feed of this name. Add it above or look under Discover.')}
+        </p>
+      )}
       {looking && <NewAddress feed={looking} onClose={() => setLooking(undefined)} />}
       {editing && (
         <EditFeed
@@ -335,7 +373,7 @@ export function FeedTools({ id }: { id: string }) {
 function FeedRow(props: FeedActions) {
   const { feed } = props
   return (
-    <div className="feed-row">
+    <div className="feed-row whole-line">
       <FeedIcon feed={feed} className="!size-5" />
       <div className="min-w-0 flex-1">
         <a
@@ -364,8 +402,8 @@ function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) 
     void run('folders.sort', { ids })
   }
   return (
-    <div className="flex items-center gap-2 border-line border-b pb-1.5">
-      <h2 className="head flex-1 text-xl">
+    <div className="whole-line flex items-center gap-2 border-line border-b pb-1.5">
+      <h2 className="head min-w-0 flex-1 wrap-anywhere text-xl">
         <a href={pathOf({ view: 'folder', id })} className="hover:underline">
           {name}
         </a>
@@ -404,6 +442,7 @@ function EditFeed({
   onClose: () => void
 }) {
   const run = useRun()
+  const [url, setUrl] = useState(feed.url)
   const title = useDraft(
     feed.title,
     (next) => void run('feeds.update', { id: feed.id, title: next }),
@@ -488,16 +527,33 @@ function EditFeed({
             </Button>
           </div>
         ) : (
-          <FeedAddress feed={feed} onClose={onClose} />
+          <FeedAddress feed={feed} url={url} onChange={setUrl} onClose={onClose} />
         )}
+        {/* A new address waits for its own button. */}
+        <Button
+          look="solid"
+          className={cx('justify-self-end', url.trim() !== feed.url && 'invisible')}
+          onClick={onClose}
+        >
+          {t('Done')}
+        </Button>
       </div>
     </Dialog>
   )
 }
 
-function FeedAddress({ feed, onClose }: { feed: Feed; onClose: () => void }) {
+function FeedAddress({
+  feed,
+  url,
+  onChange,
+  onClose,
+}: {
+  feed: Feed
+  url: string
+  onChange: (url: string) => void
+  onClose: () => void
+}) {
   const run = useRun()
-  const [url, setUrl] = useState(feed.url)
   const [isMoving, setMoving] = useState(false)
   return (
     <form
@@ -518,7 +574,7 @@ function FeedAddress({ feed, onClose }: { feed: Feed; onClose: () => void }) {
         value={url}
         spellCheck={false}
         disabled={Boolean(feed.groupId)}
-        onChange={(event) => setUrl(event.target.value)}
+        onChange={(event) => onChange(event.target.value)}
       />
       {url.trim() !== feed.url && (
         <Button look="solid" type="submit" busy={isMoving} disabled={!url.trim()}>

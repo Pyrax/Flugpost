@@ -95,6 +95,11 @@
   }
 }
 
+/* Above the buttons of the first start. */
+body:has([data-kind="welcome"]) .toasts {
+  inset-block-end: calc(7.5rem + var(--inset-bottom));
+}
+
 @media (max-width: 820px) {
   .top {
     gap: 0.5rem;

@@ -3,7 +3,7 @@ import { plural, t } from '@flugpost/app/language'
 import { useVisit } from '@flugpost/app/lists'
 import { toasts } from '@flugpost/app/toast'
 import { languages } from '@flugpost/core'
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { platform } from '../app/platform.ts'
 import { navigate } from '../app/router.ts'
@@ -26,6 +26,8 @@ export function Welcome({
   onSync: () => void
 }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
+  // Lives here, so that whoever comes back finds the topics as they were.
+  const feeds = useFirstFeeds(languageFrom(navigator.languages))
   useShell(true)
   const visit = useVisit()
   return (
@@ -34,10 +36,12 @@ export function Welcome({
       <header className="top">
         <span className="brand">Flugpost</span>
       </header>
-      <main className="main page !pb-0 scroll-pb-28">
+      {/* A new page for each step, so that the second one starts at its top. */}
+      <main key={step} className="main page !pb-0 scroll-pb-28">
         <div className="page-inner panel page-panel mb-10 !max-w-3xl">
           {step === 'feeds' ? (
             <ChooseFeeds
+              feeds={feeds}
               onNext={() => {
                 void visit()
                 toasts.set([])
@@ -109,10 +113,17 @@ function Step({
   )
 }
 
-function ChooseFeeds({ onNext, onSync }: { onNext: () => void; onSync: () => void }) {
+function ChooseFeeds({
+  feeds,
+  onNext,
+  onSync,
+}: {
+  feeds: ReturnType<typeof useFirstFeeds>
+  onNext: () => void
+  onSync: () => void
+}) {
   const opml = useOpmlFiles()
-  const feeds = useFirstFeeds(languageFrom(navigator.languages))
-  const { count, already, chosen } = feeds
+  const { count, hasFeeds, others, chosen } = feeds
   return (
     <Step
       title={t('What do you want to read?')}
@@ -121,13 +132,13 @@ function ChooseFeeds({ onNext, onSync }: { onNext: () => void; onSync: () => voi
       )}
       action={
         <Button
-          look={count === 0 && already.length === 0 ? 'line' : 'solid'}
+          look={count === 0 && !hasFeeds ? 'line' : 'solid'}
           busy={feeds.busy}
           onClick={async () => (count === 0 || (await feeds.add())) && onNext()}
         >
           {count > 0
             ? plural(count, 'Add {n} feed', 'Add {n} feeds')
-            : already.length > 0
+            : hasFeeds
               ? t('Continue')
               : t('Continue without feeds')}
           <ArrowRight className="size-4" />
@@ -187,22 +198,32 @@ function ChooseFeeds({ onNext, onSync }: { onNext: () => void; onSync: () => voi
       <div className="grid gap-3 border-line border-t pt-5">
         <h2 className="head text-xl">{t('Or add a website you already know')}</h2>
         <AddFeed stay />
-        {already.length > 0 && (
-          <ul className="flex flex-wrap gap-x-5 gap-y-1">
-            {already.slice(0, 30).map((name) => (
-              <li key={name} className="flex items-center gap-1.5">
-                <Check className="size-4 text-accent" /> {name}
-              </li>
+        {others.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="w-full">{t('You follow:')}</span>
+            {others.slice(0, 30).map((feed) => (
+              <button
+                key={feed.id}
+                type="button"
+                className="topic topic-small"
+                aria-label={t('Unsubscribe from {what}', { what: feed.title })}
+                onClick={() => void feeds.remove(feed)}
+              >
+                {feed.title} <X className="size-4 text-muted" />
+              </button>
             ))}
-            {already.length > 30 && <li className="text-muted">+{already.length - 30}</li>}
-          </ul>
+            {others.length > 30 && <span className="text-muted">+{others.length - 30}</span>}
+          </div>
         )}
-        <p className="text-muted">
+        <div className="text-muted">
           {t('Coming from another reader?')}{' '}
           <button type="button" className="link" onClick={() => void opml.load()}>
             {t('Import your feeds')}
           </button>
-        </p>
+          <p className="text-sm">
+            {t('Export them there first. You get a file that ends in .opml or .xml.')}
+          </p>
+        </div>
         {(platform().kind === 'desktop' || platform().kind === 'phone') && (
           <p className="text-muted">
             {t('Already using Flugpost elsewhere?')}{' '}

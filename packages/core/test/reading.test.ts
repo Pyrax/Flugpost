@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { topics } from '../src/feed/catalog.ts'
 import { mayOpen } from '../src/http.ts'
 import { readOpml } from '../src/opml.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
@@ -59,7 +60,10 @@ test('finds the feed behind a website and explains what went wrong', async () =>
     title: 'Site',
   })
   await expect(client.call('feeds.add', { url: 'https://empty.example' })).rejects.toThrow(
-    'No feed was found',
+    'No articles were found at https://empty.example.',
+  )
+  await expect(client.call('feeds.import', { opml: 'no list' })).rejects.toThrow(
+    'This file has no list of feeds.',
   )
   await expect(client.call('feeds.find', { url: ' ' })).rejects.toThrow(
     'Enter the address of a website or feed, such as example.com.',
@@ -87,6 +91,12 @@ test('knows the feeds of sites that hide them', async () => {
   })
   const { feeds } = await client.call('feeds.find', { url: 'heise.de' })
   expect(feeds.map(({ title }) => title)).toEqual(['heise Security'])
+})
+
+test('offers first what most people read', async () => {
+  const { client } = await setup({})
+  const feeds = await client.call('discover.browse', { language: 'en' })
+  expect([...new Set(feeds.map(({ topic }) => topic))]).toEqual([...topics])
 })
 
 test('mutes, bookmarks and alerts, with a daily maximum', async () => {

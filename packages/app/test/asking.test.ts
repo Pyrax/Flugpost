@@ -36,7 +36,7 @@ test('says in one sentence what happens to which feeds', () => {
   expect(said('feeds.remove', { id: 'a' })).toEqual(['Unsubscribe from Kernel Weekly'])
   expect(
     said('feeds.add', { url: 'https://a.example/feed', folder: 'Rare' }, { isNewFolder: true }),
-  ).toEqual(['Subscribe to a feed', 'Address: https://a.example/feed', 'Folder: Rare (new)'])
+  ).toEqual(['Add a feed', 'Address: https://a.example/feed', 'Folder: Rare (new)'])
 })
 
 test('says from what to what a setting changes, in the words of the settings', () => {
@@ -117,7 +117,7 @@ test('shows a name wherever a change has an id', () => {
     'Put the folders in this order: Tech, Hafenpost, Kernel Weekly, Flaws, Tech, Hafenpost',
   ])
   expect(said('packages.follow', { packages: [{ kind: 'npm', name: 'react' }] })).toEqual([
-    'Subscribe to the new versions of these packages',
+    'Follow the new versions of these packages',
     'Packages: npm react',
   ])
 })
