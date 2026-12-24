@@ -69,9 +69,15 @@ export function useRules(kind: RuleKind) {
   const { data: rules } = useData('rules.list')
   const places = usePlaces()
   const describe = ({ name, spec, enabled }: Rule) => {
-    const where = namesOf(places, [...spec.feeds, ...spec.folders]).join(', ')
+    const ids = [...spec.feeds, ...spec.folders]
+    const where = namesOf(places, ids).join(', ')
     const parts = [
       !enabled && t('Paused'),
+      // Nobody would notice otherwise that it was about a folder that was deleted since then.
+      ids.length > 0 &&
+        places.length > 0 &&
+        !where &&
+        t('Finds nothing, because its feed or folder is gone'),
       // Most rules are named after their words. Saying them twice helps nobody.
       spec.terms.join(', ') !== name &&
         spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', '),
