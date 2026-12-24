@@ -51,7 +51,12 @@ const snapshotSchema = z.object({
       options: z.record(z.string(), z.unknown()),
       folderChangedAt: stamp.optional(),
       titleChangedAt: stamp.optional(),
+      /** The later one of the next two, for versions that take the options as a whole. */
       optionsChangedAt: stamp.optional(),
+      /** When someone last chose an option. */
+      chosenAt: stamp.optional(),
+      /** When the feed was last set aside or brought back. That is `aside` among the options. */
+      asideChangedAt: stamp.optional(),
       addedAt: stamp,
       updatedAt: stamp,
       deleted: z.boolean(),
@@ -299,10 +304,12 @@ export async function takeSnapshot(
       feedTitle: row.feed_title,
       folderId: row.folder_id,
       title: row.title,
-      options: JSON.parse(row.options),
+      options: { ...JSON.parse(row.options), ...(row.aside && { aside: true }) },
       folderChangedAt: row.folder_changed_at,
       titleChangedAt: row.title_changed_at,
-      optionsChangedAt: row.options_changed_at,
+      optionsChangedAt: Math.max(row.options_changed_at, row.aside_changed_at),
+      chosenAt: row.options_changed_at,
+      asideChangedAt: row.aside_changed_at,
       addedAt: row.added_at,
       updatedAt: row.updated_at,
       deleted: row.deleted === 1,

@@ -117,19 +117,22 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
     folder_id: 'folder_changed_at',
     title: 'title_changed_at',
     options: 'options_changed_at',
+    aside: 'aside_changed_at',
   }
   // A feed that a group assigned stays.
   const stays = 'subscriptions.group_id IS NOT NULL'
   const sql = `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at,
-    options, options_changed_at, added_at, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (user_id, feed_id) ${mergeParts('subscriptions', times, restores, stays)}`
+    options, options_changed_at, aside, aside_changed_at, added_at, updated_at, deleted)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) ${mergeParts('subscriptions', times, restores, stays)}`
   const taken = feeds
     .filter(({ url }) => !url.includes('#only-'))
     .flatMap((feed): Statement[] => {
       const id = feedId(feed.url)
       // Files of the first versions have one time for all of it. Then an empty one never replaces what someone typed.
       const time = feed.updatedAt < feed.addedAt + 1000 ? addedTime(feed.addedAt) : feed.updatedAt
-      const options = JSON.stringify(feed.options)
+      const { aside = false, ...options } = feed.options
+      const isPlain = Object.keys(feed.options).length === 0
+      const optionsChangedAt = feed.optionsChangedAt ?? (isPlain ? 0 : time)
       return [
         {
           sql: 'INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) VALUES (?, ?, ?, ?, ?)',
@@ -144,8 +147,10 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
             feed.folderChangedAt ?? (feed.folderId === null ? 0 : time),
             feed.title,
             feed.titleChangedAt ?? (feed.title === null ? 0 : time),
-            options,
-            feed.optionsChangedAt ?? (options === '{}' ? 0 : time),
+            JSON.stringify(options),
+            feed.chosenAt ?? optionsChangedAt,
+            Number(aside),
+            feed.asideChangedAt ?? optionsChangedAt,
             feed.addedAt,
             feed.updatedAt,
             Number(feed.deleted),
@@ -580,7 +585,8 @@ async function newest(db: Db, userId: string, snapshot: Snapshot): Promise<strin
       .join(" || ' ' || ")
   const short = {
     folders: 'updated_at + name_changed_at + position_changed_at + options_changed_at',
-    subscriptions: 'updated_at + folder_changed_at + title_changed_at + options_changed_at',
+    subscriptions:
+      'updated_at + folder_changed_at + title_changed_at + options_changed_at + aside_changed_at',
     settings: 'updated_at',
     rules: 'updated_at',
     summaries: 'created_at',

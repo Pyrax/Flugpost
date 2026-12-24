@@ -1,6 +1,12 @@
 import { countingStep } from './counts.ts'
 import type { Db } from './db.ts'
 
+/** A change always gets a later time than the one before, also when the clock was wrong. */
+const forwardTrigger = (table: string, name: string) =>
+  `CREATE TRIGGER ${table}_${name}_forward AFTER UPDATE OF ${name}_changed_at ON ${table}
+      WHEN NEW.${name}_changed_at < OLD.${name}_changed_at
+    BEGIN UPDATE ${table} SET ${name}_changed_at = OLD.${name}_changed_at + 1 WHERE rowid = NEW.rowid; END`
+
 /**
  * Feeds and articles are shared between users, so a feed is fetched once however many people read it.
  * Everything personal carries a user_id. On a single device that is always "local".
@@ -245,10 +251,16 @@ export const migrations: string[][] = [
   ['name', 'position', 'options'].flatMap((column) => [
     `ALTER TABLE folders ADD COLUMN ${column}_changed_at INTEGER NOT NULL DEFAULT 0`,
     `UPDATE folders SET ${column}_changed_at = updated_at`,
-    `CREATE TRIGGER folders_${column}_forward AFTER UPDATE OF ${column}_changed_at ON folders
-        WHEN NEW.${column}_changed_at < OLD.${column}_changed_at
-      BEGIN UPDATE folders SET ${column}_changed_at = OLD.${column}_changed_at + 1 WHERE rowid = NEW.rowid; END`,
+    forwardTrigger('folders', column),
   ]),
+  // The same for whether a feed was set aside, which was one of its options and came with the time of all of them.
+  [
+    'ALTER TABLE subscriptions ADD COLUMN aside INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE subscriptions ADD COLUMN aside_changed_at INTEGER NOT NULL DEFAULT 0',
+    `UPDATE subscriptions SET aside = 1, aside_changed_at = options_changed_at, options = json_remove(options, '$.aside')
+      WHERE options ->> 'aside'`,
+    forwardTrigger('subscriptions', 'aside'),
+  ],
 ]
 
 async function versionOf(db: Db): Promise<number> {
