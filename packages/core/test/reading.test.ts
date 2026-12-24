@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { mayOpen } from '../src/http.ts'
 import { readOpml } from '../src/opml.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
@@ -409,6 +409,18 @@ test('looks up what a feed leaves out on the website, once', async () => {
   const visits = requests.length
   await engine.tick()
   expect(requests).toHaveLength(visits)
+})
+
+test('asks every minute what to look up without going through all articles', async () => {
+  const db = openNodeDb(':memory:')
+  const all = vi.spyOn(db, 'all')
+  const { engine } = await setup({}, {}, undefined, db)
+  await engine.tick()
+  const [sql, params] = all.mock.calls.find(([sql]) => sql.includes('looked_up = 0')) ?? []
+  const plan = await db.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, params)
+  expect(plan.map(({ detail }) => detail)).toContain(
+    'SEARCH a USING INDEX articles_with_gaps (published_at>?)',
+  )
 })
 
 test('a feed from the web cannot make the app open addresses at home', async () => {
