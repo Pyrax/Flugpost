@@ -50,11 +50,6 @@
     font-weight: 700;
     font-size: 1.25rem;
   }
-  @media (min-width: 820.02px) and (max-width: 940px) {
-    .brand {
-      display: none;
-    }
-  }
 
   /* A band above lists and pages */
   .scene {
@@ -119,6 +114,17 @@
     .brand {
       width: calc(var(--sky) - var(--gutter) + 0.6rem);
       color: var(--on-scene);
+    }
+    /* Its name lies on the sky, and the names of the pages never do. */
+    @media (min-width: 820.02px) {
+      > .top {
+        padding-inline-start: calc(var(--sky) + 0.6rem);
+      }
+      .brand {
+        position: absolute;
+        inset-inline-start: var(--gutter);
+        display: block;
+      }
     }
   }
   /* Without articles, the message stands beside the sky, too. */
@@ -208,9 +214,43 @@
     margin-inline: -1.25rem;
   }
 
-  @media (max-width: 1080px) {
+  @container (max-width: 1080px) {
     .ground-more {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  /* Beside the assistant, the sky gives way, and in a narrow window it stands above the news like on a phone. */
+  @media (min-width: 820.02px) {
+    &:has(.chat-panel) {
+      --sky: clamp(320px, 31.5vw - 8.5rem, 500px);
+    }
+  }
+  @media (min-width: 820.02px) and (max-width: 1250px) {
+    .app[data-kind="home"]:has(> .chat-panel) {
+      > .scene {
+        width: 100%;
+      }
+      > .top {
+        padding-inline-start: var(--gutter);
+        color: var(--on-scene);
+        --focus: var(--on-scene);
+        --on-scene-accent: var(--on-scene);
+      }
+      .brand {
+        display: none;
+      }
+      .home {
+        display: block;
+      }
+      .sky {
+        position: static;
+        height: auto;
+        padding-block: 1rem 1.6rem;
+      }
+      .ground {
+        padding-top: 1.4rem;
+        background: var(--panel);
+      }
     }
   }
   @media (max-width: 820px) {

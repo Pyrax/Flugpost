@@ -186,7 +186,7 @@
     padding-block: 1rem;
   }
   .story-lead .story-title {
-    font-size: clamp(1.9rem, 0.9rem + 2vw, 3.1rem);
+    font-size: clamp(1.9rem, 0.9rem + 2.15cqw, 3.1rem);
     text-decoration-thickness: 1px !important;
   }
   .story-lead .story-excerpt {
@@ -300,7 +300,7 @@
       display: none;
     }
   }
-  @media (max-width: 1080px) {
+  @container (max-width: 1010px) {
     .deck {
       grid-template-columns: minmax(0, 1fr);
       gap: 1rem;

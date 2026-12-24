@@ -80,7 +80,7 @@
   }
 
   @media (min-width: 1181px) {
-    .app:not([data-kind="reading"]) {
+    .app:not([data-kind="reading"], :has(> .chat-panel)) {
       > .main {
         padding-inline-start: 104px;
       }
@@ -298,7 +298,7 @@
     }
   }
   /* Beside the lead they are higher, and have more room for the photo. */
-  @media (min-width: 1000.02px) {
+  @container (min-width: 940.02px) {
     .story-stall:has(.photo) {
       grid-template-columns: 2fr 3fr;
     }
@@ -374,16 +374,18 @@
     padding: 1.6rem 0.3rem;
   }
 
-  @media (max-width: 1000px) {
+  @container (max-width: 940px) {
     .market,
     .market-rest {
       grid-template-columns: minmax(0, 1fr);
       min-height: 0;
     }
     .story-lead {
-      min-height: min(68vw, 30rem);
+      min-height: min(68cqw, 30rem);
     }
-    /* The sign is enough where the links need the room. */
+  }
+  /* The sign is enough where the links need the room. */
+  @container top (max-width: 57rem) {
     .brand {
       gap: 0;
       font-size: 0;
@@ -397,6 +399,10 @@
   }
   @media (max-width: 820px) {
     --gutter: 14px;
+    .brand {
+      gap: 0;
+      font-size: 0;
+    }
     .brand::before {
       font-size: min(1rem, 4vw);
     }

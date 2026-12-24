@@ -387,7 +387,7 @@ body:has(.chat-panel) .toasts {
   inset: 0 0 0 auto;
   display: flex;
   flex-direction: column;
-  width: min(27rem, 100vw);
+  width: var(--chat);
   padding-top: var(--inset-top);
   padding-bottom: var(--inset-bottom);
   background: var(--panel);
@@ -441,8 +441,9 @@ body:has(.chat-panel) .toasts {
   }
 }
 
-/* Front pages. Each theme arranges these pieces in its own way. */
+/* Front pages. Each theme arranges these pieces in its own way, and by the room that is left beside the assistant. */
 .home {
+  container-type: inline-size;
   position: relative;
   height: 100%;
   overflow-y: auto;
