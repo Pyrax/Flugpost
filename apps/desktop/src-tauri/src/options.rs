@@ -7,12 +7,24 @@ use std::{
     sync::{Mutex, MutexGuard},
 };
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Values {
     /// Keep working in the tray after the window was closed.
     pub background: bool,
     pub folders: Vec<String>,
+    /// How large everything in the window is, as in a browser.
+    pub zoom: f64,
+}
+
+impl Default for Values {
+    fn default() -> Self {
+        Self {
+            background: false,
+            folders: Vec::new(),
+            zoom: 1.0,
+        }
+    }
 }
 
 pub struct Options {

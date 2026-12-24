@@ -76,7 +76,16 @@ export async function startDesktop(): Promise<Client> {
         read: () => invoke('computer'),
         setBackground: (on) => invoke('set_background', { on }),
         setAutostart: (on) => invoke('set_autostart', { on }),
+        window: (wish) => void invoke('window', { wish }),
       },
+      files: { save: (name, content) => invoke('save_file', { name, content }) },
+    })
+
+  // The buttons on the side of a mouse, which every browser knows.
+  if (!isPhone)
+    addEventListener('mouseup', ({ button }) => {
+      if (button === 3) history.back()
+      if (button === 4) history.forward()
     })
 
   // Links to websites open in the browser of the person, never inside this window.

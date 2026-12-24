@@ -14,9 +14,13 @@ import { openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder } from '../reading/Tree.tsx'
 import { openFeeds } from '../reading/trouble.tsx'
 import { closeChat } from '../views/Chat.tsx'
+import { platform } from './platform.ts'
 import { goBack, isList, navigate, type Route, useRoute } from './router.ts'
 
-/** Keys that work anywhere, except while typing. Two keys in a row are written as "g h". */
+/**
+ * Keys that work anywhere, except while typing. Two keys in a row are written as "g h". Those with Ctrl or Alt belong to
+ * the window, also while typing.
+ */
 function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void {
   const latest = useRef(bindings)
   latest.current = bindings
@@ -24,7 +28,13 @@ function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void
     let before = ''
     let timer: ReturnType<typeof setTimeout> | undefined
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+      if (event.defaultPrevented) return
+      const held = event.ctrlKey || event.metaKey ? 'Ctrl+' : event.altKey ? 'Alt+' : ''
+      if (held) {
+        const run = latest.current[held + event.key]
+        if (run) event.preventDefault()
+        return run?.(event)
+      }
       const target = event.target as HTMLElement
       if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
       if (document.querySelector('dialog[open], [popover]:popover-open:not(.toasts)')) return
@@ -44,6 +54,27 @@ function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void
       clearTimeout(timer)
     }
   }, [])
+}
+
+/** What the window of the desktop app needs keys for, because no browser is around the page. */
+function windowKeys(refresh: () => void, search: () => void) {
+  const wish = platform().computer?.window
+  if (!wish) return {}
+  return {
+    F5: refresh,
+    'Ctrl+r': refresh,
+    'Ctrl+f': search,
+    'Ctrl+,': () => navigate({ view: 'settings' }),
+    'Alt+ArrowLeft': () => history.back(),
+    'Alt+ArrowRight': () => history.forward(),
+    'Ctrl++': () => wish('larger'),
+    'Ctrl+=': () => wish('larger'),
+    'Ctrl+-': () => wish('smaller'),
+    'Ctrl+0': () => wish('normal'),
+    'Ctrl+w': () => wish('close'),
+    'Ctrl+q': () => wish('quit'),
+    F11: () => wish('full'),
+  }
 }
 
 /** What each key does. The list of them is in views/settings/More.tsx. */
@@ -80,7 +111,12 @@ export function useShortcuts(help: () => void) {
       document.querySelector('.tree [aria-current="page"]')?.scrollIntoView({ block: 'nearest' }),
     )
   }
+  const search = () => {
+    flushSync(() => navigate({ view: 'search' }))
+    document.getElementById('search')?.focus()
+  }
   useKeys({
+    ...windowKeys(() => void refresh(), search),
     j: () => openNext(1),
     k: () => openNext(-1),
     ArrowRight: () => route.article && openNeighbor(1),
@@ -134,8 +170,7 @@ export function useShortcuts(help: () => void) {
     },
     '/': (event) => {
       event.preventDefault()
-      flushSync(() => navigate({ view: 'search' }))
-      document.getElementById('search')?.focus()
+      search()
     },
     '?': help,
     J: () => openFeedAround(1),

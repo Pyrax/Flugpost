@@ -4,7 +4,8 @@ use crate::{WINDOW, db, files, is_own, names, network, options::Options, program
 use serde::Serialize;
 use std::{env, fs, thread};
 use tauri::{
-    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
     webview::PageLoadEvent,
@@ -88,6 +89,36 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
     .map_err(|error| error.to_string())
 }
 
+/// The steps of the zoom, as in a browser.
+const SIZES: [f64; 11] = [0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5];
+
+fn next_size(now: f64, wish: &str) -> f64 {
+    let next = match wish {
+        "larger" => SIZES.iter().find(|size| **size > now + 0.01),
+        "smaller" => SIZES.iter().rfind(|size| **size < now - 0.01),
+        _ => Some(&1.0),
+    };
+    *next.unwrap_or(&now)
+}
+
+/// What the keys of a window do. In a browser they do it by themselves.
+#[tauri::command]
+fn window(window: WebviewWindow, options: State<'_, Options>, wish: &str) -> tauri::Result<()> {
+    match wish {
+        "close" => window.close(),
+        "quit" => {
+            window.app_handle().exit(0);
+            Ok(())
+        }
+        "full" => window.set_fullscreen(!window.is_fullscreen()?),
+        _ => {
+            let zoom = next_size(options.read().zoom, wish);
+            options.change(|options| options.zoom = zoom);
+            window.set_zoom(zoom)
+        }
+    }
+}
+
 /// Shows a notification of the system. A click opens the article.
 #[tauri::command(async)]
 fn notify(app: AppHandle, title: &str, body: &str, path: Option<String>) -> Result<(), String> {
@@ -141,6 +172,7 @@ pub fn run() {
             db::db_read,
             db::db_batch,
             files::pick_folder,
+            files::save_file,
             files::file_read,
             files::file_write,
             files::file_list,
@@ -151,6 +183,7 @@ pub fn run() {
             computer,
             set_background,
             set_autostart,
+            window,
             notify,
         ])
         .setup(|app| {
@@ -163,7 +196,7 @@ pub fn run() {
             app.manage(Options::open(data.join("computer.json")));
             update_tray(app.handle());
 
-            WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
+            let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
                 .title("Flugpost")
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(360.0, 480.0)
@@ -178,6 +211,7 @@ pub fn run() {
                     }
                 })
                 .build()?;
+            window.set_zoom(app.state::<Options>().read().zoom)?;
 
             start_clock(app.handle());
             Ok(())
@@ -192,4 +226,18 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("Flugpost could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zooms_in_steps() {
+        assert_eq!(next_size(1.0, "larger"), 1.1);
+        assert_eq!(next_size(1.0, "smaller"), 0.9);
+        assert_eq!(next_size(2.5, "larger"), 2.5);
+        assert_eq!(next_size(0.67, "smaller"), 0.67);
+        assert_eq!(next_size(1.75, "normal"), 1.0);
+    }
 }

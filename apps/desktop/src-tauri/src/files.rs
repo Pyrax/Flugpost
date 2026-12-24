@@ -43,6 +43,16 @@ pub fn pick_folder(app: AppHandle, options: State<'_, Options>, title: String) -
     Some(folder)
 }
 
+/// Saves one file where the person wants it.
+#[tauri::command(async)]
+pub fn save_file(app: AppHandle, name: String, content: &str) -> Result<(), String> {
+    let chosen = app.dialog().file().set_file_name(name).blocking_save_file();
+    match chosen.and_then(|file| file.into_path().ok()) {
+        Some(file) => fs::write(file, content).map_err(text),
+        None => Ok(()),
+    }
+}
+
 #[tauri::command(async)]
 pub fn file_read(
     options: State<'_, Options>,

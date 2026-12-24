@@ -9,6 +9,7 @@ import { cameBack, isIncoming, type Route } from '../app/router.ts'
 import { Loading, Problem, Spinner } from '../ui/index.tsx'
 import { ListHead } from './ListHead.tsx'
 import { NothingHere } from './Nothing.tsx'
+import { Pointed } from './Pointed.tsx'
 import { PullToRefresh } from './Pulls.tsx'
 import { Row } from './Row.tsx'
 import { SwipeHint, Swipes } from './Swipes.tsx'
@@ -82,6 +83,7 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
       <ListHead route={route} title={title} isEmpty={articles.length === 0} />
       <div ref={scroller} className="pane-scroll relative">
         <Swipes />
+        <Pointed />
         <div className="sticky top-2 z-2 grid h-0 justify-items-center">
           <PullToRefresh
             box={() => scroller.current}

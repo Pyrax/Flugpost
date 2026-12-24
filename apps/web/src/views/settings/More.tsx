@@ -399,10 +399,18 @@ export const shortcuts: [string[], string][] = [
   [['g', 'f'], 'Go to Feeds'],
   [['?'], 'This list'],
 ]
+/** The desktop app has them besides those above. A browser knows them already. */
+const windowShortcuts: typeof shortcuts = [
+  [['Alt ←', 'Alt →'], 'Back and forward'],
+  [['Ctrl +', 'Ctrl −', 'Ctrl 0'], 'Larger, smaller, normal size'],
+  [['F11'], 'Full screen'],
+  [['Ctrl', 'W'], 'Close the window'],
+  [['Ctrl', 'Q'], 'Quit'],
+]
 
 export const Shortcuts = () => (
   <dl className="grid gap-x-10 gap-y-2.5 sm:grid-cols-2">
-    {shortcuts.map(([keys, text]) => (
+    {[...shortcuts, ...(platform().computer ? windowShortcuts : [])].map(([keys, text]) => (
       <div key={text} className="flex items-center justify-between gap-4">
         <dt>{t(text)}</dt>
         <dd className="flex gap-1">

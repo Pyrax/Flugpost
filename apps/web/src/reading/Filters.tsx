@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { useAlertCount } from '../app/alerts.ts'
 import { pathOf, type Route } from '../app/router.ts'
 import { Count } from '../ui/index.tsx'
+import { Pointed } from './Pointed.tsx'
 import { Swipes } from './Swipes.tsx'
 
 /** How far the line was moved. It is the same line above the front page and above a list. */
@@ -81,6 +82,7 @@ export function Filters({ route }: { route: Route }) {
 export const HomeTools = () => (
   <>
     <Swipes />
+    <Pointed />
     <Filters route={{ view: 'home' }} />
   </>
 )
