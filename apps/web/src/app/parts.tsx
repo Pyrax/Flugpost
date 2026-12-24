@@ -1,27 +1,47 @@
 import { t } from '@flugpost/app/language'
-import { Component, lazy, type ReactNode } from 'react'
+import { Component, type ComponentType, type JSX, lazy, type ReactNode, useState } from 'react'
 import { Problem } from '../ui/index.tsx'
 
+type Load<Props> = () => Promise<ComponentType<Props>>
 const parts: (() => Promise<unknown>)[] = []
 
-const part: typeof lazy = (load) => {
-  parts.push(load)
-  return lazy(load)
+/** Once it is here it shows at once, which a lazy component of React never does the first time. */
+function part<Props extends object>(load: Load<Props>) {
+  let ready: ComponentType<Props> | undefined
+  let loading: Promise<{ default: ComponentType<Props> }> | undefined
+  const get = () => {
+    loading ??= load().then(
+      (Part) => {
+        ready = Part
+        return { default: Part }
+      },
+      (error) => {
+        // The next one who needs it tries again.
+        loading = undefined
+        throw error
+      },
+    )
+    return loading
+  }
+  const Late = lazy(get)
+  // biome-ignore lint/correctness/noComponentHookFactories: each part is made only once, when the app starts
+  function Part(props: Props) {
+    const [Now] = useState(() => ready ?? Late)
+    return <Now {...(props as Props & JSX.IntrinsicAttributes)} />
+  }
+  parts.push(get)
+  return Object.assign(Part, { prepare: () => (ready ? undefined : get()) })
 }
 
 /** Views that are loaded after the start, so that the first page appears sooner. */
-export const Summaries = part(() =>
-  import('../views/Summaries.tsx').then((m) => ({ default: m.Summaries })),
-)
-export const Feeds = part(() => import('../views/Feeds.tsx').then((m) => ({ default: m.Feeds })))
+export const Summaries = part(() => import('../views/Summaries.tsx').then((m) => m.Summaries))
+export const Feeds = part(() => import('../views/Feeds.tsx').then((m) => m.Feeds))
 export const SettingsView = part(() =>
-  import('../views/settings/index.tsx').then((m) => ({ default: m.SettingsView })),
+  import('../views/settings/index.tsx').then((m) => m.SettingsView),
 )
-export const Shortcuts = part(() =>
-  import('../views/settings/More.tsx').then((m) => ({ default: m.Shortcuts })),
-)
+export const Shortcuts = part(() => import('../views/settings/More.tsx').then((m) => m.Shortcuts))
 export const RuleAboutArticle = part(() =>
-  import('../views/settings/Rules.tsx').then((m) => ({ default: m.RuleAboutArticle })),
+  import('../views/settings/Rules.tsx').then((m) => m.RuleAboutArticle),
 )
 export const Welcome = lazy(() =>
   import('../views/Welcome.tsx').then((m) => ({ default: m.Welcome })),

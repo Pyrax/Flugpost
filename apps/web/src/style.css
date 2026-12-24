@@ -283,6 +283,12 @@
   .dialog::backdrop {
     background: rgb(0 0 0 / 0.5);
   }
+  .dialog[open] {
+    animation: rise 200ms var(--ease);
+  }
+  .dialog[open]::backdrop {
+    animation: appear 200ms;
+  }
   .dialog-body {
     display: flex;
     flex-direction: column;
@@ -433,6 +439,8 @@
     gap: 0.6rem;
     padding: 2.5rem 1rem;
     color: var(--muted);
+    /* A short wait is over before anyone has to see it. */
+    animation: appear 200ms 300ms backwards;
   }
   .empty {
     display: flex;
@@ -554,6 +562,17 @@
     opacity: 1;
     color: var(--on-scene-accent);
     font-weight: 600;
+  }
+  /* Every name has the room of its bold letters already, so nothing beside it moves. */
+  .nav-name {
+    display: inline-grid;
+  }
+  .nav-name::after {
+    content: attr(data-name) / "";
+    height: 0;
+    overflow: hidden;
+    font-weight: 600;
+    visibility: hidden;
   }
   .nav .count {
     margin-inline-start: 0.3rem;
@@ -702,9 +721,9 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 5;
   }
+  /* Lighter letters would break into other lines, and the list would jump. */
   .row[data-read="true"] .row-title {
     color: var(--muted);
-    font-weight: 400;
   }
   .row-excerpt {
     margin-top: 0.3rem;

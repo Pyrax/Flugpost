@@ -381,6 +381,21 @@ export function useDraft<Value extends string | number>(
   }
 }
 
+/** Pictures that were on the screen before. */
+const known = new Set<string>()
+
+/** A picture that was on the screen before is there at once, and any other appears softly. */
+export const soft = (address: string, eager?: boolean) =>
+  ({
+    src: address,
+    loading: eager || known.has(address) ? 'eager' : 'lazy',
+    decoding: known.has(address) ? 'sync' : 'async',
+    onLoad({ currentTarget }: { currentTarget: HTMLImageElement }) {
+      if (!known.has(address)) currentTarget.animate({ opacity: [0.3, 1] }, 200)
+      known.add(address)
+    },
+  }) as const
+
 /** A photo from a feed. When it cannot be loaded it disappears instead of showing a broken picture. */
 export function Photo({
   src,
@@ -397,10 +412,8 @@ export function Photo({
   if (!src || broken === src) return null
   return (
     <img
-      src={photoFrom(src)}
+      {...soft(photoFrom(src), eager)}
       alt={alt}
-      loading={eager ? 'eager' : 'lazy'}
-      decoding="async"
       referrerPolicy="no-referrer"
       draggable={false}
       className={cx('photo', className)}

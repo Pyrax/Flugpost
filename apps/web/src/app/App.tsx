@@ -16,7 +16,7 @@ import { ruleAbout } from '@flugpost/app/rules'
 import { canListen, pause, speech } from '@flugpost/app/speech'
 import { useSyncStopped } from '@flugpost/app/sync'
 import { dismiss, toasts } from '@flugpost/app/toast'
-import type { Plugin } from '@flugpost/core'
+import type { Client, Plugin } from '@flugpost/core'
 import type { Query } from '@tanstack/react-query'
 import {
   Bell,
@@ -30,7 +30,7 @@ import {
   ScrollText,
   Search,
 } from 'lucide-react'
-import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
+import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PluginPage, useNewArticleHooks, usePlugins } from '../plugins/host.tsx'
 import { ArticleMenu } from '../reading/ArticleMenu.tsx'
@@ -46,13 +46,13 @@ import { loadedTheme, loadTheme } from '../themes/index.ts'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, cx, Dialog, Empty, IconButton, Loading, Problem, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
-import { ChatPage, ChatPanel } from '../views/Chat.tsx'
+import { ChatPage, ChatPanel, isAsking } from '../views/Chat.tsx'
 import { HomeScreen, rememberOpened } from '../views/Home.tsx'
 import { useAlerts } from './alerts.ts'
 import { serverOffer } from './arrivals.ts'
 import { saveToBrowserFolder } from './folder.ts'
 import { useKeys } from './keys.ts'
-import { useMoves } from './moves.ts'
+import { softly, useMoves } from './moves.ts'
 import {
   Careful,
   Feeds,
@@ -63,6 +63,7 @@ import {
   Summaries,
   Welcome,
 } from './parts.tsx'
+import { prepare, prepareStart } from './prepare.ts'
 import {
   goBack,
   navigate,
@@ -91,15 +92,28 @@ const lists = new Set<Route['view']>([
 /** Whoever skipped the first screen is not asked again on this device. */
 const startedKey = 'flugpost:started'
 
+/** The pictures behind the page. */
+const scenery = () =>
+  Promise.allSettled(
+    [...document.querySelectorAll<HTMLImageElement>('.scene img')]
+      .filter((picture) => picture.checkVisibility())
+      .map((picture) => picture.decode()),
+  )
+
 /** The theme of the settings, once its code and pictures are here. Until then the old one stays. */
 function useTheme(): ThemeModule | undefined {
   const { data: settings, isStale } = useData('settings.get')
   const { data: plugins } = useData('plugins.list')
   const now = look.use()
   const [theme, setTheme] = useState(() => loadedTheme(now.theme))
+  const shown = useRef(now)
   useEffect(() => {
     // The look of this device is newer than settings that were kept from the last time.
-    if (settings && plugins && !isStale) look.set(lookOf(settings, plugins as Plugin[]))
+    if (settings && plugins && !isStale)
+      look.set((now) => {
+        const next = lookOf(settings, plugins as Plugin[])
+        return JSON.stringify(next) === JSON.stringify(now) ? now : next
+      })
   }, [settings, plugins, isStale])
   useEffect(() => {
     let old = false
@@ -109,7 +123,10 @@ function useTheme(): ThemeModule | undefined {
         applyLook(now)
         setTheme(next)
       }
-      change()
+      // At the start there is nothing yet that could change.
+      if (now === shown.current) change()
+      else softly(change, scenery)
+      shown.current = now
     })
     return () => {
       old = true
@@ -130,6 +147,7 @@ export function App() {
   useChatEvents()
   const theme = useTheme()
   const { data: feeds, error } = useData('feeds.list')
+  const isComplete = useFirstPage(client)
   // Someone without feeds sees the welcome screen until they are done there, also after they added the first one.
   const [welcoming, setWelcoming] = useState<boolean>()
   if (feeds && welcoming === undefined)
@@ -145,14 +163,14 @@ export function App() {
     if (feeds?.feeds.length) setWelcoming(false)
   }
   useTimeZone()
-  useShell(Boolean(error || (theme && feeds)))
+  useShell(Boolean(error || (theme && feeds && isComplete)))
   if (error && !feeds)
     return (
       <div className="grid h-full place-items-center">
         <Problem error={error} retry={() => void queries.refetchQueries()} />
       </div>
     )
-  if (!theme || !feeds) return <Loading />
+  if (!theme || !feeds || !isComplete) return <Loading />
   if (welcoming && !syncing)
     return (
       <Suspense fallback={<Loading />}>
@@ -173,6 +191,19 @@ export function App() {
   return <Main theme={theme} />
 }
 
+/** The first page appears as a whole. On a slow server it does not have to be complete. */
+function useFirstPage(client: Client): boolean {
+  const [needed] = useState(() => prepareStart(client, readRoute()))
+  const [isComplete, setComplete] = useState(!needed)
+  useEffect(() => {
+    const done = () => setComplete(true)
+    void needed?.then(done)
+    const timer = setTimeout(done, 500)
+    return () => clearTimeout(timer)
+  }, [needed])
+  return isComplete
+}
+
 /** Quiet hours and daily summaries need to know when it is night here. */
 function useTimeZone() {
   const client = useClient()
@@ -186,6 +217,7 @@ function useTimeZone() {
 }
 
 function Main({ theme }: { theme: ThemeModule }) {
+  const client = useClient()
   const route = useRoute()
   const [help, setHelp] = useState(false)
   useShortcuts(() => setHelp(true))
@@ -193,7 +225,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useAlerts()
   useSyncStopped(route.view === 'settings', () => navigate({ view: 'settings', id: 'sync' }))
   useFolderSaving()
-  useMoves()
+  useMoves((route, isReturn) => prepare(client, route, isReturn))
   useMoveSound(route)
   useReturnToPlace(route)
   const isRule = Boolean(ruleAbout.use())
@@ -202,6 +234,10 @@ function Main({ theme }: { theme: ThemeModule }) {
     return () => clearTimeout(timer)
   }, [])
   const isList = lists.has(route.view)
+  const isHome = route.view === 'home' && !route.article
+  // Behind an article or another page, Home stays as it is. So whoever comes back finds the same place at once.
+  const [hasHome, setHasHome] = useState(isHome)
+  if (isHome && !hasHome) setHasHome(true)
   const nav = useNav(route).find(({ on }) => on)?.label
   const tab =
     route.view === 'feeds' &&
@@ -247,6 +283,13 @@ function Main({ theme }: { theme: ThemeModule }) {
       <Top route={route} />
       <Checking />
       <main className="main" id="main" tabIndex={-1}>
+        {hasHome && (
+          <Careful place={`home ${isHome}`}>
+            <Activity mode={isHome ? 'visible' : 'hidden'}>
+              <HomeScreen theme={theme} />
+            </Activity>
+          </Careful>
+        )}
         <Careful place={`${route.view} ${route.id} ${route.article}`}>
           <Suspense fallback={<Loading />}>
             <Screen route={route} theme={theme} />
@@ -296,15 +339,14 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
     case 'plugin':
       return <PluginPage id={route.id ?? ''} />
     default:
-      return <HomeScreen theme={theme} />
+      return null
   }
 }
 
 function Reading({ route, theme }: { route: Route; theme: ThemeModule }) {
   const { data } = useData('feeds.list')
   // The assistant needs the room of the feeds.
-  const isAsking = chatPanel.use().open
-  const tree = treeOpen.use() && !isAsking
+  const tree = !isAsking.use() && treeOpen.use()
   const feed = data?.feeds.find(({ id }) => id === route.id)
   const folder = data?.folders.find(({ id }) => id === route.id)
   const titles: Partial<Record<Route['view'], string>> = {
@@ -544,7 +586,9 @@ function Top({ route }: { route: Route }) {
       <nav className="nav" aria-label={t('Main')}>
         {useNav(route).map(({ label, to, on, count }) => (
           <a key={pathOf(to)} href={pathOf(to)} aria-current={on ? 'page' : undefined}>
-            {label}
+            <span className="nav-name" data-name={label}>
+              {label}
+            </span>
             {count ? <span className="count">{number(count)}</span> : null}
           </a>
         ))}
@@ -621,7 +665,14 @@ export function Toasts() {
   return (
     <div ref={box} popover="manual" className="toasts" role="status">
       {list.map(({ id, text, tone, undo, action }) => (
-        <div key={id} className={cx('toast', tone === 'error' && 'toast-error')}>
+        <div
+          key={id}
+          className={cx('toast', tone === 'error' && 'toast-error')}
+          // It moves in only once, and not again with every message that comes after it.
+          onAnimationEnd={({ currentTarget }) => {
+            currentTarget.style.animation = 'none'
+          }}
+        >
           {tone === 'busy' && <Spinner className="shrink-0" />}
           <span className="py-1">{text}</span>
           {(undo || action) && (

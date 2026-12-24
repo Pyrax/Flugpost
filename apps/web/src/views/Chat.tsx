@@ -13,10 +13,12 @@ import {
 } from '@flugpost/app/chat'
 import { useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
 import type { Pending } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, ShieldQuestion, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { softly } from '../app/moves.ts'
 import { navigate, useLayer } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
@@ -330,9 +332,15 @@ function ChatTools({ page }: { page?: boolean }) {
   )
 }
 
+/** Whether the assistant is on the screen. It comes and goes together with the room that others make for it. */
+export const isAsking = store(false)
+chatPanel.subscribe(() => {
+  if (chatPanel.get().open !== isAsking.get()) softly(() => isAsking.set(chatPanel.get().open))
+})
+
 /** The assistant next to the article, so both stay visible. */
 export function ChatPanel() {
-  const { open } = chatPanel.use()
+  const open = isAsking.use()
   const panel = useRef<HTMLElement>(null)
   const close = () => chatPanel.set((now) => ({ ...now, open: false }))
   // On a phone it covers everything, so the back button closes it. Beside a page it leaves the button alone.

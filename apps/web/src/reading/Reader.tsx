@@ -74,7 +74,6 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
   // biome-ignore lint/correctness/useExhaustiveDependencies: another article starts at its top
   useEffect(() => {
     scroller.current?.scrollTo(0, 0)
-    scroller.current?.style.setProperty('--progress', '0')
     // Whoever uses a keyboard or a screen reader continues in the article and not in the list.
     scroller.current?.focus({ preventScroll: true })
   }, [id])
@@ -89,13 +88,6 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
         aria-label={article?.title ?? t('Article')}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
         tabIndex={0}
-        onScroll={({ currentTarget: box }) => {
-          const room = box.scrollHeight - box.clientHeight
-          box.style.setProperty(
-            '--progress',
-            String(room > 0 ? Math.min(1, box.scrollTop / room) : 1),
-          )
-        }}
       >
         {isPending ? (
           <Loading />
@@ -199,7 +191,7 @@ function Text({
   const lang = langOf(article)
   const [wasWhole] = useState(state === 'here')
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <Content nodes={start} lang={lang} />
       {isComing ? (
         <p className="rest" role="status">
@@ -215,7 +207,7 @@ function Text({
         )
       )}
       {rest.length > 0 && (
-        <div className={cx('grid gap-5', !wasWhole && 'appear')}>
+        <div className={cx('grid grid-cols-1 gap-5', !wasWhole && 'appear')}>
           <Content nodes={rest} lang={lang} />
         </div>
       )}

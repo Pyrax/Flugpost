@@ -1,8 +1,6 @@
-import { queries, useClient } from '@flugpost/app/data'
-import type { Client } from '@flugpost/core'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import { pathOf, type Route, setMover } from './router.ts'
+import { cameBack, pathOf, type Route, setMover } from './router.ts'
 
 /** Lists and articles share the screen when there is room, and then nothing has to move. */
 const isAlone = ({ view }: Route) =>
@@ -56,28 +54,52 @@ function cutOf(element: HTMLElement | undefined): string {
   return `inset(${part(seen.top - top)} 0 ${part(bottom - seen.bottom)})`
 }
 
+/** Milliseconds that a tap may take until the next page is there. A slow page shows itself how far it is. */
+const patience = 250
 let latest = 0
 
-async function move(client: Client, before: Route, after: Route, show: () => void): Promise<void> {
+/** What moves in by itself is in its place at once. The depth of the pictures follows the page and not the clock. */
+export function finishMoves(part: Element | null | undefined): void {
+  for (const motion of part?.getAnimations({ subtree: true }) ?? []) {
+    const isEndless = motion.effect?.getComputedTiming().endTime === Number.POSITIVE_INFINITY
+    if (motion.timeline === document.timeline && !isEndless) motion.finish()
+  }
+}
+
+const isStill = () =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches || !('startViewTransition' in document)
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+/** Changes the page in one soft step. `ready` tells what it still needs then, and the old one stays for so long. */
+export function softly(change: () => void, ready?: () => Promise<unknown>): void {
+  if (isStill() || document.hidden) {
+    change()
+    return
+  }
+  const transition = document.startViewTransition(async () => {
+    flushSync(change)
+    if (ready) await Promise.race([ready(), wait(600)])
+  })
+  // Another movement may begin before this one is over.
+  transition.ready.catch(() => {})
+}
+
+async function move(
+  before: Route,
+  after: Route,
+  waiting: Promise<unknown> | undefined,
+  show: () => void,
+): Promise<void> {
   const turn = ++latest
   const isOpening = Boolean(after.article)
   const story = isOpening ? after : before
   const isPair =
     before.view === after.view && before.id === after.id && Boolean(before.article) !== isOpening
-  const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (!isPair || isStill || !isAlone(after) || !('startViewTransition' in document)) return show()
-  if (isOpening) {
-    const id = after.article ?? ''
-    // The article is there when the photo starts, but nobody waits for a slow one.
-    await Promise.race([
-      queries.prefetchQuery({
-        queryKey: ['articles.get', { id }],
-        queryFn: () => client.call('articles.get', { id }),
-      }),
-      new Promise((done) => setTimeout(done, 160)),
-    ])
+  if (waiting) {
+    await Promise.race([waiting, wait(patience)])
     if (turn !== latest) return
   }
+  if (!isPair || isStill() || !isAlone(after)) return show()
   const from = find(story, !isOpening)
   from?.element.style.setProperty('view-transition-name', from.name)
   let to: ReturnType<typeof find>
@@ -90,7 +112,7 @@ async function move(client: Client, before: Route, after: Route, show: () => voi
     to = from && find(story, isOpening)
     to?.element.style.setProperty('view-transition-name', to.name)
     // The photo flies to where it stays, so its story must not grow at the same time.
-    for (const motion of to?.element.closest('.story')?.getAnimations() ?? []) motion.finish()
+    finishMoves(to?.element.closest('.story'))
   })
   const measure = () => root.style.setProperty('--cut-to', cutOf(to?.element))
   const measureTwice = () => {
@@ -103,11 +125,16 @@ async function move(client: Client, before: Route, after: Route, show: () => voi
   to?.element.style.removeProperty('view-transition-name')
 }
 
-/** The way from a story into its article and back is one movement. */
-export function useMoves(): void {
-  const client = useClient()
+/** The way from a story into its article and back is one movement. `prepare` loads what the next page begins with. */
+export function useMoves(
+  prepare: (route: Route, isReturn: boolean) => Promise<unknown> | undefined,
+): void {
+  const load = useRef(prepare)
+  load.current = prepare
   useEffect(() => {
-    setMover((before, after, show) => void move(client, before, after, show))
+    setMover(
+      (before, after, show) => void move(before, after, load.current(after, cameBack()), show),
+    )
     return () => setMover(undefined)
-  }, [client])
+  }, [])
 }

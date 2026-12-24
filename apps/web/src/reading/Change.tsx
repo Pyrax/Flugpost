@@ -142,7 +142,7 @@ export function ArticleText({
       {version === 'original' && content}
       {version === 'ai' && <AiText text={change.content} />}
       {version === 'compare' && (
-        <div className="grid gap-5">
+        <div className="grid grid-cols-1 gap-5">
           <Comparison before={original} after={change.content} />
           {change.contentPrompt && <Prompt text={change.contentPrompt} />}
         </div>
@@ -156,7 +156,7 @@ function Comparison({ before, after }: { before: string; after: string }) {
   // A translation shares almost no words with its original, so both stand side by side.
   if (kept < 0.35)
     return (
-      <div className="grid gap-6 @2xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 @2xl:grid-cols-2">
         <section>
           <h3 className="mb-2 font-semibold text-muted text-sm">{t('Original')}</h3>
           <div className="prose prose-small whitespace-pre-line">{before}</div>
