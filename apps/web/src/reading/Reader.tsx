@@ -318,11 +318,11 @@ function Note({ article }: { article: Article }) {
   const run = useRun()
   const open = noteEditor.use() === article.id
   const [draft, setDraft] = useState<string>()
-  const [wasOpen, setWasOpen] = useState(open)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    // Not when it closes, because the text is saved after that.
-    if (open) setDraft(undefined)
+  const [known, setKnown] = useState(article.noteText)
+  if (known !== article.noteText) {
+    setKnown(article.noteText)
+    // The article has the draft now, or something newer. Until then, without a connection, it is only here.
+    if (!open) setDraft(undefined)
   }
   const text = draft ?? article.noteText
   const box = useRef<HTMLTextAreaElement>(null)
