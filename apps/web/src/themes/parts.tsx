@@ -1,8 +1,8 @@
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
-import type { HomeModel } from '@flugpost/app/home'
-import { dayName, t } from '@flugpost/app/language'
+import type { HomeModel, PlacedSection } from '@flugpost/app/home'
+import { dayName, plural, t } from '@flugpost/app/language'
 import { plainRow } from '@flugpost/app/settings'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import type { ArticleRow } from '@flugpost/core'
@@ -13,6 +13,7 @@ import { AiText } from '../reading/Content.tsx'
 import { Meta, Row } from '../reading/Row.tsx'
 import { SwipeHint } from '../reading/Swipes.tsx'
 import { cx, Photo } from '../ui/index.tsx'
+import { FoldersHere } from './FoldersHere.tsx'
 
 export const storyPath = (article: ArticleRow) => pathOf({ view: 'home', article: article.id })
 
@@ -141,7 +142,10 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
   let day = dayName(Date.now())
   return (
     <section className="latest">
-      <h2 className="head latest-title">{t('Latest')}</h2>
+      <div className="latest-title">
+        <h2 className="head">{t('Latest')}</h2>
+        <FoldersHere />
+      </div>
       <SwipeHint />
       {articles.map((article) => {
         const name = dayName(article.publishedAt)
@@ -167,17 +171,65 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
   )
 }
 
-/** What comes after the first screen. The children stand above the briefing. */
+/** The folders that someone gave a place on the front page, each with its first unread stories. */
+export function Sections({
+  home,
+  sections,
+  panel,
+}: {
+  home: HomeModel
+  sections: PlacedSection[]
+  /** The class of the panel that a theme puts around each of them. */
+  panel?: string
+}) {
+  if (sections.length === 0) return null
+  return (
+    <div className="sections">
+      {sections.map(({ id, name, unread, articles, isAbove }) => {
+        const path = pathOf({ view: 'folder', id })
+        return (
+          <section key={id} data-folder={id} className={cx('section', panel)} aria-label={name}>
+            <div className="section-head">
+              <h2 className="head section-title">
+                <a href={path}>{name}</a>
+              </h2>
+              {articles.length > 0 || (unread > 0 && !isAbove) ? (
+                <a href={path} className="section-more">
+                  {/* What came in the meantime does not push the page away under someone who reads it. */}
+                  {articles.length > 0 ? t('Show all') : plural(unread, '{n} unread', '{n} unread')}
+                </a>
+              ) : (
+                <span className="section-more">{t(isAbove ? 'See above' : 'All read')}</span>
+              )}
+            </div>
+            {articles.length > 0 && (
+              <div className="section-stories">
+                {articles.map((article) => (
+                  <Story key={article.id} article={article} home={home} look="brief" />
+                ))}
+              </div>
+            )}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+/** What comes after the first screen: the folders, and below them the briefing with the children above it, and the list. */
 export const Hold = ({
   home,
+  sections,
   articles,
   children,
 }: {
   home: HomeModel
+  sections: PlacedSection[]
   articles: ArticleRow[]
   children?: ReactNode
 }) => (
   <div className="hold">
+    <Sections home={home} sections={sections} />
     {(children || home.briefing !== null) && (
       <div className="hold-side">
         {children}

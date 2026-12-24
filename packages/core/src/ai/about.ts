@@ -24,7 +24,7 @@ const mainPages: Page[] = [
   [
     'home',
     'Home',
-    'what is new since the last visit. A story that several outlets report is one entry. With an AI, there is also a short briefing.',
+    'what is new since the last visit. A story that several outlets report is one entry. With an AI, there is also a short briefing. **Folders**, beside **Latest**, gives folders a section of their own there with what is unread in them, which is good for feeds that rarely have something. No folder has one from the start.',
   ],
   [
     'unread',
@@ -42,7 +42,7 @@ const mainPages: Page[] = [
   [
     'feeds',
     'Feeds',
-    '**Your feeds**: add a website or feed by its address, **New folder**, and behind the three dots **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications), and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**.',
+    '**Your feeds**: add a website or feed by its address, **New folder**, and behind the three dots **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications), those of a folder also **Show on the front page**, and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**.',
   ],
   [
     'feeds/discover',
@@ -157,7 +157,7 @@ ${pagesOf(surroundings)
   .map(([path, name, about]) => `- page:${path} **${name}**: ${about}`)
   .join('\n')}
 
-On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts. The icons at the top right are the search, you (speech bubble) and the settings (gear). At the top of this chat, the clock opens **Earlier chats**.
+On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts, and ends with **New folder**. The icons at the top right are the search, you (speech bubble) and the settings (gear). At the top of this chat, the clock opens **Earlier chats**.
 Above a list are **Mark all as read** (when much of it is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is there too, on a phone by pulling the page down.
 An open article has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article**, **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and **Use the original title**.
 With a finger, on Home and in lists, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu.${surroundings.host.kind === 'desktop' ? ' The right mouse button opens the same menu.' : ''} On a keyboard, ? shows all keys, such as j and k for the next and the previous article.

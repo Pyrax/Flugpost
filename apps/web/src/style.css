@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./parts.css" layer(components);
 @import "./article.css" layer(components);
+@import "./sections.css" layer(components);
 @import "./moves.css" layer(components);
 @import "./controls.css" layer(components);
 @import "./frame.css" layer(components);
