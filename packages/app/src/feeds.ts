@@ -130,7 +130,7 @@ export function useSources(query = ''): Source[] {
   })
 }
 
-export function useSource(source: Source, language: Language, open: (id: string) => void) {
+export function useSource(source: Source, language: Language, open?: (id: string) => void) {
   const client = useClient()
   return useFinder(
     open,
@@ -324,13 +324,14 @@ function useLeaving(
     const left: Left[] = []
     for (const feed of feeds) if ((await run(command, { id: feed.id })) !== false) left.push(feed)
     const [first] = left
-    if (!first) return
+    if (!first) return false
     toast(say(left.length, first.title), {
       undo: async () => {
         for (const { id, isAside } of left)
           await run(isAside ? 'feeds.setAside' : 'feeds.restore', { id })
       },
     })
+    return true
   }
 }
 

@@ -406,7 +406,7 @@ export const SearchField = ({
 }: ComponentProps<'input'> & { label: string }) => (
   <label className={cx('relative flex-1', className)}>
     <Search aria-hidden className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-    <input {...props} className="input !ps-9" aria-label={label} placeholder={label} />
+    <input placeholder={label} {...props} className="input !ps-9" aria-label={label} />
   </label>
 )
 

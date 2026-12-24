@@ -33,7 +33,8 @@ function readSearch(input: string): Term[][] {
   for (const [, minus, name, phrase, word] of input.matchAll(
     /(-)?(?:([a-z]+):)?(?:"([^"]*)"|([^\s"]+))/giu,
   )) {
-    const field = name?.toLowerCase()
+    const typed = name?.toLowerCase()
+    const field = typed && (otherNames[typed] ?? typed)
     const isField = field !== undefined && fields.has(field)
     // An address or a time has a colon too, but no field.
     const text = phrase ?? (field && !isField ? `${name}:${word}` : (word ?? ''))
@@ -60,6 +61,9 @@ function readSearch(input: string): Term[][] {
   }
   return groups
 }
+
+/** What other readers call them. */
+const otherNames: Record<string, string> = { feed: 'site', intitle: 'title' }
 
 const days: Record<string, number> = { today: 0, yesterday: 1, week: 7, month: 30, year: 365 }
 

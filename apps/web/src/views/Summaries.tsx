@@ -5,7 +5,9 @@ import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import {
   factsOf,
   lengths,
+  nextSummary,
   type SummaryFilter,
+  scheduleLine,
   summaryFilters,
   useNewSummary,
 } from '@flugpost/app/summaries'
@@ -44,7 +46,10 @@ export function Summaries({ id }: { id?: string }) {
   const trouble = useAiTrouble()
   const kind = filter === 'every' ? undefined : filter
   const { data, error, refetch } = useData('summaries.list', { kind }, { keep: true })
+  const { data: settings } = useData('settings.get')
+  // Beside the list there is always one open. On a phone there is only the list.
   const shown = id ?? data?.[0]?.id
+  const isAlone = matchMedia('(max-width: 820px)').matches
 
   return (
     <div className="split" data-open={Boolean(id)}>
@@ -63,6 +68,14 @@ export function Summaries({ id }: { id?: string }) {
             onChange={setFilter}
             className="segments-small"
           />
+          {settings && (
+            <p className="px-1 pt-2.5 pb-1.5 text-muted text-sm">
+              {scheduleLine(settings.digests, filter)}{' '}
+              <a className="link" href={pathOf({ view: 'settings', id: 'summaries' })}>
+                {t(nextSummary(settings.digests, filter, Date.now()) ? 'Change' : 'Switch on')}
+              </a>
+            </p>
+          )}
         </div>
         <div className="pane-scroll">
           {trouble && <p className="border-line border-b px-4 py-3 text-alert">{trouble}</p>}
@@ -79,7 +92,7 @@ export function Summaries({ id }: { id?: string }) {
                 </Button>
               }
             >
-              {t('A daily summary is written every morning. You can also ask for one now.')}
+              {t('They compare what your outlets say. You can ask for one at any time.')}
             </Empty>
           ) : (
             data.map((summary) => (
@@ -87,7 +100,7 @@ export function Summaries({ id }: { id?: string }) {
                 key={summary.id}
                 href={pathOf({ view: 'summaries', id: summary.id })}
                 className="row"
-                aria-current={summary.id === shown || undefined}
+                aria-current={summary.id === (isAlone ? id : shown) || undefined}
               >
                 <span className="min-w-0">
                   <span className="row-title">{summary.title}</span>
@@ -105,7 +118,11 @@ export function Summaries({ id }: { id?: string }) {
       <div className="pane article">
         {shown ? <SummaryView key={shown} id={shown} /> : <div className="reader-blank" />}
       </div>
-      <Create open={creating} onClose={() => setCreating(false)} />
+      <Create
+        open={creating}
+        length={filter === 'week' || filter === 'month' ? filter : 'day'}
+        onClose={() => setCreating(false)}
+      />
     </div>
   )
 }
@@ -116,19 +133,24 @@ function SummaryView({ id }: { id: string }) {
   const { data: summary, error } = useData('summaries.get', { id })
   const { data: settings } = useData('settings.get')
   const [dialog, confirm] = useConfirm()
-  if (error) return <Problem error={error} />
+  const back = (
+    <Button look="quiet" className="back back-phone" onClick={() => goBack({ view: 'summaries' })}>
+      <ArrowLeft className="size-5" /> {t('Back')}
+    </Button>
+  )
+  if (error)
+    return (
+      <>
+        <div className="reader-tools">{back}</div>
+        <Problem error={error} />
+      </>
+    )
   if (!summary) return <Loading />
 
   return (
     <>
       <div className="reader-tools">
-        <Button
-          look="quiet"
-          className="back back-phone"
-          onClick={() => goBack({ view: 'summaries' })}
-        >
-          <ArrowLeft className="size-5" /> {t('Back')}
-        </Button>
+        {back}
         <div className="ms-auto flex items-center">
           {canListen() && (
             <Button
@@ -239,11 +261,20 @@ function WrittenBy({ summary }: { summary: Summary }) {
   )
 }
 
-function Create({ open, onClose }: { open: boolean; onClose: () => void }) {
+function Create({
+  open,
+  length,
+  onClose,
+}: {
+  open: boolean
+  /** What the list shows is what someone most likely wants. */
+  length: 'day' | 'week' | 'month'
+  onClose: () => void
+}) {
   const { period, topic, change, busy, write } = useNewSummary()
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new summary begins without a topic
   useEffect(() => {
-    if (open) change({ topic: '' })
+    if (open) change({ topic: '', period: length })
   }, [open])
   return (
     <Dialog title={t('New summary')} open={open} onClose={onClose}>

@@ -15,7 +15,7 @@ import {
 import { ruleAbout } from '@flugpost/app/rules'
 import { canListen, pause, speech } from '@flugpost/app/speech'
 import { useSyncStopped } from '@flugpost/app/sync'
-import { dismiss, toasts } from '@flugpost/app/toast'
+import { dismiss, toast, toasts, undoLast } from '@flugpost/app/toast'
 import type { Client, Plugin } from '@flugpost/core'
 import type { Query } from '@tanstack/react-query'
 import { Bell, Blocks, Settings as Gear, MessageCircle, Search } from 'lucide-react'
@@ -45,6 +45,7 @@ import { softly, useMoves } from './moves.ts'
 import {
   Careful,
   Feeds,
+  FeedTools,
   loadParts,
   RuleAboutArticle,
   SettingsView,
@@ -194,6 +195,12 @@ function useFirstPage(client: Client): boolean {
   return isComplete
 }
 
+/** What has a way back of its own needs no header on a phone, and a text to read no tabs either. */
+function aloneOf({ view, id, article }: Route): 'text' | 'page' | undefined {
+  if (article || (view === 'summaries' && id)) return 'text'
+  return view === 'settings' && id ? 'page' : undefined
+}
+
 /** Quiet hours and daily summaries need to know when it is night here. */
 function useTimeZone() {
   const client = useClient()
@@ -256,7 +263,7 @@ function Main({ theme }: { theme: ThemeModule }) {
               ? 'home'
               : 'page'
       }
-      data-article={Boolean(route.article)}
+      data-alone={aloneOf(route)}
     >
       {/* biome-ignore lint/a11y/useValidAnchor: the address holds the page, so the jump needs a handler */}
       <a
@@ -363,6 +370,14 @@ function Reading({ route, theme }: { route: Route; theme: ThemeModule }) {
         route={route}
         title={titles[route.view] ?? ''}
         heading={route.view === 'search' ? <SearchBox route={route} /> : undefined}
+        tools={
+          route.view === 'feed' &&
+          route.id && (
+            <Suspense>
+              <FeedTools id={route.id} />
+            </Suspense>
+          )
+        }
         empty={<NothingHere route={route} />}
       />
       {route.article ? (
@@ -393,14 +408,24 @@ function Hint({ route }: { route: Route }) {
 
 function SearchBox({ route }: { route: Route }) {
   const [text, setText] = useState(route.id ?? '')
+  /** The words that this field knows from the address, or has put there itself. */
+  const known = useRef(route.id)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: others come from a link or the back button
   useEffect(() => {
-    if (text.trim() === (route.id ?? '')) return
-    const timer = setTimeout(
-      () => navigate({ view: 'search', id: text.trim() || undefined }, { replace: true }),
-      250,
-    )
+    const { view, id } = readRoute()
+    if (view !== 'search' || id === known.current) return
+    known.current = id
+    setText(id ?? '')
+  }, [route.id])
+  useEffect(() => {
+    const id = text.trim() || undefined
+    if (id === known.current) return
+    const timer = setTimeout(() => {
+      known.current = id
+      navigate({ view: 'search', id }, { replace: true })
+    }, 250)
     return () => clearTimeout(timer)
-  }, [text, route.id])
+  }, [text])
   return (
     <label className="relative min-w-0 flex-1">
       <Search
@@ -418,7 +443,11 @@ function SearchBox({ route }: { route: Route }) {
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') event.currentTarget.blur()
+          if (event.key === 'Escape') {
+            // The browser would empty the field.
+            event.preventDefault()
+            event.currentTarget.blur()
+          }
           if (event.key === 'Enter' || event.key === 'ArrowDown') {
             event.preventDefault()
             event.currentTarget.blur()
@@ -477,7 +506,11 @@ function NothingHere({ route }: { route: Route }) {
       if (route.id === 'notes')
         return (
           <Empty title={t('No notes yet')}>
-            {t('Press n in an article and write down what matters to you.')}
+            {t(
+              matchMedia('(pointer: coarse)').matches
+                ? 'Open an article, tap the three dots and write down what matters to you.'
+                : 'Press n in an article and write down what matters to you.',
+            )}
           </Empty>
         )
       return (
@@ -630,7 +663,7 @@ export function Toasts() {
               className="shrink-0 rounded-ui px-3 py-1 font-semibold underline-offset-4 hover:underline"
               onClick={() => {
                 dismiss(id)
-                undo?.()
+                if (undo) undoLast(id)
                 action?.run()
               }}
             >
@@ -650,11 +683,16 @@ function useShortcuts(help: () => void) {
   const actions = useArticleActions()
   const markAll = useMarkAll()
   const refresh = useRefresh(openFeeds)
+  /** The open article, or the one that has the focus in a list. */
+  const here = () =>
+    route.article ??
+    document.activeElement?.closest<HTMLElement>(':is(.row, .story)[data-id]')?.dataset.id
   const article = async () => {
-    if (!route.article) return undefined
+    const id = here()
+    if (!id) return undefined
     return queries.fetchQuery({
-      queryKey: ['articles.get', { id: route.article }],
-      queryFn: () => client.call('articles.get', { id: route.article ?? '' }),
+      queryKey: ['articles.get', { id }],
+      queryFn: () => client.call('articles.get', { id }),
     })
   }
   const next = () => {
@@ -701,10 +739,9 @@ function useShortcuts(help: () => void) {
     },
     n: async (event) => {
       event.preventDefault()
-      const now = await article()
-      if (now) noteEditor.set(now.id)
+      if (route.article) noteEditor.set(route.article)
     },
-    o: () => sendTo.set(route.article),
+    o: () => sendTo.set(here()),
     m: async () => {
       const now = await article()
       if (now) await actions.readStory(now, !now.read)
@@ -726,17 +763,17 @@ function useShortcuts(help: () => void) {
     },
     a: (event) => {
       event.preventDefault()
-      openChat({ articleId: route.article })
+      openChat({ articleId: here() })
     },
     A: () => {
-      if (lists.has(route.view) && route.view !== 'bookmarks') void markAll(inputOf(route))
+      // An empty search would mean every article there is.
+      const isEmpty = route.view === 'search' && !route.id
+      if (lists.has(route.view) && route.view !== 'bookmarks' && !isEmpty)
+        void markAll(inputOf(route))
     },
     r: () => void refresh(),
     z: () => {
-      const last = toasts.get().findLast(({ undo }) => undo)
-      if (!last) return
-      dismiss(last.id)
-      last.undo?.()
+      if (!undoLast()) toast(t('Nothing to undo'))
     },
     '/': (event) => {
       event.preventDefault()

@@ -57,8 +57,14 @@ export function Rules({ kind }: { kind: RuleKind }) {
   const [editing, setEditing] = useState<Rule | 'new'>()
   const [dialog, confirm] = useConfirm()
   const text = ruleKinds[kind]
+  const { settings } = useSettings()
+  const { quiet, alertsAnytime, quietFrom: from, quietTo: to } = settings?.notifications ?? {}
+  const waits = kind === 'alert' && quiet && !alertsAnytime
   return (
-    <Section title={t(text.title)} about={t(text.about)}>
+    <Section
+      title={t(text.title)}
+      about={`${t(text.about)}${waits ? ` ${t('Between {from} and {to} they wait, see Quiet hours below.', { from: from ?? '', to: to ?? '' })}` : ''}`}
+    >
       {rules?.map(({ rule, about }) => (
         <div key={rule.id} className={cx('feed-row', !rule.enabled && 'opacity-60')}>
           <button
@@ -144,7 +150,12 @@ function EditRule({
             form.problem ? (
               <span className="text-alert">{form.problem}</span>
             ) : (
-              form.found || t('Separate several with commas.')
+              <>
+                {form.found || t('Separate several with commas. A word also finds its plural.')}
+                {form.found && form.question.trim() && (
+                  <> {t('The AI has not read them yet. It answers when the next one arrives.')}</>
+                )}
+              </>
             )
           }
           aria-invalid={Boolean(form.problem)}
@@ -189,24 +200,37 @@ function EditRule({
             onChange={(event) => change({ question: event.target.value })}
           />
         )}
-        <details open={where.length > 0}>
-          <summary className="cursor-pointer font-semibold text-[0.9375rem]">
-            {where.length === 0 ? t('In every feed') : t('Only in chosen feeds')}
-          </summary>
-          <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
-            {form.places.map(({ id, name, isFolder }) => (
-              <Checkbox
-                key={id}
-                checked={where.includes(id)}
-                onChange={(on) =>
-                  change({ where: on ? [...where, id] : where.filter((entry) => entry !== id) })
-                }
-              >
-                <span className={cx(isFolder && 'font-semibold')}>{name}</span>
-              </Checkbox>
-            ))}
-          </div>
-        </details>
+        {about ? (
+          <Segments
+            label={t('Where')}
+            value={where.length === 0 ? 'all' : 'here'}
+            options={[
+              ['all', t('In every feed')],
+              ['here', t('Only in {name}', { name: about.feedTitle })],
+            ]}
+            onChange={(place) => change({ where: place === 'here' ? [about.feedId] : [] })}
+            className="justify-self-start"
+          />
+        ) : (
+          <details open={where.length > 0}>
+            <summary className="cursor-pointer font-semibold text-[0.9375rem]">
+              {where.length === 0 ? t('In every feed') : t('Only in chosen feeds')}
+            </summary>
+            <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
+              {form.places.map(({ id, name, isFolder }) => (
+                <Checkbox
+                  key={id}
+                  checked={where.includes(id)}
+                  onChange={(on) =>
+                    change({ where: on ? [...where, id] : where.filter((entry) => entry !== id) })
+                  }
+                >
+                  <span className={cx(isFolder && 'font-semibold')}>{name}</span>
+                </Checkbox>
+              ))}
+            </div>
+          </details>
+        )}
         {kind === 'alert' && (
           <Choice
             label={t('At most each day')}

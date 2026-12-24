@@ -1,12 +1,14 @@
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
+import { toast } from '@flugpost/app/toast'
 import type { ArticleRow } from '@flugpost/core'
-import { Rss } from 'lucide-react'
+import { BookOpen, Rss } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { platform } from '../app/platform.ts'
-import { navigate } from '../app/router.ts'
+import { navigate, readRoute } from '../app/router.ts'
 import { ActionList } from '../ui/menu.tsx'
+import { useArticleActions } from './actions.ts'
 import { articleAt, useQuickActions } from './quick.tsx'
 
 interface Held {
@@ -19,6 +21,16 @@ const held = store<Held | undefined>(undefined)
 
 const holdTime = 450
 const steady = 10
+
+/** What an icon means. A mouse sees it beside the icon, and a finger that holds it sees it as a message. */
+function nameAt(target: EventTarget | null): string | undefined {
+  const button = target instanceof Element ? target.closest('button') : null
+  const hasWords = [...(button?.childNodes ?? [])].some(
+    (part) => part.textContent?.trim() && !(part instanceof Element && !part.checkVisibility()),
+  )
+  if (!button || hasWords) return undefined
+  return (button.ariaLabel ?? button.title.replace(/ \(.\)$/, '')) || undefined
+}
 
 function useHold(): void {
   useEffect(() => {
@@ -36,11 +48,13 @@ function useHold(): void {
       wasHeld = false
       if (event.pointerType === 'mouse' || !event.isPrimary) return
       const article = articleAt(event.target)
-      if (!article) return
+      const name = article ? undefined : nameAt(event.target)
+      if (!article && !name) return
       hold = () => {
         stop()
         wasHeld = true
-        held.set({ article, x: event.clientX, y: event.clientY })
+        if (article) held.set({ article, x: event.clientX, y: event.clientY })
+        else if (name) toast(name)
       }
       timer = setTimeout(hold, holdTime)
     }
@@ -86,9 +100,33 @@ function useHold(): void {
   }, [])
 }
 
+/** For whoever wants articles on their website, a tap in a list or on Home leads there and not into the reader. */
+function useWebsites(isOn: boolean): void {
+  const actions = useArticleActions()
+  const latest = useRef(actions)
+  latest.current = actions
+  useEffect(() => {
+    if (!isOn) return
+    const onClick = (event: MouseEvent) => {
+      const { target, defaultPrevented, button, ctrlKey, metaKey, shiftKey } = event
+      if (defaultPrevented || button !== 0 || ctrlKey || metaKey || shiftKey) return
+      const link = target instanceof Element ? target.closest('.row, .story') : null
+      const article = articleAt(link)
+      if (!article?.url) return
+      event.preventDefault()
+      latest.current.openOriginal(article)
+      if (!article.read) void latest.current.readStory(article, true)
+    }
+    document.addEventListener('click', onClick, { capture: true })
+    return () => document.removeEventListener('click', onClick, { capture: true })
+  }, [isOn])
+}
+
 /** What one can do with an article without opening it. */
 export function ArticleMenu() {
   useHold()
+  const { data: settings } = useData('settings.get')
+  useWebsites(settings?.openOriginal ?? false)
   const now = held.use()
   const latest = useRef(now)
   if (now) latest.current = now
@@ -108,6 +146,11 @@ export function ArticleMenu() {
       items={() => {
         const { read, bookmark, ask, send, share, site } = actionsOf(article)
         return [
+          settings?.openOriginal && {
+            label: t('Open in Flugpost'),
+            icon: <BookOpen />,
+            run: () => navigate({ ...readRoute(), article: article.id }),
+          },
           read,
           bookmark,
           ask,

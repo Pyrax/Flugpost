@@ -10,10 +10,12 @@ import { langOf } from '@flugpost/app/content'
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
+import { choices, useSettings } from '@flugpost/app/settings'
 import { canListen } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
 import type { Article } from '@flugpost/core'
 import {
+  ALargeSmall,
   ArrowLeft,
   ArrowRight,
   BellRing,
@@ -43,7 +45,7 @@ import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx
 import { Button, cx, Loading, Photo, Problem, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
-import { ArticleText, TitleChange } from './Change.tsx'
+import { ArticleText, preferOriginal, TitleChange } from './Change.tsx'
 import { AiText, Content } from './Content.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { sendTo } from './SendTo.tsx'
@@ -383,25 +385,73 @@ function Note({ article }: { article: Article }) {
   )
 }
 
-function Toolbar({ article, list, alone }: { article?: Article; list: Route; alone?: boolean }) {
+/** Larger or smaller text, chosen while the article can be seen. */
+function useTextSize() {
+  const { settings, set } = useSettings()
+  const sizes = choices.textSize()
+  const size = sizes.findIndex(([value]) => value === settings?.textSize)
+  const resize = (step: 1 | -1) => {
+    const [textSize] = sizes[size + step] ?? []
+    return textSize && size >= 0 ? () => void set({ textSize }) : undefined
+  }
+  return {
+    steps: t('Text size'),
+    icon: <ALargeSmall />,
+    value: sizes[size]?.[1] ?? '',
+    less: resize(-1),
+    more: resize(1),
+  }
+}
+
+function Rewrite({ article }: { article: Article }) {
   const actions = useArticleActions()
   const { data: settings } = useData('settings.get')
   const { data: ai } = useData('ai.state')
-  const plugins = usePlugins()
-  const client = useClient()
   const busy = rewriting.use()
-
   const rewrite = async (style: 'translate' | 'shorten' | 'simplify' | 'points') => {
-    if (!article) return
     if (!ai?.ready.texts) return navigate({ view: 'settings', id: 'ai' })
     rewriting.set(article.id)
-    await actions.rewrite(
+    const isDone = await actions.rewrite(
       article.id,
       style,
       style === 'translate' ? settings?.ai.language || 'English' : undefined,
     )
+    if (isDone) preferOriginal(article.id, false)
     rewriting.set(undefined)
   }
+  return (
+    <Menu
+      label={t('Rewrite with AI')}
+      trigger={busy === article.id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />}
+      items={[
+        {
+          heading: ai?.ready.texts
+            ? t('Rewrite with AI. The original stays.')
+            : t('This needs an AI'),
+        },
+        { label: t('Main points'), run: () => void rewrite('points') },
+        { label: t('Shorter'), run: () => void rewrite('shorten') },
+        { label: t('Simpler words'), run: () => void rewrite('simplify') },
+        {
+          label: t('In {language}', { language: settings?.ai.language || t('English') }),
+          run: () => void rewrite('translate'),
+        },
+        !ai?.ready.texts && 'line',
+        !ai?.ready.texts && {
+          label: t('Connect an AI'),
+          run: () => navigate({ view: 'settings', id: 'ai' }),
+        },
+      ]}
+    />
+  )
+}
+
+function Toolbar({ article, list, alone }: { article?: Article; list: Route; alone?: boolean }) {
+  const actions = useArticleActions()
+  const { data: settings } = useData('settings.get')
+  const textSize = useTextSize()
+  const plugins = usePlugins()
+  const client = useClient()
 
   return (
     <div className="reader-tools">
@@ -435,35 +485,13 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             <MessageCircle className="size-[1.1rem] text-ai" />
             <span className="tool-label">{t('Ask')}</span>
           </Button>
-          <Menu
-            label={t('Rewrite with AI')}
-            trigger={
-              busy === article.id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />
-            }
-            items={[
-              {
-                heading: ai?.ready.texts
-                  ? t('Rewrite with AI. The original stays.')
-                  : t('This needs an AI'),
-              },
-              { label: t('Main points'), run: () => void rewrite('points') },
-              { label: t('Shorter'), run: () => void rewrite('shorten') },
-              { label: t('Simpler words'), run: () => void rewrite('simplify') },
-              {
-                label: t('In {language}', { language: settings?.ai.language || t('English') }),
-                run: () => void rewrite('translate'),
-              },
-              !ai?.ready.texts && 'line',
-              !ai?.ready.texts && {
-                label: t('Connect an AI'),
-                run: () => navigate({ view: 'settings', id: 'ai' }),
-              },
-            ]}
-          />
+          <Rewrite article={article} />
           <Menu
             label={t('More')}
             trigger={<Ellipsis className="size-5" />}
             items={[
+              textSize,
+              'line',
               {
                 label: t('Open the website'),
                 icon: <ExternalLink />,

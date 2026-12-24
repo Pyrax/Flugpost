@@ -139,7 +139,10 @@ export function Services({
       )}
       {groups.length === 0 && (
         <p className="py-4 text-muted">
-          {t('Not here yet. A webhook, Apprise or IFTTT can pass things on to almost any service.')}
+          {t('Not here yet. A webhook, Apprise or IFTTT can pass things on to almost any service.')}{' '}
+          <a className="link" href={pathOf({ view: 'settings', id: 'ai' })}>
+            {t('An AI is connected on its own page.')}
+          </a>
         </p>
       )}
       {mailHint && <p className="mt-4 text-muted text-sm">{mailHint}</p>}

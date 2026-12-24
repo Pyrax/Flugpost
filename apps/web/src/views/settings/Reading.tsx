@@ -81,7 +81,7 @@ export function Reading() {
         />
         <Switch
           label={t('Open articles on their website')}
-          hint={t('Instead of the reader')}
+          hint={t('Hold an article to open it here instead.')}
           checked={settings.openOriginal}
           onChange={(openOriginal) => void set({ openOriginal })}
         />

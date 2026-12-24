@@ -208,11 +208,15 @@ const listNotices = command({
 const seeNotices = command({
   summary: 'Mark notifications as seen',
   effect: 'write',
-  input: z.object({ before: z.number().int().optional() }),
-  async run({ db, userId, now, changed }, { before }) {
+  input: z.object({
+    before: z.number().int().optional(),
+    articleId: z.string().optional().describe('Only what is about this article'),
+  }),
+  async run({ db, userId, now, changed }, { before, articleId }) {
     await db.run(
-      "UPDATE notices SET status = 'seen' WHERE user_id = ? AND status = 'new' AND created_at <= ?",
-      [userId, before ?? now()],
+      `UPDATE notices SET status = 'seen' WHERE user_id = ? AND status = 'new' AND created_at <= ?
+        ${articleId ? 'AND article_id = ?' : ''}`,
+      [userId, before ?? now(), ...(articleId ? [articleId] : [])],
     )
     changed('notices')
   },

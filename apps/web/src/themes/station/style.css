@@ -341,6 +341,17 @@
       position: static;
     }
   }
+  /* A phone on its side is low, so the headline stands beside the dial there. */
+  @media (min-width: 820.02px) and (max-width: 1080px) and (max-height: 500px) {
+    .deck {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+      align-items: start;
+      gap: 2rem;
+    }
+    .window {
+      width: min(100%, calc(100dvh - var(--top) - 1rem));
+    }
+  }
   @media (max-width: 820px) {
     .reader-body::before {
       display: none;

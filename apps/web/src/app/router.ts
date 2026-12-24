@@ -182,6 +182,21 @@ document.addEventListener(
   { capture: true, passive: true },
 )
 
+/** Puts a part back to its old place, or shows something else there that would be out of sight. */
+export function returnTo(part: keyof typeof parts, goal: Element | null | undefined): void {
+  const box = boxOf(part)
+  if (!box) return
+  const known = places.get(seen.place) ?? new Map<string, number>()
+  box.scrollTop = known.get(part) ?? box.scrollTop
+  if (goal) {
+    const page = box.getBoundingClientRect()
+    const { top, bottom } = goal.getBoundingClientRect()
+    if (bottom < page.top + 40 || top > page.bottom - 40)
+      goal.scrollIntoView({ block: 'center', behavior: 'instant' })
+  }
+  places.set(seen.place, known.set(part, box.scrollTop))
+}
+
 /** Whoever goes back finds the page the way they left it, as soon as it is long enough again. */
 export function useReturnToPlace(route: Route): void {
   const before = useRef(route)

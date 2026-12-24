@@ -12,7 +12,7 @@ export type Provider = AiState['providers'][number]
 export const privacyTexts: Record<Provider['privacy'], string> = {
   local: 'Stays on your own computer',
   account: 'Goes to your own account',
-  cloud: 'Goes to the provider',
+  cloud: 'Articles and questions go to the provider',
   training: 'The provider may learn from it',
 }
 
@@ -32,7 +32,11 @@ export const aiRoles: { role: AiRole; name: string; hint: string }[] = [
 
 /** The model that works for a role right now, or "Off". */
 export function modelOf(state: AiState, role: AiRole, shared: boolean): string {
-  const now = (shared ? undefined : state.own.roles[role]) ?? state.shared.roles[role]
+  const modelFor = (role: AiRole) =>
+    (shared ? undefined : state.own.roles[role]) ?? state.shared.roles[role]
+  const now = modelFor(role)
+  // Without a model of their own, these questions go to the one for titles.
+  if (!now && role === 'decisions' && modelFor('texts')) return t('The same as for titles')
   if (!now) return t('Off')
   const all = [...state.own.connections, ...state.shared.connections]
   const name = all.find(({ id }) => id === now.connection)?.name ?? ''

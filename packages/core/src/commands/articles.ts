@@ -77,6 +77,8 @@ const aiJoin = (user = '?') =>
   `LEFT JOIN ai_texts t ON t.user_id = ${user} AND t.article_id = a.id AND t.hidden = 0`
 
 type RawRow = Omit<ArticleRow, 'read' | 'bookmarked' | 'note' | 'ai' | 'others' | 'minutes'> & {
+  /** What a list is sorted by. */
+  place?: number
   wholeWords: number | null
   read: number
   bookmarked: number
@@ -138,7 +140,8 @@ const joins = (input: Scope, userId: string, put: Put, a = 'a', m = 'm') =>
   } LEFT JOIN marks ${m} ON ${m}.user_id = ${put(userId)} AND ${m}.article_id = ${a}.id`
 
 const list = command({
-  summary: 'List articles, newest first. Returns titles and excerpts, not full texts.',
+  summary:
+    'List articles, newest first. Bookmarks begin with what was saved last. Returns titles and excerpts, not full texts.',
   effect: 'read',
   input: scope.extend({
     limit: z.number().int().min(1).max(200).default(50),
@@ -165,7 +168,8 @@ const list = command({
     const { params, put } = parameters()
     // What was saved stays, also when the feed is gone.
     const from = input.savedSince ? { ...input, view: 'bookmarks' as const } : input
-    let sql = `SELECT ${columns} FROM articles a ${joins(from, userId, put)} ${aiJoin(put(userId))}
+    const place = input.view === 'bookmarks' ? 'm.bookmarked_at' : 'a.published_at'
+    let sql = `SELECT ${columns}, ${place} AS place FROM articles a ${joins(from, userId, put)} ${aiJoin(put(userId))}
       WHERE ${where(input, userId, put)}`
     if (input.savedSince)
       sql += ` AND m.saved_at > ${put(input.savedSince)} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
@@ -181,16 +185,16 @@ const list = command({
     if (input.cursor) {
       const [time = '0', id = ''] = input.cursor.split(':')
       const past = oldest ? '>' : '<'
-      sql += ` AND (a.published_at ${past} ${put(Number(time))} OR (a.published_at = ${put(Number(time))} AND a.id > ${put(id)}))`
+      sql += ` AND (${place} ${past} ${put(Number(time))} OR (${place} = ${put(Number(time))} AND a.id > ${put(id)}))`
     }
-    sql += ` ORDER BY a.published_at ${oldest ? 'ASC' : 'DESC'}, a.id LIMIT ${put(input.limit + 1)}`
+    sql += ` ORDER BY ${place} ${oldest ? 'ASC' : 'DESC'}, a.id LIMIT ${put(input.limit + 1)}`
     const rows = await db.all<RawRow>(sql, params)
+    const last = rows.length > input.limit ? rows[input.limit - 1] : undefined
     const page = rows.slice(0, input.limit).map(toRow)
     if (merge) await attachOthers({ db, userId }, page)
-    const last = page.at(-1)
     return {
       articles: page,
-      cursor: rows.length > input.limit && last ? `${last.publishedAt}:${last.id}` : undefined,
+      cursor: last && `${last.place}:${last.id}`,
       loadedAt: now(),
     }
   },
@@ -222,7 +226,7 @@ const top = command({
   },
 })
 
-const toRow = ({ aiTitle, aiExcerpt, wholeWords, ...row }: RawRow): ArticleRow => ({
+const toRow = ({ aiTitle, aiExcerpt, wholeWords, place: _, ...row }: RawRow): ArticleRow => ({
   ...row,
   minutes: wholeWords ? readingMinutes(wholeWords) : null,
   read: Boolean(row.read),

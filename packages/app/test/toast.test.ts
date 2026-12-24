@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { during, toasts } from '../src/toast.ts'
+import { during, toast, toasts, undoLast } from '../src/toast.ts'
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 const texts = () => toasts.get().map(({ text }) => text)
 
@@ -21,4 +24,21 @@ it('says what is going on only when it takes a while, and until it is done', asy
   slow.reject(new Error('Broken'))
   await expect(result).rejects.toThrow('Broken')
   expect(texts()).toEqual([])
+})
+
+it('takes back the last change also after its message has left, but only once and not much later', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('document', { hidden: false })
+  const undo = vi.fn()
+  toast('23 marked as read', { undo })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(texts()).toEqual([])
+  expect(undoLast()).toBe(true)
+  expect(undoLast()).toBe(false)
+  expect(undo).toHaveBeenCalledTimes(1)
+
+  toast('One more', { undo })
+  await vi.advanceTimersByTimeAsync(6 * 60_000)
+  expect(undoLast()).toBe(false)
+  expect(undo).toHaveBeenCalledTimes(1)
 })

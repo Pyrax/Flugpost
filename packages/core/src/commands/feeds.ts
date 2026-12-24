@@ -138,7 +138,7 @@ const find = command({
         )
         if (feeds.length > 0)
           return { feeds: feeds.slice(0, 8).map((feed) => ({ ...feed, description: feed.about })) }
-        throw new UserError(howToAdd)
+        throw new UserError(`No outlet of this name is in the list. ${howToAdd}`)
       }
       return { feeds: await discover(url, http) }
     } catch (error) {

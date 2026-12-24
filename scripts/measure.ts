@@ -30,7 +30,7 @@ const known: Known[] = [
   {
     rule: 'complexity/noExcessiveLinesPerFunction',
     name: 'Functions above 100 lines',
-    limit: 2,
+    limit: 1,
     worst: { name: 'Longest function', limit: 125 },
   },
   {

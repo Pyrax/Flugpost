@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef } from 'react'
 import { prepareArticles, prepareData, queries, useArticles, useClient, useData } from './data.ts'
 import { plural, since, t } from './language.ts'
 import { useNewer } from './lists.ts'
-import { shown } from './shown.ts'
 import { store } from './store.ts'
 
 export interface HomeModel {
@@ -26,6 +25,8 @@ export interface HomeModel {
   newer: number
   hasMore: boolean
   loadMore(): void
+  /** Every story of the page by its id, for whoever reads one after the other. */
+  ids: string[]
 }
 
 export const homeInput = { view: 'all', limit: 60 } as const
@@ -236,10 +237,9 @@ export function useHome(
   const front = recent.length > 0 ? recent : best
   const lead = front.find(({ imageUrl }) => imageUrl) ?? front[0]
 
-  useEffect(() => {
-    const first = [...(lead ? [lead] : []), ...latest, ...(top ?? [])]
-    const ids = [...new Set(first.map(({ id }) => id))]
-    shown.set({ list: { view: 'home' }, ids })
+  const ids = useMemo(() => {
+    const all = [...(lead ? [lead] : []), ...latest, ...(top ?? [])]
+    return [...new Set(all.map(({ id }) => id))]
   }, [latest, lead, top])
 
   const from = counts?.since
@@ -249,6 +249,7 @@ export function useHome(
     lead,
     features: front.filter((article) => article.imageUrl && article.id !== lead?.id),
     latest,
+    ids,
     alerts: latest.filter(({ id }) => alertIds.has(id) && !chosen.read.has(id)),
     briefing,
     outletOf: ({ feedId }) => outlets.get(feedId),
