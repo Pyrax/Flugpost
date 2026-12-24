@@ -4,9 +4,11 @@ import { followChanges } from '../src/pace.ts'
 
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 function setUp() {
@@ -48,4 +50,36 @@ test('a screen follows what a person did at once, and a long import with growing
   arrive()
   await vi.advanceTimersByTimeAsync(150)
   expect(reloads.length).toBe(before + 3)
+})
+
+test('a hidden window follows every ten minutes, and at once when someone comes back', async () => {
+  const { reloads, tell } = setUp()
+  const show = (isShown: boolean) => {
+    Object.assign(document, { hidden: !isShown })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  show(false)
+  // A server finds something new every minute, and tells it feed by feed.
+  const wait = async (minutes: number) => {
+    for (let minute = 0; minute < minutes; minute++) {
+      tell({ type: 'changed', topics: ['articles', 'feeds'] })
+      tell({ type: 'refresh', done: 20, total: 20, userId: 'local' })
+      await vi.advanceTimersByTimeAsync(60_000)
+    }
+  }
+  await wait(60)
+  expect(reloads.length).toBeGreaterThanOrEqual(5)
+  expect(reloads.length).toBeLessThanOrEqual(7)
+
+  await wait(2)
+  const before = reloads.length
+  tell({ type: 'changed', topics: ['settings'], userId: 'local' })
+  show(true)
+  expect(reloads.slice(before)).toEqual([expect.arrayContaining(['articles', 'settings'])])
+  show(false)
+  show(true)
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  expect(reloads.length).toBe(before + 1)
+  await wait(1)
+  expect(reloads.length).toBe(before + 2)
 })
