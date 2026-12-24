@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Http } from '../src/index.ts'
 import type { Snapshot } from '../src/snapshot.ts'
+import { openNodeDb } from '../src/sqlite-node.ts'
 import { createWebdav } from './services.ts'
 import { rss, setup } from './setup.ts'
 
@@ -124,8 +125,8 @@ test('goes on after the clock was ahead, and after someone deleted the files', a
 })
 
 /** A server and devices that sync with it. `older` is one that only knows how to answer with everything. */
-async function withServer(older = false) {
-  const server = await setup(pages)
+async function withServer(older = false, serverPages = pages) {
+  const server = await setup(serverPages)
   const requests: { data: Snapshot; seen?: string[]; answer: Snapshot }[] = []
   const service: Http = async (url, { body = '' } = {}) => {
     const { data, seen } = JSON.parse(body)
@@ -194,4 +195,74 @@ test('gets along with a server that always answers with everything', async () =>
   expect(await traffic(laptop)).toMatchObject({ sent: {}, got: { feeds: 1, marks: 1 } })
   await sync(phone)
   for (const one of [server, phone]) expect(await unread(one)).toEqual(['Two', 'Three', 'Four'])
+})
+
+/** What an AI wrote about an article some days ago. */
+const writeAbout = (device: Device, id: string, days = 0) =>
+  device.engine.system.db.run(
+    `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, created_at) VALUES ('local', ?, 'Better', 'small', 'p', ?)`,
+    [id, device.engine.system.now() - days * day * 60_000],
+  )
+
+test('an AI text on a server goes along with a bookmark that comes later', async () => {
+  // The article is no longer in the feed when the server looks.
+  const later = { [feed]: rss('Alpha', [{ title: 'One' }]) }
+  const { server, phone, pass } = await withServer(false, later)
+  const id = await idOf(phone, 'Four')
+  await writeAbout(phone, id)
+  await sync(phone)
+  pass(5)
+  await phone.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await sync(phone)
+  const { articles } = await server.client.call('articles.list', { view: 'bookmarks' })
+  expect(articles.map(({ title }) => title)).toEqual(['Better'])
+})
+
+test('what is added to an older AI text reaches the others at once', async () => {
+  const { server, laptop, phone, pass } = await withServer()
+  const id = await idOf(server, 'One')
+  await writeAbout(server, id, 5)
+  pass(day)
+  for (const one of [laptop, phone]) await sync(one)
+  await phone.engine.system.db.run(`UPDATE ai_texts SET content = 'Shorter', created_at = ?`, [
+    phone.engine.system.now(),
+  ])
+  for (const one of [phone, laptop]) await sync(one)
+  const texts = await laptop.engine.system.db.all('SELECT content FROM ai_texts')
+  expect(texts).toEqual([{ content: 'Shorter' }])
+})
+
+test('Cloudflare takes 2 MB for one value, and someone may have read more articles than that', async () => {
+  const db = openNodeDb(':memory:')
+  const check = (params: unknown[] = []) => {
+    if (params.some((value) => String(value).length > 2_000_000)) throw new Error('TOOBIG')
+  }
+  const strict: ReturnType<typeof openNodeDb> = {
+    close: () => db.close(),
+    all: async (sql, params) => {
+      check(params)
+      return db.all(sql, params)
+    },
+    run: async (sql, params) => {
+      check(params)
+      return db.run(sql, params)
+    },
+    batch: async (statements) => {
+      for (const { params } of statements) check(params)
+      return db.batch(statements)
+    },
+  }
+  const server = await setup({}, {}, undefined, strict)
+  const empty = await server.client.call('data.export', {})
+  const marks = Array.from({ length: 90_000 }, (_, index) => [
+    `${index}`.padStart(22, 'a'),
+    1,
+    null,
+    null,
+    0,
+    server.engine.system.now(),
+    null,
+  ])
+  const answer = await server.client.call('sync.exchange', { data: { ...empty, marks } })
+  expect(answer.marks).toHaveLength(90_000)
 })

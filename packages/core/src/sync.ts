@@ -47,10 +47,12 @@ export async function mergeSnapshot(
     ...summaryStatements(userId, news.summaries),
   ])
   // The versions of an article may have come in a round before its mark.
-  await settleEdits(
-    db,
-    news.marks.map(([id]) => id),
-  )
+  for (const marks of chunk(news.marks, idsAtOnce)) {
+    await settleEdits(
+      db,
+      marks.map(([id]) => id),
+    )
+  }
   await joinFolders(db, userId, now)
   return (await newest(db, userId, news)) !== before
 }
@@ -352,7 +354,8 @@ async function aiTextStatements(
       content_is_start, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
       content_is_start = CASE WHEN content IS NULL THEN excluded.content_is_start ELSE content_is_start END,
       content = coalesce(content, excluded.content), content_model = coalesce(content_model, excluded.content_model),
-      content_prompt = coalesce(content_prompt, excluded.content_prompt)`,
+      content_prompt = coalesce(content_prompt, excluded.content_prompt),
+      created_at = max(created_at, excluded.created_at)`,
       params: [
         userId,
         text.id,
@@ -458,12 +461,27 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
     )
     for (const { id } of rows) known.add(id)
   }
-  const own = await db.all<{ id: string }>(
-    'SELECT article_id AS id FROM marks WHERE user_id = ? AND article_id IN (SELECT value || ? FROM json_each(?))',
-    [userId, copyId('', userId), articlesOf(snapshot)],
+  const own = await Promise.all(
+    articlesOf(snapshot).map((articles) =>
+      db.all<{ id: string }>(
+        'SELECT article_id AS id FROM marks WHERE user_id = ? AND article_id IN (SELECT value || ? FROM json_each(?))',
+        [userId, copyId('', userId), articles],
+      ),
+    ),
   )
-  const copies = new Map(own.map(({ id }) => [realId(id), id]))
-  for (const { id } of snapshot.bookmarks) if (!known.has(id)) copies.set(id, copyId(id, userId))
+  const copies = new Map(own.flat().map(({ id }) => [realId(id), id]))
+  const fresh = snapshot.bookmarks.filter(({ id }) => !known.has(id) && !copies.has(id))
+  for (const { id } of fresh) copies.set(id, copyId(id, userId))
+  // What came before the bookmark belongs to the copy as well.
+  await runAll(
+    db,
+    fresh.flatMap(({ id }) =>
+      ['marks', 'ai_texts', 'versions'].map((table) => ({
+        sql: `UPDATE OR IGNORE ${table} SET article_id = ? WHERE user_id = ? AND article_id = ?`,
+        params: [copyId(id, userId), userId, id],
+      })),
+    ),
+  )
   // Nobody gets at the copies of others by naming them.
   const isForeign = (id: string) => id !== realId(id)
   const idHere = (id: string) => copies.get(id) ?? id
@@ -484,18 +502,28 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
 /** A feed nobody can subscribe to, because no command takes such an address. It holds one person's bookmarks until the real feed brings those articles. */
 const privateFeed = (url: string, userId: string) => `${url}#only-${userId}`
 
+/** Cloudflare takes 2 MB for one value. */
+const idsAtOnce = 20_000
+
 /** The ids of all articles that a snapshot says something about, as JSON. */
 const articlesOf = ({ marks, bookmarks, versions = [], aiTexts }: Snapshot) =>
-  JSON.stringify([
-    ...marks.map(([id]) => id),
-    ...[...bookmarks, ...versions, ...aiTexts].map(({ id }) => id),
-  ])
+  chunk(
+    [...marks.map(([id]) => id), ...[...bookmarks, ...versions, ...aiTexts].map(({ id }) => id)],
+    idsAtOnce,
+  ).map((ids) => JSON.stringify(ids))
 
 /**
  * Changes whenever something changes that the snapshot has a say in, or when a bookmarked article arrives after its
  * mark. Marks and texts of other articles are left out, because there can be tens of thousands.
  */
 async function newest(db: Db, userId: string, snapshot: Snapshot): Promise<string> {
+  const state = (tables: Record<string, string>, condition = '') =>
+    Object.entries(tables)
+      .map(
+        ([table, time]) =>
+          `(SELECT count(*) || ':' || ifnull(sum(${time}), 0) FROM ${table} WHERE user_id = ?${condition})`,
+      )
+      .join(" || ' ' || ")
   const short = {
     folders: 'updated_at',
     subscriptions: 'updated_at + folder_changed_at + title_changed_at + options_changed_at',
@@ -508,23 +536,18 @@ async function newest(db: Db, userId: string, snapshot: Snapshot): Promise<strin
     ai_texts: 'created_at',
     versions: 'at + ifnull(back_at, 0)',
   }
-  const state = (table: string, time: string) =>
-    `(SELECT count(*) || ':' || ifnull(sum(${time}), 0) FROM ${table} WHERE user_id = ?`
   const ids = 'IN (SELECT value FROM json_each(?))'
-  const articles = articlesOf(snapshot)
-  const [row] = await db.all<{ state: string }>(
-    `SELECT ${[
-      ...Object.entries(short).map(([table, time]) => `${state(table, time)})`),
-      ...Object.entries(long).map(
-        ([table, time]) => `${state(table, time)} AND article_id ${ids})`,
+  const rows = await Promise.all([
+    db.all(
+      `SELECT ${state(short)} AS state`,
+      Object.keys(short).map(() => userId),
+    ),
+    ...articlesOf(snapshot).map((articles) =>
+      db.all(
+        `SELECT ${state(long, ` AND article_id ${ids}`)} || ' ' || (SELECT count(*) FROM articles WHERE id ${ids}) AS state`,
+        [...Object.keys(long).flatMap(() => [userId, articles]), articles],
       ),
-      `(SELECT count(*) FROM articles WHERE id ${ids})`,
-    ].join(" || ' ' || ")} AS state`,
-    [
-      ...Object.keys(short).map(() => userId),
-      ...Object.keys(long).flatMap(() => [userId, articles]),
-      articles,
-    ],
-  )
-  return row?.state ?? ''
+    ),
+  ])
+  return JSON.stringify(rows)
 }
