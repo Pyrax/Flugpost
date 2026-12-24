@@ -5,7 +5,7 @@ import { ask } from './phone-native.ts'
 type NoticeState = 'yes' | 'ask' | 'no'
 let notices: NoticeState = 'ask'
 
-const report = (error: unknown) => console.error('Flugpost:', error)
+export const report = (error: unknown) => console.error('Flugpost:', error)
 
 const phone: Platform = {
   kind: 'phone',

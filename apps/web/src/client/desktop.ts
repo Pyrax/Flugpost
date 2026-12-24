@@ -9,7 +9,7 @@ import { readRoute } from '../app/router.ts'
 import { shell } from '../app/shell.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
-import { onWork, startPhone } from './phone.ts'
+import { onWork, report, startPhone } from './phone.ts'
 import { workAndTell } from './tell.ts'
 
 /** Android shows the same app in a window of its own, see MainActivity.kt. */
@@ -27,7 +27,6 @@ async function startEngine(): Promise<Client> {
     isPhone ? 'phone' : 'desktop',
     (command, args, options) => invoke(command, args as InvokeArgs, options as InvokeOptions),
   )
-  const report = (error: unknown) => console.error('Flugpost:', error)
   const keep = () => keepFront(client, (address) => send(address)).catch(report)
   const round = () =>
     // The person may leave or come back in the middle of it.
