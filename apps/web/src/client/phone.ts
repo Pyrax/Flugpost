@@ -44,8 +44,8 @@ const voice = {
 }
 
 /** The way of browsers to pass something on to other apps, which the web view of Android does not have. */
-const share: Navigator['share'] = ({ title, url } = {}) =>
-  ask('share', { text: [title, url].filter(Boolean).join('\n') })
+const share: Navigator['share'] = ({ title, text, url } = {}) =>
+  ask('share', { text: [title, text, url].filter(Boolean).join('\n') })
 
 /** An iPhone lends its voices and its share menu to the page itself. */
 const iphone: Platform = {

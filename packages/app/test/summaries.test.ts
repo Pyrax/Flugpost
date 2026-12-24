@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { scheduleLine } from '../src/summaries.ts'
+import { factsOf, scheduleLine, sourcesOf, toShare } from '../src/summaries.ts'
 
 const digests = {
   daily: true,
@@ -25,4 +25,36 @@ test('looks only at the kind that is shown', () => {
   expect(weekly).toContain('Monday')
   expect(scheduleLine({ ...digests, monthly: true }, 'month', at(9))).toContain('January 1')
   expect(scheduleLine({ ...digests, topics: ['Linux'] }, 'topic', at(9))).toContain('tomorrow')
+})
+
+const source = (id: string) => ({ id, title: id, outlet: 'Alpha', url: null })
+const summary = {
+  id: '1',
+  kind: 'topic' as const,
+  topic: 'Trains',
+  title: 'Trains',
+  content: 'They return [3].\n\n## Prices\n\n- **Beds** cost more [3][1], and flights less [1, 3].',
+  sources: ['a', 'b', 'c'].map(source),
+  model: 'small',
+  prompt: '',
+  articles: 3,
+  startsAt: at(0),
+  endsAt: at(9),
+  createdAt: at(9),
+}
+
+test('names a topic only in the title', () => {
+  expect(factsOf(summary)[0]).toBe('Topic')
+})
+
+test('tells the sources of the text from what was only read', () => {
+  const { named, others } = sourcesOf(summary)
+  expect([named, others].map((list) => list.map(({ id }) => id))).toEqual([['a', 'c'], ['b']])
+})
+
+test('sends a summary to others as plain words', () => {
+  expect(toShare(summary)).toEqual({
+    title: 'Trains',
+    text: 'They return.\n\nPrices\n\n- Beds cost more, and flights less.',
+  })
 })

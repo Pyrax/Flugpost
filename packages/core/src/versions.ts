@@ -302,6 +302,21 @@ export async function settleEdits(db: Db, ids: string[]): Promise<void> {
   }
 }
 
+/** The title that an article had at this time, when that is known. */
+export async function titleAt(
+  db: Db,
+  userId: string,
+  id: string,
+  time: number,
+): Promise<string | undefined> {
+  const [row] = await db.all<{ title: string }>(
+    `SELECT title FROM versions WHERE article_id = ? AND user_id IN ('', ?) AND at <= ? AND title IS NOT NULL
+      ORDER BY at DESC LIMIT 1`,
+    [id, userId, time],
+  )
+  return row?.title
+}
+
 /** All texts of an article, the newest first. `read` leaves out what must not be shown. */
 export async function versionsOf(
   db: Db,

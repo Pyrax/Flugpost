@@ -4,11 +4,6 @@ Twenty-one plugins come with the app. Add them with one tap under Settings, Plug
 
 | Plugin           | What it does                                                                                      |
 | ---------------- | ------------------------------------------------------------------------------------------------- |
-| My software      | News about the software you use: from a list, an SBOM file (CycloneDX, SPDX) or Dependency-Track  |
-| Vulnerabilities  | Finds CVE numbers in your articles, with the chance of an attack (FIRST) and known attacks (CISA) |
-| Indicators       | Collects addresses, domains and hashes from reports about attacks, to copy or save                |
-| Releases         | New versions from your feeds, with major versions and security fixes marked                       |
-| Repositories     | The GitHub projects an article links to: what they do, how alive they are, their license          |
 | Background       | Explains names with Wikipedia and shows what your feeds wrote about them before                   |
 | Who writes this  | Who owns the outlet of an article, where it is based and since when it exists (Wikidata)          |
 | Studies          | The studies an article is based on, and if one was withdrawn (Crossref, Retraction Watch)         |
@@ -25,6 +20,11 @@ Twenty-one plugins come with the app. Add them with one tap under Settings, Plug
 | Magazine         | Many articles in one file, for a Kindle, another e-reader or the printer                          |
 | Cite             | Copies a citation, BibTeX or a Markdown link                                                      |
 | Blogroll         | The feeds you recommend as HTML, Markdown or OPML                                                 |
+| My software      | News about the software you use: from a list, an SBOM file (CycloneDX, SPDX) or Dependency-Track  |
+| Vulnerabilities  | Finds CVE numbers in your articles, with the chance of an attack (FIRST) and known attacks (CISA) |
+| Indicators       | Collects addresses, domains and hashes from reports about attacks, to copy or save                |
+| Releases         | New versions from your feeds, with major versions and security fixes marked                       |
+| Repositories     | The GitHub projects an article links to: what they do, how alive they are, their license          |
 
 Their code is in [apps/web/public/plugins](../apps/web/public/plugins). Each one is a good start for your own.
 

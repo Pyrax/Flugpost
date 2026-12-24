@@ -51,6 +51,17 @@
   background: color-mix(in oklab, var(--raised) 86%, var(--ink));
 }
 
+/* Also without such feeds there is a place to drag one out of its folder. */
+[data-folder=""] {
+  min-height: 2.5rem;
+}
+/* Where a feed lands that is dragged to another folder. */
+[data-folder][data-goal] {
+  border-radius: var(--radius);
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
 :root[data-pointer] :is(button, a):focus-visible {
   outline: none;
 }
