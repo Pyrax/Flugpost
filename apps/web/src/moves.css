@@ -40,6 +40,13 @@
 :root[data-shell="android"] .chat-panel {
   animation: slide 240ms var(--ease);
 }
+/* On a phone the assistant covers the page. Once it is there, the page is not drawn, also while the keyboard comes. */
+@media (max-width: 820px) {
+  :root[data-shell="android"] .app:has(> .chat-panel) > .main {
+    content-visibility: hidden;
+    transition: content-visibility 240ms allow-discrete;
+  }
+}
 :root[data-glide="in"] {
   .main {
     position: relative;

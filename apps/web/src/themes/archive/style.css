@@ -487,6 +487,10 @@
     &[data-glide="in"] .scene .hall {
       opacity: 1;
     }
+    &[data-shell="android"] .app:has(> .chat-panel) .hall {
+      opacity: 0;
+      transition: opacity 0s 240ms;
+    }
     .front-photo {
       width: calc(100% + 2 * var(--gutter));
       max-width: none;
