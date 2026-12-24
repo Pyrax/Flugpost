@@ -90,7 +90,7 @@ export function Summaries({ id }: { id?: string }) {
             value={filter}
             options={summaryFilters()}
             onChange={(filter) => setShown({ filter })}
-            className="segments-small"
+            className="segments-small segments-tabs"
           />
           {settings && hasFeeds && (
             <p className="pt-2.5 pb-1.5 text-muted text-sm">
