@@ -1,7 +1,7 @@
 import { type FeedCandidate, languages, type Output, topics } from '@flugpost/core'
 import { escapeHtml } from '@flugpost/core/content/text'
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { messageOf, queryOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
 import { number, plural, t } from './language.ts'
@@ -68,18 +68,24 @@ function useFinder(
   const [finding, setFinding] = useState(false)
   const [found, setFound] = useState<Candidate[]>()
   const [problem, setProblem] = useState('')
+  /** Goes up with everything that somebody types. An answer that took longer belongs to other words. */
+  const turn = useRef(0)
   const add = async (feed: FeedCandidate) => {
+    const mine = turn.current
     if (!(await follow(feed))) return false
-    setWords('')
-    setFound(undefined)
+    if (mine === turn.current) {
+      setWords('')
+      setFound(undefined)
+    }
     return true
   }
   return {
     text,
     setText(next: string) {
+      turn.current++
       setWords(next)
+      setFinding(false)
       setProblem('')
-      // What was found belongs to the words from before.
       setFound(undefined)
     },
     busy: finding || (Boolean(busy) && !found),
@@ -93,15 +99,17 @@ function useFinder(
       setProblem('')
       setFound(undefined)
       setFinding(true)
+      const mine = ++turn.current
       try {
         const feeds = await look(words.trim())
+        if (mine !== turn.current) return false
         const [first] = feeds
         if (first && feeds.length === 1 && !first.isPage && !first.isAbout) return await add(first)
         setFound(feeds)
       } catch (error) {
-        setProblem(messageOf(error))
+        if (mine === turn.current) setProblem(messageOf(error))
       } finally {
-        setFinding(false)
+        if (mine === turn.current) setFinding(false)
       }
       return false
     },
