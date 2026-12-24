@@ -13,9 +13,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.ImageView
-import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
-import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -57,8 +55,8 @@ class MainActivity : TauriActivity() {
         // The same picture lies in here already. By default it would fade out first, and the mark would blink.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
         // The symbols of Android are light on the start picture. Later the page chooses their color.
-        val light = SystemBarStyle.dark(Color.TRANSPARENT)
-        enableEdgeToEdge(light, light)
+        WindowCompat.enableEdgeToEdge(window)
+        colorBars(false, false)
         // The page itself lies below the buttons of Android, so they need no gray ground.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
@@ -71,6 +69,12 @@ class MainActivity : TauriActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
         addCover()
     }
+
+    private fun colorBars(isDarkAbove: Boolean, isDarkBelow: Boolean) =
+        WindowCompat.getInsetsController(window, window.decorView).let {
+            it.isAppearanceLightStatusBars = isDarkAbove
+            it.isAppearanceLightNavigationBars = isDarkBelow
+        }
 
     /** The web view takes the longest to start, so it begins beside everything else that the app loads. */
     private fun startWebView() {
@@ -236,10 +240,7 @@ class MainActivity : TauriActivity() {
             val color = runCatching { Color.parseColor(ground.trim()) }.getOrNull() ?: return@runOnUiThread
             window.setBackgroundDrawable(ColorDrawable(color))
             web?.setBackgroundColor(color)
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = isDarkAbove
-                isAppearanceLightNavigationBars = isDarkBelow
-            }
+            colorBars(isDarkAbove, isDarkBelow)
         }
     }
 
