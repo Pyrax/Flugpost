@@ -25,6 +25,7 @@ import {
   useConfirm,
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
+import { once } from '../../ui/once.ts'
 import { Section } from './parts.tsx'
 
 /** Opens when someone starts a rule from an article. */
@@ -128,12 +129,11 @@ function EditRule({
     >
       <form
         className="grid gap-4"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           if (!(await form.save())) return
           onClose()
           if (kind === 'alert' && channels?.includes('app')) await askToNotify()
-        }}
+        })}
       >
         <Field
           label={t('Words')}
