@@ -1,4 +1,4 @@
-import { queries, useMarks, useRun } from '@flugpost/app/data'
+import { useMarks, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import type { ArticleRow } from '@flugpost/core'
@@ -10,7 +10,6 @@ export const canShare = () => 'share' in navigator
 
 /** Everything one can do with an article, used by the reader, the lists and the keyboard. */
 export function useArticleActions() {
-  const run = useRun()
   const marks = useMarks()
   const files = useFiles('articleId')
   return {
@@ -24,19 +23,6 @@ export function useArticleActions() {
     },
     async copyLink({ url }: Pick<ArticleRow, 'url'>) {
       if (url) await copy(url, t('Link copied'))
-    },
-    async rewrite(
-      id: string,
-      style: 'translate' | 'shorten' | 'simplify' | 'points',
-      language?: string,
-    ) {
-      const article = await run(
-        'articles.rewrite',
-        { id, style, language },
-        t('The AI is writing its version'),
-      )
-      if (article) queries.setQueryData(['articles.get', { id }], article)
-      return article
     },
   }
 }

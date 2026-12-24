@@ -11,9 +11,10 @@ import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
 import { choices, useSettings } from '@flugpost/app/settings'
+import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
-import type { Article } from '@flugpost/core'
+import type { Article, Input } from '@flugpost/core'
 import {
   ALargeSmall,
   ArrowLeft,
@@ -49,26 +50,31 @@ import { ArticleText, preferOriginal, TitleChange } from './Change.tsx'
 import { AiText, Content } from './Content.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { sendTo } from './SendTo.tsx'
-import { neighbor, openNeighbor, rememberPlace, shown } from './shown.ts'
+import { neighbor, openNeighbor } from './shown.ts'
 
 export type Hero = ComponentType<{ article: Article }>
 
 /** The article whose rewrite is being written right now. */
 const rewriting = store<string | undefined>(undefined)
 
-export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone?: boolean }) {
-  const id = route.article ?? ''
-  const {
-    data: article,
-    error,
-    isPending,
-    refetch,
-  } = useData('articles.get', { id }, { enabled: Boolean(id) })
+export function Reader({
+  id,
+  list,
+  hero,
+  alone,
+}: {
+  id: string
+  /** Where the article was opened, and where "Back" leads. */
+  list: Route
+  hero: Hero
+  alone?: boolean
+}) {
+  const { data: article, error, refetch } = useData('articles.get', { id })
   const scroller = useRef<HTMLElement>(null)
   useReadOnOpen(id)
   useEffect(() => {
-    rememberPlace({ view: route.view, id: route.id }, id)
-  }, [route.view, route.id, id])
+    rememberPlace({ view: list.view, id: list.id }, id)
+  }, [list.view, list.id, id])
   usePageTitle(article?.title)
   useTracking(id)
   usePrefetchNext(id)
@@ -80,7 +86,6 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
     scroller.current?.focus({ preventScroll: true })
   }, [id])
 
-  const list: Route = { view: route.view, id: route.id }
   return (
     <article className="pane article">
       <Toolbar article={article} list={list} alone={alone} />
@@ -91,12 +96,12 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
         tabIndex={0}
       >
-        {isPending ? (
-          <Loading />
-        ) : error ? (
+        {error ? (
           <Problem error={error} retry={() => void refetch()} />
+        ) : article ? (
+          <Body key={article.id} article={article} list={list} hero={hero} />
         ) : (
-          article && <Body key={article.id} article={article} list={list} hero={hero} />
+          <Loading />
         )}
       </section>
     </article>
@@ -403,26 +408,30 @@ function useTextSize() {
   }
 }
 
-function Rewrite({ article }: { article: Article }) {
-  const actions = useArticleActions()
+function Rewrite({ article: { id } }: { article: Article }) {
+  const run = useRun()
   const { data: settings } = useData('settings.get')
   const { data: ai } = useData('ai.state')
   const busy = rewriting.use()
-  const rewrite = async (style: 'translate' | 'shorten' | 'simplify' | 'points') => {
+  const rewrite = async (style: Input<'articles.rewrite'>['style']) => {
     if (!ai?.ready.texts) return navigate({ view: 'settings', id: 'ai' })
-    rewriting.set(article.id)
-    const isDone = await actions.rewrite(
-      article.id,
-      style,
-      style === 'translate' ? settings?.ai.language || 'English' : undefined,
+    rewriting.set(id)
+    const language = style === 'translate' ? settings?.ai.language || 'English' : undefined
+    const done = await run(
+      'articles.rewrite',
+      { id, style, language },
+      t('The AI is writing its version'),
     )
-    if (isDone) preferOriginal(article.id, false)
+    if (done) {
+      queries.setQueryData(['articles.get', { id }], done)
+      preferOriginal(id, false)
+    }
     rewriting.set(undefined)
   }
   return (
     <Menu
       label={t('Rewrite with AI')}
-      trigger={busy === article.id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />}
+      trigger={busy === id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />}
       items={[
         {
           heading: ai?.ready.texts
@@ -586,7 +595,6 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
 function useTracking(id: string) {
   const client = useClient()
   useEffect(() => {
-    if (!id) return
     void client.call('articles.track', { id }).catch(() => {})
     let since = performance.now()
     let seconds = 0
@@ -607,8 +615,8 @@ function useTracking(id: string) {
 
 function usePrefetchNext(id: string) {
   const client = useClient()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another article has another neighbor
   useEffect(() => {
-    if (!id) return
     const timer = setTimeout(() => {
       const next = neighbor(1)
       if (next)

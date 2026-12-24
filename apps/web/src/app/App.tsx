@@ -284,21 +284,22 @@ function Main({ theme }: { theme: ThemeModule }) {
 function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNode {
   if (isList(route.view)) return <Reading route={route} hero={theme.Hero} />
   // From Home, a summary or a chat an article opens as a page of its own.
-  if (route.article) {
-    if (route.view === 'home') rememberOpened(route.article)
-    return <Reader route={route} hero={theme.Hero} alone />
+  const { view, id, article } = route
+  if (article) {
+    if (view === 'home') rememberOpened(article)
+    return <Reader id={article} list={{ view, id }} hero={theme.Hero} alone />
   }
-  switch (route.view) {
+  switch (view) {
     case 'summaries':
-      return <Summaries id={route.id} />
+      return <Summaries id={id} />
     case 'feeds':
-      return <Feeds tab={route.id} />
+      return <Feeds tab={id} />
     case 'chat':
       return <ChatPage />
     case 'settings':
-      return <SettingsView id={route.id} />
+      return <SettingsView id={id} />
     case 'plugin':
-      return <PluginPage id={route.id ?? ''} />
+      return <PluginPage id={id ?? ''} />
     default:
       return null
   }

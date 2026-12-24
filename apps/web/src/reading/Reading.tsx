@@ -40,7 +40,7 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
         title={titles[route.view] ?? ''}
       />
       {route.article ? (
-        <Reader route={route} hero={hero} />
+        <Reader id={route.article} list={{ view: route.view, id: route.id }} hero={hero} />
       ) : (
         <div className="pane article reader-blank">
           <Hint route={route} />

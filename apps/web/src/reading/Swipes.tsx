@@ -3,13 +3,12 @@ import { knowsSwipes, swipeHints, swipes } from '@flugpost/app/swipes'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isTouch } from '../app/platform.ts'
 import { keepTaps } from '../ui/taps.ts'
-import { articleAt, useQuickActions } from './quick.tsx'
+import { articleAt, type Quick, useQuickActions } from './quick.tsx'
 
 const far = 84
 const slack = 14
 const back = 200
 
-type Quick = NonNullable<ReturnType<ReturnType<typeof useQuickActions>>['read']>
 interface Swipe {
   isRight: boolean
   /** What letting go would do. */
