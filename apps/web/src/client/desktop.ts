@@ -5,6 +5,7 @@ import { listen } from '@tauri-apps/api/event'
 import { fetch as send } from '@tauri-apps/plugin-http'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { platform, setPlatform } from '../app/platform.ts'
+import { readRoute } from '../app/router.ts'
 import { shell } from '../app/shell.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
@@ -89,7 +90,9 @@ export async function startDesktop(): Promise<Client> {
     if (payload) location.hash = payload
   })
 
-  if (!openFront()) return startEngine()
+  // A notification leads somewhere else, and there the engine has to answer first.
+  const { view, article } = readRoute()
+  if (view !== 'home' || article || !openFront()) return startEngine()
   const starting = isDrawn().then(startEngine)
   // Without an engine, the last news would look as if everything worked. The next try shows what is wrong.
   starting.catch(() => {

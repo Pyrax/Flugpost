@@ -5,8 +5,8 @@ import { keptPhotos } from '../app/photos.ts'
 const frontKey = 'flugpost:front'
 const photosKey = 'flugpost:photos'
 
-/** Another version of the app may expect something else in there. Its files have other names. */
-const version = `${import.meta.url}\n`
+/** Another version of the app may expect something else in there. */
+const version = `${__BUILD__}\n`
 
 /** Shows what Home showed last, before the engine is there. Tells whether there was something. */
 export function openFront(): boolean {

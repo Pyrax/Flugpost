@@ -50,6 +50,8 @@ class MainActivity : TauriActivity() {
         startWebView()
         // The first thing that a window draws holds up the web view, so Android's own start picture stays until then.
         installSplashScreen().setKeepOnScreenCondition { !hasPage }
+        // The same picture lies in here already. By default it would fade out first, and the mark would blink.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
         // The symbols of Android are light on the start picture. Later the page chooses their color.
         val light = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(light, light)
