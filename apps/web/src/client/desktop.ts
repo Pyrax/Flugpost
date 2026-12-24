@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event'
 import { fetch as send } from '@tauri-apps/plugin-http'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { setPlatform } from '../app/platform.ts'
+import { shell } from '../app/shell.ts'
 
 /** The database lives outside of the window, see apps/desktop/src-tauri/src/db.rs. */
 const db: Db = {
@@ -12,9 +13,10 @@ const db: Db = {
   batch: (statements) => invoke('db_batch', { statements }),
 }
 
-const host: Host = {
-  kind: 'desktop',
-  fetch: (url, init) => send(url, init),
+/** The app on Android has only the window, the database and the network, see lib.rs. */
+const isPhone = Boolean(shell)
+
+const computer: Pick<Host, 'files' | 'runProgram'> = {
   files: {
     read: async (folder, path) =>
       (await invoke<string | null>('file_read', { folder, path })) ?? undefined,
@@ -22,7 +24,13 @@ const host: Host = {
     list: (folder) => invoke('file_list', { folder }),
   },
   runProgram: (program, args, input) => invoke('run_program', { program, args, input }),
+}
+
+const host: Host = {
+  kind: isPhone ? 'phone' : 'desktop',
+  fetch: (url, init) => send(url, init),
   clouds: __CLOUDS__,
+  ...(isPhone ? {} : computer),
 }
 
 const openLink = (address: string) => {
@@ -42,19 +50,27 @@ export async function startDesktop(): Promise<Client> {
     }),
   })
 
-  setPlatform({
-    kind: 'desktop',
-    pickFolder: async (title) =>
-      (await invoke<string | null>('pick_folder', { title })) ?? undefined,
-    notify: (title, body, path) => void invoke('notify', { title, body, path }),
-    mayNotify: async () => true,
-    noticeState: () => 'yes',
-    computer: {
-      read: () => invoke('computer'),
-      setBackground: (on) => invoke('set_background', { on }),
-      setAutostart: (on) => invoke('set_autostart', { on }),
-    },
-  })
+  if (isPhone)
+    setPlatform({
+      kind: 'desktop',
+      notify: () => {},
+      mayNotify: async () => false,
+      noticeState: () => 'never',
+    })
+  else
+    setPlatform({
+      kind: 'desktop',
+      pickFolder: async (title) =>
+        (await invoke<string | null>('pick_folder', { title })) ?? undefined,
+      notify: (title, body, path) => void invoke('notify', { title, body, path }),
+      mayNotify: async () => true,
+      noticeState: () => 'yes',
+      computer: {
+        read: () => invoke('computer'),
+        setBackground: (on) => invoke('set_background', { on }),
+        setAutostart: (on) => invoke('set_autostart', { on }),
+      },
+    })
 
   // Links to websites open in the browser of the person, never inside this window.
   addEventListener('click', (event) => {

@@ -35,7 +35,7 @@
   /* A band above lists and pages */
   .scene {
     bottom: auto;
-    height: calc(var(--top) + env(safe-area-inset-top));
+    height: calc(var(--top) + var(--inset-top));
   }
   .scene img {
     object-position: 50% 12%;

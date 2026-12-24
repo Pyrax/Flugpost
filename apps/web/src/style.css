@@ -43,6 +43,11 @@
   --top: 76px;
   --speed: 260ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* What the bars of a phone cover. The Android app sets them itself, see app/shell.ts. */
+  --inset-top: env(safe-area-inset-top);
+  --inset-right: env(safe-area-inset-right);
+  --inset-bottom: env(safe-area-inset-bottom);
+  --inset-left: env(safe-area-inset-left);
   font-size: 16px;
 }
 :root[data-text="small"] {
@@ -69,6 +74,10 @@
     font-family: var(--body);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+  /* The blue flash of a browser under the finger would not fit any theme. */
+  :root[data-shell] {
+    -webkit-tap-highlight-color: color-mix(in srgb, var(--ink) 9%, transparent);
   }
   /* Holds its hidden legend, which would otherwise move the page. */
   fieldset {
@@ -427,7 +436,7 @@
     height: 100dvh;
     /* Unlike "hidden", this cannot be scrolled by focus either. */
     overflow: clip;
-    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    padding-inline: var(--inset-left) var(--inset-right);
   }
   .scene {
     position: absolute;
@@ -451,8 +460,8 @@
     display: flex;
     align-items: center;
     gap: 1.75rem;
-    min-height: var(--top);
-    padding: env(safe-area-inset-top) var(--gutter) 0;
+    min-height: calc(var(--top) + var(--inset-top));
+    padding: var(--inset-top) var(--gutter) 0;
     color: var(--on-scene);
     --focus: var(--on-scene);
   }
@@ -808,7 +817,7 @@
   .speech {
     position: fixed;
     z-index: 40;
-    inset: auto 1.25rem calc(1.25rem + env(safe-area-inset-bottom)) auto;
+    inset: auto 1.25rem calc(1.25rem + var(--inset-bottom)) auto;
     display: flex;
     align-items: center;
     max-width: min(34rem, calc(100vw - 2rem));
@@ -840,7 +849,7 @@
   .toasts {
     position: fixed;
     z-index: 60;
-    inset: auto 0 calc(1.25rem + env(safe-area-inset-bottom)) 0;
+    inset: auto 0 calc(1.25rem + var(--inset-bottom)) 0;
     display: grid;
     justify-items: center;
     gap: 0.5rem;
@@ -956,7 +965,7 @@
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--inset-bottom);
     background: var(--tabs-bg, var(--panel));
     border-top: 1px solid var(--line);
     font-size: min(0.8438rem, 3.3vw);
@@ -988,7 +997,7 @@
   }
   .toasts,
   .speech {
-    inset-block-end: calc(4.5rem + env(safe-area-inset-bottom));
+    inset-block-end: calc(4.5rem + var(--inset-bottom));
   }
   .speech {
     inset-inline: 1rem;
@@ -996,6 +1005,14 @@
   .app[data-article="true"] > .tabs,
   .app[data-article="true"] > .top {
     display: none;
+  }
+  /* Nothing is above and below an article, so it keeps away from the bars of the phone itself. */
+  .reader-tools {
+    min-height: calc(3.5rem + var(--inset-top));
+    padding-top: var(--inset-top);
+  }
+  .reader-body {
+    padding-bottom: calc(4rem + var(--inset-bottom));
   }
 }
 

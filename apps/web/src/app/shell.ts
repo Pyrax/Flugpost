@@ -1,0 +1,56 @@
+import { useEffect } from 'react'
+import { useRoute } from './router.ts'
+import { mode } from './theme.ts'
+
+/** The Android app around this page, see MainActivity.kt in apps/desktop. A browser and the desktop app have none. */
+interface Shell {
+  /** What the bars of Android cover: top, right, bottom and left. */
+  insets(): string
+  /** Whether the symbols of Android above and below should be dark, and the color behind the page. */
+  bars(isDarkAbove: boolean, isDarkBelow: boolean, ground: string): void
+  /** The first screen is there. */
+  ready(): void
+}
+export const shell = (window as { FlugpostShell?: Shell }).FlugpostShell
+
+const sides = ['top', 'right', 'bottom', 'left']
+
+if (shell) {
+  const root = document.documentElement
+  root.dataset.shell = 'android'
+  const fit = () => {
+    for (const [index, size] of shell.insets().split(' ').entries())
+      root.style.setProperty(`--inset-${sides[index]}`, `${size}px`)
+  }
+  fit()
+  addEventListener('insets', fit)
+}
+
+/** Whether an element writes in a color that is closer to black than to white. */
+function writesDark(element: Element | null): boolean {
+  const [red = 0, green = 0, blue = 0] =
+    getComputedStyle(element ?? document.body)
+      .color.match(/[\d.]+/g)
+      ?.map(Number) ?? []
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 140
+}
+
+/** The symbols of Android have the color of the text beside them. */
+export function useShell(isReady: boolean): void {
+  // Both change the colors on the page.
+  useRoute()
+  mode.use()
+  useEffect(() => {
+    if (!shell || !isReady) return
+    // Waits for the styles of a new screen or theme.
+    const frame = requestAnimationFrame(() => {
+      const above =
+        document.querySelector('.app[data-article="true"] .reader-tools') ??
+        document.querySelector('.top')
+      const ground = getComputedStyle(document.documentElement).getPropertyValue('--bg')
+      shell.bars(writesDark(above), writesDark(document.body), ground)
+      shell.ready()
+    })
+    return () => cancelAnimationFrame(frame)
+  })
+}

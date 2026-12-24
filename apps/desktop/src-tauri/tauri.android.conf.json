@@ -1,0 +1,8 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Flugpost Tauri",
+  "identifier": "io.github.pyrax.flugpost.tauri",
+  "bundle": {
+    "android": { "minSdkVersion": 26 }
+  }
+}

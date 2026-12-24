@@ -65,6 +65,7 @@ import {
   useReturnToPlace,
   useRoute,
 } from './router.ts'
+import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle } from './title.ts'
@@ -130,6 +131,7 @@ export function App() {
     if (feeds?.feeds.length) setWelcoming(false)
   }
   useTimeZone()
+  useShell(Boolean(error || (theme && feeds)))
   if (error && !feeds)
     return (
       <div className="grid h-full place-items-center">

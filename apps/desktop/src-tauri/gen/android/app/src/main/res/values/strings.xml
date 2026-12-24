@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">"Flugpost Tauri"</string>
+    <string name="main_activity_title">"Flugpost Tauri"</string>
+</resources>
