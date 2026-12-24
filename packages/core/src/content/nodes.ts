@@ -113,6 +113,7 @@ const blocks = new Set<string>([
   'audio',
   'embed',
 ])
+const isPlayer = ({ tag }: Element) => tag === 'video' || tag === 'audio'
 export const isBlock = (node: Node) => typeof node === 'object' && blocks.has(node.tag)
 /** Containers that end a paragraph but add nothing themselves. */
 const wrappers = new Set([
@@ -175,7 +176,7 @@ export function parseContent(
   const top = () => stack.at(-1) as Element
   /** Many films and sounds name their file in a tag of its own, and often the same one in several formats. */
   const addFile = (player: Element, address?: string) => {
-    if ((player.tag !== 'video' && player.tag !== 'audio') || player.src) return
+    if (!isPlayer(player) || player.src) return
     const src = safeUrl(address, baseUrl)
     if (src && mayShow(src)) player.src = src
   }
@@ -236,7 +237,7 @@ function build(
     const href = safeUrl(attributes.href, baseUrl, ['http:', 'https:', 'mailto:'])
     if (href) element.href = href
   }
-  if (tag === 'video' || tag === 'audio' || tag === 'embed') {
+  if (isPlayer(element) || tag === 'embed') {
     const src = safeUrl(attributes.src, baseUrl)
     if (src) element.src = src
     else if (tag === 'embed') return undefined
@@ -342,6 +343,9 @@ function clean(node: Element): Element | undefined {
       children.length === 1 && typeof only === 'object' && only.tag === 'p'
         ? only.children
         : children
+  } else if (isPlayer(node)) {
+    // What it holds is only for browsers that cannot play it, such as "Your browser does not support this".
+    node.children = []
   } else if (node.tag !== 'pre') {
     const children = node.children.map((child) =>
       typeof child === 'object' &&

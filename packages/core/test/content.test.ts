@@ -168,6 +168,7 @@ test('finds the file of a film in the tag inside of it', () => {
     { tag: 'img', src: 'https://a.example/2.jpg' },
     { tag: 'audio', src: 'https://a.example/3.mp3' },
   ])
+  expect(toText(parseContent(html))).toBe('')
   // WordPress also adds the files in a text as enclosures.
   const { articles } = parseFeed(
     `<rss version="2.0"><channel><title>A</title>${[
