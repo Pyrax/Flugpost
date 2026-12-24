@@ -39,7 +39,7 @@ import {
 import { useTheme } from './themes/index.ts'
 import { times } from './ui/flight.tsx'
 import { cx, Problem, Tap } from './ui/index.tsx'
-import { closeSheet, hasSheet, Sheets } from './ui/sheet.tsx'
+import { closeSheet, hasSheet, Sheets, useHasSheet } from './ui/sheet.tsx'
 import { Chat } from './views/Chat.tsx'
 import { Discover, FollowSource } from './views/Discover.tsx'
 import { EditFeed, EditFolder } from './views/EditFeed.tsx'
@@ -354,16 +354,20 @@ function Tabs({ route }: { route: Route }) {
   )
 }
 
-/** What lies above the bar at the bottom: short news, and the text that is being read out. */
+/** Short news and the text that is being read out lie above the bar at the bottom, or at the top beside a sheet. */
 function Toasts() {
   const list = toasts.use()
   const isReading = Boolean(speech.use())
+  const isAbove = useHasSheet()
   const { insets } = around.use()
   if (list.length === 0 && !isReading) return null
   return (
     <view
       className="absolute right-3 left-3 flex flex-col gap-2"
-      style={{ bottom: `${insets.bottom + 68}px`, zIndex: 50 }}
+      style={{
+        ...(isAbove ? { top: `${insets.top + 12}px` } : { bottom: `${insets.bottom + 68}px` }),
+        zIndex: 50,
+      }}
       event-through={true}
     >
       {list.map(({ id, text, tone, undo, action }) => (

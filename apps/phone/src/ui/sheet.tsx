@@ -32,6 +32,7 @@ let next = 1
 export const openSheet = (content: Sheet) => sheet.set({ ...content, key: next++ })
 export const closeSheet = () => sheet.set(undefined)
 export const hasSheet = () => sheet.get() !== undefined
+export const useHasSheet = () => sheet.use() !== undefined
 
 /** Asks before something is gone for good. */
 export const ask = (
