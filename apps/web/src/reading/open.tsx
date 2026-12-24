@@ -1,7 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { choices, useSettings } from '@flugpost/app/settings'
 import { store } from '@flugpost/app/store'
-import type { Article } from '@flugpost/core'
+import type { ArticleRow } from '@flugpost/core'
 import { ALargeSmall } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { Photo } from '../ui/index.tsx'
@@ -11,7 +11,7 @@ import { Photo } from '../ui/index.tsx'
  * with everything that reads HTML and Markdown.
  */
 
-export type Hero = ComponentType<{ article: Article }>
+export type Hero = ComponentType<{ article: ArticleRow }>
 
 /** The plain photo above an article. Themes replace it with their own. */
 export const PlainHero: Hero = ({ article }) => (

@@ -62,7 +62,14 @@ pub async fn speak(text: String, lang: String, rate: i32) -> bool {
 
 #[tauri::command]
 pub async fn stop_speaking() {
-    let _ = spawn_blocking(|| silence().map(|mut end| end.wait())).await;
+    let stopping = || {
+        if let Some(mut end) = silence() {
+            let _ = end.wait();
+            // What comes sooner is dropped, and all that follows too.
+            sleep(Duration::from_millis(150));
+        }
+    };
+    let _ = spawn_blocking(stopping).await;
 }
 
 /// The system would speak on without the app.

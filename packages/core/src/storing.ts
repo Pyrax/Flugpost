@@ -46,7 +46,7 @@ interface Changed {
 }
 
 /** What a visit brought, next to what is here already. */
-interface Found {
+export interface Found {
   fresh: Incoming[]
   changed: Changed[]
   /** Articles whose whole text may be an old one, because the feed gave them a later date. */
@@ -102,7 +102,9 @@ export async function storeArticles(
 ): Promise<{ stored: Promise<number> }> {
   const { db, host, emit } = system
   const now = system.now()
-  const items = await toItems(db, feed, fresh, now, round)
+  // Cloudflare counts every row that is read, and this happens in each minute with news.
+  const compared = host.visitsAtOnce ? 1000 : 2000
+  const items = await toItems(db, feed, fresh, now, round, compared)
   const news = fresh.map((article, index) => ({ ...article, ...(items[index] as StoryItem) }))
   const statements = [
     ...news.flatMap((article) => insertion(article, lang, now)),
@@ -262,6 +264,7 @@ async function toItems(
   fresh: Incoming[],
   now: number,
   round: Round,
+  compared: number,
 ): Promise<StoryItem[]> {
   const items: StoryItem[] = []
   for (const { id, title, excerpt, publishedAt } of fresh) {
@@ -273,17 +276,17 @@ async function toItems(
     ? []
     : items.filter(({ publishedAt }) => publishedAt > now - 3 * day)
   if (recent.length > 0) {
-    round.stories ??= await Stories.of(await recentItems(db, now))
+    round.stories ??= await Stories.of(await recentItems(db, now, compared))
     await round.stories.assign(recent)
   }
   return items
 }
 
-async function recentItems(db: Db, now: number): Promise<StoryItem[]> {
+async function recentItems(db: Db, now: number, limit: number): Promise<StoryItem[]> {
   const rows = await db.all<Omit<StoryItem, 'terms'> & { terms: string }>(
     `SELECT id, feed_id AS feedId, story_id AS storyId, terms, published_at AS publishedAt FROM articles
-      WHERE published_at > ? AND ${isNoMail('feed_id')} ORDER BY published_at DESC LIMIT 2000`,
-    [now - 3 * day],
+      WHERE published_at > ? AND ${isNoMail('feed_id')} ORDER BY published_at DESC LIMIT ?`,
+    [now - 3 * day, limit],
   )
   return rows.map((row) => ({ ...row, terms: readTerms(row.terms) }))
 }
