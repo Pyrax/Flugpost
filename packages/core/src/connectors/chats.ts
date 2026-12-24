@@ -3,7 +3,7 @@ import { type Context, UserError } from '../context.ts'
 import { isAtHome } from '../http.ts'
 import { newId } from '../id.ts'
 import { asGoogleChat, asHtml, asSlack, asTelegram, withoutHeadings } from './formats.ts'
-import { ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
+import { answerOf, ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
 import {
   bodyOf,
   cut,
@@ -12,15 +12,12 @@ import {
   linked,
   markdownOf,
   messageOf,
+  paragraphs,
   plain,
   withoutCalls,
   withoutSigns,
 } from './texts.ts'
-import type { Connector } from './types.ts'
-
-const suggests = { alerts: true, summaries: true }
-const key = { id: 'key', label: 'Key', secret: true }
-const webhook = { id: 'url', label: 'Webhook address', secret: true }
+import { inGroup, key, webhook } from './types.ts'
 
 /** Element copies a room as https://matrix.to/#/!id:server?via=server, and shows it as https://app.element.io/#/room/#name:server. */
 const roomOf = (text: string) => {
@@ -56,23 +53,23 @@ const linkable = (url?: string | null) =>
 /** Cards of Teams read stars as Markdown, and phones may show a backslash before them. This sign looks the same. */
 const withoutStars = (text: string) => text.replaceAll('*', '∗')
 
-export const chats: Connector[] = [
+export const chats = inGroup({ group: 'chat', suggests: { alerts: true, summaries: true } }, [
   {
     id: 'telegram',
     name: 'Telegram',
-    group: 'chat',
     help: 'Write /newbot to @BotFather in Telegram and copy the token it answers with. Then send your new bot any message, so Flugpost finds the chat.',
     link: 'https://t.me/BotFather',
     fields: [
       { ...key, label: 'Token of the bot' },
       { id: 'chat', label: 'Chat ID', optional: true, placeholder: 'Found on its own' },
     ],
-    suggests,
     async prepare(context, values) {
       if (values.chat) return values
       type Update = Record<string, { chat?: { id: number } } | undefined>
-      const { result } = parsed<{ result?: Update[] }>(
-        await request(context, `https://api.telegram.org/bot${values.key}/getUpdates`),
+      const { result } = await answerOf<{ result?: Update[] }>(
+        context,
+        `https://api.telegram.org/bot${values.key}/getUpdates`,
+        { method: 'POST' },
       )
       const chat = result
         ?.flatMap((update) => Object.values(update).map((entry) => entry?.chat?.id))
@@ -103,10 +100,8 @@ export const chats: Connector[] = [
   {
     id: 'discord',
     name: 'Discord',
-    group: 'chat',
     help: 'Open the settings of a channel, then Integrations, Webhooks. Create one and copy its address.',
     fields: [{ ...webhook, placeholder: 'https://discord.com/api/webhooks/…' }],
-    suggests,
     async send(context, { url = '' }, item) {
       const address = new URL(url)
       // Without this, Discord does not say when it did not keep a message.
@@ -126,9 +121,7 @@ export const chats: Connector[] = [
                 description:
                   item.kind === 'summary'
                     ? bodyOf(item, 4000)
-                    : [withoutSigns(bodyOf(item, 1900)), !link && ifShort(item.url, 200)]
-                        .filter(Boolean)
-                        .join('\n\n'),
+                    : paragraphs(withoutSigns(bodyOf(item, 1900)), !link && ifShort(item.url, 200)),
                 image: linkable(item.image) ? { url: item.image } : undefined,
               },
             ],
@@ -145,11 +138,9 @@ export const chats: Connector[] = [
   {
     id: 'slack',
     name: 'Slack',
-    group: 'chat',
     help: 'Create an app on this page, switch on Incoming Webhooks and add one to a channel.',
     link: 'https://api.slack.com/apps',
     fields: [{ ...webhook, placeholder: 'https://hooks.slack.com/services/…' }],
-    suggests,
     async send(context, { url = '' }, item) {
       await request(context, url, {
         json: {
@@ -164,10 +155,8 @@ export const chats: Connector[] = [
   {
     id: 'teams',
     name: 'Microsoft Teams',
-    group: 'chat',
     help: 'Open the menu of a channel, choose Workflows and the template "Send webhook alerts to a channel". The ones for specific people or an org do not work here. Copy the address it shows.',
     fields: [{ ...webhook, placeholder: 'https://…' }],
-    suggests,
     async send(context, { url = '' }, item) {
       await request(context, url, {
         json: {
@@ -211,10 +200,8 @@ export const chats: Connector[] = [
   {
     id: 'mattermost',
     name: 'Mattermost or Rocket.Chat',
-    group: 'chat',
     help: 'Create an incoming webhook under Integrations and copy its address. In Rocket.Chat, enter rocket.cat under Post as.',
     fields: [{ ...webhook, placeholder: 'https://chat.example.org/hooks/…' }],
-    suggests,
     async send(context, { url = '' }, item) {
       await request(context, url, {
         json: {
@@ -237,10 +224,8 @@ export const chats: Connector[] = [
   {
     id: 'google-chat',
     name: 'Google Chat',
-    group: 'chat',
     help: 'Only works with Google Workspace for a business, not with a private Gmail account. Open a space in a browser, then Apps & integrations, Add webhooks. Create one and copy its link under More.',
     fields: [{ ...webhook, placeholder: 'https://chat.googleapis.com/v1/spaces/…' }],
-    suggests,
     async send(context, { url = '' }, item) {
       await request(context, url, {
         json: { text: asGoogleChat(messageOf(item, 3500)) },
@@ -250,7 +235,6 @@ export const chats: Connector[] = [
   {
     id: 'nextcloud-talk',
     name: 'Nextcloud Talk',
-    group: 'chat',
     help: 'Copy the link of a conversation, and create an app password in Nextcloud under Settings, Security. Messages come from this account, so one of its own for Flugpost is best. Add it to the conversation first.',
     fields: [
       {
@@ -261,7 +245,6 @@ export const chats: Connector[] = [
       { id: 'user', label: 'User name' },
       { id: 'password', label: 'App password', secret: true },
     ],
-    suggests,
     async prepare(_, values) {
       const [, server, room] =
         /^(https?:\/\/.+?)(?:\/index\.php)?\/call\/(\w+)/.exec(values.room ?? '') ?? []
@@ -283,12 +266,11 @@ export const chats: Connector[] = [
   {
     id: 'lark',
     name: 'Lark or Feishu',
-    group: 'chat',
     help: 'Open the settings of a group, add a custom bot under Bots and copy its webhook address. Leave keywords and signature off in its security settings.',
     fields: [{ ...webhook, placeholder: 'https://open.larksuite.com/open-apis/bot/v2/hook/…' }],
-    suggests,
     async send(context, { url = '' }, item) {
-      const answer = await request(context, url, {
+      // Errors arrive as a success with a number.
+      const { code, msg } = await answerOf<{ code?: number; msg?: string }>(context, url, {
         json: {
           msg_type: 'interactive',
           card: {
@@ -298,20 +280,16 @@ export const chats: Connector[] = [
               elements: [
                 {
                   tag: 'markdown',
-                  content: [
+                  content: paragraphs(
                     markdownOf(item, 4000),
                     item.url && `[${withoutSigns(item.outlet ?? 'Read')}](${item.url})`,
-                  ]
-                    .filter(Boolean)
-                    .join('\n\n'),
+                  ),
                 },
               ],
             },
           },
         },
       })
-      // Errors arrive as a success with a number.
-      const { code, msg } = parsed<{ code?: number; msg?: string }>(answer)
       if (code === 19021 || code === 19024)
         throw new UserError(
           'Switch off keywords and signature in the security settings of the bot in Lark.',
@@ -322,7 +300,6 @@ export const chats: Connector[] = [
   {
     id: 'matrix',
     name: 'Matrix (Element)',
-    group: 'chat',
     help: 'Use an account for your bot and invite it into the room first. Choose a room without encryption, because Flugpost sends its messages unencrypted. For a room without a name, paste its link from Element. The password is only used once, to sign in, and is not kept. An access token from Element runs out after minutes on matrix.org and other servers with the new sign-in.',
     fields: [
       { id: 'url', label: 'Home server', value: 'https://matrix.org' },
@@ -331,7 +308,6 @@ export const chats: Connector[] = [
       { ...key, label: 'Or an access token', optional: true },
       { id: 'room', label: 'Room', placeholder: '#news:matrix.org' },
     ],
-    suggests,
     async prepare(context, values) {
       const { user, password, room = '' } = values
       const url = await homeOf(context, values.url ?? '')
@@ -349,12 +325,10 @@ export const chats: Connector[] = [
       }
       if (!key) throw new UserError('Enter a user name and password, or an access token.')
       // Joining works for names and for ids, and changes nothing for someone who is inside already.
-      const { room_id: id } = parsed<{ room_id: string }>(
-        await request(
-          context,
-          at(url, `/_matrix/client/v3/join/${encodeURIComponent(roomOf(room))}`),
-          { headers: bearer(key), json: {} },
-        ),
+      const { room_id: id } = await answerOf<{ room_id: string }>(
+        context,
+        at(url, `/_matrix/client/v3/join/${encodeURIComponent(roomOf(room))}`),
+        { headers: bearer(key), json: {} },
       )
       return { ...values, url, key, password: '', room: id }
     },
@@ -375,7 +349,6 @@ export const chats: Connector[] = [
   {
     id: 'zulip',
     name: 'Zulip',
-    group: 'chat',
     help: 'Create a bot in Zulip under Personal settings, Bots, of the type Incoming webhook. Copy its email address and its key.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://company.zulipchat.com' },
@@ -384,7 +357,6 @@ export const chats: Connector[] = [
       { id: 'channel', label: 'Channel', placeholder: 'news' },
       { id: 'topic', label: 'Topic', value: 'Flugpost' },
     ],
-    suggests,
     async send(context, { url = '', user, key, channel = '', topic = '' }, item) {
       // Zulip shows a backslash as it is. An invisible space keeps a title from calling everyone just as well.
       const content = `**${linked(item)}**\n${bodyOf(item, 9000)}`.replace(
@@ -400,20 +372,17 @@ export const chats: Connector[] = [
   {
     id: 'webex',
     name: 'Webex',
-    group: 'chat',
     help: 'Create a bot on this page, copy its access token and add the bot to the space.',
     link: 'https://developer.webex.com/my-apps/new/bot',
     fields: [
       { ...key, label: 'Access token of the bot' },
       { id: 'room', label: 'Name of the space' },
     ],
-    suggests,
     async prepare(context, values) {
-      const { items } = parsed<{ items: { id: string; title: string }[] }>(
-        await request(context, 'https://webexapis.com/v1/rooms?max=500', {
-          method: 'GET',
-          headers: bearer(values.key),
-        }),
+      const { items } = await answerOf<{ items: { id: string; title: string }[] }>(
+        context,
+        'https://webexapis.com/v1/rooms?max=500',
+        { headers: bearer(values.key) },
       )
       const room = pick(items, values.room, ({ title }) => title)
       if (!room) throw new UserError('The bot is in no space with this name.')
@@ -434,7 +403,6 @@ export const chats: Connector[] = [
   {
     id: 'signal',
     name: 'Signal',
-    group: 'chat',
     help: 'Needs signal-cli-rest-api on a computer of yours, linked to a number.',
     link: 'https://github.com/bbernhard/signal-cli-rest-api',
     fields: [
@@ -442,7 +410,6 @@ export const chats: Connector[] = [
       { id: 'from', label: 'Number it sends from', placeholder: '+49…' },
       { id: 'to', label: 'Number or group that receives', placeholder: '+49…' },
     ],
-    suggests,
     async prepare(context, values) {
       const from = digitsOf(values.from)
       const to = digitsOf(values.to)
@@ -453,11 +420,10 @@ export const chats: Connector[] = [
         )
       )
         return { ...values, from, to }
-      const groups = parsed<{ id: string; name: string; member: boolean }[]>(
-        await request(context, at(values.url ?? '', `/v1/groups/${encodeURIComponent(from)}`), {
-          method: 'GET',
-          timeout: patience,
-        }),
+      const groups = await answerOf<{ id: string; name: string; member: boolean }[]>(
+        context,
+        at(values.url ?? '', `/v1/groups/${encodeURIComponent(from)}`),
+        { timeout: patience },
       )
       const group = pick(
         groups.filter(({ member }) => member),
@@ -481,4 +447,4 @@ export const chats: Connector[] = [
       })
     },
   },
-]
+])

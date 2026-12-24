@@ -11,17 +11,19 @@ export const cut = (text: string, length: number) =>
 /** Many signs, such as an emoji, are two characters. Most services refuse a text that ends with half of one. */
 const whole = (text: string) => text.replace(/[\ud800-\udbff]$/, '')
 
+/** Everything that is there, with an empty line between. */
+export const paragraphs = (...parts: (string | null | undefined | false)[]) =>
+  parts.filter(Boolean).join('\n\n')
+
 /** The note comes first, because it is what the person thought. */
-export const withNote = (item: Item) => [item.note, item.text, item.ai].filter(Boolean).join('\n\n')
+export const withNote = (item: Item) => paragraphs(item.note, item.text, item.ai)
 
 /** The same for a message, which also has to say where an article comes from. Alerts say it in their text already. */
 export const said = (item: Item) =>
-  [
+  paragraphs(
     item.note,
     [item.kind === 'article' && item.outlet, item.ai, item.text].filter(Boolean).join('\n'),
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  )
 
 /** Some services refuse a message when an address is longer than they expect. */
 export const ifShort = (url: string | null | undefined, most: number) =>
@@ -37,13 +39,7 @@ export function cutBytes(text: string, most: number): string {
 const sizeOf = (text: string) => new TextEncoder().encode(text).length
 
 /** A message without formatting, for services that only know text. */
-export const plain = (item: Item, length = 3000) =>
-  [
-    cut(item.kind === 'summary' ? asText(item.markdown) : said(item), length) || item.title,
-    item.url,
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+export const plain = (item: Item, length = 3000) => paragraphs(shortOf(item, length), item.url)
 
 /** Where a tap on a message leads: to the article, or to the summary in Flugpost. */
 export const linkOf = (item: Item, { host }: Context) =>
@@ -70,15 +66,13 @@ function aiNoteOf({ kind, ai, originalTitle, text, markdown }: Item): string | u
 
 /** The article as Markdown with a link to where it came from. */
 export const asMarkdown = (item: Item) =>
-  [
+  paragraphs(
     item.url &&
       `[${item.outlet || new URL(item.url).host}](${/[()\s]/.test(item.url) ? `<${item.url}>` : item.url})`,
     aiNoteOf(item),
     item.note && `> ${item.note.replace(/\n/g, '\n> ')}`,
     item.markdown || item.text,
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  )
 
 /** For the small space of a notification. A summary begins with what matters most, and a tap opens the rest. */
 export const shortOf = (item: Item, length: number) =>

@@ -1,29 +1,26 @@
 import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
 import { mailOf } from './mail.ts'
-import { at, bearer, parsed, request } from './request.ts'
-import { bodyOf, cut, cutBytes, ifShort, linkOf, plain, shortOf } from './texts.ts'
-import type { Connector } from './types.ts'
-
-const suggests = { alerts: true, summaries: true }
-const key = { id: 'key', label: 'Key', secret: true }
-const webhook = { id: 'url', label: 'Webhook address', secret: true }
+import { answerOf, at, bearer, request } from './request.ts'
+import { bodyOf, cut, cutBytes, ifShort, linkOf, paragraphs, plain, shortOf } from './texts.ts'
+import { inGroup, key, webhook } from './types.ts'
 
 /** The actions of Home Assistant that send a notification. Each phone has its own. */
-const notifiersOf = async (context: Context, url: string, key?: string) =>
-  parsed<{ domain: string; services: object }[]>(
-    await request(context, at(url, '/api/services'), { method: 'GET', headers: bearer(key) }),
-  ).flatMap(({ domain, services }) => (domain === 'notify' ? Object.keys(services) : []))
+async function notifiersOf(context: Context, url: string, key?: string): Promise<string[]> {
+  type Domain = { domain: string; services: object }
+  const headers = bearer(key)
+  const all = await answerOf<Domain[]>(context, at(url, '/api/services'), { headers })
+  return all.flatMap(({ domain, services }) => (domain === 'notify' ? Object.keys(services) : []))
+}
 const isPhone = (name: string) => name.startsWith('mobile_app_')
 
-export const push: Connector[] = [
+export const push = inGroup({ group: 'push', suggests: { alerts: true } }, [
   {
     id: 'email',
     name: 'Email',
-    group: 'push',
     help: 'Summaries arrive as a newsletter, alerts as a short mail. Many services also have an address that takes mails, such as Kindle or Evernote.',
     fields: [{ id: 'to', label: 'Email address', placeholder: 'name@example.org' }],
-    suggests,
+    suggests: { alerts: true, summaries: true },
     isAvailable: ({ host }) => Boolean(host.sendMail),
     async prepare(_, values) {
       if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(values.to ?? ''))
@@ -43,7 +40,6 @@ export const push: Connector[] = [
   {
     id: 'ntfy',
     name: 'ntfy',
-    group: 'push',
     help: 'A free app for phones that receives messages from any program. Subscribe to a topic in it and enter the same here. Choose a name that nobody guesses.',
     link: 'https://ntfy.sh',
     fields: [
@@ -76,14 +72,12 @@ export const push: Connector[] = [
   {
     id: 'pushover',
     name: 'Pushover',
-    group: 'push',
     help: 'This page shows your user key. Create an application there to get a token.',
     link: 'https://pushover.net',
     fields: [
       { id: 'user', label: 'User key', secret: true },
       { ...key, label: 'Token of the application' },
     ],
-    suggests: { alerts: true },
     async send(context, { user, key }, item) {
       const { text } = await request(context, 'https://api.pushover.net/1/messages.json', {
         json: {
@@ -105,11 +99,9 @@ export const push: Connector[] = [
   {
     id: 'pushbullet',
     name: 'Pushbullet',
-    group: 'push',
     help: 'Create an access token on this page.',
     link: 'https://www.pushbullet.com/#settings/account',
     fields: [{ ...key, label: 'Access token' }],
-    suggests: { alerts: true },
     async send(context, { key = '' }, item) {
       const { title, url } = item
       await request(context, 'https://api.pushbullet.com/v2/pushes', {
@@ -126,11 +118,10 @@ export const push: Connector[] = [
   {
     id: 'bark',
     name: 'Bark',
-    group: 'push',
     help: 'A free app for iPhones. Open the server list in the app, tap your server and choose Copy Address and Key.',
     link: 'https://apps.apple.com/app/id1403753865',
     fields: [{ ...webhook, label: 'Address from the app', placeholder: 'https://api.day.app/…' }],
-    suggests,
+    suggests: { alerts: true, summaries: true },
     async prepare(_, values) {
       // An own server can be in a folder, and the app copies two slashes when its address was typed with one.
       const [, server, device] =
@@ -166,13 +157,11 @@ export const push: Connector[] = [
   {
     id: 'gotify',
     name: 'Gotify',
-    group: 'push',
     help: 'Create an application in Gotify under Apps and copy its token.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://gotify.example.org' },
       { ...key, label: 'Token' },
     ],
-    suggests: { alerts: true },
     async send(context, { url = '', key = '' }, item) {
       await request(context, at(url, '/message'), {
         headers: { 'X-Gotify-Key': key },
@@ -188,14 +177,12 @@ export const push: Connector[] = [
   {
     id: 'home-assistant',
     name: 'Home Assistant',
-    group: 'push',
     help: 'Sends a notification to your phones. Create a long-lived access token in your profile, under Security. The action notify reaches every phone, and one such as notify.mobile_app_pixel_8 only that phone.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'http://homeassistant.local:8123' },
       { ...key, label: 'Access token' },
       { id: 'service', label: 'Action', value: 'notify' },
     ],
-    suggests: { alerts: true },
     async prepare(context, values) {
       // Pages of Home Assistant have paths, but it always lives at the root of its address.
       const { origin } = new URL(complete(values.url ?? ''))
@@ -233,7 +220,6 @@ export const push: Connector[] = [
   {
     id: 'apprise',
     name: 'Apprise',
-    group: 'push',
     help: 'Reaches over 100 more services through an Apprise server of yours. Enter its address with /notify/ and the name of a saved configuration. If the server wants a name and password, write them into the address, such as http://name:password@apprise.local:8000/notify/flugpost.',
     link: 'https://github.com/caronc/apprise-api',
     fields: [
@@ -245,7 +231,6 @@ export const push: Connector[] = [
       },
       { id: 'tag', label: 'Tag', optional: true },
     ],
-    suggests: { alerts: true },
     async prepare(_, values) {
       // The page of a configuration only gives it out again, which looks like a success.
       const url = at(values.url ?? '', '').replace(/\/(?:cfg|get)\/(?=[\w-]+$)/, '/notify/')
@@ -257,7 +242,7 @@ export const push: Connector[] = [
       await request(context, at(url, ''), {
         json: {
           title: item.title,
-          body: [bodyOf(item, 4000), item.url].filter(Boolean).join('\n\n') || item.title,
+          body: paragraphs(bodyOf(item, 4000), item.url) || item.title,
           type: item.kind === 'alert' ? 'warning' : 'info',
           // Only a summary is Markdown. Apprise escapes plain text itself where a service needs it.
           format: item.kind === 'summary' ? 'markdown' : 'text',
@@ -266,4 +251,4 @@ export const push: Connector[] = [
       })
     },
   },
-]
+])

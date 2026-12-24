@@ -1,5 +1,6 @@
 import { escapeHtml } from '../content/text.ts'
 import { asHtml } from './formats.ts'
+import { paragraphs } from './texts.ts'
 import type { Item } from './types.ts'
 
 /** Mail programs ignore most styles, so this stays plain: one column, large text, links that say where they lead. */
@@ -16,9 +17,7 @@ export function mailOf(item: Item, home?: string) {
   ]
   return {
     subject: title,
-    text: [note, isLong ? markdown : text, url, home && `Flugpost: ${home}`]
-      .filter(Boolean)
-      .join('\n\n'),
+    text: paragraphs(note, isLong ? markdown : text, url, home && `Flugpost: ${home}`),
     html: `<div style="max-width:40em;font:17px/1.55 system-ui,sans-serif"><h1 style="font-size:1.4em">${escapeHtml(title)}</h1>${parts.filter(Boolean).join('')}</div>`,
   }
 }
