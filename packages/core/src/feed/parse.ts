@@ -87,7 +87,9 @@ export function openFeed(source: string, feedUrl: string, now = Date.now()): Ope
   const siteUrl = safeUrl(site, feedUrl)
   const raw: RawItem[] = isAtom
     ? (feed.entries ?? []).map(fromAtom)
-    : (feed.items ?? []).map(format === 'json' ? fromJson : fromRss)
+    : (feed.items ?? []).map((item: Loose) =>
+        format === 'json' ? fromJson(item) : fromRss(item, feed.itunes?.image),
+      )
   const title = titleOf(feed, feedUrl) || hostOf(siteUrl ?? feedUrl)
   const product = productOf(feedUrl)
   const above = feed.xml?.base && safeUrl(feed.xml.base, feedUrl)
@@ -261,29 +263,39 @@ function pickImage(media: Loose[]): Picture | undefined {
   return bySize.find((entry) => width(entry) >= 600) ?? bySize.at(-1)
 }
 
+/** The picture that a feed names beside the text. Some name it only as a file that belongs to the article. */
+const pictureOf = (
+  media: Loose | undefined,
+  enclosures: Loose[] | undefined,
+): Picture | undefined =>
+  pickImage([
+    ...(media?.contents ?? []),
+    ...(media?.groups ?? []).flatMap((group: Loose) => group.contents ?? []),
+  ]) ??
+  media?.groups?.[0]?.thumbnails?.[0] ??
+  media?.thumbnails?.[0] ??
+  enclosures?.find(({ type }) => type?.startsWith('image/'))
+
 /** Bing News leads every link through a page of its own, with a number that is new at every visit. */
 const unwrapped = (url?: string) =>
   url && /^https?:\/\/www\.bing\.com\/news\/apiclick\.aspx\?/i.test(url)
     ? new URL(url).searchParams.get('url') || url
     : url
 
-function fromRss(item: Loose): RawItem {
-  const media = [
-    ...(item.media?.contents ?? []),
-    ...(item.media?.groups ?? []).flatMap((group: Loose) => group.contents ?? []),
-  ]
+/** Some episodes of a podcast describe themselves only for iTunes. `cover` is that of the whole podcast. */
+function fromRss(item: Loose, cover?: string): RawItem {
+  const { itunes } = item
   return {
     guid: item.guid?.value ?? item.rdf?.about,
     url: unwrapped(item.link) ?? (item.guid?.isPermaLink !== false ? item.guid?.value : undefined),
     title: item.title ?? item.dc?.titles?.[0],
-    summary: item.description,
+    summary: item.description ?? itunes?.summary,
     content: item.content?.encoded,
     player: player(item.enclosures),
-    author: item.authors?.[0]?.name ?? item.dc?.creators?.[0] ?? item.itunes?.author,
+    author: item.authors?.[0]?.name ?? item.dc?.creators?.[0] ?? itunes?.author,
     image:
-      pickImage(media) ??
-      item.media?.thumbnails?.[0] ??
-      item.enclosures?.find((entry: Loose) => entry.type?.startsWith('image/')),
+      pictureOf(item.media, item.enclosures) ??
+      (itunes?.image === cover ? undefined : { url: itunes?.image }),
     tags: item.categories?.map((category: Loose) => category.name),
     date: item.pubDate ?? item.dc?.dates?.[0],
   }
@@ -299,7 +311,10 @@ const player = (enclosures: Loose[] | undefined) => {
 const fromPlain = (text: string) => escapeHtml(text).replace(/\n{2,}/g, '<p>')
 
 function fromAtom(entry: Loose): RawItem {
-  const group = entry.media?.groups?.[0]
+  const description = entry.media?.groups?.[0]?.description?.value
+  const enclosures = entry.links
+    ?.filter(({ rel }: Loose) => rel === 'enclosure')
+    .map(({ href, type }: Loose) => ({ url: href, type }))
   const text = (value?: Loose) =>
     value && (value.type === undefined || value.type === 'text')
       ? fromPlain(value.value ?? '')
@@ -310,12 +325,11 @@ function fromAtom(entry: Loose): RawItem {
     url: pickLink(entry.links),
     base: entry.xml?.base,
     title: text(entry.title),
-    summary:
-      text(entry.summary) ??
-      (group?.description?.value ? fromPlain(group.description.value) : undefined),
+    summary: text(entry.summary) ?? (description && fromPlain(description)),
     content: text(entry.content),
+    player: player(enclosures),
     author: entry.authors?.[0]?.name,
-    image: group?.thumbnails?.[0] ?? entry.media?.thumbnails?.[0],
+    image: pictureOf(entry.media, enclosures),
     tags: entry.categories?.map((category: Loose) => category.label ?? category.term),
     date: entry.published ?? entry.updated,
   }
@@ -328,6 +342,7 @@ function fromJson(item: Loose): RawItem {
     title: item.title,
     summary: item.summary && escapeHtml(item.summary),
     content: item.content_html ?? (item.content_text && escapeHtml(item.content_text)),
+    player: player(item.attachments?.map(({ url, mime_type: type }: Loose) => ({ url, type }))),
     author: item.authors?.[0]?.name,
     image: { url: item.image ?? item.banner_image },
     tags: item.tags,

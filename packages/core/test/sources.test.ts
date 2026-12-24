@@ -510,6 +510,32 @@ test('finds the author, the number and the picture in every kind of feed', () =>
   expect(video.articles).toMatchObject([
     { author: 'Ada', imageUrl: 'https://i.example/1.jpg', text: 'On snow' },
   ])
+  const { articles } = parseFeed(
+    `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><title>Ada</title>
+     <entry><id>1</id><title>One</title><media:content url="https://i.example/2.jpg" medium="image"/>
+     <link rel="enclosure" href="https://i.example/2.mp3" type="audio/mpeg"/></entry>
+     <entry><id>2</id><title>Two</title><link rel="enclosure" href="https://i.example/3.jpg" type="image/jpeg"/></entry></feed>`,
+    'https://a.example/atom.xml',
+  )
+  expect(articles).toMatchObject([
+    {
+      imageUrl: 'https://i.example/2.jpg',
+      content: '<audio src="https://i.example/2.mp3"></audio>',
+    },
+    { imageUrl: 'https://i.example/3.jpg' },
+  ])
+  const episode = (name: string) =>
+    `<item><title>${name}</title><itunes:summary>About ${name}</itunes:summary><itunes:image href="/${name}.jpg"/></item>`
+  const podcast = rss(
+    'Podcast',
+    `<itunes:image href="/cover.jpg"/>${episode('one')}${episode('cover')}`,
+    ' xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"',
+  )
+  expect(parseFeed(podcast, 'https://p.example/feed').articles).toMatchObject([
+    { text: 'About one', imageUrl: 'https://p.example/one.jpg' },
+    // That of the whole podcast says nothing about an episode.
+    { text: 'About cover', imageUrl: undefined },
+  ])
   const timed = parseFeed(rss('Blog', undefined, '').replace('<item>', '<ttl>90</ttl><item>'), '')
   expect(timed.ttl).toBe(90)
 })
