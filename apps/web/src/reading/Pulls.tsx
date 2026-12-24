@@ -2,6 +2,7 @@ import { t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
 import { ArrowUp, RefreshCw } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { wait } from '../app/wait.ts'
 import { usePull } from '../ui/pull.ts'
 import { openFeeds } from './trouble.tsx'
 
@@ -27,8 +28,7 @@ export function PullToRefresh({
     run: () => {
       setBusy(true)
       // With many feeds this takes a while. The bar at the top of the window tells the rest.
-      const patience = new Promise((done) => setTimeout(done, 1500))
-      void Promise.race([refresh(feed), patience]).then(() => setBusy(false))
+      void Promise.race([refresh(feed), wait(1500)]).then(() => setBusy(false))
     },
   })
   return (

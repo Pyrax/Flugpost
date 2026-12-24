@@ -1,4 +1,5 @@
 import type { ThemeId } from '@flugpost/themes'
+import { wait } from '../app/wait.ts'
 import type { ThemeModule } from './types.ts'
 
 const loaders: Record<ThemeId, () => Promise<{ theme: ThemeModule }>> = {
@@ -36,6 +37,6 @@ const letters = () =>
         )
         .map((font) => font.load()),
     ),
-    new Promise((done) => setTimeout(done, 500)),
+    wait(500),
   ])
 export const loadedTheme = (id: ThemeId) => loaded.get(id)
