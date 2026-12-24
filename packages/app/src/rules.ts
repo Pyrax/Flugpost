@@ -90,13 +90,14 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     setForm((now) => ({ ...now, ...patch }))
   }
   const has = (word: string) => words.some((term) => term.toLowerCase() === word.toLowerCase())
-  const found = useTry({
+  const spec = {
     terms: words,
     match: form.match,
     fields: rule?.spec.fields,
     feeds: form.where.filter((id) => !folderIds.has(id)),
     folders: form.where.filter((id) => folderIds.has(id)),
-  })
+  }
+  const found = useTry(spec)
   return {
     ...form,
     change,
@@ -128,8 +129,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
       ...(feeds?.feeds.map(({ id, title }) => ({ id, name: title, isFolder: false })) ?? []),
     ],
     async save() {
-      const { name, match, where, perDay } = form
-      if (words.length === 0 && where.length === 0) {
+      if (words.length === 0 && form.where.length === 0) {
         setProblem(t('Enter at least one word, or choose feeds below.'))
         return false
       }
@@ -138,15 +138,11 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
       const result = await run('rules.save', {
         id: rule?.id,
         kind,
-        name: name.trim() || usualName || question.slice(0, 60) || t('Rule'),
+        name: form.name.trim() || usualName || question.slice(0, 60) || t('Rule'),
         enabled: rule?.enabled ?? true,
         spec: {
-          terms: words,
-          match,
-          fields: rule?.spec.fields,
-          feeds: where.filter((id) => !folderIds.has(id)),
-          folders: where.filter((id) => folderIds.has(id)),
-          maxPerDay: perDay,
+          ...spec,
+          maxPerDay: form.perDay,
           question: kind === 'alert' && question ? question : undefined,
         },
       })
@@ -160,7 +156,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
 export const perDayChoices = [1, 2, 3, 5, 10, 25, 100].map((n): [number, string] => [n, String(n)])
 
 /** Says how many articles a change of the mute rules has hidden or brought back. */
-export function tellMuted({ hidden, back }: { hidden: number; back: number }): void {
+function tellMuted({ hidden, back }: { hidden: number; back: number }): void {
   if (hidden + back > 0) void reloadHome()
   if (hidden > 0) toast(plural(hidden, '{n} article is hidden now', '{n} articles are hidden now'))
   else if (back > 0) toast(plural(back, '{n} article is back', '{n} articles are back'))

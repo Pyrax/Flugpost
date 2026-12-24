@@ -1,10 +1,4 @@
-import {
-  type CatalogFeed,
-  type FeedCandidate,
-  languages,
-  type Output,
-  topics,
-} from '@flugpost/core'
+import { type FeedCandidate, languages, type Output, topics } from '@flugpost/core'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
@@ -169,7 +163,7 @@ export function useFirstFeeds(start: Language) {
     () =>
       chosen.map((topic) => ({
         topic,
-        feeds: ((all ?? []) as CatalogFeed[]).filter((feed) => feed.topic === topic).slice(0, 5),
+        feeds: (all ?? []).filter((feed) => feed.topic === topic).slice(0, 5),
       })),
     [all, chosen],
   )
@@ -219,7 +213,7 @@ export function useFirstFeeds(start: Language) {
   }
 }
 
-/** Lists of feeds from and for other readers. Each app picks and saves files in its own way. */
+/** Lists of feeds from and for other readers. */
 export function useOpml(
   pick: () => Promise<string | undefined>,
   save: (name: string, text: string) => void,
@@ -259,6 +253,13 @@ export function usePackages(pick: () => Promise<string | undefined>) {
   const [found, setFound] = useState<Found>()
   const [chosen, setChosen] = useState<ReadonlySet<Package>>(new Set())
   const [busy, setBusy] = useState(false)
+  /** Chooses all of these, or none of them when all are chosen already. */
+  const toggleAll = (list: Package[]) => {
+    const isAll = list.every((entry) => chosen.has(entry))
+    const next = new Set(chosen)
+    for (const entry of list) isAll ? next.delete(entry) : next.add(entry)
+    setChosen(next)
+  }
   return {
     /** What the file names, once one was chosen. */
     packages: found?.packages,
@@ -275,18 +276,8 @@ export function usePackages(pick: () => Promise<string | undefined>) {
       // A short list is what the person wrote, a long one has every small part in it.
       setChosen(new Set(result.packages.length > 40 ? [] : result.packages))
     },
-    /** Chooses all of these, or none of them when all are chosen already. */
-    toggleAll(list: Package[]) {
-      const isAll = list.every((entry) => chosen.has(entry))
-      const next = new Set(chosen)
-      for (const entry of list) isAll ? next.delete(entry) : next.add(entry)
-      setChosen(next)
-    },
-    toggle(entry: Package) {
-      const next = new Set(chosen)
-      if (!next.delete(entry)) next.add(entry)
-      setChosen(next)
-    },
+    toggleAll,
+    toggle: (entry: Package) => toggleAll([entry]),
     close: () => setFound(undefined),
     async follow() {
       setBusy(true)

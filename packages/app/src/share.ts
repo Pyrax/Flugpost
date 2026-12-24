@@ -1,6 +1,6 @@
 import type { Article } from '@flugpost/core'
 
-export interface ShareLink {
+interface ShareLink {
   name: string
   /** An address with {url}, {title} and {text} in it. */
   url: string

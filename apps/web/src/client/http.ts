@@ -2,7 +2,7 @@ import { t } from '@flugpost/app/language'
 import type { Client, EngineEvent } from '@flugpost/core'
 import { forgetFolder } from '../app/folder.ts'
 
-export class SignedOut extends Error {}
+class SignedOut extends Error {}
 
 /** Talks to a Flugpost server. Reading works without a connection from what was loaded before. */
 export function httpClient(base = './api', onSignedOut: () => void = () => {}): Client {
