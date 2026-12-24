@@ -54,16 +54,21 @@ object Voice {
         starting += run
         if (starting.size > 1) return
         var made: TextToSpeech? = null
-        made = TextToSpeech(app) { status ->
-            main.post {
-                if (status == TextToSpeech.SUCCESS) voice = made
-                voice?.setAudioAttributes(sound)
-                voice?.setOnUtteranceProgressListener(Progress)
-                val waiting = starting.toList()
-                starting.clear()
-                for (run in waiting) run(voice)
-            }
+        var isOver = false
+        fun end(found: TextToSpeech?) {
+            if (isOver) return
+            isOver = true
+            if (found == null) made?.shutdown()
+            found?.setAudioAttributes(sound)
+            found?.setOnUtteranceProgressListener(Progress)
+            voice = found
+            val waiting = starting.toList()
+            starting.clear()
+            for (run in waiting) run(found)
         }
+        made = TextToSpeech(app) { status -> main.post { end(made.takeIf { status == TextToSpeech.SUCCESS }) } }
+        // Android says nothing at all when it updates its voices at that moment.
+        main.postDelayed({ end(null) }, 10_000)
     }
 
     /** Asks other apps to pause their music. */

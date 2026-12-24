@@ -63,4 +63,6 @@ It is the web app in a window of its own, with the engine and a database on the 
 - `Arrival.kt` reads where someone wants to go who comes from a notification, a link or another app.
 - `RefreshWorker.kt` looks for news about every 30 minutes while nobody uses the app. When Android has closed the app, `BackgroundPage.kt` runs [`background.ts`](../apps/web/src/client/background.ts) in a web view without a window. Tauri needs a window, so [`background.rs`](../apps/desktop/src-tauri/src/background.rs) gives this page its database and its network.
 
+To look into the app, build it with `FLUGPOST_TEST=yes` and open `chrome://inspect`. In such a build, `adb shell am start -n io.github.pyrax.flugpost/.MainActivity --ez refresh true` looks for news in the background after 20 seconds.
+
 The folder is called `gen`, but only `buildSrc` and the settings of Gradle come from Tauri. The rest is written by hand.

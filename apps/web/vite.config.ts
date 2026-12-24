@@ -35,7 +35,7 @@ const contentPolicy = (): Plugin => ({
   ],
 })
 
-/** Only the desktop app gets them. The web app is public, and its server has registrations of its own. */
+/** Only the apps for Linux and Android get them. The web app is public, and its server has registrations of its own. */
 const clouds = process.env.TAURI_ENV_PLATFORM ? registrationsFrom(process.env) : {}
 /** Only the app asks for it. The files of the web app keep their names as long as nothing in them changes. */
 const build = process.env.TAURI_ENV_PLATFORM ? Date.now().toString(36) : ''

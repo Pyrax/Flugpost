@@ -2,7 +2,7 @@ import type { Notice } from '@flugpost/core'
 import { startWorker } from './engine.ts'
 import { keepFront } from './front.ts'
 import { fetchOver } from './page.ts'
-import { tell } from './tell.ts'
+import { workAndTell } from './tell.ts'
 
 /**
  * One round of work while the app on Android is closed: looks for news and tells about them. Nobody sees this page, and
@@ -51,8 +51,7 @@ async function load(address: string, hops = 5): Promise<Response> {
 
 startWorker('background', invoke)
   .then(async ({ tick, client }) => {
-    await tick()
-    await tell(client, note)
+    await workAndTell(tick, client, note)
     // So the next start of the app begins with what is new now.
     await keepFront(client, load)
   })

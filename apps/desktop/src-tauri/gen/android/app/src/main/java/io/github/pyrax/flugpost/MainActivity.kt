@@ -138,7 +138,8 @@ class MainActivity : TauriActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (!isChangingConfigurations) exitProcess(0)
-        // Android makes this window anew, with a page and an engine of its own.
+        // Android makes this window anew, with a page and an engine of its own. That page knows nothing of the voice.
+        Voice.stop(applicationContext)
         web?.destroy()
         web = null
     }

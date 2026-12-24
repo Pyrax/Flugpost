@@ -320,7 +320,7 @@ function SyncPlace() {
       {state.kind ? (
         <div className="grid gap-4 py-3">
           <div>
-            <div className="font-semibold">{placeTitle(state, platform().nameFolder)}</div>
+            <div className="font-semibold">{placeTitle(state)}</div>
             {state.error ? (
               <p className="text-alert">{state.error}</p>
             ) : (
@@ -419,7 +419,7 @@ function ConnectPlace({
       setFields((all) => ({ ...all, [name]: event.target.value })),
   })
   const get = (name: string) => fields[name] ?? ''
-  const { nameFolder, pickFolder: pick } = platform()
+  const pick = platform().pickFolder
   const [storage, setStorage] = useState(url ? storageOf(url) : (storages[0] as Storage))
   return (
     <Dialog title={t(placeNames[kind])} open onClose={onClose}>
@@ -463,13 +463,7 @@ function ConnectPlace({
             </Select>
           </div>
         )}
-        {kind === 'folder' && nameFolder ? (
-          <ChosenFolder
-            folder={get('folder')}
-            title={t('Folder for syncing')}
-            onChange={(folder) => setFields((all) => ({ ...all, folder }))}
-          />
-        ) : kind === 'folder' ? (
+        {kind === 'folder' ? (
           <div className="flex items-end gap-2">
             <Field className="flex-1" label={t('Folder')} spellCheck={false} {...field('folder')} />
             {pick && (

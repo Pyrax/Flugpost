@@ -10,7 +10,7 @@ import { shell } from '../app/shell.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
 import { onWork, startPhone } from './phone.ts'
-import { tell } from './tell.ts'
+import { workAndTell } from './tell.ts'
 
 /** Android shows the same app in a window of its own, see MainActivity.kt. */
 const isPhone = Boolean(shell)
@@ -29,14 +29,11 @@ async function startEngine(): Promise<Client> {
   )
   const report = (error: unknown) => console.error('Flugpost:', error)
   const keep = () => keepFront(client, (address) => send(address)).catch(report)
-  const work = () => tick().then(keep, report)
-  if (isPhone)
-    onWork(async () => {
-      await tick().catch(report)
-      // Whoever opened the app in the meantime sees it by themselves.
-      if (document.hidden) await tell(client, platform().notify).catch(report)
-      await keep()
-    })
+  const round = () =>
+    // The person may leave or come back in the middle of it.
+    isPhone ? workAndTell(tick, client, platform().notify, () => document.hidden) : tick()
+  const work = () => round().then(keep, report)
+  if (isPhone) onWork(work)
   // On a phone that shows something else, Android says when to look for news.
   await listen('tick', () => void (isPhone && document.hidden ? undefined : work()))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))

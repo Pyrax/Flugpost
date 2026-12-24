@@ -44,8 +44,12 @@ export function useAlerts() {
     return () => document.removeEventListener('visibilitychange', onReturn)
   }, [])
   useEffect(() => {
-    if (route.view === 'alerts' && notices?.length)
-      void client.call('notices.see', {}).catch(() => {})
+    if (route.view !== 'alerts' || !notices?.length) return
+    // A phone keeps the page and looks for news while nobody sees it.
+    const see = () => !document.hidden && void client.call('notices.see', {}).catch(() => {})
+    see()
+    document.addEventListener('visibilitychange', see)
+    return () => document.removeEventListener('visibilitychange', see)
   }, [route.view, notices, client])
 }
 

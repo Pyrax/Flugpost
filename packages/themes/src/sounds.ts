@@ -1,6 +1,6 @@
 /**
  * Sounds are small recipes instead of recordings, so a theme costs no download and a plugin can bring its own.
- * The web app plays them with WebAudio, the phone app gets them rendered to files.
+ * They are played with WebAudio.
  */
 export interface Tone {
   wave: 'sine' | 'triangle' | 'square' | 'sawtooth' | 'noise'

@@ -345,7 +345,7 @@ test('never sends a password where the address only leads somewhere else', async
     )
     if (protocol === 'http:' || host !== 'cloud.example')
       return new Response(null, {
-        status: host === 'www.example.com' ? 308 : 301,
+        status: host.startsWith('www.') ? 308 : 301,
         headers: {
           Location: `https://${/example.com$/.test(host) ? 'cloud.example' : host}${pathname}`,
         },
@@ -364,7 +364,7 @@ test('never sends a password where the address only leads somewhere else', async
   })
   await client.call('sync.now', {})
   expect(seen).toContain('PROPFIND https://cloud.example with the password')
-  for (const host of ['example.com', 'www.example.com'])
+  for (const host of ['example.com', 'www.example.com', 'www.xn--mller-kva.example.com'])
     for (const protocol of ['https', 'http'])
       await expect(connect(`${protocol}://${host}/dav`)).rejects.toThrow(
         `${host} leads to another address: https://cloud.example. Enter that one.`,

@@ -1,8 +1,29 @@
 import type { Client, Notice } from '@flugpost/core'
 import { keepTold, placeOf, sortNotices, toldBefore } from '../app/notices.ts'
 
-/** Tells about what the work on a phone has found while nobody saw the app. */
-export async function tell(
+/**
+ * Works on a phone, and tells about what was found if nobody sees the app. An AI can take longer than Android waits, so
+ * what is there after two minutes is told by then.
+ */
+export async function workAndTell(
+  work: () => Promise<unknown>,
+  client: Client,
+  note: (notice: Notice, path: string) => unknown,
+  isHidden = () => true,
+): Promise<void> {
+  const tellHidden = async () => {
+    if (isHidden()) await tell(client, note)
+  }
+  const early = setTimeout(() => void tellHidden().catch(() => {}), 120_000)
+  try {
+    await work()
+  } finally {
+    clearTimeout(early)
+    await tellHidden()
+  }
+}
+
+async function tell(
   client: Client,
   note: (notice: Notice, path: string) => unknown,
 ): Promise<void> {

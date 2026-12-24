@@ -15,9 +15,7 @@ export const complete = (address: string) =>
 export function checkArrival(typed: string, { url, status, turnedToGet }: HttpResponse): void {
   const [from, to] = [new URL(typed), new URL(url)]
   const isSafer = from.protocol === 'http:' && to.protocol === 'https:'
-  // The phone writes a host with an umlaut in two ways.
-  const isElsewhere = from.host !== to.host && !/[^ -~]|xn--/.test(from.host + to.host)
-  if (!turnedToGet && !isSafer && !(status === 401 && isElsewhere)) return
+  if (!turnedToGet && !isSafer && !(status === 401 && from.host !== to.host)) return
   // Mostly only the beginning is another one, and that is what someone has to type.
   const isSamePlace = to.pathname.startsWith(from.pathname.replace(/\/+$/, ''))
   throw new UserError(
