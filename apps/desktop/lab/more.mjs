@@ -291,6 +291,18 @@ await step('an article goes to other apps', async () => {
   back()
   await sleep(800)
 })
+await step('fills the whole screen, and the back button ends that', async () => {
+  const place = await ask(() => location.hash)
+  await ask(() => document.querySelector('.reader-text').requestFullscreen())
+  await sleep(2500)
+  await snap('m16-whole')
+  check(await ask(() => Boolean(document.fullscreenElement)), 'it stayed as it was')
+  back()
+  await sleep(2000)
+  await snap('m16-small')
+  check(await ask(() => !document.fullscreenElement), 'it stayed large')
+  check((await ask(() => location.hash)) === place, 'it left the article as well')
+})
 const shownNotes = () =>
   shell('dumpsys notification --noredact')
     .split('NotificationRecord(')

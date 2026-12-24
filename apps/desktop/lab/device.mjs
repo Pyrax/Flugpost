@@ -103,6 +103,8 @@ export const ask = async (run, ...args) => {
     expression: `(${run})(...${JSON.stringify(args)})`,
     awaitPromise: true,
     returnByValue: true,
+    // Some things, such as the whole screen, are only for pages that someone touches.
+    userGesture: true,
   })
   if (exceptionDetails)
     throw new Error(`in the page: ${JSON.stringify(exceptionDetails).slice(0, 400)}`)
