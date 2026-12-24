@@ -1,5 +1,10 @@
 import { splitWords } from '@flugpost/core'
 
+export interface Paragraph {
+  text: string
+  isHeading: boolean
+}
+
 /** Paragraphs that belong together, by their numbers. One side is empty where the other text has nothing like it. */
 export interface Match {
   before: number[]
@@ -7,16 +12,20 @@ export interface Match {
 }
 
 /** The words of a paragraph in a shape that survives another ending, another spelling and often another language. */
-const stemsOf = (text: string) =>
+const stemsOf = ({ text }: Paragraph) =>
   new Set(
     splitWords(
       text
         .normalize('NFKD')
         .replace(/\p{M}/gu, '')
         .toLowerCase()
-        // 1.140 and 1,140 are the same number.
-        .replace(/(\d)[.,'’\s](?=\d{3}(?!\d))/g, '$1'),
-    ).flatMap((word) => (/[\p{L}\p{N}]/u.test(word) ? [word.slice(0, 5)] : [])),
+        // 1.140 and 1,140 are the same number, and so are 0,75 and 0.75.
+        .replace(/(\d)[.,'’\s](?=\d{3}(?!\d))/g, '$1')
+        .replace(/(\d),(?=\d)/g, '$1.'),
+    ).flatMap((word) => {
+      if (!/[\p{L}\p{N}]/u.test(word)) return []
+      return [/^\d/.test(word) ? word : word.slice(0, 5)]
+    }),
   )
 
 /** In which paragraphs each word is. */
@@ -39,7 +48,7 @@ interface Side {
 }
 
 /** What the paragraphs of two texts have in common. A rare word weighs more than one that is everywhere. */
-function weigh(before: string[], after: string[]) {
+function weigh(before: Paragraph[], after: Paragraph[]) {
   const [a, b] = [before.map(stemsOf), after.map(stemsOf)]
   const [inA, inB] = [placesOf(a), placesOf(b)]
   const part = (stem: string) =>
@@ -70,38 +79,64 @@ type Weights = ReturnType<typeof weigh>
 
 const sum = (numbers: number[]) => numbers.reduce((all, one) => all + one, 0)
 
-/** How well some paragraphs of both texts fit together, from the first ones on. */
-type Fit = (i: number, rows: number, j: number, columns: number) => number
-
-/** Two texts in the same language share most words where they say the same. Any two paragraphs share a few. */
-function fitByWords({ a, b, shared }: Weights): Fit {
-  const chance = 0.25
-  /** What was found elsewhere is not missing. It stays with its neighbors. */
-  const loss = ({ weights, known }: Side, at: number) =>
-    Math.min(0, (weights[at] ?? 0) / 2 - (known[at] ?? 0))
-  return (i, rows, j, columns) => {
-    // Of two ways that are about as good, the one with more pairs wins.
-    let fit = rows * columns === 1 ? 0 : -0.3
-    if (columns === 0) return fit + loss(a, i)
-    if (rows === 0) return fit + loss(b, j)
-    for (let row = i; row < i + rows; row++)
-      for (let column = j; column < j + columns; column++)
-        fit += shared(row, column) - chance * Math.min(a.weights[row] ?? 0, b.weights[column] ?? 0)
-    return fit
+/**
+ * In the same language, two paragraphs that say the same share most of their words. Each paragraph of both texts finds
+ * its partner on its own, so the newer text may have another order.
+ */
+function matchByWords(
+  { a, b, shared }: Weights,
+  before: Paragraph[],
+  after: Paragraph[],
+  isInOrder: boolean,
+): Match[] {
+  /** The part of a paragraph that is in the other one. Of two that fit about as well, the one at the same place wins. */
+  const fit = (i: number, j: number, weight = 0) => {
+    if (before[i]?.isHeading !== after[j]?.isHeading) return 0
+    const distance = Math.abs((i + 0.5) / before.length - (j + 0.5) / after.length)
+    // A paragraph of a word or two can be anywhere by chance.
+    return shared(i, j) / (weight + 2) - (isInOrder ? distance / 2 : 0)
   }
+  const bestOf = (fits: number[]) => {
+    const best = Math.max(...fits)
+    return best < 0.25 ? -1 : fits.indexOf(best)
+  }
+  const sources = after.map(
+    (_, j) => new Set([bestOf(before.map((_, i) => fit(i, j, b.weights[j])))]),
+  )
+  for (const i of before.keys())
+    sources[bestOf(after.map((_, j) => fit(i, j, a.weights[i])))]?.add(i)
+  for (const i of [...before.keys()].reverse()) {
+    if (!before[i]?.isHeading || sources.some((from) => from.has(i))) continue
+    for (const from of sources) if (from.has(i + 1)) from.add(i)
+  }
+  const matches = sources.map(
+    (from, j): Match => ({
+      before: [...from].filter((i) => i >= 0).sort((x, y) => x - y),
+      after: [j],
+    }),
+  )
+  // What was left out follows the paragraph before it. In a text with another order, it stands at the end.
+  let last = isInOrder ? -1 : matches.length - 1
+  for (const i of before.keys()) {
+    const at = matches.findIndex((match) => match.before.includes(i))
+    if (at < 0) matches.splice(++last, 0, { before: [i], after: [] })
+    else if (isInOrder) last = at
+  }
+  return matches
 }
 
 /**
  * A translation keeps the order, the names and the numbers, and its paragraphs are about as long as the original ones.
  * That is not enough to say that something is missing, so every paragraph gets a partner.
  */
-function fitByLength({ shared }: Weights, before: string[], after: string[]): Fit {
-  const lengths = (texts: string[]) => {
-    const all = sum(texts.map(({ length }) => length)) || 1
-    return texts.map(({ length }) => length / all)
+function fitByLength({ shared }: Weights, before: Paragraph[], after: Paragraph[]) {
+  const lengths = (texts: Paragraph[]) => {
+    const all = sum(texts.map(({ text }) => text.length)) || 1
+    return texts.map(({ text }) => text.length / all)
   }
   const [a, b] = [lengths(before), lengths(after)]
-  return (i, rows, j, columns) => {
+  /** How well some paragraphs of both texts fit together, from the first ones on. */
+  return (i: number, rows: number, j: number, columns: number): number => {
     if (rows === 0 || columns === 0) return -20
     let words = 0
     for (let row = i; row < i + rows; row++)
@@ -124,7 +159,7 @@ const steps = [
 ] as [number, number][]
 
 /** Goes through both texts from top to bottom, and finds the pairs that fit best as a whole. */
-function matchInOrder(rows: number, columns: number, fit: Fit): Match[] {
+function matchInOrder(rows: number, columns: number, fit: ReturnType<typeof fitByLength>): Match[] {
   const width = columns + 1
   const best = new Float64Array((rows + 1) * width).fill(Number.NEGATIVE_INFINITY)
   const from = new Uint8Array(best.length)
@@ -153,11 +188,13 @@ function matchInOrder(rows: number, columns: number, fit: Fit): Match[] {
   return matches
 }
 
-/** The paragraphs that most of the words of another one come from, wherever they are. */
-function sourcesOf({ a, b, shared }: Weights, j: number, least: number): number[] {
+/** The paragraphs that most of the names and numbers of another one come from, wherever they are. */
+function sourcesOf({ a, b, shared }: Weights, j: number): number[] {
   const parts = a.weights.map((_, i) => shared(i, j) / (b.weights[j] || 1))
   const best = Math.max(...parts)
-  return best < least ? [] : parts.flatMap((part, i) => (part >= best * 0.75 ? [i] : []))
+  const sources = parts.flatMap((part, i) => (part >= best * 0.75 ? [i] : []))
+  // A name that is in many paragraphs says nothing about where a point comes from.
+  return best < 0.08 || sources.length > 3 ? [] : sources
 }
 
 /** Tells whether two texts say the same in the same words. A translation keeps only names and numbers. */
@@ -166,23 +203,13 @@ const isSameLanguage = ({ b }: Weights) => sum(b.known) / (sum(b.weights) || 1) 
 /** More pairs than any article has. Beyond that, finding them would keep a phone busy for seconds. */
 const tooMany = 250_000
 
-export function matchTexts(
-  before: string[],
-  after: string[],
-  isInOrder: boolean,
-): { matches: Match[]; isSame: boolean } {
+/** Finds out which paragraphs of two versions belong together. The newer one keeps its order, except for main points. */
+export function matchTexts(before: Paragraph[], after: Paragraph[], isInOrder: boolean): Match[] {
   if (before.length * after.length > tooMany)
-    return { matches: [{ before: [...before.keys()], after: [...after.keys()] }], isSame: false }
+    return [{ before: [...before.keys()], after: [...after.keys()] }]
   const weights = weigh(before, after)
-  const isSame = isSameLanguage(weights)
-  const matches = !isInOrder
-    ? after.map(
-        (_, j): Match => ({ before: sourcesOf(weights, j, isSame ? 0.25 : 0.08), after: [j] }),
-      )
-    : matchInOrder(
-        before.length,
-        after.length,
-        isSame ? fitByWords(weights) : fitByLength(weights, before, after),
-      )
-  return { matches, isSame }
+  if (isSameLanguage(weights)) return matchByWords(weights, before, after, isInOrder)
+  if (isInOrder)
+    return matchInOrder(before.length, after.length, fitByLength(weights, before, after))
+  return after.map((_, j) => ({ before: sourcesOf(weights, j), after: [j] }))
 }
