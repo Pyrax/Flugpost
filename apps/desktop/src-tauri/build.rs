@@ -6,13 +6,13 @@ fn main() {
     // The commands of Phone.kt, which answers the page on Android. An iPhone knows some of them, see ios/Sources.
     let phone = InlinedPlugin::new()
         .commands(&[
-            "say",
+            "read_aloud",
+            "rest",
             "hush",
             "note",
             "may_note",
             "ask_to_note",
             "note_settings",
-            "worked",
             "share",
             "open_link",
             "pick_folder",
