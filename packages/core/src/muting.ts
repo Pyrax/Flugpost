@@ -156,11 +156,12 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
 export async function tryRule(
   context: Context,
   spec: RuleSpec,
+  kind?: string,
 ): Promise<{ count: number; titles: string[] }> {
   const titles: string[] = []
   let count = 0
   for await (const article of recent(context, 7, roughly([spec]))) {
-    if (!matches(spec, targetOf(article))) continue
+    if ((kind === 'mute' && article.isKept) || !matches(spec, targetOf(article))) continue
     count++
     if (titles.length < 3) titles.push(article.newTitle ?? article.title)
   }

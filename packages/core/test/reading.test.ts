@@ -520,7 +520,14 @@ test('mute rules also count for articles that are already here, and can be taken
   expect(hidden).toBe(1)
   expect((await client.call('articles.list', {})).articles).toHaveLength(1)
   expect(await client.call('rules.remove', { id })).toEqual({ hidden: 0, back: 1 })
-  expect((await client.call('articles.list', {})).articles).toHaveLength(2)
+  const { articles } = await client.call('articles.list', {})
+  expect(articles).toHaveLength(2)
+
+  // A bookmark is never hidden, so the preview does not promise it.
+  const ids = articles.filter(({ title }) => title === 'Football tonight').map(({ id }) => id)
+  await client.call('articles.mark', { ids, bookmarked: true })
+  expect(await client.call('rules.try', { spec, kind: 'mute' })).toMatchObject({ count: 0 })
+  expect(await client.call('rules.try', { spec, kind: 'alert' })).toMatchObject({ count: 1 })
 })
 
 test('each mute rule looks only where it should', async () => {
