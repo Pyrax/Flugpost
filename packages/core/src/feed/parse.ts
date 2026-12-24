@@ -157,7 +157,9 @@ function withProduct(title: string, feed: string, product?: string): string {
 
 /** Newsletters and statistics add these to a link, and some change them at every visit. */
 const withoutTracking = (url: string) =>
-  url.replace(/([?&])(?:utm_\w+|fbclid|gclid|mc_[ce]id)=[^&#]*&?/g, '$1').replace(/[?&](?=#|$)/, '')
+  url
+    .replace(/(?<=[?&])(?:utm_\w+|fbclid|gclid|mc_[ce]id)=[^&#]*&?/g, '')
+    .replace(/[?&](?=#|$)/, '')
 
 /** Turns what a feed says about an article into one shape. */
 export function normalize(item: RawItem, base: string, now: number): ParsedArticle | undefined {

@@ -514,6 +514,18 @@ test('finds the author, the number and the picture in every kind of feed', () =>
   expect(timed.ttl).toBe(90)
 })
 
+test('knows an article without an id again, whatever its link counts', () => {
+  const guidOf = (query: string) =>
+    parseFeed(
+      `<rss version="2.0"><channel><title>Blog</title><item><title>One</title><link>https://a.example/1${query}</link></item></channel></rss>`,
+      'https://a.example/feed',
+    ).articles[0]?.guid
+  expect(guidOf('?utm_source=a&amp;utm_medium=b&amp;page=2&amp;utm_campaign=c')).toBe(
+    'https://a.example/1?page=2',
+  )
+  expect(guidOf('?utm_source=a&amp;utm_medium=b&amp;fbclid=c')).toBe('https://a.example/1')
+})
+
 test('reads feeds in old encodings, whatever they call them', async () => {
   const bytes = Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?>Züge', 'latin1')
   const read = async (type: string) =>

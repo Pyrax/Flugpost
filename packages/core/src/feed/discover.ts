@@ -3,7 +3,7 @@ import { safeUrl } from '../content/nodes.ts'
 import { UserError } from '../context.ts'
 import { type Http, isAtHome, wantsFeed } from '../http.ts'
 import { catalog } from './catalog.ts'
-import { isPage, pageMark, parsePage, readFeed } from './page.ts'
+import { isPage, pageMark, parsePage, readFeed, siteOf } from './page.ts'
 import { hostOf, type ParsedFeed, parseFeed } from './parse.ts'
 import type { FeedSource } from './sources/types.ts'
 import { addressAt, addressInside, sourceOf } from './sources.ts'
@@ -119,13 +119,6 @@ async function visit(
     if (feed && !unique.has(feed.title + feed.articles))
       unique.set(feed.title + feed.articles, feed)
   return { feeds: [...unique.values()], refused, problem }
-}
-
-/** The part of a host that names the site: news.example.org and www.example.org are both example.org. */
-function siteOf(url: string): string {
-  const parts = new URL(url).hostname.split('.')
-  const isLong = /^(co|com|org|net|ac|gov)$/.test(parts.at(-2) ?? '') && parts.length > 2
-  return parts.slice(isLong ? -3 : -2).join('.')
 }
 
 /** Some pages do not link to their feed but name it, such as a channel on YouTube. */
