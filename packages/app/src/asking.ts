@@ -1,23 +1,18 @@
 import type { Pending } from '@flugpost/core'
+import { type Fields, fieldsOf, isRecord } from '@flugpost/core/fields'
 import { useState } from 'react'
 import { longTime, number, plural, t } from './language.ts'
 import { choices } from './settings.ts'
 
 /** What the assistant wants to change, in the words of the app, so that a person knows what they agree to. */
 
-type Fields = Record<string, unknown>
 type Asked = Pick<Pending, 'name' | 'input' | 'names' | 'before' | 'isNewFolder' | 'summary'>
 type Line = [name: string, value: string]
 
-const isRecord = (value: unknown): value is Fields =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-const fieldsOf = (value: unknown) => (isRecord(value) ? value : {})
 const isSame = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
 const isEmpty = (value: unknown) =>
   value === null || value === '' || (Array.isArray(value) && value.length === 0)
 
-const isSameName = (one: unknown, other: unknown) =>
-  `${one}`.toLowerCase() === `${other}`.toLowerCase()
 const nameIn = (names: Asked['names'], id: unknown) =>
   names && Object.hasOwn(names, `${id}`) ? names[`${id}`] : `${id}`
 
@@ -140,7 +135,7 @@ function namesIn({ name, input, names, before }: Asked): string[] {
     .map((id) => {
       const known = nameIn(names, id) ?? ''
       const place = from[`${id}`]
-      return place && !isSameName(place, folder)
+      return place && `${place}`.toLowerCase() !== `${folder}`.toLowerCase()
         ? t('{name} (now in “{folder}”)', { name: known, folder: `${place}` })
         : known
     })

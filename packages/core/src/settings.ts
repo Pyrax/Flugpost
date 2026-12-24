@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Context } from './context.ts'
 import { type Db, marks } from './db.ts'
+import { isRecord } from './fields.ts'
 
 const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 07:30.')
 
@@ -216,9 +217,6 @@ export const settingsPatch = withoutDefaults(settingsSchema) as z.ZodType<
   DeepPartial<Settings>,
   DeepPartial<Settings>
 >
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Each value is stored on its own, also in a group, such as "ai.language". So two devices can change different ones. */
 export const settingRows = (settings: Record<string, unknown>): [key: string, value: unknown][] =>
