@@ -8,13 +8,13 @@ import type { AiChoices, Feed, Folder } from '@flugpost/core'
 import { Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { leavePage, navigate } from '../app/router.ts'
+import { Choices } from '../ui/Choices.tsx'
 import {
   Button,
   Checkbox,
   Choice,
   Dialog,
   Field,
-  SearchField,
   Switch,
   TextArea,
   useConfirm,
@@ -202,7 +202,6 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
   const run = useRun()
   const { data } = useData('feeds.list')
   const [shownAt] = useState(Date.now)
-  const [filter, setFilter] = useState('')
   /**
    * What is in the folder stands above all others, and what is in none above what would leave another one. Nothing moves
    * while someone chooses.
@@ -222,26 +221,14 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
     !isTooSoon() && void run('folders.update', { id: folder.id, options })
   const move = (id: string, folderId: string | null) =>
     !isTooSoon() && void run('feeds.update', { id, folderId })
-  const words = filter.trim().toLowerCase()
-  const found = data?.feeds.filter(({ title }) => title.toLowerCase().includes(words)) ?? []
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <Field label={t('Name')} maxLength={80} {...name} />
       {data && data.feeds.length > 0 && (
         <fieldset className="min-w-0">
-          <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
-          {data.feeds.length > 15 && (
-            <SearchField
-              className="mb-2 block"
-              label={t('Filter your feeds')}
-              placeholder={t('Filter')}
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-            />
-          )}
-          <div className="choices">
-            {found.length === 0 && <p className="py-2 text-muted">{t('No feed of this name.')}</p>}
-            {found.toSorted(byPlace).map((feed) => (
+          <legend className="font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
+          <Choices items={data.feeds.toSorted(byPlace)} nameOf={({ title }) => title}>
+            {(feed) => (
               <Checkbox
                 key={feed.id}
                 checked={feed.folderId === folder.id}
@@ -254,8 +241,8 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
                   </span>
                 )}
               </Checkbox>
-            ))}
-          </div>
+            )}
+          </Choices>
         </fieldset>
       )}
       <div>

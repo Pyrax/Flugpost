@@ -13,6 +13,7 @@ import type { Article, Rule } from '@flugpost/core'
 import { BellRing, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { askToNotify } from '../../app/notify.ts'
+import { Choices } from '../../ui/Choices.tsx'
 import {
   Button,
   Checkbox,
@@ -209,8 +210,8 @@ function EditRule({
             <summary className="cursor-pointer font-semibold text-[0.9375rem]">
               {where.length === 0 ? t('In every feed') : t('Only in chosen feeds')}
             </summary>
-            <div className="choices mt-2">
-              {form.places.map(({ id, name, isFolder }) => (
+            <Choices items={form.places} nameOf={({ name }) => name}>
+              {({ id, name, isFolder }) => (
                 <Checkbox
                   key={id}
                   checked={where.includes(id)}
@@ -220,8 +221,8 @@ function EditRule({
                 >
                   <span className={cx(isFolder && 'font-semibold')}>{name}</span>
                 </Checkbox>
-              ))}
-            </div>
+              )}
+            </Choices>
           </details>
         )}
         {kind === 'alert' && (
