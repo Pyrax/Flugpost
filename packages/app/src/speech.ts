@@ -1,6 +1,6 @@
 import type { Article } from '@flugpost/core'
 import { fromMarkdown, parseContent, toText } from '@flugpost/core'
-import { langOf } from './content.ts'
+import { guessLanguage, langOf } from './content.ts'
 import { t } from './language.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
@@ -98,30 +98,6 @@ export function split(text: string, size = 220): string[] {
     }
     return parts.map((part) => part.trim()).filter((part) => /[\p{L}\p{N}]/u.test(part))
   })
-}
-
-const common = {
-  en: 'the and of is that for with was are this from have',
-  de: 'der die und das ist nicht mit für auf ein eine von',
-  fr: 'le les des est une dans que pour sur pas avec du',
-  es: 'el los las que del una por con para se es más',
-}
-
-/** Many feeds do not say in which language they write, and an AI may have written in another one. */
-export function guessLanguage(text: string): string | undefined {
-  const words = text
-    .toLowerCase()
-    .slice(0, 3000)
-    .split(/[^\p{L}]+/u)
-  const [best, second] = Object.entries(common)
-    .map(([lang, list]) => {
-      const known = new Set(list.split(' '))
-      return { lang, count: words.filter((word) => known.has(word)).length }
-    })
-    .sort((a, b) => b.count - a.count)
-  return best && best.count > words.length / 25 && best.count > 1.5 * (second?.count ?? 0)
-    ? best.lang
-    : undefined
 }
 
 /** The text someone sees when the article is open: the AI version when there is one. */

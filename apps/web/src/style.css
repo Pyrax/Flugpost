@@ -682,6 +682,11 @@
     hyphens: auto;
     hyphenate-limit-chars: 10 4 4;
   }
+  /* Lines of equal length need more words that can be divided, or the gaps between them grow. */
+  [data-justify="true"] .prose:not(.prose-small) :is(p, li, dd) {
+    text-align: justify;
+    hyphenate-limit-chars: 7 3 3;
+  }
   .prose > * + * {
     margin-top: 1.1em;
   }

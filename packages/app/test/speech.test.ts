@@ -1,10 +1,10 @@
+import type { ArticleRow } from '@flugpost/core'
 import { expect, test } from 'vitest'
+import { guessLanguage, langOf } from '../src/content.ts'
 import { setKeep } from '../src/store.ts'
 
 setKeep({ read: () => undefined, write: () => {} })
-const { guessLanguage, listen, pause, setVoice, skip, speech, split } = await import(
-  '../src/speech.ts'
-)
+const { listen, pause, setVoice, skip, speech, split } = await import('../src/speech.ts')
 
 test('A text is read out in portions of whole sentences', () => {
   const long = 'This is a sentence. '.repeat(30)
@@ -21,6 +21,19 @@ test('The voice follows the language of the text, not the settings', () => {
     guessLanguage('The ministers said that the plan was not ready, and this is a problem.'),
   ).toBe('en')
   expect(guessLanguage('東京で新しい駅が開業した')).toBeUndefined()
+})
+
+test('A text says more about its language than the feed does', () => {
+  const article = {
+    title: 'Was nun?',
+    excerpt: 'Die Züge fallen aus, und das ist nicht der einzige Grund.',
+    lang: 'en-us',
+    ai: { title: false, excerpt: false },
+  } as unknown as ArticleRow
+  expect(langOf(article, 'title')).toBe('de')
+  expect(langOf({ ...article, excerpt: '' }, 'title')).toBe('en-us')
+  // Nobody knows into which language a short title was rewritten.
+  expect(langOf({ ...article, ai: { ...article.ai, title: true } }, 'title')).toBeUndefined()
 })
 
 test('Pausing keeps the place, and nothing is spoken twice at once', async () => {

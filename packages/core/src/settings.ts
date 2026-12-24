@@ -31,6 +31,7 @@ export const settingsShape = {
   sounds: z.boolean().default(true).describe('Play the sounds of the theme'),
   volume: z.number().min(0).max(1).default(0.5),
   textSize: z.enum(['small', 'medium', 'large', 'huge']).default('medium'),
+  justify: z.boolean().default(false).describe('Set the text of articles in lines of equal length'),
   list: z
     .object({
       title: z.boolean().default(true),
