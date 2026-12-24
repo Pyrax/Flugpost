@@ -7,17 +7,14 @@ import {
 } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf } from '@flugpost/app/content'
-import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
+import { knownArticle, queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rule-about'
-import { choices, useSettings } from '@flugpost/app/settings'
 import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
-import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
-import type { Article, Client } from '@flugpost/core'
+import type { Article, ArticleRow, Client } from '@flugpost/core'
 import {
-  ALargeSmall,
   ArrowLeft,
   ArrowRight,
   BellRing,
@@ -39,30 +36,30 @@ import {
   TextQuote,
   Volume2,
 } from 'lucide-react'
-import { type ComponentType, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
-import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx'
-import { Button, cx, IconButton, Loading, Photo, Problem } from '../ui/index.tsx'
+import { usePlugins } from '../plugins/enabled.ts'
+import { ArticlePanels, runArticleAction } from '../plugins/host.tsx'
+import { Button, cx, IconButton, Loading, Problem } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
 import { compare, Edited, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText } from './Content.tsx'
 import { isPrivate } from './Email.tsx'
+import { LargePicture } from './LargePicture.tsx'
+import { type Hero, noteEditor, sendTo, useTextSize } from './open.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { Rewrite } from './Rewrite.tsx'
-import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor } from './shown.ts'
 import { useText } from './Text.tsx'
 import { useTracking } from './tracking.ts'
 
-export type Hero = ComponentType<{ article: Article }>
-
 export function Reader({
   id,
   list,
-  hero,
+  hero: Hero,
   alone,
 }: {
   id: string
@@ -72,12 +69,14 @@ export function Reader({
   alone?: boolean
 }) {
   const { data: article, error, refetch } = useData('articles.get', { id })
+  // A list has the title and the summary already, also when the text takes a while or does not come.
+  const known = article ?? knownArticle(id)
   const scroller = useRef<HTMLElement>(null)
   useReadOnOpen(id)
   useEffect(() => {
     rememberPlace({ view: list.view, id: list.id }, id)
   }, [list.view, list.id, id])
-  usePageTitle(article?.title)
+  usePageTitle(known?.title)
   useTracking(id)
   usePrefetchNext(id)
 
@@ -88,29 +87,60 @@ export function Reader({
     scroller.current?.focus({ preventScroll: true })
   }, [id])
 
+  const wait = error ? <Problem error={error} retry={() => void refetch()} /> : <Loading />
   return (
     <article className="pane article">
       <Toolbar article={article} list={list} alone={alone} />
       <section
         ref={scroller}
         className="pane-scroll reader"
-        aria-label={article?.title ?? t('Article')}
+        aria-label={known?.title ?? t('Article')}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
         tabIndex={0}
       >
-        {error ? (
-          <Problem error={error} retry={() => void refetch()} />
-        ) : article ? (
-          <Body key={article.id} article={article} list={list} hero={hero} />
+        {known ? (
+          <div key={known.id} className="reader-body">
+            {known.imageUrl && <Hero article={known} />}
+            {article ? (
+              <Body article={article} list={list} />
+            ) : (
+              <Known article={known}>{wait}</Known>
+            )}
+          </div>
         ) : (
-          <Loading />
+          wait
         )}
       </section>
+      {article && <LargePicture photo={article.imageUrl} />}
     </article>
   )
 }
 
-function Body({ article, list, hero: Hero }: { article: Article; list: Route; hero: Hero }) {
+/** What a list knows about an article, above the word that the rest is on its way or why it is not. */
+function Known({ article, children }: { article: ArticleRow; children: ReactNode }) {
+  const { data } = useData('feeds.list')
+  return (
+    <div className="reader-text">
+      <h1 className="reader-title head" lang={langOf(article, 'title')} dir="auto">
+        {article.title || t('Untitled')}
+      </h1>
+      <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
+        <span className="font-semibold text-ink">
+          {data?.feeds.find((feed) => feed.id === article.feedId)?.title}
+        </span>
+        <time dateTime={new Date(article.publishedAt).toISOString()}>
+          {longTime(article.publishedAt)}
+        </time>
+      </div>
+      <div className="prose mt-7" lang={langOf(article, 'excerpt')} dir="auto">
+        <p>{article.excerpt}</p>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function Body({ article, list }: { article: Article; list: Route }) {
   const actions = useArticleActions()
   const { data: settings } = useData('settings.get')
   const whole = useWholeArticle(article)
@@ -121,8 +151,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
   const { head, hasSwitch, isGrowing, text } = useText(article, whole, !minutes && !isLate)
 
   return (
-    <div className="reader-body">
-      {article.imageUrl && <Hero article={article} />}
+    <>
       <div className="reader-text">
         <header>
           <h1 className="reader-title head" lang={langOf(head, 'title')} dir="auto">
@@ -175,7 +204,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
         )}
       </div>
       <PullForMore ask={whole.canAsk ? () => void whole.load() : undefined} />
-    </div>
+    </>
   )
 }
 
@@ -255,9 +284,6 @@ function Others({ article, list }: { article: Article; list: Route }) {
     </div>
   )
 }
-
-/** The article whose note is being written. */
-export const noteEditor = store<string | undefined>(undefined)
 
 const readerBox = () => document.querySelector<HTMLElement>('.reader')
 
@@ -356,24 +382,6 @@ function Note({ article }: { article: Article }) {
       )}
     </section>
   )
-}
-
-/** Larger or smaller text, chosen while the article can be seen. */
-export function useTextSize() {
-  const { settings, set } = useSettings()
-  const sizes = choices.textSize()
-  const size = sizes.findIndex(([value]) => value === settings?.textSize)
-  const resize = (step: 1 | -1) => {
-    const [textSize] = sizes[size + step] ?? []
-    return textSize && size >= 0 ? () => void set({ textSize }) : undefined
-  }
-  return {
-    steps: t('Text size'),
-    icon: <ALargeSmall />,
-    value: sizes[size]?.[1] ?? '',
-    less: resize(-1),
-    more: resize(1),
-  }
 }
 
 /** In reach wherever someone is in the text. The switch above it does the same. */
@@ -559,8 +567,3 @@ function usePrefetchNext(id: string) {
     return () => clearTimeout(timer)
   }, [client, id])
 }
-
-/** The plain photo above an article. Themes replace it with their own. */
-export const PlainHero: Hero = ({ article }) => (
-  <Photo src={article.imageUrl} eager className="hero" />
-)

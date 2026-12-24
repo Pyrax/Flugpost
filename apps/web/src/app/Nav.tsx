@@ -15,7 +15,7 @@ import {
   Search,
 } from 'lucide-react'
 import { useEffect } from 'react'
-import { usePlugins } from '../plugins/host.tsx'
+import { usePlugins } from '../plugins/enabled.ts'
 import { CheckNow } from '../reading/trouble.tsx'
 import { Count, IconButton } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'

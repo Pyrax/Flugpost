@@ -1,15 +1,8 @@
-import { messageOf, useClient, useData } from '@flugpost/app/data'
+import { messageOf, useClient } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
+import { textOfHtml } from '@flugpost/app/texts'
 import { during, toast } from '@flugpost/app/toast'
-import {
-  type Client,
-  type CommandName,
-  type Input,
-  type Output,
-  type Plugin,
-  parseContent,
-  toText,
-} from '@flugpost/core'
+import type { Client, CommandName, Input, Output, Plugin } from '@flugpost/core'
 import { complete } from '@flugpost/core/address'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { asData } from '../app/photos.ts'
@@ -17,6 +10,7 @@ import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
 import { wait } from '../app/wait.ts'
 import { Button, Empty, saveFile, toClipboard } from '../ui/index.tsx'
+import { usePlugins } from './enabled.ts'
 
 /** What people type as an address, made complete, so that code can add a path to it. */
 const addressesOf = ({ settings, values }: Plugin) =>
@@ -26,7 +20,8 @@ const addressesOf = ({ settings, values }: Plugin) =>
       .map(({ id }) => [id, complete(String(values[id]).trim()).replace(/\/+$/, '')]),
   )
 
-let touchedAt = 0
+// This code may come with a click, such as the one that opens the plugin.
+let touchedAt = Date.now()
 for (const kind of ['pointerdown', 'keydown'])
   addEventListener(kind, () => (touchedAt = Date.now()), { capture: true, passive: true })
 
@@ -84,7 +79,7 @@ function fontsOf(style: CSSStyleDeclaration): Promise<string> {
 const firstFont = (list: string) => (list.split(',')[0] ?? '').replace(/["']/g, '').trim()
 
 /** Everything a plugin learns or changes goes through this, so that the engine can leave out what is private. */
-const callFor =
+export const callFor =
   (client: Client, { id }: Plugin) =>
   <Name extends CommandName>(name: Name, input: Input<Name>): Promise<Output<Name>> =>
     client.call('plugins.call', { id, name, input }) as Promise<Output<Name>>
@@ -234,7 +229,7 @@ const frameFor = (plugin: Plugin) => {
 }
 
 /** Runs one hook without showing anything, and then removes the frame again. */
-async function runHidden(
+export async function runHidden(
   client: Client,
   plugin: Plugin,
   place: 'action' | 'background',
@@ -252,11 +247,6 @@ async function runHidden(
   }
 }
 
-export function usePlugins(): Plugin[] {
-  const { data } = useData('plugins.list')
-  return data?.filter(({ enabled }) => enabled) ?? []
-}
-
 /** What the code of a plugin learns about an article. */
 async function describe(client: Client, plugin: Plugin, id: string) {
   const call = callFor(client, plugin)
@@ -267,7 +257,7 @@ async function describe(client: Client, plugin: Plugin, id: string) {
   return {
     ...{ id, title, url, excerpt, author, publishedAt, feedTitle, lang, words, tags },
     markdown: file.content,
-    text: toText(parseContent(article.content)),
+    text: textOfHtml(article.content),
   }
 }
 
@@ -365,40 +355,4 @@ function ArticlePanel({ about, plugin }: { about: About; plugin: Plugin }) {
       style={height > 0 ? { height: height + 34 } : undefined}
     />
   )
-}
-
-/** Tells plugins that asked for it about articles that have arrived while the app is open. */
-export function useNewArticleHooks(): void {
-  const client = useClient()
-  const plugins = usePlugins().filter(({ hooks }) => hooks.newArticles)
-  const list = useRef(plugins)
-  list.current = plugins
-  const active = plugins.length > 0
-  useEffect(() => {
-    if (!active) return
-    let since = Date.now()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const run = async () => {
-      timer = undefined
-      const [first] = list.current
-      if (!first) return
-      const { articles, loadedAt } = await callFor(client, first)('articles.list', {
-        arrivedSince: since,
-        // A feed that was just added brings its whole past along.
-        since: since - 2 * 86_400_000,
-        limit: 50,
-      })
-      since = loadedAt
-      if (articles.length === 0) return
-      for (const plugin of list.current) void runHidden(client, plugin, 'background', { articles })
-    }
-    const stop = client.subscribe((event) => {
-      if (event.type === 'changed' && event.topics.includes('articles') && !event.userId)
-        timer ??= setTimeout(() => void run().catch(() => {}), 5000)
-    })
-    return () => {
-      stop()
-      clearTimeout(timer)
-    }
-  }, [client, active])
 }

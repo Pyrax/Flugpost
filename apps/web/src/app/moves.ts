@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { glide, settle, veil } from './glide.ts'
-import { isNarrow } from './platform.ts'
+import { isNarrow, isSingle } from './platform.ts'
 import { cameBack, isHome, pathOf, type Route, setMover } from './router.ts'
 import { drawn, wait } from './wait.ts'
 
@@ -10,7 +10,7 @@ const isAndroid = () => document.documentElement.dataset.shell === 'android'
 
 /** Lists and articles share the screen when there is room, and then nothing has to move. */
 const isAlone = ({ view }: Route) =>
-  view === 'home' || isNarrow() || !document.querySelector('.reading')
+  view === 'home' || isSingle() || !document.querySelector('.reading')
 
 /** On a phone, the front page and the lists are one page that shows something else, see Filters.tsx. */
 const isSwitch = (before: Route, after: Route) =>

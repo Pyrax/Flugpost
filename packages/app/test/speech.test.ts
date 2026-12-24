@@ -119,7 +119,7 @@ test('A phone can pause by itself and go on, and what it says about an earlier t
   expect(speech.get()).toBeUndefined()
 })
 
-test('The version that someone chose is read out, with its title', () => {
+test('The version that someone chose is read out, with its title', async () => {
   const article = {
     id: 'kyoto',
     title: 'Kyoto limits visitors',
@@ -133,14 +133,14 @@ test('The version that someone chose is read out, with its title', () => {
       originalExcerpt: '',
     },
   } as unknown as Article
-  const parts = () => {
-    listenToArticle(article)
+  const parts = async () => {
+    await listenToArticle(article)
     return speech.get()?.parts
   }
-  expect(parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
+  expect(await parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
   preferOriginal('kyoto', true)
-  expect(parts()).toEqual(['京都の入場制限', '最初の段落。'])
+  expect(await parts()).toEqual(['京都の入場制限', '最初の段落。'])
   preferOriginal('kyoto', false)
-  expect(parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
+  expect(await parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
   stopListening()
 })

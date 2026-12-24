@@ -24,13 +24,15 @@ function ConnectPhone({ address }: { address: string }) {
   )
   useEffect(() => {
     if (!isUsed) return
-    toast(t('Your phone is connected'))
+    toast(t('The app is connected'))
     setOffer(undefined)
   }, [isUsed])
   return (
     <Section
       title={t('Phone')}
-      about={t('Scan a code with the camera of your phone, and both show the same.')}
+      about={t(
+        'Scan a code with the camera of your phone, and both show the same. The app for Linux connects with the same code.',
+      )}
     >
       <div className="grid justify-items-start gap-3 py-3">
         {isOnlyHere && (
@@ -70,7 +72,9 @@ function ConnectPhone({ address }: { address: string }) {
               src={`data:image/svg+xml,${encodeURIComponent(renderSVG(connectAddress(address, offer.code), { border: 3 }))}`}
             />
             <details>
-              <summary className="cursor-pointer text-muted">{t('Without a camera')}</summary>
+              <summary className="cursor-pointer text-muted">
+                {t('Without a camera, or on a computer')}
+              </summary>
               <p className="mt-2 leading-relaxed">
                 {t('In the app, open Settings, Sync, Flugpost server and enter:')}
               </p>

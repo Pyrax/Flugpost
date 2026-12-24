@@ -67,16 +67,25 @@ export const setPlatform = (next: Platform) => {
   current = next
 }
 
-/** A phone, or a window as narrow as one. The styles change at the same width. */
-const narrow = () => matchMedia('(max-width: 820px)')
-export const isNarrow = () => narrow().matches
-const onWidth = (change: () => void) => {
-  const query = narrow()
-  query.addEventListener('change', change)
-  return () => query.removeEventListener('change', change)
+function screen(media: string) {
+  const query = () => matchMedia(media)
+  const is = () => query().matches
+  const onChange = (change: () => void) => {
+    const now = query()
+    now.addEventListener('change', change)
+    return () => now.removeEventListener('change', change)
+  }
+  return { is, use: () => useSyncExternalStore(onChange, is) }
 }
+const narrow = screen('(max-width: 820px)')
+const single = screen('(max-width: 820px), (max-height: 500px) and (pointer: coarse)')
+/** A phone, or a window as narrow as one. The styles change at the same width. */
+export const isNarrow = narrow.is
 /** The same for a component that stays while someone turns or unfolds the phone. */
-export const useNarrow = () => useSyncExternalStore(onWidth, isNarrow)
+export const useNarrow = narrow.use
+/** Whether a list and a text are never beside each other. That is also so on a phone that lies on its side. */
+export const isSingle = single.is
+export const useSingle = single.use
 
 /** Whether people point with a finger here, and not with a mouse. */
 export const isTouch = () => matchMedia('(pointer: coarse)').matches

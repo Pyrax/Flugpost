@@ -15,4 +15,4 @@ function forMouse(load: Load<object>) {
 }
 export const Pointed = forMouse(() => import('./index.ts').then((m) => m.Pointed))
 export const PointedFeed = forMouse(() => import('./index.ts').then((m) => m.PointedFeed))
-export const LinkMenu = forMouse(() => import('./index.ts').then((m) => m.LinkMenu))
+export const AtWindow = forMouse(() => import('./index.ts').then((m) => m.AtWindow))

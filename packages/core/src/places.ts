@@ -218,16 +218,17 @@ async function keyFor(
   { url, token }: { url: string; token: string },
 ): Promise<string> {
   if (!token.startsWith(pairPrefix)) return token
+  const device = context.host.kind === 'phone' ? 'Phone' : 'Computer'
   const response = await context
     .http(`${url.replace(/\/+$/, '')}/api/pair`, {
       method: 'POST',
       own: true,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: token, name: 'Phone' }),
+      body: JSON.stringify({ code: token, name: device }),
     })
     .catch(() => {
       throw new UserError(
-        `${new URL(url).host} could not be reached. Is this phone in the same network?`,
+        `${new URL(url).host} could not be reached. Is this ${device.toLowerCase()} in the same network?`,
       )
     })
   if (response.status === 403)

@@ -43,11 +43,18 @@ test('subscribes, merges the same story, searches and marks as read', async () =
   const found = await client.call('articles.list', { query: 'harb' })
   expect(found.articles).toHaveLength(2)
 
+  // Other windows learn which articles were marked how, and nothing about what stayed the same.
+  const marks: unknown[] = []
+  client.subscribe((event) => event.type === 'changed' && marks.push(event.marks))
   const { ids } = await client.call('articles.markAllRead', {})
   expect(ids).toHaveLength(3)
   expect((await client.call('feeds.list', {})).unread).toBe(0)
   await client.call('articles.mark', { ids, read: false })
   expect((await client.call('home.get', {})).unread).toBe(3)
+  expect(marks).toStrictEqual([
+    { ids, read: true },
+    { ids, read: false },
+  ])
 })
 
 test('finds the feed behind a website and explains what went wrong', async () => {
