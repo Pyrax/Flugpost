@@ -1,6 +1,7 @@
 import type { ArticleRow, Output } from '@flugpost/core'
 import { type InfiniteData, useQuery } from '@tanstack/react-query'
 import {
+  holdsRows,
   knownArticle,
   type ListInput,
   patchArticles,
@@ -61,18 +62,17 @@ export function useVisit() {
 /**
  * Checks one feed or all of them, and says what came of it. Some feeds are always down for a while, so among many only
  * their own page tells about it. It is worth an error when nothing could be loaded at all.
+ *
+ * `isAtTop` tells whether the person still waits at the top of the page. Then the page takes in what came. Whoever has
+ * gone on reading keeps it, and is offered the new articles.
  */
-export function useRefresh(showBroken?: () => void) {
+export function useRefresh(showBroken?: () => void, isAtTop = () => false) {
   const visit = useVisit()
   return async (id?: string) => {
     if (refreshing.get()) return
     const result = await visit(id)
     if (!result) return
-    await Promise.all([
-      queries.invalidateQueries({ queryKey: ['articles.list'] }),
-      queries.invalidateQueries({ queryKey: ['articles.top'] }),
-      queries.invalidateQueries({ queryKey: ['articles.sections'] }),
-    ])
+    if (isAtTop()) await queries.refetchQueries({ type: 'active', predicate: holdsRows })
     const { added, broken } = result
     const count = id
       ? 1

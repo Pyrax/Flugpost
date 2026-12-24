@@ -2,7 +2,6 @@ import { readAloud } from '@flugpost/app/article'
 import { chatPanel, openChat } from '@flugpost/app/chat'
 import { queries, queryOf, useClient } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { useRefresh } from '@flugpost/app/lists'
 import { canListen, pause, speech } from '@flugpost/app/speech'
 import { rememberUndo, toast, undoLast } from '@flugpost/app/toast'
 import { useEffect, useRef } from 'react'
@@ -12,7 +11,7 @@ import { noteEditor, useTextSize } from '../reading/Reader.tsx'
 import { sendTo } from '../reading/SendTo.tsx'
 import { focused, openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder } from '../reading/Tree.tsx'
-import { openFeeds } from '../reading/trouble.tsx'
+import { useCheck } from '../reading/trouble.tsx'
 import { closeChat } from '../views/Chat.tsx'
 import { platform } from './platform.ts'
 import { goBack, isList, navigate, pageBox, type Route, useRoute } from './router.ts'
@@ -122,7 +121,7 @@ export function useShortcuts(help: () => void) {
   const route = useRoute()
   const client = useClient()
   const actions = useArticleActions()
-  const refresh = useRefresh(openFeeds)
+  const refresh = useCheck()
   const textSize = useTextSize()
   /** The open article, or the one that has the focus in a list. */
   const here = () => route.article ?? focused()

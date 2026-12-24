@@ -2,10 +2,11 @@ import { plural, t } from '@flugpost/app/language'
 import { refreshing, useRefresh } from '@flugpost/app/lists'
 import { ArrowUp } from 'lucide-react'
 import type { CSSProperties } from 'react'
-import { navigate } from '../app/router.ts'
+import { isAtTop, navigate } from '../app/router.ts'
 import { Button, Empty, Spinner } from '../ui/index.tsx'
 
-export const openFeeds = () => navigate({ view: 'feeds' })
+/** Checks the feeds of the page that someone looks at. */
+export const useCheck = () => useRefresh(() => navigate({ view: 'feeds' }), isAtTop)
 
 /** Shows quietly how many feeds have been checked. Nobody has to wait for it. */
 export function Checking() {
@@ -39,7 +40,7 @@ export function Fetching() {
 
 /** Says that nothing could be loaded and why, instead of pretending that there is no news. */
 export function Broken({ broken }: { broken: { id: string; title: string; error: string }[] }) {
-  const refresh = useRefresh(openFeeds)
+  const refresh = useCheck()
   const [first, ...others] = broken
   if (!first) return null
   const isOne = others.length === 0
@@ -55,7 +56,7 @@ export function Broken({ broken }: { broken: { id: string; title: string; error:
           <Button look="solid" onClick={() => void refresh(isOne ? first.id : undefined)}>
             {t('Try again')}
           </Button>
-          <Button onClick={openFeeds}>{t('Show your feeds')}</Button>
+          <Button onClick={() => navigate({ view: 'feeds' })}>{t('Show your feeds')}</Button>
         </>
       }
     >

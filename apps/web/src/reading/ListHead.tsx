@@ -1,6 +1,6 @@
 import { useData, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { inputOf, onlyUnread, refreshing, useRefresh } from '@flugpost/app/lists'
+import { inputOf, onlyUnread, refreshing } from '@flugpost/app/lists'
 import { choices, rowParts } from '@flugpost/app/settings'
 import type { Input } from '@flugpost/core'
 import { PanelLeft, RefreshCw, Search, SlidersHorizontal } from 'lucide-react'
@@ -13,7 +13,7 @@ import { Menu } from '../ui/menu.tsx'
 import { Filters } from './Filters.tsx'
 import { MarkAll } from './MarkAll.tsx'
 import { treeOpen } from './Tree.tsx'
-import { openFeeds } from './trouble.tsx'
+import { useCheck } from './trouble.tsx'
 
 /** What stands above a list: what it shows, and what one can do with all of it. */
 export function ListHead({
@@ -29,7 +29,7 @@ export function ListHead({
   const feed = view === 'feed' ? id : undefined
   const tree = treeOpen.use()
   const busy = refreshing.use()
-  const refresh = useRefresh(openFeeds)
+  const refresh = useCheck()
   const unread = onlyUnread.use()
   const input = useMemo(() => inputOf({ view, id }, unread), [view, id, unread])
   const check = () => void refresh(feed)

@@ -351,7 +351,7 @@ function isTouched({ queryKey: [name], state }: Query, topics: Set<Topic>): bool
 }
 
 /** Whether these are the articles of Home or of a list. */
-const holdsRows = ({ queryKey: [name] }: Query): boolean =>
+export const holdsRows = ({ queryKey: [name] }: Query): boolean =>
   name === 'articles.list' || name === 'articles.top' || name === 'articles.sections'
 
 /** Loads again what an event from the engine touches. `check` looks for what another device may have changed. */
