@@ -105,6 +105,8 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
       try {
         const answer = await post(name, input)
         if (isRead) void remember(key, answer)
+        if (renewing.has(name))
+          void remember(`articles.get ${JSON.stringify({ id: answer.id })}`, answer)
         return answer
       } catch (error) {
         // fetch() fails with a TypeError when there is no connection.
@@ -120,7 +122,7 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
           )
           return undefined as never
         }
-        throw new Error(t('There is no connection to your server.'))
+        throw new UserError(t('There is no connection to your server.'), 503)
       }
     },
     subscribe(listener) {
@@ -151,6 +153,8 @@ const kept = new Set([
   'ai.state',
   'markdown.state',
 ])
+/** These answer with an article that has just changed. Without a connection, nobody should see an older one again. */
+const renewing = new Set(['articles.translate', 'articles.rewrite', 'articles.loadFull'])
 const later = new Set([
   'articles.mark',
   'articles.note',

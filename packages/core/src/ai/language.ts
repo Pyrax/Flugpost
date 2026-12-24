@@ -14,6 +14,8 @@ const common = {
   sv: 'och det att som är på för den en de med har av till inte i ett från vill',
   no: 'og det som er til av den at en de på har ikke med i for fra vil å etter',
   cs: 'na se je že do to jako si a v z o po za pro by jsou',
+  ca: 'de la el que els i a les en un per una amb del és no al ha més l d s han va dels',
+  hu: 'a az és hogy nem egy is van volt meg csak már még de ha mint el ki ez azt',
   ro: 'de la în și un o pe din că este nu cu să mai a ar vor iar',
 }
 
@@ -38,9 +40,11 @@ const hits = (words: string[], list: Set<string>) => words.filter((word) => list
 /** Nothing when a text is too short to tell, or most likely in another language than these. */
 function guess(text: string): string | undefined {
   const words = wordsOf(text)
-  const [first, second] = lists
+  const [first, ...others] = lists
     .map(([code, list]) => ({ code, hits: hits(words, list) }))
     .sort((a, b) => b.hits - a.hits)
+  // Danish and Norwegian are hardly ever far apart, and still far from all others.
+  const second = others.find(({ code }) => !alike[first?.code ?? '']?.includes(code))
   if (!first || !second || first.hits < 3) return undefined
   const isClear = first.hits >= words.length * 0.15 && first.hits >= second.hits * 1.25
   return isClear ? first.code : undefined
@@ -50,15 +54,18 @@ function guess(text: string): string | undefined {
 export const speaks = (code: string | null, language: string): boolean =>
   Boolean(code && language) && baseOf(code ?? '') === codeOfName(language)
 
-/** Languages without a list above that look like one that has a list. */
+/** Languages that look like one with a list above. Most of them have none of their own. */
 const alike: Record<string, string[]> = {
   cs: ['sk', 'sl', 'hr', 'sr', 'bs'],
+  pl: ['sk', 'sl', 'hr', 'sr', 'bs'],
   es: ['ca', 'gl'],
-  pt: ['gl'],
-  nl: ['af'],
-  de: ['af'],
-  da: ['no'],
-  no: ['da'],
+  fr: ['ca', 'lb'],
+  it: ['ca'],
+  pt: ['ca', 'gl'],
+  nl: ['af', 'fy'],
+  de: ['af', 'lb'],
+  da: ['no', 'is'],
+  no: ['da', 'is'],
 }
 
 const cyrillic = /\p{Script=Cyrillic}/gu
@@ -80,7 +87,7 @@ const letters: Record<string, RegExp> = {
   ne: /\p{Script=Devanagari}/gu,
 }
 /** These have letters of their own, too. */
-const hasOwnLetters = /^(bn|pa|gu|ta|te|kn|ml|si|lo|km|my|am|kk)$/
+const hasOwnLetters = /^(bn|pa|gu|ta|te|kn|ml|si|lo|km|my|am|kk|uz|az)$/
 
 /** Whether a text is mostly in letters that a language does not use. */
 function isInOtherLetters(text: string, code: string): boolean {
@@ -88,6 +95,15 @@ function isInOtherLetters(text: string, code: string): boolean {
   const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0
   const all = count(/\p{L}/gu)
   return all >= 40 && count(letters[code] ?? /\p{Script=Latin}/gu) < all * 0.3
+}
+
+/** How many more words of one language than of another a text has. */
+function lead(text: string, one: string, other: string): number {
+  const words = wordsOf(text)
+  const [a = 0, b = 0] = [one, other].map((code) =>
+    hits(words, new Map(lists).get(code) ?? new Set()),
+  )
+  return a - b
 }
 
 /** Whether a text has the words that a language is full of. Nothing for a language without a list. */
@@ -112,17 +128,19 @@ function sounds(text: string, code: string): boolean | undefined {
 export function isForeign(written: string, declared: string | null, language: string): boolean {
   const wanted = codeOf(language)
   if (!wanted) return false
-  const text = written.replace(/\S*:\/\/\S+|\bwww\.\S+/g, ' ')
+  const text = written.replace(/\b(https?:\/\/|www\.)\S+/gi, ' ')
   // Some feeds say "und" or "mul".
   const said = codeOfName(baseOf(declared ?? ''))
   const seen = guess(text)
   if (seen === wanted) return false
   if (seen && said !== wanted) return said === seen || !alike[seen]?.includes(wanted)
-  if (seen) return wanted in common || isInOtherLetters(text, wanted)
-  if (said === wanted) return false
+  // A few words do not prove that a feed is wrong.
+  if (seen && wanted in common)
+    return !alike[seen]?.includes(wanted) && lead(text, seen, wanted) >= 4
+  // Its own letters do. Others may be those of the code or the names in an article.
+  if (said === wanted) return !(wanted in letters) && isInOtherLetters(text, wanted)
   if (isInOtherLetters(text, wanted)) return true
-  if (!said) return false
-  const isOwn = sounds(text, wanted)
-  // Without a list for the wanted language, the text has to fit to what the feed says.
-  return isOwn === undefined ? sounds(text, said) !== false : !isOwn
+  if (!said || sounds(text, wanted)) return false
+  // Many feeds say that they are in English because nobody has changed it. Then the text has to fit to that.
+  return (sounds(text, wanted) === false && said !== 'en') || sounds(text, said) !== false
 }

@@ -199,6 +199,14 @@ export function ArticleText({
   }, [change?.content, article.content, article.url])
   const text = coming?.text || (change?.content ?? coming?.text)
   if (text === undefined) return content
+  // The buttons for the versions come together with the text, because they would push down what someone is reading.
+  if (!text && coming?.until && version !== 'original')
+    return (
+      <div className="written">
+        {coming.until}
+        {end}
+      </div>
+    )
   const facts = change?.content ? `${change.contentModel}, ${length}` : undefined
   const choose = (next: Version) => {
     if (next === 'compare') return void compare(id, true)
@@ -232,7 +240,7 @@ export function ArticleText({
       {version === 'original' && <div data-version>{content}</div>}
       {version === 'ai' && (
         <div className={cx('written', wasComing && 'coming')} data-version>
-          {text ? <AiText text={text} /> : coming?.until}
+          <AiText text={text} />
           {end}
         </div>
       )}

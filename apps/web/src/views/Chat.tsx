@@ -19,6 +19,7 @@ import { softly } from '../app/moves.ts'
 import { Confirm } from '../app/parts.tsx'
 import { isNarrow, isTouch } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
+import { drawn } from '../app/wait.ts'
 import { AiText } from '../reading/Content.tsx'
 import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
@@ -310,7 +311,8 @@ export function ChatPanel() {
     if (!open) return
     const before = document.activeElement
     return () => {
-      if (before instanceof HTMLElement) before.focus()
+      // On a phone the page is still hidden behind the assistant. A focus in there now would leave it hidden for good.
+      if (before instanceof HTMLElement) void drawn().then(() => before.focus())
     }
   }, [open])
   if (!open) return null
