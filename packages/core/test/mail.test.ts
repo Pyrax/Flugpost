@@ -271,10 +271,14 @@ describe('private emails', () => {
     )
     const known = async () => {
       const { files } = await engine.call(other, 'markdown.changes', { since: 0 })
-      return [...files, ...(await engine.call(other, 'summaries.list', {}))].length
+      const [listed, teaser] = await Promise.all([
+        engine.call(other, 'summaries.list', {}),
+        engine.call(other, 'summaries.teaser', {}),
+      ])
+      return [...files, ...listed, ...(teaser ? [teaser] : [])].length
     }
     await client.call('feeds.update', { id, options: { outside: true } })
-    expect(await known()).toBe(2)
+    expect(await known()).toBe(3)
     await client.call('feeds.update', { id, options: { outside: false } })
     expect(await known()).toBe(0)
     await expect(engine.call(other, 'markdown.get', { summaryId: 'day' })).rejects.toThrow(

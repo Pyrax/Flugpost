@@ -454,7 +454,7 @@ body:has(.chat-panel) .toasts {
   background: var(--panel);
 }
 /* Without a briefing there is nothing beside the list. */
-.hold:not(:has(.hold-side)) {
+.hold:has(.hold-side[hidden]) {
   grid-template-columns: minmax(0, 1fr);
 }
 .hold-side {

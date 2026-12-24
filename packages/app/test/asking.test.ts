@@ -149,5 +149,6 @@ test('has a sentence of its own for every change that a person may ask for', () 
     'home.visit',
     'notices.see',
     'articles.track',
+    'summaries.see',
   ])
 })

@@ -24,7 +24,7 @@ const mainPages: Page[] = [
   [
     'home',
     'Home',
-    'the front page: the biggest stories and, under **Latest**, everything, with what came since the last visit first. A story that several outlets report is one entry. With an AI, there is also a short briefing. **Folders**, beside **Latest**, gives folders a section of their own there with what is unread in them, which is good for feeds that rarely have something. No folder has one from the start.',
+    'the front page: the biggest stories and, under **Latest**, everything, with what came since the last visit first. A story that several outlets report is one entry. With an AI, there is also a short briefing, and the beginning of the newest summary until somebody has looked at it. **Folders**, beside **Latest**, gives folders a section of their own there with what is unread in them, which is good for feeds that rarely have something. No folder has one from the start.',
   ],
   [
     'unread',
@@ -80,7 +80,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'summaries',
     'Summaries',
-    'which ones are written on a schedule, when, topics of their own, and **Tell me when one is ready**.',
+    'which ones are written on a schedule, when, topics of their own, **Tell me when one is ready** and **Show the newest one on Home**.',
   ],
   [
     'ai',
