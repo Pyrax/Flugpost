@@ -1,4 +1,3 @@
-import { askText, useAskLines } from '@flugpost/app/asking'
 import {
   chatPanel,
   type Panel,
@@ -6,7 +5,6 @@ import {
   starters,
   stepText,
   type Turn,
-  useAnswer,
   useChat,
   useSend,
 } from '@flugpost/app/chat'
@@ -15,10 +13,10 @@ import { useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
-import type { Pending } from '@flugpost/core'
-import { ArrowUp, Check, History, Maximize2, Plus, ShieldQuestion, Trash2, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowUp, Check, History, Maximize2, Plus, Trash2, X } from 'lucide-react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { softly } from '../app/moves.ts'
+import { Confirm } from '../app/parts.tsx'
 import { isTouch, useNarrow } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
@@ -38,6 +36,7 @@ function Chat({ page }: { page?: boolean }) {
   const send = useSend()
   const [text, setText] = useState('')
   const talk = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
   const ready = Boolean(ai?.ready.chat)
 
   useEffect(() => {
@@ -53,6 +52,12 @@ function Chat({ page }: { page?: boolean }) {
     const top = talk.current?.scrollHeight
     talk.current?.scrollTo({ top, behavior: isNew ? 'smooth' : 'instant' })
   }, [chatId, turns.length])
+
+  // Whoever has a keyboard writes on, also after a button took the focus with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every new chat, question and answer to one
+  useEffect(() => {
+    if (!isTouch()) field.current?.focus()
+  }, [chatId, about, turns.length, ready, isBusy])
 
   const submit = async (value: string) => {
     if (!value.trim() || isBusy) return
@@ -98,7 +103,7 @@ function Chat({ page }: { page?: boolean }) {
           >
             <span className="block text-muted">{t('About')}</span>
             <span
-              className="outside block font-semibold"
+              className="outside wrap-anywhere block font-semibold"
               lang={langOf(article, 'title')}
               dir="auto"
             >
@@ -138,13 +143,12 @@ function Chat({ page }: { page?: boolean }) {
       >
         <div className="flex items-end gap-2">
           <textarea
+            ref={field}
             aria-label={t('Your question')}
             placeholder={t('Ask or tell me what to change')}
             className="input !min-h-10 resize-none"
             rows={1}
             value={text}
-            // biome-ignore lint/a11y/noAutofocus: the person opened the chat to write
-            autoFocus={matchMedia('(pointer: fine)').matches}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -195,7 +199,11 @@ function Answer({ text, steps, pending, isWriting = false }: Turn['answers'][num
         )
       )}
       {isWhole && <Steps steps={steps} />}
-      {isWhole && pending && chatId && <Confirm chatId={chatId} pending={pending} />}
+      {isWhole && pending && chatId && (
+        <Suspense>
+          <Confirm chatId={chatId} pending={pending} />
+        </Suspense>
+      )}
     </div>
   )
 }
@@ -216,67 +224,6 @@ function Steps({ steps }: { steps: Step[] }) {
         </li>
       ))}
     </ul>
-  )
-}
-
-/** The assistant wants to change or delete something and waits for a yes. */
-function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
-  const say = useAnswer()
-  const [busy, setBusy] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  // Nothing goes on without an answer to this, so it has to be seen.
-  useEffect(() => {
-    void box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [])
-  const answer = async (yes: boolean) => {
-    setBusy(true)
-    await say(chatId, yes ? pending.map(({ callId }) => callId) : [])
-    setBusy(false)
-  }
-  return (
-    <div ref={box} className="grid scroll-m-4 gap-3 rounded-ui border border-accent p-4">
-      <p className="flex items-center gap-2 font-semibold">
-        <ShieldQuestion className="size-5 text-accent" /> {t('May I do this?')}
-      </p>
-      <ul className="grid gap-2 text-[0.9375rem]">
-        {pending.map((question) => (
-          <li key={question.callId}>
-            {askText(question)}
-            <InputView question={question} />
-          </li>
-        ))}
-      </ul>
-      <div className="flex gap-2">
-        <Button look="solid" small disabled={busy} onClick={() => void answer(true)}>
-          {t('Yes, do it')}
-        </Button>
-        <Button small disabled={busy} onClick={() => void answer(false)}>
-          {t('No')}
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-function InputView({ question }: { question: Pending }) {
-  const { lines, more } = useAskLines(question)
-  if (lines.length === 0) return null
-  return (
-    <>
-      <dl className="mt-1 text-muted text-sm">
-        {lines.map(([name, value]) => (
-          <div key={name} className="flex gap-2">
-            <dt>{name}:</dt>
-            <dd className="min-w-0 break-words text-ink">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {more && (
-        <button type="button" className="link mt-1 text-sm" onClick={more}>
-          {t('Show everything')}
-        </button>
-      )}
-    </>
   )
 }
 
@@ -353,7 +300,8 @@ export function ChatPanel() {
   // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone.
   const coversAll = useNarrow()
   useLayer(open && coversAll, closeChat)
-  useEffect(() => {
+  // Before the field in it takes the focus.
+  useLayoutEffect(() => {
     if (!open) return
     const before = document.activeElement
     return () => {

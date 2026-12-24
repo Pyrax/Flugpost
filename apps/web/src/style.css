@@ -13,6 +13,7 @@
 @import "./compare.css";
 @import "./touch.css";
 @import "./widths.css";
+@import "./contrast.css";
 
 @theme inline {
   --color-*: initial;

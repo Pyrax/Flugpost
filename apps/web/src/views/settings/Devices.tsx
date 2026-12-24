@@ -165,7 +165,7 @@ export function Devices() {
         ))}
       </Section>
       {me?.name && <Password name={me.name} />}
-      <Dialog title={t('Your new key')} open={Boolean(key)} onClose={() => setKey(undefined)}>
+      <Dialog title={t('Your new key')} open={Boolean(key)} stays onClose={() => setKey(undefined)}>
         <p className="text-muted">{t('Copy it now. It is not shown again.')}</p>
         <ToCopy text={key ?? ''} action={t('Copy the key')} done={t('Key copied')} />
       </Dialog>

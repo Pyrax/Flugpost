@@ -1,5 +1,5 @@
 import { t } from '@flugpost/app/language'
-import { dismiss, toasts, undoLast } from '@flugpost/app/toast'
+import { dismiss, keepToast, leaveIn, toasts, undoLast } from '@flugpost/app/toast'
 import { TriangleAlert } from 'lucide-react'
 import { type CSSProperties, useLayoutEffect, useRef } from 'react'
 import { Spinner } from './index.tsx'
@@ -34,6 +34,10 @@ export function Toasts() {
           data-runs={Boolean(undo || action)}
           data-leaving={isLeaving}
           style={{ '--stay': `${stay}ms` } as CSSProperties}
+          onPointerEnter={({ pointerType }) => pointerType === 'mouse' && keepToast(id)}
+          onPointerLeave={({ pointerType }) =>
+            pointerType === 'mouse' && tone !== 'busy' && leaveIn(id, 2500)
+          }
         >
           <span className="toast-mark" aria-hidden="true">
             {tone === 'busy' && <Spinner />}

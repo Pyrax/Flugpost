@@ -4,6 +4,7 @@ import { shown } from '@flugpost/app/shown'
 import { useLayoutEffect } from 'react'
 import { cameBack, navigate, type Route } from '../app/router.ts'
 import { usePageTitle } from '../app/title.ts'
+import { PointedFeed } from '../mouse/late.tsx'
 import { isAsking } from '../views/Chat.tsx'
 import { ArticleList } from './List.tsx'
 import { type Hero, Reader } from './Reader.tsx'
@@ -37,7 +38,8 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
     <div className="reading" data-tree={tree} data-open={Boolean(route.article)}>
       {tree && (
         <aside className="pane tree">
-          <div className="pane-scroll px-3 pb-6">
+          <div className="pane-scroll relative px-3 pb-6">
+            <PointedFeed />
             <Tree route={route} />
           </div>
         </aside>

@@ -2,6 +2,7 @@ import { useClient, useData, useRun } from '@flugpost/app/data'
 import { imported, readExport } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
 import { about, useSettings } from '@flugpost/app/settings'
+import { canListen } from '@flugpost/app/speech'
 import { during, toast } from '@flugpost/app/toast'
 import { FolderOpen, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -376,6 +377,7 @@ export function Data() {
 
 export const shortcuts: [string[], string][] = [
   [['j', 'k'], 'Next and previous article'],
+  [['↓', '↑'], 'Through a list without opening'],
   [['Enter'], 'Open'],
   [['Esc'], 'Back to the list'],
   [['Space'], 'Scroll, then the next article'],
@@ -399,10 +401,21 @@ export const shortcuts: [string[], string][] = [
   [['g', 'f'], 'Go to Feeds'],
   [['?'], 'This list'],
 ]
+/** The desktop app has them besides those above. A browser knows them already. */
+const windowShortcuts: typeof shortcuts = [
+  [['Alt ←', 'Alt →'], 'Back and forward'],
+  [['Ctrl +', 'Ctrl −', 'Ctrl 0'], 'Larger, smaller, normal size'],
+  [['F11'], 'Full screen'],
+  [['Ctrl', 'W'], 'Close the window'],
+  [['Ctrl', 'Q'], 'Quit'],
+]
 
 export const Shortcuts = () => (
   <dl className="grid gap-x-10 gap-y-2.5 sm:grid-cols-2">
-    {shortcuts.map(([keys, text]) => (
+    {[
+      ...shortcuts.filter(([[key]]) => key !== 'l' || canListen()),
+      ...(platform().computer ? windowShortcuts : []),
+    ].map(([keys, text]) => (
       <div key={text} className="flex items-center justify-between gap-4">
         <dt>{t(text)}</dt>
         <dd className="flex gap-1">

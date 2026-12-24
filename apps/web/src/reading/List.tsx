@@ -6,6 +6,7 @@ import { shown } from '@flugpost/app/shown'
 import type { ArticleRow } from '@flugpost/core'
 import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { cameBack, isIncoming, type Route } from '../app/router.ts'
+import { Pointed } from '../mouse/late.tsx'
 import { Loading, Problem, Spinner } from '../ui/index.tsx'
 import { ListHead } from './ListHead.tsx'
 import { NothingHere } from './Nothing.tsx'
@@ -82,6 +83,7 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
       <ListHead route={route} title={title} isEmpty={articles.length === 0} />
       <div ref={scroller} className="pane-scroll relative">
         <Swipes />
+        <Pointed />
         <div className="sticky top-2 z-2 grid h-0 justify-items-center">
           <PullToRefresh
             box={() => scroller.current}

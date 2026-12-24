@@ -9,6 +9,7 @@ import { useSyncStopped } from '@flugpost/app/sync'
 import type { Client } from '@flugpost/core'
 import type { Query } from '@tanstack/react-query'
 import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
+import { LinkMenu } from '../mouse/late.tsx'
 import { PluginPage, useNewArticleHooks } from '../plugins/host.tsx'
 import { ArticleMenu } from '../reading/ArticleMenu.tsx'
 import { Reader } from '../reading/Reader.tsx'
@@ -273,6 +274,7 @@ function Main({ theme }: { theme: ThemeModule }) {
       <ChatPanel />
       <SendTo />
       <ArticleMenu />
+      <LinkMenu />
       {isRule && (
         <Careful place="rule">
           <Suspense>
