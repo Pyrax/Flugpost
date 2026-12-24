@@ -12,6 +12,7 @@ import { plural, shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow } from '@flugpost/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { HomeTools } from '../../reading/Filters.tsx'
 import { Photo } from '../../ui/index.tsx'
 import { Briefing, Counts, Latest, Story, storyPath } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
@@ -205,6 +206,7 @@ function Home({ home }: { home: HomeModel }) {
   const outlets = front ? outletCount(front) : 0
   return (
     <div className="home">
+      <HomeTools />
       <div className="deck">
         <div className="front">
           {front && (

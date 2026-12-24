@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Context } from './context.ts'
 import { type Db, marks } from './db.ts'
 
 const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 07:30.')
@@ -22,7 +23,7 @@ export const aiChoices = z.object({
 export type AiChoices = z.infer<typeof aiChoices>
 
 /** Every setting with its default. The settings page, the AI chat and sync all read this one definition. */
-export const settingsShape = {
+const settingsSchema = z.object({
   theme: z
     .string()
     .default('altitude')
@@ -58,6 +59,12 @@ export const settingsShape = {
     .default(true)
     .describe(
       'When a feed sends only a teaser, load the whole article below it right away. Without it, a button loads it on demand',
+    ),
+  pictures: z
+    .enum(['always', 'wifi', 'never'])
+    .default('wifi')
+    .describe(
+      'When pictures inside articles load, to save mobile data: always, only on Wi-Fi, or never, which leaves only the text. The title picture always loads, and any other with a tap',
     ),
   previews: z
     .boolean()
@@ -174,9 +181,7 @@ export const settingsShape = {
     .string()
     .default('UTC')
     .describe('IANA time zone, used for quiet hours and summaries'),
-} as const
-
-export const settingsSchema = z.object(settingsShape)
+})
 export type Settings = z.infer<typeof settingsSchema>
 
 type DeepPartial<T> = T extends (infer Item)[]
@@ -217,7 +222,7 @@ export const settingRows = (settings: Record<string, unknown>): [key: string, va
     .filter(([, value]) => value !== undefined)
 
 const rowSchemas: Record<string, z.ZodType> = Object.fromEntries(
-  Object.entries(settingsShape).flatMap(([key, schema]): [string, z.ZodType][] =>
+  Object.entries(settingsSchema.shape).flatMap(([key, schema]): [string, z.ZodType][] =>
     schema instanceof z.ZodPrefault
       ? Object.entries(schema.unwrap().shape).map(([name, one]) => [`${key}.${name}`, one])
       : [[key, schema]],
@@ -253,6 +258,15 @@ export const writeValue = (userId: string, key: string, value: unknown, now: num
     ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
   params: [userId, key, JSON.stringify(value), now],
 })
+
+export function saveValue(
+  { db, userId, now }: Pick<Context, 'db' | 'userId' | 'now'>,
+  key: string,
+  value: unknown,
+): Promise<void> {
+  const { sql, params } = writeValue(userId, key, value, now())
+  return db.run(sql, params)
+}
 
 /** Why a step in the background failed the last time, and until when it rests. */
 export interface Trouble {

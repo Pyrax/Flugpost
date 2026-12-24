@@ -60,6 +60,16 @@ describe('the door of the server', () => {
     expect((await from({ 'Sec-Fetch-Site': 'same-origin' })).status).toBe(200)
     expect((await from({ 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403)
     expect((await from({ Origin: 'https://evil.example', Host: 'news.example' })).status).toBe(403)
+
+    const evil = { Origin: 'https://evil.example', Host: 'news.example' }
+    for (const path of ['login', 'logout', 'invite', 'invited', 'setup'])
+      expect((await post(`/api/${path}`, {}, evil)).status, path).toBe(403)
+    expect((await post('/api/login', null)).status).toBe(403)
+    // A key is not sent on its own as a cookie is, so scripts and apps may come from anywhere.
+    const added = await post('/api/call/accounts.addDevice', { name: 'Script' }, cookie)
+    const { key } = await added.json()
+    const withKey = { ...evil, Authorization: `Bearer ${key}` }
+    expect((await post('/api/call/feeds.list', {}, withKey)).status).toBe(200)
   })
 
   it('slows down guessing', async () => {
@@ -72,7 +82,8 @@ describe('the door of the server', () => {
     expect(tries.at(-1)).toBe(429)
     // Someone else in the same office can still sign in.
     expect((await post('/api/login', { name: 'Ben', password: 'a wrong one' })).status).toBe(403)
-  })
+    // Sixteen passwords take their time on purpose, on a busy computer more than the usual five seconds.
+  }, 20_000)
 
   it('turns an invitation into an account that manages nobody', async () => {
     const { post, cookieOf } = await open()
@@ -142,6 +153,13 @@ describe('keys and MCP', () => {
     const list = await (await post('/api/call/feeds.list', {}, auth)).json()
     expect(list.folders[0].name).toBe('Tech')
     expect((await ask('tools/call', { name: 'accounts_list' })).error.code).toBe(-32602)
+
+    // Older clients ask for several things at once, and what has no id is only told.
+    const ping = { jsonrpc: '2.0', id: 1, method: 'ping' }
+    const several = await post('/mcp', [ping, { method: 'notifications/initialized' }, null], auth)
+    expect(await several.json()).toMatchObject([{ id: 1, result: {} }, { error: { code: -32600 } }])
+    expect((await post('/mcp', [], auth)).status).toBe(202)
+    expect((await post('/mcp', null, auth)).status).toBe(200)
   })
 })
 

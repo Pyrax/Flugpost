@@ -383,6 +383,7 @@ export function useDraft<Value extends string | number>(
 
 /** Pictures that were on the screen before. */
 const known = new Set<string>()
+export const isKnown = (address: string) => known.has(address)
 
 /** A picture that was on the screen before is there at once, and any other appears softly. */
 export const soft = (address: string, eager?: boolean) =>

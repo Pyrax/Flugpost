@@ -152,6 +152,7 @@ export const starters = (hasArticle: boolean) =>
         t('Which of my feeds do I hardly read?'),
         t('Alert me about security flaws in Linux, at most twice a day.'),
         t('Find and add a good feed about astronomy.'),
+        t('How do I save articles to Obsidian?'),
       ]
 
 /** Says yes or no to what the assistant wants to change. */
@@ -268,7 +269,7 @@ const inWords = (value: unknown): string =>
         : String(value)
 
 /** What exactly would be sent, as pairs of a name and a value instead of code. */
-export function askLines({ input, about = [] }: Pending): [name: string, value: string][] {
+function askLines({ input, about = [] }: Pending): [name: string, value: string][] {
   const lines: [string, string][] = []
   const walk = (value: unknown, path: string[]) => {
     if (typeof value === 'object' && value !== null && !Array.isArray(value))

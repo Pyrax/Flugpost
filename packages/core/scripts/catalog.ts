@@ -14,6 +14,7 @@ const month = 30 * 24 * 3_600_000
 const http = httpOver(fetch)
 
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
 const addresses = process.argv.slice(2)
 for (const address of addresses) {
   const feeds = await discover(address, http).catch(reasonOf)
@@ -22,13 +23,14 @@ for (const address of addresses) {
       ? [feeds]
       : feeds.map(({ url, title, articles, latest }) => {
           const time = latest?.[0]?.publishedAt
-          return `${url} (${title}, ${articles} articles, newest ${time ? new Date(time).toISOString().slice(0, 10) : 'unknown'})`
+          return `${url} (${title}, ${articles} articles, newest ${time ? dayOf(time) : 'unknown'})`
         })
   console.log([address, ...lines].join('\n  '))
 }
+if (addresses.length > 0) process.exit()
 
 const problems = await Promise.all(
-  (addresses.length > 0 ? [] : catalog).map(async ({ title, url }) => {
+  catalog.map(async ({ title, url }) => {
     try {
       const { ok, status, url: end, text } = await http(url)
       if (!ok) return `${title}: ${url} answers with ${status}`
@@ -36,7 +38,7 @@ const problems = await Promise.all(
       const newest = Math.max(0, ...articles.map(({ publishedAt }) => publishedAt ?? 0))
       if (articles.length === 0) return `${title}: ${url} has no articles`
       if (newest < Date.now() - 4 * month)
-        return `${title}: ${url} is silent since ${new Date(newest).toISOString().slice(0, 10)}`
+        return `${title}: ${url} is silent since ${dayOf(newest)}`
       if (end !== url) console.log(`${title} moved to ${end}`)
     } catch (error) {
       return `${title}: ${url} fails with ${reasonOf(error)}`
@@ -46,10 +48,9 @@ const problems = await Promise.all(
 
 const sources = known.filter(({ gone }) => !gone)
 const failures = await Promise.all(
-  (addresses.length > 0 ? [] : sources).map(async (source) => {
+  sources.map(async (source) => {
     try {
-      const feeds = await findAt(source, source.example, http)
-      const [first] = feeds
+      const [first] = await findAt(source, source.example, http)
       if (!first) return `${source.name}: nothing found for ${source.example}`
       const { ok, status, text } = await http(first.url, { headers: wantsFeed(first.url) })
       if (!ok) return `${source.name}: ${first.url} answers with ${status}`
@@ -60,12 +61,10 @@ const failures = await Promise.all(
     }
   }),
 )
-if (addresses.length === 0)
-  console.log(`${failures.filter((text) => !text).length} of ${sources.length} services work.`)
+console.log(`${failures.filter((text) => !text).length} of ${sources.length} services work.`)
+console.log(`${problems.filter((text) => !text).length} of ${catalog.length} feeds work.`)
 
 const found = [...problems, ...failures].filter(Boolean)
-if (addresses.length === 0)
-  console.log(`${problems.filter((text) => !text).length} of ${catalog.length} feeds work.`)
 if (found.length > 0) {
   console.error(found.join('\n'))
   process.exitCode = 1

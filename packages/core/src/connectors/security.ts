@@ -1,16 +1,13 @@
 import { UserError } from '../context.ts'
-import { at, basic, bearer, parsed, request } from './request.ts'
+import { answerOf, at, basic, bearer, request } from './request.ts'
 import { cut, issueText, withNote } from './texts.ts'
-import type { Connector, Item } from './types.ts'
-
-const key = { id: 'key', label: 'Key', secret: true }
+import { type Item, inGroup, key } from './types.ts'
 
 /** For teams that watch over the security of others. */
-export const security: Connector[] = [
+export const security = inGroup({ group: 'security', suggests: { alerts: true } }, [
   {
     id: 'pagerduty',
     name: 'PagerDuty',
-    group: 'security',
     help: 'Open a service, then Integrations, and add Events API V2. Copy its integration key. Every alert opens an incident.',
     fields: [
       { ...key, label: 'Integration key' },
@@ -21,7 +18,6 @@ export const security: Connector[] = [
         placeholder: 'critical, error, warning or info',
       },
     ],
-    suggests: { alerts: true },
     takes: ['alerts'],
     async prepare(_, values) {
       const severity = values.severity?.toLowerCase() ?? ''
@@ -58,7 +54,6 @@ export const security: Connector[] = [
   {
     id: 'misp',
     name: 'MISP',
-    group: 'security',
     help: 'Create a key in MISP under My Profile, Auth keys. Every item becomes an event with its link and its CVE numbers, visible to your organisation only. A certificate that MISP made for itself is not accepted, only one from a public authority.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://misp.example.org' },
@@ -92,13 +87,11 @@ export const security: Connector[] = [
   {
     id: 'splunk',
     name: 'Splunk',
-    group: 'security',
     help: 'Create a token in Splunk under Settings, Data inputs, HTTP Event Collector. The address often ends with port 8088. A certificate that Splunk made for itself is not accepted, only one from a public authority.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://splunk.example.org:8088' },
       { ...key, label: 'Token' },
     ],
-    suggests: { alerts: true },
     async send(context, { url = '', key }, item) {
       // People also copy the whole address, with the path at its end.
       const address = url.replace(/\/services\/collector.*$/, '')
@@ -116,7 +109,6 @@ export const security: Connector[] = [
   {
     id: 'elasticsearch',
     name: 'Elasticsearch or OpenSearch',
-    group: 'security',
     help: 'Every item becomes a document in the index. Enter a user name and password, or only an API key. A certificate that Elasticsearch made for itself is not accepted, only one from a public authority.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://elastic.example.org:9200' },
@@ -124,7 +116,6 @@ export const security: Connector[] = [
       { id: 'user', label: 'User name', optional: true },
       { ...key, label: 'Password or API key' },
     ],
-    suggests: { alerts: true },
     updates: true,
     async send(context, { url = '', index = '', user, key = '' }, item) {
       const path = [index, '_doc', item.id].map(encodeURIComponent).join('/')
@@ -138,13 +129,11 @@ export const security: Connector[] = [
   {
     id: 'thehive',
     name: 'TheHive',
-    group: 'security',
     help: 'Create an API key for your user in TheHive. Every item becomes an alert that can turn into a case.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://thehive.example.org' },
       { ...key, label: 'API key' },
     ],
-    suggests: { alerts: true },
     async send(context, { url = '', key }, item) {
       const alerts = at(url, '/api/v1/alert')
       const headers = bearer(key)
@@ -168,12 +157,10 @@ export const security: Connector[] = [
           _name: 'filter',
           _and: [is('source', 'Flugpost'), is('sourceRef', item.id)],
         }
-        const [alert] = await request(context, at(url, '/api/v1/query'), {
+        const [alert] = await answerOf<{ _id: string }[]>(context, at(url, '/api/v1/query'), {
           headers,
           json: { query: [{ _name: 'listAlert' }, filter] },
-        })
-          .then((response) => parsed<{ _id: string }[]>(response))
-          .catch(() => [])
+        }).catch(() => [])
         if (!alert) throw error
         await request(context, `${alerts}/${alert._id}`, {
           method: 'PATCH',
@@ -183,7 +170,7 @@ export const security: Connector[] = [
       })
     },
   },
-]
+])
 
 const vulnerabilitiesIn = ({ title, text, markdown }: Item) => [
   ...new Set(

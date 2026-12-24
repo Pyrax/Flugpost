@@ -1,5 +1,6 @@
 import { fromMarkdown } from '../content/markdown.ts'
 import type { Element, Node } from '../content/nodes.ts'
+import { escapeHtml } from '../content/text.ts'
 
 /**
  * Every service writes bold text and links in its own way. The Markdown of an item becomes the same safe tree that the
@@ -7,6 +8,9 @@ import type { Element, Node } from '../content/nodes.ts'
  */
 
 type Inline = (tag: Element['tag'], text: string, node: Element) => string
+
+/** Between the rows and items there is only the space that the source was written with. */
+const isElement = (node: Node) => typeof node === 'object'
 
 const lines = (nodes: Node[], inline: Inline, safe: (text: string) => string): string => {
   const words = (node: Node): string => {
@@ -23,7 +27,7 @@ const lines = (nodes: Node[], inline: Inline, safe: (text: string) => string): s
       case 'ul':
       case 'ol':
         return children
-          .filter((child) => typeof child === 'object')
+          .filter(isElement)
           .map((item, index) => {
             const mark = tag === 'ol' ? `${index + 1}.` : '•'
             const isList = (child: Node) =>
@@ -41,12 +45,16 @@ const lines = (nodes: Node[], inline: Inline, safe: (text: string) => string): s
           .join('\n')
       case 'pre':
         return inline(tag, safe(wordsOf(children)).trim(), node)
-      case 'hr':
-        return ''
       case 'tr':
-        return children.map((cell) => words(cell).trim()).join(' | ')
+        return children
+          .filter(isElement)
+          .map((cell) => words(cell).trim())
+          .join(' | ')
       case 'table':
-        return children.map((row) => block(row)).join('\n')
+        return children
+          .filter(isElement)
+          .map((row) => block(row))
+          .join('\n')
       default:
         return words(node).trim()
     }
@@ -60,13 +68,11 @@ const lines = (nodes: Node[], inline: Inline, safe: (text: string) => string): s
 const wordsOf = (nodes: Node[]): string =>
   nodes.map((node) => (typeof node === 'string' ? node : wordsOf(node.children))).join('')
 
-const attribute = (text: string) => escapeMarkup(text).replace(/"/g, '&quot;')
 /** Chats decode these three and show every other code as it is. */
 export const escapeMarkup = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-const isTitle = (tag: string) => /^h\d$/.test(tag)
-const isStrong = (tag: string) => tag === 'strong' || isTitle(tag)
+const isStrong = (tag: string) => /^(strong|h\d)$/.test(tag)
 /** A mark around a space at the edge would not be read as a mark. */
 const around = (mark: string, text: string, gap = '') =>
   text.trim() ? text.replace(/^(\s*)([\s\S]*?)(\s*)$/, `$1${gap}${mark}$2${mark}${gap}$3`) : text
@@ -85,7 +91,7 @@ export const asTelegram = (markdown: string) =>
   lines(
     fromMarkdown(markdown),
     (tag, text, { href }) => {
-      if (tag === 'a' && href) return `<a href="${attribute(href)}">${text}</a>`
+      if (tag === 'a' && href) return `<a href="${escapeHtml(href)}">${text}</a>`
       if (isStrong(tag)) return `<b>${text}</b>`
       const name = { em: 'i', s: 's', code: 'code', pre: 'pre' }[tag as string]
       return name ? `<${name}>${text}</${name}>` : text
@@ -123,11 +129,11 @@ export function asHtml(markdown: string): string {
     const { tag, children, href, src, alt } = node
     if (tag === 'br' || tag === 'hr') return `<${tag} />`
     if (tag === 'img')
-      return src ? `<img src="${attribute(src)}" alt="${attribute(alt ?? '')}" />` : ''
+      return `<img src="${escapeHtml(src ?? '')}" alt="${escapeHtml(alt ?? '')}" />`
     const inner = children.map(write).join('')
     if (tag === 'video' || tag === 'audio' || tag === 'embed')
-      return src ? `<p><a href="${attribute(src)}">${attribute(src)}</a></p>` : ''
-    if (tag === 'a') return href ? `<a href="${attribute(href)}">${inner}</a>` : inner
+      return src ? `<p><a href="${escapeHtml(src)}">${escapeHtml(src)}</a></p>` : ''
+    if (tag === 'a') return href ? `<a href="${escapeHtml(href)}">${inner}</a>` : inner
     if (tag === 'figure') return children.map((child) => `<p>${write(child)}</p>`).join('')
     if (tag === 'figcaption') return `<em>${inner}</em>`
     return `<${tag}>${inner}</${tag}>`

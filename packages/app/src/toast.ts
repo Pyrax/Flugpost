@@ -1,6 +1,6 @@
 import { store } from './store.ts'
 
-export interface Toast {
+interface Toast {
   id: number
   text: string
   /** `busy` says what is going on right now. */
@@ -24,8 +24,8 @@ export function toast(
   const leave = () =>
     setTimeout(() => dismiss(id), undo || action || tone === 'error' ? 8000 : 3500)
   // The desktop app also runs without a window. Then the message waits for it.
-  if (typeof document === 'undefined' || !document.hidden) leave()
-  else document.addEventListener('visibilitychange', leave, { once: true })
+  if (document.hidden) document.addEventListener('visibilitychange', leave, { once: true })
+  else leave()
 }
 
 /** Says what is going on, as soon as it takes longer than a moment. */

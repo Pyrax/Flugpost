@@ -1,11 +1,11 @@
 import { development } from './sources/development.ts'
-import { interests } from './sources/interests.ts'
+import { leisure, science, security } from './sources/interests.ts'
 import { media } from './sources/media.ts'
 import { news } from './sources/news.ts'
 import { social } from './sources/social.ts'
 import { encode, type FeedSource, safelyDecoded } from './sources/types.ts'
 
-export const sources: FeedSource[] = [...news, ...media, ...social, ...development, ...interests]
+export const sources = [news, media, social, development, security, science, leisure].flat()
 
 const countries: Record<string, string> = { en: 'US', de: 'DE', fr: 'FR', es: 'ES' }
 
@@ -26,8 +26,9 @@ export function addressAt(
   text: string,
   language = 'en',
 ): string | undefined {
+  const typed = prepare(text.trim())
   for (const [pattern, address] of rules) {
-    const match = pattern.exec(prepare(text.trim()))
+    const match = pattern.exec(typed)
     if (match) return fill(address, match, language)
   }
   return undefined

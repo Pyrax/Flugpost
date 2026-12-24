@@ -10,6 +10,7 @@ import { t } from '@flugpost/app/language'
 import street from '@flugpost/themes/pictures/night-market/street.webp'
 import streetLight from '@flugpost/themes/pictures/night-market/street-light.webp'
 import { mode } from '../../app/theme.ts'
+import { HomeTools } from '../../reading/Filters.tsx'
 import { Photo } from '../../ui/index.tsx'
 import { Briefing, Counts, Latest, Story } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
@@ -28,6 +29,7 @@ function Home({ home }: { home: HomeModel }) {
   const list = take(home.latest, 5)
   return (
     <div className="home">
+      <HomeTools />
       <div className="market">
         <div className="market-main">
           {lead && <Story article={lead} home={home} look="lead" window />}

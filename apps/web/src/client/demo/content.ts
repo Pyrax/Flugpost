@@ -10,7 +10,7 @@ export interface DemoItem {
   author?: string
 }
 
-export interface DemoFeed {
+interface DemoFeed {
   host: string
   title: string
   folder: string

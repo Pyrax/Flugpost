@@ -2,12 +2,12 @@ import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
 import { runAll } from './db.ts'
-import { matches, type RuleSpec, readSpec } from './rules.ts'
+import { matches, type RuleSpec, type RuleTarget, readSpec } from './rules.ts'
 
 const day = 86_400_000
 /** For ever, as far as articles are concerned. */
 const always = 36_500
-/** When every article has to be read for it, because a rule has a pattern. A phone takes much longer for each. */
+/** Without a filter, every article has to be read. A phone takes much longer for each. */
 const reachOf = ({ host }: Context) => (host.kind === 'phone' ? 4000 : 20_000)
 
 interface Candidate {
@@ -26,15 +26,20 @@ interface Candidate {
   isKept: number
 }
 
-/** Goes through recent articles of one person in small portions, or through everything that is hidden. */
+interface Filter {
+  sql: string
+  params: string[]
+}
+const isHidden: Filter = { sql: 'm.muted = 1', params: [] }
+
+/** Goes through recent articles of one person in small portions. */
 async function* recent(
   context: Context,
   days: number,
-  { isHidden = false, specs = [] }: { isHidden?: boolean; specs?: RuleSpec[] } = {},
+  filter: Filter | undefined,
 ): AsyncGenerator<Candidate> {
   const { db, userId, now } = context
-  const wanted = isHidden ? undefined : roughly(specs)
-  const reach = isHidden || wanted ? Number.POSITIVE_INFINITY : reachOf(context)
+  const reach = filter ? Number.POSITIVE_INFINITY : reachOf(context)
   let cursor = { time: Number.MAX_SAFE_INTEGER, id: '' }
   for (let seen = 0; seen < reach; ) {
     const rows = await db.all<Candidate & { time: number }>(
@@ -44,9 +49,9 @@ async function* recent(
         JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
         LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
         LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
-        WHERE ${isHidden ? 'm.muted = 1 AND ' : ''}${wanted ? `(${wanted.sql}) AND ` : ''}a.published_at > ? AND (a.published_at < ? OR (a.published_at = ? AND a.id > ?)) ORDER BY a.published_at DESC, a.id LIMIT 250`,
+        WHERE ${filter ? `(${filter.sql}) AND ` : ''}a.published_at > ? AND (a.published_at < ? OR (a.published_at = ? AND a.id > ?)) ORDER BY a.published_at DESC, a.id LIMIT 250`,
       [
-        ...[userId, userId, userId, ...(wanted?.params ?? [])],
+        ...[userId, userId, userId, ...(filter?.params ?? [])],
         now() - days * day,
         cursor.time,
         cursor.time,
@@ -66,10 +71,10 @@ async function* recent(
 }
 
 /**
- * SQL that finds at least every article with a word of these rules, so that only few have to be read. Returns nothing
- * when a rule has no plain word to look for.
+ * Finds at least every article with a word of these rules, so that only few have to be read. Returns nothing when a rule
+ * has no plain word to look for, only a pattern.
  */
-function roughly(specs: RuleSpec[]): { sql: string; params: string[] } | undefined {
+function roughly(specs: RuleSpec[]): Filter | undefined {
   const parts: string[] = []
   const params: string[] = []
   for (const { terms, match, fields } of specs) {
@@ -93,17 +98,19 @@ function roughly(specs: RuleSpec[]): { sql: string; params: string[] } | undefin
   return parts.length > 0 && parts.length <= 60 ? { sql: parts.join(' OR '), params } : undefined
 }
 
-const isHit = (spec: RuleSpec, { content, tags, newTitle, newExcerpt, ...row }: Candidate) =>
-  matches(spec, {
+/** An article as rules see it. Reading all of it waits for the first rule that looks at the text, and happens once. */
+function targetOf({ content, tags, newTitle, newExcerpt, ...row }: Candidate): RuleTarget {
+  let text: string | undefined
+  return {
     ...row,
     title: [row.title, newTitle].filter(Boolean).join('\n'),
-    // Reading a whole article is only needed when the text counts.
-    text:
-      spec.fields.includes('text') && spec.terms.length > 0
-        ? `${newExcerpt ?? ''}\n${htmlToText(content)}`
-        : '',
+    get text() {
+      text ??= `${newExcerpt ?? ''}\n${htmlToText(content)}`
+      return text
+    },
     tags: JSON.parse(tags),
-  })
+  }
+}
 
 /** Makes the mute rules count for articles that are already here. Returns how many more or fewer are hidden now. */
 export async function applyMutes(context: Context): Promise<{ hidden: number; back: number }> {
@@ -115,17 +122,18 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
   const specs = rules.flatMap(({ spec }) => readSpec(spec) ?? [])
   const changes: { id: string; muted: boolean }[] = []
   const check = (article: Candidate) => {
-    const muted = !article.isKept && specs.some((spec) => isHit(spec, article))
+    const target = targetOf(article)
+    const muted = !article.isKept && specs.some((spec) => matches(spec, target))
     if (muted !== (article.muted === 1)) changes.push({ id: article.id, muted })
   }
   const seen = new Set<string>()
   if (specs.length > 0)
-    for await (const article of recent(context, always, { specs })) {
+    for await (const article of recent(context, always, roughly(specs))) {
       seen.add(article.id)
       check(article)
     }
   // Without its rule, even something that was hidden long ago comes back.
-  for await (const article of recent(context, always, { isHidden: true }))
+  for await (const article of recent(context, always, isHidden))
     if (!seen.has(article.id)) check(article)
   await runAll(
     db,
@@ -148,8 +156,8 @@ export async function tryRule(
 ): Promise<{ count: number; titles: string[] }> {
   const titles: string[] = []
   let count = 0
-  for await (const article of recent(context, 7, { specs: [spec] })) {
-    if (!isHit(spec, article)) continue
+  for await (const article of recent(context, 7, roughly([spec]))) {
+    if (!matches(spec, targetOf(article))) continue
     count++
     if (titles.length < 3) titles.push(article.newTitle ?? article.title)
   }

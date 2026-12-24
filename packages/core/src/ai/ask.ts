@@ -1,4 +1,5 @@
 import { type System, UserError } from '../context.ts'
+import { inShort } from './about.ts'
 import type { Answer, Question } from './answer.ts'
 import { askClaude } from './anthropic.ts'
 import { type AiRole, type Model, modelFor } from './connections.ts'
@@ -19,8 +20,10 @@ export function ask(system: System, target: Model, question: Question): Promise<
       patience,
     )
   })
-  return Promise.race([askOne[target.provider.kind](system, target, question), tooLong]).finally(
-    () => clearTimeout(timer),
+  // Added here and not where the instructions are written, because people can read those beside a text.
+  const asked = { ...question, system: `${inShort}\n\n${question.system}` }
+  return Promise.race([askOne[target.provider.kind](system, target, asked), tooLong]).finally(() =>
+    clearTimeout(timer),
   )
 }
 
@@ -36,7 +39,6 @@ export async function askFor(
   if (!target) throw new UserError('Connect an AI in the settings first.')
   await needBudget(system, userId, target)
   const answer = await ask(system, target, question)
-  const { sql, params } = usageStatement(userId, target, purpose, answer.usage, system.now())
-  await system.db.run(sql, params)
+  await system.db.batch([usageStatement(userId, target, purpose, answer.usage, system.now())])
   return { ...answer, model: nameOf(target), shared: Boolean(target.shared) }
 }

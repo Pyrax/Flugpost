@@ -23,7 +23,7 @@ export const realId = (id: string) => id.split('~')[0] as string
 let counter = 0
 
 /** Unique id for things a user creates, such as folders and rules. */
-export function newId(now = Date.now()): string {
+export function newId(now: number): string {
   counter = (counter + 1) % 1296
   const random = Math.floor(Math.random() * 36 ** 8)
   return now.toString(36) + counter.toString(36).padStart(2, '0') + random.toString(36)

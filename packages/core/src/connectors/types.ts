@@ -1,5 +1,6 @@
 import type { FileLog, MarkdownFile } from '../careful.ts'
 import type { Context } from '../context.ts'
+import type { HttpOptions } from '../http.ts'
 
 /** What a connector gets: an article or summary that was saved, or a message such as an alert. */
 export interface Item {
@@ -39,6 +40,10 @@ export interface Field {
   /** Has room for more than one line. */
   isLong?: boolean
 }
+
+/** Fields that many services have, some with another label. */
+export const key: Field = { id: 'key', label: 'Key', secret: true }
+export const webhook: Field = { id: 'url', label: 'Webhook address', secret: true }
 
 export type Values = Record<string, string>
 
@@ -85,6 +90,15 @@ export interface Connector {
   send(context: Context, values: Values, item: Item, log: FileLog): Promise<void>
 }
 
+/** A connector in the list of its group. */
+export type Listed = Omit<Connector, 'group' | 'suggests'> & Partial<Pick<Connector, 'suggests'>>
+
+/** All connectors of one group. What it suggests counts for each that does not say it for itself. */
+export const inGroup = (
+  shared: Pick<Connector, 'group' | 'suggests'>,
+  list: Listed[],
+): Connector[] => list.map((connector) => ({ ...shared, ...connector }))
+
 /** What a connector can take on its own. News are messages, so they only fit where people look at messages. */
 export const takesOf = ({ takes, group }: Pick<Connector, 'takes' | 'group'>): (keyof Sends)[] =>
   takes ??
@@ -113,15 +127,10 @@ export interface Sends {
   news: boolean
 }
 
-/** Address, headers and body of a request, with either JSON or a form. */
-export interface Request {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH'
-  headers?: Record<string, string>
+/** A request with either JSON, a form or a body of its own. */
+export interface Request extends Pick<HttpOptions, 'method' | 'headers' | 'body' | 'timeout'> {
   json?: unknown
   form?: Record<string, string>
-  body?: string
   /** A refusal that is an answer here, such as 404 for something that was deleted there. */
   expects?: number
-  /** Milliseconds until the request is given up, for services that take long. */
-  timeout?: number
 }

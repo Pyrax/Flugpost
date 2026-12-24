@@ -97,9 +97,15 @@ function pick(found: Found[]): Found[] {
   return [...groups.values()].sort((a, b) => weight(b) - weight(a))[0] ?? []
 }
 
-const site = (url: string) => new URL(url).hostname.split('.').slice(-2).join('.')
+/** The part of a host that names the site: news.example.org and www.example.org are both example.org. */
+export function siteOf(url: string): string {
+  const parts = new URL(url).hostname.split('.')
+  const isLong = /^(co|com|org|net|ac|gov)$/.test(parts.at(-2) ?? '') && parts.length > 2
+  return parts.slice(isLong ? -3 : -2).join('.')
+}
+
 const isInside = (target: string, url: string) =>
-  site(target) === site(url) && new URL(target).pathname.length > 6
+  siteOf(target) === siteOf(url) && new URL(target).pathname.length > 6
 
 function shapeOf(element: Element): string {
   const parts: string[] = []

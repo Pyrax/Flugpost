@@ -18,7 +18,7 @@ const tokens = (n: number): [number, string] => [
   t('{n} million tokens', { n: number(n) }),
 ]
 
-/** What can be chosen in the settings, in the words that every app uses. */
+/** What can be chosen in the settings. */
 export const choices = {
   mode: (): Choices<Settings['mode']> => [
     ['system', t('Like the system')],
@@ -36,6 +36,11 @@ export const choices = {
   order: (): Choices<Settings['order']> => [
     ['newest', t('Newest first')],
     ['oldest', t('Oldest first')],
+  ],
+  pictures: (): Choices<Settings['pictures']> => [
+    ['always', t('Always')],
+    ['wifi', t('Only on Wi-Fi')],
+    ['never', t('Never, only text')],
   ],
   refresh: (): Choices<number> => [
     [15, t('Every 15 minutes')],

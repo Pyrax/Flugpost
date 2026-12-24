@@ -31,7 +31,7 @@ export {
   type Input,
   type Output,
 } from './engine.ts'
-export { type CatalogFeed, languages, topics } from './feed/catalog.ts'
+export { languages, topics } from './feed/catalog.ts'
 export type { FeedCandidate } from './feed/discover.ts'
 export { hostOf } from './feed/parse.ts'
 export { type Http, httpOver, type Limits } from './http.ts'

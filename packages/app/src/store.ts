@@ -1,24 +1,8 @@
 import { useSyncExternalStore } from 'react'
 
-/** Where values survive a restart. A test has no localStorage. */
-export interface Keep {
-  read(key: string): string | null | undefined
-  write(key: string, value: string): void
-}
-
-let keep: Keep = {
-  read: (key) => localStorage.getItem(key),
-  write: (key, value) => localStorage.setItem(key, value),
-}
-
-/** Must run before the first store with a key is made. */
-export const setKeep = (next: Keep) => {
-  keep = next
-}
-
 type AnyFunction = (...values: never[]) => unknown
 
-export interface Store<T> {
+interface Store<T> {
   get(): T
   /** A function gets the current value and returns the next one, so a store cannot hold functions. */
   set(next: Exclude<T, AnyFunction> | ((current: T) => T)): void
@@ -31,10 +15,10 @@ export function store<T>(initial: T, key?: string): Store<T> {
   let value = initial
   if (key) {
     try {
-      const saved = keep.read(`flugpost:${key}`)
+      const saved = localStorage.getItem(`flugpost:${key}`)
       if (saved) value = JSON.parse(saved)
     } catch {
-      // A private window may not have storage. The value then lasts until the window closes.
+      // A private window may not have storage, and a test has none. The value then lasts until the window closes.
     }
   }
   const listeners = new Set<() => void>()
@@ -52,7 +36,7 @@ export function store<T>(initial: T, key?: string): Store<T> {
       value = result
       if (key) {
         try {
-          keep.write(`flugpost:${key}`, JSON.stringify(value))
+          localStorage.setItem(`flugpost:${key}`, JSON.stringify(value))
         } catch {}
       }
       for (const listener of listeners) listener()

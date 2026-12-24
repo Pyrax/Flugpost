@@ -5,7 +5,7 @@ import { parseContent } from '../content/nodes.ts'
 import { readingMinutes } from '../content/text.ts'
 import { teaserWords, textOf } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
-import { chunk, type Db, first, marks, type Value } from '../db.ts'
+import { chunk, type Db, first, marks, type Put, parameters } from '../db.ts'
 import { mayOpen, mayShow } from '../http.ts'
 import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings } from '../settings.ts'
@@ -73,7 +73,8 @@ const columns = `a.id, a.feed_id AS feedId, a.url, coalesce(t.title, a.title) AS
   t.title IS NOT NULL AS aiTitle, t.excerpt IS NOT NULL AS aiExcerpt,
   CASE WHEN a.words >= ${teaserWords} OR a.full_content IS NOT NULL OR a.is_whole = 1 THEN a.words ELSE a.whole_words END AS wholeWords`
 
-const aiJoin = 'LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0'
+const aiJoin = (user = '?') =>
+  `LEFT JOIN ai_texts t ON t.user_id = ${user} AND t.article_id = a.id AND t.hidden = 0`
 
 type RawRow = Omit<ArticleRow, 'read' | 'bookmarked' | 'note' | 'ai' | 'others' | 'minutes'> & {
   wholeWords: number | null
@@ -98,37 +99,23 @@ const scope = z.object({
 type Scope = z.output<typeof scope>
 
 /** The WHERE part of a list, for the article alias `a` and its marks alias `m`. */
-function where(input: Scope, a = 'a', m = 'm'): { sql: string; params: Value[] } {
-  const parts = [`ifnull(${m}.muted, 0) = 0`]
-  if (findsKept(input))
-    parts.push(
+function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string {
+  const { view, feedId, folderId, query } = input
+  return [
+    `ifnull(${m}.muted, 0) = 0`,
+    findsKept(input) &&
       `(s_${a}.feed_id IS NOT NULL OR ${m}.bookmarked_at IS NOT NULL OR ${m}.note IS NOT NULL)`,
-    )
-  const params: Value[] = []
-  if (input.view === 'unread') parts.push(`ifnull(${m}.read, 0) = 0`)
-  if (input.view === 'bookmarks') parts.push(`${m}.bookmarked_at IS NOT NULL`)
-  if (input.view === 'alerts') {
-    parts.push(
-      `${a}.id IN (SELECT article_id FROM notices WHERE user_id = ? AND kind = 'alert' AND status IN ('new', 'seen', 'held'))`,
-    )
-    params.push('$user')
-  }
-  if (input.feedId) {
-    parts.push(`${a}.feed_id = ?`)
-    params.push(input.feedId)
-  }
-  if (input.folderId) {
-    parts.push(
-      `${a}.feed_id IN (SELECT feed_id FROM subscriptions WHERE user_id = ? AND folder_id = ? AND deleted = 0)`,
-    )
-    params.push('$user', input.folderId)
-  }
-  const search = input.query ? searchSql(input.query, a, m) : undefined
-  if (search?.sql) {
-    parts.push(search.sql)
-    params.push(...search.params)
-  }
-  return { sql: parts.join(' AND '), params }
+    view === 'unread' && `ifnull(${m}.read, 0) = 0`,
+    view === 'bookmarks' && `${m}.bookmarked_at IS NOT NULL`,
+    view === 'alerts' &&
+      `${a}.id IN (SELECT article_id FROM notices WHERE user_id = ${put(userId)} AND kind = 'alert' AND status IN ('new', 'seen', 'held'))`,
+    feedId && `${a}.feed_id = ${put(feedId)}`,
+    folderId &&
+      `${a}.feed_id IN (SELECT feed_id FROM subscriptions WHERE user_id = ${put(userId)} AND folder_id = ${put(folderId)} AND deleted = 0)`,
+    query && searchSql(query, userId, put, a, m),
+  ]
+    .filter(Boolean)
+    .join(' AND ')
 }
 
 /** Lists of everything go through the articles by date, which stays fast with a hundred thousand of them. */
@@ -143,15 +130,12 @@ const isKept = ({ view, query }: Scope) =>
 const findsKept = (input: Scope) =>
   !isKept(input) && Boolean(input.query) && input.view === 'all' && !input.feedId && !input.folderId
 
-const joins = (input: Scope, a = 'a', m = 'm') =>
+const joins = (input: Scope, userId: string, put: Put, a = 'a', m = 'm') =>
   `${
     isKept(input)
       ? ''
-      : `${isWhole(input) ? 'CROSS ' : findsKept(input) ? 'LEFT ' : ''}JOIN subscriptions s_${a} ON s_${a}.user_id = ? AND s_${a}.feed_id = ${a}.feed_id AND s_${a}.deleted = 0`
-  } LEFT JOIN marks ${m} ON ${m}.user_id = ? AND ${m}.article_id = ${a}.id`
-
-const joinParams = (input: Scope, userId: string): Value[] =>
-  isKept(input) ? [userId] : [userId, userId]
+      : `${isWhole(input) ? 'CROSS ' : findsKept(input) ? 'LEFT ' : ''}JOIN subscriptions s_${a} ON s_${a}.user_id = ${put(userId)} AND s_${a}.feed_id = ${a}.feed_id AND s_${a}.deleted = 0`
+  } LEFT JOIN marks ${m} ON ${m}.user_id = ${put(userId)} AND ${m}.article_id = ${a}.id`
 
 const list = command({
   summary: 'List articles, newest first. Returns titles and excerpts, not full texts.',
@@ -178,45 +162,29 @@ const list = command({
   async run({ db, userId, now }, input) {
     const { order, mergeStories } = await readSettings(db, userId)
     const oldest = order === 'oldest'
-    const filter = where(input)
+    const { params, put } = parameters()
     // What was saved stays, also when the feed is gone.
     const from = input.savedSince ? { ...input, view: 'bookmarks' as const } : input
-    const params: Value[] = [...joinParams(from, userId), userId, ...filter.params]
-    let sql = `SELECT ${columns} FROM articles a ${joins(from)} ${aiJoin} WHERE ${filter.sql}`
-    if (input.savedSince) {
-      sql += ' AND m.saved_at > ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)'
-      params.push(input.savedSince)
-    }
-    if (input.since) {
-      sql += ' AND a.published_at > ?'
-      params.push(input.since)
-    }
-    if (input.arrivedSince) {
-      sql += ' AND a.fetched_at > ?'
-      params.push(input.arrivedSince)
-    }
+    let sql = `SELECT ${columns} FROM articles a ${joins(from, userId, put)} ${aiJoin(put(userId))}
+      WHERE ${where(input, userId, put)}`
+    if (input.savedSince)
+      sql += ` AND m.saved_at > ${put(input.savedSince)} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
+    if (input.since) sql += ` AND a.published_at > ${put(input.since)}`
+    if (input.arrivedSince) sql += ` AND a.fetched_at > ${put(input.arrivedSince)}`
     const merge = mergeStories && !input.feedId && !input.query && from.view !== 'bookmarks'
-    if (merge) {
-      // Show a story once, through its newest article in this list.
-      const inner = where(input, 'b', 'n')
-      // Naming "m" makes SQLite look at the read mark first, which is much cheaper than looking for the whole story.
-      sql += ` AND NOT EXISTS (SELECT 1 FROM articles b ${joins(input, 'b', 'n')} WHERE b.story_id = a.story_id
-        AND (m.article_id IS NULL OR 1) AND ${inner.sql}
+    // Show a story once, through its newest article in this list.
+    // Naming "m" makes SQLite look at the read mark first, which is much cheaper than looking for the whole story.
+    if (merge)
+      sql += ` AND NOT EXISTS (SELECT 1 FROM articles b ${joins(input, userId, put, 'b', 'n')} WHERE b.story_id = a.story_id
+        AND (m.article_id IS NULL OR 1) AND ${where(input, userId, put, 'b', 'n')}
         AND (b.published_at > a.published_at OR (b.published_at = a.published_at AND b.id < a.id)))`
-      params.push(...joinParams(input, userId), ...inner.params)
-    }
     if (input.cursor) {
       const [time = '0', id = ''] = input.cursor.split(':')
       const past = oldest ? '>' : '<'
-      sql += ` AND (a.published_at ${past} ? OR (a.published_at = ? AND a.id > ?))`
-      params.push(Number(time), Number(time), id)
+      sql += ` AND (a.published_at ${past} ${put(Number(time))} OR (a.published_at = ${put(Number(time))} AND a.id > ${put(id)}))`
     }
-    sql += ` ORDER BY a.published_at ${oldest ? 'ASC' : 'DESC'}, a.id LIMIT ?`
-    params.push(input.limit + 1)
-    const rows = await db.all<RawRow>(
-      sql,
-      params.map((value) => (value === '$user' ? userId : value)),
-    )
+    sql += ` ORDER BY a.published_at ${oldest ? 'ASC' : 'DESC'}, a.id LIMIT ${put(input.limit + 1)}`
+    const rows = await db.all<RawRow>(sql, params)
     const page = rows.slice(0, input.limit).map(toRow)
     if (merge) await attachOthers({ db, userId }, page)
     const last = page.at(-1)
@@ -234,17 +202,17 @@ const top = command({
   effect: 'read',
   input: z.object({ limit: z.number().int().min(1).max(50).default(12) }),
   async run({ db, userId, now }, { limit }) {
-    const time = now()
+    const { params, put } = parameters()
     const best = await db.all<{ id: string; newest: number }>(
-      `SELECT a.id, max(a.published_at) AS newest FROM articles a ${joins({ view: 'all' })}
-        WHERE ifnull(m.muted, 0) = 0 AND a.published_at > ? GROUP BY a.story_id
+      `SELECT a.id, max(a.published_at) AS newest FROM articles a ${joins({ view: 'all' }, userId, put)}
+        WHERE ifnull(m.muted, 0) = 0 AND a.published_at > ${put(now() - 2 * 86_400_000)} GROUP BY a.story_id
         ORDER BY (1 + 0.55 * (count(DISTINCT a.feed_id) - 1)) * (1 + 0.6 * (count(a.image_url) > 0))
-          * (1 - 0.65 * (sum(ifnull(m.read, 0)) = count(*))) / (1 + (? - newest) / 36000000.0) DESC LIMIT ?`,
-      [userId, userId, time - 2 * 86_400_000, time, limit],
+          * (1 - 0.65 * (sum(ifnull(m.read, 0)) = count(*))) / (1 + (${put(now())} - newest) / 36000000.0) DESC LIMIT ${put(limit)}`,
+      params,
     )
     if (best.length === 0) return []
     const rows = await db.all<RawRow>(
-      `SELECT ${columns} FROM articles a LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin}
+      `SELECT ${columns} FROM articles a LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin()}
         WHERE a.id IN (${marks(best.length)}) ORDER BY a.published_at DESC, a.id`,
       [userId, userId, ...best.map(({ id }) => id)],
     )
@@ -271,7 +239,7 @@ async function attachOthers({ db, userId }: Pick<Context, 'db' | 'userId'>, page
       `SELECT a.id, a.feed_id AS feedId, coalesce(t.title, a.title) AS title, a.published_at AS publishedAt,
         a.story_id AS storyId FROM articles a
         JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
-        LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin}
+        LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin()}
         WHERE a.story_id IN (${marks(stories.length)}) AND ifnull(m.muted, 0) = 0 ORDER BY a.published_at DESC`,
       [userId, userId, userId, ...stories],
     )
@@ -310,7 +278,7 @@ const get = command({
         f.without_more AS withoutMore, a.tags, coalesce(s.title, f.title) AS feedTitle,
         f.site_url AS siteUrl, f.url AS feedUrl, m.note AS noteText, m.bookmarked_at AS bookmarkedAt
         FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ? AND s.feed_id = f.id
-        LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin}
+        LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin()}
         WHERE a.id = ? AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
       [userId, userId, userId, id],
     )
@@ -524,15 +492,12 @@ const markAllRead = command({
     before: z.number().int().optional().describe('Only articles fetched up to this time'),
   }),
   async run({ db, userId, now, changed }, { before, ...list }) {
-    const filter = where(list)
     const time = now()
+    const { params, put } = parameters()
     const rows = await db.all<{ id: string }>(
-      `SELECT a.id FROM articles a ${joins(list)} WHERE ${filter.sql} AND ifnull(m.read, 0) = 0 AND a.fetched_at <= ?`,
-      [
-        ...joinParams(list, userId),
-        ...filter.params.map((value) => (value === '$user' ? userId : value)),
-        before ?? time,
-      ],
+      `SELECT a.id FROM articles a ${joins(list, userId, put)} WHERE ${where(list, userId, put)}
+        AND ifnull(m.read, 0) = 0 AND a.fetched_at <= ${put(before ?? time)}`,
+      params,
     )
     const ids = rows.map(({ id }) => id)
     if (ids.length === 0) return { ids }

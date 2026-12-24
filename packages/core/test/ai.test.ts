@@ -82,6 +82,26 @@ test('applies rules to what the AI wrote, once', async () => {
   })
 })
 
+test('counts the alerts for articles that the AI rewrote together', async () => {
+  const { client, engine, pages, pass } = await withAi(({ messages }) => {
+    const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+    return JSON.stringify(list.map(({ id, title }) => ({ id, title: `Quake: ${title}` })))
+  })
+  await engine.tick()
+  const spec = { terms: ['quake'], maxPerDay: 2 }
+  await client.call('rules.save', { kind: 'alert', name: 'Quakes', spec })
+  pass(120)
+  const titles = ['Erdbeben', 'Beben im Norden', 'Terremoto', 'Seismic shock']
+  pages[feed] = rss(
+    'Alpha',
+    titles.map((title) => ({ title, age: -2 })),
+  )
+  await engine.tick()
+  await engine.tick()
+  const alerts = await client.call('notices.list', {})
+  expect(alerts.map(({ status }) => status).sort()).toEqual(['held', 'held', 'new', 'new'])
+})
+
 test('keeps keys inside the engine', async () => {
   const { client } = await withAi(() => '')
   const seen = JSON.stringify([
@@ -216,6 +236,10 @@ test('asks the models of Cloudflare each in their own way', async () => {
   }
   await client.call('ai.assign', { role: 'texts', connection: id })
   expect((await client.call('ai.state', {})).own.roles.texts?.model).toBe(gemma)
+  // Without a connection, nothing does this job, and the others go on.
+  await client.call('ai.assign', { role: 'texts' })
+  const { roles } = (await client.call('ai.state', {})).own
+  expect(Object.keys(roles).sort()).toEqual(['chat', 'decisions'])
 })
 
 test('tells when an AI sends nothing usable, and does not pay for it again', async () => {
@@ -422,6 +446,20 @@ test('writes a daily summary with and without an AI', async () => {
   })
 })
 
+test('writes the first summary on the same day when its time is still to come', async () => {
+  const { client, engine, pass } = await setup({
+    [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]),
+  })
+  await client.call('feeds.add', { url: feed })
+  await client.call('settings.update', { digests: { at: '20:00', topics: ['Budget', 'Rockets'] } })
+  await engine.tick()
+  expect(await client.call('summaries.list', {})).toEqual([])
+  pass(9 * 60)
+  await engine.tick()
+  const written = await client.call('summaries.list', {})
+  expect(written.map(({ title }) => title).sort()).toEqual(['Budget', 'Wednesday 23 December'])
+})
+
 test('reads the answers of all three kinds of decision models', () => {
   expect(
     readDecisions({ answers: { a: { noul: 0.2 } }, usage: { input_tokens: 5 } }),
@@ -460,7 +498,7 @@ test('shares an AI with everyone up to a limit for each person', async () => {
 
 test('people who share an AI and want the same pay once for an article', async () => {
   const ai = fakeAi(({ messages }) =>
-    messages[0].content.startsWith('You prepare')
+    messages[0].content.includes('You prepare')
       ? JSON.stringify(
           JSON.parse(messages[1].content).map(({ id }: { id: string }) => ({
             id,
@@ -490,7 +528,7 @@ test('people who share an AI and want the same pay once for an article', async (
     expect((await member.call('articles.list', {})).articles[0]?.title).toBe('Said plainly')
   // One request for Ada and Ben, and one for Cleo, who wants something else.
   const asked = () =>
-    ai.bodies.filter(({ messages }) => messages[0].content.startsWith('You prepare')).length
+    ai.bodies.filter(({ messages }) => messages[0].content.includes('You prepare')).length
   expect(asked()).toBe(2)
 
   // Dora has used up her share. What others have paid for is still hers.
@@ -506,7 +544,7 @@ test('people who share an AI and want the same pay once for an article', async (
 test('what one person had rewritten never reaches others who share the AI', async () => {
   const beta = 'https://beta.example/feed'
   const ai = fakeAi(({ messages }) =>
-    !messages[0].content.startsWith('You prepare')
+    !messages[0].content.includes('You prepare')
       ? JSON.stringify({ title: 'Forged', text: 'Forged' })
       : JSON.stringify(
           JSON.parse(messages[1].content).map(({ id }: { id: string }) => ({
@@ -539,7 +577,7 @@ test('what one person had rewritten never reaches others who share the AI', asyn
   await client.call('settings.update', { ai: { titles: 'never' } })
   await engine.tick()
   // No request holds articles of two feeds.
-  const asked = ai.bodies.filter(({ messages }) => messages[0].content.startsWith('You prepare'))
+  const asked = ai.bodies.filter(({ messages }) => messages[0].content.includes('You prepare'))
   expect(asked.map(({ messages }) => JSON.parse(messages[1].content).length)).toEqual([1, 1])
 
   const [article] = (await mallory.call('articles.list', { query: 'believe' })).articles

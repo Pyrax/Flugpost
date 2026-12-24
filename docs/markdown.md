@@ -2,9 +2,8 @@
 
 Bookmarks, notes and summaries are plain Markdown files with properties at the top:
 
-```markdown
+```text
 ---
-
 title: "Night trains return to eleven European cities"
 source: "https://hafenpost.example/night-trains"
 author: "Ines Halvorsen"

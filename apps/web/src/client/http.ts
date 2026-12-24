@@ -2,11 +2,17 @@ import { t } from '@flugpost/app/language'
 import type { Client, EngineEvent } from '@flugpost/core'
 import { forgetFolder } from '../app/folder.ts'
 
-export class SignedOut extends Error {}
+class SignedOut extends Error {}
+
+/** Marks made without a connection wait here and are sent when it is back. */
+const waitingKey = 'flugpost:waiting'
 
 /** Talks to a Flugpost server. Reading works without a connection from what was loaded before. */
-export function httpClient(base = './api', onSignedOut: () => void = () => {}): Client {
+export function httpClient(base: string, onSignedOut: () => void): Client {
   const listeners = new Set<(event: EngineEvent) => void>()
+  const tell = (event: EngineEvent) => {
+    for (const listener of listeners) listener(event)
+  }
   let source: EventSource | undefined
 
   const listen = () => {
@@ -16,11 +22,10 @@ export function httpClient(base = './api', onSignedOut: () => void = () => {}): 
     source.onopen = () => {
       // Whatever happened while the connection was gone is loaded again.
       if (wasOpen)
-        for (const listener of listeners)
-          listener({
-            type: 'changed',
-            topics: ['articles', 'feeds', 'notices', 'summaries', 'settings', 'chats', 'ai'],
-          })
+        tell({
+          type: 'changed',
+          topics: ['articles', 'feeds', 'notices', 'summaries', 'settings', 'chats', 'ai'],
+        })
       wasOpen = true
       void sendWaiting()
     }
@@ -39,10 +44,7 @@ export function httpClient(base = './api', onSignedOut: () => void = () => {}): 
         else if (!source && listeners.size > 0) listen()
       }, 3000)
     }
-    source.onmessage = ({ data }) => {
-      const event = JSON.parse(data) as EngineEvent
-      for (const listener of listeners) listener(event)
-    }
+    source.onmessage = ({ data }) => tell(JSON.parse(data))
   }
 
   const signedOut = () => {
@@ -69,24 +71,26 @@ export function httpClient(base = './api', onSignedOut: () => void = () => {}): 
     return answer
   }
 
-  /** Marks made without a connection wait here and are sent when it is back. */
-  const waitingKey = 'flugpost:waiting'
   const readWaiting = (): [string, unknown][] =>
     JSON.parse(localStorage.getItem(waitingKey) ?? '[]')
+  let isSending = false
   const sendWaiting = async () => {
-    const list = readWaiting()
-    if (list.length === 0) return
-    localStorage.removeItem(waitingKey)
-    for (const [index, [name, input]] of list.entries())
+    if (isSending) return
+    isSending = true
+    // Each one waits until the server has it, because the page can be closed at any time.
+    for (let next = readWaiting()[0]; next; next = readWaiting()[0]) {
       try {
-        await post(name, input)
+        await post(...next)
       } catch (error) {
         // The server refused this one for good, unless it was not reached or wants a new sign-in first.
-        if (!(error instanceof TypeError || error instanceof SignedOut)) continue
-        const rest = [...list.slice(index), ...readWaiting()]
-        localStorage.setItem(waitingKey, JSON.stringify(rest.slice(-500)))
-        return
+        if (error instanceof TypeError || error instanceof SignedOut) break
       }
+      const [first, ...rest] = readWaiting()
+      // Another tab may have sent it at the same time.
+      if (JSON.stringify(first) === JSON.stringify(next))
+        localStorage.setItem(waitingKey, JSON.stringify(rest))
+    }
+    isSending = false
   }
 
   return {
@@ -178,7 +182,7 @@ const forgetReading = async () => {
 
 /** Leaves nothing of the person who was signed in on this browser: answers, waiting marks, their folder and push. */
 export const forgetPerson = async () => {
-  localStorage.removeItem('flugpost:waiting')
+  localStorage.removeItem(waitingKey)
   localStorage.removeItem('flugpost:started')
   await Promise.allSettled([forgetReading(), forgetFolder(), forgetPush()])
 }

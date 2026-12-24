@@ -91,14 +91,7 @@
         "apps/web/src/client/demo/seed.ts",
         "apps/web/src/plugins/host.tsx",
         "apps/web/src/views/Door.tsx",
-        "packages/core/src/ai/chat.ts",
-        "packages/core/src/commands/plugins.ts",
-        "packages/core/src/connectors/formats.ts",
-        "packages/core/src/content/nodes.ts",
-        "packages/core/src/http.ts",
-        "packages/core/src/places.ts",
-        "packages/core/src/search.ts",
-        "packages/core/src/sync.ts"
+        "packages/core/src/http.ts"
       ],
       "linter": {
         "rules": {
@@ -117,9 +110,7 @@
         "apps/web/src/reading/List.tsx",
         "apps/web/src/reading/Reader.tsx",
         "apps/web/src/views/Feeds.tsx",
-        "apps/web/src/views/settings/Plugins.tsx",
-        "packages/core/src/commands/plugins.ts",
-        "packages/core/src/sync.ts"
+        "apps/web/src/views/settings/Plugins.tsx"
       ],
       "linter": {
         "rules": {
@@ -139,16 +130,6 @@
         "rules": {
           "style": {
             "noExcessiveLinesPerFile": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["packages/core/src/saving.ts", "packages/core/src/summaries.ts"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noImportCycles": "off"
           }
         }
       }

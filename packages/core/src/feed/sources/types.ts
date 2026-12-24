@@ -1,16 +1,6 @@
 import { UserError } from '../../context.ts'
 import type { Http } from '../../http.ts'
 
-export const sourceGroups = [
-  'News and blogs',
-  'Video and audio',
-  'Social',
-  'Development',
-  'Security',
-  'Science',
-  'Leisure',
-] as const
-
 /** What a search inside a service found. */
 export interface SourceHit {
   url: string
@@ -20,12 +10,12 @@ export interface SourceHit {
 
 /**
  * A service whose feeds are known. Typing a name is enough: nobody has to look for the address of a feed.
- * A new service is one entry in the list below.
+ * A new service is one entry in the list of its group.
  */
 export interface FeedSource {
   id: string
   name: string
-  group: (typeof sourceGroups)[number]
+  group: string
   about: string
   /** Names the field. */
   label: string
@@ -58,6 +48,9 @@ export interface FeedSource {
   isPopular?: boolean
 }
 
+export const inGroup = (group: string, services: Omit<FeedSource, 'group'>[]): FeedSource[] =>
+  services.map((service) => ({ ...service, group }))
+
 export const json = async <T>(http: Http, url: string): Promise<T> => {
   const response = await http(url, { headers: { Accept: 'application/json' } })
   if (!response.ok) throw new UserError('The service did not answer. Try again later.')
@@ -72,5 +65,3 @@ export const safelyDecoded = (text: string) => {
     return text
   }
 }
-
-export const anything = /^(.+)$/s

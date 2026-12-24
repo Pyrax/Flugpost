@@ -31,8 +31,9 @@ function count(articles) {
   const found = new Map()
   for (const article of articles)
     for (const word of new Set(article.title.match(/[\p{L}][\p{L}\p{N}’'-]{3,}/gu))) {
-      const key = word.toLowerCase().replace(/[’']s$/, '')
-      if (minor.has(key)) continue
+      const whole = word.toLowerCase().replace(/’/g, "'")
+      const key = whole.replace(/'s$/, '')
+      if (minor.has(whole) || minor.has(key)) continue
       const entry = found.get(key) ?? { word: key[0].toUpperCase() + key.slice(1), articles: [] }
       entry.articles.push(article)
       found.set(key, entry)

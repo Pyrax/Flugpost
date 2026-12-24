@@ -1,3 +1,4 @@
+import { sideBySide } from '../breathe.ts'
 import { safeUrl } from '../content/nodes.ts'
 import { excerpt, toLine } from '../content/text.ts'
 import type { System } from '../context.ts'
@@ -85,7 +86,7 @@ interface Row {
  * Many feeds leave out the picture or the teaser. The page of a new article is asked for them, once.
  * Returns whether there may be more to do.
  */
-export async function fillGaps(system: System, limit = 48, parallel = 8): Promise<boolean> {
+export async function fillGaps(system: System, limit = 48): Promise<boolean> {
   const { db, http, now } = system
   const rows = await db.all<Row>(
     `SELECT a.id, a.feed_id, a.url, f.url AS feed_url, a.excerpt, a.image_url, a.image_small
@@ -99,26 +100,23 @@ export async function fillGaps(system: System, limit = 48, parallel = 8): Promis
   )
   if (rows.length === 0) return false
   const statements: Statement[] = []
-  const queue = [...rows]
-  const work = async () => {
-    for (let row = queue.shift(); row; row = queue.shift()) {
-      const page = mayOpen(row.url, row.feed_url)
-        ? await visit(http, row.url).catch(() => undefined)
-        : undefined
-      const found: Preview = page?.ok ? readPreview(page.text, page.url) : {}
-      if (found.imageUrl && !mayOpen(found.imageUrl, row.feed_url)) found.imageUrl = undefined
-      statements.push({
-        sql: 'UPDATE articles SET looked_up = 1, image_url = ?, excerpt = ?, whole_words = ? WHERE id = ?',
-        params: [
-          (row.image_small ? found.imageUrl : undefined) ?? row.image_url ?? found.imageUrl ?? null,
-          row.excerpt || found.excerpt || '',
-          found.words ?? null,
-          row.id,
-        ],
-      })
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(parallel, rows.length) }, work))
+  const visits = rows.map((row) => async () => {
+    const page = mayOpen(row.url, row.feed_url)
+      ? await visit(http, row.url).catch(() => undefined)
+      : undefined
+    const found: Preview = page?.ok ? readPreview(page.text, page.url) : {}
+    if (found.imageUrl && !mayOpen(found.imageUrl, row.feed_url)) found.imageUrl = undefined
+    statements.push({
+      sql: 'UPDATE articles SET looked_up = 1, image_url = ?, excerpt = ?, whole_words = ? WHERE id = ?',
+      params: [
+        (row.image_small ? found.imageUrl : undefined) ?? row.image_url ?? found.imageUrl ?? null,
+        row.excerpt || found.excerpt || '',
+        found.words ?? null,
+        row.id,
+      ],
+    })
+  })
+  await sideBySide(visits, 8)
   // The same picture on several articles is the logo of the site.
   for (const id of new Set(rows.map((row) => row.feed_id)))
     statements.push({

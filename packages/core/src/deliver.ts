@@ -59,17 +59,18 @@ async function targetsOf(context: Context, settings: Settings): Promise<Target[]
   const { markdown, notifications } = settings
   const targets: Target[] = []
   if (markdown.folder && host.files) targets.push(folderTarget(context, settings))
-  if (notifications.channels.includes('push') && host.sendPush)
+  if (notifications.channels.includes('push') && host.sendPush) {
+    const kinds: NoticeKind[] = ['alert', 'summary']
+    if (notifications.enabled) kinds.push('news')
     targets.push({
       id: 'push',
-      parts: (
-        ['alert', 'summary', ...(notifications.enabled ? (['news'] as const) : [])] as const
-      ).map((what) => ({ what, since: now() - day, isUnseen: true })),
+      parts: kinds.map((what) => ({ what, since: now() - day, isUnseen: true })),
       updates: false,
       isLoud: true,
       maxTries: 4,
       send: ({ id }) => pushOut(context, id),
     })
+  }
   for (const connection of await readConnections(context)) {
     const connector = connectorOf(connection.connector)
     if (!connector || connector.isAvailable?.(context) === false) continue
@@ -204,9 +205,9 @@ function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): P
   )
 }
 
-export async function noticeItem(context: Context, id: string): Promise<Item> {
+async function noticeItem(context: Context, id: string): Promise<Item> {
   const notice = await first<{
-    kind: 'news' | 'alert' | 'summary'
+    kind: NoticeKind
     title: string
     body: string
     articleId: string | null
@@ -313,12 +314,8 @@ async function remember(
 }
 
 /** Sends one item because the person asked for it. Its failure is told at once and not tried again. */
-export async function sendNow(
-  context: Context,
-  connection: Connection,
-  item: Item,
-  connector: Connector | undefined = connectorOf(connection.connector),
-): Promise<void> {
+export async function sendNow(context: Context, connection: Connection, item: Item): Promise<void> {
+  const connector = connectorOf(connection.connector)
   if (!connector) throw new UserError('This connection no longer works in this version.')
   if (!item.url && savesLinks(connector))
     throw new UserError(`${connector.name} only saves web addresses, and this has none.`)

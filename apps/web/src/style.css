@@ -2,6 +2,7 @@
 @import "./parts.css" layer(components);
 @import "./article.css" layer(components);
 @import "./moves.css" layer(components);
+@import "./filters.css";
 @import "./touch.css";
 
 @theme inline {
@@ -900,10 +901,18 @@
   }
 }
 
-/* The article someone asks about stays readable beside the assistant. The feeds step aside, see App.tsx, and then the list. */
+/* What someone asks about stays visible beside the assistant. The feeds step aside, see App.tsx, and then the list. */
 @media (min-width: 1000px) {
-  body:has(.chat-panel) .app:is([data-kind="reading"], [data-kind="article"]) {
+  body:has(.chat-panel) .app:is([data-kind="reading"], [data-kind="article"], [data-kind="page"]) {
     width: calc(100% - 27rem);
+    @media (max-width: 1240px) {
+      .split.settings[data-open="true"] {
+        grid-template-columns: minmax(0, 1fr);
+        > .list {
+          display: none;
+        }
+      }
+    }
     .reading {
       grid-template-columns: minmax(16rem, 0.6fr) minmax(0, 1fr);
     }
@@ -1012,7 +1021,9 @@
     inset-inline: 1rem;
   }
   .app[data-article="true"] > .tabs,
-  .app[data-article="true"] > .top {
+  .app[data-article="true"] > .top,
+  /* The keyboard covers the tabs instead of pushing them up. */
+  :root[data-keyboard] .tabs {
     display: none;
   }
   /* Nothing is above and below an article, so it keeps away from the bars of the phone itself. */

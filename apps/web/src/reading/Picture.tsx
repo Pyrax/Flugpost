@@ -1,0 +1,99 @@
+import { t } from '@flugpost/app/language'
+import { usePictures } from '@flugpost/app/pictures'
+import type { Element } from '@flugpost/core'
+import { ImageDown } from 'lucide-react'
+import { type MouseEvent, type SyntheticEvent, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { isKnown, Spinner, soft } from '../ui/index.tsx'
+
+/** A picture inside an article. Until it may load, a button takes its place and loads it anyway. */
+export function Picture({
+  src = '',
+  alt = '',
+  title,
+  width,
+  height,
+}: Pick<Element, 'src' | 'alt' | 'title' | 'width' | 'height'>) {
+  const when = usePictures()
+  // The browser still has what was on the screen before, so it costs nothing to show it again.
+  const [isHere, setHere] = useState(() => when !== 'never' && isKnown(src))
+  const [isBroken, setBroken] = useState(false)
+  /** How often someone asked for it. */
+  const [asked, setAsked] = useState(0)
+  // Once it is there, the button stays until the picture can take its place, so nothing moves twice.
+  const [hasButton, setHasButton] = useState(false)
+  const mayLoad = when === 'now' || asked > 0
+  if (!when && !isHere) return null
+  if (!mayLoad && !isHere) {
+    // An icon between words is not worth a button.
+    if (Number(width) <= 48 && Number(height) <= 48) return alt
+    if (!hasButton) setHasButton(true)
+  }
+
+  const ask = (event: MouseEvent) => {
+    // The picture may be a link.
+    event.preventDefault()
+    event.stopPropagation()
+    setBroken(false)
+    setAsked(asked + 1)
+  }
+  const isWaiting = hasButton && !isHere
+  // What has waited comes before anyone scrolls to it, so that its button does not change in front of them.
+  const { onLoad, ...picture } = soft(src, hasButton)
+  const arrive = (event: SyntheticEvent<HTMLImageElement>) => {
+    const { currentTarget } = event
+    const hadFocus = isWaiting && document.activeElement === currentTarget.previousElementSibling
+    onLoad(event)
+    flushSync(() => {
+      setBroken(false)
+      setHere(true)
+    })
+    // Whoever uses a keyboard goes on from here.
+    if (hadFocus) currentTarget.focus({ preventScroll: true })
+  }
+  const label = alt || t('Load the picture')
+  return (
+    <>
+      {isWaiting && (
+        <button
+          type="button"
+          className="picture-button"
+          // Its words must not decide in which direction the article is written.
+          dir="auto"
+          title={t('Load the picture')}
+          aria-busy={asked > 0}
+          // It keeps the room of the picture, but text alone needs none, and in a small one no word would fit.
+          style={
+            when !== 'never' && Number(width) >= 120 && height
+              ? { width: '100%', maxWidth: `${width}px`, aspectRatio: `${width} / ${height}` }
+              : undefined
+          }
+          onClick={ask}
+        >
+          {asked > 0 ? <Spinner /> : <ImageDown aria-hidden />}
+          <span>{isBroken ? `${t('Not loaded. Try again')}${alt && `: ${alt}`}` : label}</span>
+        </button>
+      )}
+      {(mayLoad || isHere) && (
+        <img
+          key={asked}
+          {...picture}
+          alt={alt}
+          title={title}
+          // With its size known, a picture keeps its place free until it arrives.
+          width={width}
+          height={height}
+          tabIndex={-1}
+          referrerPolicy="no-referrer"
+          hidden={isBroken || isWaiting}
+          onLoad={arrive}
+          onError={() => {
+            setBroken(true)
+            setHere(false)
+            setAsked(0)
+          }}
+        />
+      )}
+    </>
+  )
+}

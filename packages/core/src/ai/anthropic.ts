@@ -1,13 +1,10 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { type System, UserError } from '../context.ts'
 import { type Answer, declined, problemOf, type Question } from './answer.ts'
-import type { Model } from './connections.ts'
+import type { Model, Service } from './connections.ts'
 
 /** Loaded only when someone uses Claude through an API key, so nobody else pays for its size. */
-export async function connect(
-  system: System,
-  { connection, provider }: Pick<Model, 'connection' | 'provider'>,
-) {
+export async function connect(system: System, { connection, provider }: Service) {
   const { default: Client } = await import('@anthropic-ai/sdk')
   return new Client({
     apiKey: connection.key ?? '',

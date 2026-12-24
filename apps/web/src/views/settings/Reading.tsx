@@ -1,8 +1,13 @@
 import { t } from '@flugpost/app/language'
+import { tellsNetwork } from '@flugpost/app/pictures'
 import { choices, rowParts } from '@flugpost/app/settings'
+import { swipeChoices, swipes } from '@flugpost/app/swipes'
 import { Fragment } from 'react'
 import { Choice, Switch } from '../../ui/index.tsx'
 import { Section, useSettings } from './parts.tsx'
+
+/** Computers have no need to tell. On a phone it matters. */
+const cannotTell = !tellsNetwork() && matchMedia('(pointer: coarse)').matches
 
 export function Reading() {
   const { settings, set } = useSettings()
@@ -57,6 +62,17 @@ export function Reading() {
           checked={!settings.wholeArticles}
           onChange={(isOnDemand) => void set({ wholeArticles: !isOnDemand })}
         />
+        <Choice
+          label={t('Load pictures in articles')}
+          hint={
+            settings.pictures === 'wifi' && cannotTell
+              ? t('This browser does not tell whether it is on Wi-Fi, so they always load.')
+              : t('The title picture always loads, and a tap loads any that waits.')
+          }
+          value={settings.pictures}
+          options={choices.pictures()}
+          onChange={(pictures) => void set({ pictures })}
+        />
         <Switch
           label={t('Look up missing pictures')}
           hint={t('Asks the website of each new article once.')}
@@ -84,6 +100,32 @@ export function Reading() {
           onChange={(keepDays) => void set({ keepDays })}
         />
       </Section>
+      {matchMedia('(any-pointer: coarse)').matches && <Gestures />}
     </>
+  )
+}
+
+function Gestures() {
+  const choice = swipes.use()
+  return (
+    <Section
+      title={t('With a finger')}
+      about={t(
+        'On Home and in every list. Holding an article shows everything you can do with it, and pulling the page down checks for news.',
+      )}
+    >
+      <Choice
+        label={t('Swipe to the right')}
+        value={choice.right}
+        options={swipeChoices()}
+        onChange={(right) => swipes.set((now) => ({ ...now, right }))}
+      />
+      <Choice
+        label={t('Swipe to the left')}
+        value={choice.left}
+        options={swipeChoices()}
+        onChange={(left) => swipes.set((now) => ({ ...now, left }))}
+      />
+    </Section>
   )
 }

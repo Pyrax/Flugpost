@@ -1,4 +1,4 @@
-import { generateOpml, parseOpml as parse } from 'feedsmith'
+import { generateOpml, type Opml, parseOpml } from 'feedsmith'
 import { completeUrl } from './feed/discover.ts'
 
 export interface OpmlFeed {
@@ -8,19 +8,10 @@ export interface OpmlFeed {
   folder?: string
 }
 
-interface Outline {
-  text?: string
-  title?: string
-  xmlUrl?: string
-  htmlUrl?: string
-  outlines?: Outline[]
-}
-
 /** Reads the feeds of an OPML file. Nested folders are joined, because Flugpost has one level of folders. */
 export function readOpml(source: string): OpmlFeed[] {
-  const document = parse(source) as { body?: { outlines?: Outline[] } }
   const feeds = new Map<string, OpmlFeed>()
-  const walk = (outlines: Outline[], path: string[]) => {
+  const walk = (outlines: Opml.Outline<string>[], path: string[]) => {
     for (const outline of outlines) {
       const name = outline.title || outline.text
       const url = outline.xmlUrl && completeUrl(outline.xmlUrl)
@@ -35,12 +26,12 @@ export function readOpml(source: string): OpmlFeed[] {
       if (outline.outlines) walk(outline.outlines, name && !url ? [...path, name] : path)
     }
   }
-  walk(document.body?.outlines ?? [], [])
+  walk(parseOpml(source).body?.outlines ?? [], [])
   return [...feeds.values()]
 }
 
-export function writeOpml(feeds: OpmlFeed[], now = new Date()): string {
-  const outline = (feed: OpmlFeed): Outline & { text: string; type: string } => ({
+export function writeOpml(feeds: OpmlFeed[], now: Date): string {
+  const outline = (feed: OpmlFeed) => ({
     text: feed.title ?? feed.url,
     title: feed.title,
     type: 'rss',
@@ -60,5 +51,5 @@ export function writeOpml(feeds: OpmlFeed[], now = new Date()): string {
         ...feeds.filter((feed) => !feed.folder).map(outline),
       ],
     },
-  }) as string
+  })
 }

@@ -1,10 +1,5 @@
-import {
-  type CatalogFeed,
-  type FeedCandidate,
-  languages,
-  type Output,
-  topics,
-} from '@flugpost/core'
+import { type FeedCandidate, languages, type Output, topics } from '@flugpost/core'
+import { escapeHtml } from '@flugpost/core/content/text'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
@@ -153,9 +148,6 @@ export const foundTitle = (found: FeedCandidate[]) =>
 export const foundAbout = ({ description, latest, isPage, url }: FeedCandidate) =>
   (isPage ? latest?.map(({ title }) => title).join(' · ') : description) || url
 
-const safe = (text: string) =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
-
 /** The first feeds of someone new: a few topics, and from each the best known feeds. */
 export function useFirstFeeds(start: Language) {
   const run = useRun()
@@ -169,7 +161,7 @@ export function useFirstFeeds(start: Language) {
     () =>
       chosen.map((topic) => ({
         topic,
-        feeds: ((all ?? []) as CatalogFeed[]).filter((feed) => feed.topic === topic).slice(0, 5),
+        feeds: (all ?? []).filter((feed) => feed.topic === topic).slice(0, 5),
       })),
     [all, chosen],
   )
@@ -204,10 +196,11 @@ export function useFirstFeeds(start: Language) {
         const inside = feeds
           .filter(({ url }) => isOn(url))
           .map(
-            ({ title, url }) => `<outline type="rss" text="${safe(title)}" xmlUrl="${safe(url)}"/>`,
+            ({ title, url }) =>
+              `<outline type="rss" text="${escapeHtml(title)}" xmlUrl="${escapeHtml(url)}"/>`,
           )
         return inside.length > 0
-          ? `<outline text="${safe(t(topic))}">${inside.join('')}</outline>`
+          ? `<outline text="${escapeHtml(t(topic))}">${inside.join('')}</outline>`
           : ''
       })
       const result = await run('feeds.import', {
@@ -219,7 +212,7 @@ export function useFirstFeeds(start: Language) {
   }
 }
 
-/** Lists of feeds from and for other readers. Each app picks and saves files in its own way. */
+/** Lists of feeds from and for other readers. */
 export function useOpml(
   pick: () => Promise<string | undefined>,
   save: (name: string, text: string) => void,
@@ -259,6 +252,13 @@ export function usePackages(pick: () => Promise<string | undefined>) {
   const [found, setFound] = useState<Found>()
   const [chosen, setChosen] = useState<ReadonlySet<Package>>(new Set())
   const [busy, setBusy] = useState(false)
+  /** Chooses all of these, or none of them when all are chosen already. */
+  const toggleAll = (list: Package[]) => {
+    const isAll = list.every((entry) => chosen.has(entry))
+    const next = new Set(chosen)
+    for (const entry of list) isAll ? next.delete(entry) : next.add(entry)
+    setChosen(next)
+  }
   return {
     /** What the file names, once one was chosen. */
     packages: found?.packages,
@@ -275,18 +275,8 @@ export function usePackages(pick: () => Promise<string | undefined>) {
       // A short list is what the person wrote, a long one has every small part in it.
       setChosen(new Set(result.packages.length > 40 ? [] : result.packages))
     },
-    /** Chooses all of these, or none of them when all are chosen already. */
-    toggleAll(list: Package[]) {
-      const isAll = list.every((entry) => chosen.has(entry))
-      const next = new Set(chosen)
-      for (const entry of list) isAll ? next.delete(entry) : next.add(entry)
-      setChosen(next)
-    },
-    toggle(entry: Package) {
-      const next = new Set(chosen)
-      if (!next.delete(entry)) next.add(entry)
-      setChosen(next)
-    },
+    toggleAll,
+    toggle: (entry: Package) => toggleAll([entry]),
     close: () => setFound(undefined),
     async follow() {
       setBusy(true)

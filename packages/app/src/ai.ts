@@ -32,8 +32,7 @@ export const aiRoles: { role: AiRole; name: string; hint: string }[] = [
 
 /** The model that works for a role right now, or "Off". */
 export function modelOf(state: AiState, role: AiRole, shared: boolean): string {
-  const own = (shared ? state.shared : state.own).roles[role]
-  const now = own ?? (shared ? undefined : state.shared.roles[role])
+  const now = (shared ? undefined : state.own.roles[role]) ?? state.shared.roles[role]
   if (!now) return t('Off')
   const all = [...state.own.connections, ...state.shared.connections]
   const name = all.find(({ id }) => id === now.connection)?.name ?? ''
@@ -120,7 +119,6 @@ export function useConnect(provider: Provider) {
       setBusy(true)
       setProblem('')
       const { key, baseUrl, account, shared } = form
-      let isConnected = false
       try {
         await client.call('ai.connect', {
           provider: provider.id,
@@ -131,12 +129,13 @@ export function useConnect(provider: Provider) {
         })
         play('save')
         toast(t('{name} is connected', { name: provider.name }))
-        isConnected = true
+        return true
       } catch (error) {
         setProblem(messageOf(error))
+        return false
+      } finally {
+        setBusy(false)
       }
-      setBusy(false)
-      return isConnected
     },
   }
 }

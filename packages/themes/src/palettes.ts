@@ -1,7 +1,7 @@
 import type { Colors } from './index.ts'
 
 /** Colors that many people know from their editor or terminal. They use the layout of Altitude, without its picture. */
-export interface Palette {
+interface Palette {
   id: string
   name: string
   about: string

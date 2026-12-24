@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { asText } from '../src/connectors/formats.ts'
 import { connect, summary } from './connect.ts'
 
 const chats = [
@@ -56,6 +57,10 @@ test('keeps the signs of a headline as they are', async () => {
   const [title, body] = (await said('teams')).attachments[0].content.body
   expect(title.text).toBe('One')
   expect(body.text).toMatch(/^Alpha\n\n2\.\s?Bundesliga: 2∗3∗4 in __init__\.py\n\n1\./)
+})
+
+test('keeps the rows of a table together', () => {
+  expect(asText('| A | B |\n| --- | --- |\n| 1 | 2 |')).toBe('A | B\n1 | 2')
 })
 
 test('follows a Telegram group that got a new id', async () => {

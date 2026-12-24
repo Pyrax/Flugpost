@@ -359,6 +359,24 @@ test('mute rules also count for articles that are already here, and can be taken
   expect((await client.call('articles.list', {})).articles).toHaveLength(2)
 })
 
+test('each mute rule looks only where it should', async () => {
+  const { client } = await setup({
+    [alpha]: rss('Alpha', [
+      { title: 'Tonight', text: '<p>Foot<b>ball</b> on Tuesday.</p>' },
+      { title: 'A study on football', text: '<p>Long.</p>' },
+      { title: 'Rocket', text: '<p>Launch.</p>' },
+    ]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const hide = async (spec: object) =>
+    (await client.call('rules.save', { kind: 'mute', name: 'Rule', spec })).hidden
+  expect(await hide({ terms: ['football'], folders: ['elsewhere'] })).toBe(0)
+  expect(await hide({ terms: ['football'], fields: ['title'] })).toBe(1)
+  expect(await hide({ terms: ['/foot(ball)? on/'], fields: ['text'] })).toBe(1)
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ title }) => title)).toEqual(['Rocket'])
+})
+
 test('never hides or removes what someone keeps, and keeps unread articles for a year', async () => {
   const feed = 'https://alpha.example/feed'
   const many = Array.from({ length: 30 }, (_, index) => ({

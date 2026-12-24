@@ -10,6 +10,11 @@ interface Entry {
   page?: number
 }
 
+/** Lists of what came in. On a phone they are a part of Home, see Filters.tsx. */
+const incoming = new Set<Route['view']>(['unread', 'all', 'feed', 'folder', 'alerts'])
+export const isIncoming = (view: Route['view']) => incoming.has(view)
+export const isHome = (view: Route['view']) => view === 'home' || isIncoming(view)
+
 const listeners = new Set<() => void>()
 let address = location.hash
 let current = parseRoute(address)

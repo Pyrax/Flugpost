@@ -18,8 +18,8 @@ export interface Provider {
   hint: string
   /** Programs only: the command that must be installed. */
   program?: string
-  /** First match in the service's model list is suggested. */
-  prefer: { texts: RegExp[]; chat: RegExp[] }
+  /** First match in the service's model list is suggested. The assistant gets the same one unless it has its own list. */
+  prefer: { texts: RegExp[]; chat?: RegExp[] }
   /** Decision models answer yes or no for a fraction of the price of a text model. */
   decisions?: { style: 'questions' | 'openai' | 'cloudflare'; models: string[] }
 }
@@ -35,10 +35,7 @@ export const providers: Provider[] = [
     privacy: 'training',
     hint: 'A good start: free to use, works everywhere, and one key opens hundreds of models. Free models may learn from what you send.',
     // The second one takes a random free model, and many of those spend the whole answer on thinking.
-    prefer: {
-      texts: [/^nvidia\/nemotron-3-ultra-.*:free$/, /^openrouter\/free$/],
-      chat: [/^nvidia\/nemotron-3-ultra-.*:free$/, /^openrouter\/free$/],
-    },
+    prefer: { texts: [/^nvidia\/nemotron-3-ultra-.*:free$/, /^openrouter\/free$/] },
     decisions: {
       style: 'questions',
       models: ['~typesafe/jev-latest', 'cloudflare/clef-flash', 'typesafe/jev-1.14'],
@@ -60,7 +57,7 @@ export const providers: Provider[] = [
     program: 'codex',
     privacy: 'account',
     hint: 'Uses the Codex you already signed in to on this computer.',
-    prefer: { texts: [/^$/], chat: [/^$/] },
+    prefer: { texts: [/^$/] },
   },
   {
     id: 'opencode',
@@ -69,7 +66,7 @@ export const providers: Provider[] = [
     program: 'opencode',
     privacy: 'training',
     hint: 'Uses the OpenCode on this computer, which includes free models. Some of them may learn from what you send.',
-    prefer: { texts: [/^$/], chat: [/^$/] },
+    prefer: { texts: [/^$/] },
   },
   {
     id: 'ollama',
@@ -79,7 +76,7 @@ export const providers: Provider[] = [
     downloadUrl: 'https://ollama.com/download',
     privacy: 'local',
     hint: 'Free models on your own computer. Nothing leaves it.',
-    prefer: { texts: [/./], chat: [/./] },
+    prefer: { texts: [/./] },
   },
   {
     id: 'lm-studio',
@@ -89,7 +86,7 @@ export const providers: Provider[] = [
     downloadUrl: 'https://lmstudio.ai/download',
     privacy: 'local',
     hint: 'Free models on your own computer. Nothing leaves it.',
-    prefer: { texts: [/^(?!.*embed)/], chat: [/^(?!.*embed)/] },
+    prefer: { texts: [/^(?!.*embed)/] },
   },
   {
     id: 'anthropic',
@@ -154,10 +151,7 @@ export const providers: Provider[] = [
     privacy: 'cloud',
     hint: 'Open models with a free daily allowance.',
     // The first ones are cheap enough for the allowance. Some of the others need a paid plan.
-    prefer: {
-      texts: [/\/gemma-4-/, /\/mistral-small-/, /\/llama-3\.3-/],
-      chat: [/\/gemma-4-/, /\/mistral-small-/, /\/llama-3\.3-/],
-    },
+    prefer: { texts: [/\/gemma-4-/, /\/mistral-small-/, /\/llama-3\.3-/] },
     decisions: { style: 'cloudflare', models: ['clef-flash', 'clef'] },
   },
   {
@@ -166,7 +160,7 @@ export const providers: Provider[] = [
     kind: 'openai',
     privacy: 'cloud',
     hint: 'Any service or router with an OpenAI-compatible API.',
-    prefer: { texts: [/./], chat: [/./] },
+    prefer: { texts: [/./] },
   },
 ]
 

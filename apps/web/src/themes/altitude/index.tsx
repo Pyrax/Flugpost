@@ -7,6 +7,7 @@ import clouds from '@flugpost/themes/pictures/altitude/day-near.webp'
 import night from '@flugpost/themes/pictures/altitude/night.webp'
 import mountains from '@flugpost/themes/pictures/altitude/night-near.webp'
 import { mode } from '../../app/theme.ts'
+import { HomeTools } from '../../reading/Filters.tsx'
 import { PlainHero } from '../../reading/Reader.tsx'
 import { Briefing, Counts, Latest, Story } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
@@ -30,6 +31,7 @@ function Home({ home }: { home: HomeModel }) {
   const more = take(best, 6 - alerts.length)
   return (
     <div className="home">
+      <HomeTools />
       <div className="sky">
         <h1 className="sky-news">
           {home.news.count} <span>{home.news.since}</span>

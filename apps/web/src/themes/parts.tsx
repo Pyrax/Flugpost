@@ -11,6 +11,7 @@ import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef } from 're
 import { navigate, pathOf } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Meta, Row } from '../reading/Row.tsx'
+import { SwipeHint } from '../reading/Swipes.tsx'
 import { cx, Photo } from '../ui/index.tsx'
 
 export const storyPath = (article: ArticleRow) => pathOf({ view: 'home', article: article.id })
@@ -169,6 +170,7 @@ export function Latest({
   return (
     <section className="latest">
       {title && <h2 className="head latest-title">{title}</h2>}
+      <SwipeHint />
       {articles.map((article) => {
         const name = dayName(article.publishedAt)
         const heading = name !== day
