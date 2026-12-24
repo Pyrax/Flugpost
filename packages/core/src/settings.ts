@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Context } from './context.ts'
-import { type Db, marks } from './db.ts'
+import type { Db } from './db.ts'
 import { isRecord } from './fields.ts'
 
 const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 07:30.')
@@ -254,10 +254,10 @@ const rowSchemas: Record<string, z.ZodType> = Object.fromEntries(
 )
 
 export async function readSettings(db: Db, userId: string): Promise<Settings> {
-  const keys = Object.keys(rowSchemas)
+  // Only a few settings differ from the defaults. What has a colon in its name is not a setting, and may be large.
   const rows = await db.all<{ key: string; value: string }>(
-    `SELECT key, value FROM settings WHERE user_id = ? AND key IN (${marks(keys.length)})`,
-    [userId, ...keys],
+    "SELECT key, value FROM settings WHERE user_id = ? AND key NOT LIKE '%:%'",
+    [userId],
   )
   const stored: Record<string, unknown> = {}
   for (const row of rows) {

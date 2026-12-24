@@ -23,19 +23,16 @@ import { type ArticleRow, articleCommands } from './articles.ts'
 
 const day = 86_400_000
 const home = command({
-  summary:
-    'Overview: unread count, what is new since the last visit and the stories most outlets report on',
+  summary: 'Overview: unread count, and what is new since the last visit',
   effect: 'read',
   input: z.object({ at: z.number().optional().describe('Answer for this time instead of now') }),
   async run({ db, userId, now }, { at = now() }) {
     // Found out by SQLite, because a phone answers one question sooner than two.
     const visit = `(SELECT iif(? - (value ->> 'last') > ${visitGap}, value ->> 'last', value ->> 'since') FROM settings
       WHERE user_id = ? AND key = '${visitKey}')`
-    const mine = `FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
-      LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id WHERE ifnull(m.muted, 0) = 0`
     // A feed that was just added brings its past along, which is not news, and neither is anything two days older.
     const isNew = `(a.fetched_at > s.added_at + 60000 OR a.published_at > v.since) AND a.published_at > v.since - ${2 * day}`
-    const [unread, counts, stories] = await Promise.all([
+    const [unread, counts] = await Promise.all([
       first<{ count: number }>(
         db,
         `SELECT sum(${unreadCount}) AS count FROM subscriptions s JOIN feeds f ON f.id = s.feed_id ${joinReadCounts}
@@ -46,15 +43,10 @@ const home = command({
         db,
         `WITH v AS MATERIALIZED (SELECT before, ifnull(before, ?) AS since FROM (SELECT ${visit} AS before))
           SELECT v.before, n.* FROM v, (SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS fresh, count(*) AS arrived
-          FROM v CROSS JOIN subscriptions s CROSS JOIN articles a ON a.feed_id = s.feed_id
+          FROM v CROSS JOIN articles a CROSS JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
           LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
-          WHERE s.user_id = ? AND s.deleted = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > v.since AND ${isNew}) n`,
+          WHERE a.fetched_at > v.since AND ${isNew} AND ifnull(m.muted, 0) = 0) n`,
         [at - day, at, userId, userId],
-      ),
-      db.all<{ storyId: string; id: string; title: string; outlets: number; publishedAt: number }>(
-        `SELECT a.story_id AS storyId, a.id, a.title, count(DISTINCT a.feed_id) AS outlets, max(a.published_at) AS publishedAt
-          ${mine} AND a.published_at > ? GROUP BY a.story_id HAVING outlets > 1 ORDER BY outlets DESC, publishedAt DESC LIMIT 5`,
-        [userId, at - 1.5 * day],
       ),
     ])
     const before = counts?.before ?? undefined
@@ -64,7 +56,6 @@ const home = command({
       fresh: before ? (counts?.fresh ?? 0) : 0,
       /** New since the last visit, read or not. */
       arrived: before ? (counts?.arrived ?? 0) : 0,
-      stories,
     }
   },
 })
