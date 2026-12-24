@@ -61,6 +61,15 @@ export const loadParts = () => Promise.allSettled(parts.map((load) => load()))
 
 const reloaded = 'flugpost:reloaded'
 
+/** After an update, the server no longer has the files that an old window asks for. Tells whether the page loads again. */
+export function renewPage(error: Error): boolean {
+  const isRecent = Date.now() - Number(sessionStorage.getItem(reloaded)) < 60_000
+  if (!isMissing(error) || !navigator.onLine || isRecent) return false
+  sessionStorage.setItem(reloaded, String(Date.now()))
+  location.reload()
+  return true
+}
+
 interface Attempt {
   place: string
   error?: Error
@@ -75,11 +84,7 @@ export class Careful extends Component<{ place: string; children: ReactNode }, A
     place === state.place ? null : { place, error: undefined }
 
   override componentDidCatch(error: Error) {
-    // After an update, the server no longer has the files that an old window asks for.
-    const isRecent = Date.now() - Number(sessionStorage.getItem(reloaded)) < 60_000
-    if (!isMissing(error) || !navigator.onLine || isRecent) return
-    sessionStorage.setItem(reloaded, String(Date.now()))
-    location.reload()
+    renewPage(error)
   }
 
   override render() {
