@@ -248,6 +248,8 @@ async function takeOver(context: Context, shared: boolean, jobs: AiRole[]): Prom
   const models = await listModels(context, provider, heir).catch(() => undefined)
   if (!models) return
   const config = await configOf(context, shared)
+  // It may have been disconnected as well in the meantime.
+  if (!config.connections.some(({ id }) => id === heir.id)) return
   const all = withRoles(config.roles, heir, provider, models)
   const roles = { ...config.roles, ...Object.fromEntries(jobs.map((job) => [job, all[job]])) }
   await writeConfig(context, { ...config, roles }, shared)
