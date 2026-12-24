@@ -3,7 +3,7 @@ import { type Context, UserError } from '../context.ts'
 import { isAtHome } from '../http.ts'
 import { newId } from '../id.ts'
 import { asGoogleChat, asHtml, asSlack, asTelegram, withoutHeadings } from './formats.ts'
-import { ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
+import { answerOf, ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
 import {
   bodyOf,
   cut,
@@ -71,8 +71,10 @@ export const chats: Connector[] = [
     async prepare(context, values) {
       if (values.chat) return values
       type Update = Record<string, { chat?: { id: number } } | undefined>
-      const { result } = parsed<{ result?: Update[] }>(
-        await request(context, `https://api.telegram.org/bot${values.key}/getUpdates`),
+      const { result } = await answerOf<{ result?: Update[] }>(
+        context,
+        `https://api.telegram.org/bot${values.key}/getUpdates`,
+        { method: 'POST' },
       )
       const chat = result
         ?.flatMap((update) => Object.values(update).map((entry) => entry?.chat?.id))
@@ -288,7 +290,8 @@ export const chats: Connector[] = [
     fields: [{ ...webhook, placeholder: 'https://open.larksuite.com/open-apis/bot/v2/hook/…' }],
     suggests,
     async send(context, { url = '' }, item) {
-      const answer = await request(context, url, {
+      // Errors arrive as a success with a number.
+      const { code, msg } = await answerOf<{ code?: number; msg?: string }>(context, url, {
         json: {
           msg_type: 'interactive',
           card: {
@@ -310,8 +313,6 @@ export const chats: Connector[] = [
           },
         },
       })
-      // Errors arrive as a success with a number.
-      const { code, msg } = parsed<{ code?: number; msg?: string }>(answer)
       if (code === 19021 || code === 19024)
         throw new UserError(
           'Switch off keywords and signature in the security settings of the bot in Lark.',
@@ -349,12 +350,10 @@ export const chats: Connector[] = [
       }
       if (!key) throw new UserError('Enter a user name and password, or an access token.')
       // Joining works for names and for ids, and changes nothing for someone who is inside already.
-      const { room_id: id } = parsed<{ room_id: string }>(
-        await request(
-          context,
-          at(url, `/_matrix/client/v3/join/${encodeURIComponent(roomOf(room))}`),
-          { headers: bearer(key), json: {} },
-        ),
+      const { room_id: id } = await answerOf<{ room_id: string }>(
+        context,
+        at(url, `/_matrix/client/v3/join/${encodeURIComponent(roomOf(room))}`),
+        { headers: bearer(key), json: {} },
       )
       return { ...values, url, key, password: '', room: id }
     },
@@ -409,11 +408,10 @@ export const chats: Connector[] = [
     ],
     suggests,
     async prepare(context, values) {
-      const { items } = parsed<{ items: { id: string; title: string }[] }>(
-        await request(context, 'https://webexapis.com/v1/rooms?max=500', {
-          method: 'GET',
-          headers: bearer(values.key),
-        }),
+      const { items } = await answerOf<{ items: { id: string; title: string }[] }>(
+        context,
+        'https://webexapis.com/v1/rooms?max=500',
+        { headers: bearer(values.key) },
       )
       const room = pick(items, values.room, ({ title }) => title)
       if (!room) throw new UserError('The bot is in no space with this name.')
@@ -453,11 +451,10 @@ export const chats: Connector[] = [
         )
       )
         return { ...values, from, to }
-      const groups = parsed<{ id: string; name: string; member: boolean }[]>(
-        await request(context, at(values.url ?? '', `/v1/groups/${encodeURIComponent(from)}`), {
-          method: 'GET',
-          timeout: patience,
-        }),
+      const groups = await answerOf<{ id: string; name: string; member: boolean }[]>(
+        context,
+        at(values.url ?? '', `/v1/groups/${encodeURIComponent(from)}`),
+        { timeout: patience },
       )
       const group = pick(
         groups.filter(({ member }) => member),

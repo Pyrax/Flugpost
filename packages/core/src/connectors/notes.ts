@@ -1,7 +1,7 @@
 import { escapeText } from '../content/markdown.ts'
 import { type Context, UserError } from '../context.ts'
 import { asText, escapeMarkup, withoutHeadings } from './formats.ts'
-import { ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
+import { answerOf, ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
 import { asMarkdown, cut, cutBytes, toHtml } from './texts.ts'
 import type { Connector, Item } from './types.ts'
 
@@ -225,12 +225,10 @@ export const notes: Connector[] = [
       }
       // In the browser every address there goes on with /wiki.
       const url = (values.url ?? '').replace(/\/wiki([/?#].*)?$/, '')
-      const { results } = parsed<{ results: { id: string }[] }>(
-        await request(
-          context,
-          at(url, `/wiki/api/v2/spaces?keys=${encodeURIComponent(values.space ?? '')}`),
-          { method: 'GET', headers: basic(values.user, values.key) },
-        ),
+      const { results } = await answerOf<{ results: { id: string }[] }>(
+        context,
+        at(url, `/wiki/api/v2/spaces?keys=${encodeURIComponent(values.space ?? '')}`),
+        { headers: basic(values.user, values.key) },
       )
       if (!results[0]) throw new UserError('Confluence has no space with this key.')
       return { ...values, url, spaceId: results[0].id }
@@ -274,13 +272,12 @@ export const notes: Connector[] = [
     async prepare(context, values) {
       // People also copy the address of a page there, and other programs want it with /api.
       const { origin } = new URL(values.url ?? '')
-      const { data } = parsed<{ data: { id: string; name: string }[] }>(
-        await request(context, at(origin, '/api/collections.list'), {
-          headers: bearer(values.key),
-          // At most 100 come back, so Outline has to look for the name itself.
-          json: { limit: 100, query: values.collection },
-        }),
-      )
+      const list = at(origin, '/api/collections.list')
+      const { data } = await answerOf<{ data: { id: string; name: string }[] }>(context, list, {
+        headers: bearer(values.key),
+        // At most 100 come back, so Outline has to look for the name itself.
+        json: { limit: 100, query: values.collection },
+      })
       const collection = pick(data, values.collection, ({ name }) => name)
       if (!collection) throw new UserError('Outline has no collection with this name.')
       return { ...values, url: origin, collectionId: collection.id }
@@ -310,11 +307,10 @@ export const notes: Connector[] = [
     ],
     suggests: { summaries: true },
     async prepare(context, values) {
-      const { data } = parsed<{ data: { id: number; name: string }[] }>(
-        await request(context, at(values.url ?? '', '/api/books?count=500'), {
-          method: 'GET',
-          headers: { Authorization: `Token ${values.id}:${values.key}` },
-        }),
+      const { data } = await answerOf<{ data: { id: number; name: string }[] }>(
+        context,
+        at(values.url ?? '', '/api/books?count=500'),
+        { headers: { Authorization: `Token ${values.id}:${values.key}` } },
       )
       const book = pick(data, values.book, ({ name }) => name)
       if (!book) throw new UserError('BookStack has no book with this name.')
@@ -359,14 +355,12 @@ export const notes: Connector[] = [
     ],
     suggests,
     async prepare(context, values) {
-      const { data } = parsed<{
-        data?: { notebooks: { id: string; name: string; closed?: boolean }[] }
-      }>(
-        await request(context, at(values.url ?? '', '/api/notebook/lsNotebooks'), {
-          headers: { Authorization: `Token ${values.key}` },
-          json: {},
-        }),
-      )
+      type Answer = { data?: { notebooks: { id: string; name: string; closed?: boolean }[] } }
+      const list = at(values.url ?? '', '/api/notebook/lsNotebooks')
+      const { data } = await answerOf<Answer>(context, list, {
+        headers: { Authorization: `Token ${values.key}` },
+        json: {},
+      })
       // SiYuan also lists closed notebooks, but takes nothing for them.
       const open = data?.notebooks.filter(({ closed }) => !closed)
       const notebook = pick(open, values.notebook, ({ name }) => name)
@@ -374,7 +368,9 @@ export const notes: Connector[] = [
       return { ...values, notebookId: notebook.id }
     },
     async send(context, { url = '', key, notebookId }, item) {
-      const answer = await request(context, at(url, '/api/filetree/createDocWithMd'), {
+      const address = at(url, '/api/filetree/createDocWithMd')
+      // Errors arrive as a success with a number.
+      const { code, msg } = await answerOf<{ code?: number; msg?: string }>(context, address, {
         headers: { Authorization: `Token ${key}` },
         json: {
           notebook: notebookId,
@@ -382,8 +378,6 @@ export const notes: Connector[] = [
           markdown: withoutFormulas(asMarkdown(item)),
         },
       })
-      // Errors arrive as a success with a number.
-      const { code, msg } = parsed<{ code?: number; msg?: string }>(answer)
       if (code) throw new UserError(`SiYuan did not take this: ${msg || `error ${code}`}`)
     },
   },
@@ -481,16 +475,14 @@ export const notes: Connector[] = [
       // Version 26.10 moved everything from /api/v1 to /api. Older ones only know the first.
       const { status } = await ask(context, `${origin}/api/v1/memos?pageSize=1`, { headers })
       const path = status === 404 || status === 410 ? '/api/memos' : '/api/v1/memos'
-      parsed(
-        await request(context, `${origin}${path}`, {
-          headers,
-          json: {
-            // Memos takes 8 KB unless its administrator allows more. The link to the whole article comes first.
-            content: `${cutBytes(text, 7800 - tags.length)}\n\n${tags}`,
-            visibility: 'PRIVATE',
-          },
-        }),
-      )
+      await answerOf(context, `${origin}${path}`, {
+        headers,
+        json: {
+          // Memos takes 8 KB unless its administrator allows more. The link to the whole article comes first.
+          content: `${cutBytes(text, 7800 - tags.length)}\n\n${tags}`,
+          visibility: 'PRIVATE',
+        },
+      })
     },
   },
   {
@@ -502,29 +494,28 @@ export const notes: Connector[] = [
     fields: [{ id: 'user', label: 'User ID', placeholder: '1234567' }, { ...key }],
     suggests: { bookmarks: true },
     async send(context, { user = '', key = '' }, item) {
-      const answer = parsed<{ failed?: Record<string, { message?: string }> }>(
-        await request(context, `https://api.zotero.org/users/${user.trim()}/items`, {
-          headers: { 'Zotero-API-Key': key, 'Zotero-API-Version': '3' },
-          json: [
-            {
-              itemType: 'webpage',
-              title: item.title,
-              url: item.url ?? '',
-              websiteTitle: item.outlet ?? '',
-              // A summary has no address to read on, so all of it goes along.
-              abstractNote:
-                item.kind === 'summary' ? cut(asText(item.markdown), 10_000) : item.text,
-              date: item.publishedAt ? new Date(item.publishedAt).toISOString().slice(0, 10) : '',
-              accessDate: new Date(context.now()).toISOString().slice(0, 19).replace('T', ' '),
-              extra: item.note ?? '',
-              // Zotero refuses a longer name, and some feeds put every author of a paper into one.
-              creators: item.author ? [{ creatorType: 'author', name: cut(item.author, 255) }] : [],
-              tags: item.tags.map((tag) => ({ tag })),
-            },
-          ],
-        }),
-      )
-      const [problem] = Object.values(answer.failed ?? {})
+      type Answer = { failed?: Record<string, { message?: string }> }
+      const address = `https://api.zotero.org/users/${user.trim()}/items`
+      const { failed } = await answerOf<Answer>(context, address, {
+        headers: { 'Zotero-API-Key': key, 'Zotero-API-Version': '3' },
+        json: [
+          {
+            itemType: 'webpage',
+            title: item.title,
+            url: item.url ?? '',
+            websiteTitle: item.outlet ?? '',
+            // A summary has no address to read on, so all of it goes along.
+            abstractNote: item.kind === 'summary' ? cut(asText(item.markdown), 10_000) : item.text,
+            date: item.publishedAt ? new Date(item.publishedAt).toISOString().slice(0, 10) : '',
+            accessDate: new Date(context.now()).toISOString().slice(0, 19).replace('T', ' '),
+            extra: item.note ?? '',
+            // Zotero refuses a longer name, and some feeds put every author of a paper into one.
+            creators: item.author ? [{ creatorType: 'author', name: cut(item.author, 255) }] : [],
+            tags: item.tags.map((tag) => ({ tag })),
+          },
+        ],
+      })
+      const [problem] = Object.values(failed ?? {})
       if (problem) throw new UserError(`Zotero refused this: ${problem.message ?? 'unknown'}.`)
     },
   },

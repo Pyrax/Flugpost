@@ -1,6 +1,6 @@
 import { UserError } from '../context.ts'
 import { asHtml } from './formats.ts'
-import { at, basic, bearer, formOf, parsed, request } from './request.ts'
+import { answerOf, at, basic, bearer, formOf, parsed, request } from './request.ts'
 import { cut, withNote } from './texts.ts'
 import type { Connector } from './types.ts'
 
@@ -51,7 +51,7 @@ export const later: Connector[] = [
         })
         if (ok) return
       }
-      const answer = await request(context, 'https://readwise.io/api/v3/save/', {
+      const { id } = await answerOf<{ id?: string }>(context, 'https://readwise.io/api/v3/save/', {
         headers,
         json: {
           // Every document needs an address. A summary has none of its own and brings its text along.
@@ -67,7 +67,6 @@ export const later: Connector[] = [
           saved_using: 'Flugpost',
         },
       })
-      const { id } = parsed<{ id?: string }>(answer)
       if (id) await log.keep(item.id, id, '')
     },
   },
@@ -112,7 +111,7 @@ export const later: Connector[] = [
         })
         if (ok) return
       }
-      const answer = await request(context, address, {
+      const { item: saved } = await answerOf<{ item?: { _id?: number } }>(context, address, {
         headers: bearer(key),
         json: {
           link: item.url,
@@ -123,7 +122,6 @@ export const later: Connector[] = [
           pleaseParse: {},
         },
       })
-      const { item: saved } = parsed<{ item?: { _id?: number } }>(answer)
       if (saved?._id) await log.keep(item.id, String(saved._id), '')
     },
   },
@@ -148,8 +146,9 @@ export const later: Connector[] = [
       // Everything travels in the address, and Pinboard refuses one with more than about 4100 characters.
       const extended = fitting(withNote(item), 3900 - formOf(fields).length)
       const query = formOf({ ...fields, extended })
-      const { result_code: result } = parsed<{ result_code?: string }>(
-        await request(context, `https://api.pinboard.in/v1/posts/add?${query}`, { method: 'GET' }),
+      const { result_code: result } = await answerOf<{ result_code?: string }>(
+        context,
+        `https://api.pinboard.in/v1/posts/add?${query}`,
       )
       // It can also answer with a success when nothing was saved.
       if (result !== 'done')
@@ -176,12 +175,10 @@ export const later: Connector[] = [
         })
         if (ok) return
       }
-      const { id } = parsed<{ id: string }>(
-        await request(context, at(url, '/api/v1/bookmarks'), {
-          headers,
-          json: { type: 'link', url: item.url, title: cut(item.title, 250), note: item.note },
-        }),
-      )
+      const { id } = await answerOf<{ id: string }>(context, at(url, '/api/v1/bookmarks'), {
+        headers,
+        json: { type: 'link', url: item.url, title: cut(item.title, 250), note: item.note },
+      })
       if (item.tags.length > 0)
         await request(context, at(url, `/api/v1/bookmarks/${id}/tags`), {
           headers,
@@ -217,7 +214,7 @@ export const later: Connector[] = [
         })
         if (ok) return
       }
-      const answer = await request(context, at(url, '/api/bookmarks/'), {
+      const { id } = await answerOf<{ id?: number }>(context, at(url, '/api/bookmarks/'), {
         headers,
         json: {
           url: item.url,
@@ -228,7 +225,6 @@ export const later: Connector[] = [
           unread: true,
         },
       })
-      const { id } = parsed<{ id?: number }>(answer)
       if (id) await log.keep(item.id, String(id), url)
     },
   },
@@ -278,7 +274,7 @@ export const later: Connector[] = [
       const known = (await log.find(item.id))?.path
       if (known) {
         const link = at(url, `/api/v1/links/${known}`)
-        const there = await request(context, link, { method: 'GET', headers, expects: 404 })
+        const there = await request(context, link, { headers, expects: 404 })
         // It wants the whole entry back and not only what is new.
         if (there.ok) {
           const { response } = parsed<Answer>(there)
@@ -290,7 +286,7 @@ export const later: Connector[] = [
           return
         }
       }
-      const answer = await request(context, at(url, '/api/v1/links'), {
+      const { response } = await answerOf<Answer>(context, at(url, '/api/v1/links'), {
         headers,
         json: {
           url: item.url,
@@ -299,7 +295,6 @@ export const later: Connector[] = [
           tags: item.tags.map((name) => ({ name })),
         },
       })
-      const { response } = parsed<Answer>(answer)
       if (response?.id) await log.keep(item.id, String(response.id), '')
     },
   },
@@ -318,17 +313,16 @@ export const later: Connector[] = [
     suggests,
     updates: true,
     async send(context, { url = '', client = '', secret = '', user = '', password = '' }, item) {
-      const { access_token: token } = parsed<{ access_token: string }>(
-        await request(context, at(url, '/oauth/v2/token'), {
-          form: {
-            grant_type: 'password',
-            client_id: client,
-            client_secret: secret,
-            username: user,
-            password,
-          },
-        }),
-      )
+      const login = at(url, '/oauth/v2/token')
+      const { access_token: token } = await answerOf<{ access_token: string }>(context, login, {
+        form: {
+          grant_type: 'password',
+          client_id: client,
+          client_secret: secret,
+          username: user,
+          password,
+        },
+      })
       await request(context, at(url, '/api/entries.json'), {
         headers: bearer(token),
         json: {

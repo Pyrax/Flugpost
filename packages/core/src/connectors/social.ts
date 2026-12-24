@@ -1,7 +1,7 @@
 import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
 import { hashId } from '../id.ts'
-import { at, bearer, parsed, request } from './request.ts'
+import { answerOf, at, bearer, request } from './request.ts'
 import { cut, withoutCalls } from './texts.ts'
 import type { Connector, Values } from './types.ts'
 
@@ -13,12 +13,10 @@ const mastodonAt = (url: string, path: string) => at(new URL(complete(url)).orig
 /** Changing the permissions of an application makes a new token, so that one has to be copied again. */
 async function checkScopes(context: Context, url: string, headers: Record<string, string>) {
   // Older servers do not tell the permissions. Then the first post shows whether they are enough.
-  const { scopes } = await request(context, mastodonAt(url, '/api/v1/apps/verify_credentials'), {
-    method: 'GET',
-    headers,
-  })
-    .then((response) => parsed<{ scopes?: string[] | null }>(response) ?? {})
-    .catch(() => ({ scopes: undefined }))
+  const address = mastodonAt(url, '/api/v1/apps/verify_credentials')
+  const scopes = await answerOf<{ scopes?: string[] | null }>(context, address, { headers })
+    .then((application) => application.scopes)
+    .catch(() => undefined)
   if (scopes?.length && !scopes.includes('write') && !scopes.includes('write:statuses'))
     throw new UserError(
       'This token cannot write posts. Give your application the permission write:statuses and copy its access token again.',
@@ -39,12 +37,7 @@ export const social: Connector[] = [
     async check(context, { url = '', key }) {
       const headers = bearer(key)
       // A web page that answers instead of the API is no answer.
-      parsed(
-        await request(context, mastodonAt(url, '/api/v1/accounts/verify_credentials'), {
-          method: 'GET',
-          headers,
-        }),
-      )
+      await answerOf(context, mastodonAt(url, '/api/v1/accounts/verify_credentials'), { headers })
       await checkScopes(context, url, headers)
     },
     async send(context, { url = '', key }, item) {
@@ -100,12 +93,10 @@ export const social: Connector[] = [
 const blueskyAt = ({ url }: Values, method: string) =>
   at(url || 'https://bsky.social', `/xrpc/com.atproto.${method}`)
 
-const signInToBluesky = async (context: Context, values: Values) =>
-  parsed<{ accessJwt: string; did: string }>(
-    await request(context, blueskyAt(values, 'server.createSession'), {
-      json: {
-        identifier: (values.user ?? '').trim().replace(/^@/, ''),
-        password: values.password,
-      },
-    }),
-  )
+const signInToBluesky = (context: Context, values: Values) =>
+  answerOf<{ accessJwt: string; did: string }>(context, blueskyAt(values, 'server.createSession'), {
+    json: {
+      identifier: (values.user ?? '').trim().replace(/^@/, ''),
+      password: values.password,
+    },
+  })

@@ -48,18 +48,22 @@ function loginOf(login: string) {
   return basic(user, password.join(':'))
 }
 
-/** Sends one request and turns refusals into sentences. */
+/** Sends one request and turns refusals into sentences. Without content and method, it only reads. */
 export async function request(
-  { http }: Context,
+  context: Context,
   url: string,
-  { method = 'POST', headers = {}, json, form, body, expects, timeout }: Request = {},
+  { method, headers, json, form, body, expects, timeout }: Request = {},
 ): Promise<HttpResponse> {
-  const type =
-    json !== undefined ? 'application/json' : form ? 'application/x-www-form-urlencoded' : undefined
-  const response = await ask({ http }, url, {
-    method,
+  const [type, content] =
+    json !== undefined
+      ? ['application/json', JSON.stringify(json)]
+      : form
+        ? ['application/x-www-form-urlencoded', formOf(form)]
+        : [undefined, body]
+  const response = await ask(context, url, {
+    method: method ?? (content === undefined ? 'GET' : 'POST'),
     headers: { ...(type ? { 'Content-Type': type } : {}), ...headers },
-    body: json !== undefined ? JSON.stringify(json) : form ? formOf(form) : body,
+    body: content,
     timeout,
   })
   const { host } = new URL(url)
@@ -69,6 +73,10 @@ export async function request(
   if (response.ok || response.status === expects) return response
   throw refusal(url, response)
 }
+
+/** Sends one request and reads the JSON that comes back. */
+export const answerOf = async <T>(context: Context, url: string, options?: Request): Promise<T> =>
+  parsed(await request(context, url, options))
 
 export function refusal(url: string, { status, text }: HttpResponse): UserError {
   const { host } = new URL(url)
@@ -170,11 +178,8 @@ export const at = (address: string, path: string) =>
 
 export const bearer = (key = '') => ({ Authorization: `Bearer ${key}` })
 
-export const toBase64 = (text: string) => {
-  let binary = ''
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte)
-  return btoa(binary)
-}
+export const toBase64 = (text: string) =>
+  btoa(Array.from(new TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join(''))
 
 export const basic = (user = '', password = '') => ({
   Authorization: `Basic ${toBase64(`${user}:${password}`)}`,

@@ -1,6 +1,6 @@
 import { UserError } from '../context.ts'
 import { asText } from './formats.ts'
-import { at, bearer, parsed, request } from './request.ts'
+import { answerOf, at, bearer, request } from './request.ts'
 import { withNote } from './texts.ts'
 import type { Connector, Item } from './types.ts'
 
@@ -71,12 +71,9 @@ export const tables: Connector[] = [
       // Only the hosted service has a server of its own for programs.
       const api = server.replace(/^https:\/\/(www\.)?baserow\.io$/, 'https://api.baserow.io')
       checkColumns(
-        parsed(
-          await request(context, `${api}/api/database/fields/table/${id}/`, {
-            method: 'GET',
-            headers: { Authorization: `Token ${values.key}` },
-          }),
-        ),
+        await answerOf(context, `${api}/api/database/fields/table/${id}/`, {
+          headers: { Authorization: `Token ${values.key}` },
+        }),
       )
       return { ...values, rows: `${api}/api/database/rows/table/${id}/?user_field_names=true` }
     },
@@ -101,7 +98,6 @@ export const tables: Connector[] = [
       const path = `/api/v2/tables/${encodeURIComponent(values.table ?? '')}/records`
       // NocoDB leaves out what has no column and still says that it worked. Reading names the missing ones.
       await request(context, at(url, `${path}?limit=1&fields=${names.join(',')}`), {
-        method: 'GET',
         headers: { 'xc-token': values.key ?? '' },
       })
       return { ...values, url }
@@ -149,13 +145,10 @@ export const tables: Connector[] = [
       // https://coda.io/d/Reading-list_dAbCdEf1234/… has the id behind "_d".
       const id = /\/d\/(?:[^/]*_)?d([\w-]{10})(?:[/?#]|$)/.exec(values.page ?? '')?.[1]
       if (!id) throw new UserError('This is not the address of a doc in Coda.')
-      const read = async <T>(path: string) =>
-        parsed<T>(
-          await request(context, `https://coda.io/apis/v1/docs/${id}/tables/${path}`, {
-            method: 'GET',
-            headers: bearer(values.key),
-          }),
-        )
+      const read = <T>(path: string) =>
+        answerOf<T>(context, `https://coda.io/apis/v1/docs/${id}/tables/${path}`, {
+          headers: bearer(values.key),
+        })
       const found = await read<{ id: string; tableType?: string; parentTable?: { id: string } }>(
         encodeURIComponent(values.table ?? ''),
       )

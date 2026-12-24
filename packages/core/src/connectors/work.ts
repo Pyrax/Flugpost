@@ -1,6 +1,6 @@
 import { type Context, UserError } from '../context.ts'
 import { github, repoOf } from './files.ts'
-import { at, basic, bearer, detailOf, parsed, pick, request } from './request.ts'
+import { answerOf, at, basic, bearer, detailOf, parsed, pick, request } from './request.ts'
 import { asMarkdown, cut, issueText, linked, plain, said, toHtml } from './texts.ts'
 import type { Connector } from './types.ts'
 
@@ -149,11 +149,10 @@ export const work: Connector[] = [
         /(\w)\/(issues?|articles|agiles|projects|dashboard)([/?#].*)?$/,
         '$1',
       )
-      const projects = parsed<{ id: string; shortName: string; name: string }[]>(
-        await request(context, at(url, '/api/admin/projects?fields=id,shortName,name&$top=1000'), {
-          method: 'GET',
-          headers: { ...bearer(values.key), Accept: 'application/json' },
-        }),
+      const projects = await answerOf<{ id: string; shortName: string; name: string }[]>(
+        context,
+        at(url, '/api/admin/projects?fields=id,shortName,name&$top=1000'),
+        { headers: { ...bearer(values.key), Accept: 'application/json' } },
       )
       // Only the whole name counts, because PR is also a part of "Demo project".
       const wanted = values.project?.toLowerCase()
@@ -260,10 +259,9 @@ export const work: Connector[] = [
     async prepare(context, values) {
       const board = /\/b\/(\w+)/.exec(values.board ?? '')?.[1]
       if (!board) throw new UserError('This is not the address of a Trello board.')
-      const lists = parsed<{ id: string; name: string }[]>(
-        await request(context, `https://api.trello.com/1/boards/${board}/lists?${trello(values)}`, {
-          method: 'GET',
-        }),
+      const lists = await answerOf<{ id: string; name: string }[]>(
+        context,
+        `https://api.trello.com/1/boards/${board}/lists?${trello(values)}`,
       )
       const list = pick(lists, values.list, ({ name }) => name)
       if (!list) throw new UserError('This board has no list with this name.')
@@ -341,7 +339,7 @@ export const work: Connector[] = [
         const response = await request(
           context,
           at(values.url ?? '', `/api/v1/projects?per_page=250&page=${page}`),
-          { method: 'GET', headers: bearer(values.key) },
+          { headers: bearer(values.key) },
         )
         projects.push(...(parsed<{ id: number; title: string }[] | null>(response) ?? []))
         last = Number(response.headers.get('x-pagination-total-pages'))
@@ -452,11 +450,10 @@ async function monday<Result>(
   query: string,
   variables: Record<string, unknown>,
 ): Promise<Result> {
-  const { data, errors } = parsed<{ data?: Result; errors?: { message: string }[] }>(
-    await request(context, 'https://api.monday.com/v2', {
-      headers: { Authorization: key },
-      json: { query, variables },
-    }),
+  const { data, errors } = await answerOf<{ data?: Result; errors?: { message: string }[] }>(
+    context,
+    'https://api.monday.com/v2',
+    { headers: { Authorization: key }, json: { query, variables } },
   )
   if (errors?.[0] || !data)
     throw new UserError(`monday.com did not accept this: ${errors?.[0]?.message ?? 'no answer'}`)

@@ -1,7 +1,7 @@
 import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
 import { mailOf } from './mail.ts'
-import { at, bearer, parsed, request } from './request.ts'
+import { answerOf, at, bearer, request } from './request.ts'
 import { bodyOf, cut, cutBytes, ifShort, linkOf, plain, shortOf } from './texts.ts'
 import type { Connector } from './types.ts'
 
@@ -10,10 +10,12 @@ const key = { id: 'key', label: 'Key', secret: true }
 const webhook = { id: 'url', label: 'Webhook address', secret: true }
 
 /** The actions of Home Assistant that send a notification. Each phone has its own. */
-const notifiersOf = async (context: Context, url: string, key?: string) =>
-  parsed<{ domain: string; services: object }[]>(
-    await request(context, at(url, '/api/services'), { method: 'GET', headers: bearer(key) }),
-  ).flatMap(({ domain, services }) => (domain === 'notify' ? Object.keys(services) : []))
+async function notifiersOf(context: Context, url: string, key?: string): Promise<string[]> {
+  type Domain = { domain: string; services: object }
+  const headers = bearer(key)
+  const all = await answerOf<Domain[]>(context, at(url, '/api/services'), { headers })
+  return all.flatMap(({ domain, services }) => (domain === 'notify' ? Object.keys(services) : []))
+}
 const isPhone = (name: string) => name.startsWith('mobile_app_')
 
 export const push: Connector[] = [
