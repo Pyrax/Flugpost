@@ -20,7 +20,8 @@ async function withFeed(letters: Letter[], choice = {}, ...more: Parameters<type
   const app = await setup(pages, { openMail: post.openMail, ...host }, ...rest)
   const { id: mailbox } = await app.client.call('mail.connect', {
     address,
-    password,
+    // Copied from a page that puts a sign around it that nobody sees.
+    password: `${password}\u200b`,
     server: 'imap.mail.example',
   })
   const { id } = await app.client.call('mail.follow', { mailbox, name: 'Paper', ...choice })

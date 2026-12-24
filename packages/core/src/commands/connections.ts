@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { complete as completeAddress } from '../address.ts'
+import { complete as completeAddress, pasted } from '../address.ts'
 import { type Connection, readConnections, writeConnections } from '../connectors/connections.ts'
 import { connectorOf, connectors } from '../connectors/index.ts'
 import {
@@ -56,7 +56,7 @@ async function complete(
 ): Promise<Values> {
   const values: Values = {}
   for (const { id, label, optional, secret, isPrivate } of connector.fields) {
-    const value = entered[id]?.trim() || (secret || isPrivate ? old[id] : '') || ''
+    const value = pasted(entered[id] ?? '') || (secret || isPrivate ? old[id] : '') || ''
     if (!value && !optional) throw new UserError(`${label} is missing.`)
     values[id] = id === 'url' && value ? completeAddress(value) : value
     if (id === 'url' && value && !isAddress(value))
