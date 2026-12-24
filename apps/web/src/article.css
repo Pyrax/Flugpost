@@ -131,8 +131,10 @@
   font-size: 0.9em;
 }
 /* A long formula does not break into lines. */
-.prose :has(> math) {
+.prose math {
+  max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 .prose :is(td, th) {
   padding: 0.45em 0.8em;
