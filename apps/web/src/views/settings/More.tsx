@@ -352,7 +352,7 @@ export function Data() {
           <Button
             onClick={async () => {
               const text = await pickFile('.json,application/json')
-              if (!text) return
+              if (text === undefined) return
               const data = readExport(text)
               // Says what is wrong with the file.
               if (!data) return void run('data.import', { data })

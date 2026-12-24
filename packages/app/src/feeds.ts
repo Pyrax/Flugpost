@@ -232,7 +232,7 @@ export function useOpml(
   return {
     async load() {
       const opml = await pick()
-      if (!opml) return
+      if (opml === undefined) return
       const result = await run('feeds.import', { opml }, t('Adding the feeds'))
       if (!result) return
       const { added, skipped } = result
@@ -273,7 +273,7 @@ export function usePackages(pick: () => Promise<string | undefined>) {
     busy,
     async load() {
       const text = await pick()
-      if (!text) return
+      if (text === undefined) return
       const result = await run('packages.find', { text }, t('Reading the file'))
       if (!result) return
       setFound(result)
