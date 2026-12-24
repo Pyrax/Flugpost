@@ -58,6 +58,6 @@ The assistant can use the same commands as the app itself. It asks before it del
 
 ## What every AI knows about Flugpost
 
-A few fixed lines come first in every question to an AI. They say what Flugpost is, so that nothing is mixed up with mail or flights. The assistant also gets a guide to the app: where everything is, which files it reads and writes, where things are saved and what does not work. So you can ask it how to do something, and it links to the page. The guide adds about 2,000 tokens to each of its answers.
+A few fixed lines come first in every question to an AI. They say what Flugpost is, so that nothing is mixed up with mail or flights. The assistant also gets a guide to the app: where everything is, which files it reads and writes, where things are saved and what does not work. So you can ask it how to do something, and it links to the page. The guide adds about 2,500 tokens to each of its answers.
 
 Neither is a setting, and the app does not show them beside the texts AI wrote. Both are in [`about.ts`](../packages/core/src/ai/about.ts). Decision models only answer yes or no and get neither.
