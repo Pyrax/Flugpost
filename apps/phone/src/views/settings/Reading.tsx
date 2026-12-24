@@ -75,7 +75,7 @@ export function Reading() {
         />
         <Choice
           title={t('Keep read articles')}
-          about={t('Unread articles and bookmarks always stay.')}
+          about={t('Unread articles stay for a year, bookmarks and notes always.')}
           value={settings.keepDays}
           options={choices.keep()}
           onChange={(keepDays) => void set({ keepDays })}

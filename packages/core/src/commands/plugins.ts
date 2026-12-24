@@ -26,15 +26,23 @@ async function write(context: Context, list: Plugin[]): Promise<void> {
 
 const origin = z.object({
   url: z.string().trim().max(2000).optional().describe('Address of the manifest'),
-  source: z.string().max(500_000).optional().describe('The manifest itself, from a file'),
+  source: z
+    .string()
+    .max(1_000_000)
+    .optional()
+    .describe('The manifest itself, from a file or as the preview returned it'),
 })
+
+/** With these, code can open any address, and an address can carry away what the code has read. */
+const reachesAnywhere = ['feeds.add', 'feeds.find']
 
 export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
   async function load(
     context: Context,
     { url, source }: z.infer<typeof origin>,
   ): Promise<Manifest> {
-    const address = url && completeUrl(url)
+    // What the person looked at is what gets installed, even if the website has something else by now.
+    const address = source === undefined && url ? completeUrl(url) : undefined
     let text = source
     if (address) {
       const response = await context.http(address)
@@ -53,6 +61,10 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
       throw new UserError(`This plugin has a mistake: ${issue?.path.join('.')}: ${issue?.message}`)
     }
     const manifest = parsed.data
+    if (manifest.main && !address && !manifest.code)
+      throw new UserError(
+        `This plugin keeps its code in a second file, ${manifest.main}. Install it from its address instead.`,
+      )
     if (manifest.main && address) {
       const code = await context.http(new URL(manifest.main, address).href)
       if (!code.ok) throw new UserError('The code of this plugin could not be loaded.')
@@ -98,10 +110,14 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
       access: 'person',
       input: origin,
       async run(context, input) {
-        const { code, main: _, ...manifest } = await load(context, input)
+        const whole = await load(context, input)
+        const { code, main: _, ...manifest } = whole
         return {
           ...manifest,
+          /** To be installed exactly like this. */
+          source: JSON.stringify(whole),
           size: code.length,
+          reachesAnywhere: manifest.commands.some((name) => reachesAnywhere.includes(name)),
           can: manifest.commands.map((name) => registry()[name]?.summary ?? name),
         }
       },

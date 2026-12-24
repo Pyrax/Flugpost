@@ -60,8 +60,10 @@ const asksAlways = new Set([
 /** An article could talk the assistant into things, so what matters needs a yes from the person. */
 export function needsYes(name: string, command: Command, input: unknown, typed: string): boolean {
   if (command.effect === 'danger' || asksAlways.has(name)) return true
-  const { url, bookmarked } = (input ?? {}) as { url?: unknown; bookmarked?: unknown }
+  const { url, bookmarked, options } = (input ?? {}) as Record<string, unknown>
   if (name === 'articles.mark') return bookmarked === false
+  // The options of a feed or folder hold standing instructions for the AI.
+  if (name === 'feeds.update' || name === 'folders.update') return options !== undefined
   return (name === 'feeds.add' || name === 'feeds.find') && !isKnownAddress(url, typed)
 }
 
@@ -251,7 +253,8 @@ async function settle(
   chatId: string,
   allowed: string[],
 ): Promise<boolean> {
-  const last = (await readStored(context, chatId)).at(-1)
+  const stored = await readStored(context, chatId)
+  const last = stored.at(-1)
   if (last?.role !== 'assistant' || !last.pending?.length) return false
   const { id, createdAt, pending, ...message } = last
   // Taken off first, so that a double click cannot run anything twice.
@@ -269,7 +272,12 @@ async function settle(
         text: 'The person said no.',
         failed: true,
       })
-    } else await append(context, chatId, await execute(context, registry, call))
+    } else
+      await append(
+        context,
+        chatId,
+        await execute(context, registry, call, typedIn(stored), Boolean(question)),
+      )
   }
   return true
 }
@@ -286,9 +294,7 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
     (chat?.articleId ? await openArticle(context, registry, chat.articleId) : '')
   for (let step = 0; step < maxSteps; step++) {
     const messages = trim(await readStored(context, chatId))
-    const typed = messages
-      .map((message) => (message.role === 'user' ? message.text : ''))
-      .join('\n')
+    const typed = typedIn(messages)
     const answer = await askFor(context, context.userId, 'chat', 'chat', {
       system,
       messages,
@@ -299,7 +305,7 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
     const pending: Pending[] = []
     for (const call of answer.calls) {
       const { command: name = '', input } = readCall(call)
-      const command = Object.fromEntries(chatCommands(registry))[name]
+      const command = commandOf(registry, name)
       if (call.name !== 'run' || !command || !needsYes(name, command, input, typed)) continue
       const about = await namesIn(context, input)
       pending.push({ callId: call.id, name, input, summary: inShort(command.summary), about })
@@ -314,7 +320,7 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
     context.changed('chats')
     if (answer.calls.length === 0 || pending.length > 0) return
     for (const call of answer.calls)
-      await append(context, chatId, await execute(context, registry, call))
+      await append(context, chatId, await execute(context, registry, call, typed))
     context.changed('chats')
   }
   await append(context, chatId, {
@@ -324,13 +330,19 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
   context.changed('chats')
 }
 
+const typedIn = (messages: Message[]) =>
+  messages.map((message) => (message.role === 'user' ? message.text : '')).join('\n')
+
+const commandOf = (registry: Registry, name: string): Command | undefined =>
+  new Map(chatCommands(registry)).get(name)
+
 /** Someone who is asked for a yes should read a name, not an id. */
 async function namesIn(context: Context, input: unknown): Promise<string[]> {
   const ids = Object.entries((input ?? {}) as Record<string, unknown>)
     .filter(([field]) => /^ids?$|Ids?$/.test(field))
     .flatMap(([, value]) => value)
     .filter((value) => typeof value === 'string')
-    .slice(0, 8)
+    .slice(0, 300)
   if (ids.length === 0) return []
   const { db, userId } = context
   const connections = await readConnections(context)
@@ -367,7 +379,13 @@ const safeParse = (text: string): unknown => {
   }
 }
 
-async function execute(context: Context, registry: Registry, call: ToolCall): Promise<Stored> {
+async function execute(
+  context: Context,
+  registry: Registry,
+  call: ToolCall,
+  typed: string,
+  isAllowed = false,
+): Promise<Stored> {
   const reply = (text: string, failed = false): Stored => ({
     role: 'tool',
     callId: call.id,
@@ -375,11 +393,16 @@ async function execute(context: Context, registry: Registry, call: ToolCall): Pr
     text,
     failed,
   })
+  if (call.name !== 'run' && call.name !== 'describe')
+    return reply(`There is no tool named ${call.name}. Use run with the name of a command.`, true)
   const { command: name = '', input } = readCall(call)
-  const command = Object.fromEntries(chatCommands(registry))[name]
+  const command = commandOf(registry, name)
   if (!command) return reply(`There is no command named ${name || call.name}.`, true)
   if (call.name === 'describe')
     return reply(JSON.stringify(z.toJSONSchema(command.input, { io: 'input' })))
+  // Whatever way a call took to get here, this is the last door before it runs.
+  if (!isAllowed && needsYes(name, command, input, typed))
+    return reply('This needs the yes of the person first.', true)
   const parsed = command.input.safeParse(input)
   if (!parsed.success) {
     return reply(

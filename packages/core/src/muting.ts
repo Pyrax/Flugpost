@@ -19,19 +19,26 @@ interface Candidate {
   feedId: string
   folderId: string | null
   muted: number
+  /** Bookmarked or with a note. What someone keeps on purpose is never hidden. */
+  isKept: number
 }
 
-/** Goes through recent articles of one person in small portions. */
-async function* recent({ db, userId, now }: Context, days: number): AsyncGenerator<Candidate> {
+/** Goes through recent articles of one person in small portions, or through everything that is hidden. */
+async function* recent(
+  { db, userId, now }: Context,
+  days: number,
+  isHidden = false,
+): AsyncGenerator<Candidate> {
   let cursor = { time: Number.MAX_SAFE_INTEGER, id: '' }
-  for (let seen = 0; seen < reach; ) {
+  for (let seen = 0; seen < reach || isHidden; ) {
     const rows = await db.all<Candidate & { time: number }>(
       `SELECT a.id, a.title, t.title AS newTitle, t.excerpt AS newExcerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags, a.feed_id AS feedId,
-        s.folder_id AS folderId, ifnull(m.muted, 0) AS muted, a.published_at AS time FROM articles a
+        s.folder_id AS folderId, ifnull(m.muted, 0) AS muted,
+        (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AS isKept, a.published_at AS time FROM articles a
         JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
         LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
         LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
-        WHERE a.published_at > ? AND (a.published_at < ? OR (a.published_at = ? AND a.id > ?)) ORDER BY a.published_at DESC, a.id LIMIT 250`,
+        WHERE ${isHidden ? 'm.muted = 1 AND ' : ''}a.published_at > ? AND (a.published_at < ? OR (a.published_at = ? AND a.id > ?)) ORDER BY a.published_at DESC, a.id LIMIT 250`,
       [userId, userId, userId, now() - days * day, cursor.time, cursor.time, cursor.id],
     )
     yield* rows
@@ -63,10 +70,18 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
   )
   const specs = rules.map(({ spec }) => JSON.parse(spec) as RuleSpec)
   const changes: { id: string; muted: boolean }[] = []
-  for await (const article of recent(context, 45)) {
-    const muted = specs.some((spec) => isHit(spec, article))
+  const check = (article: Candidate) => {
+    const muted = !article.isKept && specs.some((spec) => isHit(spec, article))
     if (muted !== (article.muted === 1)) changes.push({ id: article.id, muted })
   }
+  const seen = new Set<string>()
+  for await (const article of recent(context, 45)) {
+    seen.add(article.id)
+    check(article)
+  }
+  // Without its rule, even something that was hidden long ago comes back.
+  for await (const article of recent(context, 36_500, true))
+    if (!seen.has(article.id)) check(article)
   for (const part of chunk(changes))
     await db.batch(
       part.map(({ id, muted }) => ({

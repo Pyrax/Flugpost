@@ -1,4 +1,4 @@
-/** Counts failures for each key. After a number of them in a span of time, the key has to wait. */
+/** Counts tries for each key. After a number of them in a span of time, the key has to wait. */
 export function createLimit(tries: number, span: number, now: () => number) {
   const seen = new Map<string, { count: number; until: number }>()
   const current = (key: string) => {
@@ -6,13 +6,19 @@ export function createLimit(tries: number, span: number, now: () => number) {
     return entry && entry.until >= now() ? entry : undefined
   }
   return {
-    isBlocked: (key: string) => (current(key)?.count ?? 0) >= tries,
-    fail(key: string) {
+    /** Counts before the answer is known, so that many tries at once do not slip through. */
+    take(key: string): boolean {
+      if ((current(key)?.count ?? 0) >= tries) return false
       const time = now()
       if (seen.size > 5000) for (const [old, { until }] of seen) if (until < time) seen.delete(old)
       const entry = current(key)
       if (entry) entry.count++
       else seen.set(key, { count: 1, until: time + span })
+      return true
+    },
+    giveBack(key: string) {
+      const entry = current(key)
+      if (entry) entry.count--
     },
   }
 }

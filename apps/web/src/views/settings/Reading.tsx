@@ -78,7 +78,7 @@ export function Reading() {
         />
         <Choice
           label={t('Keep read articles')}
-          hint={t('Unread articles and bookmarks always stay.')}
+          hint={t('Unread articles stay for a year, bookmarks and notes always.')}
           value={settings.keepDays}
           options={choices.keep()}
           onChange={(keepDays) => void set({ keepDays })}

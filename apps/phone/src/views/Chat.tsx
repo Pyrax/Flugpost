@@ -1,12 +1,12 @@
 import {
   askText,
   chatPanel,
-  inputLines,
   live,
   type Panel,
   starters,
   stepText,
   useAnswer,
+  useAskLines,
   useSend,
 } from '@flugpost/app/chat'
 import { useData, useRun } from '@flugpost/app/data'
@@ -275,12 +275,7 @@ function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
       {pending.map((question) => (
         <view key={question.callId} className="flex flex-col gap-1">
           <text className="text-base text-ink leading-snug">{askText(question)}</text>
-          {inputLines(question.input).map(([name, value]) => (
-            <text key={name} className="text-muted text-sm leading-snug">
-              {`${name}: `}
-              <text className="text-ink">{value}</text>
-            </text>
-          ))}
+          <Lines question={question} />
         </view>
       ))}
       <view className="flex flex-row gap-3">
@@ -292,5 +287,26 @@ function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
         </Button>
       </view>
     </view>
+  )
+}
+
+function Lines({ question }: { question: Pending }) {
+  const { lines, more } = useAskLines(question)
+  return (
+    <>
+      {lines.map(([name, value]) => (
+        <text key={name} className="text-muted text-sm leading-snug">
+          {`${name}: `}
+          <text className="text-ink">{value}</text>
+        </text>
+      ))}
+      {more ? (
+        <view className="flex flex-row pt-1">
+          <Button small onTap={more}>
+            {t('Show everything')}
+          </Button>
+        </view>
+      ) : null}
+    </>
   )
 }

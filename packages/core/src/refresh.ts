@@ -166,17 +166,23 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
     publishedAt: article.publishedAt ?? now - index * 1000,
   }))
   const known = new Map<string, { title: string; content: string; feedId: string }>()
+  const gone = new Set<string>()
   for (const ids of chunk(incoming.map((article) => article.id))) {
     const rows = await db.all<{ id: string; title: string; content: string; feedId: string }>(
       `SELECT id, title, content, feed_id AS feedId FROM articles WHERE id IN (${marks(ids.length)})`,
       ids,
     )
     for (const row of rows) known.set(row.id, row)
+    const removed = await db.all<{ id: string }>(
+      `SELECT id FROM gone WHERE id IN (${marks(ids.length)})`,
+      ids,
+    )
+    for (const { id } of removed) gone.add(id)
   }
 
   const cutoff = feed.fetched_at ? now - (await longestKeep(db)) * day : 0
   const fresh = incoming.filter(
-    (article) => !known.has(article.id) && article.publishedAt >= cutoff,
+    ({ id, publishedAt }) => !known.has(id) && !gone.has(id) && publishedAt >= cutoff,
   )
   const edited = incoming.filter((article) => {
     const old = known.get(article.id)
@@ -231,14 +237,28 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
   for (const article of edited) {
     statements.push(
       {
-        // It may have been one person's bookmark until now, see sync.ts.
-        sql: 'UPDATE articles SET feed_id = ?, title = ?, excerpt = ?, content = ?, words = ? WHERE id = ?',
+        // It may have been one person's bookmark until now, see sync.ts. Then nothing they wrote into it may stay.
+        sql: `UPDATE articles SET url = ?, title = ?, excerpt = ?, content = ?, words = ?, tags = ?,
+          author = CASE WHEN feed_id = ? THEN coalesce(?, author) ELSE ? END,
+          image_url = CASE WHEN feed_id = ? THEN coalesce(?, image_url) ELSE ? END,
+          full_content = CASE WHEN feed_id = ? THEN full_content END,
+          published_at = CASE WHEN feed_id = ? THEN published_at ELSE ? END, feed_id = ? WHERE id = ?`,
         params: [
-          feed.id,
+          article.url ?? null,
           article.title,
           article.excerpt,
           article.content.slice(0, maxContent),
           article.words,
+          JSON.stringify(article.tags),
+          ...[article.author, article.imageUrl].flatMap((value) => [
+            feed.id,
+            value ?? null,
+            value ?? null,
+          ]),
+          feed.id,
+          feed.id,
+          article.publishedAt,
+          feed.id,
           article.id,
         ],
       },
@@ -324,7 +344,7 @@ async function ruleStatements(
       for (const hit of hits) {
         statements.push({
           sql: `INSERT INTO marks (user_id, article_id, muted, updated_at) VALUES (?, ?, 1, 0)
-            ON CONFLICT (user_id, article_id) DO UPDATE SET muted = 1`,
+            ON CONFLICT (user_id, article_id) DO UPDATE SET muted = bookmarked_at IS NULL AND note IS NULL`,
           params: [row.user_id, hit.id],
         })
       }
@@ -335,7 +355,7 @@ async function ruleStatements(
       for (const hit of hits) {
         statements.push({
           sql: `INSERT INTO marks (user_id, article_id, bookmarked_at, saved_at, updated_at) VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT (user_id, article_id) DO UPDATE SET bookmarked_at = excluded.bookmarked_at,
+            ON CONFLICT (user_id, article_id) DO UPDATE SET bookmarked_at = excluded.bookmarked_at, muted = 0,
             saved_at = excluded.saved_at, updated_at = excluded.updated_at`,
           params: [row.user_id, hit.id, now, now, now],
         })
@@ -418,21 +438,38 @@ async function longestKeep(db: Db): Promise<number> {
   return Math.max(90, ...days)
 }
 
-/** Removes old articles that nobody bookmarked, and feeds that nobody reads. */
+/**
+ * Removes articles that everyone has read or left unread for a year, and feeds that nobody follows. Bookmarks, notes and
+ * the newest articles of every feed stay.
+ */
 export async function prune(system: System): Promise<void> {
   const { db, now } = system
-  const cutoff = now() - (await longestKeep(db)) * day
-  const old = `SELECT a.id FROM articles a WHERE (a.published_at < ? OR NOT EXISTS
-      (SELECT 1 FROM subscriptions s WHERE s.feed_id = a.feed_id AND s.deleted = 0))
-    AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.article_id = a.id AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)) LIMIT 500`
-  for (
-    let rows = await db.all<{ id: string }>(old, [cutoff]);
-    rows.length > 0;
-    rows = await db.all(old, [cutoff])
-  ) {
-    for (const ids of chunk(rows.map((row) => row.id))) {
+  const time = now()
+  const keep = `(ifnull(x.value, 90) + 0)`
+  const old = `SELECT a.n, a.id, a.published_at AS publishedAt, EXISTS
+      (SELECT 1 FROM subscriptions s WHERE s.feed_id = a.feed_id AND s.deleted = 0) AS isFollowed FROM articles a
+    WHERE a.n > ? AND NOT EXISTS
+      (SELECT 1 FROM marks m WHERE m.article_id = a.id AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL))
+    AND NOT EXISTS (SELECT 1 FROM subscriptions s
+      LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
+      LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays'
+      WHERE s.feed_id = a.feed_id AND s.deleted = 0 AND (${keep} = 0 OR a.published_at >
+        ? - ${day} * CASE WHEN ifnull(m.read, 0) = 1 OR ifnull(m.muted, 0) = 1 THEN ${keep} ELSE max(365, ${keep}) END
+        OR a.published_at >= ifnull((SELECT b.published_at FROM articles b WHERE b.feed_id = a.feed_id
+          ORDER BY b.published_at DESC LIMIT 1 OFFSET 9), 0)))
+    ORDER BY a.n LIMIT 500`
+  type Old = { n: number; id: string; publishedAt: number; isFollowed: number }
+  for (let last: Old | undefined, isDone = false; !isDone; ) {
+    const rows: Old[] = await db.all<Old>(old, [last?.n ?? 0, time])
+    for (const part of chunk(rows, 30)) {
+      const ids = part.map(({ id }) => id)
       const list = marks(ids.length)
+      const followed = part.filter(({ isFollowed }) => isFollowed)
       await db.batch([
+        ...followed.map(({ id, publishedAt }) => ({
+          sql: 'INSERT OR IGNORE INTO gone (id, published_at) VALUES (?, ?)',
+          params: [id, publishedAt],
+        })),
         {
           sql: `DELETE FROM articles_fts WHERE rowid IN (SELECT rowid FROM articles WHERE id IN (${list}))`,
           params: ids,
@@ -440,7 +477,10 @@ export async function prune(system: System): Promise<void> {
         { sql: `DELETE FROM articles WHERE id IN (${list})`, params: ids },
       ])
     }
+    last = rows.at(-1)
+    isDone = rows.length < 500
   }
+  await db.run('DELETE FROM gone WHERE published_at < ?', [time - (await longestKeep(db)) * day])
   await db.batch([
     {
       sql: `DELETE FROM feeds WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.feed_id = feeds.id)

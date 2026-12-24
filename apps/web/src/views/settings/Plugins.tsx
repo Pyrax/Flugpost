@@ -65,7 +65,11 @@ export function Plugins() {
   const [url, setUrl] = useState('')
   const [preview, setPreview] = useState<{
     origin: { url?: string; source?: string }
-    plugin: Omit<Manifest, 'code' | 'main'> & { can: string[]; size: number }
+    plugin: Omit<Manifest, 'code' | 'main'> & {
+      can: string[]
+      size: number
+      reachesAnywhere: boolean
+    }
   }>()
   const [open, setOpen] = useState<string>()
   const [busy, setBusy] = useState('')
@@ -75,7 +79,7 @@ export function Plugins() {
     setBusy('preview')
     const plugin = await run('plugins.preview', origin)
     setBusy('')
-    if (plugin) setPreview({ origin, plugin })
+    if (plugin) setPreview({ origin: { url: origin.url, source: plugin.source }, plugin })
   }
 
   const install = async (
@@ -265,9 +269,11 @@ export function Plugins() {
                   : t('It cannot read or change anything.')}
               </p>
             )}
-            {preview.plugin.hosts.length > 0 && (
+            {(preview.plugin.reachesAnywhere || preview.plugin.hosts.length > 0) && (
               <p className="rounded-ui bg-alert-fill p-3 text-on-alert-fill">
-                {t('It can send data to: {hosts}', { hosts: preview.plugin.hosts.join(', ') })}
+                {preview.plugin.reachesAnywhere
+                  ? t('It can open any website, and so pass on what it reads.')
+                  : t('It can send data to: {hosts}', { hosts: preview.plugin.hosts.join(', ') })}
               </p>
             )}
             <div className="flex justify-end gap-2">

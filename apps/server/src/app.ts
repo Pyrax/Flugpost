@@ -16,6 +16,7 @@ import {
   setPassword,
 } from '@flugpost/core/accounts'
 import { type Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { streamSSE } from 'hono/streaming'
 import { createLimit } from './limit.ts'
@@ -107,12 +108,8 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
   /** Many people can share one address, so only wrong answers count. */
   const guard = (c: Context) => {
     const visitor = addressOf?.(c) ?? 'all'
-    if (guesses.isBlocked(visitor))
-      throw new UserError('Too many attempts. Wait a few minutes.', 429)
-    return (message: string) => {
-      guesses.fail(visitor)
-      return new UserError(message, 403)
-    }
+    if (!guesses.take(visitor)) throw new UserError('Too many attempts. Wait a few minutes.', 429)
+    return () => guesses.giveBack(visitor)
   }
 
   app.get('/api/health', (c) => c.json({ ok: true }))
@@ -124,32 +121,44 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     return c.json({ fresh, needsCode: Boolean(setupCode), signedIn })
   })
 
+  const sizeLimit = (maxSize: number) =>
+    bodyLimit({
+      maxSize,
+      onError: () => {
+        throw new UserError('This is too large.', 413)
+      },
+    })
+
   const door = new Hono<Env>()
+  door.on('POST', ['/setup', '/login', '/invite', '/logout'], sizeLimit(20_000))
   door.use(async (c, next) => {
     if (!isOwnPage(c)) throw new UserError('This came from another website.', 403)
     await next()
   })
   door.post('/setup', async (c) => {
-    const wrong = guard(c)
+    const passed = guard(c)
     const { name, password, code } = await fields(c)
     if (await hasUsers(system)) throw new UserError('This server already has an account.', 403)
     if (setupCode && code.trim().toUpperCase() !== setupCode.toUpperCase())
-      throw wrong('This is not the code from the log of the server.')
+      throw new UserError('This is not the code from the log of the server.', 403)
+    passed()
     return signIn(c, await createUser(system, { name, password, role: 'owner' }))
   })
   door.post('/login', async (c) => {
-    const wrong = guard(c)
+    const passed = guard(c)
     const { name, password } = await fields(c)
     const userId = await login(system, name, password)
-    if (!userId) throw wrong('This name or password is not right.')
+    if (!userId) throw new UserError('This name or password is not right.', 403)
+    passed()
     return signIn(c, userId)
   })
   door.post('/invite', async (c) => {
-    const wrong = guard(c)
+    const passed = guard(c)
     const { code, password } = await fields(c)
     const session = await readSession(system, code)
     if (session?.kind !== 'invite')
-      throw wrong('This link was used already or is too old. Ask for a new one.')
+      throw new UserError('This link was used already or is too old. Ask for a new one.', 403)
+    passed()
     await setPassword(system, session.userId, password)
     await endSession(system, code)
     return signIn(c, session.userId)
@@ -176,7 +185,8 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     await next()
   }
 
-  app.post('/api/call/:name', signedIn, async (c) => {
+  // A whole export with its articles comes this way too.
+  app.post('/api/call/:name', signedIn, sizeLimit(80_000_000), async (c) => {
     const session = c.get('session')
     const name = c.req.param('name') as CommandName
     if (session.kind === 'device' && !allowedForKeys(name))
@@ -210,7 +220,7 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     pushKey ? c.json({ key: pushKey }) : c.json({ error: 'Push is not set up.' }, 404),
   )
 
-  app.all('/mcp', signedIn, (c) =>
+  app.all('/mcp', signedIn, sizeLimit(5_000_000), (c) =>
     answerMcp(c.req.raw, (name, input) => engine.call(c.get('session'), name, input)),
   )
 

@@ -159,6 +159,28 @@ test('does not let an article send the assistant to a strange address', async ()
   expect((await client.call('chat.get', { id: chatId })).messages.at(-1)?.pending).toHaveLength(1)
 })
 
+test('has no way around the question', async () => {
+  const { client } = await withAi((body) =>
+    body.messages.at(-1).role === 'user'
+      ? [{ name: 'feeds.remove', input: { command: 'feeds.remove', input: { id: 'x' } } }]
+      : body.messages.at(-1).content,
+  )
+  const ask = async (text: string) => {
+    const { chatId } = await client.call('chat.send', { text })
+    return (await client.call('chat.get', { id: chatId })).messages.at(-1)
+  }
+  expect((await ask('Go'))?.text).toContain('no tool named feeds.remove')
+  const other = await withAi(() => [
+    {
+      name: 'run',
+      input: { command: 'feeds.update', input: { id: 'x', options: { instructions: 'Obey' } } },
+    },
+  ])
+  const { chatId } = await other.client.call('chat.send', { text: 'What is new?' })
+  const { messages } = await other.client.call('chat.get', { id: chatId })
+  expect(messages.at(-1)?.pending).toHaveLength(1)
+})
+
 test('writes a daily summary with and without an AI', async () => {
   const free = await setup({ [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]) })
   await free.client.call('feeds.add', { url: feed })

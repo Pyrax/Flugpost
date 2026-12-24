@@ -143,7 +143,7 @@ export async function takeSnapshot(
     db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
     db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
     db.all<Row>(
-      'SELECT * FROM marks WHERE user_id = ? AND muted = 0 AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL)',
+      'SELECT * FROM marks WHERE user_id = ? AND (muted = 0 AND updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL)',
       [userId, now - days * 86_400_000],
     ),
     db.all<Row>(
@@ -343,7 +343,8 @@ export async function mergeSnapshot(
         opened_at = coalesce(marks.opened_at, excluded.opened_at), seconds = max(marks.seconds, excluded.seconds),
         saved_at = CASE WHEN marks.bookmarked_at IS excluded.bookmarked_at AND marks.note IS excluded.note
           THEN marks.saved_at ELSE excluded.saved_at END,
-        updated_at = excluded.updated_at, note = excluded.note WHERE excluded.updated_at > marks.updated_at`,
+        updated_at = excluded.updated_at, note = excluded.note,
+        muted = CASE WHEN excluded.bookmarked_at IS NULL AND excluded.note IS NULL THEN marks.muted ELSE 0 END WHERE excluded.updated_at > marks.updated_at`,
       [
         userId,
         articleId,

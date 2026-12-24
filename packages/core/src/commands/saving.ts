@@ -13,7 +13,7 @@ const note = command({
     await db.run(
       `INSERT INTO marks (user_id, article_id, note, saved_at, updated_at) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (user_id, article_id) DO UPDATE SET note = excluded.note, saved_at = excluded.saved_at,
-        updated_at = excluded.updated_at`,
+        muted = CASE WHEN excluded.note IS NULL THEN muted ELSE 0 END, updated_at = excluded.updated_at`,
       [userId, id, text.trim() || null, time, time],
     )
     changed('articles')

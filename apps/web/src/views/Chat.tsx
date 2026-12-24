@@ -1,12 +1,12 @@
 import {
   askText,
   chatPanel,
-  inputLines,
   live,
   type Panel,
   starters,
   stepText,
   useAnswer,
+  useAskLines,
   useSend,
 } from '@flugpost/app/chat'
 import { useData, useRun } from '@flugpost/app/data'
@@ -216,7 +216,7 @@ function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
         {pending.map((question) => (
           <li key={question.callId}>
             {askText(question)}
-            <InputView input={question.input} />
+            <InputView question={question} />
           </li>
         ))}
       </ul>
@@ -232,18 +232,25 @@ function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
   )
 }
 
-function InputView({ input }: { input: unknown }) {
-  const lines = inputLines(input)
+function InputView({ question }: { question: Pending }) {
+  const { lines, more } = useAskLines(question)
   if (lines.length === 0) return null
   return (
-    <dl className="mt-1 text-muted text-sm">
-      {lines.map(([name, value]) => (
-        <div key={name} className="flex gap-2">
-          <dt>{name}:</dt>
-          <dd className="min-w-0 break-words text-ink">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <dl className="mt-1 text-muted text-sm">
+        {lines.map(([name, value]) => (
+          <div key={name} className="flex gap-2">
+            <dt>{name}:</dt>
+            <dd className="min-w-0 break-words text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {more && (
+        <button type="button" className="link mt-1 text-sm" onClick={more}>
+          {t('Show everything')}
+        </button>
+      )}
+    </>
   )
 }
 

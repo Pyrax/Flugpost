@@ -87,6 +87,11 @@ const migrations: string[][] = [
       group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
       feed_id TEXT NOT NULL REFERENCES feeds (id) ON DELETE CASCADE, PRIMARY KEY (group_id, feed_id))`,
   ],
+  [
+    // Read articles that were removed while their feed may still list them.
+    'CREATE TABLE gone (id TEXT PRIMARY KEY, published_at INTEGER NOT NULL)',
+    'UPDATE marks SET muted = 0 WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL',
+  ],
 ]
 
 export async function migrate(db: Db): Promise<void> {

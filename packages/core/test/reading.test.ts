@@ -216,6 +216,42 @@ test('mute rules also count for articles that are already here, and can be taken
   expect((await client.call('articles.list', {})).articles).toHaveLength(2)
 })
 
+test('never hides or removes what someone keeps, and keeps unread articles for a year', async () => {
+  const feed = 'https://alpha.example/feed'
+  const many = Array.from({ length: 30 }, (_, index) => ({
+    title: `Story ${index}`,
+    age: (index + 1) * 24,
+  }))
+  const { client, engine, pages, pass } = await setup({ [feed]: rss('Alpha', many) })
+  await client.call('feeds.add', { url: feed })
+  const titles = async (view: 'all' | 'bookmarks' = 'all') =>
+    (await client.call('articles.list', { view, limit: 200 })).articles.map(({ title }) => title)
+  const idOf = async (name: string) =>
+    (await client.call('articles.list', { limit: 200 })).articles.find(
+      ({ title }) => title === name,
+    )?.id ?? ''
+  await client.call('articles.mark', { ids: [await idOf('Story 25')], bookmarked: true })
+  await client.call('articles.mark', { ids: [await idOf('Story 26')], read: false })
+  await client.call('rules.save', { kind: 'mute', name: 'All', spec: { terms: ['Story'] } })
+  expect(await titles('bookmarks')).toEqual(['Story 25'])
+  expect(await titles()).toEqual(['Story 25'])
+  await client.call('rules.remove', { id: (await client.call('rules.list', {}))[0]?.id ?? '' })
+  expect(await titles()).toHaveLength(30)
+
+  await client.call('settings.update', { keepDays: 14 })
+  await engine.prune()
+  const left = await titles()
+  expect(left).toContain('Story 9') // One of the ten newest, although it was read.
+  expect(left).toContain('Story 25')
+  expect(left).toContain('Story 26')
+  expect(left).not.toContain('Story 20')
+  // The feed still lists what was removed. It must not come back as new.
+  pages[feed] = rss('Alpha', [{ title: 'Fresh', age: 0 }, ...many])
+  pass(24 * 60)
+  await engine.tick()
+  expect(await titles()).toHaveLength(left.length + 1)
+})
+
 test('searches in texts and outlets, with exceptions and filters', async () => {
   const { client } = await setup({
     [alpha]: rss('Alpha News', [

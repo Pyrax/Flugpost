@@ -315,7 +315,12 @@ const mark = command({
     const sets = ['updated_at = excluded.updated_at']
     if (read !== undefined) sets.push('read = excluded.read')
     if (bookmarked !== undefined)
-      sets.push('bookmarked_at = excluded.bookmarked_at', 'saved_at = excluded.saved_at')
+      sets.push(
+        'bookmarked_at = excluded.bookmarked_at',
+        ...(bookmarked
+          ? ['saved_at = excluded.saved_at', 'muted = 0']
+          : ['saved_at = CASE WHEN note IS NULL THEN NULL ELSE saved_at END']),
+      )
     const saved = bookmarked ? time : null
     await db.batch(
       ids.map((id) => ({

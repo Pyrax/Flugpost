@@ -1,5 +1,5 @@
 import type { Pending } from '@flugpost/core'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useClient, useRun } from './data.ts'
 import { t } from './language.ts'
 import { store } from './store.ts'
@@ -135,10 +135,17 @@ export const stepText = ({ name, summary }: { name: string; summary: string }) =
   t(done[name] ?? summary)
 
 /** What the assistant wants to do, with the names of what it is about. */
-export const askText = ({ name, summary, about }: Pending) =>
-  [t(name === 'settings.update' ? 'Change your settings' : summary), about?.join(', ')]
+export function askText({ name, summary, about = [] }: Pending): string {
+  const names = about.slice(0, namesInText).join(', ')
+  const rest = about.length - namesInText
+  return [
+    t(name === 'settings.update' ? 'Change your settings' : summary),
+    rest > 0 ? t('{names} and {n} more', { names, n: rest }) : names,
+  ]
     .filter(Boolean)
     .join(': ')
+}
+const namesInText = 5
 
 const words = (name: string) => {
   const text = name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
@@ -155,7 +162,7 @@ const inWords = (value: unknown): string =>
         : String(value)
 
 /** What exactly would be sent, as pairs of a name and a value instead of code. */
-export function inputLines(input: unknown): [string, string][] {
+export function askLines({ input, about = [] }: Pending): [name: string, value: string][] {
   const lines: [string, string][] = []
   const walk = (value: unknown, path: string) => {
     if (typeof value === 'object' && value !== null && !Array.isArray(value))
@@ -166,5 +173,17 @@ export function inputLines(input: unknown): [string, string][] {
     else if (value !== null) lines.push([words(path), inWords(value)])
   }
   walk(input, '')
-  return lines[0]?.[0] ? lines.slice(0, 12).map(([name, value]) => [name, value.slice(0, 200)]) : []
+  const names: typeof lines = about.length > namesInText ? [[t('All'), about.join(', ')]] : []
+  return [...names, ...(lines[0]?.[0] ? lines : [])]
 }
+
+/** A long question starts short, but says so. Nobody should agree to something they were not shown. */
+export function useAskLines(question: Pending) {
+  const [isOpen, setOpen] = useState(false)
+  const all = askLines(question)
+  const isLong = all.length > 12 || all.some(([, value]) => value.length > 240)
+  const lines =
+    isLong && !isOpen ? all.slice(0, 12).map(([name, value]) => [name, cut(value)]) : all
+  return { lines, more: isLong && !isOpen ? () => setOpen(true) : undefined }
+}
+const cut = (text: string) => (text.length > 240 ? `${text.slice(0, 240)}…` : text)

@@ -36,7 +36,9 @@ test('two devices end up the same, whatever the order', async () => {
   await phone.client.call('sync.connect', { kind: 'folder', folder: 'sync' })
   await phone.engine.tick()
 
-  const [article] = (await phone.client.call('articles.list', {})).articles
+  const article = (await phone.client.call('articles.list', {})).articles.find(
+    ({ title }) => title === 'One',
+  )
   phone.pass(1)
   await phone.client.call('articles.mark', {
     ids: [article?.id ?? ''],
