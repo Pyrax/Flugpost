@@ -482,21 +482,64 @@ test('a page that is loaded before the feed brings the edit makes no version of 
 test('a device with only a bookmark knows its whole text among the versions', async () => {
   const { laptop, phone } = await shared([story(first)])
   const id = await idOf(laptop)
-  const load = () => laptop.client.call('articles.loadFull', { id })
-  laptop.pages[link] = page('Twelve people were injured.')
-  await load()
+  const load = (one: Engine, again = false) => one.client.call('articles.loadFull', { id, again })
+  const [before, after] = ['Twelve people were injured.', 'Fifteen people were injured.']
+  laptop.pages[link] = page(before)
+  phone.pages[alpha] = rss('Alpha', [])
+  await load(laptop)
   await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
-  await laptop.visit([story(second)])
-  laptop.pages[link] = page('Fifteen people were injured.')
-  await load()
+  await laptop.visit([{ ...story(second), title: 'Heavy storm' }])
   laptop.pass(5)
+  await laptop.sync()
+  phone.pass(day + 10)
+  await phone.sync()
+  await laptop.sync()
+
+  // The bookmark has the new title, but the whole text is still the one from before the edit.
+  const texts = async (one: Engine) => {
+    const { versions } = await one.client.call('articles.versions', { id })
+    return versions.map(({ title, content, whole }) =>
+      [title, content, whole].map((text) => text?.replace(/<[^>]+>/g, '').slice(0, first.length)),
+    )
+  }
+  const older = ['Storm', first, expect.stringContaining(before)]
+  for (const one of [laptop, phone])
+    expect(await texts(one)).toEqual([['Heavy storm', second, undefined], older])
+  expect(await laptop.client.call('articles.versions', { id })).toMatchObject({ isBehind: false })
+  expect(await phone.client.call('articles.versions', { id })).toMatchObject({ isBehind: true })
+
+  // Whichever device loads the new one, it belongs to the edit from the feed.
+  phone.pages[link] = page(after)
+  await load(phone, true)
+  phone.pass(5)
+  await phone.sync()
+  for (const loads of [false, true]) {
+    laptop.pages[link] = page(after)
+    if (loads) await load(laptop)
+    laptop.pass(day)
+    for (const one of [laptop, phone]) await one.sync()
+    for (const one of loads ? [laptop, phone] : [phone])
+      expect(await texts(one)).toEqual([
+        ['Heavy storm', second, expect.stringContaining(after)],
+        older,
+      ])
+  }
+})
+
+test('an edit of only the title counts where the feed sends the whole article', async () => {
+  const whole = page('Twelve people were injured.').replace(/<.?(html|body|article)>/g, '')
+  const { laptop, phone } = await shared([{ ...story(''), text: whole }])
+  const id = await idOf(laptop)
+  laptop.pages[link] = page('Twelve people were injured.')
+  await laptop.client.call('articles.loadFull', { id })
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await laptop.visit([{ ...story(''), title: 'Heavy storm', text: whole }])
   await laptop.sync()
   phone.pages[alpha] = rss('Alpha', [])
   phone.pass(2 * day)
   await phone.sync()
-  const texts = async (one: Engine) => (await one.client.call('articles.versions', { id })).versions
-  expect(await texts(phone)).toEqual(await texts(laptop))
-  expect(await texts(phone)).toHaveLength(2)
+  for (const one of [laptop, phone])
+    expect(await versionsOf(one, id, 'title')).toEqual(['Storm', 'Heavy storm'])
 })
 
 test('a very long article leaves room for the versions of others', async () => {
