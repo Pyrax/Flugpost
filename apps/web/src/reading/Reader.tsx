@@ -26,7 +26,7 @@ import { type ComponentType, useEffect, useRef, useState } from 'react'
 import { goBack, navigate, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
-import { runArticleAction, usePlugins } from '../plugins/host.tsx'
+import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx'
 import { Button, cx, Loading, Menu, Photo, Problem, Spinner } from '../ui/index.tsx'
 import { useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
@@ -151,6 +151,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
             </div>
           )
         )}
+        <ArticlePanels id={article.id} />
         <Note article={article} />
         <footer className="mt-10 flex flex-wrap items-center gap-3 border-line border-t pt-5">
           {settings?.markdown.vault && (

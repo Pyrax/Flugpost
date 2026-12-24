@@ -40,6 +40,8 @@ export interface FeedSource {
   host?: RegExp
   /** What people write for a place in this service, such as r/linux. Understood everywhere too. */
   short?: RegExp
+  /** For links to anything else at this service: what to look for in the page, and the address it leads to. */
+  inside?: [pattern: RegExp, address: string]
   /** For services that need a search to find the address. */
   search?(text: string, http: Http): Promise<SourceHit[]>
   /** What a person should know before. */
@@ -187,7 +189,11 @@ export const sources: FeedSource[] = [
     about: 'New videos of a channel or a playlist, without an account',
     label: 'Channel or link',
     example: '@veritasium',
-    host: /(^|\.)youtube\.com$/,
+    host: /(^|\.)youtube\.com$|^youtu\.be$/,
+    inside: [
+      /"(?:externalId|channelId)":"(UC[\w-]{22})"/,
+      'https://www.youtube.com/feeds/videos.xml?channel_id=$1',
+    ],
     rules: [
       [/[?&]list=((?:PL|UU|OL)[\w-]+)/, 'https://www.youtube.com/feeds/videos.xml?playlist_id=$1'],
       [
@@ -231,7 +237,7 @@ export const sources: FeedSource[] = [
     group: 'Video and audio',
     about: 'New videos of a person or a channel',
     label: 'Name or link',
-    example: 'staffpicks',
+    example: 'vimeo.com/channels/staffpicks',
     host: /^vimeo\.com$/,
     rules: [
       [/channels\/([\w-]+)/, 'https://vimeo.com/channels/$1/videos/rss'],
@@ -246,20 +252,11 @@ export const sources: FeedSource[] = [
     label: 'Name or link',
     example: 'nasa',
     host: /^soundcloud\.com$/,
-    async search(text, http) {
-      const name = /^(?:.*soundcloud\.com\/)?@?([\w-]+)/.exec(text)?.[1]
-      if (!name) return []
-      const page = await http(`https://soundcloud.com/${name}`)
-      const id = /soundcloud:users:(\d+)/.exec(page.text)?.[1]
-      return id
-        ? [
-            {
-              url: `https://feeds.soundcloud.com/users/soundcloud:users:${id}/sounds.rss`,
-              title: name,
-            },
-          ]
-        : []
-    },
+    rules: [[/^(?:.*soundcloud\.com\/)?@?([\w-]+)/, 'https://soundcloud.com/$1']],
+    inside: [
+      /soundcloud:users:(\d+)/,
+      'https://feeds.soundcloud.com/users/soundcloud:users:$1/sounds.rss',
+    ],
   },
 
   // Social
@@ -414,6 +411,38 @@ export const sources: FeedSource[] = [
     ],
   },
   {
+    id: 'npm',
+    name: 'npm',
+    group: 'Development',
+    about: 'New releases of a JavaScript package',
+    label: 'Package',
+    example: 'react',
+    host: /^(?:www\.)?npmjs\.com$/,
+    async search(text, http) {
+      const name = /\/package\/((?:@[^/]+\/)?[^/?#]+)/.exec(text)?.[1] ?? text
+      const { objects } = await json<{
+        objects: {
+          package: { name: string; description?: string; links?: { repository?: string } }
+        }[]
+      }>(http, `https://registry.npmjs.org/-/v1/search?size=8&text=${encode(name)}`)
+      return objects.flatMap(({ package: { name, description, links } }) => {
+        const project = /github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/#]|$)/.exec(
+          links?.repository ?? '',
+        )?.[1]
+        return project
+          ? [
+              {
+                url: `https://github.com/${project}/releases.atom`,
+                title: name,
+                about: description,
+              },
+            ]
+          : []
+      })
+    },
+    note: 'npm has no feeds of its own, so the releases come from the project on GitHub.',
+  },
+  {
     id: 'pypi',
     name: 'PyPI',
     group: 'Development',
@@ -486,16 +515,17 @@ export const sources: FeedSource[] = [
     isPopular: true,
     group: 'Security',
     about: 'CVE entries by severity, or for one vendor or product',
-    label: 'critical, high, medium, or a vendor',
+    label: 'critical, all, or a vendor',
     example: 'critical',
     rules: [
-      [/^(critical|high|medium|low)$/i, 'https://cvefeed.io/rssfeed/severity/$1.xml'],
+      [/^(?:critical|high)$/i, 'https://cvefeed.io/rssfeed/severity/high.xml'],
+      [/^all$/i, 'https://cvefeed.io/rssfeed/latest.xml'],
       [
         anything,
         'https://news.google.com/rss/search?q=$1+(CVE+OR+vulnerability)&hl=en&gl=US&ceid=US:en',
       ],
     ],
-    note: 'Severities come from cvefeed.io, vendors from a search on Google News.',
+    note: 'The list comes from cvefeed.io, vendors from a search on Google News.',
   },
   {
     id: 'mailing-lists',
@@ -528,15 +558,6 @@ export const sources: FeedSource[] = [
         'https://export.arxiv.org/api/query?search_query=all:%22$1%22&sortBy=submittedDate&sortOrder=descending&max_results=40',
       ],
     ],
-  },
-  {
-    id: 'biorxiv',
-    name: 'bioRxiv',
-    group: 'Science',
-    about: 'New preprints in biology',
-    label: 'Subject',
-    example: 'neuroscience',
-    rules: [[/^([\w ]+)$/, 'https://connect.biorxiv.org/biorxiv_xml.php?subject=$1']],
   },
 
   // Leisure
@@ -618,6 +639,12 @@ export function addressAt(
     if (match) return fill(address, match, language)
   }
   return undefined
+}
+
+/** The address that is written somewhere in a page of the service. */
+export function addressInside({ inside }: FeedSource, page: string): string | undefined {
+  const match = inside?.[0].exec(page)
+  return inside && match ? fill(inside[1], match, 'en') : undefined
 }
 
 /** The service a pasted link belongs to. */

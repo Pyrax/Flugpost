@@ -4,19 +4,28 @@
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data: blob:; connect-src https:; form-action 'none'" />
     <style>
-      body {
-        margin: 0;
-        padding: 24px;
-        box-sizing: border-box;
-        background: var(--panel);
-        color: var(--ink);
-        font: 16px/1.5 var(--font, system-ui), sans-serif;
-      }
+      body { margin: 0; color: var(--ink); font: 16px/1.55 var(--font, system-ui), system-ui, sans-serif; overflow-wrap: break-word; }
+      .page { background: var(--panel); }
+      .page main { max-width: 760px; margin-inline: auto; padding: 32px 24px 64px; }
+      h1 { margin: 0 0 4px; font-size: 28px; font-weight: 600; line-height: 1.2; }
+      h2 { margin: 28px 0 8px; font-size: 19px; font-weight: 600; }
+      .panel h2 { margin-top: 0; font-size: 16px; }
+      p { margin: 0 0 12px; }
       a { color: var(--accent); }
+      a[data-article] { color: inherit; text-decoration: none; }
+      a[data-article]:hover { text-decoration: underline; }
+      .muted { color: var(--muted); font-size: 14px; }
+      .row { display: flex; gap: 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); }
+      .row > :first-child { flex: 1; min-width: 0; }
+      nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
       button { font: inherit; padding: 8px 14px; border: 0; border-radius: 4px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+      nav button, button.quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+      nav button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     </style>
   </head>
   <body>
+    <main></main>
     <script>
       // The outside of a plugin: it knows the app only through messages.
       ;(() => {
@@ -24,16 +33,60 @@
         const hooks = new Map()
         let next = 1
         const send = (message) => parent.postMessage(message, '*')
-        const flugpost = Object.freeze({
-          call: (name, input = {}) =>
-            new Promise((resolve, reject) => {
-              const id = next++
-              calls.set(id, { resolve, reject })
-              send({ type: 'call', id, name, input })
-            }),
+        const ask = (message) =>
+          new Promise((resolve, reject) => {
+            const id = next++
+            calls.set(id, { resolve, reject })
+            send({ ...message, id })
+          })
+
+        // Whatever is put into html`…` is escaped, unless it comes from html itself.
+        class Html {
+          constructor(text) {
+            this.text = text
+          }
+        }
+        const signs = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+        const write = (value) =>
+          value instanceof Html
+            ? value.text
+            : Array.isArray(value)
+              ? value.map(write).join('')
+              : value === undefined || value === null || value === false
+                ? ''
+                : String(value).replace(/[&<>"']/g, (sign) => signs[sign])
+        const html = (parts, ...values) =>
+          new Html(parts.reduce((text, part, index) => text + write(values[index - 1]) + part))
+
+        const main = document.querySelector('main')
+        const flugpost = {
+          call: (name, input = {}) => ask({ type: 'call', name, input }),
+          async fetch(url, options = {}) {
+            const answer = await ask({ type: 'fetch', input: { ...options, url: String(url) } })
+            return { ...answer, json: () => JSON.parse(answer.text) }
+          },
           on: (name, run) => hooks.set(name, run),
+          html,
+          show(content) {
+            main.innerHTML = write(content)
+            return main
+          },
           toast: (text) => send({ type: 'toast', text: String(text) }),
+          copy: (text) => send({ type: 'copy', text: String(text) }),
+          save: (name, text) => send({ type: 'save', name: String(name), text: String(text) }),
+          open: (target) => send({ type: 'open', target: String(target) }),
+        }
+        addEventListener('click', (event) => {
+          const link = event.target.closest?.('a[href], a[data-article]')
+          if (!link || event.defaultPrevented) return
+          event.preventDefault()
+          flugpost.open(link.dataset.article ?? link.href)
         })
+        // A link without an address is not reached by the keyboard.
+        new MutationObserver(() => {
+          for (const link of main.querySelectorAll('a[data-article]:not([href])')) link.href = '#'
+        }).observe(main, { childList: true, subtree: true })
+
         addEventListener('message', async (event) => {
           if (event.source !== parent) return
           const message = event.data
@@ -48,7 +101,13 @@
               document.documentElement.style.setProperty(`--${name}`, value)
             document.documentElement.style.setProperty('--font', message.font)
             document.documentElement.style.colorScheme = message.mode
-            window.flugpost = flugpost
+            document.body.className = message.place
+            if (message.place === 'panel')
+              new ResizeObserver(() =>
+                send({ type: 'height', height: main.childNodes.length ? main.scrollHeight : 0 }),
+              ).observe(main)
+            flugpost.settings = Object.freeze(message.settings)
+            window.flugpost = Object.freeze(flugpost)
             const script = document.createElement('script')
             script.textContent = `(async () => {\n${message.code}\n})().catch((error) => flugpost.toast(error.message)).finally(() => dispatchEvent(new Event('plugin-ready')))`
             addEventListener('plugin-ready', () => send({ type: 'started' }), { once: true })

@@ -113,10 +113,17 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
       input: origin,
       async run(context, input) {
         const { main: _, ...manifest } = await load(context, input)
-        const others = (await read(context)).filter(({ id }) => id !== manifest.id)
+        const list = await read(context)
+        const old = list.find(({ id }) => id === manifest.id)
         await write(context, [
-          ...others,
-          { ...manifest, source: input.url ?? null, enabled: true, installedAt: context.now() },
+          ...list.filter(({ id }) => id !== manifest.id),
+          {
+            ...manifest,
+            source: input.url ?? null,
+            enabled: true,
+            values: old?.values ?? {},
+            installedAt: context.now(),
+          },
         ])
         return { id: manifest.id }
       },
@@ -133,6 +140,46 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
             plugin.id === id ? { ...plugin, enabled } : plugin,
           ),
         )
+      },
+    }),
+    'plugins.configure': command({
+      summary: 'Change the settings of a plugin',
+      effect: 'write',
+      access: 'person',
+      input: z.object({ id: z.string(), values: installedSchema.shape.values }),
+      async run(context, { id, values }) {
+        await write(
+          context,
+          (await read(context)).map((plugin) =>
+            plugin.id === id ? { ...plugin, values: { ...plugin.values, ...values } } : plugin,
+          ),
+        )
+      },
+    }),
+    'plugins.fetch': command({
+      summary: 'Load something from a host that an installed plugin named',
+      effect: 'write',
+      access: 'person',
+      input: z.object({
+        id: z.string(),
+        url: z.url({ protocol: /^https$/ }),
+        method: z.enum(['GET', 'POST', 'PUT', 'PATCH']).default('GET'),
+        headers: z.record(z.string().max(80), z.string().max(4000)).default({}),
+        body: z.string().max(1_000_000).optional(),
+      }),
+      async run(context, { id, url, ...options }) {
+        const plugin = (await read(context)).find((entry) => entry.id === id && entry.enabled)
+        const { hostname } = new URL(url)
+        const isNamed = plugin?.hosts.some((host) =>
+          host.startsWith('*.') ? hostname.endsWith(host.slice(1)) : hostname === host,
+        )
+        if (!isNamed) throw new UserError(`This plugin may not contact ${hostname}.`)
+        const response = await context.http(url, { ...options, maxBytes: 4_000_000 })
+        // A redirect must not lead the plugin to a host the person never saw.
+        const end = new URL(response.url).hostname
+        if (end !== hostname && !plugin?.hosts.includes(end))
+          throw new UserError(`This plugin may not contact ${end}.`)
+        return { ok: response.ok, status: response.status, text: response.text }
       },
     }),
     'plugins.remove': command({

@@ -5,6 +5,22 @@ const color = z
   .regex(/^(#[0-9a-f]{3,8}|(rgb|hsl|oklch|oklab|color)\([\w\s.,%/+-]+\))$/i, 'Use a CSS color.')
 const colors = z.record(z.string().regex(/^[a-z][a-zA-Z0-9-]{0,30}$/), color)
 
+const value = z.union([z.string().max(2000), z.number(), z.boolean()])
+
+/** One thing a person can set for a plugin. The app draws the field. */
+const setting = z.object({
+  id: z.string().regex(/^[a-zA-Z][\w]{0,30}$/),
+  label: z.string().min(1).max(80),
+  hint: z.string().max(200).default(''),
+  kind: z.enum(['text', 'password', 'number', 'switch', 'choice']),
+  /** For a choice: the value and its name. */
+  options: z
+    .array(z.tuple([z.string().max(100), z.string().max(80)]))
+    .max(30)
+    .default([]),
+  default: value.default(''),
+})
+
 /** What a plugin says about itself. The person sees all of it before installing. */
 export const manifestSchema = z.object({
   flugpost: z.literal(1).describe('Version of the plugin format'),
@@ -37,10 +53,13 @@ export const manifestSchema = z.object({
         .default([]),
       /** A page of its own in the sidebar. */
       page: z.object({ title: z.string().min(1).max(30) }).optional(),
+      /** A place of its own below the text of an article. It stays hidden while the code shows nothing. */
+      articlePanel: z.boolean().default(false),
       /** Called with the articles that arrived. */
       newArticles: z.boolean().default(false),
     })
     .prefault({}),
+  settings: z.array(setting).max(12).default([]),
   /** A theme needs no code: it takes the layout of a built-in theme and changes its colors. */
   theme: z
     .object({
@@ -58,6 +77,8 @@ export type Manifest = z.infer<typeof manifestSchema>
 export const installedSchema = manifestSchema.omit({ main: true }).extend({
   source: z.string().nullable(),
   enabled: z.boolean(),
+  /** What the person chose in the settings of this plugin. */
+  values: z.record(z.string(), value).default({}),
   installedAt: z.number(),
 })
 export type Plugin = z.infer<typeof installedSchema>

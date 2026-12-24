@@ -237,7 +237,16 @@ export function Dialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    if (open && !dialog.current?.open) dialog.current?.showModal()
+    if (open && !dialog.current?.open) {
+      dialog.current?.showModal()
+      // The browser would choose the button that closes it. On a phone a field would open the keyboard over the text.
+      if (matchMedia('(pointer: fine)').matches)
+        dialog.current
+          ?.querySelector<HTMLElement>(
+            'input:not([type]), input[type="text"], input[type="url"], input[type="password"], input[type="search"], textarea',
+          )
+          ?.focus()
+    }
     if (!open && dialog.current?.open) dialog.current.close()
   }, [open])
   return (

@@ -2,6 +2,7 @@ export const topics = [
   'World',
   'Technology',
   'Security',
+  'Threat intelligence',
   'Science',
   'Business',
   'Design',
@@ -90,17 +91,95 @@ export const catalog: CatalogFeed[] = [
       'Official warnings of the US agency',
     ],
     ['Google Project Zero', 'https://projectzero.google/feed.xml', 'Deep vulnerability research'],
+    ['The Record', 'https://therecord.media/feed', 'Reporting on cybercrime and espionage'],
+    ['SecurityWeek', 'https://www.securityweek.com/feed/', 'News for security teams'],
+    ['Dark Reading', 'https://www.darkreading.com/rss.xml', 'News for security teams'],
+    ['OpenSSF', 'https://openssf.org/feed/', 'Security of open source software'],
+  ]),
+  ...list('Threat intelligence', 'en', [
+    [
+      'SANS Internet Storm Center',
+      'https://isc.sans.edu/rssfeed_full.xml',
+      'Daily notes on what is being attacked right now',
+    ],
+    [
+      'oss-security',
+      'https://seclists.org/rss/oss-sec.rss',
+      'Where flaws in open source are announced first',
+    ],
+    ['New CVEs', 'https://cvefeed.io/rssfeed/latest.xml', 'Every new entry, many each hour'],
+    [
+      'Zero Day Initiative',
+      'https://www.zerodayinitiative.com/rss/published/',
+      'Advisories for flaws bought from researchers',
+    ],
+    [
+      'Google Threat Intelligence',
+      'https://cloudblog.withgoogle.com/topics/threat-intelligence/rss/',
+      'Campaigns seen by Google and Mandiant',
+    ],
+    [
+      'Microsoft Security',
+      'https://www.microsoft.com/en-us/security/blog/feed/',
+      'Campaigns seen by Microsoft',
+    ],
+    ['Cisco Talos', 'https://blog.talosintelligence.com/rss/', 'Malware and flaws, analysed'],
+    [
+      'Unit 42',
+      'https://unit42.paloaltonetworks.com/feed/',
+      'Threat research of Palo Alto Networks',
+    ],
+    ['Securelist', 'https://securelist.com/feed/', 'Threat research of Kaspersky'],
+    ['SentinelLABS', 'https://www.sentinelone.com/labs/feed/', 'Threat research of SentinelOne'],
+    [
+      'Check Point Research',
+      'https://research.checkpoint.com/feed/',
+      'Threat research and a weekly overview',
+    ],
+    [
+      'The DFIR Report',
+      'https://thedfirreport.com/feed/',
+      'Real intrusions, step by step from the first click',
+    ],
+    ['GreyNoise', 'https://www.greynoise.io/blog/rss.xml', 'What scanners look for this week'],
+    [
+      'Socket',
+      'https://socket.dev/api/blog/feed.atom',
+      'Malicious packages on npm, PyPI and others',
+    ],
+    ['Aikido', 'https://www.aikido.dev/blog/rss.xml', 'Attacks on software supply chains'],
+    [
+      'Kubernetes CVEs',
+      'https://kubernetes.io/docs/reference/issues-security/official-cve-feed/feed.xml',
+      'The official list',
+    ],
+    ['Debian Security', 'https://www.debian.org/security/dsa', 'Security updates for Debian'],
+    [
+      'Ubuntu Security',
+      'https://ubuntu.com/security/notices/rss.xml',
+      'Security updates for Ubuntu',
+    ],
+    [
+      'NCSC',
+      'https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml',
+      'Warnings and advice of the British agency',
+    ],
+  ]),
+  ...list('Threat intelligence', 'de', [
+    [
+      'BSI Warnungen',
+      'https://wid.cert-bund.de/content/public/securityAdvisory/rss',
+      'Meldungen des Bundesamts',
+    ],
+  ]),
+  ...list('Threat intelligence', 'fr', [
+    ['CERT-FR', 'https://cert.cyber.gouv.fr/feed/', 'Alertes et avis officiels'],
   ]),
   ...list('Security', 'de', [
     [
       'heise Security',
       'https://www.heise.de/security/feed.xml',
       'Sicherheitslücken und Hintergründe',
-    ],
-    [
-      'BSI Warnungen',
-      'https://wid.cert-bund.de/content/public/securityAdvisory/rss',
-      'Meldungen des Bundesamts',
     ],
   ]),
   ...list('Science', 'en', [
@@ -201,7 +280,11 @@ export const catalog: CatalogFeed[] = [
   ...list('Space', 'en', [
     ['NASA', 'https://www.nasa.gov/feed/', 'News from the US space agency'],
     ['SpaceNews', 'https://spacenews.com/feed/', 'The space industry'],
-    ['ESA', 'https://www.esa.int/rss', 'News from the European space agency'],
+    [
+      'ESA',
+      'https://www.esa.int/rss/latest-news-homepage.rss',
+      'News from the European space agency',
+    ],
     [
       'Astronomy Picture of the Day',
       'https://apod.com/feed.rss',

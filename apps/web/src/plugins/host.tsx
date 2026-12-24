@@ -1,16 +1,23 @@
 import { messageOf, useClient, useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
-import type { Client, CommandName, Plugin } from '@flugpost/core'
-import { useEffect, useRef } from 'react'
+import { type Client, type CommandName, type Plugin, parseContent, toText } from '@flugpost/core'
+import { useEffect, useRef, useState } from 'react'
+import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
-import { Empty } from '../ui/index.tsx'
+import { Empty, saveFile, toClipboard } from '../ui/index.tsx'
 
 /**
  * Plugins run in a frame without any rights: no cookies, no storage, no access to this page. The frame allows
  * network access only to the hosts the plugin named, and every command goes through the list the person agreed to.
  */
-function connect(frame: HTMLIFrameElement, plugin: Plugin, client: Client) {
+function connect(
+  frame: HTMLIFrameElement,
+  plugin: Plugin,
+  client: Client,
+  place: 'page' | 'panel' | 'action' | 'background',
+  onHeight?: (height: number) => void,
+) {
   const waiting = new Map<number, () => void>()
   let next = 1
   let ready: () => void
@@ -27,6 +34,8 @@ function connect(frame: HTMLIFrameElement, plugin: Plugin, client: Client) {
       name: string
       input: unknown
       text: string
+      target: string
+      height: number
       error?: string
     }
     if (message.type === 'loaded') {
@@ -40,6 +49,11 @@ function connect(frame: HTMLIFrameElement, plugin: Plugin, client: Client) {
         type: 'start',
         code: plugin.code,
         hosts: plugin.hosts,
+        place,
+        settings: {
+          ...Object.fromEntries(plugin.settings.map((entry) => [entry.id, entry.default])),
+          ...plugin.values,
+        },
         mode: mode.get(),
         colors,
         font: style.getPropertyValue('--body'),
@@ -51,15 +65,31 @@ function connect(frame: HTMLIFrameElement, plugin: Plugin, client: Client) {
       waiting.get(message.id)?.()
       if (message.error) toast(`${plugin.name}: ${message.error.slice(0, 200)}`, { tone: 'error' })
     }
-    if (message.type === 'call') {
-      const allowed = plugin.commands.includes(message.name)
+    if (message.type === 'height') onHeight?.(Number(message.height) || 0)
+    if (message.type === 'call' || message.type === 'fetch') {
       try {
-        if (!allowed) throw new Error(`This plugin may not use ${message.name}.`)
-        const result = await client.call(message.name as CommandName, message.input as never)
+        if (message.type === 'call' && !plugin.commands.includes(message.name))
+          throw new Error(`This plugin may not use ${message.name}.`)
+        const result =
+          message.type === 'call'
+            ? await client.call(message.name as CommandName, message.input as never)
+            : await client.call('plugins.fetch', {
+                ...(message.input as object),
+                id: plugin.id,
+              } as never)
         send({ type: 'result', id: message.id, result })
       } catch (error) {
         send({ type: 'result', id: message.id, error: messageOf(error) })
       }
+    }
+    // These touch what the person is doing, so a plugin that works in the background cannot use them.
+    if (place === 'background') return
+    if (message.type === 'copy' && (await toClipboard(message.text.slice(0, 200_000))))
+      toast(t('Copied'))
+    if (message.type === 'save') saveFile(message.name.replace(/[\\/]/g, ' '), message.text)
+    if (message.type === 'open') {
+      if (/^https?:\/\//.test(message.target)) open(message.target, '_blank', 'noopener,noreferrer')
+      else navigate({ view: 'home', article: message.target })
     }
   }
   addEventListener('message', receive)
@@ -95,12 +125,17 @@ const frameFor = (plugin: Plugin) => {
 async function runHidden(
   client: Client,
   plugin: Plugin,
-  hook: string,
+  hook: 'articleAction' | 'newArticles',
   payload: unknown,
 ): Promise<void> {
   const frame = frameFor(plugin)
   frame.hidden = true
-  const connection = connect(frame, plugin, client)
+  const connection = connect(
+    frame,
+    plugin,
+    client,
+    hook === 'articleAction' ? 'action' : 'background',
+  )
   document.body.append(frame)
   try {
     await Promise.race([
@@ -118,16 +153,25 @@ export function usePlugins(): Plugin[] {
   return data?.filter(({ enabled }) => enabled) ?? []
 }
 
+/** What the code of a plugin learns about an article. */
+async function describe(client: Client, id: string) {
+  const [article, file] = await Promise.all([
+    client.call('articles.get', { id }),
+    client.call('markdown.get', { articleId: id }),
+  ])
+  const { title, url, excerpt, author, publishedAt, feedTitle, lang, words, tags } = article
+  return {
+    ...{ id, title, url, excerpt, author, publishedAt, feedTitle, lang, words, tags },
+    markdown: file.content,
+    text: toText(parseContent(article.content)),
+  }
+}
+
 export async function runArticleAction(client: Client, plugin: Plugin, action: string, id: string) {
   try {
-    const [article, file] = await Promise.all([
-      client.call('articles.get', { id }),
-      client.call('markdown.get', { articleId: id }),
-    ])
-    const { title, url, excerpt, author, publishedAt, feedTitle } = article
     await runHidden(client, plugin, 'articleAction', {
       action,
-      article: { id, title, url, excerpt, author, publishedAt, feedTitle, markdown: file.content },
+      article: await describe(client, id),
     })
   } catch (error) {
     toast(messageOf(error), { tone: 'error' })
@@ -145,16 +189,55 @@ export function PluginPage({ id }: { id: string }) {
     if (!plugin || !box.current) return
     const frame = frameFor(plugin)
     frame.className = 'size-full border-0'
-    const connection = connect(frame, plugin, client)
+    const connection = connect(frame, plugin, client, 'page')
     box.current.replaceChildren(frame)
     void connection.hook('page', {})
     return () => {
       connection.close()
       frame.remove()
     }
-  }, [plugin?.id, plugin?.code, client, now])
+  }, [plugin?.id, plugin?.code, plugin?.values, client, now])
   if (!plugin) return <Empty title={t('This plugin is not installed')} />
   return <div ref={box} className="panel size-full overflow-hidden" />
+}
+
+/** The places of plugins below the text of an article. */
+export const ArticlePanels = ({ id }: { id: string }) =>
+  usePlugins()
+    .filter(({ hooks }) => hooks.articlePanel)
+    .map((plugin) => <ArticlePanel key={plugin.id} id={id} plugin={plugin} />)
+
+function ArticlePanel({ id, plugin }: { id: string; plugin: Plugin }) {
+  const client = useClient()
+  const box = useRef<HTMLDivElement>(null)
+  const now = mode.use()
+  const [height, setHeight] = useState(0)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the panel starts again in the new colors
+  useEffect(() => {
+    if (!box.current) return
+    let connection: ReturnType<typeof connect> | undefined
+    const frame = frameFor(plugin)
+    frame.className = 'size-full border-0'
+    void describe(client, id)
+      .then((article) => {
+        if (!box.current) return
+        connection = connect(frame, plugin, client, 'panel', setHeight)
+        box.current.replaceChildren(frame)
+        return connection.hook('articlePanel', { article })
+      })
+      .catch(() => {})
+    return () => {
+      connection?.close()
+      frame.remove()
+    }
+  }, [id, plugin.id, plugin.code, plugin.values, client, now])
+  return (
+    <div
+      ref={box}
+      className={height > 0 ? 'mt-8 overflow-hidden rounded-ui border border-line p-4' : 'h-0'}
+      style={height > 0 ? { height: height + 34 } : undefined}
+    />
+  )
 }
 
 /** Tells plugins that asked for it about articles that have arrived while the app is open. */
