@@ -2,8 +2,8 @@ import { t } from '@flugpost/app/language'
 import { Globe, Link } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { platform } from '../app/platform.ts'
+import { copy } from '../reading/actions.ts'
 import { ActionList } from '../ui/menu.tsx'
-import { copy } from './actions.ts'
 
 interface Clicked {
   url: string

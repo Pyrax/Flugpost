@@ -2,8 +2,8 @@ import { knownArticle, queries } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { Ellipsis } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { held } from './ArticleMenu.tsx'
-import { articleAt, useQuickActions } from './quick.tsx'
+import { held } from '../reading/ArticleMenu.tsx'
+import { articleAt, useQuickActions } from '../reading/quick.tsx'
 
 /** A photo that is narrower than this has no room for the buttons. */
 const wide = 180

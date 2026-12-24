@@ -5,8 +5,8 @@ import { FolderPlus } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { useAlertCount } from '../app/alerts.ts'
 import { pathOf, type Route } from '../app/router.ts'
+import { Pointed } from '../mouse/late.tsx'
 import { Count } from '../ui/index.tsx'
-import { Pointed } from './Pointed.tsx'
 import { Swipes } from './Swipes.tsx'
 
 /** How far the line was moved. It is the same line above the front page and above a list. */
