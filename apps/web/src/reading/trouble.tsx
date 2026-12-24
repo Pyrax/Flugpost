@@ -1,7 +1,7 @@
 import { holdsRows, queries, useClient } from '@flugpost/app/data'
 import { renewHome } from '@flugpost/app/home'
-import { t } from '@flugpost/app/language'
-import { newerText, refreshing, useRefresh } from '@flugpost/app/lists'
+import { plural, t } from '@flugpost/app/language'
+import { refreshing, useRefresh } from '@flugpost/app/lists'
 import { ArrowUp } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { isAtTop, navigate, readRoute } from '../app/router.ts'
@@ -89,6 +89,6 @@ export const Newer = ({ count, onShow }: { count: number; onShow: () => void }) 
       onClick={onShow}
     >
       <ArrowUp className="size-4" />
-      {newerText(count)}
+      {plural(count, '{n} new article', '{n} new articles')}
     </button>
   )
