@@ -77,11 +77,16 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   const home = page.locator('.home')
   const story = home.getByRole('link', { name: /Flamingos return/ }).first()
   await story.scrollIntoViewIfNeeded()
-  const place = await home.evaluate((box) => box.scrollTop)
+  // The page is as far down as before, and the same story is under the finger again.
+  const where = async () => [
+    await home.evaluate((box) => box.scrollTop),
+    Math.round((await story.boundingBox())?.y ?? 0),
+  ]
+  const place = await where()
   await story.click()
   await expect(page.getByRole('heading', { level: 1, name: /Flamingos return/ })).toBeVisible()
   await page.goBack()
-  await expect.poll(() => home.evaluate((box) => box.scrollTop)).toBe(place)
+  await expect.poll(where).toEqual(place)
 
   await page.goto('/#/settings/connections')
   await page.getByRole('button', { name: 'Telegram' }).click()
@@ -100,6 +105,15 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
       await page.getByText(mode, { exact: true }).click()
       await page.getByRole('link', { name: 'Home' }).click()
       await expect(page.getByRole('link', { name: /Night trains return/ }).first()).toBeVisible()
+    }
+    // The navigation stays where it is when another page opens.
+    const nav = page.getByRole('navigation', { name: 'Main' }).first()
+    const left = async () => Math.round((await nav.boundingBox())?.x ?? 0)
+    const place = await left()
+    for (const name of ['Bookmarks', 'Feeds', 'Home']) {
+      await nav.getByRole('link', { name }).click()
+      await expect(nav.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
+      expect(Math.abs((await left()) - place)).toBeLessThan(2)
     }
     // An article that was opened on Home has to scroll in every theme.
     await page.setViewportSize({ width: 1280, height: 420 })
