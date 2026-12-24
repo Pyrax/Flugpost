@@ -219,8 +219,12 @@ async function stateOf(
       // Its feeds and folders together say where it looks, also when only one of them changes.
       return pickFrom(await read<Rule[]>('rules.list'), {
         ...input,
+        kind: '',
         ...(input.spec ? { spec: { ...fieldsOf(input.spec), feeds: [], folders: [] } } : {}),
       })
+    case 'rules.remove':
+      // Whether it is an alert or a filter.
+      return pickFrom(await read<Rule[]>('rules.list'), { kind: '' })
     case 'articles.note': {
       const mark = await first<{ note: string | null }>(
         db,

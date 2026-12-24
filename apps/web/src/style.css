@@ -59,7 +59,7 @@
 @media (max-width: 820px) {
   :root {
     --top: 58px;
-    --gutter: 20px;
+    --gutter: 1.25rem;
   }
 }
 :root[data-text="small"] {

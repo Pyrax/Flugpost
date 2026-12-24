@@ -24,6 +24,7 @@ export function Discover() {
   const [language, setLanguage] = useState<Choice>(() => languageFrom(navigator.languages))
   const finder = useAddFeed(openFeed)
   const query = finder.text
+  const isSearch = query.trim() !== ''
   const words = useDeferredValue(query)
   const isWebsite = isAddress(query)
   const { busy, follow } = useFollow(openFeed)
@@ -43,15 +44,18 @@ export function Discover() {
           label={t('Outlet, service or address')}
           placeholder={t('Name or address')}
           value={query}
-          onChange={(event) => finder.setText(event.target.value)}
+          onChange={(event) => {
+            finder.setText(event.target.value)
+            // A search looks through every topic and language.
+            setTopic(undefined)
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && isWebsite) void finder.find()
           }}
         />
         <Select
           aria-label={t('Language')}
-          // A search looks through every language.
-          value={query.trim() ? 'every' : language}
+          value={isSearch ? 'every' : language}
           onChange={(event) => setLanguage(event.target.value as Choice)}
         >
           <option value="every">{t('Every language')}</option>
@@ -77,7 +81,7 @@ export function Discover() {
         </div>
       )}
       {!topic && <Sources query={words} language={own ?? 'en'} />}
-      {!isWebsite && (
+      {!isSearch && (
         <Segments<string>
           label={t('Topic')}
           value={topic ?? ''}
@@ -88,7 +92,7 @@ export function Discover() {
       )}
       {!data && <Waiting for={['discover.browse']} />}
       {data?.length === 0 && !isWebsite && !(words && services.length > 0) && (
-        <div className="grid gap-4 py-6">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 py-6">
           <p className="text-muted">
             {t('No feed matches. You can also type the address of any website.')}
           </p>

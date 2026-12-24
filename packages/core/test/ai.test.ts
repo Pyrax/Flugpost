@@ -181,6 +181,14 @@ test('says why an AI service cannot be connected', async () => {
   // On a phone, what needs a computer comes last.
   const { providers } = await client.call('ai.state', {})
   expect(providers.slice(-2).map(({ id }) => id)).toEqual(['ollama', 'lm-studio'])
+
+  refuse(401)
+  await expect(connect('custom', 'https://ai.example/v1')).rejects.toThrow('The service did not')
+  // The numbers of the computer are enough.
+  refuse(200, { models: [{ name: 'gemma4' }] })
+  await connect('ollama', '192.168.1.20')
+  const [{ baseUrl } = {}] = (await client.call('ai.state', {})).own.connections
+  expect(baseUrl).toBe('http://192.168.1.20:11434/v1')
 })
 
 test('asks the models of Cloudflare each in their own way', async () => {
@@ -257,6 +265,10 @@ test('tells when an AI sends nothing usable, and does not pay for it again', asy
   await expect(client.call('summaries.create', { period: 'day' })).rejects.toThrow(
     'no usable answer',
   )
+  // Whoever took the advice and chose another model does not read about the one of before.
+  const [{ id } = { id: '' }] = (await client.call('ai.state', {})).own.connections
+  await client.call('ai.assign', { role: 'texts', connection: id, model: 'other' })
+  expect((await client.call('ai.state', {})).trouble).toBeUndefined()
 })
 
 test('asks an AI before an alert with a question', async () => {
@@ -390,6 +402,23 @@ test('tells a no from something that failed', async () => {
     ['articles.get', 'problem'],
     ['feeds.remove', 'refused'],
   ])
+})
+
+test('takes a question back that got no answer, so that it can be asked again', async () => {
+  let isBusy = true
+  const { client } = await withAi(() => {
+    if (isBusy) throw new TypeError('fetch failed')
+    return 'Hello.'
+  })
+  const ask = (text: string, chatId?: string) => client.call('chat.send', { text, chatId })
+  await expect(ask('Hi')).rejects.toThrow('could not be reached')
+  expect(await client.call('chat.list', {})).toEqual([])
+  isBusy = false
+  const { chatId } = await ask('Hi')
+  isBusy = true
+  await expect(ask('And now?', chatId)).rejects.toThrow('could not be reached')
+  const { messages } = await client.call('chat.get', { id: chatId })
+  expect(messages.map(({ text }) => text)).toEqual(['Hi', 'Hello.'])
 })
 
 test('only administrators of a server let it start programs', async () => {

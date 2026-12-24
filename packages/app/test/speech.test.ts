@@ -133,6 +133,7 @@ test('The version that someone chose is read out, with its title', async () => {
       originalExcerpt: '',
     },
   } as unknown as Article
+  const { change } = article
   const parts = async () => {
     await listenToArticle(article)
     return speech.get()?.parts
@@ -142,5 +143,11 @@ test('The version that someone chose is read out, with its title', async () => {
   expect(await parts()).toEqual(['京都の入場制限', '最初の段落。'])
   preferOriginal('kyoto', false)
   expect(await parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
+  // The voice for the text cannot say a title in another language.
+  article.change = { ...change, content: null } as Article['change']
+  article.content =
+    '<p>Die Tempel sind voll, und das ist nicht der einzige Grund für die Stadt.</p>'
+  expect((await parts())?.[0]).toBe('京都の入場制限')
+  expect(speech.get()).toMatchObject({ title: 'Kyoto limits visitors', lang: 'de' })
   stopListening()
 })

@@ -16,6 +16,7 @@ const pairs: [keyof Colors, keyof Colors, number][] = [
   ['ai', 'panel', 4.5],
   ['ai', 'raised', 4.5],
   ['alert', 'panel', 4.5],
+  ['alert', 'raised', 4.5],
   ['onAccent', 'accent', 4.5],
   ['onAlertFill', 'alertFill', 4.5],
   ['onScene', 'scrim', 4.5],
