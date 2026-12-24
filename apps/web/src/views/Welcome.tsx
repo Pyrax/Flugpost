@@ -6,7 +6,7 @@ import { languages } from '@flugpost/core'
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { platform } from '../app/platform.ts'
-import { navigate } from '../app/router.ts'
+import { navigate, readRoute, useLayer } from '../app/router.ts'
 import { useShell } from '../app/shell.ts'
 import { play } from '../app/sound.ts'
 import type { ThemeModule } from '../themes/types.ts'
@@ -26,6 +26,7 @@ export function Welcome({
   onSync: () => void
 }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
+  useLayer(step === 'look', () => setStep('feeds'))
   // Lives here, so that whoever comes back finds the topics as they were.
   const feeds = useFirstFeeds(languageFrom(navigator.languages))
   useShell(true)
@@ -68,7 +69,7 @@ export function Welcome({
                     if (detail > 1) return
                     play('news')
                     onDone()
-                    navigate({ view: 'home' })
+                    if (readRoute().view !== 'home') navigate({ view: 'home' })
                   }}
                 >
                   {t('Start reading')} <ArrowRight className="size-4" />
