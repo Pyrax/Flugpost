@@ -279,15 +279,15 @@ export const knownArticle = (id: string): ArticleRow | undefined =>
     .flatMap(([, data]) => data?.pages.flatMap(({ articles }) => articles) ?? [])
     .find((row) => row.id === id)
 
-/** Articles whose marks are on their way to the engine. What it says about them may be older than the screen. */
-const marking = new Set<string>()
+/** Marks on their way to the engine. What it says about their articles may be older than the screen. */
+const marking = new Set<Input<'articles.mark'>>()
 
 export function useMarks() {
   const run = useRun()
   const save = async (input: Input<'articles.mark'>) => {
-    for (const id of input.ids) marking.add(id)
+    marking.add(input)
     const answer = await run('articles.mark', input)
-    for (const id of input.ids) marking.delete(id)
+    marking.delete(input)
     return answer !== false
   }
   const read = async (ids: string[], read = true) => {
@@ -352,8 +352,9 @@ export function useLiveUpdates(
       client.subscribe((event) => {
         if (event.type !== 'changed' || !event.marks) return
         const { ids, ...patch } = event.marks
+        const own = new Set([...marking].flatMap(({ ids }) => ids))
         patchArticles(
-          ids.filter((id) => !marking.has(id)),
+          ids.filter((id) => !own.has(id)),
           patch,
         )
       }),
