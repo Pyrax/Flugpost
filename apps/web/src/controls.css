@@ -203,6 +203,20 @@
   gap: 1.1rem;
   padding: 1.4rem 1.5rem 1.5rem;
 }
+/* The button at the end of a long window is in sight from the beginning. */
+.dialog-end {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: end;
+  margin: 0 -1.5rem -1.5rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.dialog:has(.dialog-end) {
+  scroll-padding-bottom: 5rem;
+}
 
 .field {
   display: flex;
@@ -314,6 +328,7 @@ textarea.input {
 /* Rows to choose from, such as the feeds of a folder. */
 .choices {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   max-height: 14rem;
   padding: 0.75rem;

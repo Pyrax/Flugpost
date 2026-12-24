@@ -154,7 +154,7 @@
     position: relative;
     overflow-x: clip;
     display: grid;
-    grid-template-rows: 1fr auto;
+    grid-template: 1fr auto / minmax(0, 1fr);
     gap: 2rem;
     min-height: max(calc(100dvh - var(--top)), 36rem);
     padding: clamp(1.4rem, 4.4vh, 3.2rem) var(--gutter) clamp(1.4rem, 3.4vh, 2.4rem);

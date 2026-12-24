@@ -13,7 +13,7 @@ export function NothingHere({ route }: { route: Route }) {
   const hint = useSearchHint(route.view === 'search' ? route.id : undefined)
   const isFiltered = onlyUnread.use()
   const { data } = useData('feeds.list')
-  if (data?.feeds.length === 0 && (route.view === 'unread' || route.view === 'all'))
+  if (data?.feeds.length === 0 && ['unread', 'all', 'folder'].includes(route.view))
     return (
       <Empty
         title={t('No feeds yet')}

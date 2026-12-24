@@ -255,14 +255,17 @@ const update = command({
   },
 })
 
+const findFolder = async ({ db, userId }: Context, name: string) =>
+  (
+    await db.all<{ id: string; name: string }>(
+      'SELECT id, name FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY position',
+      [userId],
+    )
+  ).find((folder) => isSameName(folder.name, name))
+
 /** The folder with this name, which is made if there is none yet. */
 export async function folderNamed(context: Context, name: string): Promise<string> {
-  const { db, userId } = context
-  const folders = await db.all<{ id: string; name: string }>(
-    'SELECT id, name FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY position',
-    [userId],
-  )
-  const folder = folders.find((folder) => isSameName(folder.name, name))
+  const folder = await findFolder(context, name)
   return folder?.id ?? (await addFolder.run(context, { name })).id
 }
 
@@ -487,11 +490,15 @@ const exportOpml = command({
   },
 })
 
+const nameIsTaken = 'You already have a folder with this name.'
+
 const addFolder = command({
   summary: 'Create an empty folder for feeds',
   effect: 'write',
   input: z.object({ name: z.string().trim().min(1, 'Enter a name.').max(80) }),
-  async run({ db, userId, now, changed }, { name }) {
+  async run(context, { name }) {
+    const { db, userId, now, changed } = context
+    if (await findFolder(context, name)) throw new UserError(nameIsTaken)
     const id = newId(now())
     await db.run(
       `INSERT INTO folders (id, user_id, name, position, updated_at) VALUES (?, ?, ?,
@@ -511,7 +518,10 @@ const updateFolder = command({
     name: z.string().trim().min(1, 'Enter a name.').max(80).optional(),
     options: folderOptions.optional(),
   }),
-  async run({ db, userId, now, changed }, { id, name, options }) {
+  async run(context, { id, name, options }) {
+    const { db, userId, now, changed } = context
+    const same = name && (await findFolder(context, name))
+    if (same && same.id !== id) throw new UserError(nameIsTaken)
     await db.run(
       `UPDATE folders SET name = coalesce(?, name), options = json_patch(options, ?), updated_at = ? WHERE user_id = ? AND id = ?`,
       [name ?? null, JSON.stringify(options ?? {}), now(), userId, id],

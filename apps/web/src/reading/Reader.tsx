@@ -157,7 +157,7 @@ function Body({ article, list }: { article: Article; list: Route }) {
           <h1 className="reader-title head" lang={langOf(head, 'title')} dir="auto">
             {head.title || t('Untitled')}
           </h1>
-          <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
+          <div className="wrap-anywhere mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
             <a
               href={pathOf({ view: 'feed', id: article.feedId })}
               className="font-semibold text-ink hover:underline"

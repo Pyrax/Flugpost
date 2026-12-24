@@ -411,6 +411,11 @@ body:has(.chat-panel) .toasts {
   display: block;
   position: relative;
 }
+/* A long name of an outlet is cut off, and does not make the page wider than the screen. */
+.story,
+.story-text {
+  min-width: 0;
+}
 /* Only words such as Rentenversicherungsleistungsverbesserungsgesetz are divided. */
 .story-title,
 .reader-title,
