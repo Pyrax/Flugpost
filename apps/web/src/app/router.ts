@@ -117,8 +117,11 @@ export function useLayer(isOpen: boolean, close: () => void): void {
   latest.current = close
   useEffect(() => {
     if (!isOpen) return
-    entry = { step: entry.step + 1, isLayer: true }
-    history.pushState(entry, '')
+    // What was closed before may have left its entry, and then that one serves again.
+    if (!entry.isLayer || layers.some(({ step }) => step === entry.step)) {
+      entry = { step: entry.step + 1, isLayer: true }
+      history.pushState(entry, '')
+    }
     const layer = { step: entry.step, close: () => latest.current() }
     layers.push(layer)
     return () => {

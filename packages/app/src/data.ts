@@ -197,6 +197,15 @@ export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
   }
 }
 
+/** An article that some list or page has loaded already. */
+export const knownArticle = (id: string): ArticleRow | undefined =>
+  queries.getQueryData<ArticleRow>(['articles.get', { id }]) ??
+  queries.getQueryData<ArticleRow[]>(['articles.top', {}])?.find((row) => row.id === id) ??
+  queries
+    .getQueriesData<InfiniteData<ListPage>>({ queryKey: ['articles.list'] })
+    .flatMap(([, data]) => data?.pages.flatMap(({ articles }) => articles) ?? [])
+    .find((row) => row.id === id)
+
 export function useMarks() {
   const run = useRun()
   const read = async (ids: string[], read = true) => {

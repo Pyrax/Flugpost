@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./parts.css" layer(components);
+@import "./touch.css";
 
 @theme inline {
   --color-*: initial;
@@ -202,8 +203,9 @@
     min-width: 13rem;
     max-width: min(22rem, calc(100vw - 16px));
     max-height: min(34rem, calc(100dvh - 16px - var(--inset-top) - var(--inset-bottom)));
+    padding: 0;
     overflow-y: auto;
-    padding: 6px;
+    overscroll-behavior: contain;
     background: var(--raised);
     color: var(--ink);
     border: 1px solid var(--line);
@@ -213,6 +215,19 @@
     font-size: 0.9375rem;
     font-weight: 500;
     letter-spacing: normal;
+  }
+  .menu::backdrop {
+    background: none;
+  }
+  .menu-body {
+    padding: 6px;
+    outline: none;
+  }
+  .menu-title {
+    padding: 0.5rem 0.75rem 0.6rem;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: break-word;
   }
   .menu-item {
     display: flex;
