@@ -32,6 +32,8 @@ interface Bridge {
    */
   bars(isDarkAbove: boolean, isDarkBelow: boolean, ground: string): void
   remember(key: string, value: string): void
+  /** What the next start shows first, or an empty text, and a list with the pictures it needs. */
+  keepFront(front: string, photos: string): void
   finished(): void
 }
 

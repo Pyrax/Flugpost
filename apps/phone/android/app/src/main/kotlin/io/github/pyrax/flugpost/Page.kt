@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.res.Configuration
 import android.provider.Settings
 import android.text.format.DateFormat
+import com.lynx.tasm.LynxLoadMeta
 import com.lynx.tasm.LynxView
 import com.lynx.tasm.LynxViewBuilder
-import com.lynx.tasm.provider.AbsTemplateProvider
+import com.lynx.tasm.TemplateBundle
+import com.lynx.tasm.TemplateBundleOption
+import com.lynx.tasm.TemplateData
 import com.lynx.xelement.input.LynxUIInput
 import com.lynx.xelement.input.LynxUIInputShadowNode
 import com.lynx.xelement.input.LynxUITextArea
@@ -23,6 +26,7 @@ import java.text.DateFormatSymbols
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /** The page with all screens and the engine. The app shows it, and the background work runs it without showing it. */
 object Page {
@@ -30,20 +34,20 @@ object Page {
     private const val BUNDLE = "main.lynx.bundle"
     private val files = Executors.newSingleThreadExecutor()
 
-    private class Assets(private val context: Context) : AbsTemplateProvider() {
-        override fun loadTemplate(url: String, callback: Callback) {
-            files.execute {
-                try {
-                    callback.onSuccess(context.assets.open(url).use { it.readBytes() })
-                } catch (error: Exception) {
-                    callback.onFailed(error.message)
-                }
-            }
+    private lateinit var bundle: Future<TemplateBundle>
+
+    /** Reads the file with all screens while Android is still preparing the window. */
+    fun prepare(context: Context) {
+        val options = TemplateBundleOption.Builder().setUrl(BUNDLE).setContextPoolSize(1).build()
+        bundle = files.submit<TemplateBundle> {
+            TemplateBundle.fromTemplate(context.assets.open(BUNDLE).use { it.readBytes() }, options)
         }
     }
 
     fun build(context: Context): LynxView = LynxViewBuilder().apply {
-        setTemplateProvider(Assets(context.applicationContext))
+        // The first start compiles the engine and keeps the result for the next ones.
+        setEnableUserBytecode(true)
+        setBytecodeSourceUrl(BUNDLE)
         addBehaviors(
             listOf(
                 object : Behavior("input") {
@@ -71,9 +75,15 @@ object Page {
         defaultFocusHighlightEnabled = false
     }
 
-    fun start(view: LynxView, props: Map<String, Any>) {
+    /** Draws the first screen right away, on this thread. `front` is what it shows until the engine is there. */
+    fun start(view: LynxView, props: Map<String, Any>, front: String = "") {
         view.updateGlobalProps(props)
-        view.renderTemplateUrl(BUNDLE, "")
+        val page = LynxLoadMeta.Builder().apply {
+            setUrl(BUNDLE)
+            setTemplateBundle(bundle.get())
+            setInitialData(TemplateData.fromMap(mapOf("front" to front)))
+        }
+        view.loadTemplate(page.build())
     }
 
     /** What the page needs to know about the phone. Lynx has no Intl, so the way to write dates comes from here. */

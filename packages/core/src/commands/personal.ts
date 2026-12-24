@@ -14,11 +14,11 @@ const home = command({
   summary:
     'Overview: unread count, what is new since the last visit and the stories most outlets report on',
   effect: 'read',
-  input: z.object({}),
-  async run({ db, userId, now }) {
+  input: z.object({ at: z.number().optional().describe('Answer for this time instead of now') }),
+  async run({ db, userId, now }, { at = now() }) {
     const visit = await readValue<Visit>(db, userId, visitKey)
-    const before = visit && sinceOf(visit, now())
-    const since = before ?? now() - day
+    const before = visit && sinceOf(visit, at)
+    const since = before ?? at - day
     const mine = `FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id WHERE ifnull(m.muted, 0) = 0`
     // A feed that was just added brings its past along, which is not news.
@@ -28,17 +28,17 @@ const home = command({
         db,
         `SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS unread, ifnull(sum(${isNew} AND ifnull(m.read, 0) = 0), 0) AS fresh,
           ifnull(sum(${isNew}), 0) AS arrived, ifnull(sum(a.published_at > ?), 0) AS today, count(DISTINCT CASE WHEN a.published_at > ? THEN a.feed_id END) AS feeds ${mine}`,
-        [since, since, since, since, now() - day, now() - day, userId],
+        [since, since, since, since, at - day, at - day, userId],
       ),
       db.all<{ storyId: string; id: string; title: string; outlets: number; publishedAt: number }>(
         `SELECT a.story_id AS storyId, a.id, a.title, count(DISTINCT a.feed_id) AS outlets, max(a.published_at) AS publishedAt
           ${mine} AND a.published_at > ? GROUP BY a.story_id HAVING outlets > 1 ORDER BY outlets DESC, publishedAt DESC LIMIT 5`,
-        [userId, now() - 1.5 * day],
+        [userId, at - 1.5 * day],
       ),
       first<{ count: number }>(
         db,
         'SELECT count(*) AS count FROM marks WHERE user_id = ? AND opened_at > ?',
-        [userId, now() - day],
+        [userId, at - day],
       ),
     ])
     return {

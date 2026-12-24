@@ -18,6 +18,7 @@ import { Header } from '../ui/header.tsx'
 import {
   Below,
   Button,
+  cx,
   Empty,
   IconButton,
   Loading,
@@ -108,6 +109,31 @@ export const Day = ({ name }: { name: string }) => (
   </view>
 )
 
+/** What has arrived since the list was loaded is only offered, so that nothing moves under the reader. */
+export const Newer = ({
+  count,
+  onTap,
+  className = 'top-3',
+}: {
+  count: number
+  onTap: () => void
+  className?: string
+}) =>
+  count > 0 ? (
+    <view className={cx('absolute right-0 left-0 flex flex-row justify-center', className)}>
+      <Button look="solid" small icon={ArrowUp} onTap={onTap}>
+        {plural(count, '{n} new article', '{n} new articles')}
+      </Button>
+    </view>
+  ) : null
+
+export const toTop = (listId: string) =>
+  lynx
+    .createSelectorQuery()
+    .select(`#${listId}`)
+    .invoke({ method: 'scrollToPosition', params: { index: 0 } })
+    .exec()
+
 const titles: Partial<Record<Route['view'], () => string>> = {
   unread: () => t('Unread'),
   all: () => t('All articles'),
@@ -151,13 +177,6 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
     settings?.readOnScroll ?? false,
     (passed) => void marks.readStories(passed),
   )
-  const toTop = () =>
-    lynx
-      .createSelectorQuery()
-      .select(`#${listId.current}`)
-      .invoke({ method: 'scrollToPosition', params: { index: 0 } })
-      .exec()
-
   const title =
     view === 'feed'
       ? feeds?.feeds.find((feed) => feed.id === id)?.title
@@ -274,22 +293,14 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
             </list-item>
           </list>
         </Refreshable>
-        {newer > 0 ? (
-          <view className="absolute top-3 right-0 left-0 flex flex-row justify-center">
-            <Button
-              look="solid"
-              small
-              icon={ArrowUp}
-              onTap={() => {
-                toTop()
-                void queries.resetQueries({ queryKey: ['articles.list', input] })
-                void queries.resetQueries({ queryKey: ['head', input] })
-              }}
-            >
-              {plural(newer, '{n} new article', '{n} new articles')}
-            </Button>
-          </view>
-        ) : null}
+        <Newer
+          count={newer}
+          onTap={() => {
+            toTop(listId.current)
+            void queries.resetQueries({ queryKey: ['articles.list', input] })
+            void queries.resetQueries({ queryKey: ['head', input] })
+          }}
+        />
       </view>
     </view>
   )

@@ -8,6 +8,7 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
@@ -21,12 +22,18 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.lynx.react.bridge.JavaOnlyArray
 import com.lynx.tasm.LynxView
+import com.lynx.tasm.LynxViewClient
+import org.json.JSONArray
 import java.lang.ref.WeakReference
 
 class MainActivity : AppCompatActivity() {
     private lateinit var page: LynxView
     private var insets = mapOf("top" to 0.0, "bottom" to 0.0)
     private var isReady = false
+    private var hasStarted = false
+
+    /** When Home was laid out with the stories of the last time. */
+    private var frontAt = 0L
 
     private var onFolder: ((String?) -> Unit)? = null
     private var onText: ((String?) -> Unit)? = null
@@ -55,7 +62,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(state: Bundle?) {
         val start = installSplashScreen()
         // The start picture stays until the first screen is there, but never for long.
-        start.setKeepOnScreenCondition { !isReady }
+        start.setKeepOnScreenCondition { !isReady && !isFrontThere() }
         enableEdgeToEdge()
         // The page itself lies below the buttons of Android, so they need no gray ground.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
@@ -68,29 +75,54 @@ class MainActivity : AppCompatActivity() {
         setContentView(frame)
         page.postDelayed({ isReady = true }, 4_000)
 
-        ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
+        val path = pathOf(intent)
+        // A notification leads to its article, and Home would only flash up before it.
+        val front = if (path.isEmpty()) Front.read(this) else ""
+        if (front.isNotEmpty()) expectFront()
+        // The first answer comes before anything is drawn. Known then, the bars of Android do not move the page later.
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all ->
+            readInsets(view, all)
+            if (!hasStarted) {
+                hasStarted = true
+                Page.start(page, props() + mapOf("path" to path, "background" to false), front)
+            }
+            WindowInsetsCompat.CONSUMED
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = send("back")
         })
-        Page.start(page, props() + mapOf("path" to pathOf(intent), "background" to false))
     }
+
+    private fun expectFront() {
+        getSharedPreferences(Page.KEPT, MODE_PRIVATE).getString("flugpost:bars", null)?.let(::JSONArray)?.run {
+            bars(getBoolean(0), getBoolean(1), getString(2))
+        }
+        page.addLynxViewClient(object : LynxViewClient() {
+            override fun onFirstScreen() {
+                frontAt = SystemClock.uptimeMillis()
+            }
+        })
+    }
+
+    /** The photos lie on the phone and need a moment. One that does not is no reason to wait. */
+    private fun isFrontThere() =
+        frontAt > 0 && (Pictures.areThere || SystemClock.uptimeMillis() - frontAt > 250)
 
     private fun props() = Page.surroundings(this) + mapOf("insets" to insets)
 
-    private fun readInsets(view: View, all: WindowInsetsCompat): WindowInsetsCompat {
+    private fun readInsets(view: View, all: WindowInsetsCompat) {
         val bars = all.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val keyboard = all.getInsets(WindowInsetsCompat.Type.ime()).bottom
         val density = resources.displayMetrics.density.toDouble()
         view.setPadding(bars.left, 0, bars.right, keyboard)
         val next = mapOf("top" to bars.top / density, "bottom" to if (keyboard > 0) 0.0 else bars.bottom / density)
-        if (next != insets) {
-            insets = next
-            tell()
-        }
-        return WindowInsetsCompat.CONSUMED
+        if (next == insets) return
+        insets = next
+        tell()
     }
 
     private fun tell() {
+        if (!hasStarted) return
         page.updateGlobalProps(props())
         send("surroundings")
     }

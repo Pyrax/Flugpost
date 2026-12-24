@@ -50,5 +50,12 @@ export default defineConfig({
       },
     },
   },
-  plugins: [pluginReactLynx({ enableCSSInheritance: true, engineVersion: '4.0' })],
+  plugins: [
+    pluginReactLynx({
+      enableCSSInheritance: true,
+      engineVersion: '4.0',
+      // The screens hear of changes through "around", so not every one of them has to be drawn again.
+      globalPropsMode: 'event',
+    }),
+  ],
 })

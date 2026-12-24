@@ -1,14 +1,14 @@
 import { openChat } from '@flugpost/app/chat'
-import { useData } from '@flugpost/app/data'
-import { type HomeModel, places, useHome } from '@flugpost/app/home'
+import { useClient, useData } from '@flugpost/app/data'
+import { type HomeModel, homeInput, places, renewHome, useHome } from '@flugpost/app/home'
 import { plural, t } from '@flugpost/app/language'
-import { useRefresh } from '@flugpost/app/lists'
+import { useNewer, useRefresh } from '@flugpost/app/lists'
 import { useMainThreadRef } from '@lynx-js/react'
 import type { MainThread } from '@lynx-js/types'
 import { Bell, MessageCircle, Search, Settings } from 'lucide'
 import { useMemo } from 'react'
 import { around } from '../look.ts'
-import { Day, linesOf } from '../reading/List.tsx'
+import { Day, linesOf, Newer, toTop } from '../reading/List.tsx'
 import { Row } from '../reading/Row.tsx'
 import { openFeeds, useTrouble } from '../reading/trouble.tsx'
 import { useRows } from '../reading/useRows.ts'
@@ -27,6 +27,7 @@ import {
 import { Refreshable } from '../ui/refresh.tsx'
 
 const home = { view: 'home' } as const
+const listId = 'front-page'
 
 /** The name of the app and the ways to everything that has no tab. */
 function Top() {
@@ -125,7 +126,9 @@ function FrontPage({ home: model }: { home: HomeModel }) {
   const { insets } = around.use()
   const { Front, pick } = useTheme()
   const refresh = useRefresh(openFeeds)
-  const { outlets, handlers, show } = useRows(home)
+  const { outlets, handlers, show, settings } = useRows(home)
+  const client = useClient()
+  const newer = useNewer(homeInput, model.latest[0], settings?.order !== 'oldest')
   const veil = useMainThreadRef<MainThread.Element>(null)
   const { lines, picks } = useMemo(() => {
     const { take, rest } = places(model)
@@ -144,6 +147,7 @@ function FrontPage({ home: model }: { home: HomeModel }) {
     <>
       <Refreshable onRefresh={() => refresh()}>
         <list
+          id={listId}
           className="h-full w-full"
           list-type="single"
           span-count={1}
@@ -198,6 +202,14 @@ function FrontPage({ home: model }: { home: HomeModel }) {
         className="absolute top-0 right-0 left-0 bg-veil"
         style={{ height: `${insets.top}px`, opacity: 0 }}
         user-interaction-enabled={false}
+      />
+      <Newer
+        className="appear bottom-3"
+        count={newer}
+        onTap={() => {
+          toTop(listId)
+          void renewHome(client).catch(() => {})
+        }}
       />
     </>
   )
