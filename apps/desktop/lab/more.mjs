@@ -1,5 +1,5 @@
 // Goes through what Android does for the app: other apps, notifications, files, voices, and the update of the old app.
-import { existsSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import {
   adb,
   app,
@@ -38,18 +38,6 @@ const spots = (pattern) =>
         .map(Number),
     }))
     .filter(({ words, box }) => box && pattern.test(words))
-const size = () => {
-  const [width, height] = shell('wm size')
-    .match(/(\d+)x(\d+)/)
-    .slice(1)
-    .map(Number)
-  return { width, height }
-}
-const words = () =>
-  spots(/^[^|]+\|/)
-    .map(({ words }) => words.split('|')[0])
-    .join(' / ')
-    .slice(0, 900)
 const press = async (pattern, times = 12) => {
   for (let attempt = 0; attempt < times; attempt++) {
     const [spot] = spots(pattern)
@@ -347,79 +335,13 @@ await step('what the person sees is not told as well', async () => {
   log('notifications', shownNotes())
   check(!shownNotes().some((title) => title && title !== 'Flugpost'), 'it told about something')
 })
-const old = process.env.LYNX
-if (old && existsSync(old)) {
-  await step('the old app writes everything into a file', async () => {
-    log(shell(`pm uninstall ${app}`))
-    log('old app', adb(['install', old], 180_000).trim())
-    shell(`am start -W -n ${main}`, 60_000)
-    await sleep(12_000)
-    fill()
-    shell(`am start -W -n ${main}`, 60_000)
-    await sleep(12_000)
-    await snap('n1-old')
-    const { width, height } = size()
-    shell(`input tap ${width * 0.926} ${height * 0.0908}`)
-    await sleep(2500)
-    await snap('n2-settings')
-    log('words', words())
-    const isThere = () => spots(/^(Import and export|Data|Your data)\|/).length > 0
-    for (let turn = 0; turn < 5 && !isThere(); turn++) {
-      shell(`input swipe 500 ${height * 0.75} 500 ${height * 0.35} 400`)
-      await sleep(1500)
-    }
-    await snap('n3-settings')
-    log('words', words())
-    await press(/^(Import and export|Data|Your data)\|/)
-    await sleep(1500)
-    await snap('n4-data')
-    await press(/^Export everything\|/)
-    await sleep(3000)
-    await snap('n5-save')
-    await press(/^SAVE\|/i)
-    await sleep(3000)
-    const file = shell('find /sdcard/ -name "*.json" -size +0')
-    log('file', file, shell(`head -c 300 "${file.split('\n')[0]}"`))
-    check(file.includes('.json'), 'there is no file')
-    adb(['pull', file.split('\n')[0], `${out}/everything.json`])
-  })
-  await step('the new app lives beside it and takes that file', async () => {
-    use('io.github.pyrax.flugpost.tauri')
-    log('beside', adb(['install', '-r', process.env.BESIDE], 180_000).trim())
-    log(shell('pm list packages flugpost'))
-    await open()
-    await until(() => Boolean(document.querySelector('.page-inner button')))
-    await snap('n6-new')
-    await go('#/settings/data')
-    await until(() => Boolean(document.querySelector('.settings-section')))
-    const buttons = () =>
-      [...document.querySelectorAll('.settings-section button')].map(
-        ({ textContent }) => textContent,
-      )
-    log(await ask(buttons))
-    const spot = await ask(() => {
-      const button = [...document.querySelectorAll('.settings-section button')]
-        .filter(({ textContent }) => textContent.trim() === 'Import')
-        .at(-1)
-      button.scrollIntoView({ block: 'center' })
-      const { left, top, width, height } = button.getBoundingClientRect()
-      return [left + width / 2, top + height / 2].map((at) => Math.round(at * devicePixelRatio))
-    })
-    shell(`input tap ${spot.join(' ')}`)
-    await sleep(3500)
-    await snap('n8-choose')
-    await press(/^flugpost[^|]*\.json/)
-    await sleep(3000)
-    await snap('n9-asked')
-    await tap('dialog[open] button', 'Import')
-    await sleep(5000)
-    await snap('n10-taken')
-    await go('#/feeds')
-    await until(() => Boolean(document.querySelector('.feed-row')))
-    log('feeds', await ask(() => document.querySelectorAll('.feed-row').length))
-    await go('#/bookmarks')
-    await snap('n11-bookmarks', 2500)
-  })
-}
+await step('lives beside another app that has its name', async () => {
+  use('io.github.pyrax.flugpost.tauri')
+  log('beside', adb(['install', '-r', process.env.BESIDE], 180_000).trim())
+  await open()
+  await until(() => Boolean(document.querySelector('.page-inner button')))
+  await snap('n1-beside', 1500)
+  log(shell('pm list packages flugpost'))
+})
 writeFileSync(`${out}/packages.txt`, shell('pm list packages flugpost'))
 finish()

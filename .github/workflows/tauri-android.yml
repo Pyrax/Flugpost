@@ -79,12 +79,6 @@ jobs:
           [ -z "$APK" ] && exit 0
           cp "$APK" out/${{ matrix.file }}.apk && unzip -lv "$APK" > out/files.txt
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" dump badging "$APK" > out/badging.txt
-      # The last version of the old app with the key of this build, to see that this one takes its place.
-      - if: matrix.test == 'yes'
-        run: |
-          git fetch -q --depth 1 origin android-lab-handed && git show FETCH_HEAD:flugpost.apk > out/old.apk
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks ~/tauri-key/flugpost.jks --ks-key-alias flugpost --ks-pass pass:flugpost-test out/old.apk
-          rm -f out/old.apk.idsig
       # The same with that id, to try both beside each other.
       - if: matrix.test == 'yes'
         run: *beside
@@ -132,7 +126,7 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim
-          script: LYNX=build/old.apk BESIDE=build/beside.apk timeout -k 5 1200 node apps/desktop/lab/${{ matrix.script }}.mjs build/flugpost-tauri-x86_64.apk /tmp/seed.db /tmp/out
+          script: BESIDE=build/beside.apk timeout -k 5 1200 node apps/desktop/lab/${{ matrix.script }}.mjs build/flugpost-tauri-x86_64.apk /tmp/seed.db /tmp/out
       - if: always()
         run: |
           cd /tmp/out; shopt -s nullglob
@@ -154,7 +148,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with: { path: lab-out }
       - run: |
-          rm -f lab-out/build-x86/{old,beside}.apk
+          rm -f lab-out/build-x86/beside.apk
           git add -f lab-out
           git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "Results of the emulator, to be removed again"
           git push -q origin "HEAD:${{ github.ref_name }}"

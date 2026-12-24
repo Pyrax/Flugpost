@@ -163,6 +163,29 @@ for (const [theme, mode] of [
     )
     await go('#/home')
     await snap(`b-${name}-home`, 2500)
+    if (mode === 'Light')
+      await film(`p-${name}`, 7, async () => {
+        const { width, height } = await ask(() => ({
+          width: innerWidth * devicePixelRatio,
+          height: innerHeight * devicePixelRatio,
+        }))
+        const swipe = (from, to, time) =>
+          shell(
+            `input swipe ${Math.round(width / 2)} ${Math.round(height * from)} ${Math.round(width / 2)} ${Math.round(height * to)} ${time}`,
+          )
+        swipe(0.7, 0.45, 1500)
+        const top = await ask(() => document.querySelector('.home').scrollTop)
+        await snap(`p-${name}`)
+        swipe(0.7, 0.3, 120)
+        await sleep(900)
+        const far = await ask(() => document.querySelector('.home').scrollTop)
+        swipe(0.3, 0.8, 100)
+        await sleep(1500)
+        log('Home at', top, far, await ask(() => document.querySelector('.home').scrollTop))
+        check(top > 50 && far > top, 'Home did not scroll')
+      })
+    await ask(() => document.querySelector('.home').scrollTo(0, 0))
+    await sleep(600)
     const before = await ask(() => window.moves)
     // One of the smaller stories below as well for the airship, which then changes its billboard.
     const stories =
