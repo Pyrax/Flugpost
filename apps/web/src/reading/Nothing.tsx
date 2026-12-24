@@ -2,6 +2,7 @@ import { useData } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { onlyUnread, searchExamples, useEmptyReason, useSearchHint } from '@flugpost/app/lists'
+import { ruleAbout } from '@flugpost/app/rule-about'
 import { isTouch } from '../app/platform.ts'
 import { isIncoming, navigate, pathOf, type Route } from '../app/router.ts'
 import { Button, Empty } from '../ui/index.tsx'
@@ -87,7 +88,13 @@ export function NothingHere({ route }: { route: Route }) {
         <Empty
           title={t('No alerts')}
           action={
-            <Button onClick={() => navigate({ view: 'settings', id: 'notifications' })}>
+            <Button
+              onClick={() => {
+                // There it stands in the list afterwards, and can be changed.
+                navigate({ view: 'settings', id: 'notifications' })
+                ruleAbout.set({ kind: 'alert' })
+              }}
+            >
               {t('Set up an alert')}
             </Button>
           }

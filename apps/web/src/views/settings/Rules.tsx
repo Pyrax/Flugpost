@@ -28,7 +28,7 @@ import { Menu } from '../../ui/menu.tsx'
 import { once } from '../../ui/once.ts'
 import { Section } from './parts.tsx'
 
-/** Opens when someone starts a rule from an article. */
+/** Opens when someone starts a rule outside of this page, mostly from an article. */
 export function RuleAboutArticle() {
   const now = ruleAbout.use()
   if (!now) return null
