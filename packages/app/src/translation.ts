@@ -12,6 +12,8 @@ interface Coming {
   /** The teaser is translated already, and this is what the whole article adds. */
   isRest?: boolean
   isRunning?: boolean
+  /** The article has all of it, and the screen shows that a moment later. */
+  isFinished?: boolean
   /** Nobody works on it right now, but it goes on by itself. */
   isPaused?: boolean
   /** Why it has stopped until someone wants to try again. */
@@ -79,8 +81,7 @@ async function follow(client: Client, id: string, isRest: boolean): Promise<void
   try {
     const article = await client.call('articles.translate', { id, rest: isRest || undefined })
     queries.setQueryData(['articles.get', { id }], article)
-    // The article shows it a moment later, and until then nothing may be missing.
-    end = { text: article.change?.content ?? '' }
+    end = { text: article.change?.content ?? '', isRest, isFinished: true }
   } catch (error) {
     await seen()
     const text = comingOf(id)?.text ?? ''
@@ -117,7 +118,9 @@ export function useTranslation(article: Article, isReady: boolean): Translation 
   const now = coming.use().get(id)
   const isRest = Boolean(now?.isRest)
   const isDue = (Boolean(language) || isRest) && isReady && (!now || Boolean(now.isPaused))
-  const isDone = !language && !isRest && Boolean(now)
+  // Until the finished text is on the screen as a part of the article, nothing may be missing.
+  const isShown = articleOf(id)?.change?.content === article.change?.content
+  const isDone = !language && Boolean(now) && (!isRest || Boolean(now?.isFinished && isShown))
   useEffect(() => {
     open = id
     // Back again: the engine may have been told to stop.
@@ -144,7 +147,7 @@ export function useTranslation(article: Article, isReady: boolean): Translation 
       document.removeEventListener('visibilitychange', look)
     }
   }, [isDue, isDone, isRest, client, id])
-  if (!language && !isRest) return undefined
+  if (isDone || (!language && !isRest)) return undefined
   // A new title moves everything below it, so it comes first.
   const isTitled = !now?.title || now.title === article.change?.title
   return {

@@ -163,15 +163,6 @@
   text-decoration: none !important;
   vertical-align: 0.18em;
 }
-ins {
-  text-decoration: none;
-  background: color-mix(in oklab, var(--ai) 22%, transparent);
-  border-radius: 2px;
-}
-del {
-  color: var(--muted);
-  text-decoration-thickness: 1px;
-}
 
 .speech {
   position: fixed;

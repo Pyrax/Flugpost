@@ -15,7 +15,6 @@ import {
   ArrowRight,
   BellRing,
   Bookmark,
-  Columns2,
   Ellipsis,
   ExternalLink,
   EyeOff,
@@ -29,6 +28,7 @@ import {
   Send,
   Share2,
   Sparkles,
+  TextQuote,
   Volume2,
   WandSparkles,
 } from 'lucide-react'
@@ -399,9 +399,11 @@ function Compare({ id, isReady }: { id: string; isReady: boolean }) {
       label={t('Compare with the original')}
       aria-pressed={isOn}
       disabled={!isReady}
+      // After a click, the keys still scroll the text.
+      onMouseDown={(event) => event.preventDefault()}
       onClick={() => void compare(id, !isOn)}
     >
-      <Columns2 className="size-[1.1rem]" />
+      <TextQuote className="size-[1.1rem]" />
     </IconButton>
   )
 }
@@ -424,6 +426,10 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
       </Button>
       {article && (
         <div className="ms-auto flex items-center gap-0.5">
+          {/* The first one, so that the others stay in their place when it comes. */}
+          {(article.change?.content || article.translateInto) && (
+            <Compare id={article.id} isReady={Boolean(article.change?.content)} />
+          )}
           <Button
             look="quiet"
             aria-pressed={article.bookmarked}
@@ -445,10 +451,6 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             <MessageCircle className="size-[1.1rem] text-ai" />
             <span className="tool-label">{t('Ask')}</span>
           </Button>
-          {/* There from the start of a translation, so that the buttons beside it stay in their place. */}
-          {(article.change?.content || article.translateInto) && (
-            <Compare id={article.id} isReady={Boolean(article.change?.content)} />
-          )}
           <Rewrite article={article} />
           <Menu
             label={t('More')}

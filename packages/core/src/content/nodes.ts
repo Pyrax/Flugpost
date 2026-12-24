@@ -256,7 +256,7 @@ function paragraphs(nodes: Node[]): Node[] {
         if (place > 0) flush()
         if (part) inline.push(part)
       }
-    } else if (node.tag === 'br' && isBreak(nodes[index + 1])) {
+    } else if (node.tag === 'br' && isBreak(nodes.slice(index + 1, index + 3))) {
       flush()
     } else if (
       blocks.has(node.tag) ||
@@ -273,7 +273,9 @@ function paragraphs(nodes: Node[]): Node[] {
   return result
 }
 
-const isBreak = (node?: Node) => typeof node === 'object' && node.tag === 'br'
+/** Two line breaks make a paragraph, also with spaces between them. */
+const isBreak = ([node, next]: Node[]): boolean =>
+  typeof node === 'object' ? node.tag === 'br' : !!next && !node?.trim() && isBreak([next])
 
 function clean(node: Element): Element | undefined {
   if (node.tag === 'blockquote' || node.tag === 'li') {

@@ -106,11 +106,14 @@
 .appear {
   animation: appear 300ms;
 }
-/* A text that is still being written gets one paragraph after the other. */
+/* A text that is still being written gets one paragraph after the other. Those that are there stay as they are. */
 .coming .prose > * {
-  animation: appear 300ms;
+  transition: opacity 300ms;
+  @starting-style {
+    opacity: 0;
+  }
 }
-.coming .prose:not(:empty) + * {
+.written > .prose:not(:empty) + * {
   margin-top: 1.25rem;
 }
 /* Its button keeps its width when the word changes. */

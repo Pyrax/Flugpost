@@ -161,11 +161,10 @@ export function useLayer(isOpen: boolean, close: () => void): void {
 const places = new Map<number, Map<string, number>>()
 const parts = { page: '.page, .home', list: '.list > .pane-scroll', reader: '.reader' }
 
-/** Home stays where it is behind other pages, so only what can be seen counts. */
+/** Home stays where it is behind other pages, and an article that fades away is over, see glide.ts. */
+const isOpen = (box: HTMLElement) => box.checkVisibility() && !box.closest('.leaving')
 const boxOf = (part: string) =>
-  [...document.querySelectorAll<HTMLElement>(parts[part as keyof typeof parts])].find((box) =>
-    box.checkVisibility(),
-  )
+  [...document.querySelectorAll<HTMLElement>(parts[part as keyof typeof parts])].find(isOpen)
 
 /** A list stays where it is while its articles open one after the other. */
 function startPlaces(before: Route, after: Route): void {
@@ -178,7 +177,7 @@ document.addEventListener(
   ({ target }) => {
     if (!(target instanceof HTMLElement)) return
     const part = Object.entries(parts).find(([, selector]) => target.matches(selector))?.[0]
-    if (!part || !target.checkVisibility()) return
+    if (!part || !isOpen(target)) return
     const known = places.get(seen.place) ?? new Map<string, number>()
     places.set(seen.place, known.set(part, target.scrollTop))
   },

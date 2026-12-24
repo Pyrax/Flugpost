@@ -4,10 +4,10 @@ import { longTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import { type AiChange, type Article, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, startTransition, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { LineComparison, TextComparison } from '../app/parts.tsx'
-import { Segments } from '../ui/index.tsx'
+import { cx, Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
 
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
@@ -49,7 +49,13 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
             </q>
           </span>
         )}
-        <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button
+          type="button"
+          className="link"
+          aria-expanded={open}
+          // The article stays on the screen while the comparison loads for the first time.
+          onClick={() => startTransition(() => setOpen(!open))}
+        >
           {t(open ? 'Hide the changes' : 'Show the changes')}
         </button>
         <button
@@ -114,10 +120,17 @@ export const useIsOriginal = (id: string) => originals.use().includes(id)
 const comparing = store<string | undefined>(undefined)
 export const useIsComparing = (id: string) => comparing.use() === id
 
-/** Everything of the AI version that is on the screen, whether it stands alone or with its original. */
-const paragraphs = () => {
-  const own = '.reader [data-version] .prose:not(.origin *)'
-  return document.querySelectorAll(`${own} > :not(ul, ol, hr), ${own} > :is(ul, ol) > li`)
+/** Where the buttons for the versions are, and every paragraph by its words. Some are in more than one version. */
+function places() {
+  const text = '[data-version] .prose'
+  const all = document.querySelectorAll(
+    `.versions, ${text} > :not(ul, ol, hr), ${text} > :is(ul, ol) > li`,
+  )
+  return [...all].flatMap((it) => {
+    const { top, bottom, height } = it.getBoundingClientRect()
+    const words = it.matches('.versions') ? '' : it.textContent.replace(/\s+/g, ' ').trim()
+    return height ? [{ words, top, bottom }] : []
+  })
 }
 
 /** Shows the original below each paragraph, or takes it away again. What someone is reading stays where it is. */
@@ -125,14 +138,24 @@ export async function compare(id: string, isWanted: boolean): Promise<void> {
   await TextComparison.prepare()?.catch(() => {})
   const change = () => comparing.set(isWanted ? id : undefined)
   const box = document.querySelector('.reader')
-  const top = box?.getBoundingClientRect().top ?? 0
-  const before = [...paragraphs()].map((it) => it.getBoundingClientRect())
-  const at = before.findIndex(({ bottom }) => bottom > top + 8)
+  const body = document.querySelector<HTMLElement>('.reader-body')
+  if (!box || !body) return change()
+  const start = box.getBoundingClientRect().top
+  // The buttons, if they are in sight. Otherwise what is in the upper half of the screen, where people read.
+  const before = places().filter(({ words, top, bottom }) =>
+    words ? bottom > start + box.clientHeight / 3 : top >= start,
+  )
   flushSync(change)
-  const [was, is] = [before[at], paragraphs()[at]]
-  // At the top of the text, the buttons above it stay in their place instead.
-  if (box && was && is && (at > 0 || was.top < top))
-    box.scrollTop += is.getBoundingClientRect().top - was.top
+  const after = places()
+  for (const was of before) {
+    const is = after.find(({ words }) => words === was.words)
+    if (!is) continue
+    const target = box.scrollTop + is.top - was.top
+    // A shorter text would end above the bottom of the screen, and pull everything down.
+    body.style.minHeight = `max(100%, ${target + box.clientHeight}px)`
+    box.scrollTop = target
+    return
+  }
 }
 
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
@@ -152,11 +175,12 @@ export function ArticleText({
   /** The original. */
   children: ReactNode
 }) {
-  // Its paragraphs come one by one. When the last one is there, the others are not shown anew.
-  const [wasComing] = useState(Boolean(coming))
   const isComparing = useIsComparing(article.id)
   const isOriginal = useIsOriginal(article.id)
   const version: Version = isComparing ? 'compare' : isOriginal ? 'original' : 'ai'
+  // Its last paragraph comes when nothing is on its way any more. Later, the whole text is just there.
+  const [wasComing, setWasComing] = useState(false)
+  if (wasComing !== Boolean(coming) && (coming || version !== 'ai')) setWasComing(!wasComing)
   const { change } = article
   const { original, length } = useMemo(() => {
     const original = change?.content ? parseContent(article.content, article.url) : []
@@ -167,7 +191,7 @@ export function ArticleText({
   const facts = change?.content ? `${change.contentModel}, ${length}` : undefined
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="versions mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Segments
           label={t('Version')}
           value={version}
@@ -186,9 +210,9 @@ export function ArticleText({
           {facts ?? '\u00a0'}
         </span>
       </div>
-      {version === 'original' && content}
+      {version === 'original' && <div data-version>{content}</div>}
       {version === 'ai' && (
-        <div className={wasComing ? 'coming' : 'appear'} data-version>
+        <div className={cx('written', wasComing && 'coming')} data-version>
           {text ? <AiText text={text} /> : coming?.until}
           {end}
         </div>
