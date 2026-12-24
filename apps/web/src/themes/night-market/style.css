@@ -16,7 +16,6 @@
   --gap: 14px;
   --edge: var(--line);
   --top: 72px;
-  --rail: 0px;
 
   &[data-mode="dark"] {
     --edge: #372e50;
@@ -34,10 +33,7 @@
     opacity: 0.85;
     animation-timing-function: cubic-bezier(0.2, 0.4, 0.5, 1);
   }
-  .scene:has(img)::after {
-    content: "";
-    position: absolute;
-    inset: 0;
+  .scene::after {
     background:
       radial-gradient(60vw 50vh at 12% 4%, rgb(255 45 99 / 0.2), transparent 70%),
       linear-gradient(
@@ -54,7 +50,6 @@
     align-items: center;
     gap: 0.75rem;
     font-size: 1.0625rem;
-    font-weight: 600;
   }
   .brand::before {
     content: "フルークポスト" / "";
@@ -80,27 +75,17 @@
       0 0 34px rgb(255 45 99 / 0.35),
       inset 0 0 10px rgb(255 45 99 / 0.55);
   }
-  /* The sign takes another room on every page. So the navigation starts from the right, and stays where it is. */
-  @media (min-width: 821px) {
-    .nav {
-      margin-inline-start: auto;
-    }
-    .tools {
-      margin-inline-start: 0;
-    }
-  }
   .nav > a[aria-current] {
     text-shadow: 0 0 16px color-mix(in oklab, var(--accent) 55%, transparent);
   }
 
   @media (min-width: 1181px) {
     .app:not([data-kind="reading"]) {
-      --rail: 118px;
       > .main {
-        padding-inline-start: calc(var(--rail) - 14px);
+        padding-inline-start: 104px;
       }
       > .top {
-        padding-inline-start: calc(var(--rail) + var(--gutter) - 14px);
+        padding-inline-start: calc(104px + var(--gutter));
       }
       .brand {
         position: absolute;
@@ -119,42 +104,41 @@
     }
   }
 
-  /* Panels with two cut corners and a thin edge */
-  .cut,
-  .pane,
-  .page-panel,
-  .page-fill,
-  .hero-cut,
-  .story-lead,
-  .story-stall {
+  /* Panels with two cut corners and a thin edge. --c is how much of a corner is cut off. */
+  :is(.cut, .pane, .page-panel, .page-fill, .story-lead, .story-stall) {
     --cut: 22px;
     --b: 1.5px;
-    --shape: polygon(
-      0 0,
-      calc(100% - var(--c)) 0,
-      100% var(--c),
-      100% 100%,
-      var(--c) 100%,
-      0 calc(100% - var(--c))
-    );
     --c: var(--cut);
     position: relative;
     isolation: isolate;
     background: var(--edge);
     border-radius: 0;
-    clip-path: var(--shape);
+
+    &::before,
+    > .window-frame {
+      --c: calc(var(--cut) - 0.6 * var(--b));
+      position: absolute;
+      inset: var(--b);
+      z-index: -1;
+    }
+    &::before {
+      content: "";
+      background: var(--panel);
+    }
   }
-  .cut::before,
-  .pane::before,
-  .page-panel::before,
-  .page-fill::before,
-  .story-lead::before,
-  .story-stall::before {
-    content: "";
-    position: absolute;
-    inset: var(--b);
-    z-index: -1;
-    --c: calc(var(--cut) - 0.6 * var(--b));
+  .row .photo,
+  .story-small .photo,
+  .button-solid {
+    --c: 9px;
+  }
+  :is(.cut, .pane, .page-panel, .page-fill, .story-lead, .story-stall),
+  :is(.cut, .pane, .page-panel, .page-fill, .story-lead, .story-stall)::before,
+  .story-lead .window-frame,
+  .story-alert,
+  .hero-cut,
+  .row .photo,
+  .story-small .photo,
+  .button-solid {
     clip-path: polygon(
       0 0,
       calc(100% - var(--c)) 0,
@@ -163,20 +147,16 @@
       var(--c) 100%,
       0 calc(100% - var(--c))
     );
-    background: var(--panel);
   }
 
   /* Lists and articles */
+  .list {
+    border: 0;
+  }
   .reading,
   .split {
     gap: var(--gap);
     padding: 0 var(--gutter) var(--gutter);
-  }
-  .reading {
-    grid-template-columns: var(--tree) var(--list) minmax(0, 1fr);
-  }
-  .reading[data-tree="false"] {
-    grid-template-columns: var(--list) minmax(0, 1fr);
   }
   .pane-scroll {
     margin-inline: 2px;
@@ -192,19 +172,15 @@
     padding-block: 2.2rem;
   }
   .hero-cut {
-    --cut: 26px;
+    --c: 26px;
     margin: 0 1.1rem;
-    background: none;
   }
   .hero-cut .photo {
     width: 100%;
     max-height: min(54vh, 32rem);
     aspect-ratio: 16 / 8;
   }
-  .row .photo {
-    border-radius: 0;
-    clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
-  }
+  .row .photo,
   .button {
     border-radius: 0;
   }
@@ -220,9 +196,6 @@
   .button-solid:focus-visible {
     outline-color: var(--on-accent);
     outline-offset: -5px;
-  }
-  .button-solid {
-    clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
   }
   &[data-mode="dark"] .reader-title {
     text-shadow:
@@ -265,20 +238,6 @@
     background:
       radial-gradient(90% 120% at 85% 0%, rgb(255 45 99 / 0.55), transparent 60%),
       radial-gradient(80% 120% at 0% 100%, rgb(0 140 190 / 0.55), transparent 60%), #07060c;
-  }
-  .story-lead .window-frame {
-    position: absolute;
-    inset: var(--b);
-    z-index: -1;
-    --c: calc(var(--cut) - 0.6 * var(--b));
-    clip-path: polygon(
-      0 0,
-      calc(100% - var(--c)) 0,
-      100% var(--c),
-      100% 100%,
-      var(--c) 100%,
-      0 calc(100% - var(--c))
-    );
   }
   .story-lead .story-text {
     padding: 7rem clamp(22px, 2.6vw, 40px) clamp(20px, 2vw, 30px);
@@ -328,25 +287,15 @@
     font-weight: 500;
   }
   @media (hover: hover) {
-    .story-stall:hover,
-    .story-alert:hover {
+    .story-stall:hover {
       --edge: var(--accent);
     }
   }
   .story-alert {
-    --cut: 20px;
-    display: block;
+    --c: 20px;
     padding: 1.05rem 1.4rem 1.35rem;
     background: var(--alert-fill);
     color: var(--on-alert-fill);
-    clip-path: polygon(
-      0 0,
-      calc(100% - var(--cut)) 0,
-      100% var(--cut),
-      100% 100%,
-      var(--cut) 100%,
-      0 calc(100% - var(--cut))
-    );
   }
   .story-alert .story-text {
     display: flex;
@@ -364,7 +313,6 @@
   }
   .story-alert .story-title {
     font-size: clamp(1.3rem, 1rem + 0.7vw, 1.7rem);
-    font-weight: 600;
     line-height: 1.12;
   }
   .board {
@@ -394,7 +342,6 @@
     flex: none;
     width: 5.6rem;
     aspect-ratio: 10 / 7;
-    clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
   }
   .story-small .story-title {
     font-size: 1.0313rem;
@@ -403,9 +350,8 @@
     display: grid;
     grid-template-columns: minmax(280px, 1fr) minmax(0, 1.93fr);
     align-items: start;
-    gap: inherit;
-    margin-top: clamp(14px, 1.7vw, 26px);
     column-gap: clamp(14px, 1.7vw, 26px);
+    margin-top: clamp(14px, 1.7vw, 26px);
   }
   .machine {
     --edge: color-mix(in oklab, var(--ai) 60%, transparent);
@@ -419,16 +365,7 @@
   .market-rest .latest {
     padding: 1.6rem 0.3rem;
   }
-  .day {
-    background: var(--panel);
-  }
 
-  @media (max-width: 1180px) {
-    .reading,
-    .reading[data-tree="false"] {
-      grid-template-columns: var(--list) minmax(0, 1fr);
-    }
-  }
   @media (max-width: 1000px) {
     .market,
     .market-rest {
@@ -438,9 +375,7 @@
     .story-lead {
       min-height: min(68vw, 30rem);
     }
-  }
-  /* The sign is enough where the links need the room. */
-  @media (max-width: 1000px) {
+    /* The sign is enough where the links need the room. */
     .brand {
       gap: 0;
       font-size: 0;
@@ -458,10 +393,7 @@
       font-size: min(1rem, 4vw);
     }
     .reading,
-    .reading[data-tree="false"],
-    .split,
-    .split.settings {
-      grid-template-columns: minmax(0, 1fr);
+    .split {
       padding: 0;
     }
     .pane,
@@ -481,6 +413,7 @@
     }
     .stalls {
       order: 1;
+      grid-template-columns: minmax(0, 1fr);
     }
     .board {
       order: 2;
@@ -490,9 +423,6 @@
     }
     .story-lead .story-text {
       padding-top: 4rem;
-    }
-    .stalls {
-      grid-template-columns: minmax(0, 1fr);
     }
     .story-stall:has(.photo) {
       display: grid;
@@ -506,8 +436,8 @@
       clip-path: polygon(0 0, 100% 0, 100% 100%, 15px 100%, 0 calc(100% - 15px));
     }
     .hero-cut {
+      --c: 0px;
       margin: 0;
-      --cut: 0px;
     }
   }
 }
@@ -520,7 +450,7 @@
 }
 :root[data-theme="night-market"]::view-transition-new(photo) {
   mask-image: repeating-linear-gradient(to bottom, #000 0 1.5px, rgb(0 0 0 / var(--gap)) 1.5px 3px);
-  animation: tremble var(--fly, 380ms) linear both;
+  animation: tremble var(--fly) linear both;
 }
 :root[data-theme="night-market"]::view-transition-old(photo) {
   animation-duration: 120ms;

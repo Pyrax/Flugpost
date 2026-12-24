@@ -28,7 +28,6 @@
 .filter .count {
   color: var(--muted);
   font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
 }
 .filter[aria-current] {
   border-color: transparent;

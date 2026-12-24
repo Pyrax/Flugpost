@@ -74,10 +74,7 @@
 .prose pre code {
   font-size: 1em;
 }
-.prose img,
-.prose video {
-  max-width: 100%;
-  height: auto;
+.prose :is(img, video) {
   border-radius: var(--radius);
 }
 /* It takes the place of a picture that waits for Wi-Fi or for a tap. */
@@ -131,7 +128,6 @@
 .prose table {
   display: block;
   overflow-x: auto;
-  border-collapse: collapse;
   font-size: 0.9em;
 }
 .prose :is(td, th) {

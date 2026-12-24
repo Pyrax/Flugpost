@@ -24,31 +24,24 @@
     color 120ms,
     clip-path 0s;
 }
-.swipe[hidden] {
-  display: none;
-}
 .swipe[data-side="left"] {
   justify-content: end;
   clip-path: inset(0 0 0 calc(100% - var(--by, 0px)));
 }
-.swipe[data-ready] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.swipe > svg {
-  width: 1.2rem;
-  height: 1.2rem;
-}
-
 /* On a front page, stories lie in boxes with a ground of their own, so the sign lies above all of them. */
 .home > .swipe {
   z-index: 3;
   background: color-mix(in oklab, var(--accent) 24%, var(--panel));
   color: var(--ink);
 }
-.home > .swipe[data-ready] {
+.swipe[data-ready] {
   background: var(--accent);
   color: var(--on-accent);
+}
+.swipe > svg,
+.pull > svg {
+  width: 1.2rem;
+  height: 1.2rem;
 }
 .swipe-hint {
   display: flex;
@@ -60,7 +53,6 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   font-size: 0.875rem;
-  line-height: 1.5;
 }
 .swipe-hint span {
   display: block;
@@ -96,8 +88,6 @@
   transition: none;
 }
 .pull > svg {
-  width: 1.2rem;
-  height: 1.2rem;
   rotate: calc(var(--part) * 270deg);
 }
 .pull[data-ready],
@@ -185,7 +175,7 @@
     }
   }
   .menu-body {
-    padding: 0.75rem 0.5rem calc(0.75rem + var(--inset-bottom, env(safe-area-inset-bottom)));
+    padding: 0.75rem 0.5rem calc(0.75rem + var(--inset-bottom));
   }
   .menu-item {
     min-height: 3rem;
