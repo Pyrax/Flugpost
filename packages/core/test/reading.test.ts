@@ -699,6 +699,8 @@ test('finds notes and bookmarks after their feed is gone, and marks only what so
   const titles = async (query: string) =>
     (await client.call('articles.list', { query })).articles.map(({ title }) => title)
   expect(await titles('has:note')).toEqual(['Old recipe for bread'])
+  const [kept] = (await client.call('articles.list', { query: 'has:note' })).articles
+  expect(kept?.feedTitle).toBe('Alpha')
   expect(await titles('')).toEqual([])
 
   const other = engine.client('ada', 'member')

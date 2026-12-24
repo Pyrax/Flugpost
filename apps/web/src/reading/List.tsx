@@ -115,7 +115,11 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
               <Row
                 article={article}
                 list={here}
-                outlet={route.view === 'feed' ? undefined : outlets.get(article.feedId)}
+                outlet={
+                  route.view === 'feed'
+                    ? undefined
+                    : (outlets.get(article.feedId) ?? article.feedTitle)
+                }
                 show={settings?.list ?? plainRow}
                 open={article.id === route.article}
                 fresh={Boolean(home?.since && article.fetchedAt > home.since)}
