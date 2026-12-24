@@ -85,7 +85,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'ai',
     'AI',
-    '**Connect an AI**. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** is set from the start, **Always** rewrites every title, **Never** leaves them as they are), **Briefing on Home**, short summaries, other languages, **Your instructions** and a limit for each month.',
+    '**Connect an AI**. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** is set from the start, **Always** rewrites every title, **Never** leaves them as they are), **Briefing on Home**, short summaries, other languages (titles and summaries of articles in another one are translated, and with **Translate whole articles**, off at the start, also the whole text as soon as someone opens the article), **Your instructions** and a limit for each month.',
   ],
   [
     'connections',
@@ -159,7 +159,7 @@ ${pagesOf(surroundings)
 
 On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts, and ends with **New folder**. The icons at the top right are the search, you (speech bubble) and the settings (gear). At the top of this chat, the clock opens **Earlier chats**.
 Above a list are **Mark all as read** (when much of it is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is there too, on a phone by pulling the page down. In lists, a dot marks what is new since the last visit. Read articles are paler and have a small check beside the title, also on Home.
-An open article has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article**, **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and **Use the original title**.
+An open article has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article**, **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and **Use the original title**. Above a text that AI wrote or translated, **AI version**, **Original** and **Compare** switch between both.
 With a finger, on Home and in lists, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu.${surroundings.host.kind === 'desktop' ? ' The right mouse button opens the same menu.' : ''} On a keyboard, ? shows all keys, such as j and k for the next and the previous article.
 
 Files and formats

@@ -12,13 +12,14 @@ import {
 import { isOfPhone } from '../ai/device.ts'
 import { listModels, usual } from '../ai/models.ts'
 import { type Provider, providerOf, providers } from '../ai/providers.ts'
-import { rewriteArticle } from '../ai/rewrite.ts'
+import { isWrittenIn, type Rewritten, rewriteArticle } from '../ai/rewrite.ts'
+import { translationFor } from '../ai/translate.ts'
 import { tokensThisMonth, usageThisMonth } from '../ai/usage.ts'
 import { htmlToText } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
 import { readSettings, readTrouble, troubleKey, writeValue } from '../settings.ts'
-import { articleCommands, wholeArticle } from './articles.ts'
+import { type Article, articleCommands, wholeArticle } from './articles.ts'
 
 const roles = z.enum(['texts', 'chat', 'decisions'])
 
@@ -268,6 +269,31 @@ const limitShared = command({
   },
 })
 
+/** Keeps what an AI has written about an article, as a whole or only its title. */
+const save = (
+  { db, userId, now }: Context,
+  id: string,
+  { title, content, model, prompt }: Omit<Rewritten, 'content'> & { content: string | null },
+) =>
+  db.run(
+    `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, content, content_model, content_prompt, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET title = coalesce(excluded.title, title),
+      -- Who found nothing to change is not the one who wrote this.
+      model = CASE WHEN coalesce(title, excerpt) IS NULL AND excluded.title IS NOT NULL THEN excluded.model ELSE model END,
+      prompt = CASE WHEN coalesce(title, excerpt) IS NULL AND excluded.title IS NOT NULL THEN excluded.prompt ELSE prompt END,
+      content = coalesce(excluded.content, content), content_model = coalesce(excluded.content_model, content_model),
+      content_prompt = coalesce(excluded.content_prompt, content_prompt), created_at = excluded.created_at,
+      -- A new title follows the wishes of one person, so nobody else gets it.
+      shared = CASE WHEN excluded.title IS NULL THEN shared ELSE 0 END`,
+    [userId, id, title, model, prompt, content, content && model, content && prompt, now()],
+  )
+
+const textOf = ({ title, change, content, lang }: Article) => ({
+  title: change?.originalTitle ?? title,
+  text: htmlToText(content),
+  lang,
+})
+
 const rewrite = command({
   summary:
     'Rewrite a whole article with AI: in another language, shorter, simpler or as main points. The original is kept.',
@@ -279,31 +305,80 @@ const rewrite = command({
     wishes: z.string().trim().max(500).optional(),
   }),
   async run(context, { id, style, language, wishes }) {
-    const { db, userId, now, changed } = context
+    const { db, userId, changed } = context
     const article = await wholeArticle(context, id)
     const { ai } = await readSettings(db, userId)
     const target = language || ai.language
     if (style === 'translate' && !target) throw new UserError('Choose a language first.')
-    const { title, content, model, prompt } = await rewriteArticle(context, {
-      title: article.change?.originalTitle ?? article.title,
-      text: htmlToText(article.content),
-      style,
-      language: target,
-      lang: article.lang,
-      wishes,
-    })
-    await db.run(
-      `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, content, content_model, content_prompt, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET title = coalesce(excluded.title, title),
-        content = excluded.content, content_model = excluded.content_model, content_prompt = excluded.content_prompt, hidden = 0,
-        -- From here on it follows the wishes of one person, so nobody else gets it.
-        shared = 0`,
-      [userId, id, title, model, prompt, content, model, prompt, now()],
-    )
+    const wish = { ...textOf(article), style, language: target, wishes }
+    await save(context, id, await rewriteArticle(context, wish))
+    // Whoever asks for a new version wants to see it.
+    await db.run('UPDATE ai_texts SET hidden = 0 WHERE user_id = ? AND article_id = ?', [
+      userId,
+      id,
+    ])
     changed('articles')
     return articleCommands['articles.get'].run(context, { id })
   },
 })
+
+/** The article that each person opened last. */
+const opened = new Map<string, string>()
+
+/** Who asks for a translation that is being written waits for the same one. */
+const translating = new Map<string, Promise<Article>>()
+
+const translate = command({
+  summary: 'Translate an article that someone has just opened, if the settings say so',
+  effect: 'write',
+  access: 'person',
+  input: z.object({ id: z.string() }),
+  run(context, { id }) {
+    const key = `${context.userId} ${id}`
+    opened.set(context.userId, id)
+    const work =
+      translating.get(key) ??
+      translateOpened(context, id).finally(() => {
+        translating.delete(key)
+      })
+    translating.set(key, work)
+    return work
+  },
+})
+
+async function translateOpened(context: Context, id: string): Promise<Article> {
+  const { userId, changed, emit } = context
+  const read = () => articleCommands['articles.get'].run(context, { id })
+  const article = await wholeArticle(context, id)
+  const translation = await translationFor(context, id)
+  if (!translation) return article
+  const { language, wishes } = translation
+  const { change } = article
+  // The lists show this title already, so it stays the same here.
+  const keepsTitle = Boolean(change?.title && isWrittenIn(language, change.prompt))
+  let newTitle: string | undefined
+  let titled: Promise<unknown> | undefined
+  const written = await rewriteArticle(
+    context,
+    { ...textOf(article), style: 'translate', language, wishes, keepsTitle },
+    {
+      onTitle(title) {
+        newTitle = title.title ?? undefined
+        titled = save(context, id, { ...title, content: null }).then(() => changed('articles'))
+        return titled
+      },
+      onText: (text) => emit({ type: 'translation', articleId: id, title: newTitle, text, userId }),
+      isWanted: () => opened.get(userId) === id,
+    },
+  )
+  await titled
+  // In the meantime, the person may have asked for another version.
+  const now = await read()
+  if (now.change?.content) return now
+  await save(context, id, written)
+  changed('articles')
+  return read()
+}
 
 export const aiCommands = {
   'ai.state': state,
@@ -313,4 +388,5 @@ export const aiCommands = {
   'ai.assign': assign,
   'ai.limitShared': limitShared,
   'articles.rewrite': rewrite,
+  'articles.translate': translate,
 }

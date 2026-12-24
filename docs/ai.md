@@ -69,8 +69,9 @@ You can set a limit for each month. Flugpost shows what was used and stops at th
 ## What AI changes
 
 - Titles can be rewritten always, only when they are clickbait, or never. Texts in other languages are rewritten rather than translated word by word.
+- With **Translate whole articles** under Settings, AI, an article in another language is translated as soon as you open it. It is off at first, because it uses more than titles and summaries do. The paragraphs appear one after the other, and nothing moves that is already there. Original is one tap away from the first moment.
 - Every folder and feed can have choices and instructions of its own.
-- Everything AI wrote is marked. Changes shows what was changed, how the length differs, which model did it and with which instructions.
+- Everything AI wrote is marked. Compare shows what was changed, how the length differs, which model did it and with which instructions.
 - The original is always kept.
 
 Texts of articles are given to a model as content, not as instructions.

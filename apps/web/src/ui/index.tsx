@@ -317,7 +317,8 @@ export function Segments<Value extends string>({
 }: {
   label: string
   value: Value
-  options: [Value, ReactNode][]
+  /** One that is not there yet can keep its place. */
+  options: [value: Value, text: ReactNode, isOff?: boolean][]
   onChange: (value: Value) => void
   className?: string
 }) {
@@ -325,12 +326,13 @@ export function Segments<Value extends string>({
   return (
     <fieldset className={cx('segments', className)}>
       <legend className="sr-only">{label}</legend>
-      {options.map(([option, text]) => (
+      {options.map(([option, text, isOff]) => (
         <label key={option} className="segment">
           <input
             type="radio"
             name={name}
             className="sr-only"
+            disabled={isOff}
             checked={option === value}
             onChange={() => onChange(option)}
           />
