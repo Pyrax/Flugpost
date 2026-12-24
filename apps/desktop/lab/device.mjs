@@ -220,15 +220,35 @@ export const film = async (name, seconds, run) => {
   adb(['pull', `/sdcard/${name}.mp4`, `${out}/${name}.mp4`], 40_000)
 }
 export const problems = []
+/** Another app of a slow emulator may say that it does not respond. That covers everything until someone answers. */
+const isCovered = () => {
+  shell('uiautomator dump /sdcard/cover.xml', 40_000)
+  const spot = shell('cat /sdcard/cover.xml').match(
+    /text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/,
+  )
+  if (!spot) return false
+  const [left, top, right, bottom] = spot.slice(1).map(Number)
+  shell(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`)
+  return true
+}
 export const step = async (name, run) => {
   try {
-    await run()
+    try {
+      await run()
+    } catch (error) {
+      if (!isCovered()) throw error
+      log('AGAIN, something of Android covered the app:', name, error.message.slice(0, 80))
+      shell('cmd statusbar collapse')
+      await open()
+      await run()
+    }
     log('ok  ', name)
   } catch (error) {
     problems.push(name)
     log('FAIL', name, error.message)
     await snap(`fail-${problems.length}`).catch(() => {})
     // What is still open would make the next steps fail as well.
+    shell('cmd statusbar collapse')
     if (await ask(() => Boolean(document.querySelector('dialog[open]'))).catch(() => false)) back()
   }
 }
@@ -279,7 +299,8 @@ export function finish() {
 
 /** Puts the invented news into the database of the app. */
 export function fill(end = 'force-stop', news = seed) {
-  shell(`am ${end} ${app}`)
+  // Android only closes an app that it no longer counts as the one in front, which can take a while.
+  shell(`for i in $(seq 15); do am ${end} ${app}; sleep 1; pidof ${app} || break; done`, 60_000)
   const folder = `/data/data/${app}`
   const owner = shell(`stat -c %u ${folder}`)
   shell(`mkdir -p ${folder}/databases && rm -f ${folder}/databases/flugpost.db*`)

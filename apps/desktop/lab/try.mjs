@@ -198,7 +198,30 @@ for (const [theme, mode] of [
           await sleep(1200)
           return top()
         }
+        await ask(() => {
+          window.touches = []
+          if (window.isListening) return
+          window.isListening = true
+          for (const type of [
+            'touchstart',
+            'touchmove',
+            'touchend',
+            'touchcancel',
+            'scroll',
+            'click',
+          ])
+            addEventListener(
+              type,
+              ({ target }) => window.touches.push(`${type} ${target.className ?? ''}`.slice(0, 40)),
+              { capture: true, passive: true },
+            )
+        })
+        const above = await ask(() => {
+          const at = document.elementFromPoint(innerWidth / 2, innerHeight * 0.7)
+          return [at?.className, document.querySelectorAll('.veil, .flight, .leaving').length]
+        })
         const first = await moveFrom(0, 0.7, 0.45, 12)
+        if (first < 50) log('LOST', above, await ask(() => window.touches.slice(0, 30)))
         await snap(`p-${name}`, 500)
         const far = await moveFrom(first, 0.7, 0.3, 5)
         const last = await moveFrom(far, 0.3, 0.8, 5)
