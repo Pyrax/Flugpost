@@ -153,7 +153,9 @@ function Permission() {
       {state === 'yes' ? (
         <Button
           small
-          onClick={() => platform().notify('Flugpost', t('This is what a message looks like.'))}
+          onClick={() =>
+            platform().notify({ title: 'Flugpost', body: t('This is what a message looks like.') })
+          }
         >
           {t('Send a test')}
         </Button>

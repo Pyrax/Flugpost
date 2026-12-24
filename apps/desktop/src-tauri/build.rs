@@ -10,6 +10,7 @@ fn main() {
             "may_note",
             "ask_to_note",
             "note_settings",
+            "worked",
             "share",
             "open_link",
             "pick_folder",

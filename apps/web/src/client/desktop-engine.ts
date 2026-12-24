@@ -1,7 +1,8 @@
 import { createEngine, type Db, type Host, httpOver, UserError } from '@flugpost/core'
 import { answerFor, type Question } from '@flugpost/core/apart'
 import { invoke } from '@tauri-apps/api/core'
-import { fetch as send } from '@tauri-apps/plugin-http'
+import { fetch as fetchOverTauri } from '@tauri-apps/plugin-http'
+import type { Place } from './engine.ts'
 import { files } from './phone-native.ts'
 
 /**
@@ -29,6 +30,26 @@ Object.assign(globalThis, {
   },
 })
 
+/** The window names its worker after the place where it runs. */
+const place = self.name as Place
+
+/** Without a window there is no plugin for the network, see src/background.rs in apps/desktop. */
+const fetchBehind: typeof fetchOverTauri = async (url, { method = 'GET', headers, body } = {}) => {
+  const answer = await invoke<{ status: number; headers: [string, string][]; body: string }>(
+    'fetch',
+    // An empty header means that there should be none.
+    {
+      url: String(url),
+      method,
+      headers: [...new Headers(headers)].filter(([, value]) => value),
+      body,
+    },
+  )
+  const bytes = Uint8Array.from(atob(answer.body), (letter) => letter.charCodeAt(0))
+  return new Response(bytes.length > 0 ? bytes : null, answer)
+}
+const send = place === 'background' ? fetchBehind : fetchOverTauri
+
 /** The database lives outside of the window, see apps/desktop/src-tauri/src/db.rs. */
 const db: Db = {
   all: (sql, params = []) => invoke('db_all', { sql, params }),
@@ -52,8 +73,7 @@ const computer: Pick<Host, 'kind' | 'files' | 'runProgram'> = {
 }
 
 const host: Host = {
-  // The window names its worker after what it runs on.
-  ...(self.name === 'phone' ? { kind: 'phone', files } : computer),
+  ...(place === 'desktop' ? computer : { kind: 'phone', files }),
   fetch: (url, init) => send(url, init),
   clouds: __CLOUDS__,
 }

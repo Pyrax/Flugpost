@@ -84,6 +84,13 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** The page has looked for news in the background. */
+    @Command
+    fun worked(invoke: Invoke) {
+        RefreshWorker.finish()
+        invoke.resolve()
+    }
+
     @Command
     fun share(invoke: Invoke) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, invoke.getArgs().getString("text"))

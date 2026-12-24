@@ -152,7 +152,8 @@ function sources(...folders: string[]) {
   return run('git', 'ls-files', ...folders)
     .split('\n')
     .filter(
-      (file) => /\.([cm]?[jt]sx?|css|html|rs|kts?)$/.test(file) && !/\/(test|buildSrc)\//.test(file),
+      (file) =>
+        /\.([cm]?[jt]sx?|css|html|rs|kts?)$/.test(file) && !/\/(test|buildSrc)\//.test(file),
     )
     .filter((file) => existsSync(file))
 }

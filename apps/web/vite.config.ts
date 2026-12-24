@@ -52,5 +52,16 @@ export default defineConfig({
   worker: { format: 'es' },
   server: { port: 5173, proxy: { '/api': server } },
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
-  build: { target: 'es2023', chunkSizeWarningLimit: 900, assetsInlineLimit: 2048 },
+  build: {
+    target: 'es2023',
+    chunkSizeWarningLimit: 900,
+    assetsInlineLimit: 2048,
+    // Android looks for news with a page of its own, see src/client/background.ts.
+    rollupOptions: {
+      input: [
+        'index.html',
+        ...(process.env.TAURI_ENV_PLATFORM === 'android' ? ['background.html'] : []),
+      ],
+    },
+  },
 })

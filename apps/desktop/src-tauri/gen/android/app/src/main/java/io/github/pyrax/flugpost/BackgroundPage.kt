@@ -1,0 +1,94 @@
+package io.github.pyrax.flugpost
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+/**
+ * Runs the engine once without showing anything. Tauri needs a window, so this is a page of its own and answers it
+ * itself. Its other side is apps/web/src/client/background.ts. It lives on the main thread.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+class BackgroundPage(private val context: Context, private val onEnd: () -> Unit) {
+    private val main = ContextCompat.getMainExecutor(context)
+    private val storage = Executors.newSingleThreadExecutor()
+    private val network = Executors.newFixedThreadPool(8)
+    private var page: WebView? = null
+
+    fun start() {
+        val made = WebView(context)
+        page = made
+        made.settings.javaScriptEnabled = true
+        made.settings.domStorageEnabled = true
+        made.webViewClient = Files
+        made.addJavascriptInterface(Native(), "FlugpostWork")
+        made.loadUrl("http://$HOST/background.html")
+    }
+
+    fun close() {
+        page?.destroy()
+        page = null
+        storage.shutdown()
+        network.shutdown()
+    }
+
+    private fun answer(command: String, args: JSONObject): String = when (command) {
+        "db_all" -> Engine.all(args.getString("sql"), args.getJSONArray("params").toString())
+        "db_batch" -> Engine.batch(args.getJSONArray("statements").toString()).let { "null" }
+        "fetch" -> Engine.fetch(args.toString())
+        "plugin:phone|read_file" ->
+            Folders.read(context, args.getString("folder"), args.getString("path"))?.let(JSONObject::quote) ?: "null"
+        "plugin:phone|write_file" ->
+            Folders.write(context, args.getString("folder"), args.getString("path"), args.getString("content")).let { "null" }
+        "plugin:phone|list_files" -> JSONArray(Folders.list(context, args.getString("folder"))).toString()
+        "plugin:phone|note" -> Notes.show(context, args).let { "null" }
+        else -> error("The background has no $command.")
+    }
+
+    /** The page is our own and has no frames, so nobody else can call this. */
+    private inner class Native {
+        @JavascriptInterface
+        fun run(id: Int, command: String, args: String) {
+            (if (command == "fetch") network else storage).execute {
+                val (isDone, text) = try {
+                    true to answer(command, JSONObject(args))
+                } catch (error: Exception) {
+                    false to JSONObject.quote(error.message ?: error.toString())
+                }
+                main.execute { page?.evaluateJavascript("answer($id, $isDone, $text)", null) }
+            }
+        }
+
+        @JavascriptInterface
+        fun end() = main.execute(onEnd)
+    }
+
+    private object Files : WebViewClient() {
+        private val types = mapOf("html" to "text/html", "js" to "text/javascript", "css" to "text/css")
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+            val path = request.url.path.orEmpty()
+            val file = if (request.url.host == HOST) Engine.asset(path) else null
+            val type = types[path.substringAfterLast('.')] ?: "application/octet-stream"
+            if (file != null) return WebResourceResponse(type, "utf-8", file.inputStream())
+            return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+        }
+
+        /** Android takes the memory back. Without an answer here, the whole app would end. */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail) = true
+    }
+
+    private companion object {
+        /** The same as in the window, so that both share what they keep. */
+        const val HOST = "tauri.localhost"
+    }
+}

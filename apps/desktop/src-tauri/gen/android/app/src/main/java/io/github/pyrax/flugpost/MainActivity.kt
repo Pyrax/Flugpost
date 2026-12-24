@@ -19,6 +19,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import java.lang.ref.WeakReference
 import kotlin.system.exitProcess
 
 /** The window around the web app. What else Android does for the page is in Phone.kt. */
@@ -33,6 +34,9 @@ class MainActivity : TauriActivity() {
     /** Lies over the page until its first screen is there. */
     private var cover: View? = null
 
+    var isVisible = false
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         // The symbols of Android are light on the start picture. Later the page chooses their color.
@@ -42,6 +46,10 @@ class MainActivity : TauriActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) path = Arrival.of(intent)
+        current = WeakReference(this)
+        RefreshWorker.finish()
+        RefreshWorker.schedule(this)
+        if (BuildConfig.IS_TEST && intent.hasExtra("refresh")) RefreshWorker.soon(this)
 
         val frame = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
@@ -80,6 +88,24 @@ class MainActivity : TauriActivity() {
      * would leave Tauri without one, and the next start would show nothing.
      */
     override val handleBackNavigation = false
+
+    override fun onResume() {
+        super.onResume()
+        isVisible = true
+        RefreshWorker.finish()
+    }
+
+    override fun onPause() {
+        isVisible = false
+        super.onPause()
+    }
+
+    /** Whether there is a page that can do it. It says when it is done, see Phone.kt. */
+    fun lookForNews(): Boolean {
+        if (web == null) return false
+        tell("work")
+        return true
+    }
 
     override fun onDestroy() {
         super.onDestroy()
@@ -154,5 +180,10 @@ class MainActivity : TauriActivity() {
                 isAppearanceLightNavigationBars = isDarkBelow
             }
         }
+    }
+
+    companion object {
+        var current: WeakReference<MainActivity>? = null
+            private set
     }
 }

@@ -16,7 +16,7 @@ import { ruleAbout } from '@flugpost/app/rules'
 import { canListen, pause, speech } from '@flugpost/app/speech'
 import { useSyncStopped } from '@flugpost/app/sync'
 import { dismiss, toasts } from '@flugpost/app/toast'
-import { isHeld, type Notice, type Plugin } from '@flugpost/core'
+import type { Plugin } from '@flugpost/core'
 import type { Query } from '@tanstack/react-query'
 import {
   Bell,
@@ -46,6 +46,7 @@ import type { ThemeModule } from '../themes/types.ts'
 import { Button, cx, Dialog, Empty, IconButton, Loading, Menu, Problem } from '../ui/index.tsx'
 import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { HomeScreen, rememberOpened } from '../views/Home.tsx'
+import { useAlerts } from './alerts.ts'
 import { serverOffer } from './arrivals.ts'
 import { saveToBrowserFolder } from './folder.ts'
 import { useKeys } from './keys.ts'
@@ -60,7 +61,6 @@ import {
   Summaries,
   Welcome,
 } from './parts.tsx'
-import { platform } from './platform.ts'
 import {
   goBack,
   navigate,
@@ -748,56 +748,6 @@ function useShortcuts(help: () => void) {
     'g s': go('summaries'),
     'g f': go('feeds'),
   })
-}
-
-/** Alerts and other news that arrive while the app is open. */
-function useAlerts() {
-  const { data: settings } = useData('settings.get')
-  const { data: notices } = useData('notices.list', { status: 'new' })
-  const seen = useRef<Set<string>>(undefined)
-  const client = useClient()
-  const route = useRoute()
-  useEffect(() => {
-    if (!notices || !settings) return
-    const { notifications, timeZone } = settings
-    const { channels, enabled } = notifications
-    const known = seen.current
-    // What is held at night stays unknown, so it still shows up in the morning.
-    const isDue = ({ id, kind }: Notice) =>
-      !known || known.has(id) || !isHeld(notifications, timeZone, Date.now(), kind)
-    seen.current = new Set(notices.filter(isDue).map(({ id }) => id))
-    if (!known) return
-    // A connection may want to hear about new articles although this screen does not.
-    const fresh = notices.filter(
-      (notice) => !known.has(notice.id) && isDue(notice) && (notice.kind !== 'news' || enabled),
-    )
-    if (fresh.length === 0) return
-    play(fresh.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
-    if (!channels.includes('app')) return
-    void (channels.includes('push') ? isPushedHere() : Promise.resolve(false)).then((isPushed) => {
-      if (isPushed) return // Once is enough.
-      for (const { title, body, articleId, summaryId, kind } of fresh.slice(0, 3))
-        platform().notify(
-          title,
-          body,
-          articleId
-            ? pathOf({ view: 'alerts', article: articleId })
-            : summaryId
-              ? pathOf({ view: 'summaries', id: summaryId })
-              : pathOf({ view: 'unread' }),
-          kind === 'alert',
-        )
-    })
-  }, [notices, settings])
-  useEffect(() => {
-    if (route.view === 'alerts' && notices?.length)
-      void client.call('notices.see', {}).catch(() => {})
-  }, [route.view, notices, client])
-}
-
-async function isPushedHere(): Promise<boolean> {
-  const worker = await navigator.serviceWorker?.getRegistration()
-  return Boolean(await worker?.pushManager?.getSubscription())
 }
 
 function useFolderSaving() {

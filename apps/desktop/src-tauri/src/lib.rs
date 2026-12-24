@@ -13,6 +13,8 @@ mod programs;
 
 #[cfg(desktop)]
 pub use computer::run;
+#[cfg(target_os = "android")]
+mod background;
 #[cfg(mobile)]
 mod phone;
 

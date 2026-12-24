@@ -3,7 +3,7 @@
 use crate::{WINDOW, db, is_own, start_clock};
 use std::fs;
 use tauri::{
-    Builder, Manager, Runtime, WebviewUrl, WebviewWindowBuilder,
+    Builder, Context, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, Wry,
     plugin::{Builder as PluginBuilder, TauriPlugin},
 };
 
@@ -16,6 +16,11 @@ fn android<R: Runtime>() -> TauriPlugin<R> {
             Ok(())
         })
         .build()
+}
+
+/// The web app is embedded here, so this must be the only place that does it.
+pub fn context() -> Context<Wry> {
+    tauri::generate_context!()
 }
 
 #[tauri::mobile_entry_point]
@@ -35,6 +40,6 @@ pub fn run() {
             start_clock(app.handle());
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("Flugpost could not start");
 }

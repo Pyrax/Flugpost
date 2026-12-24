@@ -22,8 +22,8 @@ const phone: Platform = {
     pick: (several) => ask('pick_files', { several }),
   },
   openLink: (address) => void ask('open_link', { address }).catch(report),
-  notify: (title, body, path = '', isAlert = false) =>
-    void ask('note', { id: path || title, title, body, path, alert: isAlert }).catch(report),
+  notify: ({ id = 'test', title, body, kind }, path = '') =>
+    void ask('note', { id, title, body, path, alert: kind === 'alert' }).catch(report),
   noticeState: () => notices,
   async renewNoticeState() {
     notices = await ask('may_note')
@@ -52,3 +52,9 @@ export function startPhone(): void {
   Object.assign(navigator, { share })
   void phone.renewNoticeState?.().catch(report)
 }
+
+/** Android wakes a hidden app now and then to look for news, and waits until it is done, see RefreshWorker.kt. */
+export const onWork = (work: () => Promise<unknown>) =>
+  addEventListener('work', () => {
+    void work().finally(() => ask('worked').catch(report))
+  })

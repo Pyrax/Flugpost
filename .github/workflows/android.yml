@@ -5,7 +5,13 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: [apps/desktop/src-tauri/gen/android/**, apps/desktop/src-tauri/src/phone.rs, apps/desktop/src-tauri/Cargo.lock, .github/workflows/android.yml]
+    paths:
+      [
+        apps/desktop/src-tauri/gen/android/**,
+        apps/desktop/src-tauri/src/phone.rs,
+        apps/desktop/src-tauri/Cargo.lock,
+        .github/workflows/android.yml,
+      ]
   workflow_dispatch:
   workflow_call:
 

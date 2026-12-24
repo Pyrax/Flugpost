@@ -7,7 +7,7 @@
       "ignoreDependencies": ["jscpd"]
     },
     "apps/web": {
-      "entry": ["public/**/*.js"]
+      "entry": ["public/**/*.js", "src/client/background.ts"]
     },
     "apps/server": {
       "entry": ["src/worker.ts"]

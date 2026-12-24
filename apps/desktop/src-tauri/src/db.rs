@@ -27,7 +27,7 @@ impl Db {
         Ok(Self(Mutex::new(connection)))
     }
 
-    fn all(&self, sql: &str, params: Vec<Value>) -> rusqlite::Result<Vec<Map<String, Value>>> {
+    pub fn all(&self, sql: &str, params: Vec<Value>) -> rusqlite::Result<Vec<Map<String, Value>>> {
         let connection = self.lock();
         let mut statement = connection.prepare_cached(sql)?;
         let names: Vec<String> = statement.column_names().map(Into::into).collect();
@@ -43,7 +43,7 @@ impl Db {
         Ok(found)
     }
 
-    fn batch(&self, statements: Vec<Statement>) -> rusqlite::Result<()> {
+    pub fn batch(&self, statements: Vec<Statement>) -> rusqlite::Result<()> {
         let mut connection = self.lock();
         let transaction = connection.transaction()?;
         for Statement { sql, params } in statements {

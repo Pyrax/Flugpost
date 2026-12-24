@@ -2,3 +2,7 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
+# Rust looks for these names, see src/background.rs.
+-keep class io.github.pyrax.flugpost.Engine {
+    native <methods>;
+}

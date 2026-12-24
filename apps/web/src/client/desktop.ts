@@ -1,12 +1,11 @@
 import type { Client } from '@flugpost/core'
-import { type DistantEngine, engineOver, type Reply } from '@flugpost/core/apart'
 import { type InvokeArgs, type InvokeOptions, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { platform, setPlatform } from '../app/platform.ts'
 import { shell } from '../app/shell.ts'
-import type { Errand, ToWorker } from './desktop-engine.ts'
-import { startPhone } from './phone.ts'
+import { startWorker } from './engine.ts'
+import { onWork, startPhone } from './phone.ts'
 
 /** Android shows the same app in a window of its own, see MainActivity.kt. */
 const isPhone = Boolean(shell)
@@ -17,36 +16,11 @@ const openLink = (address: string) => {
   else void openUrl(address)
 }
 
-/** Starts the engine in a worker and runs its errands. */
-async function startWorker(): Promise<DistantEngine> {
-  const worker = new Worker(new URL('./desktop-engine.ts', import.meta.url), {
-    type: 'module',
-    name: isPhone ? 'phone' : 'desktop',
-  })
-  const send = (message: ToWorker) => worker.postMessage(message)
-  const engine = engineOver(send)
-  const run = async ({ errand, command, args, options }: Errand) => {
-    try {
-      const result = await invoke(command, args as InvokeArgs, options as InvokeOptions)
-      send({ answer: errand, result })
-    } catch (problem) {
-      send({ answer: errand, problem })
-    }
-  }
-  worker.addEventListener('message', ({ data }: MessageEvent<Errand | Reply>) => {
-    if ('errand' in data) void run(data)
-    else engine.receive(data)
-  })
-  const failure = new Promise<never>((_, reject) => {
-    worker.addEventListener('error', ({ message }) => reject(new Error(message)))
-  })
-  await Promise.race([engine.ready(), failure])
-  return engine
-}
-
 /** What a browser cannot do goes through the commands of the app. */
 export async function startDesktop(): Promise<Client> {
-  const starting = startWorker()
+  const starting = startWorker(isPhone ? 'phone' : 'desktop', (command, args, options) =>
+    invoke(command, args as InvokeArgs, options as InvokeOptions),
+  )
 
   if (isPhone) startPhone()
   else
@@ -55,7 +29,7 @@ export async function startDesktop(): Promise<Client> {
       pickFolder: async (title) =>
         (await invoke<string | null>('pick_folder', { title })) ?? undefined,
       openLink,
-      notify: (title, body, path) => void invoke('notify', { title, body, path }),
+      notify: ({ title, body }, path) => void invoke('notify', { title, body, path }),
       mayNotify: async () => true,
       noticeState: () => 'yes',
       computer: {
@@ -78,8 +52,10 @@ export async function startDesktop(): Promise<Client> {
   }
 
   const engine = await starting
-  const work = () => void engine.tick().catch((error) => console.error('Flugpost:', error))
-  await listen('tick', work)
+  const work = () => engine.tick().catch((error) => console.error('Flugpost:', error))
+  if (isPhone) onWork(work)
+  // On a phone that shows something else, Android says when to look for news.
+  await listen('tick', () => void (isPhone && document.hidden ? undefined : work()))
   await listen<string | null>('open', ({ payload }) => {
     if (payload) location.hash = payload
   })
