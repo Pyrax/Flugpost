@@ -15,14 +15,14 @@
     "build": "pnpm --filter @flugpost/web build && pnpm --filter @flugpost/server build",
     "start": "pnpm --filter @flugpost/server start",
     "deploy": "pnpm dlx wrangler@4.177.0 deploy",
-    "check": "biome check . && knip && jscpd",
+    "check": "biome check --error-on-warnings . && knip && node scripts/measure.ts code",
     "fix": "biome check --write .",
     "types": "pnpm -r --parallel types",
     "check:catalog": "node packages/core/scripts/catalog.ts",
     "docs": "node packages/core/scripts/connectors.ts",
     "test": "vitest run",
     "e2e": "playwright test",
-    "measure": "pnpm --filter @flugpost/web --filter @flugpost/phone build && node scripts/measure.ts web phone code"
+    "measure": "pnpm --filter @flugpost/web --filter @flugpost/phone build && node scripts/measure.ts web phone"
   },
   "cloudflare": {
     "bindings": {

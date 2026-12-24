@@ -1,9 +1,9 @@
-// Measures how large the apps are and how complex the code is: pnpm measure
+// Measures how complex the code is (part of pnpm check) and how large the apps are (pnpm measure).
 // Whatever is above its limit fails, here and on GitHub. docs/quality.md explains the numbers.
 //
 // node scripts/measure.ts code web phone android linux     only what is named, and the apps have to be built
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
@@ -21,21 +21,35 @@ const sizes = {
 
 /**
  * The linter refuses anything new above its limits. What was there before, on 24 December 2026, is in files that
- * biome.json lists as exceptions. These numbers watch over them and only ever go down.
+ * biome.json lists as exceptions. These numbers watch over them: how many there are, and the worst of them.
  */
-const known = {
-  complex: { name: 'Functions above complexity 25', limit: 18 },
-  long: { name: 'Functions above 100 lines', limit: 14 },
-  files: { name: 'Files above 600 lines', limit: 9 },
-  circles: { name: 'Imports in a circle', limit: 8 },
-}
-const highestComplexity = 50
+const known: Known[] = [
+  {
+    rule: 'complexity/noExcessiveCognitiveComplexity',
+    name: 'Functions above complexity 25',
+    limit: 18,
+    worst: { name: 'Highest complexity', limit: 50 },
+  },
+  {
+    rule: 'complexity/noExcessiveLinesPerFunction',
+    name: 'Functions above 100 lines',
+    limit: 14,
+    worst: { name: 'Longest function', limit: 220 },
+  },
+  {
+    rule: 'style/noExcessiveLinesPerFile',
+    name: 'Files above 600 lines',
+    limit: 9,
+    worst: { name: 'Longest file', limit: 1_100 },
+  },
+  { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 8 },
+]
 
-const rules: Record<string, keyof typeof known> = {
-  'complexity/noExcessiveCognitiveComplexity': 'complex',
-  'complexity/noExcessiveLinesPerFunction': 'long',
-  'style/noExcessiveLinesPerFile': 'files',
-  'suspicious/noImportCycles': 'circles',
+interface Known {
+  rule: string
+  name: string
+  limit: number
+  worst?: { name: string; limit: number }
 }
 
 interface Row {
@@ -45,12 +59,14 @@ interface Row {
   isTooMuch?: boolean
   /** An exception went away, so the limit can follow. */
   canSink?: boolean
+  /** The places to look at when it is too much. */
+  places?: string[]
 }
 
 interface Finding {
   category: string
   message: string
-  location: { path: string }
+  location: { path: string; start: { line: number } }
 }
 
 const web = 'apps/web/dist'
@@ -59,35 +75,20 @@ const apk = 'apps/phone/android/app/build/outputs/apk/release'
 const linux = 'apps/desktop/src-tauri/target/release/bundle'
 
 const parts: Record<string, () => Row[]> = {
-  code() {
-    const found = findings()
-    const complexity = found.complex.map(({ message }) => Number(/\d+/.exec(message)?.[0]))
-    if (complexity.some(Number.isNaN))
-      throw new Error('Biome did not say how complex a function is.')
-    return [
-      ...Object.entries({
-        'Lines, engine': ['packages/core/'],
-        'Lines, web app': ['apps/web/'],
-        'Lines, phone app': ['apps/phone/'],
-        'Lines, shared by both': ['packages/app/', 'packages/themes/'],
-        'Lines, server and desktop': ['apps/server/', 'apps/desktop/'],
-      }).map(([name, folders]) => count(name, linesIn(folders))),
-      count('Highest complexity of a function', Math.max(0, ...complexity), highestComplexity),
-      ...Object.entries(known).map(([key, { name, limit }]) => {
-        const now = found[key as keyof typeof known].length
-        return { ...count(name, now, limit), canSink: now < limit }
-      }),
-      duplicated(),
-      count(
-        'Packages in pnpm-lock.yaml',
-        entries('pnpm-lock.yaml', /^ {2}\S.*:\n {4}resolution:/gm),
-      ),
-      count(
-        'Packages in Cargo.lock',
-        entries('apps/desktop/src-tauri/Cargo.lock', /^\[\[package\]\]/gm),
-      ),
-    ]
-  },
+  code: () => [
+    count('Lines, engine', linesIn('packages/core')),
+    count('Lines, web app', linesIn('apps/web')),
+    count('Lines, phone app', linesIn('apps/phone')),
+    count('Lines, shared by both', linesIn('packages/app', 'packages/themes')),
+    count('Lines, server and desktop', linesIn('apps/server', 'apps/desktop')),
+    ...exceptions(),
+    duplicated(),
+    count('Packages in pnpm-lock.yaml', matches('pnpm-lock.yaml', /^ {2}\S.*:\n {4}resolution:/gm)),
+    count(
+      'Packages in Cargo.lock',
+      matches('apps/desktop/src-tauri/Cargo.lock', /^\[\[package\]\]/gm),
+    ),
+  ],
   web() {
     // What the browser has to load before it can show anything. The rest follows when it is needed.
     const page = read(`${web}/index.html`)
@@ -150,41 +151,61 @@ function count(name: string, now: number, limit?: number): Row {
   return { name, now: now.toLocaleString('en'), limit: limit?.toLocaleString('en'), isTooMuch }
 }
 
-function entries(file: string, pattern: RegExp) {
+function matches(file: string, pattern: RegExp) {
   return read(file).match(pattern)?.length ?? 0
 }
 
-/** Lines that are not empty, in everything written by hand except tests. */
-function linesIn(folders: string[]) {
+/** Everything written by hand, except tests. */
+function sources(...folders: string[]) {
   return run('git', 'ls-files', ...folders)
     .split('\n')
     .filter(
       (file) => /\.([cm]?[jt]sx?|css|html|rs|kts?)$/.test(file) && !/\/(test|gen)\//.test(file),
     )
-    .reduce((all, file) => all + entries(file, /^.*\S/gm), 0)
+    .filter((file) => existsSync(file))
 }
 
-/** Everything above a limit of the linter, also in the files where biome.json allows it. */
-function findings() {
-  const only = Object.keys(rules).map((rule) => `--only=${rule}`)
+/** Lines that are not empty. */
+function linesIn(...folders: string[]) {
+  return sources(...folders).reduce((all, file) => all + matches(file, /^.*\S/gm), 0)
+}
+
+/** What is above a limit of the linter in the files where biome.json allows it, and where a comment hides it. */
+function exceptions(): Row[] {
   const report = run(
     'node_modules/.bin/biome',
     'lint',
-    ...only,
+    ...known.map(({ rule }) => `--only=${rule}`),
     '--reporter=json',
     '--max-diagnostics=none',
   )
-  const found: Record<keyof typeof known, Finding[]> = {
-    complex: [],
-    long: [],
-    files: [],
-    circles: [],
-  }
-  for (const finding of (JSON.parse(report) as { diagnostics: Finding[] }).diagnostics) {
-    const key = rules[finding.category.replace('lint/', '')]
-    if (key && !finding.location.path.includes('/test/')) found[key].push(finding)
-  }
-  return found
+  const found = (JSON.parse(report) as { diagnostics: Finding[] }).diagnostics
+    .filter(({ location }) => !/(^|\/)(test|e2e)\//.test(location.path))
+    .map(({ category, message, location }) => ({
+      rule: category.replace('lint/', ''),
+      value: Number(/\d+/.exec(message)?.[0]),
+      place: `${location.path}:${location.start.line} ${message}`,
+    }))
+  // A comment can name the rule, its group or everything.
+  const comments = known
+    .map(({ rule }) => rule.split('/'))
+    .map(([group, name]) => new RegExp(`biome-ignore\\S* lint(/${group}(/${name})?)?[:(\\s]`))
+  const hidden = sources('apps', 'packages').filter((file) =>
+    comments.some((comment) => comment.test(read(file))),
+  )
+  const rows = known.flatMap(({ rule, name, limit, worst }) => {
+    const all = found.filter((one) => one.rule === rule).sort((a, b) => b.value - a.value)
+    const places = all.map(({ place }) => place)
+    const row = { ...count(name, all.length, limit), canSink: all.length < limit, places }
+    const top = all[0]?.value ?? 0
+    if (!worst) return [row]
+    if (Number.isNaN(top)) throw new Error(`Biome gave no number for ${rule}.`)
+    return [row, { ...count(worst.name, top, worst.limit), places: places.slice(0, 1) }]
+  })
+  return [
+    ...rows,
+    { ...count('Limits switched off by a comment', hidden.length, 0), places: hidden },
+  ]
 }
 
 function duplicated(): Row {
@@ -193,7 +214,8 @@ function duplicated(): Row {
   const [, share] = /\((\d+(?:\.\d+)?)%\) duplicated lines/.exec(report) ?? []
   if (!share) throw new Error('jscpd did not say how much is duplicated.')
   const isTooMuch = Number(share) > threshold
-  return { name: 'Duplicated lines', now: `${share} %`, limit: `${threshold} %`, isTooMuch }
+  const places = isTooMuch ? [run('node_modules/.bin/jscpd').trim()] : []
+  return { name: 'Duplicated lines', now: `${share} %`, limit: `${threshold} %`, isTooMuch, places }
 }
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
@@ -215,8 +237,9 @@ console.log(table)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n`)
 
 const tooMuch = rows.filter(({ isTooMuch }) => isTooMuch)
+for (const { name, places = [] } of tooMuch)
+  console.error([`\nAbove the limit: ${name}`, ...places].join('\n  '))
 if (tooMuch.length > 0) {
-  console.error(`\nAbove the limit: ${tooMuch.map(({ name }) => name).join(', ')}.`)
-  console.error('docs/quality.md says what to do.')
+  console.error('\ndocs/quality.md says what to do.')
   process.exitCode = 1
 }

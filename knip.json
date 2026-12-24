@@ -2,7 +2,10 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
   "workspaces": {
-    ".": {},
+    ".": {
+      "entry": ["scripts/*.ts"],
+      "ignoreDependencies": ["jscpd"]
+    },
     "apps/web": {
       "entry": ["public/**/*.js"]
     },

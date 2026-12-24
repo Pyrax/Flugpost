@@ -8,14 +8,14 @@ pnpm demo     # the web app with invented news, no server
 pnpm dev      # the web app with a real server
 ```
 
-| Command              | What it does                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| `pnpm check`         | Format, lint, complexity, unused and copied code. `pnpm fix` repairs what it can    |
-| `pnpm types`         | Types of all packages                                                               |
-| `pnpm test`          | Tests of the engine, the server and the themes, about three seconds                 |
-| `pnpm e2e`           | A few flows in Chrome through the demo, about ten seconds                           |
-| `pnpm measure`       | Sizes of the apps and complexity of the code, see [Size and complexity](quality.md) |
-| `pnpm check:catalog` | Visits the feeds under Discover                                                     |
+| Command              | What it does                                                                    |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `pnpm check`         | Format, lint, complexity, unused and copied code, `pnpm fix` repairs the format |
+| `pnpm types`         | Types of all packages                                                           |
+| `pnpm test`          | Tests of the engine, the server and the themes, about three seconds             |
+| `pnpm e2e`           | A few flows in Chrome through the demo, about ten seconds                       |
+| `pnpm measure`       | Sizes of the web and the phone app, see [Size and complexity](quality.md)       |
+| `pnpm check:catalog` | Visits the feeds under Discover                                                 |
 
 ## How it is built
 

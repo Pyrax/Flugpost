@@ -2,10 +2,12 @@
 
 Flugpost should stay small to download and easy to change. Two commands watch over that. Both run on GitHub with every push.
 
-- `pnpm check` refuses code that is too complex, unused or copied.
-- `pnpm measure` builds the web and the phone app and compares all numbers with their limits. On GitHub, the table is on the page of each [check](https://github.com/Pyrax/Flugpost/actions/workflows/check.yml).
+- `pnpm check` refuses code that is too complex, unused or copied, in about three seconds.
+- `pnpm measure` builds the web and the phone app and compares their sizes with the limits, in about ten seconds.
 
-The packages for Android and Linux take minutes to build. They are measured whenever GitHub builds them: Android on demand, Linux on demand and when its native part changes.
+On GitHub, all numbers are on the page of each [check](https://github.com/Pyrax/Flugpost/actions/workflows/check.yml).
+
+The packages for Android and Linux take minutes to build. GitHub builds and measures them on demand, Android also when its libraries change and Linux when its native part changes.
 
 ## Limits
 
@@ -19,23 +21,27 @@ The packages for Android and Linux take minutes to build. They are measured when
 | Duplicated lines                | 0.5 %                                            | [.jscpd.json](../.jscpd.json)               |
 | Size of each app                | about a tenth above its size on 24 December 2026 | [scripts/measure.ts](../scripts/measure.ts) |
 
-Complexity is [cognitive complexity](https://redirect.sonarsource.com/doc/cognitive-complexity.html): every branch and loop counts, and counts more the deeper it is nested. Tests may be as long and complex as they like. Lines, packages and crates have no limit and only show where the project is going.
+Complexity is [cognitive complexity](https://redirect.sonarsource.com/doc/cognitive-complexity.html): every branch and loop counts, and counts more the deeper it is nested. Lines are lines of code: Biome leaves out text between tags, comments and long strings, so a file or a screen can look longer than its number. Tests may be as long and complex as they like. Rust and Kotlin are few lines so far and only checked for copies.
+
+The total of lines and packages has no limit and only shows where the project is going.
 
 ## When a check fails
 
 1. **Too complex or too long:** split it where a part has a name of its own. A list of early returns is easier to read than nested conditions.
-2. **Unused:** delete it. What has to wait for its first use gets a comment with the reason and `@public`.
+2. **Unused:** delete it. What has to wait for its first use gets a comment with the reason and `@public`. What only a config file or a person uses goes into [knip.json](../knip.json), as `ignoreDependencies` or `entry`.
 3. **Copied:** what the web and the phone share belongs in `packages/app`.
 4. **Too large:** `pnpm --filter @flugpost/web build` lists every file. Load what few people need only when they need it, and look for a smaller package.
 5. **Worth it:** raise the limit in the same commit and say in its message what people get for it. The history of [scripts/measure.ts](../scripts/measure.ts) then tells how the apps grew.
 
 ## Exceptions
 
-Some files were above a limit before there was one. They are at the end of [biome.json](../biome.json), and `known` in [scripts/measure.ts](../scripts/measure.ts) counts what is in them, so that they cannot get more either. Once a file is within the limits, take it off the list and lower the number, the table says when. No file should join them.
+Some files were above a limit before there was one. They are listed at the end of [biome.json](../biome.json). `known` in [scripts/measure.ts](../scripts/measure.ts) holds how many places there are and how bad the worst of them is, so neither can grow. Once a file is within the limits, take it off the list and lower the number, the table says when.
+
+No file should join them, and a `biome-ignore` comment for one of these limits fails too.
 
 ## How it grew
 
-The sizes of web and phone code are compressed. What a browser really loads on the first visit is about 90 kB more, for a font and the picture of the theme.
+The sizes of web and phone code are compressed. What a browser really loads on the first visit is about 90 kB more: the theme with its font and its picture.
 
 | State                       | Web, to start | Phone, code |      .apk |      .deb | Lines of code | Functions above 25 | Files above 600 lines | Duplicated |
 | --------------------------- | ------------: | ----------: | --------: | --------: | ------------: | -----------------: | --------------------: | ---------: |

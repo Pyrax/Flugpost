@@ -69,7 +69,7 @@
   },
   "overrides": [
     {
-      "includes": ["**/test/**"],
+      "includes": ["**/test/**", "e2e/**"],
       "linter": {
         "rules": {
           "complexity": {
