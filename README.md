@@ -43,6 +43,7 @@ pnpm demo
 - [Markdown and other programs](docs/markdown.md): Obsidian, webhooks, the HTTP API and MCP
 - [AI](docs/ai.md): what can be connected, what it costs and what leaves your device
 - [Plugins and themes](docs/plugins.md)
+- [Privacy](docs/privacy.md)
 - [Development](docs/development.md) and [releasing](docs/releasing.md)
 
 ## License
