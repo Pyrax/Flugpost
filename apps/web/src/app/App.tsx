@@ -1,7 +1,7 @@
 import { readAloud } from '@flugpost/app/article'
 import { chatPanel, openChat, useChatEvents } from '@flugpost/app/chat'
 import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
-import { editedFolder } from '@flugpost/app/feeds'
+import { editedFolder } from '@flugpost/app/folders'
 import { checkHome, isOnHome } from '@flugpost/app/home'
 import { number, plural, t } from '@flugpost/app/language'
 import {

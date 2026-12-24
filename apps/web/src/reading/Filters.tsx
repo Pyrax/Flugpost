@@ -1,5 +1,5 @@
 import { useData } from '@flugpost/app/data'
-import { editedFolder } from '@flugpost/app/feeds'
+import { editedFolder } from '@flugpost/app/folders'
 import { number, t } from '@flugpost/app/language'
 import { FolderPlus } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'

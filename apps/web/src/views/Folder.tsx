@@ -1,6 +1,6 @@
 import { answerOf, fromAnswer, useAiChoices } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
-import { editedFolder, useFolderOnHome } from '@flugpost/app/feeds'
+import { editedFolder, useFolderOnHome } from '@flugpost/app/folders'
 import { reloadSections } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'

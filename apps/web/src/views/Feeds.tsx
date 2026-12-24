@@ -1,5 +1,6 @@
 import { useData, useRun } from '@flugpost/app/data'
-import { editedFolder, useAddFeed, useOpml, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
+import { useAddFeed, useOpml, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
+import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
 import { toast } from '@flugpost/app/toast'
