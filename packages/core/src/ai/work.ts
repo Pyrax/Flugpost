@@ -1,8 +1,8 @@
 import { htmlToText } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
-import { chunk, first, marks, type Statement } from '../db.ts'
+import { chunk, marks, type Statement } from '../db.ts'
 import { readSpec } from '../rules.ts'
-import { rewrittenStatements } from '../rulings.ts'
+import { alertsLeft, rewrittenStatements } from '../rulings.ts'
 import { type AiChoices, readSettings, type Settings } from '../settings.ts'
 import { declined, noUse, readJson } from './answer.ts'
 import { askFor } from './ask.ts'
@@ -89,12 +89,7 @@ async function answerAlerts(context: Context): Promise<boolean> {
       isUseless = true
       continue
     }
-    const sent = await first<{ count: number }>(
-      db,
-      "SELECT count(*) AS count FROM notices WHERE user_id = ? AND rule_id = ? AND status IN ('new', 'seen') AND created_at > ?",
-      [userId, ruleId, now() - day],
-    )
-    let left = spec.maxPerDay - (sent?.count ?? 0)
+    let left = await alertsLeft(db, userId, ruleId, spec, now())
     // The surest matches go first, so the daily maximum keeps the best ones.
     const ranked = notices
       .filter(({ id }) => answers.has(id))
