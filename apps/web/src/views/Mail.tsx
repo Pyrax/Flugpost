@@ -1,12 +1,7 @@
 import { useData } from '@flugpost/app/data'
 import { plural, shortTime, t } from '@flugpost/app/language'
-import {
-  type Mailbox,
-  mailWindow,
-  type Sender,
-  useMailboxForm,
-  useMailChoice,
-} from '@flugpost/app/mail'
+import { mailWindow } from '@flugpost/app/mail'
+import { type Mailbox, type Sender, useMailboxForm, useMailChoice } from '@flugpost/app/mailbox'
 import { toast } from '@flugpost/app/toast'
 import type { Feed } from '@flugpost/core'
 import { hostOf } from '@flugpost/core'
