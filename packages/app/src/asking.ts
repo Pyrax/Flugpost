@@ -82,8 +82,7 @@ const sentences: Record<
     'source',
   ],
   'feeds.add': [
-    ({ title }) =>
-      title ? t('Subscribe to {name}', { name: `${title}` }) : t('Subscribe to a feed'),
+    ({ title }) => (title ? t('Add {name}', { name: `${title}` }) : t('Add a feed')),
     'title',
   ],
   'feeds.find': [() => t('Look for feeds at this address')],
@@ -105,7 +104,7 @@ const sentences: Record<
   ],
   'folders.sort': [(_, what) => t('Put the folders in this order: {what}', { what })],
   'folders.update': [(_, what) => t('Change {folder}', { folder: inFolder(what) })],
-  'packages.follow': [() => t('Subscribe to the new versions of these packages')],
+  'packages.follow': [() => t('Follow the new versions of these packages')],
   'rules.remove': [(_, what) => t('Delete the rule “{name}”', { name: what })],
   'rules.save': [
     ({ id, kind, name }, what) =>

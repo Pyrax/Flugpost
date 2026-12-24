@@ -65,6 +65,26 @@ export function ServicesFor({ text, open }: { text: string; open?: (id: string) 
   )
 }
 
+/** For words that are no outlet: the press writes about everything. */
+export function NewsAbout({ finder, ...where }: Where & { finder: ReturnType<typeof useAddFeed> }) {
+  const source = useSources().find(({ id }) => id === 'google-news')
+  const [isOpen, setOpen] = useState(false)
+  const name = finder.text.trim()
+  if (!source) return null
+  return (
+    <>
+      <Button className="max-w-full justify-self-start" onClick={() => setOpen(true)}>
+        <span className="truncate">{t('Follow “{name}” on Google News', { name })}</span>
+      </Button>
+      {isOpen && (
+        <Dialog title={source.name} open onClose={() => setOpen(false)}>
+          <SourceForm source={source} start={name} {...where} onDone={() => finder.setText('')} />
+        </Dialog>
+      )}
+    </>
+  )
+}
+
 interface Where {
   language: Language
   /** Where a new feed can be opened. */
@@ -101,9 +121,10 @@ function SourceForm({
   source,
   language,
   open,
+  start,
   onDone,
-}: Where & { source: Source; onDone: () => void }) {
-  const finder = useSource(source, language, open)
+}: Where & { source: Source; start?: string; onDone: () => void }) {
+  const finder = useSource(source, language, open, start)
   return (
     <div className="grid gap-4">
       <p className="text-muted leading-relaxed">{t(source.about)}</p>
@@ -150,7 +171,7 @@ export function Found({
       <p
         ref={answer}
         role="alert"
-        className="flex scroll-mb-28 items-start gap-2 text-[0.9375rem] text-alert"
+        className="wrap-anywhere flex scroll-mb-28 items-start gap-2 text-[0.9375rem] text-alert"
       >
         <CircleAlert className="mt-0.5 size-4 flex-none" /> {problem}
       </p>

@@ -180,6 +180,7 @@ export function useNewer(
 /** Why a list is empty, when the reason is not that everything was read. */
 export function useEmptyReason({ view, id }: Route): {
   isWaiting: boolean
+  isEmptyFolder: boolean
   /** Empty as long as one of the feeds works. */
   broken: { id: string; title: string; error: string }[]
 } {
@@ -191,6 +192,7 @@ export function useEmptyReason({ view, id }: Route): {
   return {
     // Nothing can be said about a feed that was never visited.
     isWaiting: feeds.some(({ fetchedAt, error }) => fetchedAt === null && !error),
+    isEmptyFolder: view === 'folder' && Boolean(data) && feeds.length === 0,
     broken: broken.length === feeds.length ? broken : [],
   }
 }
@@ -216,11 +218,11 @@ export function useSearchHint(search = ''): string | undefined {
 
 /** Shown before someone has searched for anything. */
 export const searchExamples: [example: string, meaning: string][] = [
-  ['"supply chain"', 'These words next to each other'],
-  ['linux -ubuntu', 'With one word and without another'],
-  ['rust OR go', 'One of the two'],
+  ['"climate change"', 'These words next to each other'],
+  ['football -transfer', 'Football, but nothing about transfers'],
+  ['berlin OR hamburg', 'Articles with either word'],
+  ['is:bookmarked', 'Only bookmarks. Also is:unread and has:note'],
   ['title:election', 'Only in titles'],
-  ['site:heise', 'Only from one outlet. Also folder:, author:, tag: and lang:'],
-  ['is:bookmarked', 'Also is:unread and has:note'],
-  ['after:2026-12-01', 'Also before:, and words such as after:yesterday or after:week'],
+  ['site:bbc', 'Only from one outlet. Also folder:, author:, tag: and lang:'],
+  ['after:yesterday', 'Since yesterday. Also before:, week, month, or a date such as 2026-12-01'],
 ]
