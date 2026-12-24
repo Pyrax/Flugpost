@@ -89,8 +89,9 @@ function useSoftRoom<Element extends HTMLElement>(isHere: boolean) {
   const box = useRef<Element>(null)
   const wasHere = useRef(isHere)
   useLayoutEffect(() => {
-    if (!isHere || wasHere.current) return
-    wasHere.current = true
+    if (wasHere.current === isHere) return
+    wasHere.current = isHere
+    if (!isHere) return
     const height = `${box.current?.offsetHeight}px`
     box.current?.animate(
       { height: ['0px', height], opacity: [0, 0, 1], overflow: ['clip', 'clip'] },
@@ -124,11 +125,18 @@ export function Briefing({ home: { briefing } }: { home: HomeModel }) {
 }
 
 /** The newest summary. A tap opens all of it. It looks like something to open, and not like the text of the briefing. */
-export function SummaryTeaser({ home: { teaser } }: { home: HomeModel }) {
+export function SummaryTeaser({
+  home: { teaser },
+  panel,
+}: {
+  home: HomeModel
+  /** The class of the panel that a theme puts around it. */
+  panel?: string
+}) {
   const box = useSoftRoom<HTMLAnchorElement>(teaser !== null)
   if (!teaser) return null
   const { id, kind, title, text, read } = teaser
-  return (
+  const link = (
     <a ref={box} href={pathOf({ view: 'summaries', id })} className="teaser" data-read={read}>
       <span className="teaser-kind">
         <ScrollText aria-hidden="true" /> {teaserName(kind)}
@@ -142,6 +150,7 @@ export function SummaryTeaser({ home: { teaser } }: { home: HomeModel }) {
       </span>
     </a>
   )
+  return panel ? <div className={panel}>{link}</div> : link
 }
 
 const homeList = { view: 'home' } as const
@@ -266,12 +275,10 @@ export const Hold = ({
 }) => (
   <div className="hold">
     <Sections home={home} sections={sections} />
-    {(home.briefing !== null || home.teaser) && (
-      <div className="hold-side">
-        <Briefing home={home} />
-        <SummaryTeaser home={home} />
-      </div>
-    )}
+    <div className="hold-side" hidden={home.briefing === null && !home.teaser}>
+      <Briefing home={home} />
+      <SummaryTeaser home={home} />
+    </div>
     <Latest home={home} articles={articles} />
   </div>
 )

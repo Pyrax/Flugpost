@@ -44,20 +44,14 @@ function Home({ home }: { home: HomeModel }) {
       </div>
       <Sections home={home} sections={folders} panel="cut" />
       <div className="market-rest">
-        {(home.briefing !== null || home.teaser) && (
-          <div className="market-told">
-            {home.briefing !== null && (
-              <section className="cut machine">
-                <Briefing home={home} />
-              </section>
-            )}
-            {home.teaser && (
-              <div className="cut">
-                <SummaryTeaser home={home} />
-              </div>
-            )}
-          </div>
-        )}
+        <div className="market-told" hidden={home.briefing === null && !home.teaser}>
+          {home.briefing !== null && (
+            <section className="cut machine">
+              <Briefing home={home} />
+            </section>
+          )}
+          <SummaryTeaser home={home} panel="cut" />
+        </div>
         <div className="cut">
           <Latest home={home} articles={rest()} />
         </div>

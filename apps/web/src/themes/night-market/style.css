@@ -345,7 +345,7 @@
     margin-top: clamp(14px, 1.7vw, 26px);
   }
   /* Without a briefing there is nothing beside the list. */
-  .market-rest:not(:has(.market-told)) {
+  .market-rest:has(.market-told[hidden]) {
     grid-template-columns: minmax(0, 1fr);
   }
   .market-told {
