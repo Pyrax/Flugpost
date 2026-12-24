@@ -1,3 +1,4 @@
+import { countingStep } from './counts.ts'
 import type { Db } from './db.ts'
 
 /**
@@ -188,6 +189,8 @@ export const migrations: string[][] = [
       WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL OR bookmark_changed_at > 0 OR note_changed_at > 0`,
     'CREATE INDEX ai_texts_by_date ON ai_texts (user_id, created_at DESC)',
   ],
+  // The number of unread articles is kept instead of counted.
+  countingStep,
 ]
 
 export async function migrate(db: Db): Promise<void> {

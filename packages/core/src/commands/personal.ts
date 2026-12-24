@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
+import { joinReadCounts, unreadCount } from '../counts.ts'
 import { first } from '../db.ts'
 import { newId } from '../id.ts'
 import { mayAnnounce, saysOutside } from '../mail/privacy.ts'
@@ -36,9 +37,9 @@ const home = command({
     const [unread, counts, stories] = await Promise.all([
       first<{ count: number }>(
         db,
-        `SELECT count(*) AS count FROM subscriptions s JOIN articles a ON a.feed_id = s.feed_id WHERE s.user_id = ? AND s.deleted = 0
-          AND a.id NOT IN (SELECT article_id FROM marks WHERE user_id = ? AND (read = 1 OR muted = 1))`,
-        [userId, userId],
+        `SELECT sum(${unreadCount}) AS count FROM subscriptions s JOIN feeds f ON f.id = s.feed_id ${joinReadCounts}
+          WHERE s.user_id = ? AND s.deleted = 0`,
+        [userId],
       ),
       first<{ before: number | null; fresh: number; arrived: number }>(
         db,
