@@ -37,7 +37,8 @@ const aboveBar = () =>
 for (const bar of ['threebutton', 'gestural'])
   await step(`the first screen ends above the bar: ${bar}`, async () => {
     setBar(bar)
-    await sleep(3000)
+    // Android makes a window anew for this, and then the page would forget what was chosen.
+    await sleep(6000)
     await open()
     await tap('.page-inner button', 'Design')
     await sleep(1500)
@@ -164,7 +165,7 @@ for (const [theme, mode] of [
     await go('#/home')
     await snap(`b-${name}-home`, 2500)
     if (mode === 'Light')
-      await film(`p-${name}`, 7, async () => {
+      await film(`p-${name}`, 9, async () => {
         const { width, height } = await ask(() => ({
           width: innerWidth * devicePixelRatio,
           height: innerHeight * devicePixelRatio,
@@ -173,13 +174,14 @@ for (const [theme, mode] of [
           shell(
             `input swipe ${Math.round(width / 2)} ${Math.round(height * from)} ${Math.round(width / 2)} ${Math.round(height * to)} ${time}`,
           )
-        swipe(0.7, 0.45, 1500)
+        swipe(0.7, 0.45, 900)
+        await sleep(300)
         const top = await ask(() => document.querySelector('.home').scrollTop)
-        await snap(`p-${name}`)
-        swipe(0.7, 0.3, 120)
+        await snap(`p-${name}`, 500)
+        swipe(0.7, 0.3, 350)
         await sleep(900)
         const far = await ask(() => document.querySelector('.home').scrollTop)
-        swipe(0.3, 0.8, 100)
+        swipe(0.3, 0.8, 350)
         await sleep(1500)
         log('Home at', top, far, await ask(() => document.querySelector('.home').scrollTop))
         check(top > 50 && far > top, 'Home did not scroll')

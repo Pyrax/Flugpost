@@ -13,6 +13,7 @@ import {
   log,
   open,
   out,
+  seed,
   shell,
   sleep,
   snap,
@@ -227,47 +228,61 @@ const shownNotes = () =>
     .split('NotificationRecord(')
     .filter((part) => part.includes(`pkg=${app}`))
     .map((part) => part.match(/android\.title=\S+ \(([^)]*)\)/)?.[1])
+/** Lets Android do now what it does about every half hour, and waits until that is done. */
+const refresh = async () => {
+  const start = Date.now()
+  log(shell(`cmd jobscheduler run -f ${app} 1`))
+  let state = 'active'
+  while (state.includes('active') && Date.now() - start < 60_000) {
+    await sleep(700)
+    state = shell(`cmd jobscheduler get-job-state ${app} 1`)
+  }
+  const seconds = (Date.now() - start) / 1000
+  log('the work took', seconds, state)
+  check(!state.includes('active'), 'the work did not end')
+  return seconds
+}
+/** Gives the app a feed that needs 14 seconds and then brings an alert. */
+const slow = seed.replace('.db', '-slow.db')
+const forget = () => shell(`rm -rf "/data/data/${app}/app_webview/Default/Local Storage"`)
+const isTold = () => shownNotes().some((title) => title?.includes('CVE-2026-7777'))
 await step('looks for news while Android keeps the app', async () => {
-  shell(`am force-stop ${app}`)
-  shell(`am start -W -n ${main} --ez refresh true`)
-  await sleep(6000)
+  fill('force-stop', slow)
+  forget()
+  shell(`am start -W -n ${main}`)
+  // Long enough for the page to be there, and too short for the feed.
+  await sleep(3500)
   shell('input keyevent 3')
-  await sleep(40_000)
-  const work = adb(['logcat', '-d', '-s', 'WM-WorkerWrapper']).trim().split('\n').slice(-3)
-  log(work)
-  check(
-    work.some((line) => line.includes('SUCCESS')),
-    'no work was done',
-  )
+  await sleep(1500)
+  const kept = shell(`pidof ${app}`)
+  const seconds = await refresh()
+  log('notifications', shownNotes())
+  check(kept && kept === shell(`pidof ${app}`), 'Android did not keep the app')
+  check(isTold(), `nothing was told after ${seconds} seconds`)
 })
 await step('looks for news while the app is closed', async () => {
   shell(`am force-stop ${app}`)
-  adb(['logcat', '-c'])
-  shell(`am start -W -n ${main} --ez refresh true`)
+  shell(`am start -W -n ${main}`)
   await sleep(2500)
   shell('input keyevent 3')
   await sleep(4000)
   // A new database, so that there is something to tell about.
-  fill('kill')
-  shell(`rm -rf "/data/data/${app}/app_webview/Default/Local Storage"`)
-  log('closed', shell(`pidof ${app}`) || 'yes')
-  await sleep(45_000)
-  const work = adb(['logcat', '-d'])
-    .split('\n')
-    .filter((line) => /WM-Worker|Flugpost|CONSOLE|AndroidRuntime/.test(line))
-  log(work.slice(-12))
+  fill('kill', slow)
+  forget()
+  log('closed', shell(`pidof ${app}`) || 'yes', shownNotes())
+  adb(['logcat', '-c'])
+  const seconds = await refresh()
+  log(
+    adb(['logcat', '-d'])
+      .split('\n')
+      .filter((line) => /freezing.*flugpost|Flugpost|CONSOLE|AndroidRuntime/.test(line))
+      .slice(-12),
+  )
   log('notifications', shownNotes())
   shell('cmd statusbar expand-notifications')
   await snap('b1-background', 1500)
   shell('cmd statusbar collapse')
-  check(
-    work.some((line) => line.includes('SUCCESS')),
-    'no work was done',
-  )
-  check(
-    shownNotes().some((title) => title && title !== 'Flugpost'),
-    'nothing was told',
-  )
+  check(isTold(), `nothing was told after ${seconds} seconds`)
 })
 await step('that notification opens its article', async () => {
   shell('cmd statusbar expand-notifications')
@@ -316,10 +331,11 @@ await step('Android makes the window anew', async () => {
   await snap('w2-bold')
   check(await ask(() => location.hash === '#/unread'), 'bold text started the page again')
   shell('settings put secure font_weight_adjustment 0')
+  await sleep(2500)
   back()
-  await sleep(1000)
+  await until(() => location.hash.length < 3)
   back()
-  await sleep(1500)
+  await sleep(2500)
   check(
     !/flugpost/.test(shell('dumpsys activity activities | grep -E "ResumedActivity" | head -1')),
     'the back button did not leave the app',

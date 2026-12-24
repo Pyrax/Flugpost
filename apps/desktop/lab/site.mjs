@@ -30,6 +30,13 @@ const papers = {
       ],
     ],
   },
+  // Android freezes an app after ten seconds when it doesn't know that the app is at work.
+  8083: {
+    name: 'Slow Post',
+    lang: 'en',
+    wait: 14_000,
+    list: [['CVE-2026-7777 stops the cranes', 'The harbour waits for an update.', 0]],
+  },
   8082: {
     name: 'Harbour Times',
     lang: 'en',
@@ -58,7 +65,7 @@ import { readdirSync } from 'node:fs'
 
 const files = readdirSync(photos).filter((f) => f.endsWith('.webp'))
 const esc = (t) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-for (const [port, { name, lang, list }] of Object.entries(papers))
+for (const [port, { name, lang, list, wait = 0 }] of Object.entries(papers))
   createServer((req, res) => {
     console.log(
       new Date().toISOString().slice(14, 23),
@@ -78,7 +85,9 @@ for (const [port, { name, lang, list }] of Object.entries(papers))
     if (req.url.startsWith('/photo/'))
       return send('image/webp', readFileSync(`${photos}/${req.url.slice(7)}`))
     if (req.url === '/feed.xml')
-      return send(
+      return setTimeout(
+        send,
+        wait,
         'application/rss+xml; charset=utf-8',
         `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>${name}</title><link>${base}/</link><description>News from the coast</description><language>${lang}</language>${list.map(([title, text, hours], i) => `<item><title>${esc(title)}</title><link>${base}/a/${i}</link><guid>${base}/a/${i}</guid><pubDate>${ago(hours)}</pubDate><description>${esc(text)}</description><media:content url="${base}/photo/${files[(i + Number(port)) % files.length]}" medium="image" type="image/webp"/></item>`).join('')}</channel></rss>`,
       )

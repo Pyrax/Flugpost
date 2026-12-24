@@ -246,12 +246,12 @@ export function finish() {
 }
 
 /** Puts the invented news into the database of the app. */
-export function fill(end = 'force-stop') {
+export function fill(end = 'force-stop', news = seed) {
   shell(`am ${end} ${app}`)
   const folder = `/data/data/${app}`
   const owner = shell(`stat -c %u ${folder}`)
   shell(`mkdir -p ${folder}/databases && rm -f ${folder}/databases/flugpost.db*`)
-  adb(['push', seed, `${folder}/databases/flugpost.db`], 60_000)
+  adb(['push', news, `${folder}/databases/flugpost.db`], 60_000)
   // Android's own label carries the number of the app, which is a new one after every installation.
   shell(
     `chown -R ${owner}:${owner} ${folder}/databases; chcon -R "$(stat -c %C ${folder})" ${folder}/databases`,

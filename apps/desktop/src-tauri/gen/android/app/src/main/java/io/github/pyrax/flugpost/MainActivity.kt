@@ -61,9 +61,8 @@ class MainActivity : TauriActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) path = Arrival.of(intent)
         current = WeakReference(this)
-        RefreshWorker.finish()
-        RefreshWorker.schedule(this)
-        if (BuildConfig.IS_TEST && intent.hasExtra("refresh")) RefreshWorker.soon(this)
+        RefreshJob.finish()
+        RefreshJob.schedule(this)
 
         val frame = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
@@ -120,7 +119,7 @@ class MainActivity : TauriActivity() {
     override fun onResume() {
         super.onResume()
         isVisible = true
-        RefreshWorker.finish()
+        RefreshJob.finish()
     }
 
     override fun onPause() {

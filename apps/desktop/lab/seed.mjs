@@ -21,6 +21,10 @@ await startEngine({
   empty: false,
   settings: { theme: 'altitude', mode: 'light', sounds: false },
 })
+// The same with a feed that is due and takes its time, and with nothing else to tell about.
+if (process.argv[3])
+  raw.exec(`UPDATE feeds SET fetch_url = 'http://10.0.2.2:8083/feed.xml', next_fetch_at = 0 WHERE title = 'Orbit Report';
+    UPDATE notices SET status = 'seen'`)
 raw.exec('PRAGMA wal_checkpoint(TRUNCATE)')
 raw.close()
 process.exit(0)

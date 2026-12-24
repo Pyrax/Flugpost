@@ -27,6 +27,9 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
     private var page: WebView? = null
 
     fun start() {
+        val database = context.getDatabasePath("flugpost.db")
+        database.parentFile?.mkdirs()
+        Engine.open(database.path)
         val made = WebView(context)
         page = made
         made.settings.javaScriptEnabled = true

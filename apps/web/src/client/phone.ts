@@ -53,7 +53,7 @@ export function startPhone(): void {
   void phone.renewNoticeState?.().catch(report)
 }
 
-/** Android wakes a hidden app now and then to look for news, and waits until it is done, see RefreshWorker.kt. */
+/** Android wakes a hidden app now and then to look for news, and waits until it is done, see RefreshJob.kt. */
 export const onWork = (work: () => Promise<unknown>) =>
   addEventListener('work', () => {
     void work().finally(() => ask('worked').catch(report))

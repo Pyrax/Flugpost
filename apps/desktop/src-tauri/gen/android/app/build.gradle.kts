@@ -88,7 +88,6 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
-    implementation("androidx.work:work-runtime-ktx:2.10.5")
 }
 
 apply(from = file("tauri.build.gradle.kts"))

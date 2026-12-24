@@ -87,7 +87,7 @@ class Phone(private val activity: Activity) : Plugin(activity) {
     /** The page has looked for news in the background. */
     @Command
     fun worked(invoke: Invoke) {
-        RefreshWorker.finish()
+        RefreshJob.finish()
         invoke.resolve()
     }
 
