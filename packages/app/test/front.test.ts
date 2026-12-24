@@ -84,10 +84,14 @@ test('what arrives never moves Home, and a visit begins with it', async () => {
   await settled()
   expect(shown()).toEqual([['One', 'Two'], 2])
 
+  const briefing = ['summaries.visit', {}]
+  queries.setQueryData(briefing, { id: 'visit-before', content: 'Old news.' })
   await renewHome(client)
   expect(shown()).toEqual([['Three', 'One', 'Two'], 3])
-  // The line where the new ones end belongs to the same visit as the stories.
+  // The line where the new ones end and the briefing belong to the same visit as the stories.
   expect(queries.getQueryData(['home.get', {}])).toMatchObject({ since: start, arrived: 1 })
+  expect(queries.getQueryData(briefing)).toBeUndefined()
+
   stop()
 })
 

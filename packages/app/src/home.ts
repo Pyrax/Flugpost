@@ -178,6 +178,14 @@ function sinceOf(counts: Counts | undefined): number | undefined {
   return begun?.since
 }
 
+/** Each visit has a briefing of its own. The old one goes at once, because an AI may take a while for the next. */
+function renewBriefing(): void {
+  const queryKey = ['summaries.visit', {}]
+  const query = queries.getQueryCache().find<Summary | null>({ queryKey })
+  if (query?.state.data) query.setState({ data: undefined, status: 'pending' })
+  void queries.invalidateQueries({ queryKey })
+}
+
 /** Brings the front page up to date, all of it in one step. Afterwards it stays as it is until the next visit. */
 export async function renewHome(client: Client): Promise<void> {
   const old = queries.getQueryData<Pages>(listKey)
@@ -187,6 +195,7 @@ export async function renewHome(client: Client): Promise<void> {
     readStories(client),
     client.call('home.get', {}),
   ])
+  if (begun && begun.since !== counts.since) renewBriefing()
   begun = { since: counts.since }
   queries.setQueryData(countsKey, counts)
   showTeaser(teaser)
