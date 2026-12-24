@@ -1,8 +1,17 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import type { Output } from '../../core/src/index.ts'
 import { rss, setup, start } from '../../core/test/setup.ts'
 import { patchArticles, queries } from '../src/data.ts'
 import { earlyClient, packFront, unpackFront } from '../src/front.ts'
-import { checkHome, homeInput, isOnHome, renewHome } from '../src/home.ts'
+import {
+  checkHome,
+  type HomeModel,
+  homeInput,
+  isOnHome,
+  places,
+  prepareHome,
+  renewHome,
+} from '../src/home.ts'
 
 const feed = 'https://alpha.example/feed'
 const titles = () =>
@@ -65,7 +74,7 @@ test('the stories stay while someone reads them', async () => {
   vi.setSystemTime(start + 40 * 60_000)
   pass(40)
   unpackFront((await packFront(client)).text)
-  expect(isKept().toSorted()).toEqual(['articles.list', 'articles.top'])
+  expect(isKept().toSorted()).toEqual(['articles.list', 'articles.sections', 'articles.top'])
 
   pages[feed] = rss('Alpha', [
     { title: 'Three', age: 0 },
@@ -94,6 +103,64 @@ test('Home takes over what was read elsewhere, but never undoes a tap that came 
   await check
   expect(read()?.toSorted()).toEqual([one, two].toSorted())
   expect(titles()).toEqual(['One', 'Two'])
+})
+
+const sections = () =>
+  queries
+    .getQueriesData<Output<'articles.sections'>>({ queryKey: ['articles.sections'] })
+    .flatMap(([, data]) => data ?? [])
+const rowsOf = () =>
+  sections().flatMap(({ articles }) => articles.map(({ title, read }) => [title, read]))
+
+test('a folder on Home keeps its stories during a visit, and begins the next one with unread ones', async () => {
+  const { client } = await visited()
+  const { id } = await client.call('folders.add', { name: 'Rare' })
+  const [feed] = (await client.call('feeds.list', {})).feeds
+  await client.call('feeds.update', { id: feed?.id ?? '', folderId: id })
+  unpackFront((await packFront(client)).text)
+  expect(sections()).toEqual([])
+
+  // Whoever turns it on elsewhere and goes back finds it there.
+  await client.call('folders.update', { id, options: { home: true } })
+  expect(prepareHome(client, true)).toBeUndefined()
+  await queries.invalidateQueries({ queryKey: ['articles.sections'] })
+  await prepareHome(client, true)
+  expect(rowsOf()).toEqual([
+    ['One', false],
+    ['Two', false],
+  ])
+
+  const [one, two] = sections()[0]?.articles ?? []
+  patchArticles([one?.id ?? ''], { read: true })
+  await client.call('articles.mark', { ids: [one?.id ?? '', two?.id ?? ''], read: true })
+  await checkHome(client)
+  expect(rowsOf()).toEqual([
+    ['One', true],
+    ['Two', true],
+  ])
+  await renewHome(client)
+  expect(sections()).toEqual([{ id, articles: [] }])
+})
+
+test('no story stands twice on Home, and a folder without unread ones says so', async () => {
+  const { client } = await visited()
+  const { articles } = await client.call('articles.list', homeInput)
+  const [one, two] = articles
+  if (!one || !two) throw new Error('Two articles are needed')
+  const page = places({
+    latest: articles,
+    sections: [
+      { id: 'a', name: 'Both', articles },
+      { id: 'b', name: 'Only the headline', articles: [one] },
+      { id: 'c', name: 'All read', articles: [] },
+    ],
+  } as unknown as HomeModel)
+  expect(page.take(articles, 1)).toEqual([one])
+  expect(page.sections().map(({ id, articles }) => [id, articles])).toEqual([
+    ['a', [two]],
+    ['c', []],
+  ])
+  expect(page.rest()).toEqual([])
 })
 
 test('questions wait for the engine, and whoever left before hears nothing', async () => {

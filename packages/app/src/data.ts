@@ -48,6 +48,7 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'articles.get': ['articles', 'settings'],
   // Not with every article that is read, because Home would then rearrange itself behind the open article.
   'articles.top': ['feeds', 'rules'],
+  'articles.sections': ['feeds', 'rules'],
   'home.get': ['articles', 'feeds', 'rules'],
   'feeds.list': ['feeds', 'articles'],
   'settings.get': ['settings'],
@@ -234,6 +235,11 @@ export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
       { updatedAt: state.dataUpdatedAt },
     )
   queries.setQueryData<ArticleRow[]>(['articles.top', {}], (top) => top?.map(apply))
+  queries.setQueriesData<Output<'articles.sections'>>(
+    { queryKey: ['articles.sections'] },
+    (sections) =>
+      sections?.map((section) => ({ ...section, articles: section.articles.map(apply) })),
+  )
   for (const id of ids) {
     queries.setQueryData<Output<'articles.get'>>(
       ['articles.get', { id }],
@@ -246,6 +252,10 @@ export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
 export const knownArticle = (id: string): ArticleRow | undefined =>
   queries.getQueryData<ArticleRow>(['articles.get', { id }]) ??
   queries.getQueryData<ArticleRow[]>(['articles.top', {}])?.find((row) => row.id === id) ??
+  queries
+    .getQueriesData<Output<'articles.sections'>>({ queryKey: ['articles.sections'] })
+    .flatMap(([, sections]) => sections?.flatMap(({ articles }) => articles) ?? [])
+    .find((row) => row.id === id) ??
   queries
     .getQueriesData<InfiniteData<ListPage>>({ queryKey: ['articles.list'] })
     .flatMap(([, data]) => data?.pages.flatMap(({ articles }) => articles) ?? [])

@@ -132,6 +132,7 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
 const kept = new Set([
   'articles.list',
   'articles.top',
+  'articles.sections',
   'articles.get',
   'feeds.list',
   'home.get',

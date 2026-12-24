@@ -16,6 +16,8 @@ export interface HomeModel {
   features: ArticleRow[]
   /** Everything, newest first. */
   latest: ArticleRow[]
+  /** The folders that someone gave a place of their own here, each with its first unread stories. */
+  sections: HomeSection[]
   alerts: ArticleRow[]
   /** Empty when there is none, and unknown while the AI may still write it. */
   briefing: Summary | null | undefined
@@ -30,9 +32,19 @@ export interface HomeModel {
   ids: string[]
 }
 
+export interface HomeSection {
+  /** The id of the folder. */
+  id: string
+  name: string
+  articles: ArticleRow[]
+}
+
 export const homeInput = { view: 'all', limit: 60 } as const
 const listKey = ['articles.list', homeInput] as const
 const topKey = ['articles.top', {}] as const
+/** A few more than a section shows, because others of them may stand further up already. */
+const sectionsInput = { limit: 8 } as const
+const sectionsKey = ['articles.sections', sectionsInput] as const
 const hour = 3_600_000
 
 export const outletCount = (article: ArticleRow) =>
@@ -73,19 +85,23 @@ export interface Stories {
   page: Output<'articles.list'>
   /** The newest articles alone would hide the story of the morning from someone with many feeds. */
   top: Output<'articles.top'>
+  sections: Output<'articles.sections'>
 }
 type Pages = InfiniteData<Stories['page']>
 
+const storiesOf = ({ articles }: { articles: ArticleRow[] }) => articles
+
 export async function readStories(client: Client): Promise<Stories> {
-  const [top, page] = await Promise.all([
+  const [top, page, sections] = await Promise.all([
     client.call('articles.top', {}),
     client.call('articles.list', homeInput),
+    client.call('articles.sections', sectionsInput),
   ])
-  return { page, top }
+  return { page, top, sections }
 }
 
 /** The pictures that the page begins with, so that they are there before someone opens it. */
-export const firstPhotos = ({ page, top }: Stories): string[] =>
+export const firstPhotos = ({ page, top }: Pick<Stories, 'page' | 'top'>): string[] =>
   rank([...top, ...page.articles])
     .flatMap(({ imageUrl }) => imageUrl ?? [])
     .slice(0, 3)
@@ -94,9 +110,11 @@ export const firstPhotos = ({ page, top }: Stories): string[] =>
 let isEarly = false
 
 /** Shows the stories of the last time, before the engine is there. */
-export function showStories({ page, top }: Stories): void {
+export function showStories({ page, top, sections }: Stories): void {
   const cache = queries.getQueryCache()
   cache.build(queries, { queryKey: topKey, initialData: top })
+  // What was kept by an older version does not have them.
+  cache.build(queries, { queryKey: sectionsKey, initialData: sections ?? [] })
   cache.build(queries, {
     queryKey: listKey,
     initialData: { pages: [page], pageParams: [undefined] },
@@ -111,20 +129,33 @@ export async function renewHome(client: Client): Promise<void> {
   const old = queries.getQueryData<Pages>(listKey)
   if (!old) return
   renewedAt = Date.now()
-  const { page, top } = await readStories(client)
+  const { page, top, sections } = await readStories(client)
+  queries.setQueryData(sectionsKey, sections)
   // Whoever has scrolled far down keeps the place as long as there is nothing new above it.
   if (old.pages.length > 1 && old.pages[0]?.articles[0]?.id === page.articles[0]?.id) return
   queries.setQueryData<Pages>(listKey, { pages: [page], pageParams: [undefined] })
   queries.setQueryData(topKey, top)
 }
 
+const prepareSections = (client: Client) =>
+  queries.prefetchQuery({
+    queryKey: sectionsKey,
+    queryFn: () => client.call('articles.sections', sectionsInput),
+  })
+
 /** Loads the front page before it is shown, so that it does not change in front of someone. */
 export function prepareHome(client: Client, isReturn: boolean): Promise<unknown> | undefined {
-  if (queries.getQueryData<Pages>(listKey)) return isReturn ? undefined : renewHome(client)
+  if (queries.getQueryData<Pages>(listKey)) {
+    if (!isReturn) return renewHome(client)
+    // Someone may have given a folder its place here in the meantime.
+    const isOld = queries.getQueryState(sectionsKey)?.isInvalidated
+    return isOld ? prepareSections(client) : undefined
+  }
   renewedAt = Date.now()
   return Promise.allSettled([
     prepareArticles(client, homeInput, true),
     prepareData(client, 'articles.top'),
+    prepareSections(client),
     prepareData(client, 'home.get'),
     prepareData(client, 'notices.list'),
   ])
@@ -136,9 +167,15 @@ export async function checkHome(client: Client): Promise<void> {
   const before = new Set([
     ...(queries.getQueryData<Pages>(listKey)?.pages.flatMap(({ articles }) => articles) ?? []),
     ...(queries.getQueryData<Stories['top']>(topKey) ?? []),
+    ...(queries.getQueryData<Stories['sections']>(sectionsKey)?.flatMap(storiesOf) ?? []),
   ])
-  const { page, top } = await readStories(client)
-  const rows = new Map([...top, ...page.articles].map((article) => [article.id, article]))
+  const { page, top, sections } = await readStories(client)
+  const rows = new Map(
+    [...sections.flatMap(storiesOf), ...top, ...page.articles].map((article) => [
+      article.id,
+      article,
+    ]),
+  )
   // A story that was opened or marked in the meantime is another object by now, and newer than the answer.
   const renew = (article: ArticleRow) => (before.has(article) && rows.get(article.id)) || article
   queries.setQueryData<Pages>(
@@ -150,16 +187,37 @@ export async function checkHome(client: Client): Promise<void> {
       },
   )
   queries.setQueryData<Stories['top']>(topKey, (old) => old?.map(renew))
+  queries.setQueryData<Stories['sections']>(sectionsKey, (old) =>
+    old?.map((section) => {
+      const now = sections.find(({ id }) => id === section.id)?.articles
+      const left = new Set(now?.flatMap(({ id, others }) => [id, ...others.map(({ id }) => id)]))
+      // All that is unread in the folder is in the answer, so what is missing was read elsewhere.
+      const isWhole = now && now.length < sectionsInput.limit
+      return {
+        ...section,
+        articles: section.articles.map((article) =>
+          isWhole && before.has(article) && !rows.has(article.id) && !left.has(article.id)
+            ? { ...article, read: true }
+            : renew(article),
+        ),
+      }
+    }),
+  )
 }
 
 /** Loads the stories of Home again after a change that hides some of them or brings some back. */
 export const reloadHome = () =>
-  Promise.all([listKey, topKey].map((queryKey) => queries.invalidateQueries({ queryKey })))
+  Promise.all(
+    [listKey, topKey, sectionsKey].map((queryKey) => queries.invalidateQueries({ queryKey })),
+  )
+
+/** Shows at once what someone has changed about a folder on the front page. */
+export const reloadSections = () => queries.invalidateQueries({ queryKey: sectionsKey })
 
 /** The stories that someone looks at on Home. */
 export function isOnHome({ queryKey }: Query): boolean {
   const key = hashKey(queryKey)
-  if (key !== hashKey(listKey) && key !== hashKey(topKey)) return false
+  if (![listKey, topKey, sectionsKey].some((ours) => key === hashKey(ours))) return false
   // A list that begins with the oldest articles cannot offer new ones, so they appear among the top stories.
   const settings = queries.getQueryData<Settings>(['settings.get', {}])
   if (key === hashKey(topKey) && settings?.order === 'oldest') return false
@@ -187,6 +245,7 @@ export function useHome(
   const { data: notices } = useData('notices.list')
   const { data: settings } = useData('settings.get')
   const { data: top } = useData('articles.top')
+  const { data: found, isPending: isFinding } = useData('articles.sections', sectionsInput)
   const list = useArticles(homeInput, true, () => true)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each visit
@@ -238,10 +297,21 @@ export function useHome(
   const front = recent.length > 0 ? recent : best
   const lead = front.find(({ imageUrl }) => imageUrl) ?? front[0]
 
+  // The folders of the moment say which sections there are, so one that is gone or has a new name is right at once.
+  const sections = useMemo(
+    () =>
+      (feeds?.folders ?? []).flatMap(({ id, name, options }) => {
+        const section = found?.find((section) => section.id === id)
+        const isShown = options.home && feeds?.feeds.some(({ folderId }) => folderId === id)
+        return section && isShown ? [{ ...section, name }] : []
+      }),
+    [feeds, found],
+  )
+
   const ids = useMemo(() => {
-    const all = [...(lead ? [lead] : []), ...latest, ...(top ?? [])]
+    const all = [...(lead ? [lead] : []), ...sections.flatMap(storiesOf), ...latest, ...(top ?? [])]
     return [...new Set(all.map(({ id }) => id))]
-  }, [latest, lead, top])
+  }, [latest, lead, sections, top])
 
   const from = counts?.since
   return {
@@ -250,6 +320,7 @@ export function useHome(
     lead,
     features: front.filter((article) => article.imageUrl && article.id !== lead?.id),
     latest,
+    sections,
     ids,
     alerts: latest.filter(({ id }) => alertIds.has(id) && !chosen.read.has(id)),
     // Without a text there will be none in this visit, and the page needs no room for it.
@@ -263,7 +334,7 @@ export function useHome(
     loadMore: () => {
       if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage()
     },
-    isPending: list.isPending,
+    isPending: list.isPending || isFinding,
     error: list.error,
     retry: () => void list.refetch(),
   }
@@ -303,5 +374,16 @@ export function places(home: HomeModel) {
     }
     return chosen
   }
-  return { take, rest: () => home.latest.filter(({ storyId }) => !used.has(storyId)) }
+  return {
+    take,
+    /** The folders with a place of their own. One whose only story stands further up already needs none. */
+    sections: () =>
+      home.sections.flatMap((section) => {
+        const articles = take(section.articles, 4)
+        return articles.length > 0 || section.articles.length === 0
+          ? [{ ...section, articles }]
+          : []
+      }),
+    rest: () => home.latest.filter(({ storyId }) => !used.has(storyId)),
+  }
 }
