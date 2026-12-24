@@ -82,20 +82,17 @@ function useHold(): void {
       event.preventDefault()
       if (!isTouch) held.set({ article, x: event.clientX, y: event.clientY })
     }
-    document.addEventListener('pointerdown', onDown)
-    document.addEventListener('pointermove', onMove)
-    document.addEventListener('pointerup', onUp)
-    document.addEventListener('pointercancel', stop)
-    document.addEventListener('click', onClick, { capture: true })
-    document.addEventListener('contextmenu', onMenu)
+    const listeners = new AbortController()
+    const { signal } = listeners
+    document.addEventListener('pointerdown', onDown, { signal })
+    document.addEventListener('pointermove', onMove, { signal })
+    document.addEventListener('pointerup', onUp, { signal })
+    document.addEventListener('pointercancel', stop, { signal })
+    document.addEventListener('click', onClick, { signal, capture: true })
+    document.addEventListener('contextmenu', onMenu, { signal })
     return () => {
       stop()
-      document.removeEventListener('pointerdown', onDown)
-      document.removeEventListener('pointermove', onMove)
-      document.removeEventListener('pointerup', onUp)
-      document.removeEventListener('pointercancel', stop)
-      document.removeEventListener('click', onClick, { capture: true })
-      document.removeEventListener('contextmenu', onMenu)
+      listeners.abort()
     }
   }, [])
 }

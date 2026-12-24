@@ -102,16 +102,15 @@ export function Swipes() {
         timer = undefined
       }, back)
     }
-    box.addEventListener('pointerdown', onDown)
-    box.addEventListener('pointermove', onMove)
-    box.addEventListener('pointerup', onEnd)
-    box.addEventListener('pointercancel', onEnd)
+    const listeners = new AbortController()
+    const { signal } = listeners
+    box.addEventListener('pointerdown', onDown, { signal })
+    box.addEventListener('pointermove', onMove, { signal })
+    box.addEventListener('pointerup', onEnd, { signal })
+    box.addEventListener('pointercancel', onEnd, { signal })
     return () => {
       clear()
-      box.removeEventListener('pointerdown', onDown)
-      box.removeEventListener('pointermove', onMove)
-      box.removeEventListener('pointerup', onEnd)
-      box.removeEventListener('pointercancel', onEnd)
+      listeners.abort()
     }
   }, [])
 
