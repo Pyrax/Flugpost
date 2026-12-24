@@ -82,6 +82,8 @@ export interface AiChange {
   isTranslation: boolean
   /** The whole article came after its beginning was translated. */
   lacksRest: boolean
+  /** The website has edited the article after its content was written. */
+  isOutdated: boolean
   hidden: boolean
   createdAt: number
 }
@@ -384,7 +386,12 @@ const get = command({
     const change = made && {
       ...made.change,
       lacksRest: made.isStart && restOf({ ...texts, url: rest.url }) !== '',
+      // When only another device has the newer text, there is nothing better to write it from.
+      isOutdated:
+        made.change.content !== null &&
+        made.change.createdAt < Math.min(rest.editedAt ?? 0, textAt),
     }
+    const isDone = change?.content && !change.lacksRest && !change.isOutdated
     return {
       ...toRow(rest),
       ...texts,
@@ -404,7 +411,7 @@ const get = command({
       bookmarkedAt,
       mail: isMail(id) ? allowedBy(options) : undefined,
       change,
-      translateInto: change?.content && !change.lacksRest ? undefined : translation?.language,
+      translateInto: isDone ? undefined : translation?.language,
     }
   },
 })
@@ -414,8 +421,8 @@ async function changeOf(
   db: Db,
   userId: string,
   id: string,
-): Promise<{ change: Omit<AiChange, 'lacksRest'>; isStart: boolean } | undefined> {
-  type Row = Omit<AiChange, 'hidden' | 'isTranslation' | 'lacksRest'> & {
+): Promise<{ change: Omit<AiChange, 'lacksRest' | 'isOutdated'>; isStart: boolean } | undefined> {
+  type Row = Omit<AiChange, 'hidden' | 'isTranslation' | 'lacksRest' | 'isOutdated'> & {
     hidden: number
     isStart: number
   }

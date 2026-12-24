@@ -36,7 +36,7 @@ test('says in one sentence what happens to which feeds', () => {
   expect(said('feeds.remove', { id: 'a' })).toEqual(['Unsubscribe from Kernel Weekly'])
   expect(
     said('feeds.add', { url: 'https://a.example/feed', folder: 'Rare' }, { isNewFolder: true }),
-  ).toEqual(['Subscribe to a feed', 'Address: https://a.example/feed', 'Folder: Rare (new)'])
+  ).toEqual(['Add a feed', 'Address: https://a.example/feed', 'Folder: Rare (new)'])
 })
 
 test('says from what to what a setting changes, in the words of the settings', () => {
@@ -45,6 +45,7 @@ test('says from what to what a setting changes, in the words of the settings', (
     theme: 'altitude',
     keepDays: 90,
     refreshMinutes: 45,
+    wholeArticles: true,
     digests: { topics: ['Space'], at: '07:00' },
     ai: { language: '' },
   }
@@ -53,6 +54,7 @@ test('says from what to what a setting changes, in the words of the settings', (
     theme: 'night-market',
     keepDays: 30,
     refreshMinutes: 60,
+    wholeArticles: false,
     digests: { topics: [], at: '07:00' },
     ai: { language: 'German' },
   }
@@ -62,9 +64,10 @@ test('says from what to what a setting changes, in the words of the settings', (
     'Theme: Altitude → Night market',
     'Keep read articles: 3 months → 1 month',
     'Check feeds: 45 minutes → Every hour',
+    'Load whole articles by themselves: on → off',
     // Nobody should lose something that the question did not name. The time stays the same.
     'Summaries, Topics: Space → none',
-    'AI, Rewrite other languages into: Never → German',
+    'AI, Translate titles and summaries into: Never → German',
   ])
 })
 
@@ -114,7 +117,7 @@ test('shows a name wherever a change has an id', () => {
     'Put the folders in this order: Tech, Hafenpost, Kernel Weekly, Flaws, Tech, Hafenpost',
   ])
   expect(said('packages.follow', { packages: [{ kind: 'npm', name: 'react' }] })).toEqual([
-    'Subscribe to the new versions of these packages',
+    'Follow the new versions of these packages',
     'Packages: npm react',
   ])
 })
@@ -133,7 +136,7 @@ test('says what is lost, also when that is long', () => {
   const off = { options: { ai: { language: '' } } }
   const before = { options: { ai: { language: null } } }
   expect(askLines(asked('feeds.update', off, { before }))).toEqual([
-    ['AI, Rewrite other languages into', 'as everywhere → Never'],
+    ['AI, Translate titles and summaries into', 'as everywhere → Never'],
   ])
 })
 

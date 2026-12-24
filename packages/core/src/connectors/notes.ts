@@ -418,7 +418,7 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
   {
     id: 'nextcloud',
     name: 'Nextcloud Notes',
-    help: 'Create an app password in Nextcloud under Settings, Security. The user name is the one you signed in with there, which can be an e-mail address.',
+    help: 'Create an app password in Nextcloud under Settings, Security. The user name is the one you signed in with there, which can be an email address.',
     fields: [
       { ...url, placeholder: 'https://cloud.example.org' },
       { id: 'user', label: 'User name' },

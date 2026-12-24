@@ -90,7 +90,7 @@ export interface Storage {
 }
 
 const mailHint =
-  'The user name is your e-mail address. With two-factor sign-in, you need an app password.'
+  'The user name is your email address. With two-factor sign-in, you need an app password.'
 
 const pcloudHint = 'pCloud allows this in paid plans, and only without two-factor sign-in.'
 
@@ -130,7 +130,7 @@ export const storages: Storage[] = [
     id: 'koofr',
     name: 'Koofr',
     address: () => 'https://app.koofr.net/dav/Koofr',
-    hint: 'The user name is your e-mail address. Koofr creates an app password in its settings.',
+    hint: 'The user name is your email address. Koofr creates an app password in its settings.',
   },
   {
     id: 'hidrive',

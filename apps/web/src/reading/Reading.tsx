@@ -2,6 +2,7 @@ import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { shown } from '@flugpost/app/shown'
 import { useLayoutEffect } from 'react'
+import { isTouch } from '../app/platform.ts'
 import { cameBack, navigate, type Route } from '../app/router.ts'
 import { usePageTitle } from '../app/title.ts'
 import { PointedFeed } from '../mouse/late.tsx'
@@ -63,6 +64,8 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
 function Hint({ route }: { route: Route }) {
   const { list, ids } = shown.use()
   const isEmpty = list.view === route.view && list.id === route.id && ids.length === 0
+  if (isTouch())
+    return <p className="hint-keys">{!isEmpty && t('Tap an article to read it here')}</p>
   return (
     <p className="hint-keys">
       {!isEmpty && (

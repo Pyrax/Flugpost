@@ -22,6 +22,8 @@ import { createContext, useContext, useEffect } from 'react'
 import { play } from './feedback.ts'
 import { t } from './language.ts'
 import { followChanges } from './pace.ts'
+
+import { pathOf } from './route.ts'
 import { during, rememberUndo, toast } from './toast.ts'
 
 export const ClientContext = createContext<Client | undefined>(undefined)
@@ -234,7 +236,15 @@ export function useRun() {
       return await (wait ? during(wait, work) : work)
     } catch (error) {
       play('error')
-      toast(messageOf(error), { tone: 'error' })
+      // Only the settings of AI help when its limit is reached.
+      const isLimit = (error as { status?: number }).status === 402
+      const action = isLimit && {
+        label: t('Settings'),
+        run: () => {
+          location.hash = pathOf({ view: 'settings', id: 'ai' })
+        },
+      }
+      toast(messageOf(error), { tone: 'error', action: action || undefined })
       return false
     }
   }

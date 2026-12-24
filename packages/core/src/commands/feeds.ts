@@ -163,8 +163,7 @@ const find = command({
   async run({ http }, { url }): Promise<{ feeds: FeedCandidate[] }> {
     try {
       const source = sourceOfShort(url)
-      if (source) return { feeds: await findAt(source, url, http) }
-      if (!completeUrl(url)) {
+      if (!source && !completeUrl(url)) {
         const words = url.toLowerCase().split(/\s+/)
         const feeds = catalog.filter(({ title }) =>
           words.every((word) => title.toLowerCase().includes(word)),
@@ -173,7 +172,11 @@ const find = command({
           return { feeds: feeds.slice(0, 8).map((feed) => ({ ...feed, description: feed.about })) }
         throw new UserError(`No outlet of this name is in the list. ${howToAdd}`)
       }
-      return { feeds: await discover(url, http) }
+      const feeds = await (source ? findAt(source, url, http) : discover(url, http))
+      if (feeds.length > 0) return { feeds }
+      throw new UserError(
+        `No articles were found at ${url}. Check the spelling, or try the name of the website.`,
+      )
     } catch (error) {
       if (error instanceof UserError) throw error
       throw new UserError('This website could not be reached. Check the address and try again.')
@@ -204,9 +207,7 @@ const add = command({
       completeUrl(input.url) ?? '',
     ])
     if (!known) {
-      const { feeds } = await find.run(context, { url: input.url })
-      const best = feeds[0]
-      if (!best) throw new UserError('No feed was found at this address.')
+      const [best] = (await find.run(context, { url: input.url })).feeds as [FeedCandidate]
       target = { url: best.url, title: input.title ?? best.title, siteUrl: best.siteUrl }
     }
     const name = input.title ?? catalog.find((feed) => feed.url === target.url)?.title
@@ -417,13 +418,14 @@ const importOpml = command({
   opens: 'opml',
   input: z.object({ opml: z.string().max(5_000_000) }),
   async run(context, { opml }) {
-    let feeds: ReturnType<typeof readOpml>
+    let feeds: ReturnType<typeof readOpml> = []
     try {
       feeds = readOpml(opml)
-    } catch {
-      throw new UserError('This is not an OPML file.')
-    }
-    if (feeds.length === 0) throw new UserError('This file contains no feeds.')
+    } catch {}
+    if (feeds.length === 0)
+      throw new UserError(
+        'This file has no list of feeds. Export your feeds in the other reader, and choose the file that ends in .opml or .xml.',
+      )
     const here = await list.run(context, {})
     const folders = new Map(here.folders.map((folder) => [folder.name.toLowerCase(), folder.id]))
     const known = new Map(

@@ -5,6 +5,10 @@
 .home :is(.row, .story) {
   touch-action: pan-y;
 }
+/* See ui/taps.ts. */
+[data-touch] :is(.row, .story, .reader):focus-visible {
+  outline: none;
+}
 .swipe {
   position: absolute;
   inset-inline: 0;
@@ -107,7 +111,7 @@
   padding-inline: 1.1rem;
   font-size: 0.875rem;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.2;
   transform: translateY(calc(var(--pull, 0) * -1px - 0.5rem));
 }
 .pull-up > svg {
@@ -122,8 +126,23 @@
 
 /* Holding an article opens its menu, and not the one of the system or a selection. Buttons have nothing to select. */
 @media (pointer: coarse) {
+  /* A finger reaches them a little beside what one sees. */
+  .icon-button,
+  .filter {
+    position: relative;
+  }
+  .icon-button::after,
+  .filter::after {
+    content: "";
+    position: absolute;
+    inset: -0.25rem -1px;
+  }
+  .filter::after {
+    inset: -0.5rem -0.2rem;
+  }
   .row,
   .story,
+  .whole-line,
   .filter,
   .segment,
   .nav,
@@ -131,6 +150,30 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
+  }
+}
+
+/* A finger needs more room than a small button or a link has. What answers it grows to 44 px, and nothing moves. */
+@media (pointer: coarse) {
+  .button-small,
+  .reach {
+    position: relative;
+  }
+  :is(.button-small, .segment, .reach)::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, (100% - 44px) / 2) 0;
+  }
+  /* In two rows, each option answers for all of itself before the room around its neighbour does. */
+  .segments {
+    isolation: isolate;
+    pointer-events: none;
+  }
+  .segment {
+    pointer-events: auto;
+  }
+  .segment::after {
+    z-index: -1;
   }
 }
 
@@ -184,5 +227,37 @@
   .menu-item {
     min-height: 3rem;
     gap: 0.9rem;
+  }
+  /*
+   * With every step, the text of the menu grows as well. At the bottom edge and with a size of its own, the button stays
+   * under the finger. After the first tap the rest steps aside, so that the article can be seen.
+   */
+  .menu-body:has(.menu-steps) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+  }
+  .menu-steps {
+    order: 1;
+    position: sticky;
+    bottom: 0;
+    height: calc(64px + var(--inset-bottom));
+    flex: none;
+    margin-top: 6px;
+    padding-bottom: var(--inset-bottom);
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: var(--raised);
+  }
+  .menu-steps:has(> :focus:not(:focus-visible)) {
+    border-color: transparent;
+  }
+  .menu-steps > button {
+    width: 48px;
+    height: 48px;
+  }
+  .menu-steps + hr,
+  .menu-body:has(.menu-steps > :focus:not(:focus-visible)) > :not(.menu-steps) {
+    display: none;
   }
 }

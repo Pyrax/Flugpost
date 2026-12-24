@@ -14,7 +14,7 @@ import { languages, topics } from '@flugpost/core'
 import { Check, Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Button, cx, Loading, SearchField, Segments, Select } from '../ui/index.tsx'
-import { Amount, Found, openFeed, Sources } from './Sources.tsx'
+import { Amount, Found, NewsAbout, openFeed, Sources } from './Sources.tsx'
 
 type Choice = Language | 'every'
 
@@ -27,14 +27,15 @@ export function Discover() {
   const isWebsite = isAddress(query)
   const { busy, follow } = useFollow(openFeed)
   const services = useSources(words)
+  const own = language === 'every' ? undefined : language
   const { data } = useData(
     'discover.browse',
-    { topic, language: language === 'every' ? undefined : language, query: words || undefined },
+    { topic, language: own, query: words || undefined },
     { keep: true },
   )
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <div className="flex flex-wrap gap-2">
         <SearchField
           className="min-w-48"
@@ -74,21 +75,24 @@ export function Discover() {
           <Found finder={finder} />
         </div>
       )}
-      {!topic && <Sources query={words} language={language === 'every' ? 'en' : language} />}
+      {!topic && <Sources query={words} language={own ?? 'en'} />}
       {!isWebsite && (
         <Segments<string>
           label={t('Topic')}
           value={topic ?? ''}
           options={[['', t('All')], ...topics.map((name): [string, string] => [name, t(name)])]}
           onChange={(next) => setTopic(topics.find((name) => name === next))}
-          className="segments-small"
+          className="segments-small segments-line"
         />
       )}
       {!data && <Loading />}
       {data?.length === 0 && !isWebsite && !(words && services.length > 0) && (
-        <p className="py-6 text-muted">
-          {t('No feed matches. You can also type the address of any website.')}
-        </p>
+        <div className="grid gap-4 py-6">
+          <p className="text-muted">
+            {t('No feed matches. You can also type the address of any website.')}
+          </p>
+          <NewsAbout finder={finder} language={own ?? 'en'} open={openFeed} />
+        </div>
       )}
       {data && data.length > 0 && (
         <div className="grid gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">

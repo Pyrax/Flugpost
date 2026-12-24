@@ -19,6 +19,7 @@ import {
   saveFile,
   useConfirm,
   useDraft,
+  useOnLeave,
   WebLink,
 } from '../../ui/index.tsx'
 import { useOpmlFiles } from '../Feeds.tsx'
@@ -48,6 +49,7 @@ function Words({
     if (words.length > 0) onChange([...value, ...words])
     setText('')
   }
+  useOnLeave(add)
   return (
     <div className="field py-3">
       <span className="font-semibold text-[0.9375rem]">{label}</span>

@@ -49,24 +49,18 @@ const remember = (id: string, state?: Omit<Asked, 'at'>) =>
     return next
   })
 
-/** What is under way, so that everyone who wants the same article waits for the same answer. */
-const loading = new Map<string, Promise<Article | undefined>>()
+/** Who asks while an article is on its way waits for the same one. */
+const running = new Map<string, Promise<Article | undefined>>()
 
 /** Asks the website for the whole article. Everyone who shows the article gets it. */
-export function loadWhole(
-  client: Client,
-  id: string,
-  byHand = false,
-): Promise<Article | undefined> {
-  const already = loading.get(id)
-  if (byHand || !already) remember(id, { isLoading: true, byHand })
-  if (already) return already
-  const work = askWebsite(client, id).finally(() => loading.delete(id))
-  loading.set(id, work)
+function loadWhole(client: Client, id: string, byHand = false): Promise<Article | undefined> {
+  if (byHand || !running.has(id)) remember(id, { isLoading: true, byHand })
+  const work = running.get(id) ?? load(client, id).finally(() => running.delete(id))
+  running.set(id, work)
   return work
 }
 
-async function askWebsite(client: Client, id: string): Promise<Article | undefined> {
+async function load(client: Client, id: string): Promise<Article | undefined> {
   const isAwaited = () => asked.get().get(id)?.byHand ?? false
   try {
     const whole = await client.call('articles.loadFull', { id })
@@ -81,6 +75,13 @@ async function askWebsite(client: Client, id: string): Promise<Article | undefin
     remember(id, { isLoading: false, byHand: isAwaited(), note: messageOf(error) })
     return undefined
   }
+}
+
+/** For whoever asks in the menu. The text grows at its end, which they may not see from there. */
+export async function askForWhole(client: Client, id: string): Promise<void> {
+  const whole = await during(t('Loading the whole article'), loadWhole(client, id, true))
+  const note = whole?.full ? t('The whole article is here') : asked.get().get(id)?.note
+  if (note) toast(note, { tone: whole ? 'plain' : 'error' })
 }
 
 /** Looks whether the website has edited an article since its whole text was loaded. */
