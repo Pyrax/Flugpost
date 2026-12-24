@@ -307,7 +307,8 @@ export function Choice<Value extends string | number>({
   const id = useId()
   return (
     <div className="setting">
-      <div className="min-w-0 flex-1">
+      {/* On a small phone the choice goes below an explanation, and below a word that does not fit beside it. */}
+      <div className={cx('flex-1', Boolean(hint) && 'basis-40')}>
         <label htmlFor={id}>{label}</label>
         {hint && <div className="hint">{hint}</div>}
       </div>

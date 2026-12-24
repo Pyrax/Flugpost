@@ -325,7 +325,7 @@ textarea.input {
 @media (pointer: coarse) {
   .choices {
     gap: 0;
-    max-height: 21rem;
+    max-height: min(21rem, 38dvh);
     padding-block: 0.25rem;
   }
 }

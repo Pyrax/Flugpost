@@ -66,8 +66,16 @@ body:has(.speech) .toasts {
 .toast[data-tone="error"] .toast-mark {
   color: var(--alert);
 }
-.toast-text {
+/* A button that leaves too little room for the text goes below it. */
+.toast-body {
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+}
+.toast-text {
+  flex: 1 1 9rem;
   min-width: 0;
   padding-block: 0.45rem;
   overflow-wrap: anywhere;
@@ -75,7 +83,7 @@ body:has(.speech) .toasts {
 .toast-button {
   flex: none;
   min-height: 2.6rem;
-  margin-inline: 0.15rem -0.6rem;
+  margin-inline: auto -0.6rem;
   padding-inline: 0.85rem;
   border-radius: var(--radius);
   color: var(--toast-accent, var(--accent));
