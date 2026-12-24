@@ -917,7 +917,8 @@ test('a rule reaches every article, however many there are', async () => {
     spec: { terms: [], feeds: [id] },
   })
   expect(everything.hidden).toBe(4500)
-})
+  // Takes a second alone, but much longer while a busy machine does other work too.
+}, 20_000)
 
 test('lists what was saved lately, and understands words in a search', async () => {
   const url = 'https://alpha.example/feed'
