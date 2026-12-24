@@ -54,16 +54,19 @@ export function useFollow(open?: (id: string) => void) {
   }
 }
 
+/** `isAbout` means that nothing has the name that was asked for, but this one writes about it. */
+type Candidate = FeedCandidate & { isAbout?: boolean }
+
 /** Looks for feeds. When there is only one it is added at once, otherwise the person chooses. */
 function useFinder(
   open: ((id: string) => void) | undefined,
-  look: (text: string) => Promise<FeedCandidate[]>,
+  look: (text: string) => Promise<Candidate[]>,
   start = '',
 ) {
   const { follow, busy } = useFollow(open)
   const [text, setWords] = useState(start)
   const [finding, setFinding] = useState(false)
-  const [found, setFound] = useState<FeedCandidate[]>()
+  const [found, setFound] = useState<Candidate[]>()
   const [problem, setProblem] = useState('')
   const add = async (feed: FeedCandidate) => {
     if (!(await follow(feed))) return false
@@ -91,7 +94,7 @@ function useFinder(
       try {
         const feeds = await look(words.trim())
         const [first] = feeds
-        if (first && feeds.length === 1 && !first.isPage) return await add(first)
+        if (first && feeds.length === 1 && !first.isPage && !first.isAbout) return await add(first)
         setFound(feeds)
       } catch (error) {
         setProblem(messageOf(error))
@@ -112,7 +115,16 @@ export const isAddress = (text: string) =>
 /** Adds a feed by the address of a website, or by a name such as @name@server. */
 export function useAddFeed(open?: (id: string) => void) {
   const client = useClient()
-  return useFinder(open, async (url) => (await client.call('feeds.find', { url })).feeds)
+  return useFinder(open, async (url) => {
+    try {
+      return (await client.call('feeds.find', { url })).feeds
+    } catch (error) {
+      if (isAddress(url)) throw error
+      const near = await client.call('discover.browse', { query: url }).catch(() => [])
+      if (near.length === 0) throw error
+      return near.slice(0, 8).map((feed) => ({ ...feed, description: feed.about, isAbout: true }))
+    }
+  })
 }
 
 /** What an import of everything brought along. */
@@ -156,10 +168,12 @@ export function useSource(
 }
 
 /** Why there is something to choose. */
-export const foundTitle = (found: FeedCandidate[]) =>
+export const foundTitle = (found: Candidate[]) =>
   found.some(({ isPage }) => isPage)
     ? t('This website has no feed. Flugpost can read the list of articles on the page instead:')
-    : t('Several feeds were found')
+    : found.some(({ isAbout }) => isAbout)
+      ? t('No outlet has this name, but this fits:')
+      : t('Several feeds were found')
 /** What helps to tell one feed from another. */
 export const foundAbout = ({ description, latest, isPage, url }: FeedCandidate) =>
   (isPage ? latest?.map(({ title }) => title).join(' · ') : description) || url

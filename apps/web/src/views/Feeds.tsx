@@ -134,7 +134,7 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
       </form>
       <Found finder={finder} />
       {!finder.found && <ServicesFor text={text} open={stay ? undefined : openFeed} />}
-      {problem && !isAddress(text) && !text.includes('@') && (
+      {(problem || finder.found?.[0]?.isAbout) && !isAddress(text) && !text.includes('@') && (
         <NewsAbout
           finder={finder}
           language={languageFrom(navigator.languages)}
