@@ -60,6 +60,20 @@ export const escapeHtml = (text: string) =>
     (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[sign] ?? sign,
   )
 
+const address = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]}'*_]/g
+
+/** Plain text as HTML, in which addresses are links. */
+export function withLinks(text: string): string {
+  let html = ''
+  let at = 0
+  for (const found of text.matchAll(address)) {
+    const [url] = found
+    html += `${escapeHtml(text.slice(at, found.index))}<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`
+    at = found.index + url.length
+  }
+  return html + escapeHtml(text.slice(at))
+}
+
 export function excerpt(text: string, max = 280): string {
   const line = text.replace(/\s+/g, ' ').trim()
   if (line.length <= max) return line

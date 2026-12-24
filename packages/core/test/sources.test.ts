@@ -510,6 +510,13 @@ test('finds the author, the number and the picture in every kind of feed', () =>
   expect(video.articles).toMatchObject([
     { author: 'Ada', imageUrl: 'https://i.example/1.jpg', text: 'On snow' },
   ])
+  const note = {
+    ...json,
+    items: [{ id: 1, content_text: 'Shop:\nhttps://a.example/x?a=1&b=2.\n\nBye' }],
+  }
+  expect(parseFeed(JSON.stringify(note), 'https://a.example/feed.json').articles[0]?.content).toBe(
+    'Shop:<br><a href="https://a.example/x?a=1&amp;b=2">https://a.example/x?a=1&amp;b=2</a>.<p>Bye',
+  )
   const { articles } = parseFeed(
     `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><title>Ada</title>
      <entry><id>1</id><title>One</title><media:content url="https://i.example/2.jpg" medium="image"/>

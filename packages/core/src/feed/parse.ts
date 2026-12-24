@@ -8,6 +8,7 @@ import {
   titleToLine,
   toLine,
   toText,
+  withLinks,
 } from '../content/text.ts'
 import { hashId } from '../id.ts'
 
@@ -308,7 +309,10 @@ const player = (enclosures: Loose[] | undefined) => {
   return file ? `<${tag} src="${escapeHtml(file.url)}"></${tag}>` : ''
 }
 
-const fromPlain = (text: string) => escapeHtml(text).replace(/\n{2,}/g, '<p>')
+const fromPlain = (text: string) =>
+  withLinks(text.trim())
+    .replace(/(?:\r?\n){2,}/g, '<p>')
+    .replace(/\r?\n/g, '<br>')
 
 function fromAtom(entry: Loose): RawItem {
   const description = entry.media?.groups?.[0]?.description?.value
@@ -340,8 +344,8 @@ function fromJson(item: Loose): RawItem {
     guid: item.id,
     url: item.url ?? item.external_url,
     title: item.title,
-    summary: item.summary && escapeHtml(item.summary),
-    content: item.content_html ?? (item.content_text && escapeHtml(item.content_text)),
+    summary: item.summary && fromPlain(item.summary),
+    content: item.content_html ?? (item.content_text && fromPlain(item.content_text)),
     player: player(item.attachments?.map(({ url, mime_type: type }: Loose) => ({ url, type }))),
     author: item.authors?.[0]?.name,
     image: { url: item.image ?? item.banner_image },
