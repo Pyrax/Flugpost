@@ -290,6 +290,7 @@ export function knownArticle(id: string): ArticleRow | undefined {
 }
 
 export function useMarks() {
+  const client = useClient()
   const run = useRun()
   const read = async (ids: string[], read = true) => {
     patchArticles(ids, { read })
@@ -315,11 +316,16 @@ export function useMarks() {
     async bookmark(id: string, bookmarked: boolean) {
       patchArticles([id], { bookmarked })
       play(bookmarked ? 'save' : 'done')
+      // The bookmarks stand in the order in which they were saved, and undoing puts one back where it was.
+      const before = bookmarked
+        ? undefined
+        : await client.call('articles.get', { id }).catch(() => undefined)
       if ((await run('articles.mark', { ids: [id], bookmarked })) === false)
         return patchArticles([id], { bookmarked: !bookmarked })
       const undo = () => {
         patchArticles([id], { bookmarked: !bookmarked })
-        void run('articles.mark', { ids: [id], bookmarked: !bookmarked })
+        const bookmarkedAt = before?.bookmarkedAt ?? undefined
+        void run('articles.mark', { ids: [id], bookmarked: !bookmarked, bookmarkedAt })
       }
       if (bookmarked) rememberUndo(undo)
       else toast(t('Bookmark removed'), { undo })

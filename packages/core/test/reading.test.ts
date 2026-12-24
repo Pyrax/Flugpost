@@ -559,6 +559,17 @@ test('shows what was bookmarked last at the top, on every page of the list', asy
   const first = await list()
   expect(first.articles.map(({ title }) => title)).toEqual(['Oldest', 'New'])
   expect((await list(first.cursor)).articles.map(({ title }) => title)).toEqual(['Older'])
+
+  // Undoing puts a bookmark back where it was.
+  const id = first.articles[1]?.id ?? ''
+  const { bookmarkedAt } = await client.call('articles.get', { id })
+  await client.call('articles.mark', { ids: [id], bookmarked: false })
+  await client.call('articles.mark', {
+    ids: [id],
+    bookmarked: true,
+    bookmarkedAt: bookmarkedAt ?? 0,
+  })
+  expect(await list()).toEqual(first)
 })
 
 test('a feed that moved keeps its name, folder and options', async () => {

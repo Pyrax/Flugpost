@@ -495,12 +495,17 @@ const mark = command({
       ids: z.array(z.string()).min(1).max(500),
       read: z.boolean().optional(),
       bookmarked: z.boolean().optional(),
+      bookmarkedAt: z
+        .number()
+        .int()
+        .optional()
+        .describe('Since when, in milliseconds, for a bookmark that comes back to its old place'),
     })
     .refine(
       ({ read, bookmarked }) => read !== undefined || bookmarked !== undefined,
       'Set read or bookmarked.',
     ),
-  async run({ db, userId, now, changed }, { ids, read, bookmarked }) {
+  async run({ db, userId, now, changed }, { ids, read, bookmarked, bookmarkedAt }) {
     const time = now()
     const isRead = read !== undefined
     const isKept = bookmarked !== undefined
@@ -525,7 +530,7 @@ const mark = command({
         params: [
           userId,
           Number(read ?? false),
-          saved,
+          saved && Math.min(bookmarkedAt ?? time, time),
           saved,
           isRead ? time : 0,
           isKept ? time : 0,
