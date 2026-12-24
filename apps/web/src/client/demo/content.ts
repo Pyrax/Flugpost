@@ -1,3 +1,22 @@
+/** What the AI of the demo makes of one article, on demand. */
+export const demoRewrites = [
+  {
+    title: 'Night trains return to eleven European cities',
+    points: `- Night trains connect eleven cities again from March, among them Berlin, Paris, Vienna and Milan.
+- The railways need 640,000 passengers in the first year to break even.
+- Beds in a shared compartment start at 49 euros, private ones at 139 euros. Sales open on 12 January.
+- New cars will not arrive before 2029, so 78 used ones are being refitted.
+- Two countries have not decided yet whether they lower their track fees.`,
+    shorter: `From March, night trains will connect eleven European cities again, among them Berlin, Paris, Vienna and Milan. Beds start at 49 euros, private compartments at 139 euros. Sales open on 12 January.
+
+## Used cars first
+
+The railways bought 78 used cars and are refitting them. New cars will not arrive before 2029.
+
+Whether the lines last depends on track fees. Three countries have lowered them, two have not decided yet. The railways need 640,000 passengers in the first year to break even.`,
+  },
+]
+
 /** The outlets and articles of the demo are invented. The photos are real, their licenses are in photos/LICENSES.md. */
 export interface DemoItem {
   /** Hours ago. */
@@ -226,6 +245,11 @@ Tour operators object: visitors without a slot will simply crowd into other temp
           excerpt:
             'Repairs would cost 61 million euros, new buildings 94 million. 81 percent of the tenants want to keep the blocks.',
           reason: 'Rewritten from German',
+          content: `Grey facades, small windows, low rents: 1,140 people live in the four blocks from the seventies. In February the city will decide what becomes of them. Repairs would cost 61 million euros, new buildings 94 million.
+
+An expert report considers both possible. New houses would add 300 flats, but would need rents twice as high. Repairs would take four years, and most tenants could stay.
+
+In a survey, 81 percent of the residents voted for repairs.`,
         },
       },
       {
@@ -336,6 +360,13 @@ Tour operators object: visitors without a slot will simply crowd into other temp
           excerpt:
             'A power setting is off by default. One line in the config file brings the old values back.',
           reason: 'The title held back the point',
+          content: `Since the latest Linux update, many laptops run up to eight percent shorter on battery. A power setting is now off by default, because it made a few older devices freeze.
+
+You can switch it back on with one line in the config file:
+
+    options power_save mode=balanced timeout=300 devices=audio,wifi,bluetooth,usb
+
+The developers plan a list of devices on which the setting stays on. It should be part of the next release in five weeks.`,
         },
       },
       {

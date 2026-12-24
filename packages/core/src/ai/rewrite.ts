@@ -1,3 +1,4 @@
+import { countWords } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
 import { noAi, noUse, parseJson, readJson } from './answer.ts'
 import { askFor } from './ask.ts'
@@ -74,8 +75,12 @@ const rulesFor = ({ language, wishes }: Wish) => [
 
 const joined = (lines: (string | false | undefined)[]) => lines.filter(Boolean).join('\n\n')
 
-/** A translation is as long as its article. In one answer, a model has room for about twice as much as this. */
-const translatedAtOnce = 12_000
+/**
+ * How many characters are translated at once. A translation has about as many words as its article, and one answer has
+ * room for about twice as many as this. Japanese and Chinese need far fewer characters for a word.
+ */
+const translatedAtOnce = (text: string) =>
+  Math.min(12_000, Math.ceil((text.length / Math.max(1, countWords(text))) * 2000))
 
 async function rewriteWhole(
   context: Context,
@@ -85,7 +90,7 @@ async function rewriteWhole(
 ): Promise<Rewritten> {
   const isTranslation = wish.style === 'translate'
   const parts = isTranslation
-    ? splitText(wish.text, translatedAtOnce)
+    ? splitText(wish.text, translatedAtOnce(wish.text))
     : [wish.text.slice(0, 60_000)]
   const prompt = joined([
     styles[wish.style],

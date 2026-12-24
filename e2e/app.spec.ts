@@ -257,6 +257,24 @@ test.describe('with a finger', () => {
     })
   })
 
+  test('compares the AI version with the original, and keeps the place', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 480 })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Kyoto limits visitors/ }).tap()
+    const button = page.getByRole('button', { name: 'Compare with the original' })
+    const paragraph = page.getByText('The city wants to relieve its buses')
+    const original = page.getByText('昨年の紅葉の季節')
+    await paragraph.evaluate((it) => it.scrollIntoView())
+    const place = async () => Math.round((await paragraph.boundingBox())?.y ?? 0)
+    const before = await place()
+    await button.tap()
+    await expect(original).toBeInViewport()
+    expect(await place()).toBe(before)
+    await button.tap()
+    await expect(original).toBeHidden()
+    expect(await place()).toBe(before)
+  })
+
   test('keeps an article as wide as the screen', async ({ page }) => {
     await page.goto('/#/unread')
     await page.getByRole('link', { name: /Linux update costs/ }).tap()

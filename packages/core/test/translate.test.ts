@@ -221,6 +221,17 @@ test('translates a long article to its end, part by part', async () => {
   expect(texts()).toContain('Teil 1.\n\nEnde 1.')
 })
 
+test('gives a model less Japanese at once, because its translation is much longer', async () => {
+  const { fetch, asked } = slowAi(() => translated)
+  const text = '<p>新しい鉄道が開通しました。多くの人々が駅に集まりました。</p>'.repeat(300)
+  const { client, translate } = await withArticles({ fetch }, [{ title: '鉄道', text }])
+  await client.call('settings.update', { ai: { language: 'German', articles: true } })
+  await client.call('ai.connect', connect)
+  await translate('鉄道')
+  expect(asked.length).toBeGreaterThan(1)
+  expect(Math.max(...asked.map(({ text }) => text.length))).toBeLessThan(5000)
+})
+
 test('a phone shows each part, stops for the next article and goes on later', async () => {
   const asked: string[] = []
   let onAsk = async (_: string) => {}

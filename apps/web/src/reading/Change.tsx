@@ -1,32 +1,14 @@
-import { compare, lengthChange } from '@flugpost/app/changes'
-import { guessLanguage } from '@flugpost/app/content'
+import { guessLanguage, langOf, lengthChange } from '@flugpost/app/content'
 import { useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
-import { type AiChange, type Article, type Change, parseContent, toText } from '@flugpost/core'
+import { type AiChange, type Article, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { LineComparison, TextComparison } from '../app/parts.tsx'
 import { Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
-
-/** Shows what was added and removed. Two texts without common ground are shown one after the other instead. */
-function Diff({ before, after }: { before: string; after: string }) {
-  const { changes, kept } = useMemo(() => compare(before, after), [before, after])
-  if (kept < 0.3)
-    return (
-      <span className="grid gap-1.5">
-        <del>{before}</del>
-        <ins className="justify-self-start">{after}</ins>
-      </span>
-    )
-  return <>{changes.map(renderChange)}</>
-}
-
-const renderChange = ({ type, text }: Change, index: number): ReactNode => {
-  if (type === 'added') return <ins key={index}>{text}</ins>
-  if (type === 'removed') return <del key={index}>{text}</del>
-  return text
-}
 
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
   <div className="grid gap-0.5">
@@ -87,15 +69,23 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
         </button>
       </div>
       {open && (
-        <dl className="mt-3 grid gap-3.5 rounded-ui border border-line bg-raised p-4 text-[0.9375rem] leading-relaxed">
+        <dl className="mt-3 grid grid-cols-1 gap-4.5 rounded-ui border border-line bg-raised p-4 text-[0.9375rem] leading-relaxed">
           {title && (
             <Fact name={`${t('Title')}: ${lengthChange(originalTitle, title)}`}>
-              <Diff before={originalTitle} after={title} />
+              <LineComparison
+                before={originalTitle}
+                after={title}
+                lang={article.lang ?? undefined}
+              />
             </Fact>
           )}
           {excerpt && (
             <Fact name={`${t('Summary')}: ${lengthChange(originalExcerpt, excerpt)}`}>
-              <Diff before={originalExcerpt} after={excerpt} />
+              <LineComparison
+                before={originalExcerpt}
+                after={excerpt}
+                lang={article.lang ?? undefined}
+              />
             </Fact>
           )}
           {change.reason && <Fact name={t('Reason')}>{change.reason}</Fact>}
@@ -120,6 +110,31 @@ export const preferOriginal = (id: string, isPreferred: boolean) =>
   ])
 export const useIsOriginal = (id: string) => originals.use().includes(id)
 
+/** The article whose versions someone compares right now. */
+const comparing = store<string | undefined>(undefined)
+export const useIsComparing = (id: string) => comparing.use() === id
+
+/** Everything of the AI version that is on the screen, whether it stands alone or with its original. */
+const paragraphs = () => {
+  const own = '.reader [data-version] .prose:not(.origin *)'
+  return document.querySelectorAll(`${own} > :not(ul, ol, hr), ${own} > :is(ul, ol) > li`)
+}
+
+/** Shows the original below each paragraph, or takes it away again. What someone is reading stays where it is. */
+export async function compare(id: string, isWanted: boolean): Promise<void> {
+  await TextComparison.prepare()?.catch(() => {})
+  const change = () => comparing.set(isWanted ? id : undefined)
+  const box = document.querySelector('.reader')
+  const top = box?.getBoundingClientRect().top ?? 0
+  const before = [...paragraphs()].map((it) => it.getBoundingClientRect())
+  const at = before.findIndex(({ bottom }) => bottom > top + 8)
+  flushSync(change)
+  const [was, is] = [before[at], paragraphs()[at]]
+  // At the top of the text, the buttons above it stay in their place instead.
+  if (box && was && is && (at > 0 || was.top < top))
+    box.scrollTop += is.getBoundingClientRect().top - was.top
+}
+
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
 export function ArticleText({
   article,
@@ -132,21 +147,19 @@ export function ArticleText({
   /** The original. */
   children: ReactNode
 }) {
-  const [isComparing, setComparing] = useState(false)
   // Its paragraphs come one by one. When the last one is there, the others are not shown anew.
   const [wasComing] = useState(Boolean(coming))
+  const isComparing = useIsComparing(article.id)
   const isOriginal = useIsOriginal(article.id)
   const version: Version = isComparing ? 'compare' : isOriginal ? 'original' : 'ai'
   const { change } = article
-  const original = useMemo(
-    () => (change?.content ? toText(parseContent(article.content, article.url)) : ''),
-    [change?.content, article.content, article.url],
-  )
+  const { original, length } = useMemo(() => {
+    const original = change?.content ? parseContent(article.content, article.url) : []
+    return { original, length: lengthChange(toText(original), change?.content ?? '') }
+  }, [change?.content, article.content, article.url])
   const text = change?.content ?? coming?.text
   if (text === undefined) return content
-  const facts = change?.content
-    ? `${change.contentModel}, ${lengthChange(original, change.content)}`
-    : undefined
+  const facts = change?.content ? `${change.contentModel}, ${length}` : undefined
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -159,7 +172,7 @@ export function ArticleText({
             ['compare', t('Compare'), !change?.content],
           ]}
           onChange={(next) => {
-            setComparing(next === 'compare')
+            void compare(article.id, next === 'compare')
             if (next !== 'compare') preferOriginal(article.id, next === 'original')
           }}
         />
@@ -170,36 +183,17 @@ export function ArticleText({
       </div>
       {version === 'original' && content}
       {version === 'ai' && (
-        <div className={wasComing ? 'coming' : 'appear'}>
+        <div className={wasComing ? 'coming' : 'appear'} data-version>
           <AiText text={text} />
           {!change?.content && coming?.note}
         </div>
       )}
       {version === 'compare' && change?.content && (
-        <div className="grid grid-cols-1 gap-5">
-          <Comparison before={original} after={text} />
+        <div className="grid grid-cols-1 gap-7" data-version>
+          <TextComparison before={original} after={change.content} lang={langOf(article)} />
           {change.contentPrompt && <Prompt text={change.contentPrompt} />}
         </div>
       )}
     </>
   )
-}
-
-function Comparison({ before, after }: { before: string; after: string }) {
-  const { changes, kept } = useMemo(() => compare(before, after), [before, after])
-  // A translation shares almost no words with its original, so both stand side by side.
-  if (kept < 0.35)
-    return (
-      <div className="grid grid-cols-1 gap-6 @2xl:grid-cols-2">
-        <section>
-          <h3 className="mb-2 font-semibold text-muted text-sm">{t('Original')}</h3>
-          <div className="prose prose-small whitespace-pre-line">{before}</div>
-        </section>
-        <section>
-          <h3 className="mb-2 font-semibold text-ai text-sm">{t('AI version')}</h3>
-          <AiText text={after} small />
-        </section>
-      </div>
-    )
-  return <div className="prose whitespace-pre-line">{changes.map(renderChange)}</div>
 }
