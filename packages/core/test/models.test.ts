@@ -456,7 +456,8 @@ test('sends only decision models to the address for decisions', async () => {
 test('does not take half an answer for a rewritten article', async () => {
   const feed = 'https://alpha.example/feed'
   const texts = [
-    '```json\n{"title": "Long", "text": "It began',
+    // Much of it looks like the end of the JSON, which must not keep the engine busy.
+    `\`\`\`json\n{"title": "Long", "text": "It began${' \\"{}\\"'.repeat(1000)}`,
     'Just the *text*.',
     // No proper JSON, but nothing is missing.
     '{"text": "One.\n\nTwo \\"three\\"."}',

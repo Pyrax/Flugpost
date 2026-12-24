@@ -151,18 +151,20 @@ export const noAi = 'Connect an AI in the settings first.'
 export const noUse = 'The AI sent no usable answer. Another model may do better.'
 export const declined = 'Claude declined to answer this.'
 
-/** Nothing when the text is no JSON. */
-export function parseJson(text: string): unknown {
-  for (const attempt of [text, withoutBreaks(text)])
-    try {
-      return JSON.parse(attempt)
-    } catch {}
-  return undefined
+function parse(json: string): unknown {
+  try {
+    return JSON.parse(json)
+  } catch {
+    return undefined
+  }
 }
 
-/** Many models begin a new line inside of a text, which JSON does not allow. */
+/** Nothing when the text is no JSON. */
+export const parseJson = (text: string): unknown => parse(text) ?? parse(withoutBreaks(text))
+
+/** Many models begin a new line inside of a text, which JSON does not allow. The last text may have no end. */
 const withoutBreaks = (json: string) =>
-  json.replace(/"(?:[^"\\]|\\.)*"/gs, (text) =>
+  json.replace(/"(?:[^"\\]|\\.?)*("|$)/gs, (text) =>
     text.replace(/[\n\r\t]/g, (sign) => JSON.stringify(sign).slice(1, -1)),
   )
 
@@ -170,9 +172,16 @@ const withoutBreaks = (json: string) =>
 export function readJson(text: string): unknown {
   const start = text.search(/[[{]/)
   if (start < 0) return undefined
-  const close = text[start] === '[' ? ']' : '}'
-  for (let end = text.lastIndexOf(close); end > start; end = text.lastIndexOf(close, end - 1)) {
-    const found = parseJson(text.slice(start, end + 1))
+  const json = text.slice(start)
+  // Once for the whole answer, because a long one about code has thousands of brackets to try.
+  return beginningOf(json) ?? beginningOf(withoutBreaks(json))
+}
+
+/** The JSON that a text begins with. */
+function beginningOf(text: string): unknown {
+  const close = text[0] === '[' ? ']' : '}'
+  for (let end = text.lastIndexOf(close); end > 0; end = text.lastIndexOf(close, end - 1)) {
+    const found = parse(text.slice(0, end + 1))
     if (found !== undefined) return found
   }
   return undefined
