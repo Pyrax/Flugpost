@@ -1,0 +1,34 @@
+const open = (name: string) =>
+  new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(name, 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('values')
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+
+/** A place in this browser for what cannot be written as text, or is too much for localStorage. */
+export function valuesIn(name: string) {
+  let database: Promise<IDBDatabase> | undefined
+  const begin = async (mode: IDBTransactionMode) => {
+    database ??= open(name)
+    return (await database).transaction('values', mode)
+  }
+  return async <T>(
+    mode: IDBTransactionMode,
+    use: (values: IDBObjectStore) => IDBRequest<T>,
+  ): Promise<T> => {
+    // Browsers on phones close the database of a page in the background, so it is opened once more.
+    const transaction = await begin(mode).catch(() => {
+      database = undefined
+      return begin(mode)
+    })
+    const request = use(transaction.objectStore('values'))
+    // Without this, the browser drops what was written right before the page is closed.
+    transaction.commit()
+    // Only its end tells whether there was enough room.
+    return new Promise((resolve, reject) => {
+      transaction.oncomplete = () => resolve(request.result)
+      transaction.onabort = () => reject(transaction.error)
+    })
+  }
+}

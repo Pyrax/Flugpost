@@ -35,14 +35,15 @@ export function useFollow(open?: (id: string) => void) {
     async follow(feed: { url: string; title: string }) {
       setBusy(feed.url)
       const { url, title: name } = feed
-      const result = await client.call('feeds.add', { url, title: name }).catch(() => undefined)
+      let problem = t('{name} could not be added right now. Try again later.', { name })
+      const result = await client.call('feeds.add', { url, title: name }).catch((error) => {
+        // Nobody typed an address here, so the engine's advice about it would not help. Only a demo knows better.
+        if (error.status === 501) problem = messageOf(error)
+      })
       setBusy(undefined)
       if (!result) {
         play('error')
-        // Nobody typed an address here, so the engine's advice about it would not help.
-        toast(t('{name} could not be added right now. Try again later.', { name }), {
-          tone: 'error',
-        })
+        toast(problem, { tone: 'error' })
         return undefined
       }
       play('save')
@@ -160,9 +161,15 @@ export const foundTitle = (found: FeedCandidate[]) =>
   found.some(({ isPage }) => isPage)
     ? t('This website has no feed. Flugpost can read the list of articles on the page instead:')
     : t('Several feeds were found')
-/** What helps to tell one feed from another. */
-export const foundAbout = ({ description, latest, isPage, url }: FeedCandidate) =>
-  (isPage ? latest?.map(({ title }) => title).join(' · ') : description) || url
+/** What helps to tell one feed from the others that were found. */
+export function foundAbout(
+  { description, latest, isPage, url }: FeedCandidate,
+  all: FeedCandidate[],
+) {
+  if (isPage) return latest?.map(({ title }) => title).join(' · ') || url
+  const isShared = all.filter((other) => other.description === description).length > 1
+  return (!isShared && description) || url
+}
 /** What someone should know before following a feed that sends a lot. Most send few articles, and say nothing here. */
 export const amountOf = ({ perDay }: Pick<FeedCandidate, 'perDay'>) =>
   perDay ? t('About {n} articles a day', { n: number(perDay) }) : ''

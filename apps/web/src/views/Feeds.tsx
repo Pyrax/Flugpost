@@ -454,6 +454,7 @@ function EditFeed({
     (next) => void run('feeds.update', { id: feed.id, title: next }),
   )
   const set = (options: Feed['options']) => void run('feeds.update', { id: feed.id, options })
+  const inherited = folders.find(({ id }) => id === feed.folderId)?.options
   return (
     <Dialog title={feed.title} open onClose={onClose}>
       <div className="grid gap-4">
@@ -494,7 +495,7 @@ function EditFeed({
           )}
           <Switch
             label={t('Include in notifications')}
-            checked={feed.options.notify ?? true}
+            checked={feed.options.notify ?? inherited?.notify ?? true}
             onChange={(notify) => set({ notify })}
           />
           {feed.mail && (
@@ -517,7 +518,7 @@ function EditFeed({
         {(!feed.mail || feed.options.outside) && (
           <AiOptions
             value={feed.options.ai ?? {}}
-            folder={folders.find(({ id }) => id === feed.folderId)?.options.ai ?? undefined}
+            folder={inherited?.ai ?? undefined}
             onChange={(ai) => set({ ai })}
           />
         )}

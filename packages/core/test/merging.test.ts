@@ -389,12 +389,16 @@ test('hides what a new rule names, also when the app was closed while the rule a
   await laptop.sync()
   const { db } = phone.engine.system
   const { batch } = db
-  db.batch = (statements) =>
-    statements.some(({ sql }) => sql.includes('INTO articles '))
-      ? Promise.reject(new Error('closed'))
-      : batch.call(db, statements)
-  await phone.client.call('sync.now', {})
-  db.batch = batch
+  const closeAt = async (step: string) => {
+    db.batch = (statements) =>
+      statements.some(({ sql }) => sql.includes(step))
+        ? Promise.reject(new Error('closed'))
+        : batch.call(db, statements)
+    await phone.client.call('sync.now', {})
+    db.batch = batch
+  }
+  await closeAt('INTO articles ')
+  await closeAt('SET muted')
   await phone.sync()
   expect(await phone.titles()).toEqual(['Three', 'One'])
 })

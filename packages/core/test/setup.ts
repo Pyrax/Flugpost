@@ -53,6 +53,16 @@ const wrongCounts = (db: Db) =>
       LEFT JOIN read_counts r ON r.user_id = u.user_id AND r.feed_id = f.id WHERE kept <> counted`,
   )
 
+/** What comes from a website that leads to another address, for the time being or for good. */
+export const redirected = async (url: string, text = '', isPermanent = false) => ({
+  ok: text !== '',
+  status: text === '' ? 404 : 200,
+  url,
+  movedTo: isPermanent ? url : undefined,
+  text,
+  headers: new Headers(),
+})
+
 /** An engine in memory whose web consists of the given pages. `service` may answer first. */
 export async function setup(
   pages: Record<string, string> = {},

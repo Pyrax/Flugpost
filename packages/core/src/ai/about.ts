@@ -145,7 +145,8 @@ const places: Record<Host['kind'], string> = {
     'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes. **Read aloud** goes on while the screen is locked or shows another app, with buttons in a notification.',
   server:
     'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It looks for news all the time, in busy feeds every 5 minutes, and some websites tell it at once.',
-  browser: 'This is the demo with invented news. It forgets everything when the page is reloaded.',
+  browser:
+    'This is the demo with invented news. Changes stay in this browser, until they are reset under Settings, Demo.',
 }
 const placeOnIphone =
   'This is the first version of an app for iPhones. Everything is in a database on this phone. It looks for news only while it is open. Unlike the other apps, it cannot send notifications or write into a folder yet.'

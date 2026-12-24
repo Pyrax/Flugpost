@@ -16,6 +16,8 @@ import { editedAt, hereAt, readTextAt, sameTextAt } from '../versions.ts'
 export interface ArticleRow {
   id: string
   feedId: string
+  /** Also of a feed that is gone, because what a person kept stays. */
+  feedTitle: string
   url: string | null
   title: string
   excerpt: string
@@ -54,7 +56,6 @@ export interface Article extends ArticleRow {
   /** What the feed sent, when the content is the whole article from the website. */
   teaser?: string
   tags: string[]
-  feedTitle: string
   siteUrl: string | null
   noteText: string
   bookmarkedAt: number | null
@@ -88,7 +89,8 @@ export interface AiChange {
   createdAt: number
 }
 
-const columns = `a.id, a.feed_id AS feedId, a.url, coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
+const columnsFor = (user: string) => `a.id, a.feed_id AS feedId, a.url,
+  (SELECT coalesce(x.title, f.title) FROM feeds f LEFT JOIN subscriptions x ON x.feed_id = f.id AND x.user_id = ${user} WHERE f.id = a.feed_id) AS feedTitle, coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
   a.author, a.image_url AS imageUrl, a.lang, a.words, a.published_at AS publishedAt, a.fetched_at AS fetchedAt,
   a.story_id AS storyId, ifnull(m.read, 0) AS read, m.bookmarked_at IS NOT NULL AS bookmarked, m.note IS NOT NULL AS note,
   t.title IS NOT NULL AS aiTitle, t.excerpt IS NOT NULL AS aiExcerpt,
@@ -251,7 +253,7 @@ function readPage(
   const isMerged = mergeStories && !input.feedId && !input.query && !isKept(input)
   const place = input.view === 'bookmarks' ? 'm.bookmarked_at' : 'a.published_at'
   const page = () => {
-    let sql = `SELECT ${columns}, ${place} AS place FROM articles a ${joins(input, userId, put)} ${aiJoin(put(userId))}
+    let sql = `SELECT ${columnsFor(put(userId))}, ${place} AS place FROM articles a ${joins(input, userId, put)} ${aiJoin(put(userId))}
       WHERE ${where(input, userId, put)}`
     if (input.savedSince)
       sql += ` AND m.saved_at > ${put(input.savedSince)} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
@@ -287,7 +289,7 @@ const top = command({
       ORDER BY (1 + 0.55 * (count(DISTINCT a.feed_id) - 1)) * (1 + 0.6 * (count(a.image_url) > 0))
         * (1 - 0.65 * (sum(ifnull(m.read, 0)) = count(*))) / (1 + (${put(now())} - newest) / 36000000.0) DESC, a.story_id LIMIT ${put(limit)}`
     const page =
-      () => `SELECT ${columns} FROM (${best()}) best CROSS JOIN articles a ON a.id = best.id
+      () => `SELECT ${columnsFor(put(userId))} FROM (${best()}) best CROSS JOIN articles a ON a.id = best.id
       LEFT JOIN marks m ON m.user_id = ${put(userId)} AND m.article_id = a.id ${aiJoin(put(userId))} LIMIT -1`
     const rows = await db.all<RawRow>(withOthers(userId, put, page), params)
     return rows.map(toRow)
@@ -327,10 +329,9 @@ const get = command({
     const { db, userId, host } = context
     const { params, put } = parameters()
     const found =
-      () => `SELECT ${columns}, a.content, a.full_content AS fullContent, a.full_outdated AS isOutdated, a.is_whole AS isWhole,
-      f.without_more AS withoutMore, a.tags, coalesce(s.title, f.title) AS feedTitle,
-      f.site_url AS siteUrl, f.url AS feedUrl, s.options, m.note AS noteText, m.bookmarked_at AS bookmarkedAt,
-      ${hereAt('a', 'm')} AS textAt
+      () => `SELECT ${columnsFor(put(userId))}, a.content, a.full_content AS fullContent, a.full_outdated AS isOutdated, a.is_whole AS isWhole,
+      f.without_more AS withoutMore, a.tags, f.site_url AS siteUrl, f.url AS feedUrl, s.options, m.note AS noteText,
+      m.bookmarked_at AS bookmarkedAt, ${hereAt('a', 'm')} AS textAt
       FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ${put(userId)} AND s.feed_id = f.id
       LEFT JOIN marks m ON m.user_id = ${put(userId)} AND m.article_id = a.id ${aiJoin(put(userId))}
       WHERE a.id = ${put(id)} AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) LIMIT 1`
@@ -343,7 +344,6 @@ const get = command({
           isWhole: number
           withoutMore: number
           tags: string
-          feedTitle: string
           siteUrl: string | null
           noteText: string | null
           bookmarkedAt: number | null
@@ -363,7 +363,6 @@ const get = command({
       withoutMore,
       content,
       tags,
-      feedTitle,
       siteUrl,
       feedUrl,
       options,
@@ -405,7 +404,6 @@ const get = command({
             ? 'unlikely'
             : 'likely',
       tags: JSON.parse(tags),
-      feedTitle,
       siteUrl,
       noteText: noteText ?? '',
       bookmarkedAt,

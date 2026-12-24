@@ -285,6 +285,7 @@ export function useConnectWindow(): [ReactNode, (what: Connecting) => void] {
 
 function ConnectService({ service, connection, onClose }: Connecting & { onClose: () => void }) {
   const form = useConnectionForm(service, connection)
+  const { Note } = platform()
   return (
     <Dialog
       open
@@ -302,6 +303,7 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
           if (await form.save()) onClose()
         }}
       >
+        {Note && <Note page="connect" />}
         <p className="max-w-[60ch] leading-relaxed">{service.help}</p>
         {service.isNearby && (
           <p className="max-w-[60ch] text-muted leading-relaxed">

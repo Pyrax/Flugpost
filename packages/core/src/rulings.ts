@@ -81,7 +81,8 @@ async function hitsOf(
   { folder_id: folderId }: Rule,
   fresh: Judged[],
 ): Promise<Judged[]> {
-  const isHit = (article: Fresh) => matches(spec, { ...article, feedId: feed.id, folderId })
+  const isHit = ({ excerpt, text, ...article }: Fresh) =>
+    matches(spec, { ...article, text: `${excerpt}\n${text}`, feedId: feed.id, folderId })
   const hits: Judged[] = []
   for (const article of fresh) {
     if (isHit(article) && !(article.before && isHit(article.before))) hits.push(article)
@@ -168,7 +169,8 @@ async function toldStories(db: Db, rule: Rule, hits: Fresh[]): Promise<Set<strin
 }
 
 /**
- * Rules also count for what an AI wrote for one person, such as an English title for a Japanese article.
+ * Rules also count for what an AI wrote for one person, such as an English title for a Japanese article, and for a
+ * teaser from the website.
  * Whatever the original matched was already handled when the article arrived.
  */
 export async function judgeRewritten(

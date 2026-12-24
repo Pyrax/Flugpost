@@ -7,6 +7,7 @@ import { teaserWords } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { mayOpen, mayShow } from '../http.ts'
+import { indexAgainStatement } from '../search.ts'
 import {
   editedAt,
   keepVersions,
@@ -105,6 +106,7 @@ async function storeFull(
         edited_at = CASE WHEN ? THEN ? ELSE edited_at END WHERE id = ?`,
       params: [html, time, words, Number(isEdited), time, id],
     },
+    indexAgainStatement(id, htmlToText(html)),
     { sql: 'UPDATE feeds SET without_more = 0 WHERE id = ?', params: [feedId] },
   ])
   if (!isEdited && editedAt === null) return

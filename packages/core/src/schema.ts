@@ -232,6 +232,14 @@ export const migrations: string[][] = [
   countingStep,
   // An open app asks after every round of new articles how many there are since the last visit.
   ['CREATE INDEX articles_by_arrival ON articles (fetched_at, feed_id, published_at, id)'],
+  // The articles without a date that the last visit found. One that was cleaned up since is not new while it is still
+  // in the file.
+  [
+    'ALTER TABLE feeds ADD COLUMN listed TEXT',
+    // They count from when they came. Until now, such a feed seemed to have none.
+    `UPDATE feeds SET last_article_at = (SELECT max(published_at) FROM articles WHERE feed_id = feeds.id)
+      WHERE last_article_at IS NULL`,
+  ],
 ]
 
 export async function migrate(db: Db): Promise<void> {

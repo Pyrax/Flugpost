@@ -13,11 +13,15 @@ test.each([
   ['Kirche', 'Zwei alte Kirchen'],
   ['CVE', 'Three CVEs this week'],
   ['C++', 'Better C++ in 2026'],
+  ['大雪', '東京で大雪、交通に影響'],
+  ['AI', '生成AIの時代'],
+  ['ニュース', 'NHKニュース7'],
 ])('%j finds %j', (term, title) => expect(finds(term, title)).toBe(true))
 
 test.each([
   ['train', 'A new training'],
   ['AI', 'He said nothing'],
   ['news', 'A new phone'],
+  ['AI', 'OpenAIの時代'],
   ['/trains/', 'One train'],
 ])('%j does not find %j', (term, title) => expect(finds(term, title)).toBe(false))

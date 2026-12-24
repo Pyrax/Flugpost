@@ -2,6 +2,7 @@ import { type Context, type Role, type System, UserError } from './context.ts'
 import { chunk, first, marks } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
+import { applyMutes } from './muting.ts'
 import { markOldRead } from './refresh.ts'
 import { addedTime } from './snapshot.ts'
 
@@ -151,8 +152,7 @@ export async function createUser(
   const name = user.name.trim()
   if (!name || name.length > 60) throw new UserError('Enter a name.')
   if (user.password !== undefined) checkRules(user.password)
-  if (await first(system.db, 'SELECT 1 AS yes FROM users WHERE name = ?', [name]))
-    throw new UserError('This name is taken.')
+  if (await findUser(system, name)) throw new UserError('This name is taken.')
   const id = newId(system.now())
   await system.db.run(
     'INSERT INTO users (id, name, password, role, created_at) VALUES (?, ?, ?, ?, ?)',
@@ -167,12 +167,17 @@ export async function createUser(
   return id
 }
 
-export const findUser = (system: System, name: string) =>
-  first<{ id: string; password: string | null }>(
-    system.db,
-    'SELECT id, password FROM users WHERE name = ?',
-    [name.trim()],
+/** SQLite only knows from A to Z that a capital and a small letter are the same. A server has few people to go through. */
+export async function findUser({ db }: System, name: string) {
+  const users = await db.all<{ id: string; name: string; password: string | null }>(
+    'SELECT id, name, password FROM users',
   )
+  const plain = (text: string) => text.trim().normalize('NFC').toLowerCase()
+  return (
+    users.find((user) => user.name === name.trim()) ??
+    users.find((user) => plain(user.name) === plain(name))
+  )
+}
 
 /** Checked even when the name is unknown, so the time it takes does not tell which names exist. */
 const nobody = `${rounds}.${toBase64(new Uint8Array(16))}.${toBase64(new Uint8Array(32))}`
@@ -274,6 +279,8 @@ export async function applyGroups(context: Context): Promise<void> {
     )
     for (const { userId, feedId } of part) await markOldRead(context, feedId, userId)
   }
+  for (const userId of new Set(missing.map(({ userId }) => userId)))
+    await applyMutes({ ...context, userId })
   // A folder that a group brought goes when nothing is left in it.
   await db.run(
     `UPDATE folders SET deleted = 1, updated_at = ? WHERE group_id IS NOT NULL AND deleted = 0 AND NOT EXISTS

@@ -40,7 +40,7 @@ export function FeedIcon({
         className,
       )}
     >
-      <span className="text-current">{feed.title.trim()[0]?.toUpperCase()}</span>
+      <span className="text-current">{[...feed.title.trim()][0]?.toUpperCase()}</span>
     </span>
   )
 }

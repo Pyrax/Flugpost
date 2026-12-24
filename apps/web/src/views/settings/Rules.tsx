@@ -43,7 +43,8 @@ export function Rules({ kind }: { kind: RuleKind }) {
   const text = ruleKinds[kind]
   const { settings } = useSettings()
   const { quiet, alertsAnytime, quietFrom: from, quietTo: to } = settings?.notifications ?? {}
-  const waits = kind === 'alert' && quiet && !alertsAnytime
+  // From 07:00 to 07:00 is no time at all, see `isQuiet`.
+  const waits = kind === 'alert' && quiet && !alertsAnytime && from !== to
   return (
     <Section
       title={t(text.title)}
