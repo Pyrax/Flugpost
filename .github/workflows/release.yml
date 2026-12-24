@@ -69,7 +69,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { path: out, merge-multiple: true }
+        # Docker leaves notes about its build, which are not for downloading.
+        with: { path: out, merge-multiple: true, pattern: "!*.dockerbuild" }
       - run: cd out && sha256sum * > SHA256SUMS
       - run: gh release create "$TAG" out/* --draft --prerelease --generate-notes --title "Flugpost $TAG" --target "$GITHUB_SHA"
         env:

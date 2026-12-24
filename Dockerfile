@@ -1,4 +1,5 @@
-FROM node:26-alpine AS build
+# What it builds is the same for every processor, so none has to be emulated.
+FROM --platform=$BUILDPLATFORM node:26-alpine AS build
 WORKDIR /src
 # Any version of pnpm will do. It fetches the one that package.json names.
 RUN npm install --global pnpm@12
