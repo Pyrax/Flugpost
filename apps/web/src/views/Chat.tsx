@@ -1,5 +1,6 @@
 import {
   chatPanel,
+  closeChat,
   type Panel,
   type Step,
   starters,
@@ -11,11 +12,9 @@ import {
 import { langOf } from '@flugpost/app/content'
 import { useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
-import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
 import { ArrowUp, Check, History, Maximize2, Plus, Trash2, X } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { softly } from '../app/moves.ts'
 import { Confirm } from '../app/parts.tsx'
 import { isNarrow, isTouch } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
@@ -291,31 +290,19 @@ function ChatTools({ page }: { page?: boolean }) {
   )
 }
 
-/** Whether the assistant is on the screen. It comes and goes together with the room that others make for it. */
-export const isAsking = store(false)
-chatPanel.subscribe(() => {
-  if (chatPanel.get().open !== isAsking.get()) softly(() => isAsking.set(chatPanel.get().open))
-})
-
-/** Leaves the chat as it is, for whoever opens it again. */
-export const closeChat = () => chatPanel.set((panel) => ({ ...panel, open: false }))
-
 /** The assistant next to the article, so both stay visible. */
 export function ChatPanel() {
-  const open = isAsking.use()
   // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone.
   const coversAll = isNarrow()
-  useLayer(open && coversAll, closeChat)
+  useLayer(coversAll, closeChat)
   // Before the field in it takes the focus.
   useLayoutEffect(() => {
-    if (!open) return
     const before = document.activeElement
     return () => {
       // On a phone the page is still hidden behind the assistant. A focus in there now would leave it hidden for good.
       if (before instanceof HTMLElement) void drawn().then(() => before.focus())
     }
-  }, [open])
-  if (!open) return null
+  }, [])
   return (
     <aside
       aria-label={t('Assistant')}

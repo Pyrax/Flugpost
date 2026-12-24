@@ -1,5 +1,4 @@
-import { readAloud } from '@flugpost/app/article'
-import { chatPanel, openChat } from '@flugpost/app/chat'
+import { chatPanel, closeChat, openChat } from '@flugpost/app/chat'
 import { queries, queryOf, useClient } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
@@ -8,12 +7,10 @@ import { rememberUndo, toast, undoLast } from '@flugpost/app/toast'
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { useArticleActions } from '../reading/actions.ts'
-import { noteEditor, useTextSize } from '../reading/Reader.tsx'
-import { sendTo } from '../reading/SendTo.tsx'
+import { noteEditor, sendTo, useTextSize } from '../reading/open.tsx'
 import { focused, openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder } from '../reading/Tree.tsx'
 import { openFeeds } from '../reading/trouble.tsx'
-import { closeChat } from '../views/Chat.tsx'
 import { platform } from './platform.ts'
 import { goBack, isList, navigate, pageBox, type Route, useRoute } from './router.ts'
 
@@ -200,7 +197,9 @@ export function useShortcuts(help: () => void) {
       if (reading && (!route.article || reading.place.article === route.article))
         return pause(!reading.isPaused)
       const now = await article()
-      if (now && canListen()) void readAloud(client, now)
+      if (!now || !canListen()) return
+      const { readAloud } = await import('@flugpost/app/article')
+      void readAloud(client, now)
     },
     v: async () => {
       const now = await article()

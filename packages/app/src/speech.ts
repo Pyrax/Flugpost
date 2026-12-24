@@ -1,4 +1,4 @@
-import { type Article, fromMarkdown, parseContent, toText } from '@flugpost/core'
+import type { Article } from '@flugpost/core'
 import { guessLanguage, langOf } from './content.ts'
 import { t } from './language.ts'
 import { inVersion, isOriginal } from './original.ts'
@@ -103,21 +103,21 @@ export function split(text: string, size = 220): string[] {
 }
 
 /** The text someone sees when the article is open: the AI version when there is one, unless they chose the original. */
-export function listenToArticle(article: Article): void {
+export async function listenToArticle(article: Article): Promise<void> {
   const { id, change, content } = article
   const isAi = Boolean(change?.content) && !isOriginal(id)
   const shown = change?.content ? inVersion(article, !isAi) : article
-  const nodes = isAi ? fromMarkdown(change?.content ?? '') : parseContent(content)
-  listen(
-    { place: { article: id }, title: shown.title, text: toText(nodes) || shown.excerpt },
-    langOf(shown),
-  )
+  const { textOfHtml, textOfMarkdown } = await import('./texts.ts')
+  const text = isAi ? textOfMarkdown(change?.content ?? '') : textOfHtml(content)
+  listen({ place: { article: id }, title: shown.title, text: text || shown.excerpt }, langOf(shown))
 }
 
-export const listenToMarkdown = (place: Route, title: string, markdown: string) =>
+export async function listenToMarkdown(place: Route, title: string, markdown: string) {
+  const { textOfMarkdown } = await import('./texts.ts')
   listen({
     place,
     title,
     // The numbers of the sources help the eyes and not the ears.
-    text: toText(fromMarkdown(markdown)).replace(/\s*\[\d+(?:,\s*\d+)*\]/g, ''),
+    text: textOfMarkdown(markdown).replace(/\s*\[\d+(?:,\s*\d+)*\]/g, ''),
   })
+}
