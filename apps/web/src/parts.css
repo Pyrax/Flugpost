@@ -109,6 +109,10 @@
 .reader:has(.note textarea) {
   scroll-padding-bottom: 4.5rem;
 }
+/* Someone writes below a translation that is still growing, and it must not push the field away. */
+.reader-text:has(.note textarea) > :not(.note) {
+  overflow-anchor: none;
+}
 /* What comes later than the rest of its page. */
 .appear {
   animation: appear 300ms;

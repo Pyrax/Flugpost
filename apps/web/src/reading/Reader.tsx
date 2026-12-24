@@ -309,7 +309,9 @@ function Note({ article }: { article: Article }) {
       box.current?.focus()
       // Notes grow at the end.
       box.current?.setSelectionRange(box.current.value.length, box.current.value.length)
-      box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      // On the way there, a translation that is still growing would push it out of sight.
+      const isGrowing = document.querySelector('.coming')
+      box.current?.scrollIntoView({ block: 'center', behavior: isGrowing ? 'instant' : 'smooth' })
     }
   }, [open])
   const keep = async () => {
