@@ -5,7 +5,7 @@ import { about, useSettings } from '@flugpost/app/settings'
 import { canListen } from '@flugpost/app/speech'
 import { during, toast } from '@flugpost/app/toast'
 import { FolderOpen, X } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
 import { askToNotify } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
@@ -39,15 +39,11 @@ function Words({
   placeholder?: string
   onChange: (next: string[]) => void
 }) {
-  const [text, setText] = useState('')
-  const add = () => {
-    const words = text
-      .split(',')
-      .map((word) => word.trim())
-      .filter((word) => word && !value.includes(word))
-    if (words.length > 0) onChange([...value, ...words])
-    setText('')
-  }
+  const field = useDraft('', (text) => {
+    const words = new Set([...value, ...text.split(',').map((word) => word.trim())])
+    words.delete('')
+    onChange([...words])
+  })
   return (
     <div className="field py-3">
       <span className="font-semibold text-[0.9375rem]">{label}</span>
@@ -72,13 +68,12 @@ function Words({
           className="input !w-52"
           aria-label={label}
           placeholder={placeholder}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onBlur={add}
+          {...field}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' && event.key !== ',') return
             event.preventDefault()
-            add()
+            // The keyboard stays open for the next one.
+            field.onBlur()
           }}
         />
       </div>
