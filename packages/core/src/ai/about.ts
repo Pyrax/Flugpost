@@ -24,7 +24,7 @@ const mainPages: Page[] = [
   [
     'home',
     'Home',
-    'the front page: the biggest stories and, under **Latest**, everything, with what came since the last visit first. A story that several outlets report is one entry. With an AI, there is also a short briefing, and the beginning of the newest summary until somebody has looked at it. **Folders**, beside **Latest**, gives folders a section of their own there with what is unread in them, which is good for feeds that rarely have something. No folder has one from the start.',
+    'the front page: the biggest stories and, under **Latest**, everything, with what came since the last visit first. A story that several outlets report is one entry. With an AI, there is also a short briefing, and the beginning of the newest summary. It stays there until a newer one takes its place, and is paler with a check once it was opened. **Folders**, beside **Latest**, gives folders a section of their own there with what is unread in them, which is good for feeds that rarely have something. No folder has one from the start.',
   ],
   [
     'unread',
