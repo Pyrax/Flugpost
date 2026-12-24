@@ -8,6 +8,8 @@ interface Entry {
   step: number
   /** Such an entry only exists so that the back button closes something on top of a page. This is the step of that page. */
   page?: number
+  /** This page took the place of the one before, whose entry is still there. Nobody goes back to that. */
+  replaces?: boolean
 }
 
 /** Lists of what came in. On a phone they are a part of Home, see Filters.tsx. */
@@ -80,7 +82,8 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
     closed = true
   }
   // What was on top is closed already, so nobody would see that something happened.
-  if (from.page !== undefined && !closed && to.step === from.step - 1 && address === location.hash)
+  const isLeftOver = from.page !== undefined && !closed && address === location.hash
+  if (to.step === from.step - 1 && (isLeftOver || (from.replaces && to.step > 0)))
     return history.back()
   update(hasMoved)
 }
@@ -123,7 +126,9 @@ export const leavePage = (id: string) => {
 export function navigate(route: Route, { replace = false } = {}): void {
   const path = pathOf(route)
   if (path === location.hash) return
-  entry = { step: entry.step + (replace ? 0 : 1) }
+  const { step, page, replaces } = entry
+  // What was closed on top of this page has left its entry, and that is the one that changes.
+  entry = replace ? { step, replaces: replaces || page !== undefined } : { step: step + 1 }
   isReturn = false
   if (replace) history.replaceState(entry, '', path)
   else history.pushState(entry, '', path)

@@ -97,9 +97,19 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await expect.poll(where).toEqual(place)
   // An action in a menu goes back from the page, and not only from the menu.
   await story.click()
-  await page.getByRole('button', { name: 'More', exact: true }).click()
+  const more = page.getByRole('article').getByRole('button', { name: 'More' })
+  await more.click()
   await page.getByRole('menuitem', { name: 'Mark as unread' }).click()
   await expect(page).toHaveURL(/#\/home$/)
+  // From one article to the next, the way back leads to the list, also after a menu was closed.
+  await page.goto('/#/unread')
+  await page.getByRole('link', { name: /Night trains return/ }).click()
+  await more.click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Next article' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Night trains return/ })).toBeHidden()
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/unread$/)
 
   await page.goto('/#/settings/connections')
   await page.getByRole('button', { name: 'Telegram' }).click()
