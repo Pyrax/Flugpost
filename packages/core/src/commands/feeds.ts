@@ -281,8 +281,8 @@ async function moveMarks({ db, userId, now }: Context, from: string, to: string)
     return [
       {
         sql: `INSERT OR REPLACE INTO marks (user_id, article_id, read, bookmarked_at, muted, opened_at, seconds, note, saved_at, updated_at,
-          bookmark_changed_at, note_changed_at) SELECT user_id, ?, read, bookmarked_at, muted, opened_at, seconds, note, saved_at, ?,
-          ? * (bookmarked_at IS NOT NULL), ? * (note IS NOT NULL) FROM marks WHERE user_id = ? AND article_id = ?`,
+          bookmark_changed_at, note_changed_at) SELECT user_id, ?, read, bookmarked_at, muted, opened_at, seconds, note, saved_at,
+          max(?, updated_at + 1), ? * (bookmarked_at IS NOT NULL), ? * (note IS NOT NULL) FROM marks WHERE user_id = ? AND article_id = ?`,
         params: [next, now(), now(), now(), userId, id],
       },
       {

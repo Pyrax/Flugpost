@@ -8,7 +8,7 @@ import { copyId, realId } from './id.ts'
 import { ruleSpec } from './rules.ts'
 import { indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
-import { addedTime, isPrivate, type Snapshot } from './snapshot.ts'
+import { addedTime, isPrivate, marksAtOnce, noteWeight, type Snapshot } from './snapshot.ts'
 
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
@@ -29,13 +29,14 @@ export async function mergeSnapshot(
     ...feedStatements(userId, news.feeds, restores),
     ...folderStatements(userId, news.folders, restores),
     ...settingStatements(userId, news.settings),
-    ...ruleStatements(userId, news.rules, restores),
   ])
   for (const { sql, params } of markStatements(userId, news.marks, restores, now)) {
     await breathe()
     await db.run(sql, params)
   }
   await runAll(db, [
+    // Late, because a rule that is here already is not applied again when the app was closed in between.
+    ...ruleStatements(userId, news.rules, restores),
     ...(await bookmarkStatements(db, userId, news, isShared)),
     ...(await aiTextStatements(db, userId, news.aiTexts)),
     ...summaryStatements(userId, news.summaries),
@@ -206,14 +207,19 @@ function markStatements(userId: string, all: Snapshot['marks'], restores: boolea
       bookmarkedAt !== null || note !== null ? now : null,
     ],
   )
-  // A person has tens of thousands of them, so many go in one statement. Notes can be long, and Cloudflare takes only 2 MB.
-  const [noted = [], others = []] = [true, false].map((has) =>
-    rows.filter((row) => (row[6] !== null) === has),
-  )
-  return [...chunk(others, 1000), ...chunk(noted, 40)].map((part) => ({
-    sql,
-    params: [userId, JSON.stringify(part), now],
-  }))
+  // A person has tens of thousands of them, so many go in one statement. Cloudflare takes 8 MB, and a note can be long.
+  const parts: (typeof rows)[] = []
+  let weight = marksAtOnce
+  for (const row of rows) {
+    const own = 1 + String(row[6] ?? '').length / noteWeight
+    if (weight + own > marksAtOnce) {
+      parts.push([])
+      weight = 0
+    }
+    weight += own
+    parts.at(-1)?.push(row)
+  }
+  return parts.map((part) => ({ sql, params: [userId, JSON.stringify(part), now] }))
 }
 
 async function bookmarkStatements(
@@ -435,7 +441,7 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
 /** A feed nobody can subscribe to, because no command takes such an address. It holds one person's bookmarks until the real feed brings those articles. */
 const privateFeed = (url: string, userId: string) => `${url}#only-${userId}`
 
-/** Changes whenever something personal changes. */
+/** Changes whenever something personal changes, or a bookmarked article arrives after its mark. */
 async function newest(db: Db, userId: string): Promise<string> {
   const tables = {
     folders: 'updated_at',
@@ -453,8 +459,11 @@ async function newest(db: Db, userId: string): Promise<string> {
           `(SELECT count(*) || ':' || ifnull(sum(${column}), 0) FROM ${table}
             ${table === 'marks' ? 'INDEXED BY marks_changed' : ''} WHERE user_id = ?)`,
       )
-      .join(" || ' ' || ")} AS state`,
-    Object.keys(tables).map(() => userId),
+      .join(
+        " || ' ' || ",
+      )} || ' ' || (SELECT count(*) FROM marks m JOIN articles a ON a.id = m.article_id
+        WHERE m.user_id = ? AND m.saved_at IS NOT NULL) AS state`,
+    [...Object.keys(tables), 'saved articles'].map(() => userId),
   )
   return row?.state ?? ''
 }

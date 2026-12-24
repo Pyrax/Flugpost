@@ -280,8 +280,9 @@ const toRow = ({
   bookmarked: Boolean(row.bookmarked),
   note: Boolean(row.note),
   ai: { title: Boolean(aiTitle), excerpt: Boolean(aiExcerpt) },
+  // They come in the order of their arrival, and articles of the same time stay in it.
   others: (JSON.parse(others) as ArticleRow['others']).sort(
-    (a, b) => b.publishedAt - a.publishedAt || (a.feedId < b.feedId ? -1 : 1),
+    (a, b) => b.publishedAt - a.publishedAt,
   ),
 })
 

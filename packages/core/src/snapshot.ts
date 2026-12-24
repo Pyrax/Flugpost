@@ -154,6 +154,9 @@ export const addedTime = (addedAt: number) => Math.floor((4e12 - addedAt) / 10)
 
 /** For so long, devices tell each other what was read. */
 export const sentDays = 120
+/** Marks travel in portions of this size, in which so many characters of a note count as one more mark. */
+export const marksAtOnce = 1000
+export const noteWeight = 500
 /** How long a device can be away and still learns what was removed in the meantime. */
 export const traceDays = 730
 
@@ -174,7 +177,8 @@ function readAll(db: Db, userId: string, now: number, days: number) {
     // There are tens of thousands of them. In one row for a thousand, they are there much sooner.
     db.all<{ marks: string }>(
       `SELECT json_group_array(json(mark)) AS marks FROM (SELECT json_array(article_id, read, bookmarked_at, opened_at, seconds,
-        updated_at, note, bookmark_changed_at, note_changed_at) AS mark, row_number() OVER () / 1000 AS part
+        updated_at, note, bookmark_changed_at, note_changed_at) AS mark,
+        sum(1 + ifnull(length(note), 0) / ${noteWeight}) OVER (ROWS UNBOUNDED PRECEDING) / ${marksAtOnce} AS part
         FROM marks INDEXED BY marks_changed WHERE user_id = ? AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL
         OR bookmark_changed_at > 0 OR note_changed_at > 0)) GROUP BY part`,
       [userId, today - days * 86_400_000],
