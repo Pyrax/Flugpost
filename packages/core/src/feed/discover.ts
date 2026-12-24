@@ -213,21 +213,14 @@ const describe = (url: string, feed: ParsedFeed): FeedCandidate => ({
   latest: feed.articles.slice(0, 3).map(({ title, publishedAt }) => ({ title, publishedAt })),
 })
 
-export function feedLinks(html: string, base: string): string[] {
-  const links: string[] = []
-  const parser = new Parser({
-    onopentag(name, attributes) {
-      if (
-        name !== 'link' ||
-        !/\balternate\b/i.test(attributes.rel ?? '') ||
-        !feedTypes.test(attributes.type ?? '')
-      )
-        return
-      const url = safeUrl(attributes.href, base)
-      if (url && !/\/comments\/feed|oembed|wp-json/.test(url)) links.push(url)
+function feedLinks(html: string, base: string): string[] {
+  const links = new Set<string>()
+  new Parser({
+    onopentag(name, { rel = '', type = '', href }) {
+      if (name !== 'link' || !/\balternate\b/i.test(rel) || !feedTypes.test(type)) return
+      const url = safeUrl(href, base)
+      if (url && !/\/comments\/feed|oembed|wp-json/.test(url)) links.add(url)
     },
-  })
-  parser.write(html)
-  parser.end()
-  return [...new Set(links)]
+  }).end(html)
+  return [...links]
 }
