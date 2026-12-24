@@ -290,7 +290,6 @@ function Home({ home }: { home: HomeModel }) {
               key={front.id}
               href={storyPath(front)}
               className="story story-lead"
-              data-id={front.id}
               data-read={front.read}
               data-plain={!front.imageUrl}
               data-new={isNew}
