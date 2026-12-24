@@ -1,12 +1,10 @@
-import { anything, encode, type FeedSource, json } from './types.ts'
+import { encode, inGroup, json } from './types.ts'
 
-/** News and blogs. */
-export const news: FeedSource[] = [
+export const news = inGroup('News and blogs', [
   {
     id: 'google-news',
     name: 'Google News',
     isPopular: true,
-    group: 'News and blogs',
     about: 'Everything the press writes about a company, a place or a topic',
     label: 'Search words',
     example: 'night trains',
@@ -32,13 +30,12 @@ export const news: FeedSource[] = [
   {
     id: 'bing-news',
     name: 'Bing News',
-    group: 'News and blogs',
     about: 'Another search through the press',
     label: 'Search words',
     example: 'night trains',
     rules: [
       [
-        anything,
+        /^(.+)$/s,
         'https://www.bing.com/news/search?q=$1&format=rss&setmkt=$language-$country&cc=$country&setlang=$language',
       ],
     ],
@@ -50,7 +47,6 @@ export const news: FeedSource[] = [
     id: 'substack',
     name: 'Substack',
     isPopular: true,
-    group: 'News and blogs',
     about: 'A newsletter without the e-mails',
     label: 'Name or link of the newsletter',
     example: 'astralcodexten',
@@ -73,7 +69,6 @@ export const news: FeedSource[] = [
   {
     id: 'medium',
     name: 'Medium',
-    group: 'News and blogs',
     about: 'A writer, a publication or a topic',
     label: '@writer, publication or #topic',
     example: '@Medium',
@@ -102,7 +97,6 @@ export const news: FeedSource[] = [
   {
     id: 'wordpress',
     name: 'WordPress',
-    group: 'News and blogs',
     about: 'Every WordPress site has a feed, also for one category or one author',
     label: 'Address of the site, a category or an author',
     example: 'https://wordpress.org/news/',
@@ -116,7 +110,6 @@ export const news: FeedSource[] = [
   {
     id: 'tumblr',
     name: 'Tumblr',
-    group: 'News and blogs',
     about: 'A blog on Tumblr',
     label: 'Name of the blog',
     example: 'staff',
@@ -133,7 +126,6 @@ export const news: FeedSource[] = [
   {
     id: 'wikipedia',
     name: 'Wikipedia',
-    group: 'News and blogs',
     about: 'Every change to one article',
     label: 'Title of the article',
     example: 'Airship',
@@ -165,7 +157,6 @@ export const news: FeedSource[] = [
   {
     id: 'openrss',
     name: 'Open RSS',
-    group: 'News and blogs',
     about: 'Makes feeds for many websites that have none',
     label: 'Address of the page',
     example: 'https://www.reuters.com/world',
@@ -175,7 +166,6 @@ export const news: FeedSource[] = [
   {
     id: 'rsshub',
     name: 'RSSHub',
-    group: 'News and blogs',
     about: 'Thousands of ready-made feeds for sites without one, such as Telegram channels',
     label: 'Route, or the address on your own RSSHub',
     example: '/telegram/channel/durov',
@@ -185,4 +175,4 @@ export const news: FeedSource[] = [
     ],
     note: 'Routes are listed on docs.rsshub.app. The public server is often busy. A server of your own is more reliable. If it has an access key, add ?key= and the key to the address.',
   },
-]
+])

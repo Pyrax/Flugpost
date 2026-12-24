@@ -1,15 +1,13 @@
-import { encode, type FeedSource, json } from './types.ts'
+import { encode, inGroup, json } from './types.ts'
 
 const paper =
   'https://export.arxiv.org/api/query?search_query=all:%22$1%22&sortBy=submittedDate&sortOrder=descending&max_results=40'
 
-/** Security, science and leisure. */
-export const interests: FeedSource[] = [
+export const security = inGroup('Security', [
   {
     id: 'cve',
     name: 'New vulnerabilities',
     isPopular: true,
-    group: 'Security',
     about: 'High and critical CVE entries, or news about one vendor or product',
     label: 'high, all, or a vendor',
     example: 'high',
@@ -27,7 +25,6 @@ export const interests: FeedSource[] = [
   {
     id: 'mailing-lists',
     name: 'Security mailing lists',
-    group: 'Security',
     about: 'oss-sec, Full Disclosure and others from seclists.org',
     label: 'Name of the list',
     example: 'oss-sec',
@@ -43,12 +40,13 @@ export const interests: FeedSource[] = [
     ],
     prepare: (text) => text.toLowerCase(),
   },
+])
 
+export const science = inGroup('Science', [
   {
     id: 'arxiv',
     name: 'arXiv',
     isPopular: true,
-    group: 'Science',
     about: 'New papers in a field or about a topic',
     label: 'Field such as cs.AI, or search words',
     example: 'cs.CL',
@@ -69,7 +67,6 @@ export const interests: FeedSource[] = [
   {
     id: 'biorxiv',
     name: 'bioRxiv and medRxiv',
-    group: 'Science',
     about: 'New preprints in a field of biology or medicine',
     label: 'Field, with med: in front for medRxiv',
     example: 'neuroscience',
@@ -94,12 +91,13 @@ export const interests: FeedSource[] = [
         .replace(/[ -]+/g, '_')
         .replace(/_*\+_*/g, ' '),
   },
+])
 
+export const leisure = inGroup('Leisure', [
   {
     id: 'steam',
     name: 'Steam',
     isPopular: true,
-    group: 'Leisure',
     about: 'Updates and news about a game',
     label: 'Name or link of the game',
     example: 'Factorio',
@@ -126,7 +124,6 @@ export const interests: FeedSource[] = [
   {
     id: 'letterboxd',
     name: 'Letterboxd',
-    group: 'Leisure',
     about: 'Films someone watched and reviewed',
     label: 'Username or link',
     example: 'davidehrlich',
@@ -141,7 +138,6 @@ export const interests: FeedSource[] = [
   {
     id: 'flickr',
     name: 'Flickr',
-    group: 'Leisure',
     about: 'New photos with a tag',
     label: 'Tag',
     example: 'airship',
@@ -155,7 +151,6 @@ export const interests: FeedSource[] = [
   {
     id: 'shares',
     name: 'News about shares',
-    group: 'Leisure',
     about: 'Headlines about one or more companies on the stock exchange',
     label: 'Symbols',
     example: 'AAPL, SAP.DE',
@@ -178,4 +173,4 @@ export const interests: FeedSource[] = [
         .replace(/\.(?=[AB](?:,|$))/g, '-'),
     note: 'From Yahoo Finance.',
   },
-]
+])

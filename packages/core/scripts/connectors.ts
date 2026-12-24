@@ -2,7 +2,6 @@
 import { writeFileSync } from 'node:fs'
 import { connectors } from '../src/connectors/index.ts'
 import { groups } from '../src/connectors/types.ts'
-import { sourceGroups } from '../src/feed/sources/types.ts'
 import { sources } from '../src/feed/sources.ts'
 
 const table = (head: string[], rows: string[][]) =>
@@ -15,12 +14,10 @@ const to = Object.entries(groups).map(([id, name]) => [
     .sort((a, b) => a.localeCompare(b))
     .join(', '),
 ])
-const from = sourceGroups.map((g) => [
-  g,
-  sources
-    .filter((s) => s.group === g && !s.gone)
-    .map((s) => s.name)
-    .join(', '),
+const offered = sources.filter(({ gone }) => !gone)
+const from = [...Map.groupBy(offered, ({ group }) => group)].map(([group, services]) => [
+  group,
+  services.map(({ name }) => name).join(', '),
 ])
 writeFileSync(
   new URL('../../../docs/connectors.md', import.meta.url),

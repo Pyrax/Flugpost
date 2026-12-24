@@ -1,12 +1,11 @@
 import { pageMark } from '../page.ts'
-import type { FeedSource } from './types.ts'
+import { inGroup } from './types.ts'
 
 /** People, communities and forums. */
-export const social: FeedSource[] = [
+export const social = inGroup('Social', [
   {
     id: 'reddit',
     name: 'Reddit',
-    group: 'Social',
     about: 'A community, a person or a search',
     label: 'r/community, u/person or search words',
     example: 'r/linux',
@@ -18,7 +17,6 @@ export const social: FeedSource[] = [
     id: 'mastodon',
     name: 'Mastodon',
     isPopular: true,
-    group: 'Social',
     about: 'A person or a hashtag on any server',
     label: '@name@server or #hashtag',
     example: '@Mastodon@mastodon.social',
@@ -41,7 +39,6 @@ export const social: FeedSource[] = [
     id: 'telegram',
     name: 'Telegram channels',
     isPopular: true,
-    group: 'Social',
     about: 'The posts of a public channel, without an account',
     label: '@channel or link',
     example: '@telegram',
@@ -60,7 +57,6 @@ export const social: FeedSource[] = [
     id: 'bluesky',
     name: 'Bluesky',
     isPopular: true,
-    group: 'Social',
     about: 'The posts of a person',
     label: 'Name or link',
     example: 'bsky.app',
@@ -78,7 +74,6 @@ export const social: FeedSource[] = [
   {
     id: 'lemmy',
     name: 'Lemmy',
-    group: 'Social',
     about: 'A community on any server',
     label: 'community@server or link',
     example: 'technology@lemmy.world',
@@ -95,7 +90,6 @@ export const social: FeedSource[] = [
     id: 'hacker-news',
     name: 'Hacker News',
     isPopular: true,
-    group: 'Social',
     about: 'Stories about a topic, or everything above a number of points',
     label: 'Search words, or a number of points',
     example: '200',
@@ -120,7 +114,6 @@ export const social: FeedSource[] = [
   {
     id: 'google-trends',
     name: 'Google Trends',
-    group: 'Social',
     about: 'What people in a country search for today',
     label: 'Code of the country, or of a state such as US-NY',
     example: 'DE',
@@ -137,7 +130,6 @@ export const social: FeedSource[] = [
   {
     id: 'lobsters',
     name: 'Lobsters',
-    group: 'Social',
     about: 'Links from developers with one tag',
     label: 'Tag',
     example: 'security',
@@ -147,7 +139,6 @@ export const social: FeedSource[] = [
   {
     id: 'discourse',
     name: 'Discourse',
-    group: 'Social',
     about: 'New topics in a forum, in one of its categories or with a tag',
     label: 'Address of the forum, the category or the tag',
     example: 'https://meta.discourse.org',
@@ -159,4 +150,4 @@ export const social: FeedSource[] = [
       [/^(?:https?:\/\/)?([^/\s?#]+\.[^/\s?#]+)/i, 'https://$1/latest.rss'],
     ],
   },
-]
+])

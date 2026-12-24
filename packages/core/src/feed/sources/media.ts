@@ -1,12 +1,10 @@
-import { encode, type FeedSource, json } from './types.ts'
+import { encode, inGroup, json } from './types.ts'
 
-/** Video and audio. */
-export const media: FeedSource[] = [
+export const media = inGroup('Video and audio', [
   {
     id: 'youtube',
     name: 'YouTube',
     isPopular: true,
-    group: 'Video and audio',
     about: 'New videos of a channel or a playlist, without an account',
     label: 'Channel or link',
     example: '@veritasium',
@@ -41,7 +39,6 @@ export const media: FeedSource[] = [
     id: 'podcast',
     name: 'Podcasts',
     isPopular: true,
-    group: 'Video and audio',
     about: 'Find a podcast by its name and listen right here',
     label: 'Name of the podcast, or a link from Apple Podcasts',
     example: 'Darknet Diaries',
@@ -64,7 +61,6 @@ export const media: FeedSource[] = [
   {
     id: 'vimeo',
     name: 'Vimeo',
-    group: 'Video and audio',
     about: 'New videos of a person or a channel',
     label: 'Name in the address, or link',
     example: 'nkistudio',
@@ -81,7 +77,6 @@ export const media: FeedSource[] = [
   {
     id: 'soundcloud',
     name: 'SoundCloud',
-    group: 'Video and audio',
     about: 'New tracks of an artist',
     label: 'Name in the address, or link',
     example: 'nasa',
@@ -99,4 +94,4 @@ export const media: FeedSource[] = [
       'https://feeds.soundcloud.com/users/soundcloud:users:$1/sounds.rss',
     ],
   },
-]
+])
