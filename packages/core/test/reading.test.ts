@@ -58,6 +58,16 @@ test('finds the feed behind a website and explains what went wrong', async () =>
     url: 'https://site.example/rss',
     title: 'Site',
   })
+  // The same feed in two formats is one, another section with the same title is not.
+  const link = (href: string) => `<link rel="alternate" type="application/rss+xml" href="${href}">`
+  web['https://city.example/'] = link('/politics.xml') + link('/politics.atom') + link('/sport.xml')
+  for (const name of ['politics.xml', 'politics.atom', 'sport.xml'])
+    web[`https://city.example/${name}`] = rss('City', [{ title: name.split('.')[0] ?? '' }])
+  const { feeds } = await client.call('feeds.find', { url: 'city.example' })
+  expect(feeds.map(({ url }) => url)).toEqual([
+    'https://city.example/politics.xml',
+    'https://city.example/sport.xml',
+  ])
   await expect(client.call('feeds.add', { url: 'https://empty.example' })).rejects.toThrow(
     'No feed was found',
   )

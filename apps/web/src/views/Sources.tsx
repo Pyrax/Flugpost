@@ -228,7 +228,7 @@ export function FoundFeeds({
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{feed.title}</div>
             <div className={cx('text-muted text-sm', !feed.isPage && 'truncate')}>
-              {foundAbout(feed)}
+              {foundAbout(feed, feeds)}
             </div>
             <Amount feed={feed} />
           </div>

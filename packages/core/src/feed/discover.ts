@@ -128,10 +128,13 @@ async function visit(
       }
     }),
   )
+  // Websites offer the same feed in several formats. But their sections often share one title, too.
   const unique = new Map<string, FeedCandidate>()
-  for (const feed of found)
-    if (feed && !unique.has(feed.title + feed.articles))
-      unique.set(feed.title + feed.articles, feed)
+  for (const feed of found) {
+    if (!feed) continue
+    const key = JSON.stringify([feed.title, feed.articles, feed.latest?.map(({ title }) => title)])
+    if (!unique.has(key)) unique.set(key, feed)
+  }
   return { feeds: [...unique.values()], refused, problem }
 }
 
