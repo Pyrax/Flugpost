@@ -61,8 +61,11 @@ export function useRules(kind: RuleKind) {
     .map((rule) => ({ rule, about: describe(rule) }))
 }
 
-const splitTerms = (text: string) =>
-  (text.match(/\/[^/]+\/i?|[^,\n]+/g) ?? []).map((term) => term.trim()).filter(Boolean)
+/** A comma inside a pattern such as /a{1,2}/i belongs to it. */
+export const splitTerms = (text: string) =>
+  (text.match(/\s*\/(?:\\.|[^/\\\n])+\/i?(?=\s*(?:[,\n]|$))|[^,\n]+/g) ?? [])
+    .map((term) => term.trim())
+    .filter(Boolean)
 
 /** A rule someone starts from an article, such as "no more of this". */
 export const ruleAbout = store<{ kind: RuleKind; article: Article } | undefined>(undefined)
