@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { finishMoves } from './moves.ts'
 import { useRoute } from './router.ts'
 import { mode } from './theme.ts'
 
@@ -59,11 +60,7 @@ async function show(shell: Shell): Promise<void> {
     new Promise((done) => setTimeout(done, 400)),
   ])
   // Nobody could see how it all moved in, so it is in its place already.
-  for (const movement of document.getAnimations()) {
-    const isEndless = movement.effect?.getComputedTiming().endTime === Number.POSITIVE_INFINITY
-    // The depth of the pictures follows the page and not the clock.
-    if (movement.timeline === document.timeline && !isEndless) movement.finish()
-  }
+  finishMoves(document.documentElement)
   shell.ready()
 }
 

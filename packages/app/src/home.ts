@@ -1,7 +1,7 @@
 import type { ArticleRow, Client, Output, Settings, Summary } from '@flugpost/core'
 import { hashKey, type InfiniteData, type Query } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
-import { queries, useArticles, useClient, useData } from './data.ts'
+import { prepareArticles, prepareData, queries, useArticles, useClient, useData } from './data.ts'
 import { plural, since, t } from './language.ts'
 import { useNewer } from './lists.ts'
 import { shown } from './shown.ts'
@@ -102,15 +102,30 @@ export function showStories({ page, top }: Stories): void {
   isEarly = true
 }
 
+let renewedAt = 0
+
 /** Brings the front page up to date, all of it in one step. Afterwards it stays as it is until the next visit. */
 export async function renewHome(client: Client): Promise<void> {
   const old = queries.getQueryData<Pages>(listKey)
   if (!old) return
+  renewedAt = Date.now()
   const { page, top } = await readStories(client)
   // Whoever has scrolled far down keeps the place as long as there is nothing new above it.
   if (old.pages.length > 1 && old.pages[0]?.articles[0]?.id === page.articles[0]?.id) return
   queries.setQueryData<Pages>(listKey, { pages: [page], pageParams: [undefined] })
   queries.setQueryData(topKey, top)
+}
+
+/** Loads the front page before it is shown, so that it does not change in front of someone. */
+export function prepareHome(client: Client, isReturn: boolean): Promise<unknown> | undefined {
+  if (queries.getQueryData<Pages>(listKey)) return isReturn ? undefined : renewHome(client)
+  renewedAt = Date.now()
+  return Promise.allSettled([
+    prepareArticles(client, homeInput, true),
+    prepareData(client, 'articles.top'),
+    prepareData(client, 'home.get'),
+    prepareData(client, 'notices.list'),
+  ])
 }
 
 /** Takes over what was read or changed elsewhere. Which stories the page shows and where they are stays the same. */
@@ -175,7 +190,9 @@ export function useHome(
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each visit
   useEffect(() => {
     void client.call('home.visit', {}).catch(() => {})
-    if (!isReturn()) void (isEarly ? checkHome : renewHome)(client).catch(() => {})
+    if (isReturn()) return
+    if (isEarly) void checkHome(client).catch(() => {})
+    else if (Date.now() - renewedAt > 1500) void renewHome(client).catch(() => {})
   }, [client])
 
   const grows = isGrowing.use() && counts !== undefined && !counts.since

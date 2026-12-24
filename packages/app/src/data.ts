@@ -137,25 +137,53 @@ export function useData<Name extends CommandName>(
 export type ListInput = Input<'articles.list'>
 type ListPage = Output<'articles.list'>
 
+const articlesQuery = (client: Client, input: ListInput) => ({
+  queryKey: ['articles.list', input],
+  queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+    client.call('articles.list', { ...input, cursor: pageParam }),
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: (page: ListPage) => page.cursor,
+  gcTime: 30 * 60_000,
+})
+
 /** `isReturn` tells whether the person came back to the list. Then it is still the one they left. */
 export function useArticles(input: ListInput, enabled = true, isReturn = () => false) {
   const client = useClient()
   return useInfiniteQuery({
-    queryKey: ['articles.list', input],
-    queryFn: ({ pageParam }) => client.call('articles.list', { ...input, cursor: pageParam }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page: ListPage) => page.cursor,
+    ...articlesQuery(client, input),
     // A list stays as it is while someone reads it. Opening it anew loads it again.
     staleTime: 0,
-    gcTime: 30 * 60_000,
     // A list that was prepared before it is shown does not have to be loaded twice.
     refetchOnMount: ({ state }) => !isReturn() && Date.now() - state.dataUpdatedAt > 1500,
     refetchOnReconnect: false,
+    // While someone types a search, what was found last stays until the next answer is there.
+    placeholderData: input.query ? keepPreviousData : undefined,
     enabled,
   })
 }
 
-/** Runs a command that changes something. Problems are told to the person; the promise then holds false. */
+/** Loads the beginning of a list before it is shown. Whoever comes back finds the one they left. */
+export function prepareArticles(
+  client: Client,
+  input: ListInput,
+  isReturn: boolean,
+): Promise<unknown> | undefined {
+  const { data, dataUpdatedAt = 0 } = queries.getQueryState(['articles.list', input]) ?? {}
+  if (data && (isReturn || Date.now() - dataUpdatedAt < 1500)) return undefined
+  return queries.prefetchInfiniteQuery({ ...articlesQuery(client, input), staleTime: 0, pages: 1 })
+}
+
+/** Loads what a page will ask for. Holds nothing when it is here already. */
+export function prepareData<Name extends CommandName>(
+  client: Client,
+  name: Name,
+  input: Input<Name> = {} as Input<Name>,
+): Promise<unknown> | undefined {
+  const queryKey = [name, input]
+  if (queries.getQueryData(queryKey) !== undefined) return undefined
+  return queries.prefetchQuery({ queryKey, queryFn: () => read(client, name, input) })
+}
+
 /** Runs a command and says what went wrong. `wait` tells what is going on, where no button shows that it takes a while. */
 export function useRun() {
   const client = useClient()

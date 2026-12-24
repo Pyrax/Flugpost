@@ -295,8 +295,7 @@
     height: 66vh;
     margin: 1.2rem 0 calc(-66vh - 1.2rem) 1rem;
     background:
-      linear-gradient(var(--accent), var(--accent)) no-repeat 0 calc(var(--progress, 0) * 100%) /
-      26px 3px,
+      linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / 26px 3px,
       repeating-linear-gradient(
         to bottom,
         color-mix(in oklab, var(--ink) 45%, transparent) 0 1px,
@@ -309,6 +308,12 @@
         transparent 1px calc((66vh - 1px) / 50)
       )
       no-repeat 0 0 / 8px 100%;
+  }
+  @supports (animation-timeline: --article) {
+    .reader-body::before {
+      animation: ruler linear both;
+      animation-timeline: --article;
+    }
   }
 
   @media (max-width: 1500px) {
@@ -365,4 +370,13 @@
 /* Nothing hurries up here. */
 :root[data-theme="station"] {
   --fly: 540ms;
+}
+
+@keyframes ruler {
+  to {
+    background-position:
+      0 100%,
+      0 0,
+      0 0;
+  }
 }

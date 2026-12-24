@@ -2,7 +2,8 @@ import { useClient, useData } from '@flugpost/app/data'
 import { keepStill, renewHome, useHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { useEmptyReason, useRefresh } from '@flugpost/app/lists'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
+import { finishMoves } from '../app/moves.ts'
 import { cameBack, navigate, pathOf } from '../app/router.ts'
 import { PullToRefresh } from '../reading/Pulls.tsx'
 import { Broken, Fetching, Newer, openFeeds } from '../reading/trouble.tsx'
@@ -38,6 +39,11 @@ export function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   const { isPending, error, retry, ...home } = useHome(cameBack)
   const client = useClient()
   useRenewal()
+  // Runs each time Home comes to the front again.
+  useLayoutEffect(() => {
+    if (cameBack()) finishMoves(homePage())
+    else homePage()?.scrollTo({ top: 0, behavior: 'instant' })
+  }, [])
   useEffect(() => {
     if (isPending || !cameBack() || !opened) return
     const path = pathOf({ view: 'home', article: opened })

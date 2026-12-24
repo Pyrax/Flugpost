@@ -53,6 +53,15 @@
     font-weight: 700;
     font-size: 1.25rem;
   }
+  /* What is on its left is as wide as the page needs it. So it starts from the right, and stays where it is. */
+  @media (min-width: 821px) {
+    .nav {
+      margin-inline-start: auto;
+    }
+    .tools {
+      margin-inline-start: 0;
+    }
+  }
 
   /* A band above lists and pages */
   .scene {

@@ -14,6 +14,10 @@ const listeners = new Set<() => void>()
 let address = location.hash
 let current = parseRoute(address)
 let entry: Entry = readEntry() ?? { step: 0 }
+/** What lies on top of a page belongs to the place of that page. */
+const placeOf = ({ step, page = step }: Entry) => page
+/** What is on the screen. It follows as soon as the next page is ready. */
+let seen = { route: current, place: placeOf(entry) }
 /** Whether the person came here with the back or forward button, and not to something new. */
 let isReturn = false
 
@@ -24,12 +28,13 @@ function readEntry(): Entry | undefined {
 history.replaceState(entry, '')
 
 const show = () => {
+  seen = { route: current, place: placeOf(entry) }
   for (const listener of listeners) listener()
 }
 
 type Mover = (before: Route, after: Route, show: () => void) => void
 let mover: Mover | undefined
-/** Turns the change from one page to the next into a movement. */
+/** Shows the next page when it is ready, and turns the way there into a movement. */
 export const setMover = (next: Mover | undefined) => {
   mover = next
 }
@@ -40,7 +45,7 @@ const update = (hasMoved = false) => {
   const before = current
   current = parseRoute(address)
   if (!isReturn) startPlaces(before, current)
-  if (mover && !hasMoved) mover(before, current, show)
+  if (mover && !hasMoved) mover(seen.route, current, show)
   else show()
 }
 
@@ -79,7 +84,7 @@ addEventListener('click', ({ target }) => {
   const link = target instanceof Element && target.closest('a')
   if (!link || link.getAttribute('href') !== pathOf(current)) return
   for (const box of document.querySelectorAll('.home, .page, .pane-scroll'))
-    if (!box.contains(link)) box.scrollTo({ top: 0, behavior: 'smooth' })
+    if (!box.contains(link) && box.checkVisibility()) box.scrollTo({ top: 0, behavior: 'smooth' })
 })
 
 const subscribe = (listener: () => void) => {
@@ -89,7 +94,7 @@ const subscribe = (listener: () => void) => {
   }
 }
 
-export const useRoute = (): Route => useSyncExternalStore(subscribe, () => current)
+export const useRoute = (): Route => useSyncExternalStore(subscribe, () => seen.route)
 export const readRoute = () => current
 export const cameBack = () => isReturn
 
@@ -148,13 +153,16 @@ export function useLayer(isOpen: boolean, close: () => void): void {
 const places = new Map<number, Map<string, number>>()
 const parts = { page: '.page, .home', list: '.list > .pane-scroll', reader: '.reader' }
 
+/** Home stays where it is behind other pages, so only what can be seen counts. */
 const boxOf = (part: string) =>
-  document.querySelector<HTMLElement>(parts[part as keyof typeof parts])
+  [...document.querySelectorAll<HTMLElement>(parts[part as keyof typeof parts])].find((box) =>
+    box.checkVisibility(),
+  )
 
 /** A list stays where it is while its articles open one after the other. */
 function startPlaces(before: Route, after: Route): void {
   const isSame = before.view === after.view && before.id === after.id
-  places.set(entry.step, new Map(isSame ? places.get(entry.step - 1) : []))
+  places.set(entry.step, new Map(isSame ? places.get(seen.place) : []))
 }
 
 document.addEventListener(
@@ -162,9 +170,9 @@ document.addEventListener(
   ({ target }) => {
     if (!(target instanceof HTMLElement)) return
     const part = Object.entries(parts).find(([, selector]) => target.matches(selector))?.[0]
-    if (!part) return
-    const known = places.get(entry.step) ?? new Map<string, number>()
-    places.set(entry.step, known.set(part, target.scrollTop))
+    if (!part || !target.checkVisibility()) return
+    const known = places.get(seen.place) ?? new Map<string, number>()
+    places.set(seen.place, known.set(part, target.scrollTop))
   },
   { capture: true, passive: true },
 )
@@ -176,7 +184,7 @@ export function useReturnToPlace(route: Route): void {
     const last = before.current
     before.current = route
     if (!isReturn) return
-    const wanted = new Map(places.get(entry.step))
+    const wanted = new Map(places.get(seen.place))
     const isSameList = last.view === route.view && last.id === route.id
     if (isSameList && (boxOf('list')?.scrollTop ?? 0) > 0) wanted.delete('list')
     const still = new Map<string, number>()

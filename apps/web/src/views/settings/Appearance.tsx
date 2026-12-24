@@ -6,7 +6,7 @@ import { thumbs } from '@flugpost/themes/thumbs'
 import { Check, Volume2 } from 'lucide-react'
 import { preview } from '../../app/sound.ts'
 import { colorsOf, mode } from '../../app/theme.ts'
-import { Choice, cx, IconButton, Segments, Switch } from '../../ui/index.tsx'
+import { Choice, cx, IconButton, Segments, Switch, soft } from '../../ui/index.tsx'
 import { Section, useSettings } from './parts.tsx'
 
 /** Small pictures of the themes. Used here and when someone starts. */
@@ -55,7 +55,7 @@ export function ThemePicker() {
                 onChange={() => void set({ theme: id })}
               />
               <span className="theme-thumb" style={colorsOf({ ...theme[now], ...colors })}>
-                <img src={thumbs[theme.id][now]} alt="" loading="lazy" />
+                <img {...soft(thumbs[theme.id][now])} alt="" />
               </span>
               <span className="flex items-center gap-2 px-4 pt-3 font-semibold">
                 {name} {chosen && <Check aria-hidden className="size-4 text-accent" />}
