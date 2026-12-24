@@ -31,9 +31,7 @@ export interface AppOptions {
   /** The public key for push notifications. */
   pushKey?: string
   /** The address of the visitor, to slow down guessing of passwords. */
-  addressOf?: (c: Context) => string
-  /** Whether this process lives long enough to report changes as they happen. */
-  live?: boolean
+  addressOf: (c: Context) => string
 }
 
 type Env = { Variables: { session: Session; token: string } }
@@ -72,7 +70,7 @@ async function fields(c: Context) {
   return { name: text('name'), password: text('password'), code: text('code') }
 }
 
-export function createApp({ engine, setupCode, pushKey, addressOf, live = true }: AppOptions) {
+export function createApp({ engine, setupCode, pushKey, addressOf }: AppOptions) {
   const { system } = engine
   const app = new Hono<Env>()
   // An office shares one address, so wrong passwords count for each name, and only many of them for the address.
@@ -112,7 +110,7 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
 
   /** Only wrong answers count. The limit for the name comes with the address, so nobody locks out someone else. */
   const guard = (c: Context, name: string) => {
-    const visitor = addressOf?.(c) ?? 'all'
+    const visitor = addressOf(c)
     const both = `${visitor} ${name.trim().toLowerCase()}`
     const isFree = visitors.take(visitor)
     if (!isFree || !guesses.take(both)) {
@@ -237,8 +235,6 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
   })
 
   app.get('/api/events', signedIn, (c) => {
-    // An empty answer with 204 tells the browser not to ask again.
-    if (!live) return c.body(null, 204)
     const { userId } = c.get('session')
     const token = c.get('token')
     return streamSSE(c, async (stream) => {
