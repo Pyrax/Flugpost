@@ -498,6 +498,8 @@ export function Photo({
   eager?: boolean
 }) {
   const [broken, setBroken] = useState<string>()
+  // It may only have been the connection. Home stays as it is behind other pages, so it tries again when someone leaves it.
+  useEffect(() => () => void (navigator.onLine && setBroken(undefined)), [])
   if (!src || broken === src || missing.has(src)) return null
   return (
     <img
