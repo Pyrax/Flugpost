@@ -9,7 +9,7 @@ const day = 86_400_000
 const encoder = new TextEncoder()
 
 /** "pair" is what a phone scans. The phone gets a key of its own for it, once. */
-export type SessionKind = 'web' | 'device' | 'invite' | 'pair'
+type SessionKind = 'web' | 'device' | 'invite' | 'pair'
 
 const toBase64 = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
@@ -39,7 +39,7 @@ async function derive(
   )
 }
 
-export async function hashPassword(password: string): Promise<string> {
+async function hashPassword(password: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16))
   return `${rounds}.${toBase64(salt)}.${toBase64(await derive(password, salt, rounds))}`
 }
@@ -59,12 +59,12 @@ export const hashToken = async (token: string) =>
 
 export const pairPrefix = 'once-'
 
-const lifetimes: Record<SessionKind, number | null> = {
+const lifetimes = {
   web: 90 * day,
   device: null,
   invite: 7 * day,
   pair: 10 * 60_000,
-}
+} satisfies Record<SessionKind, number | null>
 
 export async function createSession(
   system: System,
@@ -112,14 +112,12 @@ export async function readSession(system: System, token: string): Promise<Sessio
   if (!row) return undefined
   const { usedAt, ...session } = row
   const time = system.now()
-  if (time - usedAt > day / 24) {
-    const life = lifetimes[row.kind]
-    // Browsers stay signed in as long as they are used. An invitation ends on its day.
+  // Browsers stay signed in as long as they are used. An invitation ends on its day.
+  if (time - usedAt > day / 24)
     await system.db.run(
-      `UPDATE sessions SET used_at = ?${row.kind === 'web' ? ', expires_at = ?' : ''} WHERE id = ?`,
-      row.kind === 'web' ? [time, time + (life ?? 0), id] : [time, id],
+      "UPDATE sessions SET used_at = ?, expires_at = iif(kind = 'web', ?, expires_at) WHERE id = ?",
+      [time, time + lifetimes.web, id],
     )
-  }
   return session
 }
 
