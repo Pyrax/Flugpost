@@ -247,7 +247,7 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
       onClose={() => finish(false)}
     >
       {question?.text && <p className="text-muted">{question.text}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={() => finish(false)}>{t('Cancel')}</Button>
         <Button look="danger" onClick={() => finish(true)}>
           {question?.action}

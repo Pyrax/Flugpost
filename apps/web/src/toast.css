@@ -18,16 +18,16 @@
   background: none;
   pointer-events: none;
 }
-/* Above what is being read aloud. */
+/* Above what is being read aloud. Below 21rem of width, that bar has a second row. */
 body:has(.speech) .toasts {
-  translate: 0 -4rem;
+  translate: 0 calc(-4rem - clamp(0rem, (21rem - 100vw) * 99, 2.5rem));
 }
 .toast {
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: min(0.75rem, 3vw);
   max-width: 34rem;
   min-height: 3.25rem;
   padding: 0.3rem 1.15rem;
@@ -38,7 +38,7 @@ body:has(.speech) .toasts {
   border-radius: calc(var(--radius) + 4px);
   box-shadow: 0 10px 32px rgb(0 0 0 / 0.3);
   font-family: var(--body);
-  font-size: 0.9688rem;
+  font-size: min(0.9688rem, 5vw);
   font-weight: 550;
   line-height: 1.35;
   pointer-events: auto;

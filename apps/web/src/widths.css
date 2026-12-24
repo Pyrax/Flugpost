@@ -172,7 +172,7 @@ body:has([data-kind="welcome"]) .toasts {
     }
     :is(th, td):not(:first-child) {
       width: auto;
-      padding-inline-start: 0.6rem;
+      padding-inline-start: calc(7vw - 0.5rem);
       white-space: nowrap;
     }
   }
