@@ -57,5 +57,5 @@ export function useAttempt() {
       setBusy(false)
     }
   }
-  return { busy, problem, attempt }
+  return { busy, problem, attempt, tryAgain: () => setProblem('') }
 }

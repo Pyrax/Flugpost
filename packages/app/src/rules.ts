@@ -2,7 +2,7 @@ import type { Article, Input, Rule } from '@flugpost/core'
 import { topicsOf } from '@flugpost/core/stories'
 import { useEffect, useState } from 'react'
 import { useClient, useData, useRun } from './data.ts'
-import { useKept } from './drafts.ts'
+import { useAttempt, useKept } from './drafts.ts'
 import { reloadHome } from './home.ts'
 import { plural, t } from './language.ts'
 import { numbers } from './settings.ts'
@@ -96,7 +96,7 @@ export const splitTerms = (text: string) =>
 
 /** Everything one can say about a rule while writing it. An article suggests words. */
 export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Article) {
-  const run = useRun()
+  const client = useClient()
   const { remove } = useRuleActions()
   const places = usePlaces()
   const { data: ai } = useData('ai.state')
@@ -118,13 +118,12 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
       question: rule?.spec.question ?? '',
     }
   })
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
+  const { busy, problem, attempt, tryAgain } = useAttempt()
   const words = splitTerms(form.terms)
   const folderIds = new Set(places.flatMap(({ id, isFolder }) => (isFolder ? [id] : [])))
   const usualName = usualNameOf(words, places, form.where)
   const change = (patch: Partial<typeof form>) => {
-    setProblem('')
+    tryAgain()
     keep(patch)
   }
   const has = (word: string) => words.some((term) => term.toLowerCase() === word.toLowerCase())
@@ -156,36 +155,31 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     usualName,
     /** What the rule would have found in the last week. */
     found,
-    /** What is missing before the rule can be saved. */
+    /** Why the rule could not be saved, such as when its words are missing. */
     problem,
     busy,
     canAsk: kind === 'alert' && Boolean(ai?.ready.decisions || ai?.ready.texts),
     places,
-    async save() {
-      if (words.length === 0 && form.where.length === 0) {
-        setProblem(t('Enter at least one word, or choose feeds below.'))
-        return false
-      }
-      setBusy(true)
-      const question = form.question.trim()
-      const result = await run('rules.save', {
-        id: rule?.id,
-        kind,
-        name: form.name.trim() || usualName || t(ruleKinds[kind].title),
-        enabled: rule?.enabled ?? true,
-        spec: {
-          ...spec,
-          maxPerDay: form.perDay,
-          question: kind === 'alert' ? question : undefined,
-        },
-      })
-      setBusy(false)
-      if (!result) return false
-      forget()
-      if (result.hidden + result.back === 0) toast(t('Saved'))
-      else tellMuted(result, rule ? undefined : () => void remove(result))
-      return true
-    },
+    save: () =>
+      attempt(async () => {
+        if (words.length === 0 && form.where.length === 0)
+          throw new Error(t('Enter at least one word, or choose feeds below.'))
+        const question = form.question.trim()
+        const result = await client.call('rules.save', {
+          id: rule?.id,
+          kind,
+          name: form.name.trim() || usualName || t(ruleKinds[kind].title),
+          enabled: rule?.enabled ?? true,
+          spec: {
+            ...spec,
+            maxPerDay: form.perDay,
+            question: kind === 'alert' ? question : undefined,
+          },
+        })
+        forget()
+        if (result.hidden + result.back === 0) toast(t('Saved'))
+        else tellMuted(result, rule ? undefined : () => void remove(result))
+      }),
   }
 }
 
