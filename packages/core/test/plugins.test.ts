@@ -139,12 +139,25 @@ test('settings of a plugin survive an update', async () => {
   await install()
   // Both at once, as when someone types a text and taps a switch next.
   await Promise.all(
-    [{ style: 'din' }, { short: true }].map((values) =>
-      client.call('plugins.configure', { id: 'cite', values }),
+    Object.entries({ style: 'din', short: 'yes' }).map(([name, value]) =>
+      client.call('plugins.configure', { id: 'cite', values: { [name]: value } }),
     ),
   )
   await install()
-  expect((await client.call('plugins.list', {}))[0]?.values).toEqual({ style: 'din', short: true })
+  expect((await client.call('plugins.list', {}))[0]?.values).toEqual({ style: 'din', short: 'yes' })
+})
+
+test.each([
+  ['plugins.enable', { id: 'pink', enabled: false }],
+  ['plugins.remove', { id: 'pink' }],
+] as const)('%s leaves a theme behind that is there', async (name, input) => {
+  const { client } = await setup()
+  const theme = { base: 'station', light: { bg: '#ffccdd' } }
+  const source = JSON.stringify({ flugpost: 1, id: 'pink', name: 'Pink', version: '1', theme })
+  await client.call('plugins.install', { source })
+  await client.call('settings.update', { theme: 'pink' })
+  await client.call(name, input)
+  expect((await client.call('settings.get', {})).theme).toBe('station')
 })
 
 test('a stranger with the same id gets neither the keys nor the memory of a plugin', async () => {

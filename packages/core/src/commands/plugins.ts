@@ -236,6 +236,12 @@ export const pluginCommandsOf = (registry: () => Registry) => {
     change(context, async (list) =>
       list.map((plugin) => (plugin.id === id ? next(plugin) : plugin)),
     )
+  /** A theme that goes cannot stay chosen. The one it was made from takes its place. */
+  const leaveTheme = async (context: Context, id: string) => {
+    const base = (await read(context)).find((plugin) => plugin.id === id)?.theme?.base
+    if (base && (await readValue(context.db, context.userId, 'theme')) === id)
+      await saveValue(context, 'theme', base)
+  }
   return {
     'plugins.list': command({
       summary: 'List the installed plugins and themes',
@@ -282,8 +288,10 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       effect: 'write',
       access: 'person',
       input: z.object({ id: z.string(), enabled: z.boolean() }),
-      run: (context, { id, enabled }) =>
-        changeOne(context, id, (plugin) => ({ ...plugin, enabled })),
+      async run(context, { id, enabled }) {
+        if (!enabled) await leaveTheme(context, id)
+        await changeOne(context, id, (plugin) => ({ ...plugin, enabled }))
+      },
     }),
     'plugins.configure': command({
       summary: 'Change the settings of a plugin',
@@ -336,6 +344,7 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       access: 'person',
       input: z.object({ id: z.string() }),
       async run(context, { id }) {
+        await leaveTheme(context, id)
         await change(context, async (list) => list.filter((plugin) => plugin.id !== id))
         await forget(context, id)
       },
