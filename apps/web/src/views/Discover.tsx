@@ -95,7 +95,7 @@ export function Discover() {
         </div>
       )}
       {data && data.length > 0 && (
-        <div className="grid gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">
+        <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">
           {data.map((feed) => (
             <div key={feed.url} className="feed-row">
               <div className="min-w-0 flex-1">
