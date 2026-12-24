@@ -138,6 +138,14 @@ const prefix = (text: string, mark: string) =>
     .join('\n')
 const address = (url: string) => (/[\s()<>]/.test(url) ? `<${url.replace(/[<>\n]/g, '')}>` : url)
 
+/** The first line of a text without its marks, as a preview. */
+export const firstLine = (markdown: string) =>
+  (markdown.split('\n').find((line) => line.trim() && !line.startsWith('#')) ?? '')
+    .replace(/\[\d+\]/g, '')
+    .replace(/[*_`]|^- /g, '')
+    .trim()
+    .slice(0, 240)
+
 /** Escapes only what would change the look, so the files stay pleasant to read. */
 export const escapeText = (text: string) =>
   text

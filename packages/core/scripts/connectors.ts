@@ -1,11 +1,15 @@
-// Writes docs/connectors.md, so that its lists name what is really there: pnpm docs
+// Writes docs/connectors.md, so that its lists name what is really there: pnpm connectors
 import { writeFileSync } from 'node:fs'
 import { connectors } from '../src/connectors/index.ts'
 import { groups } from '../src/connectors/types.ts'
 import { sources } from '../src/feed/sources.ts'
 
-const table = (head: string[], rows: string[][]) =>
-  [head, head.map(() => '---'), ...rows].map((r) => `| ${r.join(' | ')} |`).join('\n')
+const table = (head: string[], rows: string[][]) => {
+  const widths = head.map((_, i) => Math.max(...[head, ...rows].map((row) => row[i]?.length ?? 0)))
+  const line = (row: string[]) =>
+    `| ${row.map((cell, i) => cell.padEnd(widths[i] ?? 0)).join(' | ')} |`
+  return [head, widths.map((width) => '-'.repeat(width)), ...rows].map(line).join('\n')
+}
 const to = Object.entries(groups).map(([id, name]) => [
   name,
   connectors

@@ -1,6 +1,6 @@
 import { type Context, type System, UserError } from '../context.ts'
 import { first } from '../db.ts'
-import { readValue, writeValue } from '../settings.ts'
+import { readValue, saveValue } from '../settings.ts'
 import { type Provider, providerOf } from './providers.ts'
 
 export interface Connection {
@@ -44,7 +44,7 @@ export async function writeConfig(
   if (shared && context.role !== 'owner')
     throw new UserError('Only an administrator can do this.', 403)
   const userId = shared ? everyone : context.userId
-  await context.db.batch([writeValue(userId, key, config, context.now())])
+  await saveValue({ ...context, userId }, key, config)
   // What is shared changes for everyone.
   if (shared) context.emit({ type: 'changed', topics: ['ai'] })
   else context.changed('ai')

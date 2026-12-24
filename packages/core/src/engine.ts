@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { asksAlways } from './ai/chat.ts'
+import { asksAlways, chatCommands } from './ai/chat.ts'
 import { monthOf } from './ai/usage.ts'
 import { readForPerson } from './ai/work.ts'
 import { accountCommands } from './commands/accounts.ts'
@@ -226,14 +226,12 @@ function problem(error: z.ZodError): string {
 
 /** Name, description and JSON schema of every command that an AI may use, for MCP. */
 export const describeCommands = () =>
-  Object.entries(registry())
-    .filter(([name, { access }]) => !access && !name.startsWith('chat.'))
-    .map(([name, { summary, effect, opens, input }]) => ({
-      name,
-      summary,
-      effect,
-      /** The assistant of the app never runs these without a yes. */
-      asks: asksAlways.has(name),
-      opens: Boolean(opens),
-      schema: z.toJSONSchema(input, { io: 'input' }),
-    }))
+  chatCommands(registry()).map(([name, { summary, effect, opens, input }]) => ({
+    name,
+    summary,
+    effect,
+    /** The assistant of the app never runs these without a yes. */
+    asks: asksAlways.has(name),
+    opens: Boolean(opens),
+    schema: z.toJSONSchema(input, { io: 'input' }),
+  }))

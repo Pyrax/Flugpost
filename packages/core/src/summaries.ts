@@ -3,11 +3,11 @@ import { askFor } from './ai/ask.ts'
 import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
 import { hasBudget } from './ai/usage.ts'
+import { firstLine } from './content/markdown.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
 import { noticeStatement } from './notices.ts'
-import { firstLine } from './saving.ts'
-import { readSettings, readValue, writeValue } from './settings.ts'
+import { readSettings, readValue, saveValue } from './settings.ts'
 
 const day = 86_400_000
 
@@ -327,8 +327,7 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
   const { db, userId, now } = context
   const { digests, timeZone } = await readSettings(db, userId)
   const { date, time, weekday } = localTime(now(), timeZone)
-  const keep = (state: DigestState) =>
-    db.batch([writeValue(userId, 'device:digests', state, now())])
+  const keep = (state: DigestState) => saveValue(context, 'device:digests', state)
   const before = await readValue<DigestState>(db, userId, 'device:digests')
   if (!before) {
     // Someone who starts at noon gets the first one tomorrow, not a minute after the first feed.

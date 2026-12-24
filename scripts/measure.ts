@@ -25,14 +25,14 @@ const known: Known[] = [
   {
     rule: 'complexity/noExcessiveCognitiveComplexity',
     name: 'Functions above complexity 25',
-    limit: 12,
+    limit: 5,
     worst: { name: 'Highest complexity', limit: 50 },
   },
   {
     rule: 'complexity/noExcessiveLinesPerFunction',
     name: 'Functions above 100 lines',
-    limit: 10,
-    worst: { name: 'Longest function', limit: 220 },
+    limit: 8,
+    worst: { name: 'Longest function', limit: 170 },
   },
   {
     rule: 'style/noExcessiveLinesPerFile',
@@ -40,7 +40,7 @@ const known: Known[] = [
     limit: 3,
     worst: { name: 'Longest file', limit: 1_100 },
   },
-  { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 2 },
+  { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 0 },
 ]
 
 interface Known {

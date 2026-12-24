@@ -1,7 +1,7 @@
 import type { MarkdownFile } from './careful.ts'
 import { type Article, articleCommands, wholeArticle } from './commands/articles.ts'
 import type { Item } from './connectors/types.ts'
-import { escapeText, toMarkdown } from './content/markdown.ts'
+import { escapeText, firstLine, toMarkdown } from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
@@ -184,13 +184,6 @@ export async function namedItem(
   if (summaryId) return summaryItem(context, summaryId)
   throw new UserError('Name an article or a summary.')
 }
-
-export const firstLine = (markdown: string) =>
-  (markdown.split('\n').find((line) => line.trim() && !line.startsWith('#')) ?? '')
-    .replace(/\[\d+\]/g, '')
-    .replace(/[*_`]|^- /g, '')
-    .trim()
-    .slice(0, 240)
 
 /** Everything bookmarked, noted or summarized after a point in time, oldest first. */
 export async function filesSince(
