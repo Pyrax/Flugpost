@@ -14,10 +14,13 @@ export const tuneSound = (next: typeof settings) => {
   settings = next
 }
 
-/** Browsers allow sound only after a first click or key, so nothing is set up before that. */
+/** Browsers allow sound only after a first click or key. */
+export const canPlay = () => navigator.userActivation?.hasBeenActive ?? true
+
 function start(): AudioContext | undefined {
   if (audio) return audio
-  if (!navigator.userActivation?.hasBeenActive && 'userActivation' in navigator) return undefined
+  // Nothing is set up before it can be heard.
+  if (!canPlay()) return undefined
   audio = new AudioContext()
   noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate)
   const samples = noise.getChannelData(0)

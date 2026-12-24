@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { inTurn, keepTold, placeOf, sortNotices, toldBefore } from './notices.ts'
 import { platform } from './platform.ts'
 import { useRoute } from './router.ts'
-import { play } from './sound.ts'
+import { canPlay, play } from './sound.ts'
 
 /** Alerts and other news that arrive while the app is open. */
 export function useAlerts() {
@@ -43,7 +43,8 @@ export function useAlerts() {
       )
     }
     if (isPhone) tell()
-    else inTurn(tell)
+    // A tab that nobody has clicked in yet is silent, so the others come first.
+    else setTimeout(inTurn, canPlay() ? 0 : 2000, tell)
   }, [notices, settings, isStale])
   useEffect(() => {
     if (platform().kind !== 'phone') return
