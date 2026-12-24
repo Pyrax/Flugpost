@@ -17,6 +17,9 @@ export function registrationOf({ host }: Context, kind: CloudKind): Registration
 /** Nothing helps but the person, who has to sign in once more. */
 export class SignedOutError extends UserError {}
 
+/** Only the person can make room. */
+export class FullError extends UserError {}
+
 /** Opens the folder of Flugpost. `keep` gets new tokens, because some providers replace them every time. */
 export async function openCloud(
   context: Context,
@@ -58,7 +61,7 @@ function refusal(name: string, { status, text }: HttpResponse): UserError {
     status === 507 ||
     /quota_?exceeded|quotaLimitReached|insufficient_?s(pace|torage)/i.test(text)
   )
-    return new UserError(`${name} is full. Make some room there.`)
+    return new FullError(`${name} is full. Make some room there.`)
   if (status === 429 || status >= 500)
     return new UserError(`${name} has a problem at the moment. Flugpost tries again later.`)
   return new UserError(`${name} answered with error ${status}${detailOf(text)}`)

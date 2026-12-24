@@ -93,10 +93,13 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
   } catch (error) {
     const failures = feed.failures + 1
     const wait = Math.min(day, 15 * minute * 2 ** Math.min(failures, 7))
-    await db.run(
-      'UPDATE feeds SET failures = ?, error = ?, fetched_at = ?, next_fetch_at = ? WHERE id = ?',
-      [failures, explain(error), now(), now() + wait, feed.id],
-    )
+    // The visit does not count, so that the next one is still the first where none worked yet.
+    await db.run('UPDATE feeds SET failures = ?, error = ?, next_fetch_at = ? WHERE id = ?', [
+      failures,
+      explain(error),
+      now() + wait,
+      feed.id,
+    ])
     system.emit({ type: 'changed', topics: ['feeds'] })
     return 0
   }
@@ -486,14 +489,14 @@ async function ruleStatements(
     if (row.kind === 'save') {
       if (!feed.fetched_at) continue
       for (const hit of hits) {
-        // As old as the article, so that it never undoes what the person did with it on another device.
+        // The oldest change of all, so that it never undoes what the person did with the article on another device.
         statements.push({
           sql: `INSERT INTO marks (user_id, article_id, bookmarked_at, saved_at, bookmark_changed_at, updated_at)
-            SELECT ?, id, ?, ?, min(?, published_at), 0 FROM articles WHERE id = ?
+            SELECT ?, id, ?, ?, 1, 0 FROM articles WHERE id = ?
             ON CONFLICT (user_id, article_id) DO UPDATE SET bookmarked_at = excluded.bookmarked_at, muted = 0,
             saved_at = excluded.saved_at, bookmark_changed_at = excluded.bookmark_changed_at
-            WHERE marks.bookmark_changed_at <= excluded.bookmark_changed_at`,
-          params: [row.user_id, now, now, now, hit.id],
+            WHERE marks.bookmark_changed_at < excluded.bookmark_changed_at`,
+          params: [row.user_id, now, now, hit.id],
         })
       }
       continue

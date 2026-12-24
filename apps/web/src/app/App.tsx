@@ -14,7 +14,7 @@ import {
 } from '@flugpost/app/lists'
 import { ruleAbout } from '@flugpost/app/rules'
 import { canListen, pause, speech } from '@flugpost/app/speech'
-import { useSignedOut } from '@flugpost/app/sync'
+import { useSyncStopped } from '@flugpost/app/sync'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import { isHeld, type Notice, type Plugin } from '@flugpost/core'
 import { Bell, Blocks, Settings as Gear, MessageCircle, Search } from 'lucide-react'
@@ -177,7 +177,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useShortcuts(() => setHelp(true))
   useNewArticleHooks()
   useAlerts()
-  useSignedOut(route.view === 'settings', () => navigate({ view: 'settings', id: 'sync' }))
+  useSyncStopped(route.view === 'settings', () => navigate({ view: 'settings', id: 'sync' }))
   useFolderSaving()
   useMoves()
   useMoveSound(route)

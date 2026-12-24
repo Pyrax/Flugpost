@@ -17,6 +17,7 @@ export function t(text: string, values?: Record<string, string | number>): strin
 export const plural = (count: number, one: string, many: string): string =>
   t(count === 1 ? one : many, { n: number(count) })
 
+/** Nothing calls this yet: the first translation will. @public */
 export function setWords(code: string, translation: Words): void {
   language = code
   words = translation
@@ -118,10 +119,4 @@ export function duration(seconds: number): string {
   return minutes < 60
     ? t('{n} min', { n: minutes })
     : t('{h} h {m} min', { h: Math.floor(minutes / 60), m: minutes % 60 })
-}
-
-export function size(bytes: number): string {
-  return bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }

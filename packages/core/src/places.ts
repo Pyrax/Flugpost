@@ -1,5 +1,6 @@
 import { pairPrefix } from './accounts.ts'
-import { clouds, openCloud, registrationOf, SignedOutError } from './clouds/index.ts'
+import { checkArrival } from './address.ts'
+import { clouds, FullError, openCloud, registrationOf, SignedOutError } from './clouds/index.ts'
 import {
   type CloudKind,
   type Invitation,
@@ -7,7 +8,7 @@ import {
   type Tokens,
   wholeFile,
 } from './clouds/types.ts'
-import { checkArrival, webdavFolder } from './clouds/webdav.ts'
+import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
 import { type Db, first } from './db.ts'
 import { hashId, newId } from './id.ts'
@@ -43,12 +44,15 @@ export interface SyncState {
   error?: string
   /** The person has to sign in again before anything else is synced. */
   signedOut?: boolean
+  /** Nothing from this device arrives any more, until the person makes room. */
+  isFull?: boolean
 }
 
 interface Progress {
   at: number
   error?: string
   signedOut?: boolean
+  isFull?: boolean
   /** Fingerprint of what the file of this device holds, so that nothing is sent twice. */
   sent?: string
   /** Fingerprint of what may be in it, when nobody knows how an upload ended. */
@@ -129,7 +133,7 @@ const nameOf = (place: Place) =>
 export async function syncState(context: Context): Promise<SyncState> {
   const place = await readPlace(context)
   if (!place) return {}
-  const { at, error, signedOut } = (await readProgress(context)) ?? {}
+  const { at, error, signedOut, isFull } = (await readProgress(context)) ?? {}
   return {
     kind: place.kind,
     name: nameOf(place),
@@ -138,6 +142,7 @@ export async function syncState(context: Context): Promise<SyncState> {
     at,
     error,
     signedOut,
+    isFull,
   }
 }
 
@@ -163,12 +168,16 @@ export async function syncNow(context: Context): Promise<SyncState> {
   return syncState(context)
 }
 
-const problemOf = (place: Place, error: unknown): Pick<Progress, 'error' | 'signedOut'> => ({
+const problemOf = (
+  place: Place,
+  error: unknown,
+): Pick<Progress, 'error' | 'signedOut' | 'isFull'> => ({
   error:
     error instanceof UserError
       ? error.message
       : `${place.kind === 'webdav' ? 'The storage' : nameOf(place)} could not be reached.`,
   signedOut: error instanceof SignedOutError || undefined,
+  isFull: error instanceof FullError || undefined,
 })
 
 /** What went wrong is a part of the result, because the rest of the round still counts. */

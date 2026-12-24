@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "rspeedy dev",
-    "build": "rspeedy build",
+    "build": "rspeedy build --environment lynx",
     "types": "tsc --noEmit"
   },
   "dependencies": {

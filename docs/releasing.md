@@ -21,5 +21,6 @@ The [release workflow](../.github/workflows/release.yml) is ready but switched o
 1. Set the new version in `package.json`, `apps/desktop/src-tauri/Cargo.toml` and `apps/phone/android/app/build.gradle.kts`, where `versionCode` also goes up by one.
 2. Start the workflow "Release" by hand.
 3. Read the draft on GitHub, try the files and publish it.
+4. Add a row with the new sizes to [How it grew](quality.md#how-it-grew).
 
 Versions follow [SemVer](https://semver.org). Before 1.0, a new minor version may change the database, but always brings the data along.

@@ -1,7 +1,7 @@
 import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 
-export { pathOf, type Route, type View } from '@flugpost/app/route'
+export { pathOf, type Route } from '@flugpost/app/route'
 
 /** What the browser keeps with every entry of its history, also when the page is loaded again. */
 interface Entry {

@@ -127,7 +127,7 @@ export function useEmptyReason({ view, id }: Route): {
   )
   return {
     // Nothing can be said about a feed that was never visited.
-    isWaiting: feeds.some(({ fetchedAt }) => fetchedAt === null),
+    isWaiting: feeds.some(({ fetchedAt, error }) => fetchedAt === null && !error),
     broken: feeds.flatMap(({ id, title, error }) => (error ? [{ id, title, error }] : [])),
   }
 }
