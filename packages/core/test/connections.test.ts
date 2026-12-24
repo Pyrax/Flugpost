@@ -192,6 +192,35 @@ test('sends a note that was written later', async () => {
   expect(note.markdown).toContain('Ask Ada about this')
 })
 
+test('keeps what was connected and disconnected while a slow service still answered', async () => {
+  let answer = () => {}
+  const waiting = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  const { client } = await setup({}, {}, (url) =>
+    url === hook ? waiting.then(() => replyOf(url)) : replyOf(url),
+  )
+  const save = (name: string, url: string) =>
+    client.call('connections.save', { connector: 'webhook', name, values: { url } })
+  const { id } = await save('Old', 'https://old.example')
+  const slow = save('Slow', hook)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  await save('New', 'https://new.example')
+  await client.call('connections.remove', { id })
+  answer()
+  await slow
+  const names = (await client.call('connections.list', {})).map(({ name }) => name)
+  expect(names).toEqual(['New', 'Slow'])
+})
+
+const replyOf = async (url: string): Promise<HttpResponse> => ({
+  ok: true,
+  status: 200,
+  url,
+  text: 'ok',
+  headers: new Headers(),
+})
+
 test('asks for a real address and for nothing a service cannot take', async () => {
   const { client } = await setup()
   const save = (connector: string, values: Record<string, string>, sends = {}) =>

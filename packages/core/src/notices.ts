@@ -139,7 +139,7 @@ export async function pushOut(context: Context, id: string): Promise<void> {
   if (gone.size > 0)
     await savePushSubscriptions(
       context,
-      subscriptions.filter(({ endpoint }) => !gone.has(endpoint)),
+      (await readPushSubscriptions(context)).filter(({ endpoint }) => !gone.has(endpoint)),
     )
   // One browser that got it is enough. Trying again would show it twice there.
   if (results.every(({ status }) => status === 'rejected'))

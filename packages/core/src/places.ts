@@ -11,13 +11,14 @@ import {
 } from './clouds/types.ts'
 import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
-import { type Db, first } from './db.ts'
+import { first } from './db.ts'
 import { hashId, newId } from './id.ts'
 import { applyMutes } from './muting.ts'
 import { markOldRead } from './refresh.ts'
 import { readValue, saveValue, writeValue } from './settings.ts'
 import { checkSnapshot, type Snapshot, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
+import { inTurn } from './turns.ts'
 
 /** Where devices meet. Each place holds snapshots and needs no other service from Flugpost. */
 export type Place = {
@@ -60,26 +61,6 @@ interface Progress extends Problem {
 const placeKey = 'secret:sync'
 const stateKey = 'device:sync'
 const openKey = 'secret:sync-open'
-
-const lines = new WeakMap<Db, Map<string, Promise<unknown>>>()
-
-/** Work of the same name happens one after the other for each person. */
-function inTurn<Result>(
-  { db, userId }: Context,
-  name: string,
-  run: () => Promise<Result>,
-): Promise<Result> {
-  const line = lines.get(db) ?? new Map<string, Promise<unknown>>()
-  lines.set(db, line)
-  const key = `${name} ${userId}`
-  const result = (line.get(key) ?? Promise.resolve()).then(run, run)
-  line.set(key, result)
-  const leave = () => {
-    if (line.get(key) === result) line.delete(key)
-  }
-  result.then(leave, leave)
-  return result
-}
 
 const readPlace = (context: Context) =>
   readValue<Place | null>(context.db, context.userId, placeKey)
