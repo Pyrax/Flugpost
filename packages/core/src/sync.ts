@@ -1,11 +1,13 @@
 import { z } from 'zod'
-import { textOf } from './content/whole.ts'
+import { htmlToText } from './content/text.ts'
+import { teaserWords, textOf } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
 import { copyId, realId } from './id.ts'
 import { pluginsKey } from './plugins.ts'
 import { ruleSpec } from './rules.ts'
+import { indexStatement } from './search.ts'
 
 /**
  * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password or API key.
@@ -270,6 +272,8 @@ export async function mergeSnapshot(
   const now = clock()
   const copies = isShared ? await copiesFor(db, userId, snapshot) : new Map<string, string>()
   const idHere = (id: string) => copies.get(id) ?? id
+  // The copy of one person has a mark in its id. Nobody gets at those of others by naming them.
+  const isForeign = (id: string) => isShared && id.includes('~')
   const statements: Statement[] = []
   const add = (sql: string, params: Statement['params']) => statements.push({ sql, params })
   const isNewer = (table: string) =>
@@ -376,6 +380,7 @@ export async function mergeSnapshot(
     updatedAt,
     note,
   ] of snapshot.marks) {
+    if (isForeign(articleId)) continue
     add(
       `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at, note, saved_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -400,8 +405,17 @@ export async function mergeSnapshot(
       ],
     )
   }
+  const [people] = await db.all<{ count: number }>('SELECT count(*) AS count FROM users')
+  const isAlone = !isShared || (people?.count ?? 0) < 2
   for (const saved of snapshot.bookmarks) {
+    if (isForeign(saved.id)) continue
     const id = idHere(saved.id)
+    // Where the feed brought only a teaser, the text that was saved is the better one.
+    if (isAlone && saved.words >= teaserWords)
+      add(
+        `UPDATE articles SET full_content = ?, full_outdated = 1 WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
+        [saved.content, saved.id],
+      )
     let source = feedId(saved.feedUrl)
     if (isShared) {
       // The feed brought it already.
@@ -432,8 +446,10 @@ export async function mergeSnapshot(
         source,
       ],
     )
+    statements.push(indexStatement(id, saved.title, saved.excerpt, htmlToText(saved.content)))
   }
   for (const text of snapshot.aiTexts) {
+    if (isForeign(text.id)) continue
     add(
       `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, content, content_model, content_prompt,
         created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET

@@ -1,4 +1,4 @@
-import type { Value } from './db.ts'
+import type { Statement, Value } from './db.ts'
 
 /** Shown to people and to AIs, so both know what a search can do. */
 export const searchHelp =
@@ -166,3 +166,15 @@ export function searchSql(input: string, a = 'a', m = 'm'): { sql: string; param
     .join(' AND ')
   return { sql, params }
 }
+
+/** Whoever stores an article also has to tell the index, or a search never finds it. */
+export const indexStatement = (
+  id: string,
+  title: string,
+  excerpt: string,
+  text: string,
+): Statement => ({
+  sql: `INSERT INTO articles_fts (rowid, title, excerpt, content)
+    SELECT rowid, ?, ?, ? FROM articles WHERE id = ? AND rowid NOT IN (SELECT rowid FROM articles_fts WHERE rowid = articles.rowid)`,
+  params: [title, excerpt, text.slice(0, 50_000), id],
+})

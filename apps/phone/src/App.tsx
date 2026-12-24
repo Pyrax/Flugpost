@@ -253,7 +253,7 @@ function Tabs({ route }: { route: Route }) {
             key={view}
             chosen={active}
             onTap={() => navigate({ view })}
-            className="flex h-14 min-w-0 flex-1 flex-row items-center justify-center"
+            className="flex h-14 flex-auto flex-row items-center justify-center"
           >
             <text
               className={cx('text-xs', active ? 'font-strong text-accent' : 'text-muted')}

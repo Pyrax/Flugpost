@@ -1,5 +1,5 @@
 import { useRun } from '@flugpost/app/data'
-import { imported } from '@flugpost/app/feeds'
+import { imported, readExport } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
 import { about } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
@@ -19,10 +19,9 @@ export function Data() {
   const load = async () => {
     const text = await pickText()
     if (!text) return
-    let data: unknown
-    try {
-      data = JSON.parse(text)
-    } catch {}
+    const data = readExport(text)
+    // Says what is wrong with the file.
+    if (!data) return void run('data.import', { data })
     ask(
       t('Import this file?'),
       t(
@@ -31,7 +30,7 @@ export function Data() {
       {
         label: t('Import'),
         async run() {
-          const result = await run('data.import', { data: data ?? null })
+          const result = await run('data.import', { data })
           if (result) toast(imported(result))
         },
       },

@@ -406,17 +406,28 @@ const importOpml = command({
     if (feeds.length === 0) throw new UserError('This file contains no feeds.')
     const here = await list.run(context, {})
     const folders = new Map(here.folders.map((folder) => [folder.name.toLowerCase(), folder.id]))
-    const known = new Set(here.feeds.map(({ url }) => url))
+    const known = new Map(here.feeds.map(({ url, folderId }) => [url, folderId]))
     let added = 0
     for (const feed of feeds) {
-      if (known.has(feed.url)) continue // It stays where the person put it.
+      if (known.get(feed.url)) continue // It stays where the person put it.
       const name = feed.folder?.toLowerCase()
       if (feed.folder && name && !folders.has(name))
         folders.set(name, (await addFolder.run(context, { name: feed.folder })).id)
+      const place = name && folders.get(name)
+      if (known.has(feed.url)) {
+        // The folder of the old reader is better than none.
+        if (place)
+          await context.db.run(
+            `UPDATE subscriptions SET folder_id = ?, updated_at = ? WHERE user_id = ? AND feed_id = ?
+              AND folder_id IS NULL AND group_id IS NULL`,
+            [place, context.now(), context.userId, feedId(feed.url)],
+          )
+        continue
+      }
       const result = await subscribe(context, {
         ...feed,
         name: feed.title,
-        folderId: name ? folders.get(name) : null,
+        folderId: place || null,
       })
       if (!result.isNew) continue
       added++

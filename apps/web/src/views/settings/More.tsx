@@ -1,5 +1,5 @@
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
-import { imported } from '@flugpost/app/feeds'
+import { imported, readExport } from '@flugpost/app/feeds'
 import { longTime, shortTime, t } from '@flugpost/app/language'
 import { about } from '@flugpost/app/settings'
 import { type PlaceKind, placeNames, syncPlaces, useDriveCode } from '@flugpost/app/sync'
@@ -704,6 +704,9 @@ export function Data() {
             onClick={async () => {
               const text = await pickFile('.json,application/json')
               if (!text) return
+              const data = readExport(text)
+              // Says what is wrong with the file.
+              if (!data) return void run('data.import', { data })
               const yes = await confirm({
                 title: t('Import this file?'),
                 text: t(
@@ -712,11 +715,7 @@ export function Data() {
                 action: t('Import'),
               })
               if (!yes) return
-              let data: unknown
-              try {
-                data = JSON.parse(text)
-              } catch {}
-              const result = await run('data.import', { data: data ?? null })
+              const result = await run('data.import', { data })
               if (result) toast(imported(result))
             }}
           >

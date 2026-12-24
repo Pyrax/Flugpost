@@ -341,3 +341,13 @@ export function useUnsubscribe() {
     )
   }
 }
+
+/** The content of an export, or null, so that nobody is asked whether to import a file that is something else. */
+export function readExport(text: string): unknown {
+  try {
+    const data = JSON.parse(text)
+    return data?.format === 'flugpost' ? data : null
+  } catch {
+    return null
+  }
+}

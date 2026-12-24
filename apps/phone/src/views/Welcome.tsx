@@ -15,6 +15,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { useOpmlFiles } from '../files.ts'
 import { around } from '../look.ts'
 import { surroundings } from '../phone.ts'
+import { stepBack } from '../router.ts'
 import { useTheme } from '../themes/index.ts'
 import { Button, cx, Field, Icon, Segments, showOnScreen, Tap } from '../ui/index.tsx'
 import { Chip } from './Discover.tsx'
@@ -24,6 +25,11 @@ import { ThemePicker } from './settings/Appearance.tsx'
 export function Welcome({ onDone, onSync }: { onDone: () => void; onSync: () => void }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
   const run = useRun()
+  useEffect(() => {
+    if (step === 'feeds') return
+    stepBack.set(() => setStep('feeds'))
+    return () => stepBack.set(undefined)
+  }, [step])
   if (step === 'feeds')
     return (
       <ChooseFeeds

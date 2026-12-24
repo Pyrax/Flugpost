@@ -308,7 +308,9 @@ function NothingHere({ route }: { route: Route }) {
   const trouble = useTrouble(route)
   const hint = useSearchHint(view === 'search' ? route.id : undefined)
   const { data } = useData('feeds.list')
-  if (trouble && (view === 'all' || view === 'feed')) return trouble
+  const isEveryOne = Boolean(data?.feeds.length && data.feeds.every(({ error }) => error))
+  if (trouble && (view === 'all' || view === 'feed' || (view === 'unread' && isEveryOne)))
+    return trouble
   if (data?.feeds.length === 0 && view === 'unread')
     return (
       <Empty

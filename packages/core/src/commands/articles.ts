@@ -91,6 +91,10 @@ type Scope = z.output<typeof scope>
 /** The WHERE part of a list, for the article alias `a` and its marks alias `m`. */
 function where(input: Scope, a = 'a', m = 'm'): { sql: string; params: Value[] } {
   const parts = [`ifnull(${m}.muted, 0) = 0`]
+  if (findsKept(input))
+    parts.push(
+      `(s_${a}.feed_id IS NOT NULL OR ${m}.bookmarked_at IS NOT NULL OR ${m}.note IS NOT NULL)`,
+    )
   const params: Value[] = []
   if (input.view === 'unread') parts.push(`ifnull(${m}.read, 0) = 0`)
   if (input.view === 'bookmarks') parts.push(`${m}.bookmarked_at IS NOT NULL`)
@@ -126,11 +130,15 @@ const isWhole = ({ view, feedId, folderId, query }: Scope) =>
 const isKept = ({ view, query }: Scope) =>
   view === 'bookmarks' || Boolean(query && findsOnlyKept(query))
 
+/** A search through everything also finds what was kept from feeds that are gone. */
+const findsKept = (input: Scope) =>
+  !isKept(input) && Boolean(input.query) && input.view === 'all' && !input.feedId && !input.folderId
+
 const joins = (input: Scope, a = 'a', m = 'm') =>
   `${
     isKept(input)
       ? ''
-      : `${isWhole(input) ? 'CROSS ' : ''}JOIN subscriptions s_${a} ON s_${a}.user_id = ? AND s_${a}.feed_id = ${a}.feed_id AND s_${a}.deleted = 0`
+      : `${isWhole(input) ? 'CROSS ' : findsKept(input) ? 'LEFT ' : ''}JOIN subscriptions s_${a} ON s_${a}.user_id = ? AND s_${a}.feed_id = ${a}.feed_id AND s_${a}.deleted = 0`
   } LEFT JOIN marks ${m} ON ${m}.user_id = ? AND ${m}.article_id = ${a}.id`
 
 const joinParams = (input: Scope, userId: string): Value[] =>

@@ -43,9 +43,14 @@ export function navigate(route: Route, { replace = false } = {}): void {
     places.set((pile) => [...(replace && pile.length > 1 ? pile.slice(0, -1) : pile), place(route)])
 }
 
+/** What going back does on a screen that is not on the pile, such as the second one of the first start. */
+export const stepBack = store<(() => void) | undefined>(undefined)
+
 export function goBack(): void {
   const pile = places.get()
+  const step = stepBack.get()
   if (pile.length > 1) places.set(pile.slice(0, -1))
+  else if (step) step()
   else bridge().leave()
 }
 

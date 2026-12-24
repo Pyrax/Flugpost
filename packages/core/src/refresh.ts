@@ -9,6 +9,7 @@ import { type HttpResponse, mayOpen, mayShow } from './http.ts'
 import { realId } from './id.ts'
 import { noticeStatement } from './notices.ts'
 import { matches, readSpec } from './rules.ts'
+import { indexStatement } from './search.ts'
 import { readSettings } from './settings.ts'
 import { assignStories, readTerms, type StoryItem, termsOf, writeTerms } from './stories.ts'
 
@@ -355,9 +356,10 @@ async function adoptCopies(db: Db, feed: Pick<FeedRow, 'id' | 'url'>): Promise<v
       // A filter may have made a mark for the article already. It must not cost a bookmark or a note.
       {
         sql: `UPDATE marks SET bookmarked_at = coalesce(bookmarked_at, ${ofCopy('bookmarked_at')}), note = coalesce(note, ${ofCopy('note')}),
-          saved_at = coalesce(saved_at, ${ofCopy('saved_at')}), updated_at = max(updated_at, ${ofCopy('updated_at')}), muted = 0
+          saved_at = coalesce(saved_at, ${ofCopy('saved_at')}), opened_at = coalesce(opened_at, ${ofCopy('opened_at')}),
+          read = max(read, ${ofCopy('read')}), seconds = max(seconds, ${ofCopy('seconds')}), updated_at = max(updated_at, ${ofCopy('updated_at')}), muted = 0
           WHERE article_id = ? AND EXISTS ${ofCopy('user_id')}`,
-        params: [id, id, id, id, article, id],
+        params: [id, id, id, id, id, id, id, article, id],
       },
       ...[
         ['marks', 'article_id'],
@@ -372,12 +374,6 @@ async function adoptCopies(db: Db, feed: Pick<FeedRow, 'id' | 'url'>): Promise<v
     ])
   }
 }
-
-const indexStatement = (id: string, title: string, excerpt: string, text: string): Statement => ({
-  sql: `INSERT INTO articles_fts (rowid, title, excerpt, content)
-    SELECT rowid, ?, ?, ? FROM articles WHERE id = ? AND rowid NOT IN (SELECT rowid FROM articles_fts WHERE rowid = articles.rowid)`,
-  params: [title, excerpt, text.slice(0, 50_000), id],
-})
 
 async function recentItems(db: Db, now: number): Promise<StoryItem[]> {
   const rows = await db.all<{

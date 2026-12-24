@@ -907,7 +907,8 @@
         }
       }
     }
-    @media (max-width: 1180px) {
+    /* Every button of the header stays visible. */
+    @media (max-width: 1360px) {
       .brand {
         display: none;
       }
@@ -916,6 +917,19 @@
       }
       .nav {
         gap: 0.9rem;
+      }
+    }
+    @media (max-width: 1080px) {
+      .nav {
+        gap: 0.65rem;
+        font-size: 0.9063rem;
+      }
+      .tools {
+        gap: 0;
+      }
+      .tools .icon-button {
+        min-width: 2.25rem;
+        width: 2.25rem;
       }
     }
   }

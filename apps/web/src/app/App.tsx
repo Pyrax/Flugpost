@@ -495,7 +495,8 @@ function NothingHere({ route }: { route: Route }) {
   if (route.view !== 'bookmarks' && route.view !== 'alerts' && route.view !== 'search') {
     if (isWaiting) return <Fetching />
     // Among several feeds, one that fails is no reason for the others to be empty.
-    if (broken.length > 0 && (route.view === 'feed' || route.view === 'all'))
+    const isEveryOne = broken.length === data?.feeds.length
+    if (broken.length > 0 && (route.view === 'feed' || route.view === 'all' || isEveryOne))
       return <Broken broken={broken} />
   }
   if (isFiltered && (route.view === 'feed' || route.view === 'folder'))
@@ -529,7 +530,9 @@ function NothingHere({ route }: { route: Route }) {
       return (
         <Empty title={t('No bookmarks yet')}>
           {t(
-            'Press s or the bookmark button in an article. Bookmarks stay, even when their feed is gone.',
+            matchMedia('(pointer: coarse)').matches
+              ? 'Tap the bookmark while you read. Bookmarks stay, even when their feed is gone.'
+              : 'Press s or the bookmark button in an article. Bookmarks stay, even when their feed is gone.',
           )}
         </Empty>
       )

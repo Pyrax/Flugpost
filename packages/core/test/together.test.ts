@@ -170,6 +170,31 @@ test('bookmarks keep their mark and their whole text on another server', async (
   )
 })
 
+test('finds imported bookmarks, and nobody gets at those of others by their id', async () => {
+  const old = await setup({ [feed]: rss('Alpha', [{ title: 'Narwhal' }]) })
+  await old.client.call('feeds.add', { url: feed })
+  const { articles } = await old.client.call('articles.list', { view: 'all' })
+  const id = articles[0]?.id ?? ''
+  await old.client.call('articles.mark', { ids: [id], bookmarked: true })
+  const data = await old.client.call('data.export', {})
+
+  const next = await setup({})
+  const person = async (name: string) =>
+    next.engine.client(await createUser(next.engine.system, { name, role: 'member' }), 'member')
+  const [ann, ben] = [await person('Ann'), await person('Ben')]
+  await ann.call('data.import', { data })
+  const found = async (client: typeof ann) =>
+    (await client.call('articles.list', { query: 'narwhal' })).articles
+  expect(await found(ann)).toHaveLength(1)
+  const copy = (await found(ann))[0]?.id ?? ''
+  expect(copy).toContain('~')
+
+  const marks = data.marks.map(([, ...rest]) => [copy, ...rest])
+  await ben.call('data.import', { data: { ...data, bookmarks: [], marks } })
+  expect(await found(ben)).toHaveLength(0)
+  await expect(ben.call('articles.get', { id: copy })).rejects.toThrow()
+})
+
 test('a folder that an export brings back gets its feeds again', async () => {
   const { client, pass } = await setup(pages())
   const folder = await client.call('folders.add', { name: 'Harbour' })
