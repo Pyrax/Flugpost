@@ -465,6 +465,14 @@ function EditFeed({
             </Button>
           )}
         </form>
+        {/* A new address waits for its own button. */}
+        <Button
+          look="solid"
+          className={cx('justify-self-end', url.trim() !== feed.url && 'invisible')}
+          onClick={onClose}
+        >
+          {t('Done')}
+        </Button>
       </div>
     </Dialog>
   )

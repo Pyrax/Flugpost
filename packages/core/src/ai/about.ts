@@ -42,7 +42,7 @@ const mainPages: Page[] = [
   [
     'feeds',
     'Feeds',
-    '**Your feeds**: add a website or feed by its address, **New folder**, and behind the three dots **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications), those of a folder also **Show on the front page**, and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**.',
+    '**Your feeds**: add a website or feed by its address, **New folder**, and behind the three dots **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications), those of a folder also **Show on Home**, and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**.',
   ],
   [
     'feeds/discover',

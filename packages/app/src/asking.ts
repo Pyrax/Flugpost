@@ -173,7 +173,7 @@ const fieldNames: Record<string, string> = {
   url: 'Address',
   order: 'Order',
   folderId: 'Folder',
-  home: 'Show on the front page',
+  home: 'Show on Home',
   feedId: 'Feed',
   view: 'List',
   query: 'Search',
