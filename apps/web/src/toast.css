@@ -67,14 +67,16 @@ body:has(.speech) .toasts {
   color: var(--alert);
 }
 .toast-text {
-  flex: 1;
+  flex: 1 1 8rem;
   min-width: 0;
   padding-block: 0.45rem;
   overflow-wrap: anywhere;
 }
+/* On a small phone, a long one takes two lines before it squeezes the words beside it. */
 .toast-button {
-  flex: none;
+  flex: 0 9 auto;
   min-height: 2.6rem;
+  line-height: 1.2;
   margin-inline: 0.15rem -0.6rem;
   padding-inline: 0.85rem;
   border-radius: var(--radius);
