@@ -110,6 +110,7 @@ export function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   return (
     <>
       <div className="relative top-2 z-2 grid h-0 justify-items-center">
+        <h1 className="sr-only">{t('Front page')}</h1>
         <PullToRefresh box={homePage} of={Home} />
         <Newer
           count={home.newer}

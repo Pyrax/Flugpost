@@ -189,11 +189,7 @@ function Home({ home }: { home: HomeModel }) {
               ? photos.map(({ id, imageUrl }) => (
                   <Photo key={id} src={imageUrl} className="deep" eager />
                 ))
-              : !pointed && (
-                  <span className="window-count">
-                    <b>{home.news.count}</b> {home.news.since}
-                  </span>
-                )}
+              : !pointed && <span className="window-now">{clock(now)}</span>}
             {pointed && (
               <span className="window-title">
                 <span className="outside line-clamp-4" lang={langOf(pointed, 'title')} dir="auto">
@@ -207,16 +203,13 @@ function Home({ home }: { home: HomeModel }) {
           </a>
           <Ring
             now={now}
-            since={home.counts?.since}
+            since={home.since}
             articles={today}
             active={chosen?.id}
             onPoint={setPointed}
           />
         </div>
         <div className="orbit">
-          <h1 className="deck-news">
-            {home.news.count} {home.news.since}
-          </h1>
           {lead && (
             <>
               <Story article={lead} home={home} look="lead" photo={false} excerpt />

@@ -33,9 +33,6 @@ function Home({ home }: { home: HomeModel }) {
     <div className="home">
       <HomeTools />
       <div className="sky">
-        <h1 className="sky-news">
-          {home.news.count} <span>{home.news.since}</span>
-        </h1>
         <Briefing home={home} />
       </div>
       <div className="ground">
