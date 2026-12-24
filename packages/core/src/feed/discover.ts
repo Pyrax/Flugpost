@@ -4,6 +4,7 @@ import { UserError } from '../context.ts'
 import { type Http, isAtHome, wantsFeed } from '../http.ts'
 import { articlesPerDay } from './amount.ts'
 import { catalog } from './catalog.ts'
+import { keep, keptFeed } from './kept.ts'
 import { isPage, pageMark, parsePage, readFeed, siteOf } from './page.ts'
 import { hostOf, type ParsedFeed, parseFeed } from './parse.ts'
 import type { FeedSource } from './sources/types.ts'
@@ -52,7 +53,13 @@ export function completeUrl(input: string): string | undefined {
 export async function discover(input: string, http: Http): Promise<FeedCandidate[]> {
   const url = completeUrl(input)
   if (!url) return []
+  const before = keptFeed(http, url)
+  if (before) return [before]
   if (isPage(url)) return [describe(url, readFeed((await http(url)).text, url))]
+  return feedsBehind(url, http)
+}
+
+async function feedsBehind(url: string, http: Http): Promise<FeedCandidate[]> {
   const site = siteOf(url)
   const source = sourceOf(url)
   // Some large sites hide their feeds or refuse everything but browsers. The catalog knows theirs. But the blog of a
@@ -65,7 +72,7 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
     return { ok: false, text: '', url }
   })
   const direct = page.ok ? attempt(page.text, page.url) : undefined
-  if (direct) return [describe(page.url, direct)]
+  if (direct && 'status' in page) return [keep(http, page.url, page, describe(page.url, direct))]
   // A short link such as boxd.it/1a2b shows its service only after it was followed. But many services lead their own
   // front page to a longer address, and that still asks for the whole service.
   const isShort = hostOf(page.url) !== hostOf(url)
@@ -110,7 +117,7 @@ async function visit(
         const response = await http(candidate, { headers: wantsFeed(candidate) })
         if (!response.ok && response.status !== 404) refused = response.status
         const feed = response.ok ? attempt(response.text, response.url) : undefined
-        return feed ? describe(candidate, feed) : undefined
+        return feed && keep(http, candidate, response, describe(candidate, feed))
       } catch (error) {
         problem = error
         return undefined
@@ -172,7 +179,7 @@ export async function findAt(
   if (feed?.articles.length === 0) await refuseOrganization(url, http)
   // Behind the link of a post, WordPress has the feed of its comments. Only feeds of articles name this namespace.
   const isComments = source.id === 'wordpress' && !page.text.includes('xmlns:slash=')
-  if (feed && !isComments) return [describe(url, feed)]
+  if (feed && !isComments) return [keep(http, url, page, describe(url, feed))]
   const { feeds } = await visit(linksOf(page, source), http)
   if (feeds.length === 0 && addressInside(source, page.text))
     throw new UserError(
