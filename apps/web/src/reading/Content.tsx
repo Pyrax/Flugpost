@@ -4,6 +4,7 @@ import { type Element, fromMarkdown, type Node, type Source } from '@flugpost/co
 import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, memo, type ReactNode, useMemo } from 'react'
 import { pathOf, type Route, readRoute } from '../app/router.ts'
+import { Picture } from './Picture.tsx'
 
 type LinkFor = (href: string) => { href: string; label?: string; title?: string } | undefined
 
@@ -42,23 +43,9 @@ function renderElement(element: Element, options: Options): ReactNode {
       )
     }
     case 'img':
-      if (!options.trusted) return null
-      return (
-        <img
-          src={src}
-          alt={alt ?? ''}
-          title={title}
-          // With its size known, a picture keeps its place free until it arrives.
-          width={width}
-          height={height}
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={(event) => {
-            event.currentTarget.hidden = true
-          }}
-        />
-      )
+      return src && options.trusted ? (
+        <Picture src={src} {...{ alt, title, width, height }} />
+      ) : null
     case 'video':
       // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
       return src && options.trusted ? <video src={src} controls preload="none" /> : null

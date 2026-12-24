@@ -1,9 +1,13 @@
 import { t } from '@flugpost/app/language'
+import { tellsNetwork } from '@flugpost/app/pictures'
 import { choices, rowParts } from '@flugpost/app/settings'
 import { swipeChoices, swipes } from '@flugpost/app/swipes'
 import { Fragment } from 'react'
 import { Choice, Switch } from '../../ui/index.tsx'
 import { Section, useSettings } from './parts.tsx'
+
+/** Computers have no need to tell. On a phone it matters. */
+const cannotTell = !tellsNetwork() && matchMedia('(pointer: coarse)').matches
 
 export function Reading() {
   const { settings, set } = useSettings()
@@ -57,6 +61,17 @@ export function Reading() {
           hint={t('Shows only the summary at first. A button loads the rest. Saves mobile data.')}
           checked={!settings.wholeArticles}
           onChange={(isOnDemand) => void set({ wholeArticles: !isOnDemand })}
+        />
+        <Choice
+          label={t('Load pictures in articles')}
+          hint={
+            settings.pictures === 'wifi' && cannotTell
+              ? t('This browser does not tell whether it is on Wi-Fi, so they always load.')
+              : t('The title picture always loads, and a tap loads any that waits.')
+          }
+          value={settings.pictures}
+          options={choices.pictures()}
+          onChange={(pictures) => void set({ pictures })}
         />
         <Switch
           label={t('Look up missing pictures')}

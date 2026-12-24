@@ -58,7 +58,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (they load by themselves unless **Load whole articles on demand** is on), how often to **Check feeds** and how long read articles stay. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (they load by themselves unless **Load whole articles on demand** is on), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never to read only text and save data. The title picture always loads, and a tap loads any that waits. Only phones with Android know whether they are on Wi-Fi, so on other devices that choice loads them always), how often to **Check feeds** and how long read articles stay. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
   ],
   [
     'notifications',

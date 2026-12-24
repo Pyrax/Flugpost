@@ -37,6 +37,11 @@ export const choices = {
     ['newest', t('Newest first')],
     ['oldest', t('Oldest first')],
   ],
+  pictures: (): Choices<Settings['pictures']> => [
+    ['always', t('Always')],
+    ['wifi', t('Only on Wi-Fi')],
+    ['never', t('Never, only text')],
+  ],
   refresh: (): Choices<number> => [
     [15, t('Every 15 minutes')],
     [30, t('Every 30 minutes')],
