@@ -95,7 +95,7 @@ const app = createApp({
 
 const web =
   config.web ??
-  ['../../web/dist', '../web', '../../../web/dist']
+  ['../../web/dist', '../web']
     .map((path) => fileURLToPath(new URL(path, import.meta.url)))
     .find((path) => existsSync(join(path, 'index.html')))
 if (web) {

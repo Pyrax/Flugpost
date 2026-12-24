@@ -49,8 +49,11 @@ function key(name) {
   return words.join(' ')
 }
 
+const kept = () => ({ typed: '', sources: [], hidden: [], always: [], ...flugpost.kept })
+
 /** Everything that is watched, by the way it is written, and the names the person does not want to see. */
 function watched() {
+  const { typed, sources, hidden, always } = kept()
   const list = new Map()
   const add = (name, version, place) => {
     const id = key(name)
@@ -73,21 +76,20 @@ function watched() {
     entry.typed ||= !place
     list.set(id, entry)
   }
-  for (const line of (flugpost.kept?.typed ?? '').split('\n')) {
+  for (const line of typed.split('\n')) {
     const [, name, version] = /^\s*(.+?)(?:[\s:@]+v?(\d[\w.-]*))?\s*$/.exec(line) ?? []
     if (name) add(name, version)
   }
-  for (const { parts } of flugpost.kept?.sources ?? [])
+  for (const { parts } of sources)
     for (const [name, versions, places] of parts)
       for (let index = 0; index < Math.max(versions.length, places.length); index++)
         add(name, versions[index], places[index] ?? places[0])
-  const always = new Set(flugpost.kept?.always)
   for (const [id, entry] of list) {
-    const isChosen = entry.typed || always.has(id)
+    const isChosen = entry.typed || always.includes(id)
     entry.isEveryday = !isChosen && everyday.has(id)
     entry.isAmbiguous = !isChosen && ambiguous.has(id)
   }
-  for (const id of flugpost.kept?.hidden ?? []) list.delete(id)
+  for (const id of hidden) list.delete(id)
   return list
 }
 
@@ -112,11 +114,10 @@ function matches(list, text) {
 }
 
 const count = (number, word, words = `${word}s`) => `${number} ${number === 1 ? word : words}`
-const isAbout = (text) => technical.test(text)
 
 /** A clear name counts in every article, because "nothing found" must not be wrong here. */
 function softwareIn(list, text) {
-  const isTechnical = isAbout(text)
+  const isTechnical = technical.test(text)
   return matches(list, text).filter(({ isAmbiguous }) => isTechnical || !isAmbiguous)
 }
 
@@ -146,16 +147,13 @@ function readFile(text, fileName) {
 }
 
 async function readServer(progress) {
-  const base = String(settings.address).trim().replace(/\/+$/, '')
-  const address = /^https?:\/\//.test(base) ? base : `https://${base}`
+  const address = String(settings.address).trim().replace(/\/+$/, '')
   const pages = async (path) => {
     const all = []
     for (let page = 1; page <= 50; page++) {
       const answer = await flugpost.fetch(
         `${address}/api/v1/${path}pageNumber=${page}&pageSize=100`,
-        {
-          headers: { 'X-Api-Key': settings.key, Accept: 'application/json' },
-        },
+        { headers: { 'X-Api-Key': settings.key, Accept: 'application/json' } },
       )
       if (answer.status === 401 || answer.status === 403)
         throw new Error('Dependency-Track does not accept this key.')
@@ -215,7 +213,7 @@ async function scan(list) {
     const short = `${article.title}\n${article.excerpt}`
     let text = short
     // The name of the software is often only in the text, but loading every text would take long.
-    if (isAbout(short) && texts++ < 500) {
+    if (technical.test(short) && texts++ < 500) {
       const { content } = await flugpost.call('articles.get', { id: article.id })
       text += content.replace(/<[^>]+>/g, ' ')
     }
@@ -244,19 +242,18 @@ const leftOut = (ids, action, title, text) =>
 async function page(message = '') {
   const list = watched()
   const { hits, checked } = list.size > 0 ? await scan(list) : { hits: [], checked: '' }
-  const sources = flugpost.kept?.sources ?? []
-  const hidden = flugpost.kept?.hidden ?? []
+  const { typed, sources, hidden } = kept()
   const unclear = [...list.values()].filter(({ isEveryday }) => isEveryday).map(({ name }) => name)
   const main = flugpost.show(html`${style}<h1>My software</h1>
     <p class="muted">
       ${
         list.size === 0
           ? 'Add the software you use, and this page shows the news about it.'
-          : `${count(list.size, 'name')} from ${[flugpost.kept?.typed && 'your list', ...sources.map(({ label }) => label)].filter(Boolean).join(', ')}. ${count(hits.length, 'article')} in ${checked}`
+          : `${count(list.size, 'name')} from ${[typed && 'your list', ...sources.map(({ label }) => label)].filter(Boolean).join(', ')}. ${count(hits.length, 'article')} in ${checked}`
       }
     </p>
     <nav>
-      ${list.size > 0 ? html`<button data-do="names">${flugpost.kept?.typed ? 'Change my list' : 'Type names'}</button>` : ''}
+      ${list.size > 0 ? html`<button data-do="names">${typed ? 'Change my list' : 'Type names'}</button>` : ''}
       <button data-do="file">Add an SBOM file</button>
       ${settings.address && settings.key ? html`<button data-do="server">Load from Dependency-Track</button>` : ''}
       ${sources.length > 0 ? html`<button data-do="forget">Remove the loaded names</button>` : ''}
@@ -264,7 +261,7 @@ async function page(message = '') {
     <input type="file" accept=".json,application/json" hidden />
     <form ${list.size > 0 && html`hidden`}>
       <label for="names">Software you use, one name on each line</label>
-      <textarea id="names" rows="6" placeholder="nginx 1.27&#10;Microsoft Exchange">${flugpost.kept?.typed}</textarea>
+      <textarea id="names" rows="6" placeholder="nginx 1.27&#10;Microsoft Exchange">${typed}</textarea>
       <button>Save</button>
     </form>
     <p class="muted" role="status">${message}</p>
@@ -303,6 +300,10 @@ async function page(message = '') {
 
   const field = main.querySelector('input[type="file"]')
   const status = main.querySelector('[role="status"]')
+  const change = async (part, message) => {
+    await flugpost.keep({ ...flugpost.kept, ...part })
+    await page(message)
+  }
   const add = async (read, label) => {
     try {
       const parts = shorten(await read())
@@ -310,8 +311,8 @@ async function page(message = '') {
       const all = parts.length
       let size = JSON.stringify([others, parts]).length
       while (size > room && parts.length > 0) size -= JSON.stringify(parts.pop()).length + 1
-      await flugpost.keep({ ...flugpost.kept, sources: [...others, { label, parts }] })
-      await page(
+      await change(
+        { sources: [...others, { label, parts }] },
         parts.length === all
           ? `${count(all, 'name')} loaded from ${label}.`
           : `${parts.length} of ${all} names loaded from ${label}. There is no room for the others.`,
@@ -322,8 +323,7 @@ async function page(message = '') {
   }
   main.onsubmit = async (event) => {
     event.preventDefault()
-    await flugpost.keep({ ...flugpost.kept, typed: main.querySelector('textarea').value.trim() })
-    await page('Saved.')
+    await change({ typed: main.querySelector('textarea').value.trim() }, 'Saved.')
   }
   field.onchange = () => {
     const [file] = field.files
@@ -332,33 +332,26 @@ async function page(message = '') {
   main.onclick = async ({ target }) => {
     const button = target.closest('button')
     if (!button) return
-    if (button.dataset.hide) {
-      await flugpost.keep({
-        ...flugpost.kept,
-        hidden: [...(flugpost.kept?.hidden ?? []), button.dataset.hide],
-      })
-      await page(`“${button.dataset.hide}” is ignored from now on.`)
-    }
-    if (button.dataset.show) {
-      const { show: id } = button.dataset
-      await flugpost.keep({ ...flugpost.kept, hidden: hidden.filter((name) => name !== id) })
-      await page(`“${id}” is watched again.`)
-    }
-    if (button.dataset.always) {
-      const { always: id } = button.dataset
-      await flugpost.keep({ ...flugpost.kept, always: [...(flugpost.kept?.always ?? []), id] })
-      await page(`“${id}” is watched everywhere from now on.`)
-    }
-    if (button.dataset.do === 'file') field.click()
-    if (button.dataset.do === 'names') {
+    const { do: action, hide, show, always } = button.dataset
+    if (hide)
+      await change({ hidden: [...kept().hidden, hide] }, `“${hide}” is ignored from now on.`)
+    if (show)
+      await change(
+        { hidden: hidden.filter((name) => name !== show) },
+        `“${show}” is watched again.`,
+      )
+    if (always)
+      await change(
+        { always: [...kept().always, always] },
+        `“${always}” is watched everywhere from now on.`,
+      )
+    if (action === 'file') field.click()
+    if (action === 'names') {
       main.querySelector('form').hidden = false
       main.querySelector('textarea').focus()
     }
-    if (button.dataset.do === 'forget') {
-      await flugpost.keep({ ...flugpost.kept, sources: [] })
-      await page()
-    }
-    if (button.dataset.do === 'server') {
+    if (action === 'forget') await change({ sources: [] })
+    if (action === 'server') {
       button.disabled = true
       await add(
         () => readServer((text) => (status.textContent = `Loading, ${text} …`)),

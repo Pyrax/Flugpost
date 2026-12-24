@@ -5,7 +5,7 @@ const minutesOf = (article) =>
   isTeaser(article) ? 3 : Math.max(1, Math.round(article.words / (Number(settings.speed) || 220)))
 
 /** Prefers feeds the person opens often, takes two articles of a feed at most, and never repeats a story. */
-async function pick(minutes, skipped) {
+async function pick(minutes) {
   const [{ articles }, { feeds }] = await Promise.all([
     flugpost.articles({ view: 'unread' }, 600),
     flugpost.call('stats.reading', { days: 90 }),
@@ -42,7 +42,7 @@ const names = new Map(feeds.map(({ id, title }) => [id, title]))
 const skipped = new Set()
 
 async function show(minutes) {
-  const plan = await pick(minutes, skipped)
+  const plan = await pick(minutes)
   const total = plan.reduce((sum, article) => sum + minutesOf(article), 0)
   const main = flugpost.show(html`
     <h1>Reading plan</h1>
