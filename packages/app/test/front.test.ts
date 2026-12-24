@@ -1,11 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { rss, setup, start } from '../../core/test/setup.ts'
-import { setKeep } from '../src/store.ts'
-
-setKeep({ read: () => undefined, write: () => {} })
-const { patchArticles, queries } = await import('../src/data.ts')
-const { earlyClient, packFront, unpackFront } = await import('../src/front.ts')
-const { checkHome, homeInput, isOnHome, renewHome } = await import('../src/home.ts')
+import { patchArticles, queries } from '../src/data.ts'
+import { earlyClient, packFront, unpackFront } from '../src/front.ts'
+import { checkHome, homeInput, isOnHome, renewHome } from '../src/home.ts'
 
 const feed = 'https://alpha.example/feed'
 const titles = () =>

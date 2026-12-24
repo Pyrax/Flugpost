@@ -53,24 +53,24 @@ function write(name: DateFormat, time: number): string {
 export const number = (value: number) => value.toLocaleString(locale())
 
 const startOfDay = (time: number) => new Date(time).setHours(0, 0, 0, 0)
-const daysAgo = (time: number, now: number) =>
-  Math.round((startOfDay(now) - startOfDay(time)) / 86_400_000)
+const daysAgo = (time: number) =>
+  Math.round((startOfDay(Date.now()) - startOfDay(time)) / 86_400_000)
 
 export const clock = (time: number) => write('clock', time)
 
 const halfDay = 12 * 3_600_000
 
 /** Short enough for a row: 14:32, Yesterday, 12 Dec, 12 Dec 2024. Last night still counts as today. */
-export function shortTime(time: number, now = Date.now()): string {
-  const days = daysAgo(time, now)
-  if (days <= 0 || now - time < halfDay) return clock(time)
+export function shortTime(time: number): string {
+  const days = daysAgo(time)
+  if (days <= 0 || Date.now() - time < halfDay) return clock(time)
   if (days === 1) return t('Yesterday')
-  const sameYear = new Date(time).getFullYear() === new Date(now).getFullYear()
+  const sameYear = new Date(time).getFullYear() === new Date().getFullYear()
   return sameYear ? write('day', time) : write('year', time)
 }
 
-export function longTime(time: number, now = Date.now()): string {
-  const days = daysAgo(time, now)
+export function longTime(time: number): string {
+  const days = daysAgo(time)
   if (days === 0) return clock(time)
   if (days === 1) return t('Yesterday, {time}', { time: clock(time) })
   return write('long', time)
@@ -82,21 +82,21 @@ export const shortDate = (time: number) => write('day', time)
 export const fullDate = (time: number) => write('date', time)
 
 /** The heading above a group of rows. */
-export function dayName(time: number, now = Date.now()): string {
-  const days = daysAgo(time, now)
+export function dayName(time: number): string {
+  const days = daysAgo(time)
   if (days <= 0) return t('Today')
   if (days === 1) return t('Yesterday')
   if (days < 7) return write('weekday', time)
-  return shortTime(time, now)
+  return shortTime(time)
 }
 
 /** How long ago the last visit was: since 21:40, since yesterday, since Monday. */
-export function since(time: number, now = Date.now()): string {
-  const days = daysAgo(time, now)
+export function since(time: number): string {
+  const days = daysAgo(time)
   if (days <= 0) return t('since {time}', { time: clock(time) })
   if (days === 1) return t('since yesterday')
   if (days < 7) return t('since {time}', { time: write('weekday', time) })
-  return t('since {time}', { time: shortTime(time, now) })
+  return t('since {time}', { time: shortTime(time) })
 }
 
 export function duration(seconds: number): string {

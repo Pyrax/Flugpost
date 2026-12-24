@@ -22,10 +22,11 @@ for (const kind of ['pointerdown', 'keydown'])
 
 /**
  * Whether the person just clicked inside of the frame. The browser only tells that they clicked somewhere, and for five
- * seconds. A click in the app itself, such as the one that opened the plugin, must not count.
+ * seconds. A click in the app itself, such as the one that opened the plugin, only counts for our own plugins.
  */
-const isClickInside = () =>
-  navigator.userActivation?.isActive !== false && Date.now() - touchedAt > 5000
+const isClicked = ({ source }: Plugin) =>
+  navigator.userActivation?.isActive !== false &&
+  (source === 'flugpost' || Date.now() - touchedAt > 5000)
 
 const pluginColors = [
   ...['bg', 'panel', 'raised', 'ink', 'muted', 'line', 'accent', 'on-accent', 'ai'],
@@ -80,6 +81,14 @@ function fontsOf(style: CSSStyleDeclaration): Promise<string> {
 }
 const firstFont = (list: string) => (list.split(',')[0] ?? '').replace(/["']/g, '').trim()
 
+/** Where a plugin runs, and what its code is called with there. */
+const hookAt = {
+  page: 'page',
+  panel: 'articlePanel',
+  action: 'articleAction',
+  background: 'newArticles',
+}
+
 /**
  * Plugins run in a frame without any rights: no cookies, no storage, no access to this page. The frame allows
  * network access only to the hosts the plugin named, and every command goes through the list the person agreed to.
@@ -88,14 +97,13 @@ function connect(
   frame: HTMLIFrameElement,
   plugin: Plugin,
   client: Client,
-  place: 'page' | 'panel' | 'action' | 'background',
+  place: keyof typeof hookAt,
+  payload: object,
   onHeight?: (height: number) => void,
 ) {
-  const waiting = new Map<number, () => void>()
-  let next = 1
-  let ready: () => void
-  const isReady = new Promise<void>((resolve) => {
-    ready = resolve
+  let done: () => void
+  const isDone = new Promise<void>((resolve) => {
+    done = resolve
   })
   const isShown = place === 'page' || place === 'panel'
   const send = (message: object) => frame.contentWindow?.postMessage(message, '*')
@@ -137,10 +145,10 @@ function connect(
         fontFaces: isShown ? await fontsOf(style) : '',
       })
     }
-    if (message.type === 'started') ready()
+    if (message.type === 'started') send({ type: 'hook', name: hookAt[place], payload })
     if (message.type === 'toast') toast(`${plugin.name}: ${String(message.text).slice(0, 200)}`)
     if (message.type === 'done') {
-      waiting.get(message.id)?.()
+      done()
       if (message.error) toast(`${plugin.name}: ${message.error.slice(0, 200)}`, { tone: 'error' })
     }
     if (message.type === 'height') onHeight?.(Number(message.height) || 0)
@@ -162,14 +170,9 @@ function connect(
     }
     // These touch what the person is doing, so a plugin that works in the background cannot use them.
     if (place === 'background') return
-    /** An address can carry away what the code has read, so only a click opens one. Our own plugins need no second one. */
+    /** An address can carry away what the code has read, so only a click opens one. */
     const ask = (question: string, label: string, run: () => void) => {
-      if (
-        plugin.source === 'flugpost'
-          ? navigator.userActivation?.isActive !== false
-          : isClickInside()
-      )
-        run()
+      if (isClicked(plugin)) run()
       else toast(question, { action: { label, run } })
     }
     const { name } = plugin
@@ -196,23 +199,7 @@ function connect(
   }
   addEventListener('message', receive)
 
-  return {
-    /** Calls a hook of the plugin and waits until it is done. */
-    async hook(name: string, payload: unknown): Promise<void> {
-      await isReady
-      const id = next++
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 60_000)
-        waiting.set(id, () => {
-          clearTimeout(timer)
-          resolve()
-        })
-        send({ type: 'hook', id, name, payload })
-      })
-      waiting.delete(id)
-    },
-    close: () => removeEventListener('message', receive),
-  }
+  return { isDone, close: () => removeEventListener('message', receive) }
 }
 
 const frameFor = (plugin: Plugin) => {
@@ -227,23 +214,15 @@ const frameFor = (plugin: Plugin) => {
 async function runHidden(
   client: Client,
   plugin: Plugin,
-  hook: 'articleAction' | 'newArticles',
-  payload: unknown,
+  place: 'action' | 'background',
+  payload: object,
 ): Promise<void> {
   const frame = frameFor(plugin)
   frame.hidden = true
-  const connection = connect(
-    frame,
-    plugin,
-    client,
-    hook === 'articleAction' ? 'action' : 'background',
-  )
+  const connection = connect(frame, plugin, client, place, payload)
   document.body.append(frame)
   try {
-    await Promise.race([
-      connection.hook(hook, payload),
-      new Promise((resolve) => setTimeout(resolve, 60_000)),
-    ])
+    await Promise.race([connection.isDone, new Promise((resolve) => setTimeout(resolve, 60_000))])
   } finally {
     connection.close()
     frame.remove()
@@ -273,7 +252,7 @@ export async function runArticleAction(client: Client, plugin: Plugin, action: s
     const article = await describe(client, id)
     await during(
       t('{name} is working', { name: plugin.name }),
-      runHidden(client, plugin, 'articleAction', { action, article }),
+      runHidden(client, plugin, 'action', { action, article }),
     )
   } catch (error) {
     toast(messageOf(error), { tone: 'error' })
@@ -291,17 +270,18 @@ export function PluginPage({ id }: { id: string }) {
     if (!plugin || !box.current) return
     const frame = frameFor(plugin)
     frame.className = 'size-full border-0'
-    const connection = connect(frame, plugin, client, 'page')
+    const connection = connect(frame, plugin, client, 'page', {})
     box.current.replaceChildren(frame)
-    void connection.hook('page', {})
     return () => {
       connection.close()
       frame.remove()
     }
   }, [plugin?.id, plugin?.code, plugin?.values, client, now])
-  if (!plugin)
-    return (
-      <div className="page-fill panel">
+  return (
+    <div className="page-fill panel">
+      {plugin ? (
+        <div ref={box} className="m-0.5 min-h-0 flex-1" />
+      ) : (
         <Empty
           title={t('This plugin is not installed')}
           action={
@@ -310,11 +290,7 @@ export function PluginPage({ id }: { id: string }) {
             </Button>
           }
         />
-      </div>
-    )
-  return (
-    <div className="page-fill panel">
-      <div ref={box} className="m-0.5 min-h-0 flex-1" />
+      )}
     </div>
   )
 }
@@ -346,9 +322,8 @@ function ArticlePanel({ about, plugin }: { about: About; plugin: Plugin }) {
     void about
       .then((article) => {
         if (!box.current) return
-        connection = connect(frame, plugin, client, 'panel', setHeight)
+        connection = connect(frame, plugin, client, 'panel', { article }, setHeight)
         box.current.replaceChildren(frame)
-        return connection.hook('articlePanel', { article })
       })
       .catch(() => {})
     return () => {
@@ -386,7 +361,7 @@ export function useNewArticleHooks(): void {
       })
       since = loadedAt
       if (articles.length === 0) return
-      for (const plugin of list.current) void runHidden(client, plugin, 'newArticles', { articles })
+      for (const plugin of list.current) void runHidden(client, plugin, 'background', { articles })
     }
     const stop = client.subscribe((event) => {
       if (event.type === 'changed' && event.topics.includes('articles') && !event.userId)
