@@ -191,6 +191,34 @@ test.describe('with a finger', () => {
     await expect(page).toHaveURL(/home$/)
   })
 
+  test('opens an article over its page in the Android app, and takes it away again', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const shell = { insets: () => '0 0 0 0', takePath: () => '', bars() {}, ready() {} }
+      Object.assign(window, { FlugpostShell: shell })
+    })
+    await page.goto('/#/home')
+    const home = page.locator('.home')
+    const story = home.getByRole('link', { name: /Flamingos return/ }).first()
+    await story.scrollIntoViewIfNeeded()
+    const place = await home.evaluate((box) => box.scrollTop)
+    // While it moves, parts of both pages are there. Nothing of the old one may stay.
+    const remains = page.locator('[data-glide], .leaving, .flight')
+    for (let round = 0; round < 2; round++) {
+      await story.tap()
+      await expect(page.locator('.reader-title')).toHaveText(/Flamingos return/)
+      await expect(remains).toHaveCount(0)
+      await expect(home).toBeHidden()
+      await page.goBack()
+      await expect(page.locator('.article')).toHaveCount(0)
+      await expect(remains).toHaveCount(0)
+      await expect(story).toBeVisible()
+      expect(await home.evaluate((box) => box.scrollTop)).toBe(place)
+      await expect(story.locator('.photo')).toBeVisible()
+    }
+  })
+
   test('keeps an article as wide as the screen', async ({ page }) => {
     await page.goto('/#/unread')
     await page.getByRole('link', { name: /Linux update costs/ }).tap()

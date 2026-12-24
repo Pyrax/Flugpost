@@ -40,6 +40,7 @@ import { HomeScreen, rememberOpened } from '../views/Home.tsx'
 import { useAlerts } from './alerts.ts'
 import { serverOffer } from './arrivals.ts'
 import { saveToBrowserFolder } from './folder.ts'
+import { homeStays } from './glide.ts'
 import { useKeys } from './keys.ts'
 import { softly, useMoves } from './moves.ts'
 import {
@@ -234,6 +235,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   const isHome = route.view === 'home' && !route.article
   // Behind an article or another page, Home stays as it is. So whoever comes back finds the same place at once.
   const [hasHome, setHasHome] = useState(isHome)
+  const stays = homeStays.use() && route.view === 'home'
   if (isHome && !hasHome) setHasHome(true)
   const nav = useNav(route).find(({ on }) => on)?.label
   const tab =
@@ -282,7 +284,7 @@ function Main({ theme }: { theme: ThemeModule }) {
       <main className="main" id="main" tabIndex={-1}>
         {hasHome && (
           <Careful place={`home ${isHome}`}>
-            <Activity mode={isHome ? 'visible' : 'hidden'}>
+            <Activity mode={isHome || stays ? 'visible' : 'hidden'}>
               <HomeScreen theme={theme} />
             </Activity>
           </Careful>
