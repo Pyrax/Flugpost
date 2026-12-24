@@ -34,6 +34,10 @@
 .origin > .prose > :first-child {
   margin-top: 0;
 }
+/* The line stands where the lines of the text begin. */
+.origin:has(> :dir(rtl)) {
+  direction: rtl;
+}
 .origin > summary {
   display: flex;
   align-items: center;
@@ -50,22 +54,27 @@
   border-radius: 2px;
 }
 .origin mark {
+  color: var(--ink);
   background: color-mix(in oklab, var(--ink) 12%, transparent);
 }
 
 /* It belongs to the words of a list, and not to the signs before them. */
-.part > .prose:has(> :is(ul, ol):last-child) + .origin {
+:where(.part > .prose:has(> :is(ul, ol):last-child)) + .origin {
   margin-inline-start: 1.575rem;
 }
 .reader-tools .icon-button[aria-pressed="true"] {
   background: color-mix(in oklab, currentColor 16%, transparent);
 }
 
+/* It gets its height in the same moment as the scroll position, also where every transition takes one millisecond. */
+.reader-body {
+  transition: none;
+}
 /* Beside the text, the older version needs a width of its own. The text itself stays where it is. */
 .reader-body:has(.compare) {
   container: reader / inline-size;
 }
-@container reader (min-width: 74rem) {
+@container reader (min-width: 84rem) {
   .compare > .part {
     display: grid;
     grid-template-columns: 100% min(26rem, (100cqw - 43rem) / 2 - 0.75rem);
