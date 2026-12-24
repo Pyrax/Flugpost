@@ -113,7 +113,9 @@ const withTyped = (list: string[], typed: string) => {
 export function nameOf({ from, subject }: MailChoice, senders: Sender[], folder?: string): string {
   const known = senders.find(({ address }) => address === from[0])
   const sender = known?.name || from[0]
-  return [sender, subject[0]].filter(Boolean).join(': ') || folder || t('Emails')
+  // Servers write it in capitals, whatever the person calls it.
+  const place = folder?.toUpperCase() === 'INBOX' ? t('Inbox') : folder
+  return [sender, subject[0]].filter(Boolean).join(': ') || place || t('Emails')
 }
 
 /** The choice of emails for a new feed, or for `feed`, and which emails fit it. */
