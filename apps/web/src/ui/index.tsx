@@ -1,5 +1,5 @@
 import { messageOf } from '@flugpost/app/data'
-import { t } from '@flugpost/app/language'
+import { number, t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import { ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import {
@@ -79,6 +79,10 @@ export function IconButton({
 export const Spinner = ({ className }: { className?: string }) => (
   <LoaderCircle aria-hidden className={cx('size-[1.1em] animate-spin', className)} />
 )
+
+/** The number beside a name, unless there is nothing to count. */
+export const Count = ({ value }: { value: number | undefined }) =>
+  value ? <span className="count">{number(value)}</span> : null
 
 export function Loading({ label = t('Loading') }: { label?: string }) {
   return (

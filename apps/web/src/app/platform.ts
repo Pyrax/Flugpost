@@ -64,6 +64,11 @@ export const setPlatform = (next: Platform) => {
   current = next
 }
 
+/** A phone, or a window as narrow as one. The styles change at the same width. */
+export const isNarrow = () => matchMedia('(max-width: 820px)').matches
+/** Whether people point with a finger here, and not with a mouse. */
+export const isTouch = () => matchMedia('(pointer: coarse)').matches
+
 /** Opens an address that belongs to another program, such as a note in Obsidian. */
 export function openProgram(address: string): void {
   if (current.openLink) current.openLink(address)

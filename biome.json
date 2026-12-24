@@ -86,17 +86,7 @@
       }
     },
     {
-      "includes": ["apps/web/src/reading/List.tsx", "apps/web/src/reading/Reader.tsx"],
-      "linter": {
-        "rules": {
-          "complexity": {
-            "noExcessiveLinesPerFunction": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["apps/web/src/app/App.tsx", "apps/web/src/style.css"],
+      "includes": ["apps/web/src/style.css"],
       "linter": {
         "rules": {
           "style": {

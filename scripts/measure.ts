@@ -30,13 +30,12 @@ const known: Known[] = [
   {
     rule: 'complexity/noExcessiveLinesPerFunction',
     name: 'Functions above 100 lines',
-    limit: 1,
-    worst: { name: 'Longest function', limit: 125 },
+    limit: 0,
   },
   {
     rule: 'style/noExcessiveLinesPerFile',
     name: 'Files above 600 lines',
-    limit: 2,
+    limit: 1,
     worst: { name: 'Longest file', limit: 1_100 },
   },
   { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 0 },

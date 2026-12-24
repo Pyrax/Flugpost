@@ -19,12 +19,13 @@ import type { Pending } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, ShieldQuestion, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { softly } from '../app/moves.ts'
+import { isNarrow, isTouch } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 
-export function Chat({ page }: { page?: boolean }) {
+function Chat({ page }: { page?: boolean }) {
   const { send: waiting } = chatPanel.use()
   const { chatId, about, turns, isLoading, isBusy } = useChat()
   const { data: ai } = useData('ai.state')
@@ -56,8 +57,7 @@ export function Chat({ page }: { page?: boolean }) {
     if (!value.trim() || isBusy) return
     setText('')
     // The keyboard of a phone would cover the answer.
-    if (matchMedia('(pointer: coarse)').matches && document.activeElement instanceof HTMLElement)
-      document.activeElement.blur()
+    if (isTouch() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
     if (!(await send(value.trim()))) setText(value)
   }
 
@@ -318,7 +318,7 @@ function ChatTools({ page }: { page?: boolean }) {
           label={t('Open as a page')}
           className="max-md:hidden"
           onClick={() => {
-            chatPanel.set((panel) => ({ ...panel, open: false }))
+            closeChat()
             navigate({ view: 'chat' })
           }}
         >
@@ -336,13 +336,15 @@ chatPanel.subscribe(() => {
   if (chatPanel.get().open !== isAsking.get()) softly(() => isAsking.set(chatPanel.get().open))
 })
 
+/** Leaves the chat as it is, for whoever opens it again. */
+export const closeChat = () => chatPanel.set((panel) => ({ ...panel, open: false }))
+
 /** The assistant next to the article, so both stay visible. */
 export function ChatPanel() {
   const open = isAsking.use()
-  const close = () => chatPanel.set((now) => ({ ...now, open: false }))
   // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone.
-  const coversAll = matchMedia('(max-width: 820px)').matches
-  useLayer(open && coversAll, close)
+  const coversAll = isNarrow()
+  useLayer(open && coversAll, closeChat)
   useEffect(() => {
     if (!open) return
     const before = document.activeElement
@@ -356,19 +358,19 @@ export function ChatPanel() {
       aria-label={t('Assistant')}
       className="chat-panel"
       onClick={({ target }) => {
-        if (coversAll && target instanceof Element && target.closest('a[href^="#"]')) close()
+        if (coversAll && target instanceof Element && target.closest('a[href^="#"]')) closeChat()
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()
-          close()
+          closeChat()
         }
       }}
     >
       <header className="pane-head">
         <h2 className="head flex-1 text-lg">{t('Assistant')}</h2>
         <ChatTools />
-        <IconButton label={t('Close')} onClick={close}>
+        <IconButton label={t('Close')} onClick={closeChat}>
           <X className="size-5" />
         </IconButton>
       </header>

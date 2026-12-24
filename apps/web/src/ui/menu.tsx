@@ -1,6 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { Check, Minus, Plus } from 'lucide-react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { isNarrow } from '../app/platform.ts'
 import { useLayer } from '../app/router.ts'
 import { cx } from './index.tsx'
 import { usePull } from './pull.ts'
@@ -30,7 +31,6 @@ export type MenuEntry = MenuItem | MenuSteps | 'line' | { heading: string } | fa
 type Place = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
 
 const buttons = 'button:not(:disabled)'
-const isNarrow = () => matchMedia('(max-width: 820px)').matches
 
 function put(menu: HTMLElement, from: Place, align: 'start' | 'end'): void {
   const { offsetWidth: width, offsetHeight: height } = menu
