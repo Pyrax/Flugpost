@@ -371,13 +371,40 @@ function fitting(texts: SentVersion[], space: number): SentVersion[] {
 export async function sentVersions(db: Db, userId: string, today: number): Promise<SentVersion[]> {
   const since = today - sentDays * day
   const wanted = await db.all<{ id: string }>(
-    `SELECT m.article_id AS id FROM marks m WHERE m.user_id = ? AND m.saved_at IS NOT NULL
-        AND EXISTS (SELECT 1 FROM versions v WHERE v.article_id = m.article_id AND v.user_id IN ('', ?))
-      UNION SELECT m.article_id FROM (SELECT id FROM articles WHERE edited_at > ?
-          UNION SELECT article_id FROM versions WHERE user_id = ? AND max(at, ifnull(back_at, 0)) > ?) e
-        JOIN marks m ON m.user_id = ? AND m.article_id = e.id WHERE m.opened_at IS NOT NULL`,
-    [userId, userId, since, userId, since, userId],
+    `SELECT m.article_id AS id FROM marks m WHERE m.user_id = ? AND m.saved_at > 0 AND ${hasVersions}
+      UNION SELECT m.article_id FROM ${editedAfter} WHERE m.opened_at IS NOT NULL`,
+    [userId, since, userId, since, userId],
   )
+  return versionsToSend(db, userId, wanted)
+}
+
+/** The same for what was edited, opened or kept after a point in time. */
+export async function changedVersions(
+  db: Db,
+  userId: string,
+  since: number,
+): Promise<SentVersion[]> {
+  const isSent = '(m.opened_at IS NOT NULL OR m.saved_at IS NOT NULL)'
+  const wanted = await db.all<{ id: string }>(
+    `SELECT m.article_id AS id FROM marks m WHERE m.user_id = ? AND m.updated_at > ? AND ${isSent} AND ${hasVersions}
+      UNION SELECT m.article_id FROM marks m WHERE m.user_id = ? AND m.saved_at > ? AND ${hasVersions}
+      UNION SELECT m.article_id FROM ${editedAfter} WHERE ${isSent}`,
+    [userId, since, userId, since, since, userId, since, userId],
+  )
+  return versionsToSend(db, userId, wanted)
+}
+
+const hasVersions = `EXISTS (SELECT 1 FROM versions v WHERE v.article_id = m.article_id AND v.user_id IN ('', m.user_id))`
+// With UNION, or without CROSS, SQLite goes through all articles and all marks instead of the few that were edited.
+const editedAfter = `(SELECT id FROM articles WHERE edited_at > ?
+    UNION ALL SELECT article_id FROM versions WHERE user_id = ? AND max(at, ifnull(back_at, 0)) > ?) e
+  CROSS JOIN marks m ON m.user_id = ? AND m.article_id = e.id`
+
+async function versionsToSend(
+  db: Db,
+  userId: string,
+  wanted: { id: string }[],
+): Promise<SentVersion[]> {
   if (wanted.length === 0) return []
   const known = await knownOf(
     db,
@@ -408,21 +435,6 @@ export async function sentVersions(db: Db, userId: string, today: number): Promi
       })
   )
 }
-
-/** Changes with what `sentVersions` returns. */
-export const printOfAll = (versions: SentVersion[]) =>
-  hashId(
-    JSON.stringify(
-      versions.map(({ id, at, backAt, title, content, whole }) => [
-        id,
-        at,
-        backAt,
-        title,
-        content,
-        whole,
-      ]),
-    ),
-  )
 
 /** What another device of this person had and this one did not. */
 export async function versionStatements(

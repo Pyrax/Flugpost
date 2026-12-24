@@ -425,6 +425,34 @@ test('versions may come before the article itself', async () => {
   expect(await edited(phone, id)).toBe(true)
 })
 
+test('a device that gets the versions before the mark still knows of the edit', async () => {
+  const { laptop, storage } = await shared([story(first)])
+  const id = await idOf(laptop)
+  await laptop.client.call('articles.track', { id, seconds: 5 })
+  // The mark is in the large file, and the versions only in the small one, which is read first.
+  laptop.pass(3 * day)
+  await laptop.sync()
+  laptop.pages[alpha] = rss('Alpha', [story(second)])
+  laptop.pass(5 * hour)
+  await laptop.engine.tick()
+  await laptop.sync()
+  const files = [...storage.files.values()].map(({ text }) => JSON.parse(text))
+  const counts = files.map(({ marks, versions }) => `${marks.length} ${versions.length}`)
+  expect(counts.sort()).toEqual(['0 0', '0 2', '1 0'])
+
+  const tablet = await setup(
+    { [alpha]: rss('Alpha', [story(second)]) },
+    { kind: 'phone' },
+    storage.http,
+  )
+  tablet.pass(4 * day)
+  await tablet.client.call('feeds.add', { url: alpha })
+  await tablet.client.call('sync.connect', place)
+  await tablet.client.call('sync.now', {})
+  expect(await versionsOf(tablet, id)).toEqual([first, second])
+  expect((await tablet.client.call('articles.get', { id })).editedSinceRead).toBe(true)
+})
+
 test('a page that is loaded before the feed brings the edit makes no version of its own', async () => {
   const { laptop, phone } = await shared([story(first)])
   const id = await idOf(laptop)
@@ -461,6 +489,7 @@ test('a device with only a bookmark knows its whole text among the versions', as
   await laptop.visit([story(second)])
   laptop.pages[link] = page('Fifteen people were injured.')
   await load()
+  laptop.pass(5)
   await laptop.sync()
   phone.pages[alpha] = rss('Alpha', [])
   phone.pass(2 * day)

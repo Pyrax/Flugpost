@@ -4,8 +4,9 @@ import type { Db, Statement, Value } from './db.ts'
 /** SQLite as it comes with Node. Used by the server, the tests and the demo. */
 export function openNodeDb(path: string): Db & { close(): void } {
   const db = new DatabaseSync(path)
+  // After a large change, the file beside the database would keep its size for good without a limit.
   db.exec(
-    'PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000',
+    'PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_size_limit = 4000000',
   )
   const prepared = new Map<string, StatementSync>()
   const prepare = (sql: string) => {
