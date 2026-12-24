@@ -88,6 +88,7 @@ const variables = Object.fromEntries(
           '--cite': muted,
           '--hall': mode === 'dark' ? '#05090B' : '#E3E8E9',
           '--hall-0': fade(mode === 'dark' ? '#05090B' : '#E3E8E9', 0),
+          '--hall-9': fade(mode === 'dark' ? '#05090B' : '#E3E8E9', 0.9),
         },
       ]
     }),

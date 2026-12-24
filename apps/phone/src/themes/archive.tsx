@@ -167,7 +167,7 @@ function Front({ home, picks }: { home: HomeModel; picks: Picks }) {
           ) : (
             <view style={{ height: '56px' }} />
           )}
-          <view className="flex w-full flex-col px-5 pt-3">
+          <view className="hall-edge flex w-full flex-col px-5 pt-3">
             <text className="font-head text-3xl text-scene leading-head tracking-head">
               {titleOf(front)}
             </text>
@@ -180,10 +180,10 @@ function Front({ home, picks }: { home: HomeModel; picks: Picks }) {
           </view>
         </StoryTap>
       ) : null}
-      <view className="px-5 pt-3">
+      <view className="hall-ground px-5 pt-3">
         <TimeBar home={home} at={at} onMove={setAt} />
       </view>
-      <view className="mt-2 flex flex-col px-5 pb-6">
+      <view className="hall-ground flex flex-col px-5 pt-2 pb-6">
         {shelf.map((article) => (
           <StoryTap
             key={article.id}

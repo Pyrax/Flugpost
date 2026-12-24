@@ -7,6 +7,10 @@
   font-size: 1rem;
   color: var(--ink);
 }
+/* Without this, Android draws the lines that text-maxline leaves out, over whatever comes next. */
+text {
+  text-overflow: ellipsis;
+}
 .font-body {
   letter-spacing: 0;
 }
@@ -203,6 +207,13 @@
 /* Archive */
 .hall-shade {
   background-image: linear-gradient(to bottom, var(--hall) 20%, var(--hall-0) 100%);
+}
+/* The page moves over the photos on the walls, and its text has to stay readable there. */
+.hall-edge {
+  background-image: linear-gradient(to bottom, var(--hall-0) 0%, var(--hall-9) 40%);
+}
+.hall-ground {
+  background-color: var(--hall-9);
 }
 .exhibit {
   box-shadow: 0px 14px 34px 0px rgba(0, 0, 0, 0.45);

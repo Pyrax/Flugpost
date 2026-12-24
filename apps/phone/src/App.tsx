@@ -277,6 +277,8 @@ function Toasts() {
 /** The way back: first the sheet, then the screen, then the app itself. */
 function useSurroundings() {
   useEffect(() => {
+    // Android often tells the size of its bars before anyone listens.
+    around.set(surroundings())
     const stops = [
       listen('surroundings', () => around.set(surroundings())),
       listen('back', () => (hasSheet() ? closeSheet() : goBack())),

@@ -135,6 +135,8 @@ class MainActivity : AppCompatActivity() {
     fun ready(isLight: Boolean) = runOnUiThread {
         isReady = true
         bars(isLight)
+        // The page hears nothing before it is there.
+        tell()
     }
 
     /** Dark symbols in the status bar on a light page, and the other way around. */
