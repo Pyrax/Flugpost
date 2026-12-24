@@ -37,7 +37,6 @@ import {
   type Route,
 } from './router.ts'
 import { useTheme } from './themes/index.ts'
-import { times } from './ui/flight.tsx'
 import { cx, Problem, Tap } from './ui/index.tsx'
 import { closeSheet, hasSheet, Sheets, useHasSheet } from './ui/sheet.tsx'
 import { Chat } from './views/Chat.tsx'
@@ -170,20 +169,17 @@ function Screens() {
   if (old) layers.splice(old.way === 'over' ? layers.length : layers.length - 1, 0, old.place)
   const isCovered = covers === top.key
 
-  // A screen tells when its movement is over. A slow phone may only begin with it when a clock says that it is done,
-  // and would show nothing at all in between. The clocks are for the case that nobody tells anything.
+  // A screen tells when its movement is over. By the clock, a slow phone would hide the old screen before it has even
+  // begun to draw the new one. The long times here are only for the case that nobody tells anything.
   useEffect(() => {
     if (isCovered) return
-    const timer = setTimeout(() => arrived.set(top.key), still ? 0 : 1200)
+    const timer = setTimeout(() => arrived.set(top.key), still ? 0 : patience)
     return () => clearTimeout(timer)
   }, [isCovered, top.key, still])
   useEffect(() => {
     if (!gone || (gone.way === 'under' && !isCovered)) return
     const isInstant = still || gone.way === 'under'
-    const timer = setTimeout(
-      () => leaving.set(undefined),
-      isInstant ? 0 : gone.place.article ? times.back + 40 : 600,
-    )
+    const timer = setTimeout(() => leaving.set(undefined), isInstant ? 0 : patience)
     return () => clearTimeout(timer)
   }, [gone, isCovered, still])
 
@@ -247,6 +243,8 @@ function Screens() {
     </view>
   )
 }
+
+const patience = 4000
 
 /** One object for each screen, so that nothing in it is drawn again without need. */
 const contexts = new Map<number, { isPushed: boolean; key: number }>()

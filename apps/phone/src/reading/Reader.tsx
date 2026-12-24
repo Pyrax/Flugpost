@@ -40,7 +40,15 @@ import {
 } from 'lucide'
 import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { around } from '../look.ts'
-import { arrived, goBack, type Leaving, navigate, type Place, type Route } from '../router.ts'
+import {
+  arrived,
+  goBack,
+  hasLeft,
+  type Leaving,
+  navigate,
+  type Place,
+  type Route,
+} from '../router.ts'
 import { useTheme } from '../themes/index.ts'
 import {
   arriving,
@@ -110,10 +118,12 @@ export function Reader({ place, leaving }: { place: Place; leaving: Leaving | un
   // for one that has yet to come from the internet.
   const hasPhoto = Boolean(article?.imageUrl)
   const patience = !hasPhoto ? 40 : place.from?.photo || place.from?.ship ? 600 : 250
+  const [isLaidOut, setIsLaidOut] = useState(false)
   useEffect(() => {
+    if (!isLaidOut) return
     const timer = setTimeout(ready, patience)
     return () => clearTimeout(timer)
-  }, [patience, ready])
+  }, [isLaidOut, patience, ready])
 
   const isWide = isOnPicture && hasPhoto
   const [isPast, setIsPast] = useState(false)
@@ -140,8 +150,12 @@ export function Reader({ place, leaving }: { place: Place; leaving: Leaving | un
         <view
           className="absolute inset-0 bg-panel"
           style={arriving(phase, 'ground')}
+          bindlayoutchange={() => setIsLaidOut(true)}
           bindtransitionend={() => {
             if (phase === 'here') arrived.set(key)
+            // The photo needs a little longer for its way back than the ground.
+            else if (phase === 'after')
+              setTimeout(() => leaving && hasLeft(leaving), times.back - 160)
           }}
         />
         {article ? (

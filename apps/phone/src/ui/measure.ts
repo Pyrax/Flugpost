@@ -42,7 +42,7 @@ export const rectOf = (id: string): Promise<Rect | undefined> =>
         })
         .exec()
     }),
-    wait(200),
+    wait(400),
   ])
 
 /** Moves something from its own place to another one, large enough to cover it. */

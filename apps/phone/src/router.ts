@@ -34,6 +34,10 @@ const place = (route: Route, from?: Spots): Place => ({ ...route, key: next++, f
 
 export const places = store<Place[]>([{ view: 'home', key: 0 }])
 export const leaving = store<Leaving | undefined>(undefined)
+/** Only takes the screen away that is meant, because another one may have begun to leave since then. */
+export const hasLeft = (gone: Leaving) => {
+  if (leaving.get() === gone) leaving.set(undefined)
+}
 /** The key of the last screen that covers everything below it. */
 export const arrived = store(0)
 
