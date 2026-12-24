@@ -26,6 +26,8 @@ interface Shown {
 }
 /** What was on the board when it left the screen. The next board takes over from there. */
 let left: Shown | undefined
+/** What each board showed last. Home keeps its board while another page is there. */
+const kept = new WeakMap<HTMLCanvasElement, Shown>()
 
 /** A change from one photo to the next. The times count from its start, and what may never happen is infinite. */
 interface Change {
@@ -121,7 +123,7 @@ export function showOnBoard(
 ): () => void {
   const context = board.getContext('2d')
   const start = performance.now()
-  const last = left && start - left.at < 300 ? left : undefined
+  const last = left && start - left.at < 300 ? left : kept.get(board)
   left = undefined
   const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches
   const isSame = last?.isWhole && last.photo === photo
@@ -181,7 +183,9 @@ export function showOnBoard(
     cancelAnimationFrame(frame)
     const [picture, copy] = paper()
     copy?.drawImage(board, 0, 0)
-    if (change.before || change.after)
+    if (change.before || change.after) {
       left = { photo, picture, isWhole: Boolean(whole), place, at: performance.now() }
+      kept.set(board, left)
+    }
   }
 }

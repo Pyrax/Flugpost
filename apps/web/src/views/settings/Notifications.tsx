@@ -125,7 +125,7 @@ export function Notifications() {
 }
 
 /** Without the permission of the browser or of Android, nothing would ever show up. */
-function Permission() {
+export function Permission() {
   const [state, setState] = useState(platform().noticeState())
   const { kind, openNoticeSettings } = platform()
   const isPhone = kind === 'phone'

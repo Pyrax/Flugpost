@@ -432,6 +432,7 @@ test('searches in texts and outlets, with exceptions and filters', async () => {
   expect(await search('python OR rust')).toEqual(['Rust', 'Python'])
   expect(await search('"new language"')).toEqual(['Rust'])
   expect(await search('site:alpha before:2026-12-22')).toEqual(['Python', 'C++'])
+  expect(await search('feed:alpha intitle:python')).toEqual(['Python'])
   expect(await search('is:unread nothing')).toEqual([])
   expect(await search('"new lang"')).toEqual([])
   expect(await search('c++')).toEqual(['C++'])
@@ -439,6 +440,28 @@ test('searches in texts and outlets, with exceptions and filters', async () => {
   expect(await search('🚀')).toEqual(['C++'])
   expect(await search('folder:code language')).toEqual(['Rust', 'Python'])
   expect(await search('"')).toHaveLength(3)
+})
+
+test('shows what was bookmarked last at the top, on every page of the list', async () => {
+  const { client, pass } = await setup({
+    [alpha]: rss('Alpha', [
+      { title: 'New', age: 1 },
+      { title: 'Older', age: 5 },
+      { title: 'Oldest', age: 9 },
+    ]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const { articles } = await client.call('articles.list', {})
+  for (const title of ['Older', 'New', 'Oldest']) {
+    const id = articles.find((article) => article.title === title)?.id ?? ''
+    await client.call('articles.mark', { ids: [id], bookmarked: true })
+    pass(1)
+  }
+  const list = (cursor?: string) =>
+    client.call('articles.list', { view: 'bookmarks', limit: 2, cursor })
+  const first = await list()
+  expect(first.articles.map(({ title }) => title)).toEqual(['Oldest', 'New'])
+  expect((await list(first.cursor)).articles.map(({ title }) => title)).toEqual(['Older'])
 })
 
 test('a feed that moved keeps its name, folder and options', async () => {

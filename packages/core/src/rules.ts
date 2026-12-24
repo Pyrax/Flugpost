@@ -7,7 +7,7 @@ export const ruleSpec = z.object({
     .max(100)
     .default([])
     .describe(
-      'Words or phrases to look for. Wrap in slashes for a regular expression without look-around and back-references, such as /CVE-\\d+/.',
+      'Words or phrases to look for. Whole words only, and a word also finds its plural. Wrap in slashes for a regular expression without look-around and back-references, such as /CVE-\\d+/.',
     ),
   match: z.enum(['any', 'all']).default('any'),
   fields: z
@@ -56,6 +56,22 @@ export function isUsable(term: string): boolean {
   return !custom || compilePattern(custom) !== undefined
 }
 
+/** A word in the singular also finds its plural, and the other way round. The first ending that fits counts. */
+const forms: [ending: RegExp, forms: string][] = [
+  [/([^aeiou])y$/i, '$1(?:y|ies)'],
+  [/ies$/i, '(?:ies|ie|y)'],
+  [/(\p{L}{3}[^su])s$/iu, '$1s?'],
+  [/([sxz]|[cs]h)$/i, '$1(?:es)?'],
+  // The plural of many German words.
+  [/e$/i, 'e(?:s|n)?'],
+  [/([\p{L}])$/u, '$1s?'],
+]
+function withPlural(word: string): string {
+  if (!/\p{L}{3}$/u.test(word)) return word
+  const [ending, form] = forms.find(([ending]) => ending.test(word)) ?? []
+  return ending && form ? word.replace(ending, form) : word
+}
+
 const cache = new Map<string, Pattern>()
 
 function matcher(term: string): Pattern {
@@ -63,7 +79,7 @@ function matcher(term: string): Pattern {
   if (!pattern) {
     const custom = customPattern(term)
     // Whole words only, so that "AI" does not match "said".
-    const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+    const literal = withPlural(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'))
     pattern =
       (custom && compilePattern(custom)) ||
       new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, 'iu')

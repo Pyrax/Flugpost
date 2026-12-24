@@ -39,6 +39,7 @@ export function Discover() {
         <SearchField
           className="min-w-48"
           label={t('Outlet, service or address')}
+          placeholder={t('Name or address')}
           value={query}
           onChange={(event) => finder.setText(event.target.value)}
           onKeyDown={(event) => {

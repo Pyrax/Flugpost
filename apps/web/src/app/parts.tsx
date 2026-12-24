@@ -36,6 +36,7 @@ function part<Props extends object>(load: Load<Props>) {
 /** Views that are loaded after the start, so that the first page appears sooner. */
 export const Summaries = part(() => import('../views/Summaries.tsx').then((m) => m.Summaries))
 export const Feeds = part(() => import('../views/Feeds.tsx').then((m) => m.Feeds))
+export const FeedTools = part(() => import('../views/Feeds.tsx').then((m) => m.FeedTools))
 export const SettingsView = part(() =>
   import('../views/settings/index.tsx').then((m) => m.SettingsView),
 )

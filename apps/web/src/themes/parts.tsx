@@ -42,6 +42,7 @@ export function Story({
     <a
       href={storyPath(article)}
       className={cx('story', `story-${look}`)}
+      data-id={article.id}
       data-read={article.read}
       data-alert={home.isAlert(article) || undefined}
     >
