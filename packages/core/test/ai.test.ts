@@ -510,6 +510,21 @@ test('waits for an AI that cannot be reached, and tells why it wrote no summary'
   expect(await trouble()).toBeUndefined()
 })
 
+test('does not pay again and again for a summary that breaks off', async () => {
+  const { client, engine, bodies, pass } = await withAi(() => ({
+    choices: [{ message: { content: 'Half' }, finish_reason: 'error' }],
+  }))
+  await client.call('settings.update', { ai: { titles: 'never' } })
+  await engine.tick()
+  pass(19 * 60)
+  for (let round = 0; round < 6; round++) {
+    await engine.tick()
+    pass(10)
+  }
+  expect(bodies).toHaveLength(2)
+  expect((await client.call('summaries.list', {}))[0]).toMatchObject({ model: null })
+})
+
 test('writes the first summary on the same day when its time is still to come', async () => {
   const { client, engine, pass } = await setup({
     [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]),

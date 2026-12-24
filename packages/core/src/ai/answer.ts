@@ -100,7 +100,11 @@ const meanings: [status: number[], words: RegExp, text: string][] = [
 
 /** The connection is the problem and not the question, so the same one may work a moment later. */
 const ofConnection = (text: string) => new UserError(text, 503)
-export const brokenOff = () => ofConnection('The AI service broke off its answer. Try again.')
+const half = 'The AI service broke off its answer. Try again.'
+export const brokenOff = () => ofConnection(half)
+/** Whether a question did not even get there. Half an answer costs as much as a whole one. */
+export const isUnreached = (error: unknown) =>
+  error instanceof UserError && error.status === 503 && error.message !== half
 
 /** Nobody waits for this text right now. */
 export const stopped = () => new UserError('Flugpost stopped writing this text.', 409)

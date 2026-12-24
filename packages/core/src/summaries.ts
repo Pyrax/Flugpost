@@ -1,4 +1,4 @@
-import { noUse } from './ai/answer.ts'
+import { isUnreached, noUse } from './ai/answer.ts'
 import { askFor } from './ai/ask.ts'
 import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
@@ -415,9 +415,8 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
     }
   } catch (error) {
     // The connection is no fault of the AI, and is often back soon.
-    const isUnreachable = error instanceof UserError && error.status === 503
     await keep(
-      isUnreachable
+      isUnreached(error)
         ? { ...state, waitsUntil: Math.min(waitsUntil, now() + longestWait(time)) }
         : { ...state, failures: failures + 1 },
     )
