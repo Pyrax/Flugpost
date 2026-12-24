@@ -35,14 +35,15 @@ export function useFollow(open?: (id: string) => void) {
     async follow(feed: { url: string; title: string }) {
       setBusy(feed.url)
       const { url, title: name } = feed
-      const result = await client.call('feeds.add', { url, title: name }).catch(() => undefined)
+      let problem = t('{name} could not be added right now. Try again later.', { name })
+      const result = await client.call('feeds.add', { url, title: name }).catch((error) => {
+        // Nobody typed an address here, so the engine's advice about it would not help. Only a demo knows better.
+        if (error.status === 501) problem = messageOf(error)
+      })
       setBusy(undefined)
       if (!result) {
         play('error')
-        // Nobody typed an address here, so the engine's advice about it would not help.
-        toast(t('{name} could not be added right now. Try again later.', { name }), {
-          tone: 'error',
-        })
+        toast(problem, { tone: 'error' })
         return undefined
       }
       play('save')

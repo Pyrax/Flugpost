@@ -1,11 +1,13 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test'
 
-/** Every flow also fails when the page logs an error. */
+/** Every flow also fails when a page logs an error. */
 const test = base.extend<{ page: Page }>({
   page: async ({ page }, use) => {
     const errors: string[] = []
-    page.on('pageerror', (error) => errors.push(String(error)))
-    page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
+    page.context().on('weberror', (error) => errors.push(String(error.error())))
+    page
+      .context()
+      .on('console', (message) => message.type() === 'error' && errors.push(message.text()))
     await use(page)
     expect(errors).toEqual([])
   },
@@ -24,6 +26,75 @@ test('read, bookmark and find an article again', async ({ page }) => {
   await page.keyboard.press('/')
   await page.keyboard.type('flamingo')
   await expect(page.getByRole('link', { name: /Flamingos return/ })).toBeVisible()
+})
+
+test('the demo keeps what was changed, also in another tab, until it is reset', async ({
+  page,
+}) => {
+  await page.goto('/#/bookmarks')
+  const bookmark = page.getByRole('link', { name: /Night trains return/ })
+  await expect(page.getByRole('link', { name: /The library that stays open/ })).toBeVisible()
+  await expect(bookmark).toBeHidden()
+  const other = await page.context().newPage()
+  await other.goto('/#/unread')
+  await other.getByRole('link', { name: /Night trains return/ }).click()
+  await expect(other.getByRole('heading', { level: 1, name: /Night trains/ })).toBeVisible()
+  await other.keyboard.press('s')
+  // Chrome slows down what is in the background.
+  await page.bringToFront()
+  await expect(bookmark).toBeVisible()
+  await page.reload()
+  await expect(bookmark).toBeVisible()
+
+  await page.getByRole('link', { name: 'Demo' }).click()
+  await page.getByRole('button', { name: 'Reset the demo' }).click()
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect(page.getByText('This is a demo of the feed reader')).toBeVisible()
+  await page.getByRole('link', { name: 'Bookmarks' }).click()
+  await expect(page.getByRole('link', { name: /The library that stays open/ })).toBeVisible()
+  await expect(bookmark).toBeHidden()
+})
+
+test('an older demo begins anew and keeps the settings, and a broken one does no harm', async ({
+  page,
+}) => {
+  await page.route('/empty', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<link rel="icon" href="data:,">' }),
+  )
+  /** Changes what the browser has kept, from a page without the app. */
+  const change = async (values: object) => {
+    await page.goto('/empty')
+    await page.evaluate(
+      (values) =>
+        new Promise((resolve) => {
+          const opening = indexedDB.open('flugpost-demo')
+          opening.onsuccess = () => {
+            const store = opening.result.transaction('values', 'readwrite').objectStore('values')
+            const reading = store.get('demo')
+            reading.onsuccess = () => {
+              store.put({ ...reading.result, ...values }, 'demo').onsuccess = resolve
+            }
+          }
+        }),
+      values,
+    )
+    await page.goto('/#/settings/appearance')
+  }
+  const colors = page.getByRole('radio', { name: 'High contrast' })
+  await page.goto('/#/settings/appearance')
+  await page.locator('label', { hasText: 'High contrast' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-picture', 'false')
+  await page.reload()
+  await expect(colors).toBeChecked()
+
+  await change({ content: 'older' })
+  await expect(page.getByText(/^The demo was renewed/)).toBeVisible()
+  await expect(colors).toBeChecked()
+
+  await change({ piece: 'broken' })
+  await expect(page.getByText(/^The demo was renewed/)).toBeVisible()
+  await page.getByRole('link', { name: 'Home' }).click()
+  await expect(page.getByRole('link', { name: /Night trains return/ })).toBeVisible()
 })
 
 test('the assistant changes settings and folders only after a yes', async ({ page }) => {
@@ -164,6 +235,8 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
       await expect(nav.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
       expect(Math.abs((await left()) - place)).toBeLessThan(2)
     }
+    await page.setViewportSize({ width: 320, height: 640 })
+    await expect(page.getByRole('button', { name: 'Settings' })).toBeInViewport({ ratio: 1 })
     // An article that was opened on Home has to scroll in every theme.
     await page.setViewportSize({ width: 1280, height: 420 })
     await page
