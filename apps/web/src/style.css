@@ -45,7 +45,6 @@
   --tree: 250px;
   --list: clamp(320px, 30vw, 430px);
   --top: 76px;
-  --speed: 260ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   /* What the bars of a phone cover. The Android app sets them itself, see app/shell.ts. */
   --inset-top: env(safe-area-inset-top);

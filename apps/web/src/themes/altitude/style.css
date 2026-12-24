@@ -82,7 +82,6 @@
   /* A column beside the feeds */
   .app:has(.reading[data-tree="true"]) {
     @media (min-width: 1181px) {
-      --scene-w: var(--tree);
       /* Names of feeds stand all the way down, so the clouds stay calm behind them. */
       --veil: 78%;
       > .scene {
