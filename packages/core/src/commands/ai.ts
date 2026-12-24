@@ -361,7 +361,9 @@ const rewrite = command({
     // From the title alone, an AI would make something up. It can still translate the title.
     if (style !== 'translate' && !wish.text.trim())
       throw new UserError('This article has no text that AI could rewrite.')
-    const work = rewriteArticle(context, wish).then((written) => save(context, article, written))
+    const work = rewriteArticle(context, wish).then(({ content, ...written }) =>
+      save(context, article, { ...written, content: content || null }),
+    )
     const isOver = () => {}
     rewriting.set(userId, work.then(isOver, isOver))
     await work

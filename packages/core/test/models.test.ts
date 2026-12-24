@@ -472,6 +472,20 @@ test('does not take half an answer for a rewritten article', async () => {
   expect((await rewrite()).change?.content).toBe('One.\n\nTwo "three".')
 })
 
+test('makes nothing up for an article without a text, but translates its title', async () => {
+  const feed = 'https://alpha.example/feed'
+  const reply = () => said('{"title": "Nur ein Titel", "text": ""}')
+  const { client, pages, asked } = await connected('mistral', { reply })
+  pages[feed] = rss('Alpha', [{ title: 'Only a title', text: ' ' }])
+  await client.call('feeds.add', { url: feed })
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  await expect(client.call('articles.rewrite', { id, style: 'points' })).rejects.toThrow('no text')
+  expect(asked).toEqual([])
+  const wish = { id, style: 'translate', language: 'German' } as const
+  const { title, change } = await client.call('articles.rewrite', wish)
+  expect([title, change?.content]).toEqual(['Nur ein Titel', null])
+})
+
 test('tells what a refusal means', () => {
   const cases: [number, string, string][] = [
     [401, 'You have insufficient permissions. Missing scopes: model.request', 'lacks a permission'],

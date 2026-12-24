@@ -144,7 +144,8 @@ async function rewriteWhole(
       by = model
       if (!isCut) {
         setTitle(titleIn(text))
-        return contentOf(text, before)
+        // An article without a text only has a title to translate.
+        return part && contentOf(text, before)
       }
       const more = finishedIn(text)
       if (round === mostRounds) {
