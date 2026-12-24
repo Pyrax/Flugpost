@@ -605,8 +605,10 @@
     inset: 0 1.25rem auto;
     border-top: 1px solid var(--line);
   }
-  .row:hover {
-    background: color-mix(in oklab, var(--ink) 4%, transparent);
+  @media (hover: hover) {
+    .row:hover {
+      background: color-mix(in oklab, var(--ink) 4%, transparent);
+    }
   }
   .row[aria-current] {
     background: color-mix(in oklab, var(--accent) 10%, transparent);

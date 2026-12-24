@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { platform } from '../app/platform.ts'
 import { navigate } from '../app/router.ts'
+import { useShell } from '../app/shell.ts'
 import { play } from '../app/sound.ts'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, cx, Segments } from '../ui/index.tsx'
@@ -24,6 +25,7 @@ export function Welcome({
   onSync: () => void
 }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
+  useShell(true)
   const run = useRun()
   return (
     <div className="app" data-view="welcome" data-kind="welcome">

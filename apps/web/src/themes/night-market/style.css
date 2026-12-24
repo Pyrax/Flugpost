@@ -290,8 +290,10 @@
     --ai: #7eeaff;
     --alert: #f6e11e;
   }
-  .story-lead:hover {
-    filter: brightness(1.08);
+  @media (hover: hover) {
+    .story-lead:hover {
+      filter: brightness(1.08);
+    }
   }
   .stalls {
     display: grid;
@@ -315,9 +317,11 @@
     font-size: 1rem;
     font-weight: 500;
   }
-  .story-stall:hover,
-  .story-alert:hover {
-    --edge: var(--accent);
+  @media (hover: hover) {
+    .story-stall:hover,
+    .story-alert:hover {
+      --edge: var(--accent);
+    }
   }
   .story-alert {
     --cut: 20px;

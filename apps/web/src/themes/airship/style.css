@@ -116,9 +116,11 @@
     /* Room for the lower ends of letters, which reach out of such narrow lines. */
     padding-bottom: 0.22em;
   }
-  .story-lead:hover .story-title {
-    text-decoration-thickness: 3px;
-    text-underline-offset: 0.08em;
+  @media (hover: hover) {
+    .story-lead:hover .story-title {
+      text-decoration-thickness: 3px;
+      text-underline-offset: 0.08em;
+    }
   }
   .story-lead .story-excerpt {
     max-width: 34em;
@@ -154,8 +156,10 @@
     overflow: hidden;
     transition: translate 200ms var(--ease);
   }
-  .story-card:hover {
-    translate: 0 -4px;
+  @media (hover: hover) {
+    .story-card:hover {
+      translate: 0 -4px;
+    }
   }
   .story-card .photo {
     width: 100%;

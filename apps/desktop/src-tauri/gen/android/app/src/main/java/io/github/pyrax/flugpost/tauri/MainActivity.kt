@@ -7,11 +7,13 @@ import android.os.Bundle
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import kotlin.system.exitProcess
 
 /** The window around the web app. It does the same around the page as the app in apps/phone, so that both compare. */
 class MainActivity : TauriActivity() {
@@ -34,8 +36,22 @@ class MainActivity : TauriActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
     }
 
+    /**
+     * The first screen is left like every other app, which stays ready in the background. Closing the window instead
+     * would leave Tauri without one, and the next start would show nothing.
+     */
+    override val handleBackNavigation = false
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (!isChangingConfigurations) exitProcess(0)
+    }
+
     override fun onWebViewCreate(webView: WebView) {
         web = webView
+        onBackPressedDispatcher.addCallback(this) {
+            if (webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
+        }
         webView.setBackgroundColor(getColor(R.color.start))
         webView.addJavascriptInterface(Shell(), "FlugpostShell")
         // This build is only for comparing, so chrome://inspect may look inside.

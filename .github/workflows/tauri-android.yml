@@ -61,7 +61,7 @@ jobs:
 
   try:
     needs: build
-    strategy: { fail-fast: false, matrix: { api: [35, 36] } }
+    strategy: { fail-fast: false, matrix: { api: [35, 36, "37.0"] } }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -97,7 +97,7 @@ jobs:
       - if: always()
         run: |
           cd /tmp/out
-          for f in *.png; do convert "$f" -resize 50% "${f%.png}.jpg" && rm "$f"; done
+          for f in *.png; do ffmpeg -v error -i "$f" -vf scale=540:-1 -q:v 3 "${f%.png}.jpg" && rm "$f"; done
           # A film as one picture: ten frames for every second, from left to right.
           for f in *.mp4; do ffmpeg -v error -i "$f" -vf "fps=10,scale=150:-1,tile=16x12" -frames:v 1 "${f%.mp4}-frames.jpg"; done
           tail -c 200000 logcat.txt > l.txt && mv l.txt logcat.txt

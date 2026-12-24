@@ -144,7 +144,10 @@ const go = async (hash) => {
 }
 const open = async () => {
   shell(`am force-stop ${app}`)
-  const answer = shell(`am start -W -n ${app}/.MainActivity`, 60_000)
+  const answer = shell(
+    `am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app}/.MainActivity`,
+    60_000,
+  )
   log('started', answer.match(/TotalTime: \d+/)?.[0] ?? answer.slice(0, 200))
   await connect()
   await until(() => Boolean(document.querySelector('.app')))
@@ -239,7 +242,7 @@ await step('first start', async () => {
   await snap('a1-welcome', 2500)
 })
 await step('add a website over the network, with the keyboard', async () => {
-  await tap('.page-inner input:not([type="checkbox"])')
+  await tap('.page-inner form input')
   await sleep(2500)
   shell('input text http://10.0.2.2:8082/')
   await sleep(1000)
@@ -257,7 +260,7 @@ await step('add a website over the network, with the keyboard', async () => {
   await tap('.page-inner button', 'Continue')
   await sleep(1500)
   await snap('a3-look')
-  await tap('.page-inner button', 'Start')
+  await tap('.page-inner button', 'Start reading')
   await until(() => document.querySelector('#main')?.textContent.includes('Paulo'))
   await snap('a4-home', 3000)
 })
@@ -357,7 +360,7 @@ await step('a list scrolls, and keeps its place', async () => {
   })
   await film('d-list', 6, async () => {
     for (let i = 0; i < 3; i++) {
-      shell(`input swipe ${x} ${from} ${x} ${to} 180`)
+      shell(`input swipe ${x} ${from} ${x} ${to} 320`)
       await sleep(900)
     }
   })
@@ -378,7 +381,7 @@ await step('a list scrolls, and keeps its place', async () => {
   shell(`input tap ${at} ${y}`)
   await until(() => Boolean(document.querySelector('.reader-text')))
   await sleep(1500)
-  shell(`input swipe ${x} ${from} ${x} ${to} 180`)
+  shell(`input swipe ${x} ${from} ${x} ${to} 320`)
   await sleep(1200)
   log('article at', await ask(() => document.querySelector('.reader').scrollTop))
   await snap('d2-article')
@@ -428,7 +431,8 @@ await step('follows the system into the night', async () => {
     ]),
   )
   await go('#/feeds')
-  await snap('f1-night', 1500)
+  await until(() => document.querySelector('#main').textContent.includes('Hafenpost'))
+  await snap('f1-night', 4000)
   shell('cmd uimode night no')
 })
 await step('leaves with the back button and comes back', async () => {
@@ -439,9 +443,12 @@ await step('leaves with the back button and comes back', async () => {
   const front = () =>
     shell('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity" | head -1')
   const away = front()
-  shell(`am start -n ${app}/.MainActivity`)
+  shell(
+    `am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app}/.MainActivity`,
+  )
   await sleep(4000)
   const here = front()
+  await ask(() => document.querySelector('.home a').textContent)
   log('away', away, 'here', here)
   check(!away.includes(app) && here.includes(app), 'did not leave or did not come back')
   await snap('g1-again')
@@ -451,7 +458,7 @@ if (process.env.LYNX) {
     log('install', adb(['install', '-r', process.env.LYNX], 180_000).trim())
     const both = shell('pm list packages flugpost')
     log(both)
-    check(both.includes('flugpost\n') && both.includes('flugpost.tauri'), 'one of them is missing')
+    check(/flugpost$/m.test(both) && both.includes('flugpost.tauri'), 'one of them is missing')
     for (const name of ['io.github.pyrax.flugpost', app])
       log(
         name,

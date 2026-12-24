@@ -493,10 +493,12 @@ body:has(.chat-panel) .toasts {
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
-.story:hover .story-title {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.16em;
+@media (hover: hover) {
+  .story:hover .story-title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.16em;
+  }
 }
 .story[data-read="true"] .story-title {
   opacity: 0.72;
