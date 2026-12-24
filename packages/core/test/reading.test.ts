@@ -449,6 +449,10 @@ test('mute rules also count for articles that are already here, and can be taken
     count: 1,
     titles: ['Football tonight'],
   })
+  // A plural finds the singular here too.
+  expect(await client.call('rules.try', { spec: { terms: ['studies'] } })).toMatchObject({
+    count: 1,
+  })
   const { id, hidden } = await client.call('rules.save', { kind: 'mute', name: 'Football', spec })
   expect(hidden).toBe(1)
   expect((await client.call('articles.list', {})).articles).toHaveLength(1)

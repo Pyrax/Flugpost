@@ -86,7 +86,11 @@ function roughly(specs: RuleSpec[]): Filter | undefined {
     const words = terms.map((term) =>
       term.startsWith('/')
         ? undefined
-        : term.match(/[a-z0-9]{2,}/gi)?.toSorted((a, b) => b.length - a.length)[0],
+        : term
+            .match(/[a-z0-9]{2,}/gi)
+            ?.toSorted((a, b) => b.length - a.length)[0]
+            // A plural also finds the singular, see `forms`.
+            ?.replace(/(?<=..)(?:ies|s|y)$/i, ''),
     )
     const known = words.filter((word) => word !== undefined)
     // With "all of them", one of the words is enough to look for.
