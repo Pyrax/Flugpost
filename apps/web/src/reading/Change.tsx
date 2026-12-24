@@ -279,6 +279,7 @@ export function Edited({ article: { id, editedAt, editedSinceRead } }: { article
     <button
       type="button"
       className="link"
+      data-edits
       aria-expanded={isOpen}
       onClick={async () => {
         await Versions.prepare()?.catch(() => {})

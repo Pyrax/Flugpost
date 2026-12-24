@@ -1,6 +1,6 @@
 import { useData, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { inputOf, onlyUnread, refreshing, useRefresh } from '@flugpost/app/lists'
+import { inputOf, onlyUnread, refreshing } from '@flugpost/app/lists'
 import { choices, rowParts } from '@flugpost/app/settings'
 import type { Input } from '@flugpost/core'
 import { PanelLeft, Search, SlidersHorizontal } from 'lucide-react'
@@ -13,7 +13,7 @@ import { Menu } from '../ui/menu.tsx'
 import { Filters } from './Filters.tsx'
 import { MarkAll } from './MarkAll.tsx'
 import { treeOpen } from './Tree.tsx'
-import { CheckNow, openFeeds } from './trouble.tsx'
+import { CheckNow, useCheck } from './trouble.tsx'
 
 /** What stands above a list: what it shows, and what one can do with all of it. */
 export function ListHead({
@@ -26,13 +26,11 @@ export function ListHead({
   isEmpty: boolean
 }) {
   const { view, id } = route
-  const feed = view === 'feed' ? id : undefined
   const tree = treeOpen.use()
   const busy = refreshing.use()
-  const refresh = useRefresh(openFeeds)
+  const check = useCheck()
   const unread = onlyUnread.use()
   const input = useMemo(() => inputOf({ view, id }, unread), [view, id, unread])
-  const check = () => void refresh(feed)
   return (
     <>
       <header className="pane-head">
@@ -53,7 +51,7 @@ export function ListHead({
             {t('{done} of {total} feeds', busy)}
           </span>
         )}
-        <CheckNow feed={feed} className="check" />
+        <CheckNow className="check" />
         {view !== 'bookmarks' && <MarkAll input={input} disabled={isEmpty} />}
         <LayoutMenu canFilter={view === 'feed' || view === 'folder'} onRefresh={check} />
         {id && (view === 'feed' || view === 'folder') && (
