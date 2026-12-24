@@ -439,7 +439,7 @@ function OwnLinks() {
           onChange={(event) => setName(event.target.value)}
         />
         <Field
-          className="min-w-56 flex-[3] max-sm:basis-full"
+          className="min-w-[min(14rem,100%)] flex-[3] max-sm:basis-full"
           label={t('Address')}
           placeholder="https://example.org/add?url={url}"
           spellCheck={false}

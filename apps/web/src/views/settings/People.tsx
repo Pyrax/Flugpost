@@ -5,8 +5,9 @@ import { Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Checkbox, Dialog, Field, Switch, useConfirm } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
+import { once } from '../../ui/once.ts'
 import { Waiting } from '../../ui/Waiting.tsx'
-import { isLocal, once, Section, ToCopy } from './parts.tsx'
+import { isLocal, Section, ToCopy } from './parts.tsx'
 
 type Group = Output<'groups.list'>[number]
 
