@@ -315,9 +315,9 @@ body:has(.chat-panel) .toasts {
   inset: 0 0 0 auto;
   display: flex;
   flex-direction: column;
-  width: min(27rem, 100vw);
-  padding-top: var(--inset-top);
-  padding-bottom: var(--inset-bottom);
+  /* Turned sideways, a phone has its three buttons at the side. */
+  width: min(27rem + var(--inset-right), 100vw);
+  padding: var(--inset-top) var(--inset-right) var(--inset-bottom) 0;
   background: var(--panel);
   color: var(--ink);
   border-inline-start: 1px solid var(--line);
@@ -362,6 +362,7 @@ body:has(.chat-panel) .toasts {
   }
   .chat-panel {
     width: 100vw;
+    padding-left: var(--inset-left);
     border: 0;
   }
   .reader-text {

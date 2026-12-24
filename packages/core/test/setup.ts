@@ -61,9 +61,9 @@ export async function setup(
   db = openNodeDb(':memory:'),
 ) {
   let now = start
-  const requests: { url: string; body?: string }[] = []
+  const requests: { url: string; body?: string; isGlance?: true }[] = []
   const http: Http = async (url, options) => {
-    requests.push({ url, body: options?.body })
+    requests.push({ url, body: options?.body, isGlance: options?.method === 'HEAD' || undefined })
     const answer = service?.(url, options)
     if (answer) return answer
     const text = pages[url]
