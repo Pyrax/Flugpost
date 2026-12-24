@@ -89,8 +89,10 @@
 }
 .hero {
   width: 100%;
+  max-width: 80rem;
   max-height: min(56vh, 34rem);
   aspect-ratio: 16 / 8;
+  margin-inline: auto;
 }
 .change {
   margin-top: 1rem;

@@ -180,7 +180,8 @@
   }
   .hero-cut {
     --c: 26px;
-    margin: 0 1.1rem;
+    width: min(100% - 2.2rem, 80rem);
+    margin: 0 auto;
   }
   .hero-cut .photo {
     width: 100%;
@@ -344,6 +345,11 @@
     gap: clamp(14px, 1.7vw, 26px);
     margin-top: clamp(14px, 1.7vw, 26px);
   }
+  @container (min-width: 2000px) {
+    .market-rest {
+      grid-template-columns: minmax(0, 36rem) minmax(0, 1fr);
+    }
+  }
   /* Without a briefing there is nothing beside the list. */
   .market-rest:has(.market-told[hidden]) {
     grid-template-columns: minmax(0, 1fr);
@@ -425,6 +431,7 @@
     }
     .hero-cut {
       --c: 0px;
+      width: auto;
       margin: 0;
     }
   }

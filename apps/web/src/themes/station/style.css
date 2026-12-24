@@ -43,7 +43,7 @@
     grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr);
     align-items: center;
     gap: clamp(40px, 6vw, 96px);
-    max-width: 96rem;
+    max-width: max(96rem, 74cqw);
     min-height: calc(100dvh - var(--top));
     margin-inline: auto;
     padding-bottom: 2.2rem;
@@ -190,6 +190,7 @@
     text-decoration-thickness: 1px !important;
   }
   .story-lead .story-excerpt {
+    max-width: 40rem;
     margin-top: 0.8rem;
     color: var(--muted);
     font-size: 1.0625rem;
@@ -216,7 +217,7 @@
     border-radius: 6px;
   }
   .hold {
-    max-width: 86rem;
+    max-width: max(86rem, 74cqw);
     margin-inline: auto;
     padding-inline: 0;
     border-top: 1px solid var(--line);

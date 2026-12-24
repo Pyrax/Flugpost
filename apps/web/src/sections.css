@@ -81,6 +81,27 @@
   }
 }
 
+/* On a very wide screen, the list stands in columns, and no line gets too long to read. */
+@container (min-width: 2000px) {
+  .hold {
+    grid-template-columns: minmax(0, 36rem) minmax(0, 1fr);
+  }
+  .latest {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 36rem), 1fr));
+    > :not(.row) {
+      grid-column: 1 / -1;
+    }
+    /* Every column begins with a line, also the first story of a day. */
+    > .row::before {
+      content: "";
+      position: absolute;
+      inset: 0 1.25rem auto;
+      border-top: 1px solid var(--line);
+    }
+  }
+}
+
 /* The newest summary. The frame and the sign tell that it opens, so that it does not look like the briefing above it. */
 .teaser {
   display: block;
