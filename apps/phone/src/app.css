@@ -131,213 +131,80 @@ text {
     transform: scale(1);
   }
 }
-/* Hard cuts: strips of a picture jump to the side, and the light goes out for a moment, until the picture holds. */
-@keyframes glitch-dim {
-  0% {
-    opacity: 0.1;
-  }
-  7.9% {
-    opacity: 0.1;
-  }
-  8% {
-    opacity: 0.6;
-  }
-  15.9% {
-    opacity: 0.6;
-  }
-  16% {
-    opacity: 0;
-  }
-  43.9% {
-    opacity: 0;
-  }
-  44% {
-    opacity: 0.15;
-  }
-  49.9% {
-    opacity: 0.15;
-  }
-  50% {
-    opacity: 0.7;
-  }
-  55.9% {
-    opacity: 0.7;
-  }
-  56% {
-    opacity: 0;
-  }
-  79.9% {
-    opacity: 0;
-  }
-  80% {
-    opacity: 0.3;
-  }
-  85.9% {
-    opacity: 0.3;
-  }
-  86% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes glitch-0 {
+/* An old television that is switched on: fine lines tremble over the picture until it holds. */
+@keyframes tube-lines {
   0% {
     opacity: 0;
-    transform: translateX(0%);
+    transform: translateY(0%);
   }
-  9.9% {
-    opacity: 0;
-    transform: translateX(0%);
+  12% {
+    opacity: 0.42;
+    transform: translateY(0%);
   }
-  10% {
-    opacity: 1;
-    transform: translateX(-9%);
-  }
-  23.9% {
-    opacity: 1;
-    transform: translateX(-9%);
-  }
-  24% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-  35.9% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-  36% {
-    opacity: 1;
-    transform: translateX(5%);
-  }
-  49.9% {
-    opacity: 1;
-    transform: translateX(5%);
-  }
-  50% {
-    opacity: 1;
-    transform: translateX(-3%);
-  }
-  61.9% {
-    opacity: 1;
-    transform: translateX(-3%);
-  }
-  62% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-}
-@keyframes glitch-1 {
-  0% {
-    opacity: 1;
-    transform: translateX(7%);
-  }
-  15.9% {
-    opacity: 1;
-    transform: translateX(7%);
-  }
-  16% {
-    opacity: 1;
-    transform: translateX(-5%);
-  }
-  27.9% {
-    opacity: 1;
-    transform: translateX(-5%);
-  }
-  28% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-  43.9% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-  44% {
-    opacity: 1;
-    transform: translateX(9%);
-  }
-  57.9% {
-    opacity: 1;
-    transform: translateX(9%);
-  }
-  58% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-  79.9% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-  80% {
-    opacity: 1;
-    transform: translateX(-3%);
-  }
-  87.9% {
-    opacity: 1;
-    transform: translateX(-3%);
-  }
-  88% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-}
-@keyframes glitch-2 {
-  0% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-  19.9% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-  20% {
-    opacity: 1;
-    transform: translateX(12%);
-  }
-  31.9% {
-    opacity: 1;
-    transform: translateX(12%);
+  22% {
+    opacity: 0.24;
+    transform: translateY(0.8%);
   }
   32% {
-    opacity: 1;
-    transform: translateX(-6%);
+    opacity: 0.4;
+    transform: translateY(0%);
   }
-  47.9% {
-    opacity: 1;
-    transform: translateX(-6%);
+  44% {
+    opacity: 0.2;
+    transform: translateY(0.8%);
   }
-  48% {
-    opacity: 0;
-    transform: translateX(0%);
+  54% {
+    opacity: 0.32;
+    transform: translateY(0%);
   }
-  67.9% {
-    opacity: 0;
-    transform: translateX(0%);
-  }
-  68% {
-    opacity: 1;
-    transform: translateX(4%);
-  }
-  75.9% {
-    opacity: 1;
-    transform: translateX(4%);
+  66% {
+    opacity: 0.12;
+    transform: translateY(0.8%);
   }
   76% {
-    opacity: 0;
-    transform: translateX(0%);
+    opacity: 0.18;
+    transform: translateY(0%);
   }
   100% {
     opacity: 0;
-    transform: translateX(0%);
+    transform: translateY(0.8%);
+  }
+}
+@keyframes tube-band {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(400%);
+  }
+}
+/* The old picture goes softly, with one short breath. */
+@keyframes tube-out {
+  0% {
+    opacity: 1;
+  }
+  35% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes tube-in {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.45;
+  }
+  65% {
+    opacity: 0.3;
+  }
+  100% {
+    opacity: 1;
   }
 }
 .spin {
@@ -380,23 +247,23 @@ text {
 .settle {
   animation: settle 900ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.glitch-0 {
-  animation: glitch-0 480ms linear both;
+.tube-lines {
+  animation: tube-lines 700ms linear both;
 }
-.glitch-1 {
-  animation: glitch-1 480ms linear both;
+.tube-band {
+  background-image: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.16) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: tube-band 560ms linear both;
 }
-.glitch-2 {
-  animation: glitch-2 480ms linear both;
+.tube-out {
+  animation: tube-out 320ms linear both;
 }
-.glitch-dim {
-  animation: glitch-dim 480ms linear both;
-}
-.glitch-cool {
-  background-color: rgba(120, 220, 255, 0.2);
-}
-.glitch-neon {
-  background-color: rgba(255, 45, 99, 0.22);
+.tube-in {
+  animation: tube-in 260ms linear both;
 }
 .arrive {
   animation: arrive 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -508,13 +375,14 @@ text {
 .still .hover,
 .still .drift,
 .still .settle,
-.still .glitch-dim,
-.still .glitch-0,
-.still .glitch-1,
-.still .glitch-2,
+.still .tube-lines,
+.still .tube-band,
+.still .tube-out,
+.still .tube-in,
 .still .float {
   animation: none;
 }
-.still .glitch-dim {
+.still .tube-lines,
+.still .tube-band {
   opacity: 0;
 }

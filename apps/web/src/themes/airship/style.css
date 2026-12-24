@@ -297,10 +297,19 @@
   }
 }
 
-/* The airship flies closer until its billboard fills the page. A new photo on the board flickers until it holds. */
+/*
+ * The airship flies closer until its billboard fills the page. A new photo comes up like on an old television: softly,
+ * under fine lines that tremble until it holds.
+ */
 :root[data-theme="airship"] {
   --fly: 620ms;
 
+  .board-lines {
+    opacity: 0;
+  }
+  &[data-changes] .board-lines {
+    animation: board-lines 700ms linear 180ms;
+  }
   &::view-transition-old(ship),
   &::view-transition-new(ship) {
     object-position: 50% 80%;
@@ -314,40 +323,76 @@
   &[data-returns] {
     --fly: 460ms;
   }
+  &[data-returns] .board-lines {
+    animation-delay: 0ms;
+  }
   &[data-returns]::view-transition-old(ship),
   &[data-returns]::view-transition-new(ship) {
-    animation-duration: 210ms;
+    animation-duration: 260ms;
   }
   &::view-transition-new(ship):only-child {
     animation: ship-in var(--fly) cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 }
+/* Both together always make one whole picture. */
 @keyframes board-out {
   0%,
-  44%,
-  52%,
-  60% {
+  30% {
     opacity: 1;
   }
-  45%,
-  51%,
-  61%,
+  52% {
+    opacity: 0.55;
+  }
+  60% {
+    opacity: 0.7;
+  }
+  85%,
   100% {
     opacity: 0;
   }
 }
 @keyframes board-in {
   0%,
-  44%,
-  52%,
-  60% {
+  30% {
     opacity: 0;
   }
-  45%,
-  51%,
-  61%,
+  52% {
+    opacity: 0.45;
+  }
+  60% {
+    opacity: 0.3;
+  }
+  85%,
   100% {
     opacity: 1;
+  }
+}
+@keyframes board-lines {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  32% {
+    opacity: 0.42;
+    transform: none;
+  }
+  22%,
+  44% {
+    opacity: 0.22;
+    transform: translateY(1.5px);
+  }
+  54% {
+    opacity: 0.32;
+    transform: none;
+  }
+  66% {
+    opacity: 0.12;
+    transform: translateY(1.5px);
+  }
+  76% {
+    opacity: 0.18;
+    transform: none;
   }
 }
 @keyframes ship-in {
