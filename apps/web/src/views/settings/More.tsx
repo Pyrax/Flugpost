@@ -409,7 +409,7 @@ const windowShortcuts: typeof shortcuts = [
 ]
 
 export const Shortcuts = () => (
-  <dl className="grid gap-x-10 gap-y-2.5 sm:grid-cols-2">
+  <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-x-10 gap-y-2.5">
     {[
       ...shortcuts.filter(([[key]]) => key !== 'l' || canListen()),
       ...(platform().computer ? windowShortcuts : []),
