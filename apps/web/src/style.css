@@ -589,7 +589,7 @@
     background: color-mix(in oklab, var(--ink) 4%, transparent);
   }
   .row[aria-current] {
-    background: color-mix(in oklab, var(--accent) 13%, transparent);
+    background: color-mix(in oklab, var(--accent) 10%, transparent);
   }
   .row-title {
     font-family: var(--head);

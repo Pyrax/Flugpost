@@ -354,7 +354,7 @@ function Toolbar({ article }: { article: Article | undefined }) {
         run: () => void actions.readStory(article, !article.read),
       },
       {
-        label: article.noteText ? t('Edit the note') : t('Add a note'),
+        label: article.noteText ? t('Edit the note') : t('Write a note'),
         icon: NotebookPen,
         run: () => editing.set(article.id),
       },

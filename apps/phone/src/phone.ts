@@ -5,6 +5,8 @@ import { british, type DateHabits } from './web/dates.ts'
 export interface Surroundings {
   dark: boolean
   fontScale: number
+  /** Animations are turned off in the settings of Android. */
+  still: boolean
   language: string
   region: string
   timeZone: string
@@ -33,6 +35,7 @@ export function surroundings(): Surroundings {
   return {
     dark: props.dark === true,
     fontScale: Number(props.fontScale ?? 1),
+    still: props.still === true,
     language: String(props.language ?? 'en'),
     region: String(props.region ?? 'GB'),
     timeZone: String(props.timeZone ?? 'Europe/London'),

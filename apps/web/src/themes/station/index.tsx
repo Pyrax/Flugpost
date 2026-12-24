@@ -185,7 +185,7 @@ function Home({ home }: { home: HomeModel }) {
             )}
             {pointed && (
               <span className="window-title" data-alone={!pointed.imageUrl || undefined}>
-                {pointed.title}
+                <span>{pointed.title}</span>
                 <small>
                   {home.outletOf(pointed)}, {clock(pointed.publishedAt)}
                 </small>

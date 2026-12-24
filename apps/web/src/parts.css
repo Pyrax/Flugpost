@@ -382,8 +382,22 @@
   position: relative;
   color: inherit;
 }
+/* Only words such as Rentenversicherungsleistungsverbesserungsgesetz are divided. */
+.story-title,
+.reader-title,
+.row-title {
+  hyphens: auto;
+  hyphenate-limit-chars: 18 7 6;
+}
+/* Whatever an outlet sends as a title, the first page keeps its shape. */
 .story-title {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  margin-inline: -3px;
+  padding-inline: 3px;
+  padding-bottom: 0.08em;
   font-family: var(--head);
   font-weight: var(--row-weight);
   font-size: 1.125rem;
@@ -408,6 +422,9 @@
   margin-top: 0.5rem;
   line-height: 1.5;
   text-wrap: pretty;
+}
+.story-lead .story-title {
+  -webkit-line-clamp: 5;
 }
 .story-lead .story-title,
 .story-main .story-title {

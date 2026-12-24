@@ -65,7 +65,7 @@ export function Discover({ address }: { address?: string }) {
 
   return (
     <Page
-      title={t('Add feeds')}
+      title={t('Discover feeds')}
       actions={
         <IconButton icon={Languages} color="onScene" label={t('Language')} onTap={chooseLanguage} />
       }

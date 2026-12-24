@@ -1,6 +1,7 @@
 import { t } from '@flugpost/app/language'
 import type { ArticleRow } from '@flugpost/core'
 import street from '@flugpost/themes/pictures/night-market/street.webp'
+import streetLight from '@flugpost/themes/pictures/night-market/street-light.webp'
 import type { StandardProps } from '@lynx-js/types'
 import type { ReactNode } from 'react'
 import { useMode } from '../look.ts'
@@ -46,7 +47,7 @@ const Lead = ({ article, meta }: { article: ArticleRow; meta: ReactNode }) => (
         <Photo src={article.imageUrl} className="absolute inset-0 h-full w-full" />
       ) : null}
       <view className="absolute right-0 bottom-0 left-0 flex flex-col px-6 pt-16 pb-6 market-shade">
-        <text className="glitch font-head text-3xl leading-head tracking-head">
+        <text className="glitch font-head text-3xl leading-head tracking-head" text-maxline="5">
           {titleOf(article)}
         </text>
         <view className="mt-2.5">{meta}</view>
@@ -55,20 +56,20 @@ const Lead = ({ article, meta }: { article: ArticleRow; meta: ReactNode }) => (
   </StoryTap>
 )
 
-const Street = ({ strip }: { strip?: boolean }) =>
-  useMode() === 'dark' ? (
+function Street({ strip }: { strip?: boolean }) {
+  const isDark = useMode() === 'dark'
+  return (
     <view className="absolute inset-0 overflow-hidden bg-bg">
       <image
-        src={street}
+        src={isDark ? street : streetLight}
         mode="aspectFill"
         className="absolute left-0 w-full"
         style={strip ? { top: '-160px', height: '520px' } : { top: '0px', height: '100%' }}
       />
-      <view className="absolute inset-0 market-sky" />
+      <view className={cx('absolute inset-0', isDark ? 'market-sky' : 'market-dawn')} />
     </view>
-  ) : (
-    <view className="absolute inset-0 bg-bg" />
   )
+}
 
 /** Neon over wet cobblestones. Pink is the city, cyan is the machine: everything AI wrote is cyan. */
 export const nightMarket: PhoneTheme = {
@@ -122,7 +123,10 @@ export const nightMarket: PhoneTheme = {
             <text className="font-strong text-on-alert-fill text-xs">
               {`${t('Alert')}\u00A0\u00A0 ${home.outletOf(article) ?? ''}`}
             </text>
-            <text className="font-head text-on-alert-fill text-xl leading-head tracking-head">
+            <text
+              className="font-head text-on-alert-fill text-xl leading-head tracking-head"
+              text-maxline="4"
+            >
               {titleOf(article)}
             </text>
           </view>

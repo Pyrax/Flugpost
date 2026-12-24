@@ -37,7 +37,7 @@ import { Welcome } from './views/Welcome.tsx'
 export function App({ children }: { children?: ReactNode }) {
   const { theme, palette, textSize } = look.use()
   const mode = useMode()
-  around.use()
+  const { still } = around.use()
   const { ink, onScene } = useColors()
   // An article begins with its panel, every other screen with the picture of the theme.
   const isArticle = Boolean(places.use().at(-1)?.article)
@@ -46,7 +46,7 @@ export function App({ children }: { children?: ReactNode }) {
   useEffect(() => bridge().bars(above, below), [above, below])
   return (
     <page
-      className={cx('app bg-bg', `${palette ?? theme}-${mode}`)}
+      className={cx('app bg-bg', `${palette ?? theme}-${mode}`, still && 'still')}
       style={{ fontSize: `${rootSize(textSize)}px` }}
     >
       {children}

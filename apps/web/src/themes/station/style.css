@@ -109,6 +109,12 @@
     text-align: center;
     z-index: 1;
   }
+  .window-title > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+  }
   .window-title small {
     font-size: 0.875rem;
     opacity: 0.85;

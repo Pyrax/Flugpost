@@ -2,7 +2,7 @@
 
 ## Bring things in
 
-Under Feeds, Add feeds, Follow by name, you choose a service and type a name. Nobody has to look for the address of a feed. The search field understands links to these services too, and short forms such as `r/linux` or `@name@mastodon.social`.
+Under Feeds, Discover, Follow by name, you choose a service and type a name. Nobody has to look for the address of a feed. The search field understands links to these services too, and short forms such as `r/linux` or `@name@mastodon.social`.
 
 | Kind            | Services                                                                                                       |
 | --------------- | -------------------------------------------------------------------------------------------------------------- |

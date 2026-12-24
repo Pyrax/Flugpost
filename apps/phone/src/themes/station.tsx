@@ -213,7 +213,9 @@ function Front({ home, picks }: { home: HomeModel; picks: Picks }) {
             {chosen ? clock(chosen.publishedAt) : newsLine(home)}
           </text>
           <StoryTap article={front} className="mt-2.5 flex flex-col">
-            <text className="font-head text-3xl text-ink leading-head">{titleOf(front)}</text>
+            <text className="font-head text-3xl text-ink leading-head" text-maxline="5">
+              {titleOf(front)}
+            </text>
             {front.excerpt ? (
               <text className="mt-2.5 mb-2 text-base text-muted leading-snug" text-maxline="3">
                 {front.excerpt}

@@ -2,6 +2,7 @@ package io.github.pyrax.flugpost
 
 import android.content.Context
 import android.content.res.Configuration
+import android.provider.Settings
 import android.text.format.DateFormat
 import com.lynx.tasm.LynxView
 import com.lynx.tasm.LynxViewBuilder
@@ -93,6 +94,7 @@ object Page {
         return mapOf(
             "dark" to (config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES),
             "fontScale" to config.fontScale.toDouble(),
+            "still" to (Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f),
             "language" to region.language,
             "region" to region.country,
             "timeZone" to java.util.TimeZone.getDefault().id,

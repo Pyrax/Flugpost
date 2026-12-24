@@ -166,6 +166,14 @@ text {
     rgba(7, 6, 12, 0.2) 100%
   );
 }
+.market-dawn {
+  background-image: linear-gradient(
+    to bottom,
+    rgba(230, 228, 236, 0.94) 4%,
+    rgba(230, 228, 236, 0.66) 40%,
+    rgba(230, 228, 236, 0.3) 100%
+  );
+}
 .market-lead {
   background-image: linear-gradient(135deg, #5a0f2b 0%, #07060c 55%, #06303f 100%);
 }
@@ -224,4 +232,17 @@ text {
 .on-scene-field {
   color: var(--on-scene);
   caret-color: var(--on-scene);
+}
+
+/* Someone who turned animations off sees no movement. Only a spinner still turns. */
+.still .appear,
+.still .fade-in,
+.still .fade-out,
+.still .rise,
+.still .sink,
+.still .come,
+.still .go,
+.still .arrive,
+.still .float {
+  animation: none;
 }

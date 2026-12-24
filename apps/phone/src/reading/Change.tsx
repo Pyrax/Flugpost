@@ -87,7 +87,9 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
         </text>
       ) : null}
       <view className="mt-0.5 flex flex-row flex-wrap">
-        <Link onTap={() => setOpen(!open)}>{t(open ? 'Hide comparison' : 'Compare')}</Link>
+        <Link onTap={() => setOpen(!open)}>
+          {t(open ? 'Hide the changes' : 'Show the changes')}
+        </Link>
         <Link
           onTap={() => void run('articles.showOriginal', { id: article.id, original: !hidden })}
         >
@@ -149,7 +151,7 @@ export function ArticleText({
           options={[
             ['ai', t('AI version')],
             ['original', t('Original')],
-            ['compare', t('Compare')],
+            ['compare', t('Changes')],
           ]}
           onChange={setVersion}
         />

@@ -168,7 +168,10 @@ function Front({ home, picks }: { home: HomeModel; picks: Picks }) {
             <view style={{ height: '56px' }} />
           )}
           <view className="hall-edge flex w-full flex-col px-5 pt-3">
-            <text className="font-head text-3xl text-scene leading-head tracking-head">
+            <text
+              className="font-head text-3xl text-scene leading-head tracking-head"
+              text-maxline="5"
+            >
               {titleOf(front)}
             </text>
             {front.excerpt ? (

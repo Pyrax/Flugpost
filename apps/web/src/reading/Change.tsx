@@ -64,7 +64,7 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
           </span>
         )}
         <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {t(open ? 'Hide comparison' : 'Compare')}
+          {t(open ? 'Hide the changes' : 'Show the changes')}
         </button>
         <button
           type="button"
@@ -131,7 +131,7 @@ export function ArticleText({
           options={[
             ['ai', t('AI version')],
             ['original', t('Original')],
-            ['compare', t('Compare')],
+            ['compare', t('Changes')],
           ]}
           onChange={setVersion}
         />

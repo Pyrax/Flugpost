@@ -73,7 +73,10 @@ export const altitude: PhoneTheme = {
                 style={{ aspectRatio: 1.45 }}
               />
             ) : null}
-            <text className="font-head text-2xl text-ink leading-head tracking-head">
+            <text
+              className="font-head text-2xl text-ink leading-head tracking-head"
+              text-maxline="4"
+            >
               {titleOf(article)}
             </text>
             {article.excerpt ? (

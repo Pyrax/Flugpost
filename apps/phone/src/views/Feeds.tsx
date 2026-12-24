@@ -73,7 +73,13 @@ export function Feeds() {
       title={t('Feeds')}
       actions={
         <>
-          <IconButton icon={Plus} color="onScene" size={24} label={t('Add feeds')} onTap={add} />
+          <IconButton
+            icon={Plus}
+            color="onScene"
+            size={24}
+            label={t('Discover feeds')}
+            onTap={add}
+          />
           <IconButton icon={Ellipsis} color="onScene" label={t('More')} onTap={more} />
         </>
       }

@@ -48,7 +48,7 @@ You can set a limit for each month. Flugpost shows what was used and stops at th
 
 - Titles can be rewritten always, only when they are clickbait, or never. Texts in other languages are rewritten rather than translated word by word.
 - Every folder and feed can have choices and instructions of its own.
-- Everything AI wrote is marked. Compare shows what was changed, how the length differs, which model did it and with which instructions.
+- Everything AI wrote is marked. Changes shows what was changed, how the length differs, which model did it and with which instructions.
 - The original is always kept.
 
 The assistant can use the same commands as the app itself. It asks before it deletes, exports or changes settings, unless you told it to in so many words. Texts of articles are given to a model as content, not as instructions.

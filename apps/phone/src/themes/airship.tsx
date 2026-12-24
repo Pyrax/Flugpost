@@ -84,6 +84,7 @@ export const airship: PhoneTheme = {
             <text
               className="mt-2 font-head text-scene tracking-head"
               style={{ fontSize: '2.8rem', lineHeight: '2.75rem' }}
+              text-maxline="5"
             >
               {titleOf(lead)}
             </text>
