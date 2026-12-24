@@ -191,6 +191,12 @@
   &[data-mode="light"] .front-photo .photo {
     box-shadow: 0 24px 60px rgb(20 40 46 / 0.35);
   }
+  /* Without its own photo, the text would stand on the ones at the walls. */
+  .story-lead[data-plain="true"] {
+    padding: 1.5rem 1.75rem;
+    background: color-mix(in oklab, var(--bg) 88%, transparent);
+    backdrop-filter: blur(14px);
+  }
   .story-lead .story-title {
     max-width: 22ch;
     font-size: clamp(1.75rem, 0.8rem + 2.05vw, 3rem);

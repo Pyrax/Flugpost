@@ -48,6 +48,46 @@ async function find(name, host, language) {
 const label = (entity, language) =>
   (entity?.labels?.[language] ?? entity?.labels?.en ?? entity?.labels?.mul)?.value
 
+/** What Wikidata knows about an outlet. */
+async function look(article, host, language) {
+  const entity = await find(article.feedTitle, host, language)
+  if (!entity) return { at: Date.now() }
+  const linked = {
+    'Owned by': values(entity, 'P127'),
+    Publisher: values(entity, 'P123'),
+    Based: [...values(entity, 'P159'), ...values(entity, 'P17'), ...values(entity, 'P495')],
+    'Political position': values(entity, 'P1387'),
+  }
+  const ids = Object.values(linked).flatMap((list) => list.slice(0, 3).map(({ id }) => id))
+  const { entities = {} } = ids.length
+    ? await ask({
+        action: 'wbgetentities',
+        ids: [...new Set(ids)].slice(0, 50).join('|'),
+        props: 'labels',
+        languages: `${language}|en|mul`,
+      })
+    : {}
+  const year = values(entity, 'P571')[0]?.time?.slice(1, 5)
+  const [wiki] = Object.values(entity.sitelinks ?? {})
+  return {
+    at: Date.now(),
+    name: label(entity, language),
+    about: (entity.descriptions?.[language] ?? entity.descriptions?.en)?.value,
+    rows: [
+      ...Object.entries(linked).map(([name, list]) => [
+        name,
+        [...new Set(list.slice(0, 3).map(({ id }) => label(entities[id], language)))]
+          .filter(Boolean)
+          .join(', '),
+      ]),
+      ['Since', year],
+    ].filter(([, text]) => text),
+    url: wiki
+      ? `https://${wiki.site.replace(/wiki$/, '')}.wikipedia.org/wiki/${encodeURIComponent(wiki.title.replaceAll(' ', '_'))}`
+      : `https://www.wikidata.org/wiki/${entity.id}`,
+  }
+}
+
 flugpost.on('articlePanel', async ({ article }) => {
   const host = site(article.url)
   if (!host) return
@@ -56,43 +96,10 @@ flugpost.on('articlePanel', async ({ article }) => {
   const kept = flugpost.kept ?? {}
   let facts = kept[host]
   if (!facts || facts.at < Date.now() - 30 * 86_400_000) {
-    const entity = await find(article.feedTitle, host, language)
-    facts = { at: Date.now() }
-    if (entity) {
-      const linked = {
-        'Owned by': values(entity, 'P127'),
-        Publisher: values(entity, 'P123'),
-        Based: [...values(entity, 'P159'), ...values(entity, 'P17'), ...values(entity, 'P495')],
-        'Political position': values(entity, 'P1387'),
-      }
-      const ids = Object.values(linked).flatMap((list) => list.slice(0, 3).map(({ id }) => id))
-      const { entities = {} } = ids.length
-        ? await ask({
-            action: 'wbgetentities',
-            ids: [...new Set(ids)].slice(0, 50).join('|'),
-            props: 'labels',
-            languages: `${language}|en|mul`,
-          })
-        : {}
-      const year = values(entity, 'P571')[0]?.time?.slice(1, 5)
-      const [wiki] = Object.values(entity.sitelinks ?? {})
-      facts = {
-        at: Date.now(),
-        name: label(entity, language),
-        about: (entity.descriptions?.[language] ?? entity.descriptions?.en)?.value,
-        rows: [
-          ...Object.entries(linked).map(([name, list]) => [
-            name,
-            [...new Set(list.slice(0, 3).map(({ id }) => label(entities[id], language)))]
-              .filter(Boolean)
-              .join(', '),
-          ]),
-          ['Since', year],
-        ].filter(([, text]) => text),
-        url: wiki
-          ? `https://${wiki.site.replace(/wiki$/, '')}.wikipedia.org/wiki/${encodeURIComponent(wiki.title.replaceAll(' ', '_'))}`
-          : `https://www.wikidata.org/wiki/${entity.id}`,
-      }
+    try {
+      facts = await look(article, host, language)
+    } catch {
+      return flugpost.show(html`<p class="muted">Wikidata does not answer right now.</p>`)
     }
     const recent = Object.entries({ ...kept, [host]: facts }).slice(-300)
     await flugpost.keep(Object.fromEntries(recent))

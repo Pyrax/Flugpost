@@ -207,6 +207,7 @@ function Home({ home }: { home: HomeModel }) {
               href={storyPath(front)}
               className="story story-lead"
               data-read={front.read}
+              data-plain={!front.imageUrl}
             >
               {front.imageUrl && (
                 <span className="front-photo">
