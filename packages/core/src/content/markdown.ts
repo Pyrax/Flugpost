@@ -58,7 +58,9 @@ const line = (nodes: Node[]) =>
     nodes
       .map(inline)
       .join('')
-      .replace(/[ \t]+/g, ' ')
+      // Two spaces before the end of a line are its break.
+      .replace(/[ \t]+(?!\n)/g, ' ')
+      .replace(/\n /g, '\n')
       .trim(),
   )
 
@@ -142,7 +144,7 @@ function fence(text: string): string {
 const prefix = (text: string, mark: string) =>
   text
     .split('\n')
-    .map((part) => (mark + part).trimEnd())
+    .map((part) => (part ? mark + part : mark.trimEnd()))
     .join('\n')
 const address = (url: string) => (/[\s()<>]/.test(url) ? `<${url.replace(/[<>\n]/g, '')}>` : url)
 

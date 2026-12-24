@@ -51,6 +51,12 @@ test('writes Markdown that reads back the same', () => {
     | 1 | x\\|y |"
   `)
   expect(toMarkdown(fromMarkdown(markdown))).toBe(markdown)
+
+  const poem = parseContent(
+    '<p>Roses<br>are <i>red</i> <br>\n- so</p><blockquote>One<br>two</blockquote>',
+  )
+  expect(toMarkdown(poem)).toBe('Roses  \nare *red*  \n\\- so\n\n> One  \n> two')
+  expect(toText(fromMarkdown(toMarkdown(poem)))).toBe('Roses\nare red\n- so\nOne\ntwo')
 })
 
 test('escapes numbers only where they would begin a list, and so that nobody sees it', () => {
