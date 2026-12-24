@@ -7,6 +7,10 @@ interface Toast {
   tone: 'plain' | 'error' | 'busy'
   undo?: () => void
   action?: { label: string; run: () => void }
+  /** When it came, and for how many milliseconds it stays. One that is `busy` stays until the work is done. */
+  at: number
+  stay: number
+  isLeaving?: boolean
 }
 
 export const toasts = store<Toast[]>([])
@@ -20,7 +24,8 @@ const undoTime = 5 * 60_000
 /** Takes a change back, but only once. Without an id it is the last one. */
 export function undoLast(id = last?.id): boolean {
   const kept = last && last.id === id && Date.now() - last.at < undoTime ? last : undefined
-  const undo = toasts.get().find((entry) => entry.id === id)?.undo ?? kept?.undo
+  const shown = toasts.get().find((entry) => entry.id === id && !entry.isLeaving)
+  const undo = shown?.undo ?? kept?.undo
   if (!undo || id === undefined) return false
   if (last?.id === id) last = undefined
   dismiss(id)
@@ -30,16 +35,17 @@ export function undoLast(id = last?.id): boolean {
 
 export function toast(
   text: string,
-  { tone = 'plain', undo, action }: Partial<Omit<Toast, 'id' | 'text'>> = {},
+  { tone = 'plain', undo, action }: Partial<Pick<Toast, 'tone' | 'undo' | 'action'>> = {},
 ): void {
   const id = next++
-  if (undo) last = { id, undo, at: Date.now() }
+  const at = Date.now()
+  const stay = undo || action || tone === 'error' ? 8000 : 3500
+  if (undo) last = { id, undo, at }
   toasts.set((list) => [
     ...list.filter((entry) => entry.undo || entry.text !== text).slice(-2),
-    { id, text, tone, undo, action },
+    { id, text, tone, undo, action, at, stay },
   ])
-  const leave = () =>
-    setTimeout(() => dismiss(id), undo || action || tone === 'error' ? 8000 : 3500)
+  const leave = () => setTimeout(() => dismiss(id), stay)
   // The desktop app also runs without a window. Then the message waits for it.
   if (document.hidden) document.addEventListener('visibilitychange', leave, { once: true })
   else leave()
@@ -48,7 +54,9 @@ export function toast(
 /** Says what is going on, as soon as it takes longer than a moment. */
 export async function during<Result>(text: string, work: Promise<Result>): Promise<Result> {
   const id = next++
-  const timer = setTimeout(() => toasts.set((list) => [...list, { id, text, tone: 'busy' }]), 400)
+  const timer = setTimeout(() => {
+    toasts.set((list) => [...list, { id, text, tone: 'busy', at: Date.now(), stay: 0 }])
+  }, 400)
   try {
     return await work
   } finally {
@@ -57,4 +65,11 @@ export async function during<Result>(text: string, work: Promise<Result>): Promi
   }
 }
 
-export const dismiss = (id: number) => toasts.set((list) => list.filter((entry) => entry.id !== id))
+/** It fades away for a moment, in which it can no longer be used. */
+export function dismiss(id: number): void {
+  if (!toasts.get().some((entry) => entry.id === id && !entry.isLeaving)) return
+  toasts.set((list) =>
+    list.map((entry) => (entry.id === id ? { ...entry, isLeaving: true } : entry)),
+  )
+  setTimeout(() => toasts.set((list) => list.filter((entry) => entry.id !== id)), 160)
+}

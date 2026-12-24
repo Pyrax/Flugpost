@@ -6,7 +6,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const texts = () => toasts.get().map(({ text }) => text)
+const texts = () =>
+  toasts
+    .get()
+    .filter(({ isLeaving }) => !isLeaving)
+    .map(({ text }) => text)
 
 it('says what is going on only when it takes a while, and until it is done', async () => {
   vi.useFakeTimers()

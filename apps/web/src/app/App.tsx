@@ -5,7 +5,6 @@ import { checkHome, isOnHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
 import { useSyncStopped } from '@flugpost/app/sync'
-import { dismiss, toasts, undoLast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import type { Query } from '@tanstack/react-query'
 import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
@@ -18,7 +17,8 @@ import { SpeechBar } from '../reading/SpeechBar.tsx'
 import { Checking } from '../reading/trouble.tsx'
 import { loadedTheme, loadTheme } from '../themes/index.ts'
 import type { ThemeModule } from '../themes/types.ts'
-import { cx, Dialog, Loading, Problem, Spinner } from '../ui/index.tsx'
+import { Dialog, Loading, Problem } from '../ui/index.tsx'
+import { Toasts } from '../ui/Toasts.tsx'
 import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { HomeScreen, rememberOpened } from '../views/Home.tsx'
 import { useAlerts } from './alerts.ts'
@@ -315,49 +315,6 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
     default:
       return null
   }
-}
-
-export function Toasts() {
-  const list = toasts.use()
-  const box = useRef<HTMLDivElement>(null)
-  // As a popover the messages also show above an open dialog.
-  useEffect(() => {
-    const popover = box.current
-    if (!popover) return
-    if (popover.matches(':popover-open')) popover.hidePopover()
-    if (list.length > 0) popover.showPopover()
-  }, [list.length])
-  return (
-    <div ref={box} popover="manual" className="toasts" role="status">
-      {list.map(({ id, text, tone, undo, action }) => (
-        <div
-          key={id}
-          className={cx('toast', tone === 'error' && 'toast-error')}
-          // It moves in only once, and not again with every message that comes after it.
-          onAnimationEnd={({ currentTarget }) => {
-            currentTarget.style.animation = 'none'
-          }}
-        >
-          {tone === 'busy' && <Spinner className="shrink-0" />}
-          <span className="py-1">{text}</span>
-          {(undo || action) && (
-            <button
-              type="button"
-              className="shrink-0 rounded-ui px-3 py-1 font-semibold underline-offset-4 hover:underline"
-              onClick={() => {
-                dismiss(id)
-                if (undo) undoLast(id)
-                action?.run()
-              }}
-            >
-              {undo ? t('Undo') : action?.label}
-            </button>
-          )}
-          {!undo && !action && <span className="w-1" />}
-        </div>
-      ))}
-    </div>
-  )
 }
 
 function useFolderSaving() {

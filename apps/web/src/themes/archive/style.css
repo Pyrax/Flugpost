@@ -472,6 +472,29 @@
       margin-top: 0;
     }
   }
+
+  /* A message is a pane in the hall. Its line is the one that leads back in time. */
+  .toast {
+    --toast-edge: color-mix(in oklab, var(--on-scene) 20%, transparent);
+    border-radius: var(--radius);
+    background: color-mix(in oklab, var(--raised) 86%, transparent);
+    backdrop-filter: blur(16px);
+  }
+  .toast[data-runs="true"] {
+    padding-bottom: 0.55rem;
+  }
+  .toast-time {
+    height: 3px;
+    animation-name: walk-back;
+  }
+  .toast-time::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0 0 auto;
+    width: 5px;
+    background: var(--on-scene);
+    border-radius: 2px 2px 0 0;
+  }
 }
 
 @keyframes arrive {
@@ -490,5 +513,11 @@
 @keyframes pale {
   to {
     opacity: 0.55;
+  }
+}
+
+@keyframes walk-back {
+  to {
+    translate: -100% 0;
   }
 }
