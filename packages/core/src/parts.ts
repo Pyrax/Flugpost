@@ -82,7 +82,6 @@ export function without(snapshot: Snapshot, names: Iterable<string>): Snapshot {
     readTexts: snapshot.readTexts?.filter(([id]) => marks.has(id)),
   }
 }
-}
 
 export const isEmpty = (snapshot: Snapshot): boolean =>
   lists.every((list) => !snapshot[list]?.length)

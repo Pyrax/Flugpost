@@ -5,7 +5,7 @@ import { joinReadCounts, unreadCount } from '../counts.ts'
 import { first, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
-import { isGone } from '../feed/health.ts'
+import { isGone, tooFast } from '../feed/health.ts'
 import { feedId } from '../feed/parse.ts'
 import { sourceOfShort } from '../feed/sources.ts'
 import { newId } from '../id.ts'
@@ -400,11 +400,12 @@ const refresh = command({
       return { added: feed ? await refreshFeed(context, feed) : 0, broken: await broken() }
     }
     // Feeds checked in the last two minutes are left alone, so pressing the button twice does no harm. One that failed
-    // is tried at once, because someone may just have repaired it.
+    // is tried at once, because someone may just have repaired it. A website that asked us to slow down gets its rest.
     await context.db.run(
-      `UPDATE feeds SET next_fetch_at = 0 WHERE (ifnull(fetched_at, 0) < ? OR error IS NOT NULL) AND id IN
-        (SELECT feed_id FROM subscriptions WHERE user_id = ? AND deleted = 0)`,
-      [context.now() - 120_000, context.userId],
+      `UPDATE feeds SET next_fetch_at = 0 WHERE (ifnull(fetched_at, 0) < ? OR error IS NOT NULL)
+        AND (ifnull(rest_until, 0) < ? OR ifnull(error, ?) <> ?)
+        AND id IN (SELECT feed_id FROM subscriptions WHERE user_id = ? AND deleted = 0)`,
+      [context.now() - 120_000, context.now(), tooFast, tooFast, context.userId],
     )
     const added = await refreshDue(context, context.host.visitsAtOnce ?? 500, (done, total) =>
       context.emit({ type: 'refresh', done, total, userId }),

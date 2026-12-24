@@ -2,20 +2,18 @@ import { isKept } from './aside.ts'
 import type { System } from './context.ts'
 import { countAll } from './counts.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
-import { readSettings } from './settings.ts'
 import { traceDays } from './snapshot.ts'
 
 const day = 86_400_000
 
 /** Days that whoever keeps articles the longest wants them for. */
 export async function longestKeep(db: Db): Promise<number> {
-  const users = await db.all<{ user_id: string }>(
-    'SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0',
+  // Every minute with news asks this. With 0 days, articles stay for ever.
+  const [row] = await db.all<{ days: number | null }>(
+    `SELECT max(iif(value + 0 = 0, 36500, value + 0)) AS days FROM settings x WHERE key = 'keepDays'
+      AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = x.user_id AND s.deleted = 0)`,
   )
-  const days = await Promise.all(
-    users.map(async ({ user_id }) => (await readSettings(db, user_id)).keepDays || 36_500),
-  )
-  return Math.max(90, ...days)
+  return Math.max(90, row?.days ?? 0)
 }
 
 /** Removes articles and what the search knows about them. */

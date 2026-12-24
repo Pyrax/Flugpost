@@ -106,7 +106,10 @@ describe('the door of the server', () => {
   })
 })
 
-it('gives a phone a key of its own for a code, once', async () => {
+it.each([
+  ['phone', 'Phone'],
+  ['desktop', 'Computer'],
+] as const)('gives a %s a key of its own for a code, once', async (kind, name) => {
   const { app, post, cookieOf } = await open()
   const owner = cookieOf(await post('/api/setup', { name: 'Ada', password }))
   const { code } = await (await post('/api/call/accounts.pairPhone', {}, owner)).json()
@@ -116,7 +119,7 @@ it('gives a phone a key of its own for a code, once', async () => {
   const phone = await createEngine({
     db: openNodeDb(':memory:'),
     http: httpOver(async (url, init) => app.request(url, init)),
-    host: { kind: 'phone', fetch },
+    host: { kind, fetch },
   })
   const connect = () =>
     phone
@@ -126,6 +129,7 @@ it('gives a phone a key of its own for a code, once', async () => {
   await expect(connect()).rejects.toThrow('used already')
   const devices = await (await post('/api/call/accounts.devices', {}, owner)).json()
   expect(devices.map(({ kind }: { kind: string }) => kind).sort()).toEqual(['device', 'web'])
+  expect(devices.map((device: { name: string }) => device.name)).toContain(name)
 })
 
 describe('keys and MCP', () => {

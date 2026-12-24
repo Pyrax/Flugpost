@@ -140,9 +140,16 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     }
   }
 
+  /** A round that is running does not know what a hub has told since it began. So another one follows it. */
+  let isWaiting = false
   async function fetchNews(): Promise<number> {
-    const added = await refreshDue(system, host.visitsAtOnce ?? (host.wakesRarely ? 500 : 40))
-    await lookUp()
+    let added = 0
+    do {
+      isWaiting = false
+      added += await refreshDue(system, host.visitsAtOnce ?? (host.wakesRarely ? 500 : 40))
+      await lookUp()
+      // Cloudflare allows only so many requests in one go.
+    } while (isWaiting && !host.visitsAtOnce)
     return added
   }
 
@@ -158,7 +165,11 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   async function forEveryone(run: (userId: string) => Promise<unknown>): Promise<void> {
     // Whoever used the shared AI least goes first. What they pay for, the others get for free.
     const users = await db.all<{ user_id: string }>(
-      `SELECT user_id FROM (SELECT user_id FROM subscriptions WHERE deleted = 0
+      // Goes from person to person instead of through all that they follow, because this happens every minute.
+      `WITH RECURSIVE readers (user_id) AS (SELECT min(user_id) FROM subscriptions UNION ALL
+          SELECT (SELECT min(s.user_id) FROM subscriptions s WHERE s.user_id > r.user_id) FROM readers r WHERE r.user_id IS NOT NULL)
+        SELECT user_id FROM (SELECT user_id FROM readers r WHERE EXISTS
+            (SELECT 1 FROM subscriptions s WHERE s.user_id = r.user_id AND s.deleted = 0)
           UNION SELECT user_id FROM settings WHERE key IN ('secret:sync', 'secret:sync-open') AND value <> 'null') s ORDER BY
         (SELECT sum(input + output) FROM ai_usage u WHERE u.user_id = s.user_id AND u.month = ? AND u.shared = 1)`,
       [monthOf(system.now())],
@@ -167,6 +178,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 
   async function work(): Promise<number> {
+    isWaiting = true
     const fetching = once('fetch', fetchNews)
     // A phone ends all this after some minutes, so what is there by then does not wait for the slowest websites.
     if (host.wakesRarely && !(await isDoneIn(fetching, 3 * 60_000))) await forEveryone(sendTo)

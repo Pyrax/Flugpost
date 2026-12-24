@@ -8,6 +8,7 @@ const noFeed = 'This feed no longer exists at its address.'
 /** Also what every website looks like to someone who is offline. */
 export const noWebsite = 'The website could not be found.'
 export const noAnswer = 'The website could not be reached.'
+export const tooFast = 'The website asked us to slow down.'
 
 /** Why a feed did not load, from the status of the answer. */
 export const statusText = (status: number) =>
@@ -18,7 +19,7 @@ export const statusText = (status: number) =>
       : status === 401 || status === 403
         ? 'The website refuses access to this feed.'
         : status === 429
-          ? 'The website asked us to slow down.'
+          ? tooFast
           : `The website answered with error ${status}.`
 
 export function explain(error: unknown): string {

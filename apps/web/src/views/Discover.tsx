@@ -13,7 +13,8 @@ import { t } from '@flugpost/app/language'
 import { languages, topics } from '@flugpost/core'
 import { Check, Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
-import { Button, cx, Loading, SearchField, Segments, Select } from '../ui/index.tsx'
+import { Button, cx, SearchField, Segments, Select } from '../ui/index.tsx'
+import { Waiting } from '../ui/Waiting.tsx'
 import { Amount, Found, NewsAbout, openFeed, Sources } from './Sources.tsx'
 
 type Choice = Language | 'every'
@@ -85,7 +86,7 @@ export function Discover() {
           className="segments-small segments-line"
         />
       )}
-      {!data && <Loading />}
+      {!data && <Waiting for={['discover.browse']} />}
       {data?.length === 0 && !isWebsite && !(words && services.length > 0) && (
         <div className="grid gap-4 py-6">
           <p className="text-muted">

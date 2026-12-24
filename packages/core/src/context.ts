@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import type { DeviceAi } from './ai/device.ts'
 import type { CloudKind, Registration } from './clouds/types.ts'
 import type { Db } from './db.ts'
+import type { Hub } from './feed/hub.ts'
 import type { Http } from './http.ts'
 import type { Wire } from './mail/wire.ts'
 
@@ -43,6 +44,8 @@ export interface Host {
    * server. A page in a browser has no such connections.
    */
   openMail?(server: { host: string; port: number }): Promise<Wire>
+  /** Asks a hub to tell this server about news of a feed. Only a server with a public address can be told. */
+  askHub?(feedId: string, hub: Hub): Promise<void>
   sendMail?(to: string, mail: { subject: string; text: string; html: string }): Promise<void>
   /** Returns false when the browser has cancelled the subscription. */
   sendPush?(subscription: PushSubscription, payload: string): Promise<boolean>
@@ -101,7 +104,13 @@ export type Topic =
 
 /** Without a userId an event concerns everyone, such as new articles from a shared feed. */
 export type EngineEvent =
-  | { type: 'changed'; topics: Topic[]; userId?: string }
+  | {
+      type: 'changed'
+      topics: Topic[]
+      userId?: string
+      /** Which articles were marked how. Open lists take it over and stay as they are otherwise. */
+      marks?: { ids: string[]; read?: boolean; bookmarked?: boolean }
+    }
   /** The next words of an answer. One without words says that the answer begins. */
   | { type: 'chat'; chatId: string; messageId: string; text: string; userId: string }
   /**

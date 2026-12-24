@@ -34,13 +34,13 @@ import {
   Dialog,
   Field,
   IconButton,
-  Loading,
   Switch,
   TextArea,
   useConfirm,
   useDraft,
   WebLink,
 } from '../../ui/index.tsx'
+import { Waiting } from '../../ui/Waiting.tsx'
 import { DeviceAi } from './DeviceAi.tsx'
 import { Section } from './parts.tsx'
 
@@ -67,7 +67,7 @@ export function Ai() {
   const run = useRun()
   const [adding, setAdding] = useState<Provider | 'choose'>()
   const trouble = useAiTrouble()
-  if (!ai || !settings) return <Loading />
+  if (!ai || !settings) return <Waiting for={['ai.state', 'settings.get']} />
   const ready = Boolean(ai.ready.texts || ai.ready.chat)
   const isConnected = ready || hasOwnService(ai)
   const isServerOwner = me?.host === 'server' && me.role === 'owner'
