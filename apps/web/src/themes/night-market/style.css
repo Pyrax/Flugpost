@@ -80,6 +80,15 @@
       0 0 34px rgb(255 45 99 / 0.35),
       inset 0 0 10px rgb(255 45 99 / 0.55);
   }
+  /* The sign takes another room on every page. So the navigation starts from the right, and stays where it is. */
+  @media (min-width: 821px) {
+    .nav {
+      margin-inline-start: auto;
+    }
+    .tools {
+      margin-inline-start: 0;
+    }
+  }
   .nav > a[aria-current] {
     text-shadow: 0 0 16px color-mix(in oklab, var(--accent) 55%, transparent);
   }
