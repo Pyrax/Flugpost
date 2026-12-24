@@ -44,7 +44,7 @@
 /* With very large text on a small phone, the icons move together. Otherwise the one that closes the chat is cut off. */
 .chat-panel > .pane-head > .icon-button {
   flex: 0 1 2.5rem;
-  min-width: 1.9rem;
+  min-width: min(1.9rem, 9vw);
 }
 .tree-row {
   display: flex;
@@ -136,6 +136,8 @@
 }
 /* The first part keeps together. What has no room after it goes on in a second line that nobody sees. */
 .one-line {
+  /* A long name of an outlet would make the page wider than the screen. */
+  contain: inline-size;
   height: 1lh;
   overflow: clip;
   white-space: nowrap;
@@ -158,9 +160,11 @@
 .meta .edited {
   color: var(--accent);
 }
+/* With very large text, most of the width belongs to the title. */
 .row .photo {
-  width: 5.75rem;
-  height: 4.1rem;
+  width: min(5.75rem, 29vw);
+  height: auto;
+  aspect-ratio: 7 / 5;
   margin-inline-start: 1rem;
   border-radius: var(--radius);
 }

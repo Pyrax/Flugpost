@@ -12,9 +12,11 @@ import {
 import { langOf } from '@flugpost/app/content'
 import { useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
 import { ArrowUp, Check, History, Maximize2, Plus, Trash2, X } from 'lucide-react'
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
+import { softly } from '../app/moves.ts'
 import { Confirm } from '../app/parts.tsx'
 import { isTouch, useNarrow } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
@@ -23,6 +25,9 @@ import { AiText } from '../reading/Content.tsx'
 import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
+
+/** What someone has typed. It stays when they close the assistant, or go to the settings after an error. */
+const draft = store('')
 
 function Chat({ page }: { page?: boolean }) {
   const { send: waiting } = chatPanel.use()
@@ -34,7 +39,7 @@ function Chat({ page }: { page?: boolean }) {
     { enabled: Boolean(about) },
   )
   const send = useSend()
-  const [text, setText] = useState('')
+  const text = draft.use()
   const talk = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const ready = Boolean(ai?.ready.chat)
@@ -61,10 +66,10 @@ function Chat({ page }: { page?: boolean }) {
 
   const submit = async (value: string) => {
     if (!value.trim() || isBusy) return
-    setText('')
+    draft.set('')
     // The keyboard of a phone would cover the answer.
     if (isTouch() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (!(await send(value.trim()))) setText(value)
+    if (!(await send(value.trim()))) draft.set((now) => now || value)
   }
 
   if (ai && !ready)
@@ -149,7 +154,7 @@ function Chat({ page }: { page?: boolean }) {
             className="input !min-h-10 resize-none"
             rows={1}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => draft.set(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()

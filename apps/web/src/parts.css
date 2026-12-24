@@ -491,9 +491,10 @@ body:has(.chat-panel) .toasts {
 }
 .latest-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0 1rem;
   font-size: 1.5rem;
   padding: 0 1.25rem 0.5rem;
 }

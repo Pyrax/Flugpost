@@ -201,10 +201,25 @@ export async function send(
       [chatId, userId, excerpt(input.text, 80), input.articleId ?? null, now()],
     )
   }
-  await append(context, chatId, { role: 'user', text: input.text })
+  const id = newId(now())
+  await append(context, chatId, { role: 'user', text: input.text }, id)
   context.changed('chats')
-  await think(context, registry, chatId)
+  try {
+    await think(context, registry, chatId)
+  } catch (error) {
+    await takeBack(context, chatId, id)
+    throw error
+  }
   return { chatId }
+}
+
+/** A question that got no answer is back in its field. Here it would stand in the chat again with every new try. */
+async function takeBack(context: Context, chatId: string, id: string): Promise<void> {
+  const stored = await readStored(context, chatId)
+  if (stored.at(-1)?.id !== id) return
+  await context.db.run('DELETE FROM chat_messages WHERE id = ?', [id])
+  if (stored.length === 1) await context.db.run('DELETE FROM chats WHERE id = ?', [chatId])
+  context.changed('chats')
 }
 
 /** The person allowed some of the waiting commands. The others were refused. */

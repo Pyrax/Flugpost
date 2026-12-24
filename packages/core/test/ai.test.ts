@@ -404,6 +404,23 @@ test('tells a no from something that failed', async () => {
   ])
 })
 
+test('takes a question back that got no answer, so that it can be asked again', async () => {
+  let isBusy = true
+  const { client } = await withAi(() => {
+    if (isBusy) throw new TypeError('fetch failed')
+    return 'Hello.'
+  })
+  const ask = (text: string, chatId?: string) => client.call('chat.send', { text, chatId })
+  await expect(ask('Hi')).rejects.toThrow('could not be reached')
+  expect(await client.call('chat.list', {})).toEqual([])
+  isBusy = false
+  const { chatId } = await ask('Hi')
+  isBusy = true
+  await expect(ask('And now?', chatId)).rejects.toThrow('could not be reached')
+  const { messages } = await client.call('chat.get', { id: chatId })
+  expect(messages.map(({ text }) => text)).toEqual(['Hi', 'Hello.'])
+})
+
 test('only administrators of a server let it start programs', async () => {
   const ran: string[] = []
   const runProgram: Host['runProgram'] = async (program) => {

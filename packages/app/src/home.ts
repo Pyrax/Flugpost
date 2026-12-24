@@ -236,7 +236,13 @@ export function prepareHome(client: Client, isReturn: boolean): Promise<unknown>
   if (queries.getQueryData<Pages>(listKey)) {
     if (!isReturn) return renewHome(client)
     const { data, isInvalidated } = queries.getQueryState(sectionsKey) ?? {}
-    return data && !isInvalidated ? fillSections(client) : prepareSections(client)
+    const sections = data && !isInvalidated ? fillSections(client) : prepareSections(client)
+    // Another summary may have been written or deleted on the page before.
+    if (!queries.getQueryState(teaserKey)?.isInvalidated) return sections
+    return Promise.all([
+      sections,
+      queries.prefetchQuery(queryOf(client, 'summaries.teaser', teaserKey[1])),
+    ])
   }
   renewedAt = Date.now()
   begun = undefined
@@ -284,7 +290,8 @@ export async function checkHome(client: Client): Promise<void> {
     ...(queries.getQueryData<Stories['sections']>(sectionsKey)?.flatMap(storiesOf) ?? []),
   ])
   const { page, top, sections, teaser } = await readStories(client)
-  showTeaser(teaser)
+  // Where there was none, it would push the page down under someone who reads it. They get it with the next visit.
+  if (queries.getQueryData(teaserKey) || isGrowing.get()) showTeaser(teaser)
   const rows = new Map(
     [...sections.flatMap(storiesOf), ...top, ...page.articles].map((article) => [
       article.id,
