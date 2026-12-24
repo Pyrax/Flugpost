@@ -77,6 +77,9 @@ const lists = new Set<Route['view']>([
   'search',
 ])
 
+/** Whoever skipped the first screen is not asked again on this device. */
+const startedKey = 'flugpost:started'
+
 /** The theme of the settings, once its code and pictures are here. Until then the old one stays. */
 function useTheme(): ThemeModule | undefined {
   const { data: settings } = useData('settings.get')
@@ -115,7 +118,7 @@ export function App() {
   // Someone without feeds sees the welcome screen until they are done there, also after they added the first one.
   const [welcoming, setWelcoming] = useState<boolean>()
   if (feeds && welcoming === undefined)
-    setWelcoming(feeds.feeds.length === 0 && sessionStorage.getItem('flugpost:started') !== 'yes')
+    setWelcoming(feeds.feeds.length === 0 && localStorage.getItem(startedKey) !== 'yes')
   // Whoever only looks at the way to a server comes back to the first screen.
   const [syncing, setSyncing] = useState(false)
   const { view } = useRoute()
@@ -137,7 +140,7 @@ export function App() {
         <Welcome
           theme={theme}
           onDone={() => {
-            sessionStorage.setItem('flugpost:started', 'yes')
+            localStorage.setItem(startedKey, 'yes')
             setWelcoming(false)
           }}
           onSync={() => {

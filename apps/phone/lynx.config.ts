@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin'
 import { defineConfig } from '@lynx-js/rspeedy'
+import { normalTables } from './build/normal.ts'
 import { unicode } from './build/unicode.ts'
 
 export default defineConfig({
@@ -15,7 +16,10 @@ export default defineConfig({
     entry: { main: './src/index.tsx' },
     // The JavaScript engine of Lynx is older than most libraries expect.
     include: [/node_modules/, /packages/],
-    define: { __UNICODE__: JSON.stringify(unicode()) },
+    define: {
+      __UNICODE__: JSON.stringify(unicode()),
+      __NORMAL__: JSON.stringify(normalTables()),
+    },
   },
   output: {
     assetPrefix: 'asset:///',

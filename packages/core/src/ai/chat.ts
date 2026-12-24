@@ -76,7 +76,7 @@ export function needsYes(name: string, command: Command, input: unknown, typed: 
 const isHarmless = (value: unknown, typed: string) =>
   typeof value === 'string' &&
   // Browsers read more signs than the dot as a dot, so what turns into an address counts as one.
-  ((!/[.:/\\@%]/.test(value.normalize('NFKC')) && !completeUrl(value)) ||
+  ((!/[.\u3002:/\\@%]/.test(value.normalize('NFKC')) && !completeUrl(value)) ||
     typed.toLowerCase().includes(value.toLowerCase()) ||
     isKnownAddress(value, typed))
 

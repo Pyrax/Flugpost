@@ -9,7 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { around, isDark, look, lookOf, rootSize, useColors, useMode } from './look.ts'
 import { bridge, listen } from './native.ts'
 import { offerServer, serverOffer } from './offer.ts'
-import { surroundings } from './phone.ts'
+import { keep, surroundings } from './phone.ts'
 import { ArticleList } from './reading/List.tsx'
 import { Reader } from './reading/Reader.tsx'
 import { SpeechBar } from './reading/SpeechBar.tsx'
@@ -57,6 +57,9 @@ export function App({ children }: { children?: ReactNode }) {
   )
 }
 
+/** Whoever skipped the first screen is not asked again. */
+const startedKey = 'flugpost:started'
+
 /** Before the engine is there: the picture of the theme, so that nothing flashes. */
 export function Start() {
   const { Scene } = useTheme()
@@ -89,7 +92,8 @@ export function Main() {
   }, [syncing, isAtHome, feeds])
   const offer = serverOffer.use()
   useEffect(() => {
-    if (feeds && welcoming === undefined) setWelcoming(feeds.feeds.length === 0)
+    if (feeds && welcoming === undefined)
+      setWelcoming(feeds.feeds.length === 0 && keep.read(startedKey) !== 'yes')
   }, [feeds, welcoming])
   const isReady = Boolean(error) || welcoming !== undefined
   useEffect(() => {
@@ -113,7 +117,10 @@ export function Main() {
     <view className="relative h-full overflow-hidden">
       {welcoming ? (
         <Welcome
-          onDone={() => setWelcoming(false)}
+          onDone={() => {
+            keep.write(startedKey, 'yes')
+            setWelcoming(false)
+          }}
           onSync={() => {
             navigate({ view: 'settings', id: 'sync' })
             setSyncing(true)

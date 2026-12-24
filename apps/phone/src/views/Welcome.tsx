@@ -27,8 +27,10 @@ export function Welcome({ onDone, onSync }: { onDone: () => void; onSync: () => 
   const run = useRun()
   useEffect(() => {
     if (step === 'feeds') return
-    stepBack.set(() => setStep('feeds'))
-    return () => stepBack.set(undefined)
+    stepBack.now = () => setStep('feeds')
+    return () => {
+      stepBack.now = undefined
+    }
   }, [step])
   if (step === 'feeds')
     return (
@@ -148,15 +150,18 @@ function ChooseFeeds({
       onSkip={onSkip}
       action={
         <Button
-          look="solid"
+          look={count === 0 && already.length === 0 ? 'line' : 'solid'}
           icon={ArrowRight}
           busy={feeds.busy}
-          disabled={count === 0 && already.length === 0}
           onTap={async () => {
             if (count === 0 || (await feeds.add())) onNext()
           }}
         >
-          {count > 0 ? plural(count, 'Add {n} feed', 'Add {n} feeds') : t('Continue')}
+          {count > 0
+            ? plural(count, 'Add {n} feed', 'Add {n} feeds')
+            : already.length > 0
+              ? t('Continue')
+              : t('Continue without feeds')}
         </Button>
       }
     >

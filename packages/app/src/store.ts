@@ -16,9 +16,12 @@ export const setKeep = (next: Keep) => {
   keep = next
 }
 
+type AnyFunction = (...values: never[]) => unknown
+
 export interface Store<T> {
   get(): T
-  set(next: T | ((current: T) => T)): void
+  /** A function gets the current value and returns the next one, so a store cannot hold functions. */
+  set(next: Exclude<T, AnyFunction> | ((current: T) => T)): void
   use(): T
   subscribe(listener: () => void): () => void
 }
@@ -44,7 +47,7 @@ export function store<T>(initial: T, key?: string): Store<T> {
   return {
     get: () => value,
     set(next) {
-      const result = typeof next === 'function' ? (next as (current: T) => T)(value) : next
+      const result = typeof next === 'function' ? (next as (current: T) => T)(value) : (next as T)
       if (Object.is(result, value)) return
       value = result
       if (key) {

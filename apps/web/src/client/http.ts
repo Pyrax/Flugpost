@@ -179,6 +179,7 @@ const forgetReading = async () => {
 /** Leaves nothing of the person who was signed in on this browser: answers, waiting marks, their folder and push. */
 export const forgetPerson = async () => {
   localStorage.removeItem('flugpost:waiting')
+  localStorage.removeItem('flugpost:started')
   await Promise.allSettled([forgetReading(), forgetFolder(), forgetPush()])
 }
 
