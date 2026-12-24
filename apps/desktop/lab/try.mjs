@@ -229,6 +229,44 @@ const notes = spawn(
   { stdio: 'ignore' },
 )
 
+/** Android has a thin bar for gestures or three buttons, which are twice as high. */
+const setBar = (name) => {
+  for (const other of ['threebutton', 'gestural'])
+    shell(
+      `cmd overlay ${other === name ? 'enable-exclusive --category' : 'disable'} com.android.internal.systemui.navbar.${other}`,
+    )
+}
+/** What can be tapped at the end of the first screen lies above that bar. */
+const aboveBar = () =>
+  ask(() => {
+    const bar = Number.parseFloat(document.documentElement.style.getPropertyValue('--inset-bottom'))
+    const last = [...document.querySelectorAll('.page-inner button')].at(-1).getBoundingClientRect()
+    return { bar, room: Math.round(innerHeight - bar - last.bottom) }
+  })
+for (const bar of ['threebutton', 'gestural'])
+  await step(`the first screen ends above the bar: ${bar}`, async () => {
+    setBar(bar)
+    await sleep(3000)
+    await open()
+    await tap('.page-inner button', 'Design')
+    await sleep(1500)
+    const { bar: height, room } = await aboveBar()
+    log('bar', height, 'room above it', room)
+    await snap(`a0-${bar}`)
+    check(height > (bar === 'threebutton' ? 40 : 10), 'the bar has the wrong height')
+    check(room >= 0, 'the button lies below the bar')
+    // The finger of a person hits the button, and not the bar.
+    const { x, y } = await placeOf('.page-inner button', 'Design')
+    shell(`input tap ${x} ${y}`)
+    await sleep(700)
+    await tap('.page-inner button', 'Continue')
+    await until(() => document.querySelector('.page-inner')?.textContent.includes('Choose a look'))
+    await sleep(1000)
+    await snap(`a0-${bar}-look`)
+    check((await aboveBar()).room >= 0, 'the button on the second page lies below the bar')
+  })
+// Android 17 goes through everything else with the three buttons, the others with gestures.
+if (Number(shell('getprop ro.build.version.sdk')) >= 37) setBar('threebutton')
 await step('first start', async () => {
   await open()
   log(

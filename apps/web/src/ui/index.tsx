@@ -145,8 +145,13 @@ export function Menu({
     const from = button.current.getBoundingClientRect()
     const { width, height } = menu.getBoundingClientRect()
     const left = align === 'end' ? from.right - width : from.left
-    menu.style.left = `${Math.max(8, Math.min(left, innerWidth - width - 8))}px`
-    menu.style.top = `${from.bottom + height + 8 > innerHeight && from.top > height ? from.top - height - 6 : from.bottom + 6}px`
+    const top =
+      from.bottom + height + 8 > innerHeight && from.top > height
+        ? from.top - height - 6
+        : from.bottom + 6
+    // Nothing lies below the bars of a phone, where a finger would hit those instead.
+    menu.style.left = `max(8px + var(--inset-left), min(${left}px, 100vw - var(--inset-right) - ${width + 8}px))`
+    menu.style.top = `max(8px + var(--inset-top), min(${top}px, 100dvh - var(--inset-bottom) - ${height + 8}px))`
     menu.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
   }, [open, align])
 

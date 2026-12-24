@@ -201,7 +201,7 @@
     margin: 0;
     min-width: 13rem;
     max-width: min(22rem, calc(100vw - 16px));
-    max-height: min(34rem, calc(100dvh - 16px));
+    max-height: min(34rem, calc(100dvh - 16px - var(--inset-top) - var(--inset-bottom)));
     overflow-y: auto;
     padding: 6px;
     background: var(--raised);
@@ -244,9 +244,10 @@
   }
 
   .dialog {
+    inset-block: var(--inset-top) var(--inset-bottom);
     margin: auto;
     width: min(32rem, calc(100vw - 24px));
-    max-height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px - var(--inset-top) - var(--inset-bottom));
     padding: 0;
     background: var(--panel);
     color: var(--ink);
@@ -946,6 +947,13 @@
         width: 2.25rem;
       }
     }
+  }
+}
+
+/* Without tabs, the lists and pages themselves end at the bars of the phone. The first screen has a bar of its own. */
+@media (min-width: 820.02px) {
+  .app:not([data-kind="welcome"]) {
+    padding-bottom: var(--inset-bottom);
   }
 }
 
