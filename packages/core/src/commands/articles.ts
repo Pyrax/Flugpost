@@ -485,7 +485,7 @@ const mark = command({
       ({ read, bookmarked }) => read !== undefined || bookmarked !== undefined,
       'Set read or bookmarked.',
     ),
-  async run({ db, userId, now, changed }, { ids, read, bookmarked }) {
+  async run({ db, userId, now, emit }, { ids, read, bookmarked }) {
     const time = now()
     const isRead = read !== undefined
     const isKept = bookmarked !== undefined
@@ -520,7 +520,8 @@ const mark = command({
         ],
       })),
     )
-    changed('articles')
+    const marks = { ids, ...(isRead && { read }), ...(isKept && { bookmarked }) }
+    emit({ type: 'changed', topics: ['articles'], userId, marks })
   },
 })
 
@@ -571,7 +572,7 @@ const markAllRead = command({
       .optional()
       .describe('Only articles published more than this many days ago'),
   }),
-  async run({ db, userId, now, changed }, { before, olderThan, ...list }) {
+  async run({ db, userId, now, emit }, { before, olderThan, ...list }) {
     const time = now()
     const { params, put } = parameters()
     let sql = `SELECT a.id ${unreadOf(list, before ?? time, userId, put)}`
@@ -584,7 +585,7 @@ const markAllRead = command({
         ON CONFLICT (user_id, article_id) DO UPDATE SET read = 1, updated_at = excluded.updated_at`,
       [userId, time, JSON.stringify(ids)],
     )
-    changed('articles')
+    emit({ type: 'changed', topics: ['articles'], userId, marks: { ids, read: true } })
     return { ids }
   },
 })

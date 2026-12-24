@@ -86,7 +86,13 @@ export type Topic =
 
 /** Without a userId an event concerns everyone, such as new articles from a shared feed. */
 export type EngineEvent =
-  | { type: 'changed'; topics: Topic[]; userId?: string }
+  | {
+      type: 'changed'
+      topics: Topic[]
+      userId?: string
+      /** Which articles were marked how. Open lists take it over and stay as they are otherwise. */
+      marks?: { ids: string[]; read?: boolean; bookmarked?: boolean }
+    }
   /** The next words of an answer. One without words says that the answer begins. */
   | { type: 'chat'; chatId: string; messageId: string; text: string; userId: string }
   /**
