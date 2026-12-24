@@ -104,6 +104,16 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await expect(page).toHaveURL(/connections$/)
 })
 
+test('follows something by its name on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/#/feeds/discover')
+  await page.getByRole('button', { name: 'YouTube' }).click()
+  // An open window that nobody sees would block the whole page.
+  await expect(page.getByRole('dialog').getByLabel('Channel or link')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('dialog')).toBeHidden()
+})
+
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
   test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')

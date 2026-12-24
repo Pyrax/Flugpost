@@ -377,6 +377,40 @@
   &::view-transition-new(ship):only-child {
     animation: ship-in var(--fly) cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
+
+  /* A message is a small board. The lamps along its upper edge light it, and go out while the time runs. */
+  .toast {
+    --toast-edge: color-mix(in oklab, var(--ink) 26%, transparent);
+    padding-top: 0.55rem;
+    background:
+      radial-gradient(
+        90% 130% at 50% -45%,
+        color-mix(in oklab, var(--accent) 34%, transparent),
+        transparent
+      ),
+      var(--panel);
+    font-family: var(--head);
+    font-size: 1.1875rem;
+    font-weight: 600;
+    line-height: 1.18;
+    letter-spacing: 0.005em;
+  }
+  .toast-button {
+    font-size: 1.125rem;
+  }
+  .toast-time {
+    display: block;
+    inset: 0.4rem 1.15rem auto;
+    height: 3px;
+    background: radial-gradient(circle, var(--accent) 1.4px, transparent 1.7px) 0 0 / 11px 3px;
+    animation: lamps var(--stay) linear both;
+  }
+  [data-runs="false"] > .toast-time {
+    animation: none;
+  }
+  .toast[data-tone="error"] .toast-time {
+    --accent: var(--alert);
+  }
 }
 @keyframes ship-in {
   from {
@@ -391,5 +425,14 @@
   }
   to {
     transform: translate(-0.9%, 0.9%) rotate(0.3deg);
+  }
+}
+
+@keyframes lamps {
+  from {
+    clip-path: inset(0);
+  }
+  to {
+    clip-path: inset(0 100% 0 0);
   }
 }

@@ -176,7 +176,9 @@ export async function glide(
   const to = goal()
   // The one in flight covers the other two now, so nobody sees them go.
   for (const image of originals) image.style.visibility = 'hidden'
-  const duration = Number.parseFloat(getComputedStyle(root).getPropertyValue('--fly')) || 380
+  // The build writes 380ms as .38s.
+  const time = getComputedStyle(root).getPropertyValue('--fly')
+  const duration = Number.parseFloat(time) * (time.endsWith('ms') ? 1 : 1000)
   for (const fade of fades) fade?.play()
   const flown = to && flight?.fly(to, { duration, easing: ease, fill: 'both' })
   await Promise.allSettled([flown?.finished, ...fades.map((fade) => fade?.finished)])
