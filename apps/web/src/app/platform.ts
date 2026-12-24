@@ -1,13 +1,26 @@
-/** What the surroundings can do: a browser tab, or the window of the desktop app. */
+/** What the surroundings can do: a browser tab, the window of the desktop app, or the app on Android. */
 export interface Platform {
-  kind: 'web' | 'desktop' | 'demo'
-  /** Lets the person choose a folder on this computer. */
+  kind: 'web' | 'desktop' | 'phone' | 'demo'
+  /** Lets the person choose a folder on this device. */
   pickFolder?(title: string): Promise<string | undefined>
+  /** What a folder is called, where its address is nothing to read. */
+  nameFolder?(folder: string): string
+  /** Where a page can neither save files nor choose them by itself. */
+  files?: {
+    save(name: string, text: string): Promise<void>
+    pick(several: boolean): Promise<{ name: string; text: string }[]>
+  }
+  /** Opens an address outside of this window. */
+  openLink?(address: string): void
   /** Shows a notification of the system. */
-  notify(title: string, body: string, path?: string): void
+  notify(title: string, body: string, path?: string, isAlert?: boolean): void
+  /** Asks for permission when nobody has yet. */
   mayNotify(): Promise<boolean>
   /** Whether the system shows notifications: yes, not asked yet, refused by the person, or not possible here. */
   noticeState(): 'yes' | 'ask' | 'no' | 'never'
+  /** Looks again, because the person may have changed it in the settings of the system. */
+  renewNoticeState?(): Promise<void>
+  openNoticeSettings?(): void
   /** What belongs to this computer and is never synced. */
   computer?: {
     read(): Promise<{ background: boolean; autostart: boolean }>
@@ -47,4 +60,10 @@ let current: Platform = web
 export const platform = () => current
 export const setPlatform = (next: Platform) => {
   current = next
+}
+
+/** Opens an address that belongs to another program, such as a note in Obsidian. */
+export function openProgram(address: string): void {
+  if (current.openLink) current.openLink(address)
+  else location.href = address
 }

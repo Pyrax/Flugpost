@@ -1,5 +1,6 @@
-package io.github.pyrax.flugpost.tauri
+package io.github.pyrax.flugpost
 
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -20,11 +21,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlin.system.exitProcess
 
-/** The window around the web app. It does the same around the page as the app in apps/phone, so that both compare. */
+/** The window around the web app. What else Android does for the page is in Phone.kt. */
 class MainActivity : TauriActivity() {
     private var web: WebView? = null
 
     @Volatile private var insets = "0 0 0 0"
+
+    /** Where the page still has to go, see Arrival.kt. */
+    @Volatile private var path = ""
 
     /** Lies over the page until its first screen is there. */
     private var cover: View? = null
@@ -37,6 +41,7 @@ class MainActivity : TauriActivity() {
         // The page itself lies below the buttons of Android, so they need no gray ground.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) path = Arrival.of(intent)
 
         val frame = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
@@ -81,6 +86,14 @@ class MainActivity : TauriActivity() {
         if (!isChangingConfigurations) exitProcess(0)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        path = Arrival.of(intent)
+        if (path.isNotEmpty()) tell("arrival")
+    }
+
+    private fun tell(event: String) = web?.evaluateJavascript("dispatchEvent(new Event('$event'))", null)
+
     override fun onWebViewCreate(webView: WebView) {
         web = webView
         onBackPressedDispatcher.addCallback(this) {
@@ -88,8 +101,7 @@ class MainActivity : TauriActivity() {
         }
         webView.setBackgroundColor(getColor(R.color.start))
         webView.addJavascriptInterface(Shell(), "FlugpostShell")
-        // This build is only for comparing, so chrome://inspect may look inside.
-        WebView.setWebContentsDebuggingEnabled(true)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.IS_TEST)
     }
 
     /**
@@ -105,15 +117,21 @@ class MainActivity : TauriActivity() {
             .joinToString(" ") { (it / density).toString() }
         if (next != insets) {
             insets = next
-            web?.evaluateJavascript("dispatchEvent(new Event('insets'))", null)
+            tell("insets")
         }
         return WindowInsetsCompat.CONSUMED
     }
 
-    /** What the page may ask for, see apps/web/src/app/shell.ts. */
+    /**
+     * What the page asks for before it draws anything, see apps/web/src/app/shell.ts. Frames inside the page, such as
+     * plugins, can call it too, so everything with more power belongs into Phone.kt.
+     */
     private inner class Shell {
         @JavascriptInterface
         fun insets(): String = insets
+
+        @JavascriptInterface
+        fun takePath(): String = path.also { path = "" }
 
         @JavascriptInterface
         fun ready() = runOnUiThread {

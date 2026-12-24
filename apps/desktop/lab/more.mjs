@@ -1,0 +1,254 @@
+// Goes through what Android does for the app: other apps, notifications, files, voices, and the update of the old app.
+import { existsSync, writeFileSync } from 'node:fs'
+import {
+  adb,
+  apk,
+  app,
+  ask,
+  back,
+  check,
+  connect,
+  fill,
+  finish,
+  go,
+  log,
+  open,
+  out,
+  setPatience,
+  shell,
+  sleep,
+  snap,
+  step,
+  tap,
+  until,
+} from './device.mjs'
+
+const main = `${app}/.MainActivity`
+/** What Android itself shows, such as its question about notifications. */
+const screen = () => {
+  shell('uiautomator dump /sdcard/screen.xml', 40_000)
+  return adb(['exec-out', 'cat', '/sdcard/screen.xml'])
+}
+const spots = (pattern) =>
+  [...screen().matchAll(/<node [^>]*>/g)]
+    .map(([node]) => ({
+      words: `${node.match(/ text="([^"]*)"/)?.[1]}|${node.match(/content-desc="([^"]*)"/)?.[1]}|${node.match(/resource-id="([^"]*)"/)?.[1]}`,
+      box: node
+        .match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
+        ?.slice(1)
+        .map(Number),
+    }))
+    .filter(({ words, box }) => box && pattern.test(words))
+const press = async (pattern, times = 12) => {
+  for (let attempt = 0; attempt < times; attempt++) {
+    const [spot] = spots(pattern)
+    if (spot) {
+      const [left, top, right, bottom] = spot.box
+      log('press', spot.words)
+      shell(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`)
+      await sleep(1200)
+      return
+    }
+    await sleep(700)
+  }
+  throw new Error(`Android shows nothing like ${pattern}`)
+}
+const words = () => ask(() => document.querySelector('.main')?.textContent ?? '')
+
+fill()
+await step('opens with news', async () => {
+  await open()
+  await until(() => Boolean(document.querySelector('.home a')))
+  log(
+    shell(`dumpsys package ${app} | grep -E "versionCode|versionName|targetSdk" | tr -s ' \n' ' '`),
+  )
+})
+await step('a website shared by another app is added', async () => {
+  shell(
+    `am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'Look at this: http://10.0.2.2:8082/'" -n ${main}`,
+  )
+  setPatience(150)
+  await until(() => location.hash.startsWith('#/feed/'))
+  setPatience(40)
+  await snap('m1-shared', 3000)
+  check((await words()).includes('Harbour Times'), 'the feed did not open')
+  back()
+  await sleep(1000)
+  log('after going back', await ask(() => location.hash))
+})
+await step('a shared website also starts the app', async () => {
+  shell(`am force-stop ${app}`)
+  shell(`am start -a android.intent.action.VIEW -d "feed:http://10.0.2.2:8081/feed.xml" -n ${main}`)
+  await sleep(4000)
+  await connect()
+  await until(() => location.hash.startsWith('#/feed'))
+  await snap('m2-feed', 4000)
+  log(
+    await ask(() => [
+      location.hash,
+      document.querySelector('form input')?.value,
+      document.querySelector('.text-alert')?.textContent,
+    ]),
+  )
+})
+await step('the code of a server opens its dialog', async () => {
+  shell(
+    `am start -a android.intent.action.VIEW -d "'flugpost://connect?url=https%3A%2F%2Fnews.example.org&key=one%20two'" -n ${main}`,
+  )
+  await until(() => Boolean(document.querySelector('dialog[open] input')))
+  log(
+    await ask(() => [...document.querySelectorAll('dialog[open] input')].map(({ value }) => value)),
+  )
+  await snap('m3-server', 1500)
+  back()
+  await until(() => !document.querySelector('dialog[open]'))
+})
+await step('asks before it notifies', async () => {
+  await go('#/settings/notifications')
+  await until(() => Boolean(document.querySelector('.settings-section')))
+  await snap('m4-notices', 1000)
+  await tap('button', 'Allow')
+  await sleep(1500)
+  await snap('m5-question')
+  await press(/^Allow\|/)
+  await until(() =>
+    [...document.querySelectorAll('button')].some(
+      ({ textContent }) => textContent === 'Send a test',
+    ),
+  )
+  await tap('button', 'Send a test')
+  await sleep(2000)
+  const shown = shell('dumpsys notification --noredact | grep -E "pkg=io.github|android.title="')
+  log(shown.slice(0, 600))
+  check(/Flugpost/.test(shown), 'there is no notification')
+  shell('cmd statusbar expand-notifications')
+  await snap('m6-notification', 1500)
+  shell('cmd statusbar collapse')
+  await sleep(800)
+  log(
+    shell('dumpsys notification | grep -A3 "NotificationChannel{" | grep -A1 flugpost').slice(
+      0,
+      400,
+    ),
+  )
+})
+await step('a notification leads to its place', async () => {
+  shell(`am force-stop ${app}`)
+  shell(`am start -n ${main} --es path "'#/bookmarks'"`)
+  await sleep(4000)
+  await connect()
+  await until(() => location.hash === '#/bookmarks')
+  await snap('m7-place', 1500)
+})
+await step('reads aloud', async () => {
+  await go('#/unread')
+  await until(() => Boolean(document.querySelector('.list a[href*="unread/"]')))
+  await tap('.list a[href*="unread/"]')
+  await until(() => Boolean(document.querySelector('.reader-text')))
+  log('voices', shell('dumpsys texttospeech | head -5'), shell('pm list packages tts'))
+  await sleep(1500)
+  await tap('.reader-tools button[aria-label="More"]')
+  await sleep(800)
+  await snap('m8-menu')
+  await tap('[role="menuitem"]', 'Read aloud')
+  await sleep(4000)
+  await snap('m9-listening')
+  log(
+    'bar',
+    await ask(() => document.querySelector('.speech, [class*="speech"]')?.textContent ?? 'no bar'),
+    'message',
+    await ask(() => document.querySelector('.toast, [class*="toast"]')?.textContent ?? 'none'),
+  )
+  log(shell('dumpsys audio | grep -iE "tts|flugpost" | head -5'))
+})
+await step('saves the feeds as a file and reads it back', async () => {
+  await go('#/feeds')
+  await until(() => Boolean(document.querySelector('.feed-row')))
+  await tap('.page button[aria-label="Import and export"]')
+  await sleep(1000)
+  await snap('m10-menu')
+  await tap('[role="menuitem"]', 'Export')
+  await sleep(3000)
+  await snap('m11-save')
+  await press(/^SAVE\|/i)
+  await sleep(2500)
+  const files = shell('find /sdcard -name "*.opml" -size +0')
+  log('saved', files)
+  check(files.includes('.opml'), 'there is no file')
+  await tap('.page button[aria-label="Import and export"]')
+  await tap('[role="menuitem"]', 'Import')
+  await sleep(3000)
+  await snap('m12-open')
+  await press(/\.opml\|/)
+  await sleep(4000)
+  await snap('m13-imported')
+})
+await step('writes Markdown into a folder', async () => {
+  shell('mkdir -p /sdcard/Documents/Vault')
+  await go('#/settings/markdown')
+  await tap('.settings-section button', 'Choose')
+  await sleep(3000)
+  await snap('m14-folder')
+  if (spots(/^Documents\|/).length > 0) await press(/^Documents\|/)
+  if (spots(/^Vault\|/).length > 0) await press(/^Vault\|/)
+  await press(/USE THIS FOLDER/i)
+  await press(/^ALLOW\|/i)
+  await until(() =>
+    /Vault|Documents/.test(document.querySelector('.settings-section')?.textContent),
+  )
+  await snap('m15-chosen', 1000)
+  await go('#/unread')
+  await tap('.list a[href*="unread/"]')
+  await until(() => Boolean(document.querySelector('.reader-text')))
+  await tap('.reader-tools button', 'Bookmark')
+  await sleep(6000)
+  const files = shell('find /sdcard/Documents -type f')
+  log('files', files)
+  check(files.includes('.md'), 'no file was written')
+})
+await step('an article goes to other apps', async () => {
+  await tap('.reader-tools button[aria-label="More"]')
+  await tap('[role="menuitem"]', 'Share')
+  await sleep(2500)
+  await snap('m16-share')
+  const front = shell('dumpsys activity activities | grep -E "ResumedActivity" | head -1')
+  log(front)
+  check(/Chooser|Resolver|intentresolver/i.test(front), 'the list of apps did not open')
+  back()
+  await sleep(800)
+})
+await step('larger text of Android', async () => {
+  shell('settings put system font_scale 1.3')
+  await sleep(1500)
+  await open()
+  await until(() => Boolean(document.querySelector('.home a')))
+  await snap('m17-large', 2500)
+  shell('settings put system font_scale 1.0')
+})
+const old = process.env.LYNX
+if (old && existsSync(old))
+  await step('takes over the feeds of the old app', async () => {
+    log(shell(`pm uninstall ${app}`))
+    log('old app', adb(['install', old], 180_000).trim())
+    shell(`am start -W -n ${main}`, 60_000)
+    await sleep(12_000)
+    await snap('n1-old-first')
+    fill()
+    shell(`am start -W -n ${main}`, 60_000)
+    await sleep(15_000)
+    await snap('n2-old')
+    shell(`am force-stop ${app}`)
+    log(
+      'files of the old app',
+      shell(`ls -R /data/data/${app}/databases /data/data/${app}/shared_prefs`),
+    )
+    log('update', adb(['install', '-r', apk], 180_000).trim())
+    await open()
+    await until(() => Boolean(document.querySelector('.home a')))
+    await snap('n3-new', 2500)
+    await go('#/feeds')
+    await until(() => Boolean(document.querySelector('.feed-row')))
+    log('feeds', await ask(() => document.querySelectorAll('.feed-row').length))
+  })
+writeFileSync(`${out}/packages.txt`, shell('pm list packages flugpost'))
+finish()

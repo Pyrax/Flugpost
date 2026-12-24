@@ -172,10 +172,14 @@ export const storageOf = (url: string): Storage =>
 
 const hostOf = (url: string) => url.split('/')[2]
 
-/** What to call the place that is in use. */
-export function placeTitle({ kind, name = '', url = '' }: SyncState): string {
+/** What to call the place that is in use. Android has addresses for folders, which nobody can read. */
+export function placeTitle(
+  { kind, name = '', url = '' }: SyncState,
+  nameFolder = (folder: string) => folder,
+): string {
   if (!kind) return ''
   if (isCloud(kind)) return cloudNames[kind]
+  if (kind === 'folder') return `${t(placeNames.folder)}: ${nameFolder(name)}`
   if (kind !== 'webdav') return `${t(placeNames[kind])}: ${name}`
   const storage = storageOf(url)
   return storage.address ? t(storage.name) : name

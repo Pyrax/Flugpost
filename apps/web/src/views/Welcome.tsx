@@ -1,6 +1,6 @@
-import { useRun } from '@flugpost/app/data'
 import { type Language, languageFrom, languageNames, useFirstFeeds } from '@flugpost/app/feeds'
 import { plural, t } from '@flugpost/app/language'
+import { useVisit } from '@flugpost/app/lists'
 import { toasts } from '@flugpost/app/toast'
 import { languages } from '@flugpost/core'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
@@ -26,7 +26,7 @@ export function Welcome({
 }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
   useShell(true)
-  const run = useRun()
+  const visit = useVisit()
   return (
     <div className="app" data-view="welcome" data-kind="welcome">
       <Scene view="settings" reading={false} />
@@ -38,7 +38,7 @@ export function Welcome({
           {step === 'feeds' ? (
             <ChooseFeeds
               onNext={() => {
-                void run('feeds.refresh', {})
+                void visit()
                 toasts.set([])
                 setStep('look')
               }}
@@ -199,7 +199,7 @@ function ChooseFeeds({ onNext, onSync }: { onNext: () => void; onSync: () => voi
             {t('Import your feeds')}
           </button>
         </p>
-        {platform().kind === 'desktop' && (
+        {(platform().kind === 'desktop' || platform().kind === 'phone') && (
           <p className="text-muted">
             {t('Already using Flugpost elsewhere?')}{' '}
             <button type="button" className="link" onClick={onSync}>

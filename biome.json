@@ -119,9 +119,7 @@
         "packages/core/src/content/nodes.ts",
         "packages/core/src/http.ts",
         "packages/core/src/places.ts",
-        "packages/core/src/refresh.ts",
         "packages/core/src/search.ts",
-        "packages/core/src/stories.ts",
         "packages/core/src/sync.ts"
       ],
       "linter": {
@@ -145,7 +143,6 @@
         "apps/web/src/views/Feeds.tsx",
         "apps/web/src/views/settings/Plugins.tsx",
         "packages/core/src/commands/plugins.ts",
-        "packages/core/src/refresh.ts",
         "packages/core/src/sync.ts"
       ],
       "linter": {
@@ -161,9 +158,7 @@
         "apps/phone/src/reading/Reader.tsx",
         "apps/web/src/app/App.tsx",
         "apps/web/src/style.css",
-        "apps/web/src/views/settings/More.tsx",
-        "packages/core/src/commands/feeds.ts",
-        "packages/core/src/refresh.ts"
+        "apps/web/src/views/settings/More.tsx"
       ],
       "linter": {
         "rules": {

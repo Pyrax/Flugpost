@@ -38,27 +38,32 @@ export function inputOf({ view, id }: Route, unread = onlyUnread.get()): ListInp
   }
 }
 
-/** Checks one feed or all of them. */
+let visits = 0
+
+/** Checks one feed or all of them. Feeds that are being checked already are not asked twice. */
 export function useVisit() {
   const run = useRun()
   const client = useClient()
   return async (id?: string) => {
-    if (refreshing.get()) return false
-    refreshing.set({ done: 0, total: 0 })
+    if (visits++ === 0) refreshing.set({ done: 0, total: 0 })
     const stop = client.subscribe((event) => {
       if (event.type === 'refresh') refreshing.set({ done: event.done, total: event.total })
     })
     const result = await run('feeds.refresh', { id })
     stop()
-    refreshing.set(undefined)
+    if (--visits === 0) refreshing.set(undefined)
     return result
   }
 }
 
-/** Checks one feed or all of them, and says what came of it. */
+/**
+ * Checks one feed or all of them, and says what came of it. Some feeds are always down for a while, so among many only
+ * their own page tells about it. It is worth an error when nothing could be loaded at all.
+ */
 export function useRefresh(showBroken?: () => void) {
   const visit = useVisit()
   return async (id?: string) => {
+    if (refreshing.get()) return
     const result = await visit(id)
     if (!result) return
     await Promise.all([
@@ -66,17 +71,23 @@ export function useRefresh(showBroken?: () => void) {
       queries.invalidateQueries({ queryKey: ['articles.top'] }),
     ])
     const { added, broken } = result
-    const news = added > 0 && plural(added, '{n} new article', '{n} new articles')
+    const count = id
+      ? 1
+      : queries.getQueryData<Output<'feeds.list'>>(['feeds.list', {}])?.feeds.length
     const [first] = broken
-    if (!first) return toast(news || t('Nothing new'))
-    const problem =
-      broken.length === 1
+    if (!first || broken.length !== count)
+      return toast(
+        added > 0 ? plural(added, '{n} new article', '{n} new articles') : t('Nothing new'),
+      )
+    toast(
+      count === 1
         ? t('{name} could not be loaded: {problem}', { name: first.title, problem: first.error })
-        : plural(broken.length, '', '{n} feeds could not be loaded.')
-    toast([news && `${news}.`, problem].filter(Boolean).join(' '), {
-      tone: added > 0 ? 'plain' : 'error',
-      action: showBroken && !id ? { label: t('Show'), run: showBroken } : undefined,
-    })
+        : t('None of your feeds could be loaded.'),
+      {
+        tone: 'error',
+        action: showBroken && !id ? { label: t('Show'), run: showBroken } : undefined,
+      },
+    )
   }
 }
 
@@ -131,16 +142,18 @@ export function useNewer(
 /** Why a list is empty, when the reason is not that everything was read. */
 export function useEmptyReason({ view, id }: Route): {
   isWaiting: boolean
+  /** Empty as long as one of the feeds works. */
   broken: { id: string; title: string; error: string }[]
 } {
   const { data } = useData('feeds.list')
   const feeds = (data?.feeds ?? []).filter(
     (feed) => (view !== 'feed' || feed.id === id) && (view !== 'folder' || feed.folderId === id),
   )
+  const broken = feeds.flatMap(({ id, title, error }) => (error ? [{ id, title, error }] : []))
   return {
     // Nothing can be said about a feed that was never visited.
     isWaiting: feeds.some(({ fetchedAt, error }) => fetchedAt === null && !error),
-    broken: feeds.flatMap(({ id, title, error }) => (error ? [{ id, title, error }] : [])),
+    broken: broken.length === feeds.length ? broken : [],
   }
 }
 

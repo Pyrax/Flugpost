@@ -1,0 +1,190 @@
+package io.github.pyrax.flugpost
+
+import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.webkit.WebView
+import androidx.activity.result.ActivityResult
+import androidx.core.app.ActivityCompat
+import androidx.documentfile.provider.DocumentFile
+import app.tauri.annotation.ActivityCallback
+import app.tauri.annotation.Command
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+import java.util.concurrent.Executors
+
+/** What Android does for the page, see apps/web/src/client/phone.ts. */
+@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notes")])
+class Phone(private val activity: Activity) : Plugin(activity) {
+    /** A folder may lie in a cloud, so files never hold up the window. */
+    private val files = Executors.newSingleThreadExecutor()
+    private val kept = activity.getSharedPreferences("phone", Context.MODE_PRIVATE)
+
+    override fun load(webView: WebView) = Notes.prepare(activity)
+
+    @Command
+    fun say(invoke: Invoke) {
+        val args = invoke.getArgs()
+        Voice.say(
+            activity.applicationContext,
+            args.getString("text"),
+            args.getString("lang"),
+            args.optDouble("rate", 1.0).toFloat(),
+        ) { invoke.resolveObject(it) }
+    }
+
+    @Command
+    fun hush(invoke: Invoke) {
+        Voice.stop(activity.applicationContext)
+        invoke.resolve()
+    }
+
+    @Command
+    fun note(invoke: Invoke) {
+        Notes.show(activity, invoke.getArgs())
+        invoke.resolve()
+    }
+
+    /** "yes", "ask" while Android would still show its question, and "no" when only its settings help. */
+    @Command
+    fun mayNote(invoke: Invoke) = invoke.resolveObject(noteState())
+
+    private fun noteState(): String = when {
+        Notes.mayShow(activity) -> "yes"
+        Notes.isAllowed(activity) || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "no"
+        !kept.getBoolean(ASKED, false) -> "ask"
+        ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS) -> "ask"
+        else -> "no"
+    }
+
+    @Command
+    fun askToNote(invoke: Invoke) {
+        if (noteState() != "ask") return mayNote(invoke)
+        kept.edit().putBoolean(ASKED, true).apply()
+        requestPermissionForAlias("notes", invoke, "onNotes")
+    }
+
+    @PermissionCallback
+    fun onNotes(invoke: Invoke) = mayNote(invoke)
+
+    @Command
+    fun noteSettings(invoke: Invoke) {
+        activity.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName),
+        )
+        invoke.resolve()
+    }
+
+    @Command
+    fun share(invoke: Invoke) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, invoke.getArgs().getString("text"))
+        activity.startActivity(Intent.createChooser(send, null))
+        invoke.resolve()
+    }
+
+    /** Answers with false when no app on this phone knows such an address. */
+    @Command
+    fun openLink(invoke: Invoke) {
+        val uri = Uri.parse(invoke.getArgs().getString("address"))
+        val isOpen = uri.scheme in listOf("http", "https", "mailto", "obsidian") &&
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            }
+        invoke.resolveObject(isOpen)
+    }
+
+    @Command
+    fun pickFolder(invoke: Invoke) = startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "onFolder")
+
+    @ActivityCallback
+    fun onFolder(invoke: Invoke, result: ActivityResult) {
+        val uri = result.data?.data ?: return invoke.resolve()
+        activity.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        )
+        invoke.resolveObject(uri.toString())
+    }
+
+    @Command
+    fun readFile(invoke: Invoke) = inFolder(invoke) { folder, args -> Folders.read(activity, folder, args.getString("path")) }
+
+    @Command
+    fun writeFile(invoke: Invoke) = inFolder(invoke) { folder, args ->
+        Folders.write(activity, folder, args.getString("path"), args.getString("content"))
+        null
+    }
+
+    @Command
+    fun listFiles(invoke: Invoke) = inFolder(invoke) { folder, _ -> Folders.list(activity, folder) }
+
+    private fun inFolder(invoke: Invoke, work: (String, JSObject) -> Any?) = later(invoke) {
+        val args = invoke.getArgs()
+        work(args.getString("folder"), args)
+    }
+
+    /** Android knows no type for lists of feeds and for packages, so everything can be chosen. */
+    @Command
+    fun pickFiles(invoke: Invoke) {
+        val open = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, invoke.getArgs().getBoolean("several"))
+        startActivityForResult(invoke, open, "onFiles")
+    }
+
+    @ActivityCallback
+    fun onFiles(invoke: Invoke, result: ActivityResult) = later(invoke) {
+        val several = result.data?.clipData
+        val chosen = if (several == null) listOfNotNull(result.data?.data) else List(several.itemCount) { several.getItemAt(it).uri }
+        chosen.map { uri ->
+            val text = activity.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+            mapOf("name" to DocumentFile.fromSingleUri(activity, uri)?.name.orEmpty(), "text" to text.orEmpty())
+        }
+    }
+
+    @Command
+    fun saveFile(invoke: Invoke) {
+        val create = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            // With a known type Android would add an ending of its own to the name.
+            .setType("application/octet-stream")
+            .putExtra(Intent.EXTRA_TITLE, invoke.getArgs().getString("name"))
+        startActivityForResult(invoke, create, "onSave")
+    }
+
+    @ActivityCallback
+    fun onSave(invoke: Invoke, result: ActivityResult) = later(invoke) {
+        val text = invoke.getArgs().getString("text")
+        val uri = result.data?.data
+        if (uri != null) activity.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) }
+        null
+    }
+
+    private fun later(invoke: Invoke, work: () -> Any?) = files.execute {
+        try {
+            when (val found = work()) {
+                null -> invoke.resolve()
+                else -> invoke.resolveObject(found)
+            }
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "This file cannot be used.")
+        }
+    }
+
+    private companion object {
+        const val ASKED = "asked to notify"
+    }
+}

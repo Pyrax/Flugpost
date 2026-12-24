@@ -13,12 +13,22 @@ concurrency: { group: tauri-android, cancel-in-progress: true }
 
 jobs:
   build:
-    # The second one is only for emulators, where the first one runs translated and therefore starts more slowly.
+    # The second one is only for emulators, and the tests can look into its page.
     strategy:
       matrix:
         include:
-          - { name: build, targets: "--target aarch64 --target armv7", file: flugpost-tauri }
-          - { name: build-x86, targets: "--target x86_64", file: flugpost-tauri-x86_64 }
+          - {
+              name: build,
+              targets: "--target aarch64 --target armv7",
+              file: flugpost-tauri,
+              test: "no",
+            }
+          - {
+              name: build-x86,
+              targets: "--target x86_64",
+              file: flugpost-tauri-x86_64,
+              test: "yes",
+            }
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -52,6 +62,7 @@ jobs:
           exit "${PIPESTATUS[0]}"
         env:
           ANDROID_KEY_PASSWORD: flugpost-test
+          FLUGPOST_TEST: ${{ matrix.test }}
           # These two are public names and no secrets. Google also needs a secret, so it stays out of this build.
           DROPBOX_CLIENT_ID: ${{ secrets.DROPBOX_CLIENT_ID }}
           MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
@@ -62,13 +73,19 @@ jobs:
           [ -z "$APK" ] && exit 0
           cp "$APK" out/${{ matrix.file }}.apk && unzip -lv "$APK" > out/files.txt
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" dump badging "$APK" > out/badging.txt
+      # The last version of the old app with the key of this build, to see that this one takes its place.
+      - if: matrix.test == 'yes'
+        run: |
+          git fetch -q --depth 1 origin android-lab-handed && git show FETCH_HEAD:flugpost.apk > out/old.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks ~/tauri-key/flugpost.jks --ks-key-alias flugpost --ks-pass pass:flugpost-test out/old.apk
+          rm -f out/old.apk.idsig
       - if: always()
         uses: actions/upload-artifact@v6
         with: { name: "${{ matrix.name }}", path: out }
 
   try:
     needs: build
-    strategy: { fail-fast: false, matrix: { api: [35, 36, "37.0"] } }
+    strategy: { fail-fast: false, matrix: { api: [35, 36, "37.0"], script: [try, more] } }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -79,14 +96,12 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - uses: actions/download-artifact@v7
-        with: { name: build, path: build }
+        with: { name: build-x86, path: build }
       - run: |
           pnpm install --frozen-lockfile --filter @flugpost/web...
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           mkdir -p /tmp/out && node apps/desktop/lab/seed.mjs /tmp/seed.db
           (nohup node apps/desktop/lab/site.mjs > /tmp/out/site.txt 2>&1 &)
-          # The other app, to see that both can be installed side by side.
-          git fetch -q --depth 1 origin android-lab-out-30 && git show FETCH_HEAD:flugpost.apk > /tmp/lynx.apk || rm -f /tmp/lynx.apk
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
@@ -100,7 +115,7 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim
-          script: LYNX=$(ls /tmp/lynx.apk) timeout -k 5 1000 node apps/desktop/lab/try.mjs build/flugpost-tauri.apk /tmp/seed.db /tmp/out || true
+          script: LYNX=build/old.apk timeout -k 5 1000 node apps/desktop/lab/${{ matrix.script }}.mjs build/flugpost-tauri-x86_64.apk /tmp/seed.db /tmp/out || true
       - if: always()
         run: |
           cd /tmp/out
@@ -110,7 +125,7 @@ jobs:
           tail -c 200000 logcat.txt > l.txt && mv l.txt logcat.txt
       - if: always()
         uses: actions/upload-artifact@v6
-        with: { name: "try-${{ matrix.api }}", path: /tmp/out }
+        with: { name: "${{ matrix.script }}-${{ matrix.api }}", path: /tmp/out }
 
   results:
     needs: [build, try]
@@ -122,6 +137,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with: { path: lab-out }
       - run: |
+          rm -f lab-out/build-x86/old.apk
           git add -f lab-out
           git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "Results of the emulator, to be removed again"
           git push -q origin "HEAD:${{ github.ref_name }}"

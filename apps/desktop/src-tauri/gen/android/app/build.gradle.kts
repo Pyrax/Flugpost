@@ -16,14 +16,16 @@ val tauriProperties = Properties().apply {
 
 android {
     compileSdk = 37
-    namespace = "io.github.pyrax.flugpost.tauri"
+    namespace = "io.github.pyrax.flugpost"
     defaultConfig {
-        applicationId = "io.github.pyrax.flugpost.tauri"
+        applicationId = "io.github.pyrax.flugpost"
         minSdk = 26
         // Android 17 wants a permission for the home network from apps that target it.
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        // Only a test may look into the page from outside.
+        buildConfigField("boolean", "IS_TEST", "${System.getenv("FLUGPOST_TEST") == "yes"}")
     }
     // The same key every time, so that a new build installs over the last one. Without one it is the debug key.
     val keyFile = System.getenv("ANDROID_KEY_FILE")
@@ -84,6 +86,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
 }
 

@@ -58,8 +58,18 @@ type Loose = Record<string, any>
 export const feedId = (url: string) => hashId(url)
 export const articleId = (feed: string, guid: string) => hashId(`${feed}\n${guid}`)
 
+/** A feed whose articles are read one by one, because each takes a moment. */
+export interface OpenFeed extends Omit<ParsedFeed, 'articles'> {
+  articles: Iterable<ParsedArticle>
+}
+
 /** Reads RSS, Atom, RDF and JSON Feed into one shape. Throws if the text is not a feed. */
-export function parseFeed(source: string, feedUrl: string, now = Date.now()): ParsedFeed {
+export function parseFeed(source: string, feedUrl: string, now?: number): ParsedFeed {
+  const feed = openFeed(source, feedUrl, now)
+  return { ...feed, articles: [...feed.articles] }
+}
+
+export function openFeed(source: string, feedUrl: string, now = Date.now()): OpenFeed {
   const { format, feed } = parse(withNews(source, feedUrl).trimStart()) as {
     format: string
     feed: Loose
@@ -70,17 +80,18 @@ export function parseFeed(source: string, feedUrl: string, now = Date.now()): Pa
   const raw: RawItem[] = isAtom
     ? (feed.entries ?? []).map(fromAtom)
     : (feed.items ?? []).map(format === 'json' ? fromJson : fromRss)
-  const seen = new Set<string>()
-  const articles: ParsedArticle[] = []
   const title = shortTitle(toLine(textOf(feed.title) ?? '')) || hostOf(siteUrl ?? feedUrl)
   const product = productOf(feedUrl)
   const above = feed.xml?.base && safeUrl(feed.xml.base, feedUrl)
-  for (const item of raw) {
-    const base = item.base ? safeUrl(item.base, above ?? feedUrl) : above
-    const article = normalize(item, base ?? siteUrl ?? feedUrl, now)
-    if (!article || seen.has(article.guid)) continue
-    seen.add(article.guid)
-    articles.push({ ...article, title: withProduct(article.title, title, product) })
+  function* articles(): Generator<ParsedArticle> {
+    const seen = new Set<string>()
+    for (const item of raw) {
+      const base = item.base ? safeUrl(item.base, above ?? feedUrl) : above
+      const article = normalize(item, base ?? siteUrl ?? feedUrl, now)
+      if (!article || seen.has(article.guid)) continue
+      seen.add(article.guid)
+      yield { ...article, title: withProduct(article.title, title, product) }
+    }
   }
   return {
     title,
@@ -90,7 +101,7 @@ export function parseFeed(source: string, feedUrl: string, now = Date.now()): Pa
     logoUrl: safeUrl(feed.logo ?? feed.image?.url, feedUrl),
     lang: (feed.language ?? feed.xml?.lang ?? feed.dc?.languages?.[0])?.toLowerCase(),
     ttl: typeof feed.ttl === 'number' ? feed.ttl : undefined,
-    articles,
+    articles: articles(),
   }
 }
 

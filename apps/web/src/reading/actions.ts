@@ -2,6 +2,7 @@ import { queries, useMarks, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import type { ArticleRow } from '@flugpost/core'
+import { openProgram } from '../app/platform.ts'
 import { saveFile, toClipboard } from '../ui/index.tsx'
 
 /** Everything one can do with an article, used by the reader, the lists and the keyboard. */
@@ -38,7 +39,7 @@ export function useArticleActions() {
         if (!(await toClipboard(file.content))) return
         target.set('clipboard', 'true')
       }
-      location.href = `obsidian://new?${target.toString().replace(/\+/g, '%20')}`
+      openProgram(`obsidian://new?${target.toString().replace(/\+/g, '%20')}`)
     },
     async rewrite(
       id: string,

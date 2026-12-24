@@ -1,0 +1,87 @@
+package io.github.pyrax.flugpost
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
+
+/** Reads texts aloud with the voices of Android. Everything here runs on the main thread. */
+object Voice {
+    private val main = Handler(Looper.getMainLooper())
+    private val sound = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+    private val waiting = HashMap<String, (Boolean) -> Unit>()
+    private var next = 0
+    private var voice: TextToSpeech? = null
+    private var focus: AudioFocusRequest? = null
+
+    /** Answers with true when the text was spoken or stopped, and with false when there is no voice for it. */
+    fun say(app: Context, text: String, lang: String, rate: Float, done: (Boolean) -> Unit) = main.post {
+        start(app) { voice ->
+            val locale = if (lang.isEmpty()) Locale.getDefault() else Locale.forLanguageTag(lang)
+            if (voice == null || voice.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) return@start done(false)
+            quiet(app)
+            voice.setSpeechRate(rate)
+            val id = "${next++}"
+            waiting[id] = done
+            if (voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) finish(id, false)
+        }
+    }
+
+    fun stop(app: Context) = main.post {
+        voice?.stop()
+        for (id in waiting.keys.toList()) finish(id, true)
+        focus?.let { app.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
+        focus = null
+    }
+
+    private fun start(app: Context, run: (TextToSpeech?) -> Unit) {
+        voice?.let { return run(it) }
+        var made: TextToSpeech? = null
+        made = TextToSpeech(app) { status ->
+            main.post {
+                if (status != TextToSpeech.SUCCESS) return@post run(null)
+                made?.setAudioAttributes(sound)
+                made?.setOnUtteranceProgressListener(Progress)
+                voice = made
+                run(made)
+            }
+        }
+    }
+
+    /** Asks other apps to pause their music. */
+    private fun quiet(app: Context) {
+        if (focus != null) return
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(sound)
+            .build()
+        app.getSystemService(AudioManager::class.java).requestAudioFocus(request)
+        focus = request
+    }
+
+    private fun finish(id: String, spoken: Boolean) {
+        waiting.remove(id)?.invoke(spoken)
+    }
+
+    private object Progress : UtteranceProgressListener() {
+        override fun onStart(id: String) = Unit
+
+        override fun onDone(id: String) {
+            main.post { finish(id, true) }
+        }
+
+        override fun onStop(id: String, interrupted: Boolean) = onDone(id)
+
+        @Deprecated("Android still calls it on some devices.")
+        override fun onError(id: String) {
+            main.post { finish(id, false) }
+        }
+    }
+}

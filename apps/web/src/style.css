@@ -504,6 +504,18 @@
     margin-inline-start: auto;
     margin-inline-end: -0.6rem;
   }
+  .checking {
+    position: absolute;
+    z-index: 5;
+    inset: env(safe-area-inset-top) 0 auto;
+    height: 2px;
+    background: var(--on-scene-accent);
+    transform: scaleX(var(--part));
+    transform-origin: left;
+    transition: transform 400ms;
+    /* A quick check is over before anyone has to see it. */
+    animation: appear 300ms 700ms backwards;
+  }
   .main {
     grid-area: main;
     min-height: 0;

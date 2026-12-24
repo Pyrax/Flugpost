@@ -6,6 +6,8 @@ import { mode } from './theme.ts'
 interface Shell {
   /** What the bars of Android cover: top, right, bottom and left. */
   insets(): string
+  /** Where the page has to go, once. An event "arrival" says that there is something new. */
+  takePath(): string
   /** Whether the symbols of Android above and below should be dark, and the color behind the page. */
   bars(isDarkAbove: boolean, isDarkBelow: boolean, ground: string): void
   /** The first screen is there, so the start picture can go. */

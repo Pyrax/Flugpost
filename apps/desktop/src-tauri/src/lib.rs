@@ -13,6 +13,8 @@ mod programs;
 
 #[cfg(desktop)]
 pub use computer::run;
+#[cfg(mobile)]
+mod phone;
 
 use std::{thread, time::Duration};
 use tauri::{AppHandle, Emitter, Url};
@@ -35,28 +37,4 @@ fn start_clock(app: &AppHandle) {
             let _ = app.emit("tick", ());
         }
     });
-}
-
-/// Android, to compare with the app in apps/phone. It has the window, the database and the network, and nothing else.
-#[cfg(mobile)]
-#[tauri::mobile_entry_point]
-pub fn run() {
-    use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
-
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_http::init())
-        .invoke_handler(tauri::generate_handler![db::db_all, db::db_batch])
-        .setup(|app| {
-            let data = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&data)?;
-            app.manage(db::Db::open(&data.join("flugpost.db"))?);
-            WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
-                .on_navigation(is_own)
-                .build()?;
-            start_clock(app.handle());
-            Ok(())
-        })
-        .run(tauri::generate_context!())
-        .expect("Flugpost could not start");
 }
