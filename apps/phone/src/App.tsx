@@ -163,27 +163,29 @@ function Screens() {
   const pile = places.use()
   const gone = leaving.use()
   const covers = arrived.use()
-  const { insets } = around.use()
+  const { insets, still } = around.use()
   const top = pile.at(-1) as Place
   const old = gone && !pile.some(({ key }) => key === gone.place.key) ? gone : undefined
   const layers = [...pile]
   if (old) layers.splice(old.way === 'over' ? layers.length : layers.length - 1, 0, old.place)
   const isCovered = covers === top.key
 
+  // A screen tells when its movement is over. A slow phone may only begin with it when a clock says that it is done,
+  // and would show nothing at all in between. The clocks are for the case that nobody tells anything.
   useEffect(() => {
     if (isCovered) return
-    // An article tells it by itself, unless something went wrong.
-    const timer = setTimeout(() => arrived.set(top.key), top.article ? 1200 : 290)
+    const timer = setTimeout(() => arrived.set(top.key), still ? 0 : 1200)
     return () => clearTimeout(timer)
-  }, [isCovered, top.key, top.article])
+  }, [isCovered, top.key, still])
   useEffect(() => {
     if (!gone || (gone.way === 'under' && !isCovered)) return
+    const isInstant = still || gone.way === 'under'
     const timer = setTimeout(
       () => leaving.set(undefined),
-      gone.way === 'under' ? 0 : gone.place.article ? times.back + 40 : 210,
+      isInstant ? 0 : gone.place.article ? times.back + 40 : 600,
     )
     return () => clearTimeout(timer)
-  }, [gone, isCovered])
+  }, [gone, isCovered, still])
 
   const show = (place: Place) => {
     const isLeaving = place === old?.place
@@ -209,6 +211,11 @@ function Screens() {
         }}
         accessibility-elements-hidden={!isTop}
         event-through={isLeaving}
+        bindanimationend={({ target, currentTarget }) => {
+          if (!movement || target.uid !== currentTarget.uid) return
+          if (isOver) leaving.set(undefined)
+          else if (isTop) arrived.set(place.key)
+        }}
       >
         <PlaceContext value={contextOf(place.key, isPushed)}>
           <Screen place={place} leaving={isOver ? old : undefined} />

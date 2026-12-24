@@ -27,7 +27,7 @@ export const useFlight = () => useContext(FlightContext)
 export const landing = 'cubic-bezier(0.22, 0.8, 0.24, 1)'
 
 /** How long the parts of an article take to come and to go. */
-export const times = { photo: 360, page: 230, back: 300 }
+export const times = { photo: 360, back: 300 }
 
 /**
  * What comes softly with the article: first its ground, then the texts on it. On the way back it is the other way

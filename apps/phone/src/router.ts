@@ -128,7 +128,7 @@ export function goBack(): void {
     return
   }
   void Promise.all([rectOf(photoId(old.key, 'hero')), spotsOn(below.key, old.article)]).then(
-    ([hero, to]) => close(hero, to),
+    ([hero, to]) => close(hero, { ...to, ship: to.ship ?? old.from?.ship }),
   )
 }
 

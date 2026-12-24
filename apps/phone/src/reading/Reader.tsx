@@ -106,17 +106,14 @@ export function Reader({ place, leaving }: { place: Place; leaving: Leaving | un
   usePrefetchNext(id)
 
   const ready = useCallback(() => setIsThere(true), [])
-  // The way into the article begins with its photo, but nobody waits for a slow one.
+  // The way into the article begins with its photo. One that was on the screen below is there soon, but nobody waits
+  // for one that has yet to come from the internet.
   const hasPhoto = Boolean(article?.imageUrl)
+  const patience = !hasPhoto ? 40 : place.from?.photo || place.from?.ship ? 600 : 250
   useEffect(() => {
-    const timer = setTimeout(ready, hasPhoto ? 300 : 40)
+    const timer = setTimeout(ready, patience)
     return () => clearTimeout(timer)
-  }, [hasPhoto, ready])
-  useEffect(() => {
-    if (!isThere) return
-    const timer = setTimeout(() => arrived.set(key), still ? 0 : times.page + 30)
-    return () => clearTimeout(timer)
-  }, [isThere, still, key])
+  }, [patience, ready])
 
   const isWide = isOnPicture && hasPhoto
   const [isPast, setIsPast] = useState(false)
@@ -140,7 +137,13 @@ export function Reader({ place, leaving }: { place: Place; leaving: Leaving | un
   return (
     <FlightContext value={flight}>
       <view className="relative h-full" user-interaction-enabled={!leaving}>
-        <view className="absolute inset-0 bg-panel" style={arriving(phase, 'ground')} />
+        <view
+          className="absolute inset-0 bg-panel"
+          style={arriving(phase, 'ground')}
+          bindtransitionend={() => {
+            if (phase === 'here') arrived.set(key)
+          }}
+        />
         {article ? (
           <Page
             article={article}

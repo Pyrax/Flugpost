@@ -3,7 +3,7 @@ import cityDay from '@flugpost/themes/pictures/airship/day-small.webp'
 import cityNight from '@flugpost/themes/pictures/airship/night-small.webp'
 import shipDay from '@flugpost/themes/pictures/airship/ship-day.webp'
 import shipNight from '@flugpost/themes/pictures/airship/ship-night.webp'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { around, useMode } from '../look.ts'
 import { usePlace } from '../router.ts'
 import { arriving, Glitch, landing, times, useFlight } from '../ui/flight.tsx'
@@ -46,8 +46,10 @@ const board = {
   transformOrigin: '0% 0%',
 } as const
 
-const Hull = () => (
+const Hull = ({ onReady }: { onReady?: () => void }) => (
   <image
+    bindload={onReady}
+    binderror={onReady}
     src={useMode() === 'dark' ? shipNight : shipDay}
     mode="scaleToFill"
     className="absolute inset-0 h-full w-full"
@@ -105,7 +107,11 @@ function Arrival({ photo }: { photo: string }) {
   const isOther = carried !== photo
   const home = to?.ship
 
-  useEffect(ready, [ready])
+  // The airship takes over from the one on the screen below. Until it is complete, that one stays to be seen.
+  const missing = useRef(new Set(carried ? ['hull', 'photo'] : ['hull']))
+  const have = (part: string) => {
+    if (missing.current.delete(part) && missing.current.size === 0) ready()
+  }
   useEffect(() => {
     if (phase !== 'here') return
     shownLast = photo
@@ -170,17 +176,24 @@ function Arrival({ photo }: { photo: string }) {
           transform: path,
           transformOrigin: `${percent(middle.left, picture.width)} ${percent(middle.top, picture.height)}`,
           ...(phase === 'before'
-            ? {}
+            ? { opacity: 0 }
             : {
+                opacity: 1,
                 transition: `transform ${phase === 'after' ? times.back + 60 : flightTime}ms ${landing}`,
               }),
         }}
       >
         <view className={cx('absolute inset-0', isDone && 'hover')}>
-          <Hull />
+          <Hull onReady={() => have('hull')} />
           <view className="absolute overflow-hidden bg-scrim" style={board}>
             {/* The new photo loads below the old one, so that the change does not have to wait for it. */}
-            <BoardPhoto photo={photo} onReady={() => setIsLoaded(true)} />
+            <BoardPhoto
+              photo={photo}
+              onReady={() => {
+                setIsLoaded(true)
+                if (!isOther) have('photo')
+              }}
+            />
             {!isOther || phase === 'after' ? null : isNear && isLoaded ? (
               <Glitch
                 src={photo}
@@ -188,7 +201,7 @@ function Arrival({ photo }: { photo: string }) {
                 before={<BoardPhoto photo={carried} />}
               />
             ) : (
-              <BoardPhoto photo={carried} />
+              <BoardPhoto photo={carried} onReady={() => have('photo')} />
             )}
             {isBack && homePhoto ? (
               <Glitch
