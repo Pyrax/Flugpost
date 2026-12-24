@@ -180,7 +180,7 @@ await step('saves the feeds as a file and reads it back', async () => {
   await tap('[role="menuitem"]', 'Import')
   await sleep(3000)
   await snap('m12-open')
-  await press(/\.opml\|/)
+  await press(/^flugpost-feeds/)
   await sleep(4000)
   await snap('m13-imported')
 })
