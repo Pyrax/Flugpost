@@ -156,7 +156,7 @@ function SourceForm({
 }: Where & { source: Source; start?: string; onDone: () => void }) {
   const finder = useSource(source, language, open, start)
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <p className="text-muted leading-relaxed">{t(source.about)}</p>
       <form
         className="flex flex-wrap items-end gap-2"
@@ -166,7 +166,7 @@ function SourceForm({
         }}
       >
         <Field
-          className="min-w-52 flex-1"
+          className="min-w-[min(13rem,100%)] flex-1"
           label={t(source.label)}
           placeholder={source.example}
           value={finder.text}
