@@ -560,6 +560,38 @@ test.each(['laptop', 'phone'])(
   },
 )
 
+test.each(['laptop', 'phone'])(
+  'a new name survives when another device joins the folder with its own, and the older one is on the %s',
+  async (older) => {
+    const { device } = shared()
+    const [laptop, phone] = [await device('desktop'), await device()]
+    const folder = async ({ client }: Device, url: string) => {
+      const { id } = await client.call('folders.add', { name: 'News' })
+      await client.call('feeds.add', { url, folderId: id })
+      return id
+    }
+    if (older === 'phone') laptop.pass(1)
+    const news = await folder(laptop, alpha)
+    await laptop.connect()
+    if (older === 'laptop') phone.pass(1)
+    await folder(phone, beta)
+    for (const { pass } of [laptop, phone]) pass(5)
+    // The phone does not know it yet when it joins.
+    await laptop.client.call('folders.update', { id: news, name: 'World' })
+    for (const { pass } of [laptop, phone]) pass(5)
+    await phone.connect()
+    for (const one of [laptop, phone, laptop, phone]) {
+      one.pass(6)
+      await one.engine.tick()
+    }
+    for (const { client } of [laptop, phone]) {
+      const { folders, feeds } = await client.call('feeds.list', {})
+      expect(folders).toMatchObject([{ name: 'World', options: {} }])
+      expect(feeds.map(({ folderId }) => folderId)).toEqual([folders[0]?.id, folders[0]?.id])
+    }
+  },
+)
+
 test('a choice on one device keeps the others of the same group', async () => {
   const { laptop, phone, storage, rounds, passAll } = await pair()
   await laptop.client.call('settings.update', {

@@ -441,8 +441,17 @@ const summaryStatements = (
  * another device that is still on its way wins.
  */
 async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
+  // This device may have given a folder a new name while another one, that did not know of it, joined the folder with
+  // its own. The name then counts for what is left.
+  await db.run(
+    `UPDATE folders SET name = gone.name, name_changed_at = gone.time, updated_at = max(folders.updated_at, gone.time)
+      FROM (SELECT name, max(name_changed_at) AS time, options ->> '$.joined' AS joined FROM folders
+        WHERE user_id = ? AND deleted = 1 AND joined IS NOT NULL GROUP BY joined) gone
+      WHERE folders.user_id = ? AND folders.id = gone.joined AND folders.deleted = 0 AND gone.time > folders.name_changed_at`,
+    [userId, userId],
+  )
   const folders = await db.all<{ id: string; name: string; options: string; deleted: number }>(
-    `SELECT id, name, options, deleted FROM folders f WHERE user_id = ? AND (deleted = 0
+    `SELECT id, name, json_remove(options, '$.joined') AS options, deleted FROM folders f WHERE user_id = ? AND (deleted = 0
       OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = f.user_id AND s.folder_id = f.id)
       OR EXISTS (SELECT 1 FROM rules r WHERE r.user_id = f.user_id AND instr(r.spec, json_quote(f.id)) > 0))
       ORDER BY deleted, id`,
@@ -473,8 +482,9 @@ async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
                 params: [options, now, now, userId, keep.id, options],
               },
               {
-                sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?',
-                params: [now, userId, id],
+                sql: `UPDATE folders SET deleted = 1, updated_at = ?, options = json_set(options, '$.joined', ?), options_changed_at = ?
+                  WHERE user_id = ? AND id = ?`,
+                params: [now, keep.id, now, userId, id],
               },
             ]),
       ])
