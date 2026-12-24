@@ -170,6 +170,7 @@
   }
   .ground {
     display: grid;
+    /* Rows that are out of sight keep the width they had before a phone was turned, and must not widen the page. */
     grid-template-columns: minmax(0, 1fr);
     gap: 2rem;
     max-width: 74rem;

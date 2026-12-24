@@ -43,6 +43,7 @@ export const choices = {
     ['never', t('Never, only text')],
   ],
   refresh: (): Choices<number> => [
+    [0, t('Automatically')],
     [15, t('Every 15 minutes')],
     [30, t('Every 30 minutes')],
     [60, t('Every hour')],
