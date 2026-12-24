@@ -27,7 +27,8 @@
     border-color 120ms,
     opacity 120ms;
 }
-.button:disabled {
+.button:disabled,
+form[aria-busy] [type="submit"] {
   opacity: 0.55;
 }
 .button > svg {

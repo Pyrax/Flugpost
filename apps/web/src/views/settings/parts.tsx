@@ -1,6 +1,6 @@
 import { toast } from '@flugpost/app/toast'
 import { Copy } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Button, toClipboard } from '../../ui/index.tsx'
 
 /** Whether only this computer knows an address. */
@@ -25,6 +25,18 @@ export function Section({
     </section>
   )
 }
+
+/** For `onSubmit`: a second tap does nothing while the first is at work. Otherwise it makes a second key or group. */
+export const once =
+  (work: () => Promise<unknown>) =>
+  async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault()
+    const form = event.currentTarget
+    if (form.ariaBusy) return
+    form.ariaBusy = 'true'
+    await work()
+    form.ariaBusy = null
+  }
 
 /** Something to pass on, such as a key or a link. */
 export const ToCopy = ({ text, action, done }: { text: string; action: string; done: string }) => (
