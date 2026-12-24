@@ -216,6 +216,11 @@ test.describe('with a finger', () => {
 
     await finger.down()
     await page.getByRole('menuitem', { name: 'Bookmark' }).waitFor()
+    // Android sends this a moment later, to whatever lies below the finger by then.
+    await page.locator('.menu[open]').evaluate((menu) => {
+      const init = { bubbles: true, cancelable: true, pointerType: 'touch' }
+      menu.dispatchEvent(new PointerEvent('contextmenu', init))
+    })
     await finger.up()
     await page.getByRole('menuitem', { name: 'Bookmark' }).tap()
     await expect(story.getByRole('img', { name: 'Bookmarked' })).toBeVisible()

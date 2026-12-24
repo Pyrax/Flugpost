@@ -145,7 +145,9 @@ export function ActionList({
       onClose={onClose}
       onContextMenu={(event) => {
         event.preventDefault()
-        if (event.target === event.currentTarget) onClose()
+        // Android sends this as well while the finger that has opened the menu still lies there.
+        const isTouch = (event.nativeEvent as PointerEvent).pointerType === 'touch'
+        if (!isTouch && event.target === event.currentTarget) onClose()
       }}
       onClick={(event) => {
         // A click that nothing inside has taken happened beside the menu.
