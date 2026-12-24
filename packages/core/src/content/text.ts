@@ -71,4 +71,4 @@ export function countWords(text: string): number {
   return spaced + Math.round(dense / 2)
 }
 
-export const readingMinutes = (words: number) => Math.max(1, Math.round(words / 230))
+export const readingMinutes = (words: number) => Math.max(1, Math.round(words / 220))

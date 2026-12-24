@@ -1,7 +1,7 @@
 import { queries, useMarks, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
-import type { Article, ArticleRow } from '@flugpost/core'
+import type { ArticleRow } from '@flugpost/core'
 import { saveFile, toClipboard } from '../ui/index.tsx'
 
 /** Everything one can do with an article, used by the reader, the lists and the keyboard. */
@@ -39,10 +39,6 @@ export function useArticleActions() {
         target.set('clipboard', 'true')
       }
       location.href = `obsidian://new?${target.toString().replace(/\+/g, '%20')}`
-    },
-    async loadFull(article: Article) {
-      const full = await run('articles.loadFull', { id: article.id })
-      if (full) queries.setQueryData(['articles.get', { id: article.id }], full)
     },
     async rewrite(
       id: string,

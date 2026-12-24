@@ -1,6 +1,7 @@
 import { openChat } from '@flugpost/app/chat'
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
+import { plainRow } from '@flugpost/app/settings'
 import type { ArticleRow } from '@flugpost/core'
 import {
   Bookmark,
@@ -17,7 +18,6 @@ import { useCallback, useMemo } from 'react'
 import { navigate, type Route } from '../router.ts'
 import { type Item, openSheet } from '../ui/sheet.tsx'
 import { useArticleActions } from './actions.ts'
-import { plainRow } from './Row.tsx'
 import { useSendTo } from './SendTo.tsx'
 
 /** What every list needs for its rows: names of outlets, marks for alerts and what a tap or a swipe does. */

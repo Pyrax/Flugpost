@@ -116,6 +116,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         isVisible = false
+        send("pause")
         page.onEnterBackground()
         super.onPause()
     }

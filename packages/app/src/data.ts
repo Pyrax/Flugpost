@@ -44,7 +44,8 @@ export const queries = new QueryClient({
 /** What a command reads. When one of these topics changes, its answer is loaded again. */
 const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'articles.get': ['articles', 'settings'],
-  'articles.top': ['articles', 'feeds', 'rules'],
+  // Not with every article that is read, because Home would then rearrange itself behind the open article.
+  'articles.top': ['feeds', 'rules'],
   'home.get': ['articles', 'feeds', 'rules'],
   'feeds.list': ['feeds', 'articles'],
   'settings.get': ['settings'],
@@ -103,11 +104,28 @@ export function useArticles(input: ListInput, enabled = true, isReturn = () => f
     // A list stays as it is while someone reads it. Opening it anew loads it again.
     staleTime: 0,
     gcTime: 30 * 60_000,
-    refetchOnMount: () => !isReturn(),
+    // A list that was prepared before it is shown does not have to be loaded twice.
+    refetchOnMount: ({ state }) => !isReturn() && Date.now() - state.dataUpdatedAt > 1500,
     refetchOnReconnect: false,
     enabled,
   })
 }
+
+/** Loads what a screen shows before it is opened, so that it arrives complete. */
+export const prepareArticle = (client: Client, id: string) =>
+  queries.ensureQueryData({
+    queryKey: ['articles.get', { id }],
+    queryFn: () => client.call('articles.get', { id }),
+  })
+export const prepareList = (client: Client, input: ListInput) =>
+  queries.fetchInfiniteQuery({
+    queryKey: ['articles.list', input],
+    queryFn: ({ pageParam }) => client.call('articles.list', { ...input, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: ListPage) => page.cursor,
+    staleTime: 0,
+    gcTime: 30 * 60_000,
+  })
 
 /** Runs a command that changes something. Problems are told to the person; the promise then holds false. */
 export function useRun() {
@@ -142,6 +160,7 @@ export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
         pages: data.pages.map((page) => ({ ...page, articles: page.articles.map(apply) })),
       },
   )
+  queries.setQueryData<ArticleRow[]>(['articles.top', {}], (top) => top?.map(apply))
   for (const id of ids) {
     queries.setQueryData<Output<'articles.get'>>(
       ['articles.get', { id }],

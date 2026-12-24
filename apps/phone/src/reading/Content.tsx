@@ -1,8 +1,8 @@
-import { linkCitations, readLink, withoutImage } from '@flugpost/app/content'
+import { linkCitations, readLink } from '@flugpost/app/content'
 import { t } from '@flugpost/app/language'
-import { type Element, fromMarkdown, type Node, parseContent, type Source } from '@flugpost/core'
+import { type Element, fromMarkdown, type Node, type Source } from '@flugpost/core'
 import { ExternalLink, Play } from 'lucide'
-import { Fragment, type ReactNode, useMemo, useState } from 'react'
+import { Fragment, memo, type ReactNode, useMemo, useState } from 'react'
 import { navigate, readRoute } from '../router.ts'
 import { Button, cx } from '../ui/index.tsx'
 import { openLink } from './actions.ts'
@@ -210,7 +210,7 @@ function Block({ element, options }: { element: Element; options: Options }): Re
         </text>
       )
     case 'img':
-      return options.trusted && src ? <Picture src={src} label={element.alt} /> : null
+      return options.trusted && src ? <Picture image={element} /> : null
     case 'a':
       // A picture or a whole block inside a link.
       return href && options.trusted ? (
@@ -271,17 +271,34 @@ function Table({ rows, options }: { rows: Element[]; options: Options }) {
   return wide ? <scroll-view scroll-orientation="horizontal">{table}</scroll-view> : table
 }
 
-function Picture({ src, label }: { src: string; label?: string }) {
-  const [broken, setBroken] = useState(false)
-  if (broken) return null
-  return (
+/** A picture inside a text. It is loaded shortly before someone gets there, so a long article costs little data. */
+function Picture({ image: { src, alt, width, height } }: { image: Element }) {
+  const [state, setState] = useState<'far' | 'near' | 'broken'>(__WEB__ ? 'near' : 'far')
+  if (state === 'broken') return null
+  // With its size known, its place is there before the picture is, and the text below never jumps.
+  const size =
+    width && height
+      ? { aspectRatio: Number(width) / Number(height), width: '100%', maxWidth: `${width}px` }
+      : undefined
+  return state === 'far' ? (
+    <view
+      className="w-full rounded-ui bg-soft"
+      style={size ?? { height: '200px' }}
+      exposure-id={src}
+      enable-exposure-ui-margin={true}
+      exposure-ui-margin-top="900px"
+      exposure-ui-margin-bottom="300px"
+      binduiappear={() => setState('near')}
+    />
+  ) : (
     <image
       src={src}
-      auto-size={true}
+      auto-size={!size}
       mode="aspectFit"
       className="w-full rounded-ui"
-      accessibility-label={label}
-      binderror={() => setBroken(true)}
+      style={size}
+      accessibility-label={alt}
+      binderror={() => setState('broken')}
     />
   )
 }
@@ -302,27 +319,14 @@ function Embed({ src }: { src: string }) {
 }
 
 const none: Source[] = []
+const trusted: Options = { trusted: true, sources: none }
 
 /** The article itself. Its HTML was turned into a small tree of known elements, so nothing in it can run. */
-export function Content({
-  html,
-  baseUrl,
-  skipImage,
-}: {
-  html: string
-  baseUrl: string | null
-  skipImage?: string | null
-}) {
-  const nodes = useMemo(() => {
-    const all = parseContent(html, baseUrl)
-    return skipImage ? withoutImage(all, skipImage) : all
-  }, [html, baseUrl, skipImage])
-  return (
-    <view className="flex flex-col gap-4 text-ink">
-      <Blocks nodes={nodes} options={{ trusted: true, sources: none }} />
-    </view>
-  )
-}
+export const Content = memo(({ nodes }: { nodes: Node[] }) => (
+  <view className="flex flex-col gap-4 text-ink">
+    <Blocks nodes={nodes} options={trusted} />
+  </view>
+))
 
 /** A text written by AI, as Markdown. Citations such as [1] and links to articles open inside the app. */
 export function AiText({

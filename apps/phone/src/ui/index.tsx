@@ -5,7 +5,9 @@ import type { MainThread, StandardProps } from '@lynx-js/types'
 import { ChevronRight, type IconNode, X } from 'lucide'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { around, useColors } from '../look.ts'
+import { usePlace } from '../router.ts'
 import { Icon } from './icons.tsx'
+import { photoId } from './measure.ts'
 
 export { Icon } from './icons.tsx'
 
@@ -212,27 +214,39 @@ export const Empty = ({
 /** A photo that appears softly, and steps aside when its address is broken. */
 export function Photo({
   src,
+  of,
   className,
   style,
   instead,
+  onReady,
 }: {
   src: string | null | undefined
+  /** The article it belongs to. When that opens, its photo moves up from here. */
+  of?: string
   className?: string
   style?: StandardProps['style']
   /** What stands there when the photo cannot be loaded. Otherwise the place stays empty. */
   instead?: ReactNode
+  /** The picture is there, or it is certain that it will not come. */
+  onReady?: () => void
 }) {
   const [broken, setBroken] = useState<string>()
+  const { key } = usePlace()
   if (instead && (!src || broken === src)) return instead
   if (!src || broken === src) return <view className={cx('bg-soft', className)} style={style} />
   return (
     <image
+      id={of && photoId(key, of)}
       src={src}
       mode="aspectFill"
       className={cx('bg-soft', className)}
       style={style}
       accessibility-element={false}
-      binderror={() => setBroken(src)}
+      bindload={onReady}
+      binderror={() => {
+        setBroken(src)
+        onReady?.()
+      }}
     />
   )
 }

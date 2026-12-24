@@ -440,3 +440,7 @@
     transform: scale(0.94);
   }
 }
+
+:root[data-theme="archive"] {
+  --fly: 500ms;
+}

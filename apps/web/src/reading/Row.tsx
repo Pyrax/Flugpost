@@ -6,12 +6,13 @@ import { memo } from 'react'
 import { pathOf, type Route } from '../app/router.ts'
 import { cx, Photo } from '../ui/index.tsx'
 
-/** Outlet, time and everything special about an article, in one line. */
+/** Outlet, time and everything special about an article, in one line. How long it takes to read stands at its end. */
 export function Meta({
   article,
   outlet,
   alert,
   time = true,
+  minutes,
   className,
 }: {
   article: ArticleRow
@@ -19,6 +20,7 @@ export function Meta({
   alert?: boolean
   /** Under the heading of a day, the clock is enough. */
   time?: boolean | 'clock'
+  minutes?: boolean
   className?: string
 }) {
   const outlets = new Set(article.others.map(({ feedId }) => feedId))
@@ -47,6 +49,9 @@ export function Meta({
       )}
       {article.note && (
         <NotebookPen role="img" aria-label={t('Has a note')} className="size-3 self-center" />
+      )}
+      {minutes && article.minutes && (
+        <span className="minutes">{t('{n} min', { n: article.minutes })}</span>
       )}
     </div>
   )
@@ -108,6 +113,7 @@ export const Row = memo(function Row({
           outlet={outlet}
           alert={alert}
           time={show.date && (underDay ? 'clock' : true)}
+          minutes={show.minutes}
         />
       </span>
       {show.image && <Photo src={article.imageUrl} />}

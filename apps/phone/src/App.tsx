@@ -1,21 +1,34 @@
 import { chatPanel, useChatEvents } from '@flugpost/app/chat'
-import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
+import {
+  prepareArticle,
+  prepareList,
+  queries,
+  useClient,
+  useData,
+  useLiveUpdates,
+} from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
+import { renewHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
+import { inputOf } from '@flugpost/app/lists'
 import { speech } from '@flugpost/app/speech'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import { isHeld, type Plugin } from '@flugpost/core'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 import { around, isDark, look, lookOf, rootSize, useColors, useMode } from './look.ts'
 import { bridge, listen } from './native.ts'
 import { offerServer, serverOffer } from './offer.ts'
 import { keep, surroundings } from './phone.ts'
 import { ArticleList } from './reading/List.tsx'
-import { Reader } from './reading/Reader.tsx'
+import { onPicture, Reader } from './reading/Reader.tsx'
 import { SpeechBar } from './reading/SpeechBar.tsx'
 import {
+  arrived,
+  before,
   goBack,
   isTab,
+  type Leaving,
+  leaving,
   navigate,
   openPath,
   type Place,
@@ -24,6 +37,7 @@ import {
   type Route,
 } from './router.ts'
 import { useTheme } from './themes/index.ts'
+import { times } from './ui/flight.tsx'
 import { cx, Problem, Tap } from './ui/index.tsx'
 import { closeSheet, hasSheet, Sheets } from './ui/sheet.tsx'
 import { Chat } from './views/Chat.tsx'
@@ -44,7 +58,9 @@ export function App({ children }: { children?: ReactNode }) {
   const { ink, onScene, bg } = useColors()
   // An article begins with its panel, every other screen with the picture of the theme.
   const isArticle = Boolean(places.use().at(-1)?.article)
-  const above = isDark(isArticle ? ink : onScene)
+  const isOnPicture = onPicture.use()
+  // The airship above an article is dark by day and by night.
+  const above = !isOnPicture && isDark(isArticle ? ink : onScene)
   const below = isDark(ink)
   useEffect(() => bridge().bars(above, below, bg), [above, below, bg])
   return (
@@ -79,6 +95,7 @@ export function Main() {
   useTimeZone()
   useAlerts()
   useChatScreen()
+  usePreparation()
   const { data: feeds, error } = useData('feeds.list')
   // Someone without feeds sees the welcome screen until they are done there, also after they added the first one.
   const [welcoming, setWelcoming] = useState<boolean>()
@@ -138,81 +155,127 @@ export function Main() {
   )
 }
 
-/** All open screens lie on each other. One that closes moves away before it is gone. */
+/**
+ * All open screens lie on each other. The one below stays to be seen until the new one covers it, and one that closes
+ * is the same one that was open, so that nothing flashes on the way.
+ */
 function Screens() {
   const pile = places.use()
-  const [leaving, setLeaving] = useState<Place>()
-  const before = useRef(pile)
-  useEffect(() => {
-    const old = before.current
-    before.current = pile
-    const gone = old.at(-1)
-    if (!gone || old.length <= pile.length || isTab(gone)) return
-    setLeaving(gone)
-    const timer = setTimeout(() => setLeaving(undefined), 190)
-    return () => clearTimeout(timer)
-  }, [pile])
+  const gone = leaving.use()
+  const covers = arrived.use()
   const { insets } = around.use()
   const top = pile.at(-1) as Place
-  const hasTabs = isTab(top)
-  return (
-    <view className="flex h-full flex-col">
-      <view className="relative min-h-0 flex-1">
-        {pile.map((place, index) => {
-          const isPushed = !isTab(place)
-          return (
-            <view
-              key={String(place.key)}
-              className={cx('absolute inset-0', isPushed ? 'come' : index > 0 && 'appear')}
-              style={{ visibility: index >= pile.length - 1 || leaving ? 'visible' : 'hidden' }}
-              accessibility-elements-hidden={index < pile.length - 1}
-            >
-              <PlaceContext value={{ isPushed }}>
-                <Screen route={place} />
-              </PlaceContext>
-            </view>
-          )
-        })}
-        {leaving ? (
-          <view key={`leaving ${leaving.key}`} className="go absolute inset-0" event-through={true}>
-            <PlaceContext value={{ isPushed: true }}>
-              <Screen route={leaving} />
-            </PlaceContext>
-          </view>
-        ) : null}
-        {/* Three buttons need a quiet ground. The thin line for gestures does not. */}
-        {!hasTabs && insets.bottom > 30 ? (
-          <view
-            className="absolute right-0 bottom-0 left-0 bg-panel"
-            style={{ height: `${insets.bottom}px`, opacity: 0.9 }}
-            user-interaction-enabled={false}
-          />
-        ) : null}
+  const old = gone && !pile.some(({ key }) => key === gone.place.key) ? gone : undefined
+  const layers = [...pile]
+  if (old) layers.splice(old.way === 'over' ? layers.length : layers.length - 1, 0, old.place)
+  const isCovered = covers === top.key
+
+  useEffect(() => {
+    if (isCovered) return
+    // An article tells it by itself, unless something went wrong.
+    const timer = setTimeout(() => arrived.set(top.key), top.article ? 1200 : 290)
+    return () => clearTimeout(timer)
+  }, [isCovered, top.key, top.article])
+  useEffect(() => {
+    if (!gone || (gone.way === 'under' && !isCovered)) return
+    const timer = setTimeout(
+      () => leaving.set(undefined),
+      gone.way === 'under' ? 0 : gone.place.article ? times.back + 40 : 210,
+    )
+    return () => clearTimeout(timer)
+  }, [gone, isCovered])
+
+  const show = (place: Place) => {
+    const isLeaving = place === old?.place
+    const isOver = isLeaving && old?.way === 'over'
+    const isPushed = !isTab(place)
+    const isTop = place === top
+    const movement = place.article
+      ? undefined
+      : isOver
+        ? isPushed
+          ? 'go'
+          : 'vanish'
+        : isPushed
+          ? 'come'
+          : place.view !== 'home' && 'appear'
+    return (
+      <view
+        key={String(place.key)}
+        className={cx('absolute top-0 right-0 left-0', movement)}
+        style={{
+          bottom: isPushed ? '0px' : `${tabsHeight + insets.bottom}px`,
+          visibility: isTop || isLeaving || !isCovered ? 'visible' : 'hidden',
+        }}
+        accessibility-elements-hidden={!isTop}
+        event-through={isLeaving}
+      >
+        <PlaceContext value={contextOf(place.key, isPushed)}>
+          <Screen place={place} leaving={isOver ? old : undefined} />
+        </PlaceContext>
       </view>
-      {hasTabs ? <Tabs route={top} /> : null}
+    )
+  }
+  const lastTab = layers.findLast(isTab) ?? top
+  return (
+    <view className="relative h-full">
+      {layers.filter(isTab).map(show)}
+      <view
+        key="tabs"
+        className="absolute right-0 bottom-0 left-0"
+        style={{ visibility: isTab(top) || !isCovered || old ? 'visible' : 'hidden' }}
+      >
+        <Tabs route={isTab(top) ? top : lastTab} />
+      </view>
+      {layers.filter((place) => !isTab(place)).map(show)}
+      {/* Three buttons need a quiet ground. The thin line for gestures does not. */}
+      {!isTab(top) && insets.bottom > 30 ? (
+        <view
+          key="ground"
+          className="absolute right-0 bottom-0 left-0 bg-panel"
+          style={{ height: `${insets.bottom}px`, opacity: 0.9 }}
+          user-interaction-enabled={false}
+        />
+      ) : null}
     </view>
   )
 }
 
-function Screen({ route }: { route: Route }): ReactNode {
-  if (route.article) return <Reader route={route} />
-  switch (route.view) {
+/** One object for each screen, so that nothing in it is drawn again without need. */
+const contexts = new Map<number, { isPushed: boolean; key: number }>()
+function contextOf(key: number, isPushed: boolean) {
+  const known = contexts.get(key)
+  if (known) return known
+  const context = { isPushed, key }
+  contexts.set(key, context)
+  return context
+}
+
+const Screen = memo(function Screen({
+  place,
+  leaving,
+}: {
+  place: Place
+  leaving: Leaving | undefined
+}): ReactNode {
+  if (place.article) return <Reader place={place} leaving={leaving} />
+  switch (place.view) {
     case 'home':
       return <Home />
     case 'search':
       return <Search />
     case 'summaries':
-      return <Summaries id={route.id} />
+      return <Summaries id={place.id} />
     case 'feeds':
-      return <FeedsScreen id={route.id} />
+      return <FeedsScreen id={place.id} />
     case 'chat':
       return <Chat />
     case 'settings':
-      return <Settings id={route.id} />
+      return <Settings id={place.id} />
     default:
-      return <ArticleList route={route} />
+      return <ArticleList route={place} />
   }
-}
+})
 
 /** "discover", "discover https://…", "source youtube", "statistics", "edit …" and "folder …" are screens of their own. */
 function FeedsScreen({ id = '' }: { id?: string }) {
@@ -232,6 +295,9 @@ function FeedsScreen({ id = '' }: { id?: string }) {
       return <Feeds />
   }
 }
+
+/** Without the room that Android needs below it. */
+const tabsHeight = 57
 
 function Tabs({ route }: { route: Route }) {
   const { insets } = around.use()
@@ -341,6 +407,36 @@ function useSurroundings() {
     }
   }, [])
 }
+
+/** Loads an article or a list before its screen opens. Then nothing has to change on it right after. */
+function usePreparation() {
+  const client = useClient()
+  useEffect(() => {
+    before.open = (route) => {
+      if (route.article) return prepareArticle(client, route.article)
+      if (route.view === 'home') return renewHome(client)
+      if (route.view === 'unread' || route.view === 'all' || route.view === 'alerts')
+        return prepareList(client, inputOf(route))
+      return route.view === 'bookmarks' ? prepareList(client, inputOf(route)) : undefined
+    }
+    // Whoever comes back after a while wants to see what is new, and not what was new then.
+    let left = Date.now()
+    const stops = [
+      listen('pause', () => {
+        left = Date.now()
+      }),
+      listen('resume', () => {
+        if (Date.now() - left < 5 * minute) return
+        void client.call('home.visit', {}).catch(() => {})
+        void renewHome(client).catch(() => {})
+      }),
+    ]
+    return () => {
+      for (const stop of stops) stop()
+    }
+  }, [client])
+}
+const minute = 60_000
 
 let hasStarted = false
 function openStartPath() {

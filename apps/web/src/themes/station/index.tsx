@@ -1,7 +1,7 @@
 import '@fontsource-variable/jura'
 import '@fontsource/michroma/latin-400.css'
 import './style.css'
-import { type HomeModel, outletCount, places } from '@flugpost/app/home'
+import { type HomeModel, outletCount, places, useTrail } from '@flugpost/app/home'
 import { clock, plural, t } from '@flugpost/app/language'
 import type { ArticleRow } from '@flugpost/core'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -156,6 +156,7 @@ function Home({ home }: { home: HomeModel }) {
     now,
   )
   const seen = pointed?.imageUrl ? pointed : lead
+  const photos = useTrail(seen)
   const outlets = lead ? outletCount(lead) : 0
   const compare = useCompare()
   return (
@@ -174,15 +175,13 @@ function Home({ home }: { home: HomeModel }) {
             tabIndex={-1}
             aria-hidden="true"
           >
-            {seen?.imageUrl ? (
-              <Photo key={seen.id} src={seen.imageUrl} eager />
-            ) : (
-              !pointed && (
-                <span className="window-count">
-                  <b>{home.news.count}</b> {home.news.since}
-                </span>
-              )
-            )}
+            {seen?.imageUrl
+              ? photos.map(({ id, imageUrl }) => <Photo key={id} src={imageUrl} eager />)
+              : !pointed && (
+                  <span className="window-count">
+                    <b>{home.news.count}</b> {home.news.since}
+                  </span>
+                )}
             {pointed && (
               <span className="window-title" data-alone={!pointed.imageUrl || undefined}>
                 <span>{pointed.title}</span>

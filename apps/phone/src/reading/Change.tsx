@@ -5,7 +5,7 @@ import { type AiChange, type Article, type Change, parseContent, toText } from '
 import { ChevronDown, ChevronUp } from 'lucide'
 import { type ReactNode, useMemo, useState } from 'react'
 import { Icon, Segments, Tap } from '../ui/index.tsx'
-import { AiText, Content } from './Content.tsx'
+import { AiText } from './Content.tsx'
 
 const Marked = ({ changes }: { changes: Change[] }): ReactNode =>
   changes.map(({ type, text }, index) =>
@@ -130,10 +130,11 @@ type Version = 'ai' | 'original' | 'compare'
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
 export function ArticleText({
   article,
-  skipImage,
+  children: content,
 }: {
   article: Article
-  skipImage?: string | null
+  /** The original. */
+  children: ReactNode
 }) {
   const [version, setVersion] = useState<Version>('ai')
   const { change } = article
@@ -141,7 +142,6 @@ export function ArticleText({
     () => (change?.content ? toText(parseContent(article.content, article.url)) : ''),
     [change?.content, article.content, article.url],
   )
-  const content = <Content html={article.content} baseUrl={article.url} skipImage={skipImage} />
   if (!change?.content) return content
   return (
     <view className="flex flex-col gap-5">

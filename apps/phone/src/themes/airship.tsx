@@ -3,8 +3,12 @@ import cityDay from '@flugpost/themes/pictures/airship/day-small.webp'
 import cityNight from '@flugpost/themes/pictures/airship/night-small.webp'
 import shipDay from '@flugpost/themes/pictures/airship/ship-day.webp'
 import shipNight from '@flugpost/themes/pictures/airship/ship-night.webp'
-import { useMode } from '../look.ts'
+import { useEffect, useState } from 'react'
+import { around, useMode } from '../look.ts'
+import { usePlace } from '../router.ts'
+import { arriving, Glitch, landing, times, useFlight } from '../ui/flight.tsx'
 import { cx, Photo } from '../ui/index.tsx'
+import { photoId, type Rect, screen, shipId } from '../ui/measure.ts'
 import { Briefing, Counts, newsLine, StoryMeta, StoryTap, titleOf } from './parts.tsx'
 import type { PhoneTheme } from './types.ts'
 
@@ -15,51 +19,195 @@ const City = ({ strip }: { strip?: boolean }) => {
       <image
         src={night ? cityNight : cityDay}
         mode="aspectFill"
-        className="absolute"
+        className={cx('absolute', strip === false && 'drift')}
         style={
-          strip
-            ? { left: '0px', width: '100%', top: '-90px', height: '420px' }
-            : { left: '-60%', width: '180%', top: '0px', height: '100%' }
+          strip === undefined
+            ? { left: '-60%', width: '180%', top: '0px', height: '100%' }
+            : { left: '0px', width: strip ? '100%' : '125%', top: '-90px', height: '420px' }
         }
       />
-      <view className={cx('absolute inset-0', strip ? '' : 'city-shade')} />
+      <view className={cx('absolute inset-0', strip === undefined && 'city-shade')} />
     </view>
   )
 }
 
 /** The picture of the airship is 710 wide and 460 high. The board below it hangs at a slight angle. */
+const picture = { width: 710, height: 460 }
+const hung = { left: 126.5, top: 260.5, width: 403.2, height: 180.5, angle: -3.3 }
+/** The middle of the board, around which the airship turns until the board is level. */
+const middle = { left: 332.96, top: 339 }
+const percent = (part: number, all: number) => `${(part / all) * 100}%`
 const board = {
-  left: `${((816.5 - 690) / 710) * 100}%`,
-  top: `${((330.5 - 70) / 460) * 100}%`,
-  width: `${(403.2 / 710) * 100}%`,
-  height: `${(180.5 / 460) * 100}%`,
-  transform: 'rotate(-3.3deg)',
+  left: percent(hung.left, picture.width),
+  top: percent(hung.top, picture.height),
+  width: percent(hung.width, picture.width),
+  height: percent(hung.height, picture.height),
+  transform: `rotate(${hung.angle}deg)`,
   transformOrigin: '0% 0%',
 } as const
 
+const Hull = () => (
+  <image
+    src={useMode() === 'dark' ? shipNight : shipDay}
+    mode="scaleToFill"
+    className="absolute inset-0 h-full w-full"
+  />
+)
+
+const BoardPhoto = ({ photo, onReady }: { photo?: string | null; onReady?: () => void }) => (
+  <Photo
+    src={photo}
+    className="absolute inset-0"
+    onReady={onReady}
+    instead={
+      <view className="absolute inset-0 flex items-center justify-center">
+        <text className="font-head text-3xl text-scene">Flugpost</text>
+      </view>
+    }
+  />
+)
+
+/** What the billboard shows right now. An airship that comes into an article still carries it. */
+let shownLast: string | null | undefined
+
 /** The airship carries the photo of the story on the billboard below it. */
 const Airship = ({ photo }: { photo: string | null | undefined }) => {
-  const night = useMode() === 'dark'
+  const { key } = usePlace()
+  useEffect(() => {
+    shownLast = photo
+    homePhoto = photo
+  }, [photo])
   return (
-    <view className="relative w-full float" style={{ aspectRatio: 710 / 460 }}>
-      <image
-        src={night ? shipNight : shipDay}
-        mode="scaleToFill"
-        className="absolute inset-0 h-full w-full"
-      />
-      <Photo
-        src={photo}
-        className="absolute"
-        style={board}
-        instead={
-          <view className="absolute flex items-center justify-center" style={board}>
-            <text className="font-head text-3xl text-scene">Flugpost</text>
-          </view>
-        }
-      />
+    <view id={shipId(key)} className="relative w-full" style={{ aspectRatio: 710 / 460 }}>
+      <view className="absolute inset-0 float">
+        <Hull />
+        <view className="absolute overflow-hidden" style={board}>
+          <BoardPhoto photo={photo} />
+        </view>
+      </view>
     </view>
   )
 }
+
+const flightTime = 760
+
+/**
+ * The airship flies up until its billboard is as wide as the screen. When it carried another photo, the billboard
+ * changes to the one of this article on the way.
+ */
+function Arrival({ photo }: { photo: string }) {
+  const { phase, from, to, hero, ready, key } = useFlight()
+  const { insets } = around.use()
+  const [carried] = useState(() => shownLast)
+  const [isLoaded, setIsLoaded] = useState(false)
+  const [isNear, setIsNear] = useState(phase === 'here')
+  const [isDone, setIsDone] = useState(phase === 'here')
+  const isOther = carried !== photo
+  const home = to?.ship
+
+  useEffect(ready, [ready])
+  useEffect(() => {
+    if (phase !== 'here') return
+    shownLast = photo
+    const timers = [
+      setTimeout(() => setIsNear(true), flightTime * 0.55),
+      setTimeout(() => setIsDone(true), flightTime + 80),
+    ]
+    return () => timers.forEach(clearTimeout)
+  }, [phase, photo])
+
+  // One unit of the picture in pixels, with the board a little wider than the screen.
+  const unit = (screen.width * 1.035) / hung.width
+  const boardTop = insets.top + 60
+  const own = {
+    left: screen.width / 2 - middle.left * unit,
+    top: boardTop + (hung.height / 2) * unit - middle.top * unit,
+    width: picture.width * unit,
+    height: picture.height * unit,
+  }
+  /** From its place in this article to another place, on Home for example. */
+  const placeAt = (other: Rect, turn: number, down = 0) => {
+    const scale = other.width / own.width
+    // The airship turns and grows around the middle of its board.
+    const x = other.left + middle.left * unit * scale - (own.left + middle.left * unit)
+    const y = other.top + down + middle.top * unit * scale - (own.top + middle.top * unit)
+    return `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(4)}) rotate(${turn}deg)`
+  }
+  const away = (side: 1 | -1): Rect => ({
+    left: side > 0 ? screen.width * 1.15 : -screen.width * 1.5,
+    top: insets.top + 40,
+    width: screen.width * 1.1,
+    height: 0,
+  })
+  // While the text of the article is scrolled away, the airship is too.
+  const scrolled = hero ? hero.top : 0
+  const path =
+    phase === 'here'
+      ? `translate(0px, 0px) scale(1) rotate(${-hung.angle}deg)`
+      : phase === 'before'
+        ? placeAt(from?.ship ?? away(1), 0)
+        : home && hero
+          ? placeAt(home, 0, -scrolled)
+          : placeAt(away(-1), 0)
+  const isBack = phase === 'after' && home !== undefined && homePhoto !== photo
+
+  return (
+    <view
+      id={photoId(key, 'hero')}
+      className="relative"
+      style={{ height: `${boardTop + hung.height * unit + 12}px` }}
+    >
+      <view className="absolute inset-0 overflow-hidden" style={arriving(phase, 'ground')}>
+        <City strip={false} />
+      </view>
+      <view
+        className="absolute"
+        style={{
+          left: `${own.left}px`,
+          top: `${own.top}px`,
+          width: `${own.width}px`,
+          height: `${own.height}px`,
+          transform: path,
+          transformOrigin: `${percent(middle.left, picture.width)} ${percent(middle.top, picture.height)}`,
+          ...(phase === 'before'
+            ? {}
+            : {
+                transition: `transform ${phase === 'after' ? times.back + 60 : flightTime}ms ${landing}`,
+              }),
+        }}
+      >
+        <view className={cx('absolute inset-0', isDone && 'hover')}>
+          <Hull />
+          <view className="absolute overflow-hidden bg-scrim" style={board}>
+            {/* The new photo loads below the old one, so that the change does not have to wait for it. */}
+            <BoardPhoto photo={photo} onReady={() => setIsLoaded(true)} />
+            {!isOther || phase === 'after' ? null : isNear && isLoaded ? (
+              <Glitch
+                src={photo}
+                className="absolute inset-0"
+                before={<BoardPhoto photo={carried} />}
+              />
+            ) : (
+              <BoardPhoto photo={carried} />
+            )}
+            {isBack && homePhoto ? (
+              <Glitch
+                src={homePhoto}
+                className="absolute inset-0"
+                before={<BoardPhoto photo={photo} />}
+              >
+                <BoardPhoto photo={homePhoto} />
+              </Glitch>
+            ) : null}
+          </view>
+        </view>
+      </view>
+    </view>
+  )
+}
+
+/** The photo of the airship on Home, to which its billboard returns. */
+let homePhoto: string | null | undefined
 
 export const airship: PhoneTheme = {
   Scene: () => <City />,
@@ -109,7 +257,12 @@ export const airship: PhoneTheme = {
             style={{ width: '48.4%' }}
           >
             {article.imageUrl ? (
-              <Photo src={article.imageUrl} className="w-full" style={{ aspectRatio: 1.7 }} />
+              <Photo
+                of={article.id}
+                src={article.imageUrl}
+                className="w-full"
+                style={{ aspectRatio: 1.7 }}
+              />
             ) : null}
             <view className="flex flex-col gap-1.5 px-3 pt-2.5 pb-3.5">
               <text
@@ -121,7 +274,7 @@ export const airship: PhoneTheme = {
               >
                 {titleOf(article)}
               </text>
-              <StoryMeta article={article} home={home} />
+              <StoryMeta article={article} home={home} form="card" />
             </view>
           </StoryTap>
         ))}
@@ -134,12 +287,6 @@ export const airship: PhoneTheme = {
     </view>
   ),
 
-  Hero: ({ article }) => (
-    <view className="relative overflow-hidden" style={{ height: '64vw' }}>
-      <City strip />
-      <view className="absolute" style={{ width: '148%', left: '-37%', top: '-24vw' }}>
-        <Airship photo={article.imageUrl} />
-      </view>
-    </view>
-  ),
+  isOnPicture: true,
+  Hero: ({ article }) => (article.imageUrl ? <Arrival photo={article.imageUrl} /> : null),
 }

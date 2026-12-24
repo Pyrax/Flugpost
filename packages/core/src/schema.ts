@@ -104,6 +104,8 @@ const migrations: string[][] = [
   ],
   // The feed changed an article after its whole text was loaded.
   ['ALTER TABLE articles ADD COLUMN full_outdated INTEGER NOT NULL DEFAULT 0'],
+  // How long the article on the website is, as far as the website says so.
+  ['ALTER TABLE articles ADD COLUMN whole_words INTEGER'],
 ]
 
 export async function migrate(db: Db): Promise<void> {

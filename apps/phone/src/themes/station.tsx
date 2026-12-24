@@ -1,9 +1,10 @@
-import { type HomeModel, outletCount } from '@flugpost/app/home'
+import { type HomeModel, outletCount, useTrail } from '@flugpost/app/home'
 import { clock, plural, t } from '@flugpost/app/language'
 import type { ArticleRow } from '@flugpost/core'
 import { useEffect, useMemo, useState } from 'react'
 import { fade, useColors, useMode } from '../look.ts'
 import { navigate } from '../router.ts'
+import { Fly } from '../ui/flight.tsx'
 import { Button, Photo, Tap } from '../ui/index.tsx'
 import {
   Briefing,
@@ -96,6 +97,8 @@ function Window({
   const { picture, hours, muted } = useDial(now, home.counts?.since, today)
   const [x, y] = point(angleOf(seen?.publishedAt ?? now, now), 420)
   const isNight = useMode() === 'dark'
+  const trail = useTrail(seen)
+  const below = seen?.imageUrl && trail.length > 1 ? trail[0] : undefined
 
   const choose = (event: Touch) => {
     lynx
@@ -163,8 +166,10 @@ function Window({
           borderColor: isNight ? '#161D23' : '#F8FAFB',
         }}
       >
+        {below ? <Photo key={below.id} src={below.imageUrl} className="absolute inset-0" /> : null}
         <Photo
           key={seen?.id}
+          of={seen?.id}
           src={seen?.imageUrl}
           className="appear h-full w-full"
           instead={
@@ -280,11 +285,17 @@ export const station: PhoneTheme = {
   Front,
   Hero: ({ article }) => (
     <view className="px-4 pt-4">
-      <Photo
-        src={article.imageUrl}
-        className="w-full border-line"
-        style={{ aspectRatio: 1.6, borderRadius: '26px', borderWidth: '1px', borderStyle: 'solid' }}
-      />
+      {/* It comes out of the round window and docks slowly. */}
+      <Fly className="w-full" style={{ aspectRatio: 1.6 }} fit="contain" ms={520}>
+        {(onReady) => (
+          <Photo
+            src={article.imageUrl}
+            onReady={onReady}
+            className="h-full w-full border-line"
+            style={{ borderRadius: '26px', borderWidth: '1px', borderStyle: 'solid' }}
+          />
+        )}
+      </Fly>
     </view>
   ),
 }

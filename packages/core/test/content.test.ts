@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { extractArticle } from '../src/content/extract.ts'
 import { toHtml } from '../src/content/html.ts'
+import { continueTeaser } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
 import { addressAt, sources } from '../src/feed/sources.ts'
@@ -110,6 +111,41 @@ test('gives articles back as harmless HTML that still says the same', () => {
   expect(clean).not.toMatch(/script|steal|onclick|onerror/)
   expect(clean).toContain('<a href="https://news.example/two">two</a>')
   expect(parseContent(clean)).toEqual(nodes)
+})
+
+test('keeps the size of pictures, so that their place is there before they are', () => {
+  const html = '<img src="https://a.example/a.jpg" width="800" height="450">'
+  const [image] = parseContent(html)
+  expect(image).toMatchObject({ width: '800', height: '450' })
+  expect(toHtml([image as never])).toContain('width="800" height="450"')
+  expect(parseContent('<img src="https://a.example/a.jpg" width="100%" height="">')).toEqual([
+    { tag: 'img', children: [], src: 'https://a.example/a.jpg' },
+  ])
+})
+
+test('goes on where a teaser stopped, or keeps a summary above the article', () => {
+  const read = (html: string) => parseContent(html, 'https://a.example/')
+  const whole = read(
+    '<figure><img src="/big.jpg"></figure><p>The council met on <a href="/m">Monday</a> and agreed on a plan for the old harbour.</p><p>Work begins in spring.</p>',
+  )
+  const cut = continueTeaser(
+    read('The council met on Monday and agreed on a plan … <a href="/x">Read more</a>'),
+    whole,
+  )
+  expect(cut.goesOn).toBe(true)
+  // The line someone has read stays the first one, and the picture above it moves below.
+  expect(toHtml(cut.start)).toMatch(/^<p>The council met on .* harbour\.<\/p>$/)
+  expect(toHtml(cut.rest)).toMatch(/^<figure>.*<\/figure><p>Work begins in spring\.<\/p>$/)
+
+  const summary = read('<p>After years of argument there is a decision about the harbour.</p>')
+  expect(continueTeaser(summary, whole)).toEqual({ start: summary, rest: whole, goesOn: false })
+
+  // The same first words are not yet the same text.
+  const other = read(
+    '<p>The council met on Tuesday for the first time since summer, and this time the mayor came with a list of everything that has to change until Easter.</p>',
+  )
+  expect(continueTeaser(other, whole).goesOn).toBe(false)
+  expect(continueTeaser([], whole)).toEqual({ start: [], rest: whole, goesOn: true })
 })
 
 test('does not try to read a page that would take forever', () => {

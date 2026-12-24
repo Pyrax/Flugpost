@@ -1,3 +1,4 @@
+import { readAloud } from '@flugpost/app/article'
 import { chatPanel, openChat, useChatEvents } from '@flugpost/app/chat'
 import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { useHome } from '@flugpost/app/home'
@@ -12,7 +13,7 @@ import {
   useSearchHint,
 } from '@flugpost/app/lists'
 import { ruleAbout } from '@flugpost/app/rules'
-import { canListen, listenToArticle, pause, speech } from '@flugpost/app/speech'
+import { canListen, pause, speech } from '@flugpost/app/speech'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import { isHeld, type Notice, type Plugin } from '@flugpost/core'
 import { Bell, Blocks, Settings as Gear, MessageCircle, Search } from 'lucide-react'
@@ -42,6 +43,7 @@ import {
 import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { saveToBrowserFolder } from './folder.ts'
 import { useKeys } from './keys.ts'
+import { useMoves } from './moves.ts'
 import {
   Careful,
   Feeds,
@@ -173,6 +175,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useNewArticleHooks()
   useAlerts()
   useFolderSaving()
+  useMoves()
   useMoveSound(route)
   useReturnToPlace(route)
   const isRule = Boolean(ruleAbout.use())
@@ -278,7 +281,7 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
 }
 
 function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
-  const { isPending, error, retry, ...home } = useHome()
+  const { isPending, error, retry, ...home } = useHome(cameBack)
   const refresh = useRefresh(openFeeds)
   const { isWaiting, broken } = useEmptyReason({ view: 'home' })
   const { data: feeds } = useData('feeds.list')
@@ -762,7 +765,10 @@ function useShortcuts(help: () => void) {
       const box = document.querySelector('.reader')
       if (!box || (event.target as HTMLElement).closest('button, a, summary')) return
       event.preventDefault()
-      if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) next()
+      const isEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4
+      const more = box.querySelector<HTMLButtonElement>('[data-whole]')
+      if (isEnd && more) more.click()
+      else if (isEnd) next()
       else box.scrollBy({ top: box.clientHeight * 0.85, behavior: 'smooth' })
     },
     n: async (event) => {
@@ -784,7 +790,7 @@ function useShortcuts(help: () => void) {
       if (reading && (!route.article || reading.id === route.article))
         return pause(!reading.isPaused)
       const now = await article()
-      if (now && canListen()) listenToArticle(now)
+      if (now && canListen()) void readAloud(client, now)
     },
     v: async () => {
       const now = await article()

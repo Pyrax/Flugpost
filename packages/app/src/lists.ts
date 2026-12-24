@@ -61,7 +61,10 @@ export function useRefresh(showBroken?: () => void) {
   return async (id?: string) => {
     const result = await visit(id)
     if (!result) return
-    await queries.invalidateQueries({ queryKey: ['articles.list'] })
+    await Promise.all([
+      queries.invalidateQueries({ queryKey: ['articles.list'] }),
+      queries.invalidateQueries({ queryKey: ['articles.top'] }),
+    ])
     const { added, broken } = result
     const news = added > 0 && plural(added, '{n} new article', '{n} new articles')
     const [first] = broken

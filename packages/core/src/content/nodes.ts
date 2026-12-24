@@ -16,6 +16,9 @@ export interface Element {
   alt?: string
   title?: string
   lang?: string
+  /** The size of a picture, so that its place is kept free before it has loaded. */
+  width?: string
+  height?: string
 }
 
 const tags = [
@@ -196,6 +199,8 @@ function build(
     element.src = src
     if (attributes.alt) element.alt = attributes.alt
     if (attributes.title) element.title = attributes.title
+    const { width = '', height = '' } = attributes
+    if (isSize(width) && isSize(height)) Object.assign(element, { width, height })
   }
   if (tag === 'video' || tag === 'audio' || tag === 'embed') {
     const src = safeUrl(attributes.src, baseUrl)
@@ -205,6 +210,8 @@ function build(
   if (attributes.lang) element.lang = attributes.lang
   return element
 }
+
+const isSize = (text: string) => /^[1-9]\d{1,4}$/.test(text)
 
 const largest = (srcset?: string) =>
   srcset

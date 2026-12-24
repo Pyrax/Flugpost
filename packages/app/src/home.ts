@@ -1,6 +1,7 @@
-import type { ArticleRow, Output, Summary } from '@flugpost/core'
-import { useEffect, useMemo } from 'react'
-import { useArticles, useClient, useData } from './data.ts'
+import type { ArticleRow, Client, Output, Summary } from '@flugpost/core'
+import type { InfiniteData } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef } from 'react'
+import { queries, useArticles, useClient, useData } from './data.ts'
 import { plural, since, t } from './language.ts'
 import { shown } from './shown.ts'
 
@@ -24,6 +25,7 @@ export interface HomeModel {
 }
 
 const input = { view: 'all', limit: 60 } as const
+const listKey = ['articles.list', input] as const
 const hour = 3_600_000
 
 export const outletCount = (article: ArticleRow) =>
@@ -40,10 +42,35 @@ function score(article: ArticleRow, now: number): number {
   )
 }
 
-/** Chosen once for each visit to Home, so the page does not rearrange itself while someone looks at it. */
-let chosen: { key: string; ids: string[] } = { key: '', ids: [] }
+/**
+ * Chosen once for each visit to Home. The page does not rearrange itself while someone looks at it, and whoever comes
+ * back from an article finds everything where it was.
+ */
+let chosen: { key: string; ids: string[]; read: Set<string> } = {
+  key: '',
+  ids: [],
+  read: new Set(),
+}
 
-export function useHome(): HomeModel & { isPending: boolean; error: Error | null; retry(): void } {
+/** Brings the front page up to date, all of it in one step. Afterwards it stays as it is until the next visit. */
+export async function renewHome(client: Client): Promise<void> {
+  type Pages = InfiniteData<Output<'articles.list'>>
+  const old = queries.getQueryData<Pages>(listKey)
+  if (!old) return
+  const [top, page] = await Promise.all([
+    client.call('articles.top', {}),
+    client.call('articles.list', input),
+  ])
+  // Whoever has scrolled far down keeps the place as long as there is nothing new above it.
+  if (old.pages.length > 1 && old.pages[0]?.articles[0]?.id === page.articles[0]?.id) return
+  queries.setQueryData<Pages>(listKey, { pages: [page], pageParams: [undefined] })
+  queries.setQueryData(['articles.top', {}], top)
+}
+
+/** `isReturn` tells whether the person came back to Home, for example from an article. */
+export function useHome(
+  isReturn = () => false,
+): HomeModel & { isPending: boolean; error: Error | null; retry(): void } {
   const client = useClient()
   const { data: counts } = useData('home.get')
   const { data: briefing } = useData('summaries.visit')
@@ -51,10 +78,12 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
   const { data: notices } = useData('notices.list')
   // The newest articles alone would hide the story of the morning from someone with many feeds.
   const { data: top } = useData('articles.top')
-  const list = useArticles(input)
+  const list = useArticles(input, true, () => true)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each visit
   useEffect(() => {
     void client.call('home.visit', {}).catch(() => {})
+    if (!isReturn()) void renewHome(client).catch(() => {})
   }, [client])
 
   const latest = useMemo(
@@ -73,6 +102,7 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
           .map((article) => ({ id: article.id, score: score(article, now) }))
           .sort((a, b) => b.score - a.score)
           .map(({ id }) => id),
+        read: new Set([...byId.values()].flatMap(({ id, read }) => (read ? [id] : []))),
       }
     }
     return chosen.ids.flatMap((id) => byId.get(id) ?? [])
@@ -106,7 +136,7 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
     lead,
     features: front.filter((article) => article.imageUrl && article.id !== lead?.id),
     latest,
-    alerts: latest.filter(({ id, read }) => alertIds.has(id) && !read),
+    alerts: latest.filter(({ id }) => alertIds.has(id) && !chosen.read.has(id)),
     briefing,
     outletOf: ({ feedId }) => outlets.get(feedId),
     isFresh: ({ fetchedAt, publishedAt, read }) =>
@@ -120,6 +150,15 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
     error: list.error,
     retry: () => void list.refetch(),
   }
+}
+
+/** The article a window shows and the one before, whose photo stays below until the new one covers it. */
+export function useTrail(article: ArticleRow | undefined): ArticleRow[] {
+  const trail = useRef<ArticleRow[]>([])
+  if (!article) trail.current = []
+  else if (trail.current.at(-1)?.id !== article.id)
+    trail.current = [...trail.current.filter(({ id }) => id !== article.id).slice(-1), article]
+  return trail.current
 }
 
 /** The greeting: what is new, or that everything new was read. */

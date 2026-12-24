@@ -17,6 +17,8 @@ export interface PhoneTheme {
   /** Chooses stories for the front page, so that none appears twice. */
   pick(home: HomeModel, take: Take): Picks
   Front: ComponentType<{ home: HomeModel; picks: Picks }>
+  /** The photo above an article reaches to the upper edge of the screen, with the bar on top of it. */
+  isOnPicture?: boolean
   /** The photo above an article. */
   Hero: ComponentType<{ article: Article }>
 }

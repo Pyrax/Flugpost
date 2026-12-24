@@ -1,9 +1,8 @@
 import type { MarkdownFile } from './careful.ts'
-import { type Article, articleCommands } from './commands/articles.ts'
+import { type Article, articleCommands, wholeArticle } from './commands/articles.ts'
 import type { Item } from './connectors/types.ts'
 import { escapeText, toMarkdown } from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
-import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { first } from './db.ts'
 import { readSettings, type Settings } from './settings.ts'
@@ -75,17 +74,10 @@ export async function articleItem(
   id: string,
   settings?: Settings,
 ): Promise<Item & { file: MarkdownFile }> {
-  const { markdown, timeZone, wholeArticles } =
-    settings ?? (await readSettings(context.db, context.userId))
-  let article = await articleCommands['articles.get'].run(context, { id })
-  if (
-    markdown.fullText &&
-    wholeArticles &&
-    !article.full &&
-    article.words < teaserWords &&
-    article.url
-  )
-    article = await articleCommands['articles.loadFull'].run(context, { id }).catch(() => article)
+  const { markdown, timeZone } = settings ?? (await readSettings(context.db, context.userId))
+  const article = markdown.fullText
+    ? await wholeArticle(context, id)
+    : await articleCommands['articles.get'].run(context, { id })
   const { title, url, author, feedTitle, publishedAt, noteText, change } = article
   const body = markdown.fullText ? toMarkdown(parseContent(article.content, url)) : article.excerpt
   const tags = tagsOf(markdown.tags, article.tags.slice(0, 5))

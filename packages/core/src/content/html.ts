@@ -1,7 +1,7 @@
 import type { Node } from './nodes.ts'
 import { escapeHtml } from './text.ts'
 
-const attributes = ['href', 'src', 'alt', 'title', 'lang'] as const
+const attributes = ['href', 'src', 'alt', 'title', 'lang', 'width', 'height'] as const
 const empty = new Set(['br', 'hr', 'img'])
 
 /** Writes the tree as HTML again. What the tree does not know, such as scripts, cannot come back. */

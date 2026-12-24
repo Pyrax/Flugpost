@@ -1,10 +1,11 @@
 import { t } from '@flugpost/app/language'
-import type { ArticleRow } from '@flugpost/core'
+import type { Article, ArticleRow } from '@flugpost/core'
 import street from '@flugpost/themes/pictures/night-market/street.webp'
 import streetLight from '@flugpost/themes/pictures/night-market/street-light.webp'
 import type { StandardProps } from '@lynx-js/types'
 import type { ReactNode } from 'react'
 import { useMode } from '../look.ts'
+import { Fly, Glitch, useFlight } from '../ui/flight.tsx'
 import { cx, Photo } from '../ui/index.tsx'
 import { Briefing, Counts, newsLine, SmallStory, StoryMeta, StoryTap, titleOf } from './parts.tsx'
 import type { PhoneTheme } from './types.ts'
@@ -44,7 +45,7 @@ const Lead = ({ article, meta }: { article: ArticleRow; meta: ReactNode }) => (
   <StoryTap article={article}>
     <Cut cut={32} edge="bg-accent" fill="market-lead" style={{ height: '25rem' }}>
       {article.imageUrl ? (
-        <Photo src={article.imageUrl} className="absolute inset-0 h-full w-full" />
+        <Photo of={article.id} src={article.imageUrl} className="absolute inset-0 h-full w-full" />
       ) : null}
       <view className="absolute right-0 bottom-0 left-0 flex flex-col px-6 pt-16 pb-6 market-shade">
         <text className="glitch font-head text-3xl leading-head tracking-head" text-maxline="5">
@@ -68,6 +69,23 @@ function Street({ strip }: { strip?: boolean }) {
       />
       <view className={cx('absolute inset-0', isDark ? 'market-sky' : 'market-dawn')} />
     </view>
+  )
+}
+
+/** The photo grows out of its stall, and flickers once like a neon sign that is switched on. */
+function Sign({ article: { imageUrl } }: { article: Article }) {
+  const { phase } = useFlight()
+  return (
+    <Fly style={{ clipPath: shape(26, false) }}>
+      {(onReady) => (
+        <view className="relative w-full" style={{ aspectRatio: 1.6 }}>
+          <Photo src={imageUrl} onReady={onReady} className="absolute inset-0" />
+          {phase === 'here' && imageUrl ? (
+            <Glitch src={imageUrl} tint="glitch-neon" className="absolute inset-0" />
+          ) : null}
+        </view>
+      )}
+    </Fly>
   )
 }
 
@@ -136,7 +154,11 @@ export const nightMarket: PhoneTheme = {
         <StoryTap key={article.id} article={article}>
           <Cut cut={16} className="flex flex-row" style={{ minHeight: '6.2rem' }}>
             {article.imageUrl ? (
-              <Photo src={article.imageUrl} style={{ width: '8.4rem', flexShrink: 0 }} />
+              <Photo
+                of={article.id}
+                src={article.imageUrl}
+                style={{ width: '8.4rem', flexShrink: 0 }}
+              />
             ) : null}
             <view className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 px-4 py-3">
               <text
@@ -145,7 +167,7 @@ export const nightMarket: PhoneTheme = {
               >
                 {titleOf(article)}
               </text>
-              <StoryMeta article={article} home={home} />
+              <StoryMeta article={article} home={home} form="apart" />
             </view>
           </Cut>
         </StoryTap>
@@ -164,9 +186,5 @@ export const nightMarket: PhoneTheme = {
     </view>
   ),
 
-  Hero: ({ article }) => (
-    <view style={{ clipPath: shape(26, false) }}>
-      <Photo src={article.imageUrl} className="w-full" style={{ aspectRatio: 1.6 }} />
-    </view>
-  ),
+  Hero: ({ article }) => <Sign article={article} />,
 }

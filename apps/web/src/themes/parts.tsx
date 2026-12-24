@@ -3,6 +3,7 @@ import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import type { HomeModel } from '@flugpost/app/home'
 import { dayName, plural, t } from '@flugpost/app/language'
+import { plainRow } from '@flugpost/app/settings'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import type { ArticleRow } from '@flugpost/core'
 import { Volume2 } from 'lucide-react'
@@ -32,6 +33,7 @@ export function Story({
   time?: boolean
   children?: ReactNode
 }) {
+  const { data: settings } = useData('settings.get')
   return (
     <a
       href={storyPath(article)}
@@ -54,6 +56,7 @@ export function Story({
           outlet={home.outletOf(article)}
           alert={home.isAlert(article)}
           time={time}
+          minutes={settings?.list.minutes ?? plainRow.minutes}
         />
         {children}
       </span>
@@ -152,9 +155,7 @@ export function Latest({
               article={article}
               list={{ view: 'home' }}
               outlet={home.outletOf(article)}
-              show={
-                settings?.list ?? { title: true, summary: true, date: true, image: true, lines: 2 }
-              }
+              show={settings?.list ?? { ...plainRow, image: true }}
               fresh={home.isFresh(article)}
               alert={home.isAlert(article)}
               underDay

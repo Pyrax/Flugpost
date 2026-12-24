@@ -1,7 +1,7 @@
 import { queries, useMarks, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
-import type { Article, ArticleRow } from '@flugpost/core'
+import type { ArticleRow } from '@flugpost/core'
 import { bridge } from '../native.ts'
 
 export const openLink = (url: string) => bridge().openLink(url)
@@ -26,10 +26,6 @@ export function useArticleActions() {
     },
     share({ title, url }: Pick<ArticleRow, 'title' | 'url'>) {
       if (url) bridge().share(title ? `${title}\n${url}` : url)
-    },
-    async loadFull(article: Article) {
-      const full = await run('articles.loadFull', { id: article.id })
-      if (full) queries.setQueryData(['articles.get', { id: article.id }], full)
     },
     async rewrite(
       id: string,

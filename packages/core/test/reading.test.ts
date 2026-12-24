@@ -285,7 +285,14 @@ test('changes one setting without touching the others', async () => {
     notifications: { quietFrom: '23:00' },
   })
   const settings = await client.call('settings.update', { list: { image: true } })
-  expect(settings.list).toEqual({ title: true, summary: true, date: true, image: true, lines: 4 })
+  expect(settings.list).toEqual({
+    title: true,
+    summary: true,
+    date: true,
+    image: true,
+    minutes: true,
+    lines: 4,
+  })
   expect(settings.notifications.quietTo).toBe('07:00')
   await expect(client.call('settings.update', { digests: { at: '7 am' } })).rejects.toThrow(
     'Use a time such as 07:30.',
@@ -517,7 +524,12 @@ test('keeps the whole text of an article when its feed changes and the website i
   })
   await client.call('feeds.add', { url: alpha })
   const [{ id } = { id: '' }] = (await client.call('articles.list', {})).articles
-  await client.call('articles.loadFull', { id })
+  // The feed's own text stays beside the whole one. How long the article is becomes known only now.
+  expect(await client.call('articles.get', { id })).toMatchObject({ minutes: null })
+  const loaded = await client.call('articles.loadFull', { id })
+  expect(loaded).toMatchObject({ full: true, teaser: '<p>Points: 1</p>', minutes: 1 })
+  expect(await client.call('articles.get', { id })).toMatchObject({ teaser: '<p>Points: 1</p>' })
+  expect((await client.call('articles.list', {})).articles[0]?.minutes).toBe(1)
 
   pages[alpha] = rss('Alpha', [{ title: 'One', text: 'Points: 2' }])
   delete pages[link]

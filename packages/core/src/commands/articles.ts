@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { extractArticle } from '../content/extract.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
-import { textOf } from '../content/whole.ts'
+import { readingMinutes } from '../content/text.ts'
+import { teaserWords, textOf } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, type Db, first, marks, type Value } from '../db.ts'
 import { mayOpen, mayShow } from '../http.ts'
@@ -25,6 +26,8 @@ export interface ArticleRow {
   read: boolean
   bookmarked: boolean
   note: boolean
+  /** How long it takes to read. Unknown when the feed sent only a teaser and nobody has loaded the rest. */
+  minutes: number | null
   /** Which parts were written by AI. The originals are always kept. */
   ai: { title: boolean; excerpt: boolean }
   /** The same story from other feeds, newest first. */
@@ -35,6 +38,8 @@ export interface Article extends ArticleRow {
   content: string
   /** True when the content was loaded from the website because the feed only sent a teaser. */
   full: boolean
+  /** What the feed sent, when the content is the whole article from the website. */
+  teaser?: string
   tags: string[]
   feedTitle: string
   siteUrl: string | null
@@ -63,11 +68,13 @@ export interface AiChange {
 const columns = `a.id, a.feed_id AS feedId, a.url, coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
   a.author, a.image_url AS imageUrl, a.lang, a.words, a.published_at AS publishedAt, a.fetched_at AS fetchedAt,
   a.story_id AS storyId, ifnull(m.read, 0) AS read, m.bookmarked_at IS NOT NULL AS bookmarked, m.note IS NOT NULL AS note,
-  t.title IS NOT NULL AS aiTitle, t.excerpt IS NOT NULL AS aiExcerpt`
+  t.title IS NOT NULL AS aiTitle, t.excerpt IS NOT NULL AS aiExcerpt,
+  CASE WHEN a.words >= ${teaserWords} OR a.full_content IS NOT NULL THEN a.words ELSE a.whole_words END AS wholeWords`
 
 const aiJoin = 'LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0'
 
-type RawRow = Omit<ArticleRow, 'read' | 'bookmarked' | 'note' | 'ai' | 'others'> & {
+type RawRow = Omit<ArticleRow, 'read' | 'bookmarked' | 'note' | 'ai' | 'others' | 'minutes'> & {
+  wholeWords: number | null
   read: number
   bookmarked: number
   note: number
@@ -245,8 +252,9 @@ const top = command({
   },
 })
 
-const toRow = ({ aiTitle, aiExcerpt, ...row }: RawRow): ArticleRow => ({
+const toRow = ({ aiTitle, aiExcerpt, wholeWords, ...row }: RawRow): ArticleRow => ({
   ...row,
+  minutes: wholeWords ? readingMinutes(wholeWords) : null,
   read: Boolean(row.read),
   bookmarked: Boolean(row.bookmarked),
   note: Boolean(row.note),
@@ -316,16 +324,19 @@ const get = command({
       changeOf(db, userId, id),
       attachOthers({ db, userId }, [article]),
     ])
+    const text = textOf({
+      content,
+      full: fullContent,
+      isOutdated: isOutdated === 1,
+      words: rest.words,
+    })
+    // Plugins and scripts get this too, and may put it into a page.
+    const clean = (html: string) =>
+      toHtml(parseContent(html, rest.url, (url) => mayShow(url, feedUrl, host)))
     return {
       ...article,
-      // Plugins and scripts get this too, and may put it into a page.
-      content: toHtml(
-        parseContent(
-          textOf({ content, full: fullContent, isOutdated: isOutdated === 1, words: rest.words }),
-          rest.url,
-          (url) => mayShow(url, feedUrl, host),
-        ),
-      ),
+      content: clean(text),
+      teaser: text === content ? undefined : clean(content),
       full: fullContent !== null && isOutdated === 0,
       tags: JSON.parse(tags),
       feedTitle,
@@ -391,9 +402,23 @@ const loadFull = command({
     const html = toHtml(
       parseContent(full.html, article.url, (url) => mayShow(url, feed?.url ?? '', context.host)),
     )
-    return { ...article, content: html, words: full.words, full: true }
+    return {
+      ...article,
+      content: html,
+      teaser: article.teaser ?? article.content,
+      words: full.words,
+      minutes: readingMinutes(full.words),
+      full: true,
+    }
   },
 })
+
+/** The whole text where a feed sent only a teaser, for what would be of little use with the teaser alone. */
+export async function wholeArticle(context: Context, id: string): Promise<Article> {
+  const article = await get.run(context, { id })
+  if (article.full || article.words >= teaserWords || !article.url) return article
+  return loadFull.run(context, { id }).catch(() => article)
+}
 
 /** Someone can only mark what one of their feeds brought, or what they kept. It takes the person twice. */
 const isReachable = `(EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = ? AND s.feed_id = a.feed_id)

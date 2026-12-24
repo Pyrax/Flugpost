@@ -4,6 +4,7 @@ import hallDark from '@flugpost/themes/pictures/archive/hall-dark.webp'
 import hallLight from '@flugpost/themes/pictures/archive/hall-light.webp'
 import { useMemo, useState } from 'react'
 import { useMode } from '../look.ts'
+import { Fly } from '../ui/flight.tsx'
 import { cx, Photo } from '../ui/index.tsx'
 import { Briefing, Counts, newsLine, StoryMeta, StoryTap, titleOf } from './parts.tsx'
 import type { PhoneTheme, Picks } from './types.ts'
@@ -151,6 +152,7 @@ function Front({ home, picks }: { home: HomeModel; picks: Picks }) {
             <view className="flex flex-col" style={{ width: '82%', marginTop: '14px' }}>
               <Photo
                 key={front.id}
+                of={front.id}
                 src={front.imageUrl}
                 className="arrive exhibit w-full"
                 style={{ aspectRatio: 1.5 }}
@@ -218,7 +220,7 @@ function Front({ home, picks }: { home: HomeModel; picks: Picks }) {
               >
                 {titleOf(article)}
               </text>
-              <StoryMeta article={article} home={home} time={false} />
+              <StoryMeta article={article} home={home} time={false} form="apart" />
             </view>
           </StoryTap>
         ))}
@@ -260,7 +262,10 @@ export const archive: PhoneTheme = {
   Front,
   Hero: ({ article }) => (
     <view className="flex flex-col">
-      <Photo src={article.imageUrl} className="w-full" style={{ aspectRatio: 1.6 }} />
+      {/* It leaves the wall and comes towards the reader. */}
+      <Fly className="exhibit w-full" style={{ aspectRatio: 1.6 }} ms={480}>
+        {(onReady) => <Photo src={article.imageUrl} onReady={onReady} className="h-full w-full" />}
+      </Fly>
     </view>
   ),
 }

@@ -17,7 +17,7 @@ import { htmlToText } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
 import { readSettings, readTrouble, troubleKey, writeValue } from '../settings.ts'
-import { articleCommands } from './articles.ts'
+import { articleCommands, wholeArticle } from './articles.ts'
 
 const roles = z.enum(['texts', 'chat', 'decisions'])
 
@@ -296,7 +296,7 @@ const rewrite = command({
   }),
   async run(context, { id, style, language, wishes }) {
     const { db, userId, now, changed } = context
-    const article = await articleCommands['articles.get'].run(context, { id })
+    const article = await wholeArticle(context, id)
     const { ai } = await readSettings(db, userId)
     const target = language || ai.language
     if (style === 'translate' && !target) throw new UserError('Choose a language first.')

@@ -1,14 +1,19 @@
-import { useReadOnOpen, useWholeArticle } from '@flugpost/app/article'
+import {
+  loadWhole,
+  readAloud,
+  useParts,
+  useReadOnOpen,
+  useWholeArticle,
+} from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { type RuleKind, ruleAbout } from '@flugpost/app/rules'
 import { neighborOf, rememberPlace, shown } from '@flugpost/app/shown'
-import { listenToArticle } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
 import type { Article } from '@flugpost/core'
-import { useMainThreadRef } from '@lynx-js/react'
+import { runOnBackground, useMainThreadRef } from '@lynx-js/react'
 import type { MainThread } from '@lynx-js/types'
 import {
   ArrowLeft,
@@ -16,6 +21,7 @@ import {
   BellRing,
   Bookmark,
   ChevronDown,
+  ChevronsUp,
   ChevronUp,
   Copy,
   Ellipsis,
@@ -32,13 +38,22 @@ import {
   Volume2,
   WandSparkles,
 } from 'lucide'
-import { type ComponentType, useEffect, useRef, useState } from 'react'
+import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { around } from '../look.ts'
-import { goBack, navigate, type Route } from '../router.ts'
+import { arrived, goBack, type Leaving, navigate, type Place, type Route } from '../router.ts'
 import { useTheme } from '../themes/index.ts'
+import {
+  arriving,
+  type Flight,
+  FlightContext,
+  type Phase,
+  times,
+  useFlight,
+} from '../ui/flight.tsx'
 import {
   Below,
   Button,
+  cx,
   Field,
   Icon,
   IconButton,
@@ -51,7 +66,7 @@ import {
 import { type Item, openSheet } from '../ui/sheet.tsx'
 import { useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
-import { AiText } from './Content.tsx'
+import { AiText, Content } from './Content.tsx'
 import { useFiles } from './files.ts'
 import { useSendTo } from './SendTo.tsx'
 
@@ -70,74 +85,256 @@ const neighbor = (id: string, step: 1 | -1) =>
     (article) => queries.getQueryData<Article>(['articles.get', { id: article }])?.publishedAt,
   )
 
-export function Reader({ route }: { route: Route }) {
-  const id = route.article ?? ''
+/** The article is at the top of the screen with a picture that reaches below the bar of Android. */
+export const onPicture = store(false)
+
+const barHeight = 56
+
+export function Reader({ place, leaving }: { place: Place; leaving: Leaving | undefined }) {
+  const id = place.article ?? ''
+  const { key } = place
   const { data: article, error, isPending, refetch } = useData('articles.get', { id })
-  const { insets } = around.use()
-  const progress = useMainThreadRef<MainThread.Element>(null)
+  const { insets, still } = around.use()
+  const { isOnPicture = false } = useTheme()
+  const [isThere, setIsThere] = useState(still)
+  const phase: Phase = leaving && !still ? 'after' : isThere ? 'here' : 'before'
   useReadOnOpen(id)
   useEffect(() => {
-    rememberPlace({ view: route.view, id: route.id }, id)
-  }, [route.view, route.id, id])
+    rememberPlace({ view: place.view, id: place.id }, id)
+  }, [place.view, place.id, id])
   useTracking(id)
   usePrefetchNext(id)
+
+  const ready = useCallback(() => setIsThere(true), [])
+  // The way into the article begins with its photo, but nobody waits for a slow one.
+  const hasPhoto = Boolean(article?.imageUrl)
+  useEffect(() => {
+    const timer = setTimeout(ready, hasPhoto ? 300 : 40)
+    return () => clearTimeout(timer)
+  }, [hasPhoto, ready])
+  useEffect(() => {
+    if (!isThere) return
+    const timer = setTimeout(() => arrived.set(key), still ? 0 : times.page + 30)
+    return () => clearTimeout(timer)
+  }, [isThere, still, key])
+
+  const isWide = isOnPicture && hasPhoto
+  const [isPast, setIsPast] = useState(false)
+  const isBarClear = isWide && !isPast
+  const isTop = !leaving
+  useEffect(() => {
+    if (!isTop) return
+    onPicture.set(isBarClear)
+    return () => onPicture.set(false)
+  }, [isTop, isBarClear])
+
+  const flight: Flight = {
+    key,
+    phase,
+    from: place.from,
+    hero: leaving?.hero,
+    to: leaving?.to,
+    ready,
+  }
+  const progress = useMainThreadRef<MainThread.Element>(null)
+  return (
+    <FlightContext value={flight}>
+      <view className="relative h-full" user-interaction-enabled={!leaving}>
+        <view className="absolute inset-0 bg-panel" style={arriving(phase, 'ground')} />
+        {article ? (
+          <Page
+            article={article}
+            list={{ view: place.view, id: place.id }}
+            above={isWide ? 0 : insets.top + barHeight}
+            progress={progress}
+            onPast={isWide ? setIsPast : undefined}
+          />
+        ) : (
+          <view className="absolute inset-0" style={{ paddingTop: `${insets.top + barHeight}px` }}>
+            {isPending ? <Loading /> : <Problem error={error} retry={() => void refetch()} />}
+          </view>
+        )}
+        <view className="absolute top-0 right-0 left-0" style={arriving(phase, 'ground')}>
+          <view
+            className="absolute inset-0 bg-panel transition-opacity"
+            style={{ opacity: isBarClear ? 0 : 1 }}
+          />
+          <view style={{ paddingTop: `${insets.top}px` }}>
+            <Toolbar article={article} onPicture={isBarClear} />
+          </view>
+          <view
+            className={cx('transition-opacity', !isBarClear && 'bg-line')}
+            style={{ height: '2px' }}
+          >
+            <view
+              main-thread:ref={progress}
+              className="bg-accent"
+              style={{ height: '2px', width: '0%' }}
+            />
+          </view>
+        </view>
+      </view>
+    </FlightContext>
+  )
+}
+
+/** How far to pull beyond the end of a teaser until letting go loads the whole article. */
+const enough = 96
+
+/** The page that scrolls. Below a teaser, pulling further up opens the rest of the article. */
+function Page({
+  article,
+  list,
+  above,
+  progress,
+  onPast,
+}: {
+  article: Article
+  list: Route
+  /** Room for the bar at the top. */
+  above: number
+  progress: { current: MainThread.Element | null }
+  /** Tells when the picture has left the screen, and when it is back. */
+  onPast?: (isPast: boolean) => void
+}) {
+  const whole = useWholeArticle(article)
+  const { state, load } = whole
+  const canPull = state === 'offered' || state === 'refused'
+  const [isEnough, setIsEnough] = useState(false)
+  const page = useMainThreadRef<MainThread.Element>(null)
+  const fill = useMainThreadRef<MainThread.Element>(null)
+  const size = useMainThreadRef({ top: 0, height: 0 })
+  const past = useMainThreadRef(false)
+  /** Where the pull began, and how long it is. */
+  const pull = useMainThreadRef({ from: -1, by: 0 })
+  const hasTop = Boolean(onPast)
+  const tellPast = (isPast: boolean) => onPast?.(isPast)
+  const letGo = () => {
+    setIsEnough(false)
+    pulled.set(true)
+    return load()
+  }
 
   function onScroll(event: Scrolled) {
     'main thread'
     const { scrollTop, scrollHeight } = event.detail
-    const room = scrollHeight - (SystemInfo.pixelHeight / SystemInfo.pixelRatio - 90)
+    size.current = { top: scrollTop, height: scrollHeight }
+    const view = SystemInfo.pixelHeight / SystemInfo.pixelRatio
+    const room = scrollHeight - view
     const part = room > 0 ? Math.min(1, Math.max(0, scrollTop / room)) : 0
     progress.current?.setStyleProperties({ width: `${part * 100}%` })
+    const isPast = scrollTop > view * 0.2
+    if (hasTop && isPast !== past.current) {
+      past.current = isPast
+      runOnBackground(tellPast)(isPast)
+    }
+  }
+  function onSize(event: { detail: { scrollHeight: number } }) {
+    'main thread'
+    size.current = { top: size.current.top, height: event.detail.scrollHeight }
+  }
+  function onStart(event: MainThread.TouchEvent) {
+    'main thread'
+    const view = SystemInfo.pixelHeight / SystemInfo.pixelRatio
+    const isEnd = size.current.top + view >= size.current.height - 6
+    pull.current = { from: isEnd ? event.detail.y : -1, by: 0 }
+  }
+  function onMove(event: MainThread.TouchEvent) {
+    'main thread'
+    if (!canPull) return
+    const { y } = event.detail
+    const { from, by: before } = pull.current
+    if (from < 0) {
+      const view = SystemInfo.pixelHeight / SystemInfo.pixelRatio
+      if (size.current.top + view >= size.current.height - 6) pull.current = { from: y, by: 0 }
+      return
+    }
+    const by = Math.max(0, from - y)
+    if (by === 0 && before === 0) return
+    pull.current = { from, by }
+    // The page follows more and more slowly.
+    page.current?.setStyleProperties({
+      transition: 'none',
+      transform: `translateY(${-0.5 * Math.min(by, enough) - 0.15 * Math.max(0, by - enough)}px)`,
+    })
+    fill.current?.setStyleProperties({ width: `${Math.min(1, by / enough) * 100}%` })
+    if (by >= enough !== before >= enough) runOnBackground(setIsEnough)(by >= enough)
+  }
+  function onEnd() {
+    'main thread'
+    const { by } = pull.current
+    pull.current = { from: -1, by: 0 }
+    if (by === 0) return
+    page.current?.setStyleProperties({
+      transition: 'transform 220ms ease-out',
+      transform: 'translateY(0px)',
+    })
+    fill.current?.setStyleProperties({ width: '0%' })
+    if (by >= enough) runOnBackground(letGo)()
   }
 
   return (
-    <view className="flex h-full flex-col bg-panel">
-      <view style={{ paddingTop: `${insets.top}px` }}>
-        <Toolbar article={article} />
-      </view>
-      <view className="bg-line" style={{ height: '2px' }}>
-        <view
-          main-thread:ref={progress}
-          className="bg-accent"
-          style={{ height: '2px', width: '0%' }}
+    <scroll-view
+      className="absolute inset-0"
+      scroll-orientation="vertical"
+      main-thread:bindscroll={onScroll}
+      main-thread:bindcontentsizechanged={onSize}
+      main-thread:bindtouchstart={onStart}
+      main-thread:bindtouchmove={onMove}
+      main-thread:bindtouchend={onEnd}
+      main-thread:bindtouchcancel={onEnd}
+    >
+      <view main-thread:ref={page} style={{ paddingTop: `${above}px` }}>
+        <Body
+          article={article}
+          list={list}
+          whole={{ ...whole, load: letGo }}
+          fill={fill}
+          isEnough={isEnough}
         />
       </view>
-      {isPending ? (
-        <Loading />
-      ) : error ? (
-        <Problem error={error} retry={() => void refetch()} />
-      ) : article ? (
-        <scroll-view
-          className="min-h-0 flex-1"
-          scroll-orientation="vertical"
-          main-thread:bindscroll={onScroll}
-        >
-          <Body article={article} list={{ view: route.view, id: route.id }} />
-        </scroll-view>
-      ) : null}
-    </view>
+    </scroll-view>
   )
 }
 
-function Body({ article, list }: { article: Article; list: Route }) {
+/** Whoever has pulled up once needs no hint anymore. */
+const pulled = store(false, 'pulled')
+
+type WholeArticle = ReturnType<typeof useWholeArticle>
+
+function Body({
+  article,
+  list,
+  whole,
+  fill,
+  isEnough,
+}: {
+  article: Article
+  list: Route
+  whole: WholeArticle
+  fill: { current: MainThread.Element | null }
+  isEnough: boolean
+}) {
   const actions = useArticleActions()
   const files = useFiles({ articleId: article.id })
   const { Hero } = useTheme()
+  const { phase } = useFlight()
   const { data: settings } = useData('settings.get')
   const busy = rewriting.use() === article.id
-  const minutes = Math.max(1, Math.round(article.words / 220))
-  const whole = useWholeArticle(article)
+  // The line with the facts keeps its length, also when the whole article arrives later.
+  const [minutes] = useState(article.minutes)
+  const isWhole = whole.state === 'here'
 
   const facts = [
     longTime(article.publishedAt),
-    article.words > 0 && t('{n} min', { n: minutes }),
+    minutes && t('{n} min', { n: minutes }),
     article.author,
   ].filter(Boolean)
 
   return (
     <view className="flex flex-col">
       {article.imageUrl ? <Hero article={article} /> : null}
-      <view className="flex flex-col px-5 pt-5">
+      <view className="flex flex-col px-5 pt-5" style={arriving(phase, 'text')}>
         <text
           className="font-head text-3xl text-ink leading-head tracking-head"
           accessibility-traits="header"
@@ -161,24 +358,14 @@ function Body({ article, list }: { article: Article; list: Route }) {
               <text className="text-ai text-base">{t('The AI is writing its version')}</text>
             </view>
           ) : (
-            <ArticleText article={article} skipImage={article.imageUrl} />
+            <ArticleText article={article}>
+              <Text article={article} whole={whole} fill={fill} isEnough={isEnough} />
+            </ArticleText>
           )}
         </view>
-        {whole.loading ? (
-          <view className="mt-6 flex flex-row items-center gap-3">
-            <Spinner />
-            <text className="text-base text-muted">{t('Loading the whole article')}</text>
-          </view>
-        ) : whole.isTeaser && !whole.isRefused ? (
-          <view className="mt-7 flex flex-col gap-3">
-            <Button look="solid" onTap={() => void whole.load()}>
-              {t('Load the whole article')}
-            </Button>
-          </view>
-        ) : null}
         <Note article={article} />
         <view className="mt-9 flex flex-col gap-3 border-line border-t pt-5">
-          <Next id={article.id} list={list} />
+          <Next id={article.id} list={list} look={isWhole ? 'solid' : 'line'} />
           {settings?.markdown.vault ? (
             <Button
               icon={NotebookPen}
@@ -187,7 +374,7 @@ function Body({ article, list }: { article: Article; list: Route }) {
               {t('Open in Obsidian')}
             </Button>
           ) : null}
-          {article.url ? (
+          {article.url && whole.state !== 'refused' ? (
             <Button icon={ExternalLink} onTap={() => actions.openOriginal(article)}>
               {t('Read on the website')}
             </Button>
@@ -199,13 +386,132 @@ function Body({ article, list }: { article: Article; list: Route }) {
   )
 }
 
-function Next({ id, list }: { id: string; list: Route }) {
+/** This many blocks fill the screen. The others follow when the article has arrived. */
+const first = 6
+
+/** What the feed sent stays at the top. The whole article follows below it, on demand or when it is there already. */
+function Text({
+  article,
+  whole,
+  fill,
+  isEnough,
+}: {
+  article: Article
+  whole: WholeArticle
+  fill: { current: MainThread.Element | null }
+  isEnough: boolean
+}) {
+  const { start, rest, goesOn } = useParts(article)
+  const { phase } = useFlight()
+  const hasArrived = useLater(phase === 'here', times.photo)
+  const [wasWhole] = useState(whole.state === 'here')
+  const top = useMemo(() => start.slice(0, first), [start])
+  const others = useMemo(
+    () => [...start.slice(first), ...(goesOn ? rest : [])],
+    [start, rest, goesOn],
+  )
+  return (
+    <view className="flex flex-col gap-4">
+      <Content nodes={top} />
+      {hasArrived && others.length > 0 ? (
+        <view className={wasWhole ? undefined : 'appear'}>
+          <Content nodes={others} />
+        </view>
+      ) : null}
+      {hasArrived && !goesOn && rest.length > 0 ? (
+        <view className={cx('flex flex-col gap-5', !wasWhole && 'appear')}>
+          <view className="mt-2 flex flex-row items-center gap-3">
+            <view className="flex-1 bg-line" style={{ height: '1px' }} />
+            <text className="text-muted text-xs">
+              {[t('The whole article'), article.minutes && t('{n} min', { n: article.minutes })]
+                .filter(Boolean)
+                .join('\u00A0\u00A0 ')}
+            </text>
+            <view className="flex-1 bg-line" style={{ height: '1px' }} />
+          </view>
+          <Content nodes={rest} />
+        </view>
+      ) : null}
+      {whole.state === 'here' ? null : (
+        <More article={article} whole={whole} fill={fill} isEnough={isEnough} />
+      )}
+    </view>
+  )
+}
+
+/** Turns true some time after its value did. */
+function useLater(value: boolean, ms: number): boolean {
+  const [later, setLater] = useState(false)
+  useEffect(() => {
+    if (!value) return
+    const timer = setTimeout(() => setLater(true), ms)
+    return () => clearTimeout(timer)
+  }, [value, ms])
+  return later
+}
+
+/** The way from the teaser to the whole article: tap the button, or pull the page up. */
+function More({
+  article,
+  whole: { state, reason, load },
+  fill,
+  isEnough,
+}: {
+  article: Article
+  whole: WholeArticle
+  fill: { current: MainThread.Element | null }
+  isEnough: boolean
+}) {
+  const actions = useArticleActions()
+  const knowsPull = pulled.use()
+  const isLoading = state === 'loading'
+  if (state === 'refused')
+    return (
+      <view className="mt-3 flex flex-col gap-3">
+        <text className="text-base text-muted leading-snug">{reason ?? ''}</text>
+        <Button look="solid" icon={ExternalLink} onTap={() => actions.openOriginal(article)}>
+          {t('Read on the website')}
+        </Button>
+        <Button onTap={() => void load()}>{t('Try again')}</Button>
+      </view>
+    )
+  return (
+    <view className="mt-3 flex flex-col gap-2">
+      <Tap
+        onTap={() => void load()}
+        disabled={isLoading}
+        className="relative flex h-12 flex-row items-center justify-center gap-2 overflow-hidden rounded-ui bg-accent"
+      >
+        <view
+          main-thread:ref={fill}
+          className="absolute top-0 bottom-0 left-0 bg-on-accent"
+          style={{ width: '0%', opacity: 0.22 }}
+        />
+        {isLoading ? (
+          <Spinner color="onAccent" size={16} />
+        ) : (
+          <Icon icon={ChevronsUp} color="onAccent" size={18} />
+        )}
+        <text className="font-strong text-base text-on-accent">
+          {isLoading
+            ? t('Loading the whole article')
+            : isEnough
+              ? t('Let go to read on')
+              : t('Read the whole article')}
+        </text>
+      </Tap>
+      {knowsPull ? null : <text className="text-center text-muted text-xs">{t('Or pull up')}</text>}
+    </view>
+  )
+}
+
+function Next({ id, list, look }: { id: string; list: Route; look: 'solid' | 'line' }) {
   shown.use()
   const next = neighbor(id, 1)
   if (!next) return null
   return (
     <Button
-      look="solid"
+      look={look}
       icon={ArrowRight}
       onTap={() => navigate({ ...list, article: next }, { replace: true })}
     >
@@ -310,7 +616,15 @@ function Note({ article }: { article: Article }) {
   )
 }
 
-function Toolbar({ article }: { article: Article | undefined }) {
+function Toolbar({
+  article,
+  onPicture,
+}: {
+  article: Article | undefined
+  /** The signs then need a ground of their own. */
+  onPicture: boolean
+}) {
+  const client = useClient()
   const actions = useArticleActions()
   const files = useFiles({ articleId: article?.id })
   const { data: settings } = useData('settings.get')
@@ -377,12 +691,12 @@ function Toolbar({ article }: { article: Article | undefined }) {
         !article.full && {
           label: t('Load the whole article'),
           icon: FileText,
-          run: () => void actions.loadFull(article),
+          run: () => void loadWhole(client, article.id),
         },
       {
         label: t('Read aloud'),
         icon: Volume2,
-        run: () => listenToArticle(article),
+        run: () => void readAloud(client, article),
       },
       'line',
       { label: t('Send to'), icon: Send, run: () => void sendTo(article.id) },
@@ -419,9 +733,13 @@ function Toolbar({ article }: { article: Article | undefined }) {
     openSheet({ items: items.filter((item) => item !== false) })
   }
 
+  const ground = onPicture ? 'rounded-full bg-chip' : undefined
   return (
-    <view className="flex flex-row items-center px-1.5" style={{ height: '54px' }}>
-      <IconButton icon={ArrowLeft} label={t('Back')} onTap={goBack} />
+    <view
+      className="flex flex-row items-center px-1.5"
+      style={{ height: '54px', columnGap: onPicture ? '5px' : '0px' }}
+    >
+      <IconButton icon={ArrowLeft} label={t('Back')} onTap={goBack} className={ground} />
       <view className="flex-1" />
       {article ? (
         <>
@@ -431,20 +749,27 @@ function Toolbar({ article }: { article: Article | undefined }) {
             filled={article.bookmarked}
             label={article.bookmarked ? t('Remove the bookmark') : t('Bookmark')}
             onTap={() => void actions.bookmark(article.id, !article.bookmarked)}
+            className={ground}
           />
           <IconButton
             icon={MessageCircle}
             label={t('Ask the assistant')}
             onTap={() => openChat({ articleId: article.id })}
+            className={ground}
           />
           {busy === article.id ? (
             <view className="flex h-11 w-11 items-center justify-center">
               <Spinner color="ai" />
             </view>
           ) : (
-            <IconButton icon={WandSparkles} label={t('Rewrite with AI')} onTap={openRewrite} />
+            <IconButton
+              icon={WandSparkles}
+              label={t('Rewrite with AI')}
+              onTap={openRewrite}
+              className={ground}
+            />
           )}
-          <IconButton icon={Ellipsis} label={t('More')} onTap={openMore} />
+          <IconButton icon={Ellipsis} label={t('More')} onTap={openMore} className={ground} />
         </>
       ) : null}
     </view>

@@ -47,21 +47,28 @@ export const StoryMeta = ({
   article,
   home,
   time,
+  form,
   className,
 }: {
   article: ArticleRow
   home: HomeModel
   time?: boolean
+  form?: 'line' | 'apart' | 'card'
   className?: string
-}) => (
-  <Meta
-    article={article}
-    outlet={home.outletOf(article)}
-    alert={home.isAlert(article)}
-    time={time}
-    className={className}
-  />
-)
+}) => {
+  const { data: settings } = useData('settings.get')
+  return (
+    <Meta
+      article={article}
+      outlet={home.outletOf(article)}
+      alert={home.isAlert(article)}
+      time={time}
+      minutes={settings?.list.minutes ?? true}
+      form={form}
+      className={className}
+    />
+  )
+}
 
 /** A headline with its photo beside it. */
 export const SmallStory = ({
@@ -87,6 +94,7 @@ export const SmallStory = ({
   >
     {article.imageUrl ? (
       <Photo
+        of={article.id}
         src={article.imageUrl}
         className={round}
         style={{ width: '6.2rem', height: '4.6rem', flexShrink: 0 }}
@@ -102,7 +110,7 @@ export const SmallStory = ({
       >
         {titleOf(article)}
       </text>
-      <StoryMeta article={article} home={home} />
+      <StoryMeta article={article} home={home} form="apart" />
     </view>
   </StoryTap>
 )

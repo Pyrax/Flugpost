@@ -488,3 +488,25 @@
     }
   }
 }
+
+/* A photo that grows into its article flickers once like the signs above the stalls. */
+:root[data-theme="night-market"]::view-transition-new(photo) {
+  animation: neon var(--fly, 380ms) linear both;
+}
+@keyframes neon {
+  0%,
+  30%,
+  42% {
+    opacity: 0;
+    filter: brightness(2.2) saturate(2.4) hue-rotate(-24deg);
+  }
+  31%,
+  41%,
+  43% {
+    opacity: 1;
+    filter: brightness(2.2) saturate(2.4) hue-rotate(-24deg);
+  }
+  70% {
+    filter: none;
+  }
+}

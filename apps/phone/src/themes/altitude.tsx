@@ -2,6 +2,7 @@ import { t } from '@flugpost/app/language'
 import day from '@flugpost/themes/pictures/altitude/day.webp'
 import night from '@flugpost/themes/pictures/altitude/night.webp'
 import { look, useMode } from '../look.ts'
+import { Fly } from '../ui/flight.tsx'
 import { Photo } from '../ui/index.tsx'
 import { Briefing, Counts, SmallStory, StoryMeta, StoryTap, titleOf } from './parts.tsx'
 import type { PhoneTheme } from './types.ts'
@@ -68,6 +69,7 @@ export const altitude: PhoneTheme = {
           <StoryTap key={article.id} article={article} className="flex flex-col pb-6">
             {article.imageUrl ? (
               <Photo
+                of={article.id}
                 src={article.imageUrl}
                 className="mb-3.5 w-full rounded-ui"
                 style={{ aspectRatio: 1.45 }}
@@ -96,7 +98,11 @@ export const altitude: PhoneTheme = {
   ),
 
   Hero: ({ article }) => (
-    <Photo src={article.imageUrl} className="w-full" style={{ aspectRatio: 1.6 }} />
+    <Fly className="w-full overflow-hidden" style={{ aspectRatio: 1.6 }}>
+      {(onReady) => (
+        <Photo src={article.imageUrl} onReady={onReady} className="settle h-full w-full" />
+      )}
+    </Fly>
   ),
 }
 

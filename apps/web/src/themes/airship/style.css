@@ -297,6 +297,66 @@
   }
 }
 
+/* The airship flies closer until its billboard fills the page. A new photo on the board flickers until it holds. */
+:root[data-theme="airship"] {
+  --fly: 620ms;
+
+  &::view-transition-old(ship),
+  &::view-transition-new(ship) {
+    object-position: 50% 80%;
+  }
+  &[data-changes]::view-transition-old(ship) {
+    animation: board-out var(--fly) linear both;
+  }
+  &[data-changes]::view-transition-new(ship) {
+    animation: board-in var(--fly) linear both;
+  }
+  &[data-returns] {
+    --fly: 460ms;
+  }
+  &[data-returns]::view-transition-old(ship),
+  &[data-returns]::view-transition-new(ship) {
+    animation-duration: 210ms;
+  }
+  &::view-transition-new(ship):only-child {
+    animation: ship-in var(--fly) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+@keyframes board-out {
+  0%,
+  44%,
+  52%,
+  60% {
+    opacity: 1;
+  }
+  45%,
+  51%,
+  61%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes board-in {
+  0%,
+  44%,
+  52%,
+  60% {
+    opacity: 0;
+  }
+  45%,
+  51%,
+  61%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes ship-in {
+  from {
+    opacity: 0;
+    transform: translateX(45%);
+  }
+}
+
 @keyframes float {
   from {
     transform: translate(0, -0.7%) rotate(-0.25deg);

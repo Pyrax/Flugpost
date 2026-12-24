@@ -1,10 +1,16 @@
-import { useReadOnOpen, useWholeArticle } from '@flugpost/app/article'
+import {
+  loadWhole,
+  readAloud,
+  useParts,
+  useReadOnOpen,
+  useWholeArticle,
+} from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { langOf } from '@flugpost/app/content'
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
-import { canListen, listenToArticle } from '@flugpost/app/speech'
+import { canListen } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
 import type { Article } from '@flugpost/core'
 import {
@@ -12,6 +18,7 @@ import {
   ArrowRight,
   BellRing,
   Bookmark,
+  ChevronsDown,
   Ellipsis,
   ExternalLink,
   EyeOff,
@@ -36,7 +43,7 @@ import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx
 import { Button, cx, Loading, Menu, Photo, Problem, Spinner } from '../ui/index.tsx'
 import { useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
-import { AiText } from './Content.tsx'
+import { AiText, Content } from './Content.tsx'
 import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor, rememberPlace, shown } from './shown.ts'
 
@@ -104,7 +111,6 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
   const actions = useArticleActions()
   const { data: settings } = useData('settings.get')
   const busy = rewriting.use() === article.id
-  const minutes = Math.max(1, Math.round(article.words / 220))
   const whole = useWholeArticle(article)
 
   return (
@@ -125,7 +131,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
             <time dateTime={new Date(article.publishedAt).toISOString()}>
               {longTime(article.publishedAt)}
             </time>
-            {article.words > 0 && <span>{t('{n} min', { n: minutes })}</span>}
+            {article.minutes && <span>{t('{n} min', { n: article.minutes })}</span>}
             {article.author && <span>{article.author}</span>}
           </div>
           {article.change && <TitleChange article={article} change={article.change} />}
@@ -137,31 +143,12 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
               <Spinner /> {t('The AI is writing its version')}
             </div>
           ) : (
-            <ArticleText article={article} skipImage={article.imageUrl} />
+            <ArticleText article={article}>
+              <Text article={article} whole={whole} />
+            </ArticleText>
           )}
         </div>
-        {whole.loading ? (
-          <div className="mt-6 flex items-center gap-3 text-muted" role="status">
-            <Spinner /> {t('Loading the whole article')}
-          </div>
-        ) : (
-          whole.isTeaser && (
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              {!whole.isRefused && (
-                <Button look="solid" onClick={() => void whole.load()}>
-                  {t('Load the whole article')}
-                </Button>
-              )}
-              <Button
-                look={whole.isRefused ? 'solid' : undefined}
-                onClick={() => actions.openOriginal(article)}
-              >
-                {t('Open the website')}
-              </Button>
-            </div>
-          )
-        )}
-        {!whole.loading && <ArticlePanels id={article.id} />}
+        {whole.state !== 'loading' && <ArticlePanels id={article.id} />}
         <Note article={article} />
         <footer className="mt-10 flex flex-wrap items-center gap-3 border-line border-t pt-5">
           {settings?.markdown.vault && (
@@ -172,7 +159,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
               {t('Open in Obsidian')}
             </Button>
           )}
-          {article.url && !whole.isTeaser && (
+          {article.url && whole.state !== 'refused' && (
             <a
               href={article.url}
               target="_blank"
@@ -182,18 +169,72 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
               {t('Read on the website')} <ExternalLink className="size-3.5" />
             </a>
           )}
-          <Next />
+          <Next look={whole.state === 'here' ? 'solid' : undefined} />
         </footer>
       </div>
     </div>
   )
 }
 
-function Next() {
+/** What the feed sent stays at the top. The whole article follows below it, on demand or when it is there already. */
+function Text({
+  article,
+  whole: { state, reason, load },
+}: {
+  article: Article
+  whole: ReturnType<typeof useWholeArticle>
+}) {
+  const actions = useArticleActions()
+  const { start, rest, goesOn } = useParts(article)
+  const lang = langOf(article)
+  const [wasWhole] = useState(state === 'here')
+  return (
+    <div className="grid gap-5">
+      <Content nodes={start} lang={lang} />
+      {rest.length > 0 && (
+        <div className={cx('grid gap-5', !wasWhole && 'appear')}>
+          {!goesOn && (
+            <p className="rest">
+              {t('The whole article')}
+              {article.minutes && <span>{t('{n} min', { n: article.minutes })}</span>}
+            </p>
+          )}
+          <Content nodes={rest} lang={lang} />
+        </div>
+      )}
+      {state === 'refused' ? (
+        <div className="grid gap-3" role="status">
+          <p className="text-muted">{reason}</p>
+          <div className="flex flex-wrap gap-3">
+            <Button look="solid" onClick={() => actions.openOriginal(article)}>
+              {t('Read on the website')}
+            </Button>
+            <Button onClick={() => void load()}>{t('Try again')}</Button>
+          </div>
+        </div>
+      ) : (
+        state !== 'here' && (
+          <Button
+            look="solid"
+            data-whole
+            className="justify-self-start"
+            disabled={state === 'loading'}
+            onClick={() => void load()}
+          >
+            {state === 'loading' ? <Spinner /> : <ChevronsDown className="size-[1.1rem]" />}
+            {t(state === 'loading' ? 'Loading the whole article' : 'Read the whole article')}
+          </Button>
+        )
+      )}
+    </div>
+  )
+}
+
+function Next({ look }: { look: 'solid' | undefined }) {
   shown.use()
   if (!neighbor(1)) return null
   return (
-    <Button look="solid" className="ms-auto" onClick={() => openNeighbor(1)}>
+    <Button look={look} className="ms-auto" onClick={() => openNeighbor(1)}>
       {t('Next article')} <ArrowRight className="size-4" />
     </Button>
   )
@@ -420,12 +461,12 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 label: t('Load the whole article'),
                 icon: <FileText />,
                 disabled: !article.url,
-                run: () => void actions.loadFull(article),
+                run: () => void loadWhole(client, article.id),
               },
               canListen() && {
                 label: t('Read aloud'),
                 icon: <Volume2 />,
-                run: () => listenToArticle(article),
+                run: () => void readAloud(client, article),
               },
               {
                 label: t('Mark as unread'),

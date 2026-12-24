@@ -9,43 +9,13 @@ import { cx, Icon, Photo, Tap } from '../ui/index.tsx'
 /** Normal spaces would be joined to one. */
 const gap = '\u00A0\u00A0 '
 
-/** Outlet, time and everything special about an article, in one line. */
-export function Meta({
-  article,
-  outlet,
-  alert,
-  time = true,
-  className = 'text-muted',
-}: {
-  article: ArticleRow
-  outlet: string | undefined
-  alert?: boolean
-  /** Under the heading of a day, the clock is enough. */
-  time?: boolean | 'clock'
-  className?: string
-}) {
-  const outlets = new Set(article.others.map(({ feedId }) => feedId))
-  outlets.delete(article.feedId)
-  const at = time === 'clock' ? clock(article.publishedAt) : shortTime(article.publishedAt)
-  const source = [outlet, time && at].filter(Boolean).join(', ')
-  const ai = article.ai.title ? t('AI title') : article.ai.excerpt ? t('AI summary') : ''
-  // On a picture, marks in other colors would be hard to read.
-  const color = (name: string) => (className === 'text-muted' ? name : '')
-  const parts = [
-    alert && { text: t('Alert'), look: cx('font-strong', color('text-alert')) },
-    source && { text: source, look: '' },
-    outlets.size > 0 && {
-      text: plural(outlets.size + 1, '{n} outlet', '{n} outlets'),
-      look: '',
-    },
-    ai && { text: ai, look: color('text-ai') },
-    article.bookmarked && { text: t('Bookmarked'), look: color('text-accent') },
-    article.note && { text: t('Note'), look: '' },
-  ].filter((entry) => typeof entry === 'object')
-  if (parts.length === 0) return null
-  return (
-    <text className={cx('text-xs leading-snug', className)}>
-      {parts.map(({ text, look }, index) => (
+type Part = { text: string; look?: string } | false | '' | 0 | undefined
+
+const Parts = ({ parts, className }: { parts: Part[]; className: string }) => {
+  const list = parts.filter((entry) => typeof entry === 'object')
+  return list.length === 0 ? null : (
+    <text className={className}>
+      {list.map(({ text, look }, index) => (
         <text key={text} className={look}>
           {index > 0 ? `${gap}${text}` : text}
         </text>
@@ -54,12 +24,62 @@ export function Meta({
   )
 }
 
-export const plainRow: Settings['list'] = {
-  title: true,
-  summary: true,
-  date: true,
-  image: false,
-  lines: 2,
+/** Outlet, time and everything special about an article, in one line. How long it takes to read stands at its end. */
+export function Meta({
+  article,
+  outlet,
+  alert,
+  time = true,
+  minutes,
+  form = 'line',
+  className = 'text-muted',
+}: {
+  article: ArticleRow
+  outlet: string | undefined
+  alert?: boolean
+  /** Under the heading of a day, the clock is enough. */
+  time?: boolean | 'clock'
+  minutes?: boolean
+  /** With "apart", the reading time stands at the right edge. A narrow "card" also gets a line for the outlet alone. */
+  form?: 'line' | 'apart' | 'card'
+  className?: string
+}) {
+  const outlets = new Set(article.others.map(({ feedId }) => feedId))
+  outlets.delete(article.feedId)
+  const at =
+    time && (time === 'clock' ? clock(article.publishedAt) : shortTime(article.publishedAt))
+  const ai = article.ai.title ? t('AI title') : article.ai.excerpt ? t('AI summary') : ''
+  const length = minutes && article.minutes ? t('{n} min', { n: article.minutes }) : ''
+  // On a picture, marks in other colors would be hard to read.
+  const color = (name: string) => (className === 'text-muted' ? name : '')
+  const isCard = form === 'card'
+  const source = isCard ? at : [outlet, at].filter(Boolean).join(', ')
+  const look = cx('text-xs leading-snug', className)
+  const parts: Part[] = [
+    alert && { text: t('Alert'), look: cx('font-strong', color('text-alert')) },
+    source && { text: source },
+    form === 'line' && length && { text: length },
+    outlets.size > 0 && { text: plural(outlets.size + 1, '{n} outlet', '{n} outlets') },
+    ai && { text: ai, look: color('text-ai') },
+    article.bookmarked && { text: t('Bookmarked'), look: color('text-accent') },
+    article.note && { text: t('Note') },
+  ]
+  if (form === 'line') return <Parts parts={parts} className={look} />
+  return (
+    <view className="flex flex-col gap-0.5">
+      {isCard && outlet ? (
+        <text className={look} text-maxline="1">
+          {outlet}
+        </text>
+      ) : null}
+      <view className="flex flex-row items-end gap-3">
+        <view className="min-w-0 flex-1">
+          <Parts parts={parts} className={look} />
+        </view>
+        {length ? <text className={cx(look, 'flex-shrink-0')}>{length}</text> : null}
+      </view>
+    </view>
+  )
 }
 
 interface RowProps {
@@ -144,11 +164,14 @@ export const Row = memo(function Row({
               outlet={outlet}
               alert={alert}
               time={show.date && (underDay ? 'clock' : true)}
+              minutes={show.minutes}
+              form="apart"
             />
           </view>
         </view>
         {show.image && article.imageUrl ? (
           <Photo
+            of={article.id}
             src={article.imageUrl}
             className="mt-0.5 rounded-ui"
             style={{ width: '5.6rem', height: '4.3rem', flexShrink: 0 }}

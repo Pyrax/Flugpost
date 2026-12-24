@@ -23,17 +23,31 @@ function readEntry(): Entry | undefined {
 }
 history.replaceState(entry, '')
 
-const update = () => {
+const show = () => {
+  for (const listener of listeners) listener()
+}
+
+type Mover = (before: Route, after: Route, show: () => void) => void
+let mover: Mover | undefined
+/** Turns the change from one page to the next into a movement. */
+export const setMover = (next: Mover | undefined) => {
+  mover = next
+}
+
+const update = (hasMoved = false) => {
   if (address === location.hash) return
   address = location.hash
   const before = current
   current = parseRoute(address)
   if (!isReturn) startPlaces(before, current)
-  for (const listener of listeners) listener()
+  if (mover && !hasMoved) mover(before, current, show)
+  else show()
 }
 
 /** Called for links and for the buttons of the browser. */
-const arrive = () => {
+const arrive = (event: PopStateEvent | HashChangeEvent) => {
+  // Some browsers move the page themselves while a finger swipes back.
+  const hasMoved = 'hasUAVisualTransition' in event && event.hasUAVisualTransition
   const to = readEntry()
   const from = entry
   if (!to) {
@@ -41,7 +55,7 @@ const arrive = () => {
     entry = { step: from.step + 1 }
     history.replaceState(entry, '')
     isReturn = false
-    return update()
+    return update(hasMoved)
   }
   if (to.step === from.step) return
   entry = to
@@ -55,7 +69,7 @@ const arrive = () => {
   // What was on top is closed already, so nobody would see that something happened.
   if (from.isLayer && !closed && to.step === from.step - 1 && address === location.hash)
     return history.back()
-  update()
+  update(hasMoved)
 }
 addEventListener('popstate', arrive)
 addEventListener('hashchange', arrive)

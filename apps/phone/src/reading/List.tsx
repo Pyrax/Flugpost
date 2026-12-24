@@ -64,6 +64,11 @@ function LayoutSheet({ canFilter }: { canFilter: boolean }) {
       run: () => (list.title || !list.summary) && show({ summary: !list.summary }),
     },
     { label: t('Time'), checked: list.date, run: () => show({ date: !list.date }) },
+    {
+      label: t('Reading time'),
+      checked: list.minutes,
+      run: () => show({ minutes: !list.minutes }),
+    },
     { label: t('Photo'), checked: list.image, run: () => show({ image: !list.image }) },
     'line',
     ...(['newest', 'oldest'] as const).map((entry) => ({
@@ -211,7 +216,7 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
         >
           {/* A list stays where it is when rows come in, which would be below all of them here. So the rows get a new one. */}
           <list
-            key={articles.length > 0 ? 'articles' : 'state'}
+            key={articles.length > 0 ? `articles ${view} ${id}` : 'state'}
             id={listId.current}
             className="h-full w-full"
             list-type="single"

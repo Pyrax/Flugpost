@@ -7,6 +7,8 @@ import { type Http, mayOpen } from '../http.ts'
 export interface Preview {
   imageUrl?: string
   excerpt?: string
+  /** Words of the whole article. */
+  words?: number
 }
 
 const hour = 3600_000
@@ -28,7 +30,20 @@ export function readPreview(html: string, url: string): Preview {
     excerpt:
       excerpt(toLine(get('og:description', 'description', 'twitter:description') ?? '')) ||
       undefined,
+    words: lengthOf(html, get),
   }
+}
+
+/** Some websites tell search engines how many words an article has, or social networks how many minutes it takes. */
+function lengthOf(html: string, get: (name: string) => string | undefined): number | undefined {
+  const words = Number(/"wordCount"\s*:\s*"?(\d{2,6})\b/.exec(html)?.[1] ?? 0)
+  if (words > 0) return words
+  for (const at of [1, 2]) {
+    const isTime = /reading time|lesezeit|lecture|lectura/i.test(get(`twitter:label${at}`) ?? '')
+    const minutes = isTime ? Number.parseInt(get(`twitter:data${at}`) ?? '', 10) : 0
+    if (minutes > 0) return minutes * 220
+  }
+  return undefined
 }
 
 function attribute(tag: string, name: string): string | undefined {
@@ -93,10 +108,11 @@ export async function fillGaps(system: System, limit = 48, parallel = 8): Promis
       const found: Preview = page?.ok ? readPreview(page.text, page.url) : {}
       if (found.imageUrl && !mayOpen(found.imageUrl, row.feed_url)) found.imageUrl = undefined
       statements.push({
-        sql: 'UPDATE articles SET looked_up = 1, image_url = ?, excerpt = ? WHERE id = ?',
+        sql: 'UPDATE articles SET looked_up = 1, image_url = ?, excerpt = ?, whole_words = ? WHERE id = ?',
         params: [
           (row.image_small ? found.imageUrl : undefined) ?? row.image_url ?? found.imageUrl ?? null,
           row.excerpt || found.excerpt || '',
+          found.words ?? null,
           row.id,
         ],
       })

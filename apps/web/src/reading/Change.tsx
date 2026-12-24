@@ -1,12 +1,11 @@
 import { compare, lengthChange } from '@flugpost/app/changes'
-import { langOf } from '@flugpost/app/content'
 import { useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
 import { type AiChange, type Article, type Change, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { Button, cx, Segments } from '../ui/index.tsx'
-import { AiText, Content } from './Content.tsx'
+import { AiText } from './Content.tsx'
 
 /** Shows what was added and removed. Two texts without common ground are shown one after the other instead. */
 export function Diff({ before, after }: { before: string; after: string }) {
@@ -110,24 +109,17 @@ type Version = 'ai' | 'original' | 'compare'
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
 export function ArticleText({
   article,
-  skipImage,
+  children: content,
 }: {
   article: Article
-  skipImage?: string | null
+  /** The original. */
+  children: ReactNode
 }) {
   const [version, setVersion] = useState<Version>('ai')
   const { change } = article
   const original = useMemo(
     () => (change?.content ? toText(parseContent(article.content, article.url)) : ''),
     [change?.content, article.content, article.url],
-  )
-  const content = (
-    <Content
-      html={article.content}
-      baseUrl={article.url}
-      skipImage={skipImage}
-      lang={langOf(article)}
-    />
   )
   if (!change?.content) return content
   return (

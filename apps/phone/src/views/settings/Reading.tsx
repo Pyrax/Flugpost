@@ -49,8 +49,8 @@ export function Reading() {
           onChange={(readOnScroll) => void set({ readOnScroll })}
         />
         <Toggle
-          title={t('Load whole articles')}
-          about={t('For feeds that send only a teaser')}
+          title={t('Open whole articles right away')}
+          about={t('When a feed sends only a teaser. Otherwise a tap loads the rest.')}
           on={settings.wholeArticles}
           onChange={(wholeArticles) => void set({ wholeArticles })}
         />

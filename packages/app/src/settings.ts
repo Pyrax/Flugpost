@@ -86,12 +86,23 @@ export const choices = {
   tokens: (): Choices<number> => [...[0.5, 1, 3, 10, 50].map(tokens), [0, t('No limit')]],
 }
 
+/** What a row shows until the settings are there. */
+export const plainRow: Settings['list'] = {
+  title: true,
+  summary: true,
+  date: true,
+  image: false,
+  minutes: true,
+  lines: 2,
+}
+
 /** What the lists show, as switches. A row needs a title or a summary. */
 export const rowParts = (list: Settings['list']) =>
   [
     { part: 'title', label: t('Title'), fixed: list.title && !list.summary },
     { part: 'summary', label: t('Summary'), fixed: list.summary && !list.title },
     { part: 'date', label: t('Time'), fixed: false },
+    { part: 'minutes', label: t('Reading time'), fixed: false },
     { part: 'image', label: t('Photo'), fixed: false },
   ] as const
 

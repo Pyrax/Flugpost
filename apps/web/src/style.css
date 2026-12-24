@@ -639,6 +639,9 @@
     font-size: 0.8438rem;
     line-height: 1.4;
   }
+  .row .minutes {
+    margin-inline-start: auto;
+  }
   .meta .ai {
     color: var(--ai);
   }

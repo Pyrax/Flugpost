@@ -1,8 +1,8 @@
-import { linkCitations, readLink, withoutImage } from '@flugpost/app/content'
+import { linkCitations, readLink } from '@flugpost/app/content'
 import { t } from '@flugpost/app/language'
-import { type Element, fromMarkdown, type Node, parseContent, type Source } from '@flugpost/core'
+import { type Element, fromMarkdown, type Node, type Source } from '@flugpost/core'
 import { ExternalLink, Play } from 'lucide-react'
-import { createElement, Fragment, type ReactNode, useMemo } from 'react'
+import { createElement, Fragment, memo, type ReactNode, useMemo } from 'react'
 import { pathOf, type Route, readRoute } from '../app/router.ts'
 
 type LinkFor = (href: string) => { href: string; label?: string; title?: string } | undefined
@@ -23,7 +23,7 @@ const render = (nodes: Node[], options: Options): ReactNode =>
   ))
 
 function renderElement(element: Element, options: Options): ReactNode {
-  const { tag, children, href, src, alt, title, lang } = element
+  const { tag, children, href, src, alt, title, lang, width, height } = element
   const inside = render(children, options)
   switch (tag) {
     case 'a': {
@@ -48,6 +48,9 @@ function renderElement(element: Element, options: Options): ReactNode {
           src={src}
           alt={alt ?? ''}
           title={title}
+          // With its size known, a picture keeps its place free until it arrives.
+          width={width}
+          height={height}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
@@ -98,27 +101,13 @@ function Embed({ src }: { src: string }) {
 }
 
 /** The article itself. Its HTML was turned into a small tree of known elements, so nothing in it can run. */
-export function Content({
-  html,
-  baseUrl,
-  skipImage,
-  lang,
-}: {
-  html: string
-  baseUrl: string | null
-  skipImage?: string | null
-  lang?: string
-}) {
-  const nodes = useMemo(() => {
-    const all = parseContent(html, baseUrl)
-    return skipImage ? withoutImage(all, skipImage) : all
-  }, [html, baseUrl, skipImage])
+export const Content = memo(function Content({ nodes, lang }: { nodes: Node[]; lang?: string }) {
   return (
     <div className="prose" lang={lang} dir="auto">
       {render(nodes, { trusted: true })}
     </div>
   )
-}
+})
 
 const openArticle = (article: string) => pathOf({ ...currentList(), article })
 const currentList = (): Route => {

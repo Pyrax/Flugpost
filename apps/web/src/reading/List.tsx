@@ -8,6 +8,7 @@ import {
   useNewer,
   useRefresh,
 } from '@flugpost/app/lists'
+import { plainRow } from '@flugpost/app/settings'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { ArrowUp, CheckCheck, PanelLeft, RefreshCw, SlidersHorizontal } from 'lucide-react'
@@ -51,6 +52,11 @@ export function LayoutMenu({ canFilter }: { canFilter: boolean }) {
           run: () => set({ summary: !list.summary }),
         },
         { label: t('Time'), checked: list.date, run: () => set({ date: !list.date }) },
+        {
+          label: t('Reading time'),
+          checked: list.minutes,
+          run: () => set({ minutes: !list.minutes }),
+        },
         { label: t('Photo'), checked: list.image, run: () => set({ image: !list.image }) },
         'line',
         {
@@ -238,15 +244,7 @@ export function ArticleList({
                   article={article}
                   list={{ view: route.view, id: route.id }}
                   outlet={route.view === 'feed' ? undefined : outlets.get(article.feedId)}
-                  show={
-                    settings?.list ?? {
-                      title: true,
-                      summary: true,
-                      date: true,
-                      image: false,
-                      lines: 2,
-                    }
-                  }
+                  show={settings?.list ?? plainRow}
                   open={article.id === route.article}
                   fresh={Boolean(home?.since && article.fetchedAt > home.since)}
                   alert={alerts.has(article.id)}

@@ -37,6 +37,7 @@ export const settingsShape = {
       summary: z.boolean().default(true),
       date: z.boolean().default(true),
       image: z.boolean().default(false),
+      minutes: z.boolean().default(true).describe('Estimated reading time'),
       lines: z.number().int().min(1).max(6).default(2).describe('Longest summary in lines'),
     })
     .prefault({})
@@ -53,8 +54,10 @@ export const settingsShape = {
     .describe('Open articles on their website instead of the reader'),
   wholeArticles: z
     .boolean()
-    .default(true)
-    .describe('Load the whole article from its website when a feed sends only a teaser'),
+    .default(false)
+    .describe(
+      'When a feed sends only a teaser, load the whole article below it right away instead of on demand',
+    ),
   previews: z
     .boolean()
     .default(true)

@@ -1,3 +1,6 @@
+import type { Element, Node } from './nodes.ts'
+import { toText } from './text.ts'
+
 /** Below this many words, a feed most likely sends only the beginning of its articles. */
 export const teaserWords = 120
 
@@ -16,3 +19,49 @@ interface Texts {
  */
 export const textOf = ({ content, full, isOutdated, words }: Texts): string =>
   full !== null && (!isOutdated || words < teaserWords) ? full : content
+
+/** Only letters and digits count, so other quotation marks or a link in between make no difference. */
+const lettersOf = (nodes: Node[]) =>
+  toText(nodes)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+
+const silent = new Set<Element['tag']>(['figure', 'img', 'video', 'audio', 'embed', 'hr', 'table'])
+const isSilent = (node: Node) => typeof node !== 'string' && silent.has(node.tag)
+
+/**
+ * Puts the whole article below what the feed sent, so that nothing someone has read moves or changes. Most teasers are
+ * the first lines of the article: then the text goes on where the teaser stopped. Others are a summary of their own,
+ * and the article begins below it.
+ */
+export function continueTeaser(
+  teaser: Node[],
+  whole: Node[],
+): { start: Node[]; rest: Node[]; goesOn: boolean } {
+  const known = lettersOf(teaser)
+  if (!known) return { start: [], rest: whole, goesOn: true }
+  // Pictures above the first line would push it down. They follow after it.
+  const first = whole.findIndex((node) => !isSilent(node))
+  const above = first > 0 ? whole.slice(0, first) : []
+  const text = first > 0 ? whole.slice(first) : whole
+
+  let same = 0
+  let count = 0
+  for (const node of text) {
+    const letters = isSilent(node) ? '' : lettersOf([node])
+    const from = same
+    for (const letter of letters) {
+      if (known[same] !== letter) break
+      same += letter.length
+    }
+    if (same === from && letters) break
+    count++
+    if (same - from < letters.length) break
+  }
+  // Behind the last line, many feeds add a link such as "Read more".
+  const isStart =
+    same >= Math.min(12, known.length) && known.length - same <= Math.max(90, known.length * 0.35)
+  return isStart
+    ? { start: text.slice(0, count), rest: [...above, ...text.slice(count)], goesOn: true }
+    : { start: teaser, rest: whole, goesOn: false }
+}
