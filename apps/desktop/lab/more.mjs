@@ -282,7 +282,7 @@ await step('writes Markdown into a folder', async () => {
   log('files', files)
   check(files.includes('.md'), 'no file was written')
   const folders = shell('ls /sdcard/Documents/Vault')
-  check(folders === 'articles', `there are other folders: ${folders}`)
+  check(folders.split(/\s+/).sort().join() === 'Summaries,articles', `there are: ${folders}`)
 })
 await step('an article goes to other apps', async () => {
   if (!(await ask(() => Boolean(document.querySelector('.reader-text'))))) {
@@ -303,6 +303,8 @@ await step('an article goes to other apps', async () => {
 })
 await step('fills the whole screen, and the back button ends that', async () => {
   const place = await ask(() => location.hash)
+  // Android explains the way back the first time, and that covers everything.
+  shell('settings put secure immersive_mode_confirmations confirmed')
   await ask(() => document.querySelector('.reader-text').requestFullscreen())
   await sleep(2500)
   await snap('m16-whole')
@@ -475,7 +477,8 @@ await step('Android makes the window anew', async () => {
   shell('settings put secure font_weight_adjustment 0')
   await sleep(2500)
   back()
-  await until(() => location.hash.length < 3)
+  // Home remembers that it showed what is unread.
+  await until(() => /^(#\/(home|unread)?)?$/.test(location.hash))
   back()
   await sleep(2500)
   check(

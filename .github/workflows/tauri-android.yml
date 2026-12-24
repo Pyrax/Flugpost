@@ -95,7 +95,7 @@ jobs:
 
   try:
     needs: build
-    strategy: { fail-fast: false, matrix: { api: [35, 36, "37.0"], script: [try, more] } }
+    strategy: { fail-fast: false, matrix: { api: [35, 36, "37.0"], script: [try, more], include: [{ api: 30, script: old }] } }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

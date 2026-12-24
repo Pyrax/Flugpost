@@ -33,7 +33,8 @@ const db = {
 await startEngine({
   db,
   empty: false,
-  settings: { theme: 'altitude', mode: 'light', sounds: false },
+  // Otherwise nothing is told in the night, and the emulators live in London.
+  settings: { theme: 'altitude', mode: 'light', sounds: false, notifications: { quiet: false } },
 })
 // The same with a feed that is due and takes its time, and with nothing else to tell about.
 if (process.argv[3])
