@@ -47,9 +47,15 @@ export async function announceNews(context: Context): Promise<void> {
   const last =
     (await readValue<number>(db, userId, 'news-sent')) ?? now - notifications.everyMinutes * 60_000
   if (now - last < notifications.everyMinutes * 60_000) return
-  const articles = await db.all<{ title: string; excerpt: string; count: number }>(
-    `SELECT coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt, count(*) OVER () AS count
-      FROM articles a LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
+  const articles = await db.all<{
+    title: string
+    excerpt: string
+    outlet: string
+    count: number
+  }>(
+    `SELECT coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
+      coalesce(s.title, f.title) AS outlet, count(*) OVER () AS count
+      FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
       JOIN subscriptions s ON s.feed_id = a.feed_id AND s.user_id = ? AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
@@ -59,11 +65,12 @@ export async function announceNews(context: Context): Promise<void> {
   )
   const count = articles[0]?.count ?? 0
   if (count === 0) return
-  const lines = articles.map((article) =>
-    notifications.detail === 'summaries'
-      ? `${article.title}\n${article.excerpt.slice(0, 140)}`
-      : article.title,
+  const lines = articles.map(({ title, excerpt, outlet }) =>
+    [`${title} (${outlet})`, notifications.detail === 'summaries' && excerpt.slice(0, 140)]
+      .filter(Boolean)
+      .join('\n'),
   )
+  if (count > lines.length) lines.push(`and ${count - lines.length} more`)
   await db.batch([
     noticeStatement({
       userId,

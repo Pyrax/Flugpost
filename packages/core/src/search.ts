@@ -2,15 +2,28 @@ import type { Value } from './db.ts'
 
 /** Shown to people and to AIs, so both know what a search can do. */
 export const searchHelp =
-  'Every word must appear. "a phrase", -without, one OR other, title:word, site:heise, author:, tag:, lang:de, is:unread, is:bookmarked, has:note, after:2026-12-01, before:.'
+  'Every word must appear. "a phrase", -without, one OR other, title:word, site:heise, author:, tag:, lang:de, folder:, is:unread, is:bookmarked, has:note, after:2026-12-01, before:.'
 
 interface Term {
   not: boolean
   field?: string
   text: string
+  /** In quotation marks, so nothing may follow the last word. */
+  isPhrase?: boolean
 }
 
-const fields = new Set(['title', 'site', 'author', 'tag', 'lang', 'is', 'has', 'after', 'before'])
+const fields = new Set([
+  'title',
+  'site',
+  'folder',
+  'author',
+  'tag',
+  'lang',
+  'is',
+  'has',
+  'after',
+  'before',
+])
 
 /** Splits a search into terms that must all match. Terms in the same inner list are alternatives. */
 export function readSearch(input: string): Term[][] {
@@ -27,8 +40,13 @@ export function readSearch(input: string): Term[][] {
       isAlternative = groups.length > 0
       continue
     }
-    if (!/[\p{L}\p{N}]/u.test(text)) continue
-    const term: Term = { not: Boolean(minus), text, ...(isField ? { field } : {}) }
+    if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text)) continue
+    const term: Term = {
+      not: Boolean(minus),
+      text,
+      ...(isField ? { field } : {}),
+      ...(phrase ? { isPhrase: true } : {}),
+    }
     const last = groups.at(-1)
     if (isAlternative && last) last.push(term)
     else groups.push([term])
@@ -49,17 +67,28 @@ export function searchSql(input: string, a = 'a', m = 'm'): { sql: string; param
     const { field, text } = term
     const words = text.match(/[\p{L}\p{N}]+/gu) ?? []
     // The last word may be unfinished, because the list changes while someone types.
-    const phrase = `"${words.join(' ')}"${term === lastWord ? '*' : ''}`
+    const phrase = `"${words.join(' ')}"${term === lastWord && !term.isPhrase ? '*' : ''}`
     const starts = [`${like(text)}%`, `% ${like(text)}%`]
     const inOutlet = `${a}.feed_id IN (SELECT f.id FROM feeds f LEFT JOIN subscriptions x ON x.feed_id = f.id AND x.user_id = ?
       WHERE coalesce(x.title, f.title) LIKE ? ESCAPE '\\' OR coalesce(x.title, f.title) LIKE ? ESCAPE '\\'
       OR f.site_url LIKE ? ESCAPE '\\')`
     const outletParams = ['$user', ...starts, `%//${text.includes('.') ? '%' : ''}${like(text)}%`]
     const inFullText = `${a}.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)`
+    // The index knows only letters and digits, so C++, C# and emoji are looked up in the text itself.
+    const hasSigns = words.length === 0 || /[\p{L}\p{N}][+#]/u.test(text)
+    const inText = (columns: string) => `${columns} LIKE ? ESCAPE '\\'`
     const inAiText = (what: string) =>
       `${a}.id IN (SELECT article_id FROM ai_texts WHERE user_id = ? AND hidden = 0 AND ${what} LIKE ? ESCAPE '\\')`
     switch (field) {
+      case 'folder':
+        params.push('$user', `%${like(text)}%`)
+        return `${a}.feed_id IN (SELECT y.feed_id FROM subscriptions y JOIN folders g ON g.id = y.folder_id
+          WHERE y.user_id = ? AND y.deleted = 0 AND g.name LIKE ? ESCAPE '\\')`
       case 'title':
+        if (hasSigns) {
+          params.push(`%${like(text)}%`)
+          return inText(`${a}.title`)
+        }
         params.push(`title : ${phrase}`, '$user', `%${like(text)}%`)
         return `(${inFullText} OR ${inAiText('title')})`
       case 'site':
@@ -90,6 +119,11 @@ export function searchSql(input: string, a = 'a', m = 'm'): { sql: string; param
         return `${a}.published_at ${field === 'after' ? '>=' : '<'} ?`
       }
       default:
+        if (hasSigns) {
+          if (words.length > 0) params.push(`"${words.join(' ')}"`)
+          params.push(`%${like(text)}%`)
+          return `(${words.length > 0 ? `${inFullText} AND ` : ''}${inText(`(${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content)`)})`
+        }
         params.push(phrase, ...outletParams, '$user', `%${like(text)}%`)
         return `(${inFullText} OR ${inOutlet} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
     }

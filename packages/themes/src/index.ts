@@ -106,7 +106,7 @@ export const themes: Theme[] = [
       onAlertFill: '#160F22',
       onScene: '#160F22',
       onSceneMuted: '#4F4663',
-      onSceneAccent: '#B80841',
+      onSceneAccent: '#940030',
       scrim: '#E6E4EC',
     },
     dark: {

@@ -34,6 +34,20 @@ async function send(path: string, body: object): Promise<string | undefined> {
   }
 }
 
+/** Whom an invitation is for. A link that no longer works says so once the password is sent. */
+async function whoIs(code: string): Promise<{ name: string; isReset: boolean } | undefined> {
+  try {
+    const response = await fetch('./api/invited', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    })
+    return response.ok ? await response.json() : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** The pages in front of the app: first setup, sign in, and the page behind an invitation link. */
 export function Door({ state, onOpen }: { state: DoorState; onOpen: () => void }) {
   const route = useRoute()
@@ -41,9 +55,13 @@ export function Door({ state, onOpen }: { state: DoorState; onOpen: () => void }
   useEffect(() => {
     void loadTheme(look.get().theme).then(setTheme)
   }, [])
+  const invitation = route.view === 'invite' ? route.id : undefined
+  const [guest, setGuest] = useState<{ name: string; isReset: boolean }>()
+  useEffect(() => {
+    if (invitation) void whoIs(invitation).then(setGuest)
+  }, [invitation])
   if (!theme) return <Loading />
   const { Scene } = theme
-  const invitation = route.view === 'invite' ? route.id : undefined
   return (
     <div className="app" data-view="welcome" data-kind="welcome">
       <Scene view="settings" reading={false} />
@@ -54,10 +72,15 @@ export function Door({ state, onOpen }: { state: DoorState; onOpen: () => void }
         <div className="panel page-panel w-full max-w-md">
           {invitation ? (
             <Form
-              title={t('Choose your password')}
-              about={t('You were invited to this Flugpost server.')}
+              title={t(guest?.isReset ? 'Choose a new password' : 'Choose your password')}
+              about={
+                guest?.isReset
+                  ? t('For your account on this Flugpost server.')
+                  : t('You were invited to this Flugpost server.')
+              }
               action={t('Open Flugpost')}
               withName={false}
+              name={guest?.name}
               newPassword
               onSubmit={(fields) => send('invite', { code: invitation, password: fields.password })}
               onDone={() => {
@@ -100,6 +123,7 @@ function Form({
   about,
   action,
   withName,
+  name: nameFromLink,
   withCode,
   code: codeFromLink = '',
   newPassword,
@@ -110,6 +134,8 @@ function Form({
   about?: ReactNode
   action: string
   withName: boolean
+  /** The user name that an invitation is for. */
+  name?: string
   withCode?: boolean
   /** From the link that the server printed. */
   code?: string
@@ -149,6 +175,9 @@ function Form({
           value={code}
           onChange={(event) => setCode(event.target.value)}
         />
+      )}
+      {nameFromLink && (
+        <Field label={t('User name')} autoComplete="username" readOnly value={nameFromLink} />
       )}
       {withName && (
         <Field

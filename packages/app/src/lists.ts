@@ -135,7 +135,7 @@ export const searchExamples: [example: string, meaning: string][] = [
   ['linux -ubuntu', 'With one word and without another'],
   ['rust OR go', 'One of the two'],
   ['title:election', 'Only in titles'],
-  ['site:heise', 'Only from one outlet. Also author:, tag: and lang:'],
+  ['site:heise', 'Only from one outlet. Also folder:, author:, tag: and lang:'],
   ['is:bookmarked', 'Also is:unread and has:note'],
   ['after:2026-12-01', 'Also before:'],
 ]

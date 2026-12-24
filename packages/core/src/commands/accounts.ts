@@ -58,12 +58,20 @@ const devices = command({
   effect: 'read',
   access: 'person',
   input: z.object({}),
-  run: ({ db, userId, now }) =>
-    db.all<{ id: string; kind: 'web' | 'device'; name: string; usedAt: number; createdAt: number }>(
+  async run({ db, userId, now, sessionId: here }) {
+    const rows = await db.all<{
+      id: string
+      kind: 'web' | 'device'
+      name: string
+      usedAt: number
+      createdAt: number
+    }>(
       `SELECT id, kind, name, used_at AS usedAt, created_at AS createdAt FROM sessions WHERE user_id = ? AND kind <> 'invite'
         AND (expires_at IS NULL OR expires_at > ?) ORDER BY used_at DESC`,
       [userId, now()],
-    ),
+    )
+    return rows.map((row) => ({ ...row, isHere: row.id === here }))
+  },
 })
 
 const addDevice = command({

@@ -481,7 +481,9 @@ function Devices() {
             <div className="min-w-0 flex-1">
               <div className="truncate font-medium">{device.name}</div>
               <div className="text-muted text-sm">
-                {t('Last used {time}', { time: shortTime(device.usedAt) })}
+                {device.isHere
+                  ? t('This browser')
+                  : t('Last used: {time}', { time: shortTime(device.usedAt) })}
               </div>
             </div>
             <Button
@@ -644,6 +646,7 @@ export const shortcuts: [string[], string][] = [
   [['/'], 'Search'],
   [['r'], 'Check for new articles'],
   [['Shift', 'A'], 'Mark all as read'],
+  [['z'], 'Undo'],
   [['Shift', 'J'], 'Next feed with something new'],
   [['Shift', 'K'], 'The one before'],
   [['g', 'h'], 'Go to Home'],

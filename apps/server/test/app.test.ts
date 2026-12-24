@@ -75,6 +75,10 @@ describe('the door of the server', () => {
     expect(
       (await post('/api/call/feeds.list', {}, { Authorization: `Bearer ${code}` })).status,
     ).toBe(401)
+    expect(await (await post('/api/invited', { code })).json()).toEqual({
+      name: 'Ben',
+      isReset: false,
+    })
     const joined = await post('/api/invite', { code, password })
     expect(joined.status).toBe(200)
     expect((await post('/api/invite', { code, password })).status).toBe(403)

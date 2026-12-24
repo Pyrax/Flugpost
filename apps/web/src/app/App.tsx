@@ -22,7 +22,7 @@ import { ArticleList, treeOpen } from '../reading/List.tsx'
 import { noteEditor, Reader } from '../reading/Reader.tsx'
 import { SendTo, sendTo } from '../reading/SendTo.tsx'
 import { SpeechBar } from '../reading/SpeechBar.tsx'
-import { openNeighbor } from '../reading/shown.ts'
+import { openNeighbor, shown } from '../reading/shown.ts'
 import { feedsInOrder, Tree } from '../reading/Tree.tsx'
 import { loadedTheme, loadTheme } from '../themes/index.ts'
 import type { ThemeModule } from '../themes/types.ts'
@@ -158,7 +158,11 @@ function Main({ theme }: { theme: ThemeModule }) {
   useMoveSound(route)
   useReturnToPlace(route)
   const isList = lists.has(route.view)
-  const place = useNav(route).find(({ on }) => on)?.label
+  const nav = useNav(route).find(({ on }) => on)?.label
+  const tab =
+    route.view === 'feeds' &&
+    { discover: t('Discover'), statistics: t('Statistics') }[route.id as 'discover' | 'statistics']
+  const place = tab || nav
   usePageTitle(
     route.article || isList
       ? undefined
@@ -351,19 +355,27 @@ function Reading({ route, theme }: { route: Route; theme: ThemeModule }) {
         <Reader route={route} hero={theme.Hero} />
       ) : (
         <div className="pane article reader-blank">
-          <Hint />
+          <Hint route={route} />
         </div>
       )}
     </div>
   )
 }
 
-const Hint = () => (
-  <p className="hint-keys">
-    <kbd className="kbd">j</kbd> {t('opens the first article')} <kbd className="kbd">?</kbd>{' '}
-    {t('shows all keys')}
-  </p>
-)
+function Hint({ route }: { route: Route }) {
+  const { list, ids } = shown.use()
+  const isEmpty = list.view === route.view && list.id === route.id && ids.length === 0
+  return (
+    <p className="hint-keys">
+      {!isEmpty && (
+        <>
+          <kbd className="kbd">j</kbd> {t('opens the first article')}{' '}
+        </>
+      )}
+      <kbd className="kbd">?</kbd> {t('shows all keys')}
+    </p>
+  )
+}
 
 function SearchBox({ route }: { route: Route }) {
   const [text, setText] = useState(route.id ?? '')
@@ -407,6 +419,20 @@ function SearchBox({ route }: { route: Route }) {
 function NothingHere({ route }: { route: Route }) {
   const { isWaiting, broken } = useEmptyReason(route)
   const isFiltered = onlyUnread.use()
+  const { data } = useData('feeds.list')
+  if (data?.feeds.length === 0 && (route.view === 'unread' || route.view === 'all'))
+    return (
+      <Empty
+        title={t('No feeds yet')}
+        action={
+          <Button look="solid" onClick={() => navigate({ view: 'feeds', id: 'discover' })}>
+            {t('Discover feeds')}
+          </Button>
+        }
+      >
+        {t('Follow a few websites, and their new articles appear here.')}
+      </Empty>
+    )
   if (route.view !== 'bookmarks' && route.view !== 'alerts' && route.view !== 'search') {
     if (isWaiting) return <Fetching />
     // Among several feeds, one that fails is no reason for the others to be empty.
@@ -649,7 +675,12 @@ function useShortcuts(help: () => void) {
     const at = all.findIndex(({ id }) => route.view === 'feed' && id === route.id)
     const rest = step > 0 ? all.slice(at + 1) : all.slice(0, Math.max(at, 0)).reverse()
     const next = rest.find(({ unread }) => unread > 0)
-    if (next) navigate({ view: 'feed', id: next.id })
+    if (!next) return
+    navigate({ view: 'feed', id: next.id })
+    // After the list has changed, so that the feed is in sight.
+    requestAnimationFrame(() =>
+      document.querySelector('.tree [aria-current="page"]')?.scrollIntoView({ block: 'nearest' }),
+    )
   }
   useKeys({
     j: next,
@@ -702,6 +733,12 @@ function useShortcuts(help: () => void) {
       if (lists.has(route.view) && route.view !== 'bookmarks') void markAll(inputOf(route))
     },
     r: () => void refresh(),
+    z: () => {
+      const last = toasts.get().findLast(({ undo }) => undo)
+      if (!last) return
+      dismiss(last.id)
+      last.undo?.()
+    },
     '/': (event) => {
       event.preventDefault()
       flushSync(() => navigate({ view: 'search' }))

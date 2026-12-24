@@ -161,6 +161,12 @@ export async function login(
   return user?.password && isRight ? user.id : undefined
 }
 
+export async function hasPassword({ db }: System, userId: string): Promise<boolean> {
+  return Boolean(
+    await first(db, 'SELECT 1 FROM users WHERE id = ? AND password IS NOT NULL', [userId]),
+  )
+}
+
 export async function setPassword(
   system: System,
   userId: string,

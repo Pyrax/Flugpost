@@ -301,6 +301,10 @@
   flex-direction: column;
   height: 100%;
 }
+/* Messages would lie on the field for the next question. */
+body:has(.chat-panel) .toasts {
+  inset-block-end: calc(7rem + env(safe-area-inset-bottom));
+}
 .chat-panel {
   position: fixed;
   z-index: 40;

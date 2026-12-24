@@ -9,6 +9,7 @@ import {
   createSession,
   createUser,
   endSession,
+  hasPassword,
   hasUsers,
   login,
   readSession,
@@ -130,7 +131,7 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     })
 
   const door = new Hono<Env>()
-  door.on('POST', ['/setup', '/login', '/invite', '/logout'], sizeLimit(20_000))
+  door.on('POST', ['/setup', '/login', '/invite', '/invited', '/logout'], sizeLimit(20_000))
   door.use(async (c, next) => {
     if (!isOwnPage(c)) throw new UserError('This came from another website.', 403)
     await next()
@@ -152,12 +153,23 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     passed()
     return signIn(c, userId)
   })
-  door.post('/invite', async (c) => {
-    const passed = guard(c)
-    const { code, password } = await fields(c)
+  const readInvitation = async (code: string) => {
     const session = await readSession(system, code)
     if (session?.kind !== 'invite')
       throw new UserError('This link was used already or is too old. Ask for a new one.', 403)
+    return session
+  }
+  /** Whom a link is for, before they choose their password. */
+  door.post('/invited', async (c) => {
+    const passed = guard(c)
+    const { userId, name } = await readInvitation((await fields(c)).code)
+    passed()
+    return c.json({ name, isReset: await hasPassword(system, userId) })
+  })
+  door.post('/invite', async (c) => {
+    const passed = guard(c)
+    const { code, password } = await fields(c)
+    const session = await readInvitation(code)
     passed()
     await setPassword(system, session.userId, password)
     await endSession(system, code)

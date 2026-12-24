@@ -1,5 +1,5 @@
 import { useUnsubscribe } from '@flugpost/app/feeds'
-import { duration, number, plural, shortTime, t } from '@flugpost/app/language'
+import { dayName, duration, number, plural, shortTime, t } from '@flugpost/app/language'
 import { spans, useStatistics } from '@flugpost/app/statistics'
 import { useState } from 'react'
 import { pathOf } from '../app/router.ts'
@@ -130,14 +130,14 @@ function Days({ bars, best }: Pick<Stats, 'bars' | 'best'>) {
       <figcaption className="head mb-3 text-xl">{t('Articles read each day')}</figcaption>
       <div
         role="img"
-        aria-label={t('Most articles on {day}: {n}', { day: shortTime(best.time), n: best.opened })}
+        aria-label={t('Most articles on {day}: {n}', { day: dayName(best.time), n: best.opened })}
         className="flex h-32 items-end gap-[2px] border-line border-b"
       >
         {bars.map(({ ago, time, opened, seconds }) => (
           <div
             key={ago}
             className="group flex h-full min-w-0 flex-1 items-end"
-            title={`${shortTime(time)}: ${plural(opened, '{n} article', '{n} articles')}, ${duration(seconds)}`}
+            title={`${dayName(time)}: ${plural(opened, '{n} article', '{n} articles')}, ${duration(seconds)}`}
           >
             <div
               className="w-full rounded-t-[2px] bg-accent group-hover:bg-ink"
@@ -149,7 +149,7 @@ function Days({ bars, best }: Pick<Stats, 'bars' | 'best'>) {
       <div className="mt-1.5 flex justify-between text-muted text-sm">
         <span>{shortTime(bars[0]?.time ?? 0)}</span>
         <span>
-          {t('Most: {n}', { n: number(best.opened) })}, {shortTime(best.time)}
+          {t('Most: {n}', { n: number(best.opened) })}, {dayName(best.time)}
         </span>
         <span>{t('Today')}</span>
       </div>

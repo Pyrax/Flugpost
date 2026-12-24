@@ -280,9 +280,11 @@ test('searches in texts and outlets, with exceptions and filters', async () => {
     [alpha]: rss('Alpha News', [
       { title: 'Rust 2.0 is out', text: '<p>A new language release.</p>', age: 1 },
       { title: 'Python gets faster', text: '<p>The language is quicker now.</p>', age: 50 },
+      { title: 'C++ 29 brings a 🚀', text: '<p>More templates.</p>', age: 60 },
     ]),
   })
-  await client.call('feeds.add', { url: alpha })
+  const { id: folderId } = await client.call('folders.add', { name: 'Code' })
+  await client.call('feeds.add', { url: alpha, folderId })
   const search = async (query: string) =>
     (await client.call('articles.list', { query })).articles.map(({ title }) => title.split(' ')[0])
   expect(await search('language')).toEqual(['Rust', 'Python'])
@@ -291,7 +293,12 @@ test('searches in texts and outlets, with exceptions and filters', async () => {
   expect(await search('title:language')).toEqual([])
   expect(await search('python OR rust')).toEqual(['Rust', 'Python'])
   expect(await search('"new language"')).toEqual(['Rust'])
-  expect(await search('site:alpha before:2026-12-22')).toEqual(['Python'])
+  expect(await search('site:alpha before:2026-12-22')).toEqual(['Python', 'C++'])
   expect(await search('is:unread nothing')).toEqual([])
-  expect(await search('"')).toHaveLength(2)
+  expect(await search('"new lang"')).toEqual([])
+  expect(await search('c++')).toEqual(['C++'])
+  expect(await search('c#')).toEqual([])
+  expect(await search('🚀')).toEqual(['C++'])
+  expect(await search('folder:code language')).toEqual(['Rust', 'Python'])
+  expect(await search('"')).toHaveLength(3)
 })

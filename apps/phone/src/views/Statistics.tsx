@@ -1,5 +1,5 @@
 import { useUnsubscribe } from '@flugpost/app/feeds'
-import { duration, number, plural, shortTime, t } from '@flugpost/app/language'
+import { dayName, duration, number, plural, shortTime, t } from '@flugpost/app/language'
 import { spans, useStatistics } from '@flugpost/app/statistics'
 import { useState } from 'react'
 import { FeedIcon } from '../reading/FeedIcon.tsx'
@@ -131,7 +131,7 @@ function Days({ bars, best }: Pick<Stats, 'bars' | 'best'>) {
         style={{ height: '120px' }}
         accessibility-element={true}
         accessibility-label={t('Most articles on {day}: {n}', {
-          day: shortTime(best.time),
+          day: dayName(best.time),
           n: best.opened,
         })}
       >
@@ -149,7 +149,7 @@ function Days({ bars, best }: Pick<Stats, 'bars' | 'best'>) {
       <view className="mt-2 flex flex-row justify-between">
         <text className="text-muted text-sm">{shortTime(bars[0]?.time ?? 0)}</text>
         <text className="text-muted text-sm">
-          {`${t('Most: {n}', { n: number(best.opened) })}, ${shortTime(best.time)}`}
+          {`${t('Most: {n}', { n: number(best.opened) })}, ${dayName(best.time)}`}
         </text>
         <text className="text-muted text-sm">{t('Today')}</text>
       </view>

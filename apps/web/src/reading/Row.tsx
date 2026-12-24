@@ -89,13 +89,14 @@ export const Row = memo(function Row({
       )}
       <span className="min-w-0">
         {(show.title || !show.summary) && (
-          <span className="row-title block" lang={langOf(article, 'title')}>
+          <span className="row-title block" lang={langOf(article, 'title')} dir="auto">
             {title}
           </span>
         )}
         {show.summary && article.excerpt && (
           <span
             lang={langOf(article, 'excerpt')}
+            dir="auto"
             className={cx('row-excerpt', !show.title && 'text-ink')}
             style={{ '--lines': show.lines } as React.CSSProperties}
           >

@@ -476,7 +476,6 @@
   }
   .nav .count {
     margin-inline-start: 0.3rem;
-    opacity: 0.9;
     font-variant-numeric: tabular-nums;
   }
   .tools {
@@ -564,7 +563,6 @@
   .tree-row .count {
     margin-inline-start: auto;
     font-size: 0.8125rem;
-    opacity: 0.8;
     font-variant-numeric: tabular-nums;
   }
 

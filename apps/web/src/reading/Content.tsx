@@ -58,13 +58,13 @@ function renderElement(element: Element, options: Options): ReactNode {
       )
     case 'video':
       // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
-      return src ? <video src={src} controls preload="none" /> : null
+      return src && options.trusted ? <video src={src} controls preload="none" /> : null
     case 'audio':
       // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
-      return src ? <audio src={src} controls preload="none" /> : null
+      return src && options.trusted ? <audio src={src} controls preload="none" /> : null
     case 'embed':
       // Players of other companies follow people around the web. They open only after a click, on their own page.
-      return src ? <Embed src={src} /> : null
+      return src && options.trusted ? <Embed src={src} /> : null
     case 'br':
       return <br />
     case 'hr':
@@ -114,7 +114,7 @@ export function Content({
     return skipImage ? withoutImage(all, skipImage) : all
   }, [html, baseUrl, skipImage])
   return (
-    <div className="prose" lang={lang}>
+    <div className="prose" lang={lang} dir="auto">
       {render(nodes, { trusted: true })}
     </div>
   )
