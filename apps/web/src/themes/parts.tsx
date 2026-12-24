@@ -163,17 +163,18 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
   const { hasMore, loadMore } = home
   const more = useRef(loadMore)
   more.current = loadMore
+  // biome-ignore lint/correctness/useExhaustiveDependencies: whoever is at the end again already gets the next ones too
   useEffect(() => {
     if (!hasMore || !end.current) return
     const observer = new IntersectionObserver(
-      ([entry]) => entry?.isIntersecting && more.current(),
+      (entries) => entries.at(-1)?.isIntersecting && more.current(),
       {
         rootMargin: '900px',
       },
     )
     observer.observe(end.current)
     return () => observer.disconnect()
-  }, [hasMore])
+  }, [hasMore, articles.length])
   if (articles.length === 0) return null
   let day = dayName(Date.now())
   // The new ones stand first. A list that begins with the oldest articles has no such place.
