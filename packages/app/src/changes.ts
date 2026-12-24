@@ -6,8 +6,8 @@ export interface Part {
   before: Node[]
   after: Node[]
   /**
-   * How much differs. With `words`, the words that only one side has are inside of `mark` elements. A text that was
-   * written anew has no marks, because nearly every word would have one.
+   * How much differs. With `words`, the words that only one side has are inside of `mark` elements, on both sides. A
+   * text that was written anew has no marks, because nearly every word would have one.
    */
   differs: 'not' | 'words' | 'all'
 }
@@ -15,14 +15,15 @@ export interface Part {
 /** Compares two versions of a text paragraph by paragraph, in the order of the newer one. */
 export function compareTexts(before: Node[], after: Node[]): Part[] {
   const [a, b] = [unitsOf(before), unitsOf(after)]
-  if (a.length === 0 || b.length === 0) return []
+  if (a.length + b.length === 0) return []
   // The main points of an article name the most important one first. A list that was one before keeps its order.
   const isInOrder = !isMostlyList(b) || isMostlyList(a)
-  const { matches } = matchTexts(a.map(plain), b.map(plain), isInOrder)
-  // Points without any word of the original, such as in another writing.
+  const matches = matchTexts(a.map(paragraphOf), b.map(paragraphOf), isInOrder)
+  // One of them has no words, or they have none in common, such as points in another writing.
   if (matches.every((match) => match.before.length === 0 || match.after.length === 0))
     return [partOf(a, b)]
-  return withHeadings(together(matches), a).map((match) =>
+  const parts = together(matches)
+  return (isInOrder ? withHeadings(parts, a, b) : parts).map((match) =>
     partOf(
       match.before.map((at) => a[at] as Element),
       match.after.map((at) => b[at] as Element),
@@ -43,7 +44,10 @@ export const unitsOf = (nodes: Node[]): Element[] =>
   nodes
     .flatMap((node): Node[] =>
       isList(node)
-        ? node.children.map((item, at) => ({ ...node, children: [item], start: at + 1 }))
+        ? node.children
+            // There are line breaks between them, too.
+            .filter((item) => typeof item === 'object')
+            .map((item, at) => ({ ...node, children: [item], start: at + 1 }))
         : [node],
     )
     .filter((node): node is Element => typeof node === 'object' && toText([node]) !== '')
@@ -63,12 +67,14 @@ export function joined(units: Element[]): Element[] {
   return result
 }
 
-/** Points that come from the same paragraph share it. */
+/** Paragraphs that come from the same one share it, and those left out in a row are one gap. */
 function together(matches: Match[]): Match[] {
   const result: Match[] = []
   for (const { before, after } of matches) {
     const last = result.at(-1)
-    if (last && before.length > 0 && String(last.before) === String(before))
+    if (last && last.after.length + after.length === 0)
+      last.before = [...last.before, ...before].sort((x, y) => x - y)
+    else if (last && before.length > 0 && String(last.before) === String(before))
       last.after = [...last.after, ...after]
     else result.push({ before, after })
   }
@@ -77,13 +83,22 @@ function together(matches: Match[]): Match[] {
 
 const isHeading = (unit?: Element) => /^h\d$/.test(unit?.tag ?? '')
 
-/** A heading of the original belongs to what follows it. */
-function withHeadings(matches: Match[], units: Element[]): Match[] {
-  const result = matches.map(({ before, after }) => ({ before: [...before], after }))
+/** A heading belongs to what follows it. */
+function withHeadings(matches: Match[], a: Element[], b: Element[]): Match[] {
+  const result = matches.map(({ before, after }) => ({ before: [...before], after: [...after] }))
   for (const [at, { before, after }] of result.entries()) {
     const next = result[at + 1]
+    // One that only the newer version has is no reason to tear a paragraph from its original.
+    while (
+      next?.after.length &&
+      isHeading(b[after.at(-1) ?? -1]) &&
+      !isHeading(a[before.at(-1) ?? -1])
+    ) {
+      next.after.unshift(after.pop() as number)
+      if (after.length === 0) next.before = [...new Set([...before.splice(0), ...next.before])]
+    }
     if (!next?.before.length) continue
-    while (isHeading(units[before.at(-1) ?? -1]) && (before.length > 1 || after.length === 0))
+    while (isHeading(a[before.at(-1) ?? -1]) && (before.length > 1 || after.length === 0))
       next.before.unshift(before.pop() as number)
   }
   return result.filter(({ before, after }) => before.length + after.length > 0)
@@ -94,11 +109,14 @@ const inline = new Set<Element['tag']>(['a', 'strong', 'em', 's', 'sub', 'sup', 
 /** Hands over every piece of the text in its order, and puts in its place what comes back. */
 const replaceText = (nodes: Node[], replace: (text: string) => Node[]): Node[] =>
   nodes.flatMap((node): Node[] => {
-    if (typeof node === 'string') return replace(node.replace(/\s+/g, ' '))
+    // Soft hyphens and accents of their own are not to be seen, and would make two words out of one.
+    if (typeof node === 'string')
+      return replace(node.normalize().replaceAll('\u00ad', '').replace(/\s+/g, ' '))
     const children = replaceText(node.children, replace)
     // The words of two blocks do not touch each other.
     if (!inline.has(node.tag)) replace(' ')
-    return [{ ...node, children }]
+    // What the text itself highlights would look like a change.
+    return node.tag === 'mark' ? children : [{ ...node, children }]
   })
 
 export function plain(node: Element): string {
@@ -110,22 +128,38 @@ export function plain(node: Element): string {
   return text
 }
 
+const paragraphOf = (unit: Element) => ({ text: plain(unit), isHeading: isHeading(unit) })
+
 const lettersIn = (text: string) => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0
 
+/** Another kind of quotation marks is no change. */
+const bare = (text: string) =>
+  text
+    .replace(/[“”„«»]/g, '"')
+    .replace(/[‘’‚]/g, "'")
+    .replaceAll('…', '...')
+    .replace(/\s/g, '')
+
+/** Whether there is code or a table somewhere in it, where the spaces count. */
+const hasSpaces = (nodes: Node[]): boolean =>
+  nodes.some(
+    (node) =>
+      typeof node === 'object' &&
+      (node.tag === 'pre' || node.tag === 'table' || hasSpaces(node.children)),
+  )
+
 export function partOf(before: Element[], after: Element[]): Part {
-  const [a, b] = [before.map(plain).join(''), after.map(plain).join('')]
   const part = { before: joined(before), after: joined(after) }
-  if (a.trim() === b.trim()) return { ...part, differs: 'not' }
-  // Nothing is marked in code and tables, where the spaces count.
-  const isPlain = [...before, ...after].every(({ tag }) => tag !== 'pre' && tag !== 'table')
-  if (!a || !b || !isPlain) return { ...part, differs: 'all' }
+  const [a, b] = [part.before.map(plain).join(''), part.after.map(plain).join('')]
+  if (bare(a) === bare(b)) return { ...part, differs: 'not' }
+  if (!a || !b || hasSpaces([...before, ...after])) return { ...part, differs: 'all' }
   const changes = withoutCrumbs(diffWords(a, b))
   const kept = changes.reduce((sum, it) => sum + (it.type === 'same' ? lettersIn(it.text) : 0), 0)
-  /** Where most of a side is different, marks would only be in the way. */
-  const isMarked = (text: string) => kept > lettersIn(text) * 0.6
-  if (!isMarked(b)) return { ...part, differs: 'all' }
+  const [short, long] = [lettersIn(a), lettersIn(b)].sort((x, y) => x - y) as [number, number]
+  // Where most is different, marks would only be in the way. Where something was just cut out, they show what.
+  if (kept <= long * (kept === short ? 0.3 : 0.6)) return { ...part, differs: 'all' }
   return {
-    before: isMarked(a) ? withMarks(part.before, piecesOf(changes, 'removed')) : part.before,
+    before: withMarks(part.before, piecesOf(changes, 'removed')),
     after: withMarks(part.after, piecesOf(changes, 'added')),
     differs: 'words',
   }
@@ -179,10 +213,10 @@ function withMarks(nodes: Node[], pieces: Piece[]): Node[] {
   })
 }
 
-/** The spaces around marked words and the signs before them stay without a mark. */
+/** The spaces around marked words and the signs before them stay without a mark, except for a currency. */
 function marked(text: string): Node[] {
   const [, before = '', words = '', after = ''] =
-    /^([^\p{L}\p{N}]*)(.*?)([\s,;:]*)$/su.exec(text) ?? []
+    /^([^\p{L}\p{N}\p{Sc}%]*)(.*?)([\s,;:]*)$/su.exec(text) ?? []
   const mark: Element = { tag: 'mark', children: [words] }
   return [before, words && mark, after].filter((piece) => piece !== '')
 }

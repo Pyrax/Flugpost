@@ -12,10 +12,13 @@ const words = ({ blocks }: ReturnType<typeof editsBetween>) =>
 
 test('starts with the version that someone has read', () => {
   const versions = [version(30, 'c'), version(20, 'b'), version(10, 'a')]
-  const known = (openedAt: number | null) => knownVersion({ versions, openedAt })
+  const known = (knownAt: number | null) => {
+    const { index, isRead } = knownVersion({ versions, knownAt, isBehind: false })
+    return isRead ? index : 'last'
+  }
   expect([known(12), known(25)]).toEqual([2, 1])
   // Whoever opens it for the first time, or knows the newest one, sees what the last edit was.
-  expect([known(null), known(5), known(31)]).toEqual([1, 1, 1])
+  expect([known(null), known(5), known(31)]).toEqual(['last', 'last', 'last'])
 })
 
 test('puts paragraphs without changes together', () => {

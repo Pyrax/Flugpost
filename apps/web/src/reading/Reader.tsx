@@ -8,7 +8,7 @@ import {
 } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf } from '@flugpost/app/content'
-import { patchArticles, queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
+import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
 import { choices, useSettings } from '@flugpost/app/settings'
@@ -24,7 +24,6 @@ import {
   BellRing,
   Bookmark,
   ChevronsDown,
-  Columns2,
   Ellipsis,
   ExternalLink,
   EyeOff,
@@ -39,6 +38,7 @@ import {
   Send,
   Share2,
   Sparkles,
+  TextQuote,
   Volume2,
   WandSparkles,
 } from 'lucide-react'
@@ -54,6 +54,7 @@ import {
   ArticleText,
   compare,
   Edited,
+  hideEdits,
   preferOriginal,
   TitleChange,
   useIsComparing,
@@ -65,6 +66,7 @@ import { PullForMore } from './Pulls.tsx'
 import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor } from './shown.ts'
 import { Translating } from './Translating.tsx'
+import { useTracking } from './tracking.ts'
 
 export type Hero = ComponentType<{ article: Article }>
 
@@ -219,6 +221,8 @@ function Text({
 }) {
   const { start, rest, goesOn } = useParts(article)
   const lang = langOf(article)
+  // The feed has edited what it sends, and the rest was loaded before that.
+  const isOld = !article.full && article.teaser !== undefined && article.editedAt !== null
   const [wasWhole] = useState(state === 'here')
   return (
     <div className="grid grid-cols-1 gap-5">
@@ -229,9 +233,9 @@ function Text({
         </p>
       ) : (
         rest.length > 0 &&
-        !goesOn && (
+        (!goesOn || isOld) && (
           <p className="rest">
-            {t('The whole article')}
+            {t(isOld ? 'The whole article, from before the edit' : 'The whole article')}
             {showsMinutes && article.minutes && <span>{t('{n} min', { n: article.minutes })}</span>}
           </p>
         )
@@ -465,6 +469,7 @@ function Rewrite({ article: { id } }: { article: Article }) {
     if (done) {
       queries.setQueryData(['articles.get', { id }], done)
       preferOriginal(id, false)
+      hideEdits()
     }
     rewriting.set((now) => (now === id ? undefined : now))
   }
@@ -503,9 +508,11 @@ function Compare({ id, isReady }: { id: string; isReady: boolean }) {
       label={t('Compare with the original')}
       aria-pressed={isOn}
       disabled={!isReady}
+      // After a click, the keys still scroll the text.
+      onMouseDown={(event) => event.preventDefault()}
       onClick={() => void compare(id, !isOn)}
     >
-      <Columns2 className="size-[1.1rem]" />
+      <TextQuote className="size-[1.1rem]" />
     </IconButton>
   )
 }
@@ -528,6 +535,10 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
       </Button>
       {article && (
         <div className="ms-auto flex items-center gap-0.5">
+          {/* The first one, so that the others stay in their place when it comes. */}
+          {(article.change?.content || article.translateInto) && (
+            <Compare id={article.id} isReady={Boolean(article.change?.content)} />
+          )}
           <Button
             look="quiet"
             aria-pressed={article.bookmarked}
@@ -549,10 +560,6 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             <MessageCircle className="size-[1.1rem] text-ai" />
             <span className="tool-label">{t('Ask')}</span>
           </Button>
-          {/* There from the start of a translation, so that the buttons beside it stay in their place. */}
-          {(article.change?.content || article.translateInto) && (
-            <Compare id={article.id} isReady={Boolean(article.change?.content)} />
-          )}
           <Rewrite article={article} />
           <Menu
             label={t('More')}
@@ -655,50 +662,6 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
       )}
     </div>
   )
-}
-
-/** Whoever only passes an article on the way to the next one has not read it. */
-const glance = 3
-
-/** Remembers that an article was opened, and for how long. */
-function useTracking(id: string) {
-  const client = useClient()
-  useEffect(() => {
-    let since = performance.now()
-    let seconds = 0
-    // Someone who walked away did not read for hours.
-    let left = 1200
-    let isOpened = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const send = () => {
-      const now = performance.now()
-      seconds += (now - since) / 1000
-      since = now
-      const read = Math.min(seconds, left)
-      if (read < (isOpened ? 1 : glance)) return
-      if (!isOpened) patchArticles([id], { editedSinceRead: false })
-      isOpened = true
-      seconds = 0
-      left -= read
-      void client.call('articles.track', { id, seconds: read }).catch(() => {})
-    }
-    // It counts at once and not only at the end, because a page may be gone before it can tell.
-    const wait = () => {
-      since = performance.now()
-      if (!isOpened) timer = setTimeout(send, (glance - seconds) * 1000 + 50)
-    }
-    const stop = () => {
-      clearTimeout(timer)
-      send()
-    }
-    const onChange = () => (document.hidden ? stop() : wait())
-    if (!document.hidden) wait()
-    document.addEventListener('visibilitychange', onChange)
-    return () => {
-      document.removeEventListener('visibilitychange', onChange)
-      if (!document.hidden) stop()
-    }
-  }, [client, id])
 }
 
 function usePrefetchNext(id: string) {

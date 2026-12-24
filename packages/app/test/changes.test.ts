@@ -31,14 +31,14 @@ const trains = parseContent(`
   <p>Whether the lines last depends on track fees. Three countries have lowered them, two have not decided yet.</p>
   <p>In the first year the railways expect 640,000 passengers, which is what they need to break even.</p>`)
 
-test('finds what was left out, and marks new words where most of a paragraph stayed', () => {
+test('finds what was left out, and marks what differs where most of a paragraph stayed', () => {
   const parts = compareTexts(
     trains,
     fromMarkdown(`From March, **night trains** will connect eleven cities again. Beds start at 49 euros, private ones at 139.
 
 ## Used cars
 
-The railways bought 78 used cars. New ones will not arrive before 2029.
+The railways bought 78 used cars and are refitting them. **New trains** will not arrive before 2029.
 
 Three countries have lowered their track fees, two have not decided yet. The railways need 640,000 passengers in the first year.`),
   )
@@ -49,11 +49,37 @@ Three countries have lowered their track fees, two have not decided yet. The rai
     ' < “People',
     'Three < Whether In',
   ])
-  expect(marked(parts[0]?.after ?? [])).toBe(
-    'From March, [night] trains will connect eleven cities again. Beds start at 49 euros, private ones at 139.',
+  // Half of the first two is gone, so marks would be everywhere.
+  expect(parts.map(({ differs }) => differs)).toEqual(['all', 'words', 'words', 'all', 'all'])
+  expect(marked(parts[2]?.before ?? [])).toBe(
+    'The railways bought 78 used cars and are refitting them [in two workshops. New ones] will not arrive before 2029.',
+  )
+  expect(marked(parts[2]?.after ?? [])).toBe(
+    'The railways bought 78 used cars and are refitting them. [New trains] will not arrive before 2029.',
   )
   // The look of the text stays.
-  expect(JSON.stringify(parts[0]?.after)).toContain('{"tag":"strong","children":[{"tag":"mark"')
+  expect(JSON.stringify(parts[2]?.after)).toContain(
+    '{"tag":"strong","children":[{"tag":"mark","children":["New trains"]}]}',
+  )
+})
+
+test('finds the source of a paragraph that the AI has moved, and takes what is left out in a row as one', () => {
+  const parts = compareTexts(
+    trains,
+    fromMarkdown(`## What it costs
+
+Beds in a shared compartment start at 49 euros, private ones at 139 euros.
+
+In the first year the railways expect 640,000 passengers.
+
+From March, sleeper trains will connect eleven cities again, among them Berlin and Paris.`),
+  )
+  expect(pairs(parts)).toEqual([
+    'What Beds < Beds',
+    ' < Used The “People Whether',
+    'In < In',
+    'From < From',
+  ])
 })
 
 test('finds where each main point comes from, in any order', () => {
@@ -61,8 +87,12 @@ test('finds where each main point comes from, in any order', () => {
 - Night trains connect eleven cities again from March.
 - Two countries have not decided about track fees.`)
   const parts = compareTexts(trains, points)
-  expect(pairs(parts)).toEqual(['The < In', 'Night < From', 'Two < Whether'])
-  expect(parts.every(({ after }) => (after[0] as { tag: string }).tag === 'ul')).toBe(true)
+  expect(pairs(parts)).toEqual([
+    'The < In',
+    'Night < From',
+    'Two < Whether',
+    ' < Beds Used The “People',
+  ])
 })
 
 test('puts a translation beside its original, by names, numbers, order and length', () => {
@@ -103,10 +133,31 @@ test('shows a text whole when it cannot be taken apart, and keeps the numbers of
   expect(none).toEqual([])
   expect(first(whole?.after ?? [])).toBe('Kyoto Locals')
 
-  const list = '<ol><li>Open the lid</li><li>Pour the water</li><li>Wait five minutes</li></ol>'
-  const parts = compareTexts(parseContent(list), parseContent(list.replace('five', 'six')))
-  expect(parts.map(({ differs }) => differs)).toEqual(['not', 'not', 'words'])
-  expect(parts[2]?.after).toMatchObject([{ tag: 'ol', start: 3 }])
+  const list = `1. Open the lid
+2. Pour the cold water
+3. Wait five minutes`
+  const items = compareTexts(fromMarkdown(list), fromMarkdown(list.replace('five', 'six')))
+  expect(items.map(({ differs }) => differs)).toEqual(['not', 'not', 'words'])
+  expect(items.map(({ after }) => (after[0] as { start?: number }).start)).toEqual([1, 2, 3])
+})
+
+test('marks whole words in items that stand together, and leaves code as it is', () => {
+  const text = 'Open the lid of the machine and then pour the cold water slowly.'
+  const [steps] = compareTexts(
+    parseContent(`<p>${text}</p>`),
+    fromMarkdown('- Open the lid of the machine.\n- Then pour the warm water slowly.'),
+  )
+  expect(marked(steps?.before ?? [])).toBe(
+    'Open the lid of the machine [and] then pour the [cold] water slowly.',
+  )
+  expect(marked(steps?.after ?? [])).toBe(
+    'Open the lid of the machine.Then pour the [warm] water slowly.',
+  )
+  const code = (word: string) =>
+    parseContent(`<ul><li>${word} it:<pre>if x:\n  go()</pre></li></ul>`)
+  const [step] = compareTexts(code('Try'), code('Test'))
+  expect(step?.differs).toBe('all')
+  expect(JSON.stringify(step?.after)).toContain('if x:\\n  go()')
 })
 
 test('compares two lines, whatever they say', () => {
@@ -117,6 +168,9 @@ test('compares two lines, whatever they say', () => {
   expect(marked(line.after)).toBe('Line [4] will be closed for [six] weeks')
   expect(compareLines('You won’t believe this', 'Update drains laptops').differs).toBe('all')
   expect(compareLines('', 'A summary').before).toEqual([])
+  expect(compareLines('“It’s 5 %…”', '"It\'s 5 %..."').differs).toBe('not')
+  const price = compareLines('A bed for $49.50 a night', 'A bed for €49.90 a night')
+  expect(marked(price.after)).toBe('A bed for [€49.90] a night')
   const japanese = compareLines('京都の寺院で入場を制限', '京都の寺院で入場を大幅に制限')
   expect(marked(japanese.after)).toBe('京都の寺院で入場を[大幅に]制限')
 })

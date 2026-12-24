@@ -84,9 +84,11 @@ export async function lookForEdits(client: Client, { id, editedAt }: Article): P
     queries.setQueryData(['articles.get', { id }], now)
     patchArticles([id], { minutes: now.minutes })
     toast(
-      now.editedAt === editedAt
-        ? t('The website has not edited this article.')
-        : t('The website has edited this article.'),
+      now.isLess
+        ? t('The website shows less of this article by now. The text you have stays.')
+        : now.editedAt === editedAt
+          ? t('The website has not edited this article.')
+          : t('The website has edited this article.'),
     )
   } catch (error) {
     toast(messageOf(error), { tone: 'error' })

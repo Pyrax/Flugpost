@@ -405,12 +405,22 @@ function shorten(name: string, result: unknown): string {
 /** The newest ones, each with as much of its text as there is room for. */
 function versionsText({ versions }: { versions: Version[] }): string {
   const shown = versions.slice(0, 5)
-  const texts = shown.map(({ at, title, content, whole }) => ({
-    fetchedAt: new Date(at).toISOString().slice(0, 16),
-    title,
-    text: toMarkdown(parseContent(whole ?? content)).slice(0, 40_000 / shown.length),
-  }))
-  return JSON.stringify({ count: versions.length, versions: texts })
+  const room = 40_000 / shown.length
+  // A beginning beside a whole article would look as if the website had removed the rest.
+  const isWhole = shown.every(({ whole }) => whole !== null)
+  const texts = shown.map(({ at, title, content, whole }) => {
+    const text = toMarkdown(parseContent(isWhole ? (whole ?? '') : content))
+    return {
+      fetchedAt: new Date(at).toISOString().slice(0, 16),
+      title,
+      text: text.length > room ? `${text.slice(0, room)} (cut)` : text,
+    }
+  })
+  return JSON.stringify({
+    count: versions.length,
+    versions: texts,
+    ...(!isWhole && { note: 'These are the texts of the feed, which may be only the beginning.' }),
+  })
 }
 
 type FeedList = { feeds: Feed[]; aside: Feed[]; folders: Folder[]; unread: number }

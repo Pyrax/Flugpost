@@ -31,6 +31,8 @@ export type Place = {
   | { kind: CloudKind; tokens: Tokens }
 )
 
+type Server = Extract<Place, { kind: 'server' }>
+
 export interface SyncState {
   kind?: Place['kind']
   /** What to show for the place, never a secret. */
@@ -236,18 +238,7 @@ async function exchange(
   before: Progress | null | undefined,
   isWanted: () => Promise<boolean>,
 ): Promise<Omit<Progress, 'at'>> {
-  if (place.kind === 'server') {
-    const own = await takeSnapshot(context.db, context.userId, context.now())
-    // They are by far the largest part, and nearly always the same as the last time.
-    const sent = printOfAll(own.versions ?? [])
-    const data = sent === before?.sent ? { ...own, versions: undefined } : own
-    const known = before?.seen?.versions ?? ''
-    const text = await askServer(context, place, { data, known })
-    if (!(await isWanted())) return {}
-    const all = check(read(text))
-    await bringIn(context, all)
-    return { sent, seen: { versions: all.versions ? printOfAll(all.versions) : known } }
-  }
+  if (place.kind === 'server') return exchangeWithServer(context, place, before, isWanted)
   const folder = await openFolder(context, place)
   const files = (await folder.list()).filter(({ name }) =>
     /^flugpost(-[a-z0-9]+)?\.json$/.test(name),
@@ -315,10 +306,28 @@ async function exchange(
   }
 }
 
+/** The server puts everything together. The versions are by far the largest part, and travel only when they changed. */
+async function exchangeWithServer(
+  context: Context,
+  place: Server,
+  before: Progress | null | undefined,
+  isWanted: () => Promise<boolean>,
+): Promise<Omit<Progress, 'at'>> {
+  const own = await takeSnapshot(context.db, context.userId, context.now())
+  const sent = printOfAll(own.versions ?? [])
+  const data = sent === before?.sent ? { ...own, versions: undefined } : own
+  const known = before?.seen?.versions ?? ''
+  const text = await askServer(context, place, { data, known })
+  if (!(await isWanted())) return {}
+  const all = check(read(text))
+  await bringIn(context, all)
+  return { sent, seen: { versions: all.versions ? printOfAll(all.versions) : known } }
+}
+
 /** Gives a server everything of this device. The answer is everything of both. */
 async function askServer(
   { http }: Context,
-  { url, token }: Extract<Place, { kind: 'server' }>,
+  { url, token }: Server,
   input: { data: Snapshot; known: string },
 ): Promise<string> {
   const response = await http(`${url.replace(/\/+$/, '')}/api/call/sync.exchange`, {
@@ -336,10 +345,7 @@ async function askServer(
 }
 
 /** The folder where the devices meet, wherever it is. */
-async function openFolder(
-  context: Context,
-  place: Exclude<Place, { kind: 'server' }>,
-): Promise<SharedFolder> {
+async function openFolder(context: Context, place: Exclude<Place, Server>): Promise<SharedFolder> {
   if (place.kind === 'folder') return localFolder(context, place)
   if (place.kind === 'webdav') return webdavFolder(context, place)
   return openCloud(context, place.kind, place.tokens, (tokens) =>

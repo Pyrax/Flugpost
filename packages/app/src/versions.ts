@@ -10,16 +10,19 @@ import {
 import { compareLines, compareTexts, joined, type Part, partOf, plain, unitsOf } from './changes.ts'
 import { withoutImage } from './content.ts'
 
-/** The version that someone knows, if it is an older one. Else the one before the last edit. */
-export function knownVersion({ versions, openedAt }: Output<'articles.versions'>): number {
-  const known = versions.findIndex(({ at }) => at <= (openedAt ?? 0))
-  return known > 0 ? known : 1
+/** The position of the version that someone has read, if it is an older one. Else of the one before the last edit. */
+export function knownVersion({ versions, knownAt }: Output<'articles.versions'>) {
+  const known = versions.findIndex(({ at }) => at <= (knownAt ?? 0))
+  return known > 0 ? { index: known, isRead: true } : { index: 1, isRead: false }
 }
 
+/** What the text of an article needs to know about it. */
+type Source = Pick<Article, 'url' | 'imageUrl'>
+
 /** The whole text where it is known, and else what the feed sent. */
-export function textOf({ whole, content }: Version, article: Article): Node[] {
-  const nodes = parseContent(whole ?? content, article.url)
-  return article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes
+export function textOf({ whole, content }: Version, { url, imageUrl }: Source): Node[] {
+  const nodes = parseContent(whole ?? content, url)
+  return imageUrl ? withoutImage(nodes, imageUrl) : nodes
 }
 
 /** Paragraphs that stayed as they were, or that did not. */
@@ -40,10 +43,10 @@ export interface Edits {
   isBeginning: boolean
 }
 
-export function editsBetween(before: Version, after: Version, article: Article): Edits {
+export function editsBetween(before: Version, after: Version, source: Source): Edits {
   const isBeginning = (before.whole === null) !== (after.whole === null)
   const read = (version: Version) =>
-    textOf(isBeginning ? { ...version, whole: null } : version, article)
+    textOf(isBeginning ? { ...version, whole: null } : version, source)
   const title = compareLines(before.title, after.title)
   const blocks: Block[] = []
   for (const part of partsOf(read(before), read(after))) {

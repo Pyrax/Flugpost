@@ -9,7 +9,7 @@ import { Loading, Problem, Segments, Select } from '../ui/index.tsx'
 import { Comparison } from './Comparison.tsx'
 import { Content, Words } from './Content.tsx'
 
-type View = 'now' | 'then' | 'changes'
+type View = 'now' | 'older' | 'changes'
 
 /** What a website has changed in an article since it was first fetched, and every version of it. */
 export function Versions({
@@ -22,20 +22,29 @@ export function Versions({
 }) {
   const { data, error, refetch } = useData('articles.versions', { id: article.id })
   const [view, setView] = useState<View>('changes')
+  // The time of a version, because its place in the list changes when another one arrives.
   const [chosen, setChosen] = useState<number>()
   if (error) return <Problem error={error} retry={() => void refetch()} />
   if (!data) return <Loading />
-  const known = knownVersion(data)
-  const index = chosen ?? known
-  const [now, before] = [data.versions[0], data.versions[index]]
+  const { versions, isBehind } = data
+  const { index, isRead } = knownVersion(data)
+  const known = versions[index]
+  const [now, before] = [versions[0], versions.find(({ at }) => at === chosen) ?? known]
   if (!now || !before) return current
-  const isRead = (data.openedAt ?? 0) >= (data.versions[known]?.at ?? Infinity)
-  const nameOf = ({ at }: Version, position: number) =>
-    position === known && isRead
-      ? t('{time}, the one you read', { time: longTime(at) })
-      : longTime(at)
+  const nameOf = (version: Version) =>
+    version === known && isRead
+      ? t('{time}, the one you read', { time: longTime(version.at) })
+      : longTime(version.at)
+  const about = {
+    now: isBehind && t('Fetched {time} on another device', { time: longTime(now.at) }),
+    older: t('Fetched {time}', { time: nameOf(before) }),
+    changes: t('Edited between {before} and {now}. The older text is small.', {
+      before: longTime(before.at),
+      now: longTime(now.at),
+    }),
+  }[view]
   return (
-    <div className="versions">
+    <div className="edits">
       <div className="mb-6 grid justify-items-start gap-2.5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Segments
@@ -43,45 +52,38 @@ export function Versions({
             value={view}
             options={[
               ['now', t('Current')],
-              ['then', t('Older')],
+              ['older', t('Older')],
               ['changes', t('Changes')],
             ]}
             onChange={setView}
           />
-          {data.versions.length > 2 && view !== 'now' && (
+          {versions.length > 2 && view !== 'now' && (
             <Select
               aria-label={t('Older version')}
-              value={index}
+              value={before.at}
               onChange={({ target }) => setChosen(Number(target.value))}
             >
-              {data.versions.slice(1).map((version, position) => (
-                <option key={version.at} value={position + 1}>
-                  {nameOf(version, position + 1)}
+              {versions.slice(1).map((version) => (
+                <option key={version.at} value={version.at}>
+                  {nameOf(version)}
                 </option>
               ))}
             </Select>
           )}
         </div>
-        {view !== 'now' && (
-          <p className="text-muted text-sm">
-            {view === 'changes'
-              ? t('Edited between {before} and {now}', {
-                  before: longTime(before.at),
-                  now: longTime(now.at),
-                })
-              : t('Fetched {time}', { time: nameOf(before, index) })}
-          </p>
-        )}
+        {about && <p className="text-muted text-sm">{about}</p>}
       </div>
-      {view === 'now' && current}
-      {view === 'then' && <Older article={article} version={before} />}
+      {view === 'now' && (isBehind ? <Whole article={article} version={now} /> : current)}
+      {view === 'older' && <Whole article={article} version={before} />}
       {view === 'changes' && <Changes article={article} before={before} after={now} />}
     </div>
   )
 }
 
-function Older({ article, version }: { article: Article; version: Version }) {
-  const nodes = useMemo(() => textOf(version, article), [version, article])
+/** One version, with its title where that was another one. */
+function Whole({ article, version }: { article: Article; version: Version }) {
+  const { url, imageUrl } = article
+  const nodes = useMemo(() => textOf(version, { url, imageUrl }), [version, url, imageUrl])
   return (
     <div className="grid grid-cols-1 gap-5">
       {version.title !== article.title && (
@@ -103,15 +105,18 @@ function Changes({
   before: Version
   after: Version
 }) {
+  const { url, imageUrl } = article
   const { title, blocks, isBeginning } = useMemo(
-    () => editsBetween(before, after, article),
-    [before, after, article],
+    () => editsBetween(before, after, { url, imageUrl }),
+    [before, after, url, imageUrl],
   )
   const lang = langOf(article)
   const sides = {
-    before: { only: t('Only in the older version'), lang },
+    before: { name: t('Before'), only: t('Only in the older version'), lang },
     after: { only: t('Only in the newer version'), lang },
   }
+  if (!title && !isBeginning && blocks.every(({ isSame }) => isSame))
+    return <p>{t('The website took its edits back. The text is the same again.')}</p>
   return (
     <div className="grid grid-cols-1 gap-7">
       {title && (

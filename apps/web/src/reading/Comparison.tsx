@@ -8,12 +8,13 @@ import { Words } from './Content.tsx'
 
 interface Side {
   /** What to say about something that only this version has. */
-  only: string
+  only?: string
   lang?: string
 }
 
 interface Sides {
-  before: Side
+  /** The name is for people who do not see that it is small. */
+  before: Side & { name: string }
   after: Side
 }
 
@@ -38,15 +39,15 @@ function Pair({ part: { before, after, differs }, sides }: { part: Part; sides: 
   return (
     <div className="part">
       <Words nodes={after} lang={sides.after.lang} />
-      {differs === 'not' ? (
-        <p className="origin">{t('Not changed')}</p>
-      ) : before.length > 0 ? (
-        <div className="origin">
-          <Words small nodes={before} lang={sides.before.lang} />
-        </div>
-      ) : (
-        !isHeading(after) && <p className="origin">{sides.after.only}</p>
-      )}
+      {/* What did not change needs no word about it. */}
+      {before.length > 0
+        ? differs !== 'not' && (
+            // biome-ignore lint/a11y/useSemanticElements: a fieldset is for the fields of a form
+            <div className="origin" role="group" aria-label={sides.before.name}>
+              <Words nodes={before} lang={sides.before.lang} />
+            </div>
+          )
+        : sides.after.only && !isHeading(after) && <p className="origin">{sides.after.only}</p>}
     </div>
   )
 }
@@ -63,14 +64,18 @@ const Gone = ({ nodes, side }: { nodes: Node[]; side: Side }) => (
         {side.only}, {plural(countWords(toText(nodes)), '{n} word', '{n} words')}
         <ChevronDown className="size-3.5 flex-none transition-transform group-open:rotate-180" />
       </summary>
-      <Words small nodes={nodes} lang={side.lang} />
+      <Words nodes={nodes} lang={side.lang} />
     </details>
   </div>
 )
 
 const byAi = (before?: string, after?: string): Sides => ({
-  before: { only: t('Only in the original'), lang: before },
-  after: { only: t('Only in the AI version'), lang: after },
+  before: { name: t('Original'), only: t('Only in the original'), lang: before },
+  after: {
+    // In another language, a paragraph without a partner may just not have been found.
+    only: !before || !after || before === after ? t('Only in the AI version') : undefined,
+    lang: after,
+  },
 })
 
 interface Texts<Original> {
@@ -90,14 +95,5 @@ export function LineComparison({ before, after, lang }: Texts<string>) {
 /** An article by AI, as Markdown, and below each paragraph what it was made from. */
 export function TextComparison({ before, after, lang }: Texts<Node[]>) {
   const parts = useMemo(() => compareTexts(before, fromMarkdown(after)), [before, after])
-  return (
-    <>
-      {parts.some(({ differs }) => differs === 'words') && (
-        <p className="-mt-2 text-muted text-sm">
-          {t('If only some words of a paragraph differ, they are marked.')}
-        </p>
-      )}
-      <Comparison parts={parts} sides={byAi(lang, guessLanguage(after))} />
-    </>
-  )
+  return <Comparison parts={parts} sides={byAi(lang, guessLanguage(after))} />
 }

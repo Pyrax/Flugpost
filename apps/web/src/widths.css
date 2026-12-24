@@ -99,7 +99,7 @@
   .top {
     gap: 0.5rem;
   }
-  .tools .icon-button {
+  :is(.tools, .reader-tools) .icon-button {
     min-width: min(2.5rem, 11vw);
   }
   .top > .nav {
