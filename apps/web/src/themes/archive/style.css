@@ -396,6 +396,12 @@
       grid-template: auto auto auto / minmax(0, 1fr);
       gap: 1.6rem;
       min-height: 0;
+      /* Below its photo, the headline and the time bar pass the photos at the walls. */
+      background: linear-gradient(
+        to bottom,
+        transparent 50vw,
+        color-mix(in oklab, var(--bg) 72%, transparent) calc(56vw + 1.4rem)
+      );
     }
     .front {
       align-items: end;
