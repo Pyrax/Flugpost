@@ -168,6 +168,26 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
   expect(continueTeaser([], whole)).toMatchObject({ start: [], rest: whole, goesOn: true })
 })
 
+test('keeps the player of a feed', () => {
+  const read = (html: string) => parseContent(html, 'https://a.example/')
+  const join = (teaser: string, whole: string) => {
+    const { start, rest } = continueTeaser(read(teaser), read(whole))
+    return [toHtml(start), toHtml(rest)]
+  }
+  const talk = '<p>Ada Example talks about ferries.</p>'
+  const more = '<p>She has steered one for years.</p>'
+  const sound = (file: string) => `<audio src="https://a.example/${file}"></audio>`
+  expect(join(sound('1.mp3?from=feed') + talk, talk + more)).toEqual([
+    sound('1.mp3?from=feed') + talk,
+    more,
+  ])
+  expect(join(`${talk}<p>${sound('1.mp3')}</p>`, talk + more)).toEqual([
+    talk,
+    sound('1.mp3') + more,
+  ])
+  expect(join(sound('1.mp3?from=feed'), sound('1.mp3') + talk)).toEqual(['', sound('1.mp3') + talk])
+})
+
 test('does not try to read a page that would take forever', () => {
   const text = `<p>${'word '.repeat(80)}</p>`.repeat(5)
   const nested = (depth: number) => `${'<div>'.repeat(depth)}${text}${'</div>'.repeat(depth)}`

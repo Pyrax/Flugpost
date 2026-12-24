@@ -33,6 +33,14 @@ const lettersOf = (nodes: Node[]) =>
 const silent = new Set<Element['tag']>(['figure', 'img', 'video', 'audio', 'embed', 'hr', 'table'])
 const isSilent = (node: Node) => typeof node !== 'string' && silent.has(node.tag)
 
+const players = new Set<Element['tag']>(['video', 'audio', 'embed'])
+const playersIn = (nodes: Node[]): Element[] =>
+  nodes.flatMap((node) =>
+    typeof node === 'string' ? [] : players.has(node.tag) ? [node] : playersIn(node.children),
+  )
+/** The same film can have other options at the end of its address. */
+const fileOf = ({ src }: Element) => src?.split('?')[0]
+
 /**
  * Puts the whole article below what the feed sent, so that nothing someone has read moves or changes. Most teasers are
  * the first lines of the article: then the text goes on where the teaser stopped. Others are a summary of their own,
@@ -48,8 +56,12 @@ export function continueTeaser(
   /** The feed cut off the last paragraph of the start. */
   isCut: boolean
 } {
+  // The player of a website is often made by a script and missing in `whole`. Then the one from the feed stays.
+  const files = new Set(playersIn(whole).map(fileOf))
+  const kept = (nodes: Node[]) => playersIn(nodes).filter((node) => !files.has(fileOf(node)))
+  const opening = teaser.findIndex((node) => !isSilent(node) && lettersOf([node]))
+  if (opening < 0) return { start: kept(teaser), rest: whole, goesOn: true, isCut: false }
   const known = lettersOf(teaser)
-  if (!known) return { start: [], rest: whole, goesOn: true, isCut: false }
   // Pictures above the first line would push it down. They follow after it.
   const first = whole.findIndex((node) => !isSilent(node))
   const above = first > 0 ? whole.slice(0, first) : []
@@ -73,7 +85,11 @@ export function continueTeaser(
   // Behind the last line, many feeds add a link such as "Read more".
   const isStart =
     same >= Math.min(12, known.length) && known.length - same <= Math.max(90, known.length * 0.35)
-  return isStart
-    ? { start: text.slice(0, count), rest: [...above, ...text.slice(count)], goesOn: true, isCut }
-    : { start: teaser, rest: whole, goesOn: false, isCut: false }
+  if (!isStart) return { start: teaser, rest: whole, goesOn: false, isCut: false }
+  return {
+    start: [...kept(teaser.slice(0, opening)), ...text.slice(0, count)],
+    rest: [...kept(teaser.slice(opening)), ...above, ...text.slice(count)],
+    goesOn: true,
+    isCut,
+  }
 }
