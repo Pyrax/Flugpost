@@ -8,6 +8,10 @@ const authorBlocks = ['author', 'byline', 'contributor', 'newsletter-signup']
   .flatMap((name) => [`[class*="${name}" i]`, `[data-testid*="${name}" i]`])
   .join(',')
 
+/** A heading that repeats the title is left out. By itself, Readability finds words only in Latin letters. */
+const { REGEXPS } = Readability.prototype as unknown as { REGEXPS: Record<string, RegExp> }
+REGEXPS.tokenize = /[^\p{L}\p{M}\p{N}]+/u
+
 /** Finds the article in a web page and leaves out menus, ads and comments. */
 export function extractArticle(
   html: string,

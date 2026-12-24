@@ -240,6 +240,17 @@ test('keeps the player of a feed, and shows its table once', () => {
   expect(join(talk + table + more, talk + table + more + talk)).toEqual([talk + table + more, talk])
 })
 
+test('does not repeat the title above a whole article, in any writing', () => {
+  const page = (title: string, text: string) =>
+    `<html><head><title>${title} | Post</title></head><body><article><h1>${title}</h1>${`<p>${text}</p>`.repeat(9)}</article></body></html>`
+  for (const [title, text] of [
+    ['Night trains return', 'From March they connect eleven cities again.'],
+    ['Мост через гавань закрыт', 'Мэр говорит, что ремонт займёт целый год.'],
+    ['東京で大雪、交通に影響', '鉄道と空の便に遅れが出ている。長い文章は途中で改行されるべきだ。'],
+  ] as const)
+    expect(extractArticle(page(title, text), 'https://news.example/')?.html).not.toContain(title)
+})
+
 test('does not try to read a page that would take forever', () => {
   const text = `<p>${'word '.repeat(80)}</p>`.repeat(5)
   const nested = (depth: number) => `${'<div>'.repeat(depth)}${text}${'</div>'.repeat(depth)}`
