@@ -1,0 +1,102 @@
+name: Android lab
+on:
+  push:
+    branches: [android-lab-build2]
+permissions:
+  contents: write
+concurrency: { group: android-lab-build2, cancel-in-progress: true }
+jobs:
+  try:
+    strategy: { fail-fast: false, matrix: { include: [{ api: 35, gpu: swangle_indirect, name: 35 }, { api: 30, gpu: swiftshader_indirect, name: 30 }] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: pnpm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v5
+        with: { cache-read-only: false }
+      - if: matrix.name == 35
+        run: node probe35.mjs
+      - run: mkdir -p /tmp/out && pnpm install --frozen-lockfile && pnpm --filter @flugpost/phone build
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          DROPBOX_CLIENT_ID: ${{ secrets.DROPBOX_CLIENT_ID }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+      # The same key for every try, so that the next app installs over the last one. The first try with 30 makes it.
+      - id: key
+        uses: actions/cache/restore@v5
+        with: { path: ~/test-key, key: app-key-1 }
+      - run: |
+          [ -f ~/test-key/flugpost.jks ] && echo "The key is there." && exit 0
+          mkdir -p ~/test-key
+          keytool -genkeypair -keystore ~/test-key/flugpost.jks -storetype PKCS12 -alias flugpost -storepass flugpost-test -keypass flugpost-test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Flugpost test"
+      - if: steps.key.outputs.cache-hit != 'true' && matrix.name == 30
+        uses: actions/cache/save@v5
+        with: { path: ~/test-key, key: app-key-1 }
+      - run: ./gradlew assembleRelease --console=plain 2>&1 | tee /tmp/out/gradle.txt; S=${PIPESTATUS[0]}; ./gradlew :app:dependencies --configuration releaseRuntimeClasspath 2>/dev/null | grep -i 'lynx' | sort -u > /tmp/out/deps.txt; unzip -l app/build/outputs/apk/release/app-release.apk | grep '\.so' > /tmp/out/libs.txt; exit $S
+        working-directory: apps/phone/android
+        env:
+          ANDROID_KEY_FILE: /home/runner/test-key/flugpost.jks
+          ANDROID_KEY_PASSWORD: flugpost-test
+      # The app itself does not have to wait for the pictures of it.
+      - if: matrix.name == 30
+        run: |
+          git init -q /tmp/apk && cd /tmp/apk && git checkout -q -b android-lab-fast-apk && cp $GITHUB_WORKSPACE/apps/phone/android/app/build/outputs/apk/release/app-release.apk flugpost.apk && git add -A
+          git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "The app from ${{ github.sha }}"
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git android-lab-fast-apk
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - run: |
+          df -h / | tail -1
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+          for i in 1 2 3 4; do yes | sdkmanager --install emulator 'system-images;android-${{ matrix.api }};google_apis;x86_64' > /tmp/sdk.txt 2>&1 && break; tail -3 /tmp/sdk.txt; sleep 8; done
+          ls $ANDROID_HOME/system-images/android-${{ matrix.api }}/google_apis/x86_64 | head -3
+          node seed.mjs
+        shell: bash
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          disable-animations: true
+          ram-size: 4096M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim
+          script: timeout -k 5 900 env LAB_ONLY= bash apps/phone/try.sh || true
+      - if: always()
+        run: |
+          ls -la apps/phone/android/app/build/outputs/apk/*/ > /tmp/out/apk.txt || true
+          git init -q /tmp/lab && cd /tmp/lab && git checkout -q -b android-lab-fast-${{ matrix.name }} && cp -r /tmp/out/. . && ([ ${{ matrix.name }} = 30 ] && cp $GITHUB_WORKSPACE/apps/phone/android/app/build/outputs/apk/release/app-release.apk flugpost.apk || true) && for f in *.png; do convert $f -resize 50% ${f%.png}.jpg && rm $f; done; git add -A
+          git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "Notes from the lab"
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git android-lab-fast-${{ matrix.name }}
+  # The package for Linux, as in release.yml.
+  linux:
+    if: ${{ !contains(github.event.head_commit.message, 'without linux') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: pnpm }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/desktop/src-tauri }
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - run: pnpm install --frozen-lockfile --filter @flugpost/desktop --filter @flugpost/web...
+      - run: pnpm --filter @flugpost/desktop build --bundles deb
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          DROPBOX_CLIENT_ID: ${{ secrets.DROPBOX_CLIENT_ID }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+      - run: |
+          git init -q /tmp/deb && cd /tmp/deb && git checkout -q -b android-lab-fast-linux && cp $GITHUB_WORKSPACE/apps/desktop/src-tauri/target/release/bundle/deb/*.deb flugpost.deb && git add -A
+          git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "The package for Linux"
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git android-lab-fast-linux
