@@ -1,6 +1,14 @@
 import { parseFeed as parse } from 'feedsmith'
 import { type Node, parseContent, safeUrl } from '../content/nodes.ts'
-import { countWords, escapeHtml, excerpt, firstImage, toLine, toText } from '../content/text.ts'
+import {
+  countWords,
+  escapeHtml,
+  excerpt,
+  firstImage,
+  titleToLine,
+  toLine,
+  toText,
+} from '../content/text.ts'
 import { hashId } from '../id.ts'
 
 export interface ParsedFeed {
@@ -107,7 +115,7 @@ export function openFeed(source: string, feedUrl: string, now = Date.now()): Ope
 
 function titleOf({ title }: Loose, feedUrl: string): string {
   // Atom also says whether it is text or HTML.
-  const own = shortTitle(toLine(title?.value ?? title ?? ''))
+  const own = shortTitle(titleToLine(title?.value ?? title ?? ''))
   // GitHub gives the feed of every person the same name.
   const person = /^https:\/\/github\.com\/([\w-]+)\.atom$/.exec(feedUrl)?.[1]
   return person && own === 'GitHub Public Timeline Feed' ? `${person} on GitHub` : own
@@ -171,7 +179,7 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   const text = toText(nodes)
   const teaser =
     (item.summary && item.content ? toText(parseContent(item.summary, url ?? base)) : '') || text
-  const title = toLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
+  const title = titleToLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
   const date = item.date ? Date.parse(item.date) : Number.NaN
   const width = Number(item.image?.width)
   const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
@@ -187,7 +195,7 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
     imageUrl: photo ?? firstImage(nodes),
     isImageSmall: Boolean(photo) && width < 400,
     tags: [
-      ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [toLine(tag)] : []))),
+      ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [titleToLine(tag)] : []))),
     ].slice(0, 12),
     words: countWords(text),
     // A date in the future would pin an article to the top for ever.

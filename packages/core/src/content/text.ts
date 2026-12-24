@@ -39,6 +39,11 @@ export const htmlToText = (html: string) => toText(parseContent(html))
 export const toLine = (html: string) =>
   (/[<&]/.test(html) ? htmlToText(html) : html).replace(/\s+/g, ' ').trim()
 
+/** Every tag but those that format a title. Such a tag is a word of it, as in "The <select> element". */
+const named =
+  /<(?!!|\/?(?:a|abbr|b|big|br|cite|code|del|em|font|i|img|ins|kbd|mark|p|q|s|small|span|strong|sub|sup|tt|u|var|wbr)\b)/gi
+export const titleToLine = (html: string) => toLine(html.replace(named, '&lt;'))
+
 export function firstImage(nodes: Node[]): string | undefined {
   for (const node of nodes) {
     if (typeof node === 'string') continue

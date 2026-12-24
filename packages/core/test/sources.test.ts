@@ -514,6 +514,14 @@ test('finds the author, the number and the picture in every kind of feed', () =>
   expect(timed.ttl).toBe(90)
 })
 
+test('keeps a tag that a title is about, and drops those that format it', () => {
+  const titleOf = (title: string) =>
+    parseFeed(rss('Blog', `<item><title>${title}</title></item>`), 'https://a.example/feed')
+      .articles[0]?.title
+  expect(titleOf('Use &lt;button&gt;, not &lt;/div&gt;')).toBe('Use <button>, not </div>')
+  expect(titleOf('&lt;b class="x"&gt;Bold&lt;/b&gt; &amp;amp; 1 &lt; 2')).toBe('Bold & 1 < 2')
+})
+
 test('knows an article without an id again, whatever its link counts', () => {
   const guidOf = (query: string) =>
     parseFeed(
