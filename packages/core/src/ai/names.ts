@@ -1,6 +1,6 @@
-/** The languages that people may write into the settings. */
+/** The languages that people may write into the settings, and feeds into their files. */
 const codes =
-  'en de fr es it pt nl pl da sv no nb nn cs sk sl hr sr bs mk bg ro hu fi et lv lt is ga cy eu ca gl af el tr ru uk be ka hy az kk uz he ar fa ur hi bn pa gu mr ta te kn ml si ne th lo km my vi id ms tl sw am zh ja ko sq'.split(
+  'en de fr es it pt nl pl da sv no nb nn cs sk sl hr sr bs mk bg ro hu fi et lv lt is ga cy eu ca gl af el tr ru uk be ka hy az kk uz he ar fa ur hi bn pa gu mr ta te kn ml si ne th lo km my vi id ms tl sw am zh ja ko sq eo mt lb fo fy gd ha so yo ig zu xh rw mg'.split(
     ' ',
   )
 
@@ -14,6 +14,7 @@ const others: Record<string, string> = {
   hochdeutsch: 'de',
   bokmal: 'no',
   nynorsk: 'no',
+  tagalog: 'tl',
   mandarin: 'zh',
   简体中文: 'zh',
   繁體中文: 'zh',
@@ -26,9 +27,10 @@ const plain = (name: string) => name.normalize('NFD').replace(/\p{M}/gu, '').toL
 /** The language itself, without a country. Both ways to write Norwegian are one here. */
 export const baseOf = (code: string) =>
   code
-    .slice(0, 2)
     .toLowerCase()
+    .replace(/[-_].*/s, '')
     .replace(/^n[bn]$/, 'no')
+    .replace(/^fil$/, 'tl')
 
 let known: Map<string, string> | undefined
 

@@ -8,7 +8,7 @@ import { rememberUndo, toast, undoLast } from '@flugpost/app/toast'
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { useArticleActions } from '../reading/actions.ts'
-import { noteEditor } from '../reading/Reader.tsx'
+import { noteEditor, useTextSize } from '../reading/Reader.tsx'
 import { sendTo } from '../reading/SendTo.tsx'
 import { focused, openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder } from '../reading/Tree.tsx'
@@ -115,12 +115,15 @@ function windowKeys(refresh: () => void, search: () => void): Record<string, () 
   }
 }
 
+const press = (button: string) => document.querySelector<HTMLButtonElement>(button)?.click()
+
 /** What each key does. The list of them is in views/settings/More.tsx. */
 export function useShortcuts(help: () => void) {
   const route = useRoute()
   const client = useClient()
   const actions = useArticleActions()
   const refresh = useRefresh(openFeeds)
+  const textSize = useTextSize()
   /** The open article, or the one that has the focus in a list. */
   const here = () => route.article ?? focused()
   const article = async () => {
@@ -207,7 +210,10 @@ export function useShortcuts(help: () => void) {
       event.preventDefault()
       openChat({ articleId: here() })
     },
-    A: () => document.querySelector<HTMLButtonElement>('[data-mark-all]')?.click(),
+    c: () => press('[data-compare]'),
+    '+': () => textSize.more?.(),
+    '-': () => textSize.less?.(),
+    A: () => press('[data-mark-all]'),
     r: () => void refresh(),
     z: () => {
       if (!undoLast()) toast(t('Nothing to undo'))

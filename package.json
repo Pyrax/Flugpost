@@ -7,7 +7,7 @@
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.19"
   },
   "scripts": {
     "demo": "pnpm --filter @flugpost/web demo",

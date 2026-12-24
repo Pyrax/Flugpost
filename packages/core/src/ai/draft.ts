@@ -32,10 +32,26 @@ export function draftFor(...about: string[]) {
 
 export const paragraphs = (texts: (string | undefined)[]) => texts.filter(Boolean).join('\n\n')
 
-/** What was there with what follows it. Some models begin anew, although they are asked not to. */
+/**
+ * What was there with what follows it. Some models begin anew, although they are asked not to, and choose other words
+ * this time. As many paragraphs as there are already are left out then.
+ */
 export function goOn(before: string, text: string): string {
   if (text.startsWith(before)) return text
-  return before.startsWith(text) ? before : paragraphs([before, text])
+  if (before.startsWith(text)) return before
+  const [old, all] = [before.split('\n\n'), text.split('\n\n')]
+  const isAnew = isAlike(old[0] ?? '', all[0] ?? '')
+  return paragraphs([before, isAnew ? all.slice(old.length).join('\n\n') : text])
+}
+
+/** Whether two paragraphs most likely say the same in other words. */
+function isAlike(one: string, other: string): boolean {
+  // Chinese has no spaces between its words.
+  const words = /\p{Script=Han}|[\p{L}\p{N}]+/gu
+  const [a, b] = [one, other].map((text) => new Set(text.toLowerCase().match(words)))
+  if (!a || !b) return false
+  const shared = [...a].filter((word) => b.has(word)).length
+  return shared >= Math.max(3, Math.max(a.size, b.size) * 0.5)
 }
 
 /** Whether an answer is meant to be JSON, readable or not. */

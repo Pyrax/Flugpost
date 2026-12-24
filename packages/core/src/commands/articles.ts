@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { isTranslation } from '../ai/rewrite.ts'
-import { translationFor } from '../ai/translate.ts'
+import { restOf, translationFor } from '../ai/translate.ts'
 import { extractArticle } from '../content/extract.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
@@ -54,7 +54,7 @@ export interface Article extends ArticleRow {
   mail?: { outside: boolean; pictures: boolean }
   /** Everything needed to compare the AI version with the original. */
   change?: AiChange
-  /** The language it is to be translated into as soon as someone opens it, see articles.translate. */
+  /** The language it, or its rest, is to be translated into as soon as someone opens it, see articles.translate. */
   translateInto?: string
 }
 
@@ -72,6 +72,8 @@ export interface AiChange {
   contentPrompt: string | null
   /** It says the same as the article in another language. */
   isTranslation: boolean
+  /** The whole article came after its beginning was translated. */
+  lacksRest: boolean
   hidden: boolean
   createdAt: number
 }
@@ -313,7 +315,7 @@ const get = command({
       FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ${put(userId)} AND s.feed_id = f.id
       LEFT JOIN marks m ON m.user_id = ${put(userId)} AND m.article_id = a.id ${aiJoin(put(userId))}
       WHERE a.id = ${put(id)} AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) LIMIT 1`
-    const [row, change, translation] = await Promise.all([
+    const [row, made, translation] = await Promise.all([
       first<
         RawRow & {
           content: string
@@ -359,10 +361,14 @@ const get = command({
     const clean = (html: string) =>
       toHtml(parseContent(html, rest.url, (url) => mayShow(url, feedUrl, host)))
     const isFull = fullContent !== null && isOutdated === 0
+    const texts = { content: clean(text), teaser: text === content ? undefined : clean(content) }
+    const change = made && {
+      ...made.change,
+      lacksRest: made.isStart && restOf({ ...texts, url: rest.url }) !== '',
+    }
     return {
       ...toRow(rest),
-      content: clean(text),
-      teaser: text === content ? undefined : clean(content),
+      ...texts,
       full: isFull,
       more:
         isFull || isWhole === 1 || !rest.url
@@ -377,25 +383,36 @@ const get = command({
       bookmarkedAt,
       mail: isMail(id) ? allowedBy(options) : undefined,
       change,
-      translateInto: translation?.language,
+      translateInto: change?.content && !change.lacksRest ? undefined : translation?.language,
     }
   },
 })
 
-async function changeOf(db: Db, userId: string, id: string): Promise<AiChange | undefined> {
-  const row = await first<Omit<AiChange, 'hidden' | 'isTranslation'> & { hidden: number }>(
+/** What AI made of an article, and whether that may cover only what its feed sent. */
+async function changeOf(
+  db: Db,
+  userId: string,
+  id: string,
+): Promise<{ change: Omit<AiChange, 'lacksRest'>; isStart: boolean } | undefined> {
+  type Row = Omit<AiChange, 'hidden' | 'isTranslation' | 'lacksRest'> & {
+    hidden: number
+    isStart: number
+  }
+  const row = await first<Row>(
     db,
     `SELECT t.title, t.excerpt, t.content, a.title AS originalTitle, a.excerpt AS originalExcerpt, t.reason, t.model, t.prompt,
-      t.content_model AS contentModel, t.content_prompt AS contentPrompt, t.hidden, t.created_at AS createdAt
+      t.content_model AS contentModel, t.content_prompt AS contentPrompt, t.hidden, t.content_is_start AS isStart, t.created_at AS createdAt
       FROM ai_texts t JOIN articles a ON a.id = t.article_id WHERE t.user_id = ? AND t.article_id = ?`,
     [userId, id],
   )
   if (!row || (row.title === null && row.excerpt === null && row.content === null)) return undefined
-  return {
-    ...row,
+  const { isStart, ...rest } = row
+  const change = {
+    ...rest,
     hidden: row.hidden === 1,
     isTranslation: isTranslation(row.contentPrompt),
   }
+  return { change, isStart: isStart === 1 && change.isTranslation }
 }
 
 const loadFull = command({

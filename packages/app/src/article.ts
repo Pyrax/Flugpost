@@ -13,7 +13,6 @@ import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMark
 import { t } from './language.ts'
 import { listenToArticle } from './speech.ts'
 import { store } from './store.ts'
-import { translateRest } from './translation.ts'
 
 /** Opening an article marks it as read, also when someone moves on before it is on the screen. */
 export function useReadOnOpen(id: string) {
@@ -67,7 +66,6 @@ export async function loadWhole(
     const note = t('The website does not offer more text than the feed.')
     const isMissed = !whole.full && isAwaited()
     remember(id, isMissed ? { isLoading: false, byHand: true, note } : undefined)
-    if (whole.full) void translateRest(client, id)
     return whole
   } catch (error) {
     remember(id, { isLoading: false, byHand: isAwaited(), note: messageOf(error) })
@@ -149,7 +147,10 @@ export function useWholeArticle(article: Article): {
   const isKnown = Boolean(settings && feeds)
   const isWanted = isKnown && isAutomatic && Boolean(url) && more !== 'no' && !answer
   useEffect(() => {
-    if (isWanted) void loadWhole(client, id)
+    if (!isWanted) return
+    // An answer is there a moment before this article changes.
+    const now = queries.getQueryData<Article>(['articles.get', { id }])
+    if (!now?.full && now?.more !== 'no') void loadWhole(client, id)
   }, [isWanted, client, id])
 
   const isLikely = more === 'likely'
