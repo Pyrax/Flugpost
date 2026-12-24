@@ -1,0 +1,138 @@
+import { fromMarkdown } from '../content/markdown.ts'
+import type { Element, Node } from '../content/nodes.ts'
+
+/**
+ * Every service writes bold text and links in its own way. The Markdown of an item becomes the same safe tree that the
+ * app shows, and each function here writes that tree in one of those ways. Nothing from the web gets through as markup.
+ */
+
+type Inline = (tag: Element['tag'], text: string, node: Element) => string
+
+const lines = (nodes: Node[], inline: Inline, safe: (text: string) => string): string => {
+  const words = (node: Node): string => {
+    if (typeof node === 'string') return safe(node.replace(/\s+/g, ' '))
+    if (node.tag === 'br') return '\n'
+    if (node.tag === 'img') return ''
+    return inline(node.tag, node.children.map(words).join(''), node)
+  }
+  const block = (node: Node, depth = 0): string => {
+    if (typeof node === 'string') return words(node).trim()
+    const { tag, children } = node
+    const pad = '   '.repeat(depth)
+    switch (tag) {
+      case 'ul':
+      case 'ol':
+        return children
+          .filter((child) => typeof child === 'object')
+          .map((item, index) => {
+            const mark = tag === 'ol' ? `${index + 1}.` : '•'
+            const isList = (child: Node) =>
+              typeof child === 'object' && (child.tag === 'ul' || child.tag === 'ol')
+            const own = item.children.filter((child) => !isList(child))
+            const inner = item.children.filter(isList).map((child) => block(child, depth + 1))
+            return [`${pad}${mark} ${own.map(words).join('').trim()}`, ...inner].join('\n')
+          })
+          .join('\n')
+      case 'blockquote':
+      case 'figure':
+        return children
+          .map((child) => block(child))
+          .filter(Boolean)
+          .join('\n')
+      case 'pre':
+        return inline(tag, safe(wordsOf(children)).trim(), node)
+      case 'hr':
+        return ''
+      case 'tr':
+        return children.map((cell) => words(cell).trim()).join(' | ')
+      case 'table':
+        return children.map((row) => block(row)).join('\n')
+      default:
+        return words(node).trim()
+    }
+  }
+  return nodes
+    .map((node) => block(node))
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+const wordsOf = (nodes: Node[]): string =>
+  nodes.map((node) => (typeof node === 'string' ? node : wordsOf(node.children))).join('')
+
+const attribute = (text: string) => escapeMarkup(text).replace(/"/g, '&quot;')
+/** Chats decode these three and show every other code as it is. */
+const escapeMarkup = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+const isTitle = (tag: string) => /^h\d$/.test(tag)
+const isStrong = (tag: string) => tag === 'strong' || isTitle(tag)
+/** A mark around a space at the edge would not be read as a mark. */
+const around = (mark: string, text: string) =>
+  text.trim() ? text.replace(/^(\s*)([\s\S]*?)(\s*)$/, `$1${mark}$2${mark}$3`) : text
+
+/** For services that only know text. Links stand behind their words. */
+export const asText = (markdown: string) =>
+  lines(
+    fromMarkdown(markdown),
+    (tag, text, { href }) =>
+      tag === 'a' && href && !text.includes(href) ? `${text} (${href})` : text,
+    (text) => text,
+  )
+
+/** Telegram knows a handful of tags and refuses everything else. */
+export const asTelegram = (markdown: string) =>
+  lines(
+    fromMarkdown(markdown),
+    (tag, text, { href }) => {
+      if (tag === 'a' && href) return `<a href="${attribute(href)}">${text}</a>`
+      if (isStrong(tag)) return `<b>${text}</b>`
+      const name = { em: 'i', s: 's', code: 'code', pre: 'pre' }[tag as string]
+      return name ? `<${name}>${text}</${name}>` : text
+    },
+    escapeMarkup,
+  )
+
+const chat = (markdown: string, safe: (text: string) => string) =>
+  lines(
+    fromMarkdown(markdown),
+    (tag, text, { href }) => {
+      if (tag === 'a' && href)
+        return `<${href.replace(/[|>]/g, encodeURIComponent)}|${text.replaceAll('|', '¦')}>`
+      if (isStrong(tag)) return around('*', text.replaceAll('*', ''))
+      if (tag === 'em') return around('_', text)
+      if (tag === 's') return around('~', text)
+      if (tag === 'code') return `\`${text}\``
+      if (tag === 'pre') return `\`\`\`${text}\`\`\``
+      return text
+    },
+    safe,
+  )
+
+export const asSlack = (markdown: string) => chat(markdown, escapeMarkup)
+/** Google Chat shows codes such as &lt; as they are, but would call everyone for <users/all>. */
+export const asGoogleChat = (markdown: string) =>
+  chat(markdown, (text) => text).replace(/<(?=users?\/)/gi, '‹')
+
+/** HTML for wikis, mails and chats. Every tag is closed, because some of them read XML. */
+export function asHtml(markdown: string): string {
+  const write = (node: Node): string => {
+    if (typeof node === 'string') return escapeMarkup(node)
+    const { tag, children, href, src, alt } = node
+    if (tag === 'br' || tag === 'hr') return `<${tag} />`
+    if (tag === 'img')
+      return src ? `<img src="${attribute(src)}" alt="${attribute(alt ?? '')}" />` : ''
+    const inner = children.map(write).join('')
+    if (tag === 'video' || tag === 'audio' || tag === 'embed')
+      return src ? `<p><a href="${attribute(src)}">${attribute(src)}</a></p>` : ''
+    if (tag === 'a') return href ? `<a href="${attribute(href)}">${inner}</a>` : inner
+    if (tag === 'figure') return children.map((child) => `<p>${write(child)}</p>`).join('')
+    if (tag === 'figcaption') return `<em>${inner}</em>`
+    return `<${tag}>${inner}</${tag}>`
+  }
+  return fromMarkdown(markdown).map(write).join('\n')
+}
+
+/** Cards of Microsoft Teams know links, lists and bold text, but no headings. */
+export const withoutHeadings = (markdown: string) =>
+  markdown.replace(/^#{1,6}\s+(.+)$/gm, (_, text: string) => `**${text.replaceAll('**', '')}**`)

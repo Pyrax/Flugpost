@@ -26,7 +26,11 @@ export function toText(nodes: Node[]): string {
     else if (node.tag === 'td' || node.tag === 'th') text += ' '
   }
   for (const node of nodes) walk(node)
-  return text.replace(/[ \t]*\n[ \t\n]*/g, '\n').trim()
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n')
 }
 
 export const htmlToText = (html: string) => toText(parseContent(html))

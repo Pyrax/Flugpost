@@ -90,6 +90,7 @@ export const settingsShape = {
       quietFrom: hour.default('22:00'),
       quietTo: hour.default('07:00'),
       quiet: z.boolean().default(true).describe('Hold notifications during quiet hours'),
+      alertsAnytime: z.boolean().default(false).describe('Alerts come even during quiet hours'),
       channels: z
         .array(z.enum(['app', 'push']))
         .default(['app'])

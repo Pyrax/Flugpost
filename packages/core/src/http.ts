@@ -7,6 +7,8 @@ export interface HttpResponse {
   url: string
   /** Set when every redirect was permanent, so the new address can be remembered. */
   movedTo?: string
+  /** Set when a redirect turned a request with content into one without, so what was sent did not get there. */
+  turnedToGet?: boolean
   text: string
   headers: { get(name: string): string | null }
 }
@@ -31,13 +33,21 @@ export const userAgent = 'Flugpost/0.1 (+https://github.com/Pyrax/Flugpost)'
 
 /** Whether an address names this device or the network at home. */
 export function isAtHome(url: string): boolean {
-  const host = (/^\w+:\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)/.exec(url)?.[1] ?? '').toLowerCase()
+  const host = (/^\w+:\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)/.exec(url)?.[1] ?? '')
+    .toLowerCase()
+    .replace(/\.$/, '')
   if (host.startsWith('[')) return /^\[(::1?\]|::ffff:|f[cd]|fe[89ab])/.test(host)
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host))
     return /^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(
       host,
     )
-  return !host.includes('.') || /\.(local|localhost|lan|internal|home|home\.arpa)$/.test(host)
+  // Any other number, such as 127.1 or 0x7f000001, is a trick to hide one of these.
+  if (/^[\dx][\da-fx.]*$/.test(host) && !/\.[a-z][a-z-]+$/.test(host)) return true
+  return (
+    !host.includes('.') ||
+    /\.(local|localhost|lan|internal|home|home\.arpa)$/.test(host) ||
+    /(^|\.)fritz\.box$/.test(host)
+  )
 }
 
 /** A feed from the web must not make the app open pages at home. A feed at home may. */
@@ -50,6 +60,8 @@ const names = new Map<string, string>([
 
 /** Decodes a body with the charset from the header, the byte order mark or the XML declaration. */
 export function decodeBody(bytes: Uint8Array, contentType?: string | null): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 1024))
   const declared =
     /charset=["']?([\w-]+)/i.exec(contentType ?? '')?.[1] ??
@@ -65,6 +77,15 @@ export function decodeBody(bytes: Uint8Array, contentType?: string | null): stri
 }
 
 const redirects = new Set([301, 302, 303, 307, 308])
+/** Headers that may follow a redirect to another website. Any other could be a key. */
+const harmless = new Set([
+  'accept',
+  'accept-language',
+  'content-type',
+  'if-modified-since',
+  'if-none-match',
+  'user-agent',
+])
 
 /**
  * Builds an Http from any fetch that can leave redirects to us. `check` sees every address on the way
@@ -80,8 +101,10 @@ export const httpOver =
     const signal = AbortSignal.timeout(timeout)
     let { method = 'GET', body } = options
     const headers = new Headers({ 'User-Agent': userAgent, ...options.headers })
+    if (!URL.canParse(address)) throw new UserError('This is not a web address.')
     let url = new URL(address)
     let permanent = true
+    let turnedToGet = false
     for (let hop = 0; hop < 7; hop++) {
       if (url.protocol !== 'https:' && url.protocol !== 'http:')
         throw new UserError('Only web addresses work here.')
@@ -98,6 +121,7 @@ export const httpOver =
           status: response.status,
           url: url.href,
           movedTo: hop > 0 && permanent ? url.href : undefined,
+          turnedToGet: turnedToGet || undefined,
           text,
           headers: response.headers,
         }
@@ -105,11 +129,18 @@ export const httpOver =
       await response.body?.cancel()
       permanent &&= response.status === 301 || response.status === 308
       const next = new URL(location, url)
-      // A key for one website must not follow the redirect to another.
-      if (next.origin !== url.origin) headers.delete('Authorization')
-      if (response.status === 303 || (method === 'POST' && response.status < 303)) {
+      if (!own && !mayOpen(next.href, address))
+        throw new UserError('This website leads to an address on your own network.')
+      // A key for one website must not follow the redirect to another. Services have many names for its header.
+      const isSame = next.host === url.host
+      if (!isSame || (url.protocol === 'https:' && next.protocol === 'http:'))
+        for (const name of [...headers.keys()]) if (!harmless.has(name)) headers.delete(name)
+      // Many servers at home only send people to their address with https, and mean the same request there.
+      const isMeant = response.status > 303 || (isSame && next.pathname === url.pathname)
+      if (method !== 'GET' && (response.status === 303 || !isMeant)) {
         method = 'GET'
         body = undefined
+        turnedToGet = true
       }
       url = next
     }

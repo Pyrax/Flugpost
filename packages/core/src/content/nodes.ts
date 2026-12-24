@@ -117,6 +117,8 @@ const dropped = new Set([
   'dialog',
   'nav',
 ])
+/** No article nests this far. Every step down costs room on the stack of the functions that walk the tree. */
+const deepest = 60
 const voids = new Set<string>(['br', 'hr', 'img', 'embed'])
 
 export function parseContent(html: string, baseUrl?: string | null): Node[] {
@@ -140,7 +142,8 @@ export function parseContent(html: string, baseUrl?: string | null): Node[] {
         }
         const element = build(tag, attributes, baseUrl)
         if (element) top().children.push(element)
-        stack.push({ name, element: element && !voids.has(tag) ? element : top() })
+        const isOpen = element && !voids.has(tag) && stack.length < deepest
+        stack.push({ name, element: isOpen ? element : top() })
       },
       ontext(text) {
         if (skipping === 0) top().children.push(text)

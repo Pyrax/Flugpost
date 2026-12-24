@@ -1,7 +1,6 @@
-import { marked } from 'marked'
-import { escapeHtml } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
-import type { HttpResponse } from '../http.ts'
+import { type HttpResponse, isAtHome } from '../http.ts'
+import { asHtml, asText } from './formats.ts'
 import type { Item, Request } from './types.ts'
 
 /** Sends one request and turns refusals into sentences. */
@@ -25,23 +24,33 @@ export async function request(
     if (error instanceof UserError) throw error
     throw new UserError(`${new URL(url).host} could not be reached.`)
   }
-  if (response.ok) return response
   const { host } = new URL(url)
-  const { status } = response
-  throw new UserError(
-    status === 401 || status === 403
-      ? `${host} did not accept the key or password.`
-      : status === 404
-        ? `${host} knows nothing at this address. Check what you entered.`
-        : status === 429
-          ? `${host} wants fewer messages at a time.`
-          : `${host} answered with error ${status}${detailOf(response.text)}`,
-  )
+  // A page that answers instead of the service, such as a sign-in, looks like a success. Scripts of Google really do this.
+  if (response.turnedToGet && !/\.googleusercontent\.com$/.test(new URL(response.url).hostname))
+    throw new UserError(`${host} leads to another address: ${response.url}. Enter that one.`)
+  if (response.ok) return response
+  throw refusal(url, response)
 }
 
-/** Many services explain an error in JSON. */
+export function refusal(url: string, { status, text }: HttpResponse): UserError {
+  const { host } = new URL(url)
+  if (status === 401) return new UserError(`${host} did not accept the key or password.`)
+  if (status === 403)
+    return new UserError(
+      `${host} does not allow this. Check the key and what it may do${detailOf(text)}`,
+    )
+  if (status === 404)
+    return new UserError(`${host} knows nothing at this address. Check what you entered.`)
+  if (status === 429) return new UserError(`${host} wants fewer messages at a time.`)
+  return new UserError(`${host} answered with error ${status}${detailOf(text)}`)
+}
+
+/** Many services explain an error in JSON, as a text, in a list or for each field. */
 function detailOf(text: string): string {
-  const said = /"(?:message|error|description|detail|errmsg)"\s*:\s*"([^"]{3,200})"/.exec(text)?.[1]
+  const said =
+    /"(?:message|error|description|detail|errmsg|msg|errorMessages|errors)"\s*:\s*(?:\[\s*|\{\s*"[^"]*"\s*:\s*)*"([^"]{3,200})"/.exec(
+      text,
+    )?.[1]
   return said ? `: ${said}` : '.'
 }
 
@@ -60,7 +69,13 @@ export const parsed = <T>(response: HttpResponse): T => {
 
 /** Joins an address that a person typed with a path. */
 export const at = (address: string, path: string) =>
-  `${(/^https?:\/\//i.test(address) ? address : `https://${address}`).replace(/\/+$/, '')}${path}`
+  `${complete(address).replace(/\/+$/, '')}${path}`
+
+/** Services at home rarely have a certificate. */
+export const complete = (address: string) =>
+  /^https?:\/\//i.test(address)
+    ? address
+    : `${isAtHome(`http://${address}`) ? 'http' : 'https'}://${address}`
 
 export const bearer = (key = '') => ({ Authorization: `Bearer ${key}` })
 
@@ -82,15 +97,22 @@ export const withNote = (item: Item) => [item.note, item.text].filter(Boolean).j
 
 /** A message without formatting, for services that only know text. */
 export const plain = (item: Item, length = 3000) =>
-  cut(
-    [item.kind === 'summary' ? item.markdown : withNote(item), item.url]
-      .filter(Boolean)
-      .join('\n\n') || item.title,
-    length,
-  )
+  [
+    cut(item.kind === 'summary' ? asText(item.markdown) : withNote(item), length) || item.title,
+    item.url,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+
+/** Where a tap on a message leads: to the article, or to the summary in Flugpost. */
+export const linkOf = (item: Item, { host }: Context) =>
+  item.url ??
+  (host.url && (item.kind === 'summary' ? `${host.url}/#/summaries/${item.id}` : host.url))
 
 export const linked = (item: Item) =>
-  item.url ? `[${item.title.replace(/[[\]]/g, '')}](${item.url})` : `**${item.title}**`
+  item.url
+    ? `[${item.title.replace(/[[\]]/g, '')}](${item.url.replace(/\(/g, '%28').replace(/\)/g, '%29')})`
+    : `**${item.title}**`
 
 /** Finds what a person named in a list from the service. Names are rarely typed exactly. */
 export const pick = <T>(list: T[] = [], name = '', nameOf: (entry: T) => string) => {
@@ -102,17 +124,13 @@ export const pick = <T>(list: T[] = [], name = '', nameOf: (entry: T) => string)
 }
 
 /** For services that know neither Markdown nor plain text. */
-export const toHtml = (item: Item) =>
-  marked
-    // The articles come from the web, so their Markdown must not bring HTML along.
-    .parse(escapeHtml(asMarkdown(item)).replaceAll('&gt; ', '> '), { async: false })
-    // Confluence reads XML, where every tag has to be closed.
-    .replace(/<(img|br|hr|input)\b([^>]*?)\s*\/?>/g, '<$1$2 />')
+export const toHtml = (item: Item) => asHtml(asMarkdown(item))
 
 /** The article as Markdown with a link to where it came from. */
 export const asMarkdown = (item: Item) =>
   [
-    item.url && `[${item.outlet || new URL(item.url).host}](${item.url})`,
+    item.url &&
+      `[${item.outlet || new URL(item.url).host}](${/[()\s]/.test(item.url) ? `<${item.url}>` : item.url})`,
     item.note && `> ${item.note.replace(/\n/g, '\n> ')}`,
     item.markdown || item.text,
   ]

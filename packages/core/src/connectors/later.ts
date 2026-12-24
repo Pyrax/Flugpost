@@ -1,3 +1,4 @@
+import { asHtml } from './formats.ts'
 import { at, basic, bearer, formOf, parsed, request, withNote } from './request.ts'
 import type { Connector } from './types.ts'
 
@@ -14,12 +15,26 @@ export const later: Connector[] = [
     help: 'Copy the access token from this page.',
     link: 'https://readwise.io/access_token',
     fields: [key],
-    suggests,
-    async send(context, { key }, item) {
-      await request(context, 'https://readwise.io/api/v3/save/', {
-        headers: { Authorization: `Token ${key}` },
+    suggests: { bookmarks: true, summaries: true },
+    takes: ['bookmarks', 'summaries', 'alerts'],
+    updates: true,
+    async send(context, { key }, item, log) {
+      const headers = { Authorization: `Token ${key}` }
+      const known = (await log.find(item.id))?.path
+      if (known) {
+        await request(context, `https://readwise.io/api/v3/update/${known}/`, {
+          method: 'PATCH',
+          headers,
+          json: { notes: item.note ?? '', tags: item.tags },
+        })
+        return
+      }
+      const answer = await request(context, 'https://readwise.io/api/v3/save/', {
+        headers,
         json: {
+          // Every document needs an address. A summary has none of its own and brings its text along.
           url: item.url ?? `https://flugpost.invalid/${item.id}`,
+          html: item.url ? undefined : asHtml(item.markdown),
           title: item.title,
           author: item.author ?? undefined,
           summary: item.text || undefined,
@@ -30,6 +45,8 @@ export const later: Connector[] = [
           saved_using: 'Flugpost',
         },
       })
+      const { id } = parsed<{ id?: string }>(answer)
+      if (id) await log.keep(item.id, id, '')
     },
   },
   {
@@ -43,10 +60,9 @@ export const later: Connector[] = [
     ],
     suggests,
     async send(context, { user, password }, item) {
-      if (!item.url) return
       await request(context, 'https://www.instapaper.com/api/add', {
         headers: basic(user, password),
-        form: { url: item.url, title: item.title, selection: withNote(item).slice(0, 1000) },
+        form: { url: item.url ?? '', title: item.title, selection: withNote(item).slice(0, 1000) },
       })
     },
   },
@@ -59,7 +75,6 @@ export const later: Connector[] = [
     fields: [{ ...key, label: 'Test token' }],
     suggests,
     async send(context, { key }, item) {
-      if (!item.url) return
       await request(context, 'https://api.raindrop.io/rest/v1/raindrop', {
         headers: bearer(key),
         json: {
@@ -82,10 +97,9 @@ export const later: Connector[] = [
     fields: [{ ...key, label: 'API token' }],
     suggests,
     async send(context, { key = '' }, item) {
-      if (!item.url) return
       const query = formOf({
         auth_token: key,
-        url: item.url,
+        url: item.url ?? '',
         description: item.title.slice(0, 255),
         extended: withNote(item).slice(0, 5000),
         tags: item.tags.map((tag) => tag.replace(/\s+/g, '-')).join(' '),
@@ -102,7 +116,6 @@ export const later: Connector[] = [
     fields: [address('https://keep.example.org'), key],
     suggests,
     async send(context, { url = '', key }, item) {
-      if (!item.url) return
       const headers = bearer(key)
       const { id } = parsed<{ id: string }>(
         await request(context, at(url, '/api/v1/bookmarks'), {
@@ -126,7 +139,6 @@ export const later: Connector[] = [
     suggests,
     updates: true,
     async send(context, { url = '', key }, item) {
-      if (!item.url) return
       await request(context, at(url, '/api/bookmarks/'), {
         headers: { Authorization: `Token ${key}` },
         json: {
@@ -144,11 +156,10 @@ export const later: Connector[] = [
     id: 'readeck',
     name: 'Readeck',
     group: 'later',
-    help: 'Create a token in Readeck under Settings, API Tokens.',
+    help: 'Create a token in Readeck under Settings, API Tokens. Your notes stay in Flugpost, because Readeck has none.',
     fields: [address('https://read.example.org'), key],
     suggests,
     async send(context, { url = '', key }, item) {
-      if (!item.url) return
       await request(context, at(url, '/api/bookmarks'), {
         headers: bearer(key),
         json: { url: item.url, title: item.title, labels: item.tags },
@@ -163,7 +174,6 @@ export const later: Connector[] = [
     fields: [{ ...address(''), value: 'https://cloud.linkwarden.app' }, key],
     suggests,
     async send(context, { url = '', key }, item) {
-      if (!item.url) return
       await request(context, at(url, '/api/v1/links'), {
         headers: bearer(key),
         json: {
@@ -179,7 +189,7 @@ export const later: Connector[] = [
     id: 'wallabag',
     name: 'wallabag',
     group: 'later',
-    help: 'Create a client in wallabag under API clients management. It has an ID and a secret.',
+    help: 'Create a client in wallabag under API clients management. It has an ID and a secret. Your notes stay in Flugpost, because wallabag only knows notes on a passage.',
     fields: [
       { ...address(''), value: 'https://app.wallabag.it' },
       { id: 'client', label: 'Client ID' },
@@ -190,7 +200,6 @@ export const later: Connector[] = [
     suggests,
     updates: true,
     async send(context, { url = '', client = '', secret = '', user = '', password = '' }, item) {
-      if (!item.url) return
       const { access_token: token } = parsed<{ access_token: string }>(
         await request(context, at(url, '/oauth/v2/token'), {
           form: {

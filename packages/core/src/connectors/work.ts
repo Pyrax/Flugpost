@@ -283,6 +283,16 @@ export const security: Connector[] = [
       },
     ],
     suggests: { alerts: true },
+    takes: ['alerts'],
+    async check(context, { key }) {
+      // A test opens an incident that wakes someone, so it is closed in the next moment.
+      const test = { routing_key: key, dedup_key: `flugpost-test-${context.now()}` }
+      const send = (json: object) =>
+        request(context, 'https://events.pagerduty.com/v2/enqueue', { json: { ...test, ...json } })
+      const payload = { summary: 'Flugpost is connected', source: 'Flugpost', severity: 'info' }
+      await send({ event_action: 'trigger', payload })
+      await send({ event_action: 'resolve' })
+    },
     async send(context, { key, severity }, item) {
       await request(context, 'https://events.pagerduty.com/v2/enqueue', {
         json: {

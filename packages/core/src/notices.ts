@@ -2,7 +2,8 @@ import { readConnections } from './connectors/connections.ts'
 import { type Context, type PushSubscription, UserError } from './context.ts'
 import { first, type Statement } from './db.ts'
 import { newId } from './id.ts'
-import { readSettings, readValue, type Settings, writeValue } from './settings.ts'
+import { isQuiet } from './quiet.ts'
+import { readSettings, readValue, writeValue } from './settings.ts'
 
 export type NoticeStatus = 'new' | 'seen' | 'held' | 'asking' | 'rejected'
 
@@ -75,23 +76,6 @@ export async function announceNews(context: Context): Promise<void> {
     writeValue(userId, 'news-sent', now, now),
   ])
   changed('notices')
-}
-
-export function isQuiet(
-  notifications: Settings['notifications'],
-  timeZone: string,
-  now: number,
-): boolean {
-  if (!notifications.quiet || notifications.quietFrom === notifications.quietTo) return false
-  const time = new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone,
-  }).format(now)
-  const { quietFrom, quietTo } = notifications
-  return quietFrom < quietTo
-    ? time >= quietFrom && time < quietTo
-    : time >= quietFrom || time < quietTo
 }
 
 const pushKey = 'secret:push'

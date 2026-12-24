@@ -4,7 +4,7 @@ import { play } from '@flugpost/app/feedback'
 import { t } from '@flugpost/app/language'
 import { speech } from '@flugpost/app/speech'
 import { dismiss, toasts } from '@flugpost/app/toast'
-import type { Plugin } from '@flugpost/core'
+import { isHeld, type Plugin } from '@flugpost/core'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { around, isDark, look, lookOf, rootSize, useColors, useMode } from './look.ts'
 import { bridge, listen } from './native.ts'
@@ -348,16 +348,21 @@ function useTimeZone() {
 /** A sound for alerts that arrive while someone looks at the app. Notifications are for the time after that. */
 function useAlerts() {
   const { data: notices } = useData('notices.list', { status: 'new' })
+  const { data: settings } = useData('settings.get')
   const seen = useRef<Set<string>>(undefined)
   const client = useClient()
   const { view } = places.use().at(-1) as Place
   useEffect(() => {
-    if (!notices) return
+    if (!notices || !settings) return
+    const { notifications, timeZone } = settings
     const known = seen.current
     seen.current = new Set(notices.map(({ id }) => id))
-    const fresh = notices.filter(({ id }) => known && !known.has(id))
+    const fresh = notices.filter(
+      ({ id, kind }) =>
+        known && !known.has(id) && !isHeld(notifications, timeZone, Date.now(), kind),
+    )
     if (fresh.length > 0) play(fresh.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
-  }, [notices])
+  }, [notices, settings])
   useEffect(() => {
     if (view === 'alerts' && notices?.length) void client.call('notices.see', {}).catch(() => {})
   }, [view, notices, client])

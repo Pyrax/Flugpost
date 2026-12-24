@@ -12,7 +12,7 @@ import {
 } from '@flugpost/app/lists'
 import { canListen, listenToArticle, pause, speech } from '@flugpost/app/speech'
 import { dismiss, toasts } from '@flugpost/app/toast'
-import type { Plugin } from '@flugpost/core'
+import { isHeld, type Notice, type Plugin } from '@flugpost/core'
 import { Bell, Blocks, Settings as Gear, MessageCircle, Search } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -727,12 +727,18 @@ function useAlerts() {
   const route = useRoute()
   useEffect(() => {
     if (!notices || !settings) return
+    const { notifications, timeZone } = settings
+    const { channels, enabled } = notifications
     const known = seen.current
-    seen.current = new Set(notices.map(({ id }) => id))
+    // What is held at night stays unknown, so it still shows up in the morning.
+    const isDue = ({ id, kind }: Notice) =>
+      !known || known.has(id) || !isHeld(notifications, timeZone, Date.now(), kind)
+    seen.current = new Set(notices.filter(isDue).map(({ id }) => id))
     if (!known) return
-    const { channels, enabled } = settings.notifications
     // A connection may want to hear about new articles although this screen does not.
-    const fresh = notices.filter(({ id, kind }) => !known.has(id) && (kind !== 'news' || enabled))
+    const fresh = notices.filter(
+      (notice) => !known.has(notice.id) && isDue(notice) && (notice.kind !== 'news' || enabled),
+    )
     if (fresh.length === 0) return
     play(fresh.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
     if (!channels.includes('app')) return

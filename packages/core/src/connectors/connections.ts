@@ -10,6 +10,8 @@ export interface Connection {
   values: Values
   sends: Sends
   createdAt: number
+  /** When a choice was turned on later. What came before is not sent afterwards. */
+  since?: Partial<Record<keyof Sends, number>>
 }
 
 const key = 'secret:connections'

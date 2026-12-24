@@ -44,6 +44,7 @@ export {
   userAgent,
 } from './http.ts'
 export type { Manifest, Plugin } from './plugins.ts'
+export { isHeld } from './quiet.ts'
 export type { RuleSpec } from './rules.ts'
 export { type AiChoices, type Settings, settingsSchema } from './settings.ts'
 export type { Source, Summary, SummaryKind } from './summaries.ts'

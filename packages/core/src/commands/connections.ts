@@ -1,17 +1,27 @@
 import { z } from 'zod'
 import { type Connection, readConnections, writeConnections } from '../connectors/connections.ts'
 import { connectorOf, connectors } from '../connectors/index.ts'
-import { type Connector, groups, type Item, type Values } from '../connectors/types.ts'
+import { complete as completeAddress } from '../connectors/request.ts'
+import {
+  type Connector,
+  groups,
+  type Item,
+  type Sends,
+  takesOf,
+  type Values,
+} from '../connectors/types.ts'
 import { type Context, command, UserError } from '../context.ts'
-import { sendNow, stateOf } from '../deliver.ts'
+import { sendAgain, sendNow, stateOf } from '../deliver.ts'
 import { newId } from '../id.ts'
 import { articleItem, summaryItem } from '../saving.ts'
 
+const wish = (text: string) => z.boolean().optional().describe(text)
+/** What was not named stays as it was. */
 const sends = z.object({
-  bookmarks: z.boolean().default(false).describe('Every article you bookmark or write a note on'),
-  summaries: z.boolean().default(false).describe('Every written summary'),
-  alerts: z.boolean().default(false).describe('Every alert'),
-  news: z.boolean().default(false).describe('The message about new articles'),
+  bookmarks: wish('Every article you bookmark or write a note on'),
+  summaries: wish('Every written summary'),
+  alerts: wish('Every alert'),
+  news: wish('The message about new articles'),
 })
 
 const available = (context: Context) =>
@@ -23,6 +33,18 @@ async function find(context: Context, id: string): Promise<Connection> {
   return connection
 }
 
+/** Something a connector cannot use must not look as if it were on. */
+const onlyTaken = (connector: Connector, wishes: Partial<Sends>): Sends => {
+  const taken = takesOf(connector)
+  const has = (what: keyof Sends) => taken.includes(what) && Boolean(wishes[what])
+  return {
+    bookmarks: has('bookmarks'),
+    summaries: has('summaries'),
+    alerts: has('alerts'),
+    news: has('news'),
+  }
+}
+
 /** Checks the fields and completes them. Secrets that were left empty keep their old value. */
 async function complete(
   context: Context,
@@ -31,14 +53,31 @@ async function complete(
   old: Values = {},
 ): Promise<Values> {
   const values: Values = {}
-  for (const { id, label, optional, secret } of connector.fields) {
-    const value = entered[id]?.trim() || (secret ? old[id] : '') || ''
+  for (const { id, label, optional, secret, isPrivate } of connector.fields) {
+    const value = entered[id]?.trim() || (secret || isPrivate ? old[id] : '') || ''
     if (!value && !optional) throw new UserError(`${label} is missing.`)
-    if (id === 'url' && value && !/^(https?:\/\/)?[^\s/]+/i.test(value))
-      throw new UserError(`${label} does not look right.`)
-    values[id] = value
+    values[id] = id === 'url' && value ? completeAddress(value) : value
+    if (id === 'url' && value && !isAddress(value))
+      throw new UserError(`${label}: “${value}” is not a web address.`)
   }
   return connector.prepare ? connector.prepare(context, values) : values
+}
+
+const isAddress = (text: string) => {
+  if (/^(?!https?:)\w+:\/\//i.test(text)) return false
+  try {
+    return Boolean(new URL(completeAddress(text)).hostname)
+  } catch {
+    return false
+  }
+}
+
+/** Finds out whether a connection works, with a test message wherever only its owner sees it. */
+async function tryOut(context: Context, connection: Connection): Promise<{ isSent: boolean }> {
+  const check = connectorOf(connection.connector)?.check
+  if (check) await check(context, connection.values)
+  else await sendNow(context, connection, example(context))
+  return { isSent: !check }
 }
 
 const example = (context: Context): Item => ({
@@ -53,7 +92,9 @@ const example = (context: Context): Item => ({
   publishedAt: context.now(),
   file: {
     path: 'Flugpost is connected.md',
+    otherPath: 'Flugpost is connected again.md',
     content: '# Flugpost is connected\n\nThis is a test. You can delete this file.\n',
+    source: { kind: 'article', id: 'test' },
   },
 })
 
@@ -71,7 +112,7 @@ const list = command({
         // Everything but secrets, so that it can be shown and changed.
         values: Object.fromEntries(
           connectorOf(connector)?.fields.flatMap((field) =>
-            field.secret ? [] : [[field.id, values[field.id] ?? '']],
+            field.secret || field.isPrivate ? [] : [[field.id, values[field.id] ?? '']],
           ) ?? [],
         ),
         ...(await stateOf(context, id)),
@@ -87,13 +128,35 @@ const catalog = command({
   run: async (context) => ({
     groups,
     connectors: available(context).map(
-      ({ send: _, prepare: __, isAvailable: ___, ...connector }) => connector,
+      ({ send: _, prepare: __, isAvailable: ___, check, ...connector }) => ({
+        ...connector,
+        takes: takesOf(connector),
+        /** False where a test would be seen by others, so only the key is checked. */
+        sendsTest: !check,
+      }),
     ),
   }),
 })
 
+/** What a connection gets from now on. What was saved while a choice was off is not sent afterwards. */
+function wishing(
+  { now }: Context,
+  connector: Connector,
+  old: Connection | undefined,
+  wishes?: Partial<Sends>,
+): Pick<Connection, 'sends' | 'since'> {
+  const next = onlyTaken(connector, {
+    ...(old?.sends ?? (wishes ? {} : connector.suggests)),
+    ...wishes,
+  })
+  const since = { ...old?.since }
+  for (const what of takesOf(connector))
+    if (next[what] && old && !old.sends[what]) since[what] = now()
+  return { sends: next, since }
+}
+
 const connect = command({
-  summary: 'Connect a service, or change a connection. Sends a test first.',
+  summary: 'Connect a service, or change a connection. Finds out first whether it works.',
   effect: 'write',
   access: 'person',
   input: z.object({
@@ -101,8 +164,8 @@ const connect = command({
     connector: z.string(),
     name: z.string().trim().max(60).optional(),
     values: z.record(z.string(), z.string().max(2000)),
-    sends: sends.partial().optional(),
-    test: z.boolean().default(true).describe('Send a test before saving'),
+    sends: sends.optional(),
+    test: z.boolean().default(true).describe('Find out whether it works before saving'),
   }),
   async run(context, { id, connector: kind, name, values, sends: wishes, test }) {
     const connector = available(context).find((entry) => entry.id === kind)
@@ -114,15 +177,16 @@ const connect = command({
       connector: kind,
       name: name || old?.name || connector.name,
       values: await complete(context, connector, values, old?.values),
-      sends: sends.parse({ ...(old?.sends ?? connector.suggests), ...wishes }),
+      ...wishing(context, connector, old, wishes),
       createdAt: old?.createdAt ?? context.now(),
     }
-    if (test) await sendNow(context, connection, example(context), connector)
+    const isSame = JSON.stringify(connection.values) === JSON.stringify(old?.values)
+    const result = test && !isSame ? await tryOut(context, connection) : { isSent: false }
     await writeConnections(
       context,
       old ? all.map((entry) => (entry === old ? connection : entry)) : [...all, connection],
     )
-    return { id: connection.id }
+    return { id: connection.id, ...result }
   },
 })
 
@@ -133,16 +197,16 @@ const change = command({
   input: z.object({
     id: z.string(),
     name: z.string().trim().min(1, 'Enter a name.').max(60).optional(),
-    sends: sends.partial().optional(),
+    sends: sends.optional(),
   }),
   async run(context, { id, name, sends: wishes }) {
     const connection = await find(context, id)
+    const connector = connectorOf(connection.connector)
+    if (!connector) throw new UserError('This connection no longer works in this version.')
     const next = {
       ...connection,
       name: name ?? connection.name,
-      sends: { ...connection.sends, ...wishes },
-      // What was saved while this was off is not sent afterwards.
-      createdAt: wishes ? context.now() : connection.createdAt,
+      ...wishing(context, connector, connection, wishes),
     }
     const all = await readConnections(context)
     await writeConnections(
@@ -170,14 +234,27 @@ const remove = command({
   },
 })
 
-const test = command({
-  summary: 'Send a test to a connected service',
+const retry = command({
+  summary: 'Send everything again that did not arrive at a connected service',
   effect: 'write',
   access: 'person',
   input: z.object({ id: z.string() }),
   async run(context, { id }) {
-    await sendNow(context, await find(context, id), example(context))
+    await sendAgain(context, (await find(context, id)).id)
+    return stateOf(context, id)
+  },
+})
+
+const test = command({
+  summary:
+    'Find out whether a connected service still works, with a test message where only its owner sees it',
+  effect: 'write',
+  access: 'person',
+  input: z.object({ id: z.string() }),
+  async run(context, { id }) {
+    const result = await tryOut(context, await find(context, id))
     context.changed('connections')
+    return result
   },
 })
 
@@ -210,5 +287,6 @@ export const connectionCommands = {
   'connections.change': change,
   'connections.remove': remove,
   'connections.test': test,
+  'connections.retry': retry,
   'connections.send': send,
 }

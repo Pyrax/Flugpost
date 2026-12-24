@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { createSession, createUser, login, readSession, setPassword } from '../src/accounts.ts'
+import type { FileLog } from '../src/careful.ts'
 import { connectors } from '../src/connectors/index.ts'
 import { forUser, type Host } from '../src/context.ts'
 import type { Http } from '../src/http.ts'
@@ -194,6 +195,9 @@ test('knows how to talk to every service', async () => {
   const http: Http = async (url, options) => {
     requests.push(new URL(url).host)
     bodies[current] = options?.body ?? ''
+    // Nothing was saved there before.
+    if (/api\.github\.com|\/vault\//.test(url) && !options?.body)
+      return { ok: false, status: 404, url, text: '', headers: new Headers() }
     const list = Object.entries(lists).find(([part]) => url.includes(part))?.[1]
     const text = list ? JSON.stringify(list) : answer
     return { ok: true, status: 200, url, text, headers: new Headers() }
@@ -226,20 +230,32 @@ test('knows how to talk to every service', async () => {
     )
     requests.length = 0
     const ready = (await connector.prepare?.(context, values)) ?? values
+    await connector.check?.(context, ready)
+    const log: FileLog = { find: async () => undefined, keep: async () => {} }
     for (const kind of ['article', 'summary', 'alert'] as const)
-      await connector.send(context, ready, {
-        id: 'a1',
-        kind,
-        title: 'A <title>',
-        url: kind === 'summary' ? null : 'https://site.example/a',
-        text: 'Text about CVE-2026-12345',
-        markdown: 'Some **text**\nand "more"',
-        tags: ['news'],
-        outlet: 'Alpha',
-        publishedAt: 0,
-        note: 'Mine',
-        file: { path: 'Articles/A.md', content: '# A' },
-      })
+      await connector.send(
+        context,
+        ready,
+        {
+          id: 'a1',
+          kind,
+          title: 'A <title>',
+          url: kind === 'summary' ? null : 'https://site.example/a',
+          text: 'Text about CVE-2026-12345',
+          markdown: 'Some **text**\nand "more"',
+          tags: ['news'],
+          outlet: 'Alpha',
+          publishedAt: 0,
+          note: 'Mine',
+          file: {
+            path: 'Articles/A.md',
+            otherPath: 'Articles/A (b).md',
+            content: '# A',
+            source: { kind: 'article', id: 'a1' },
+          },
+        },
+        log,
+      )
     expect(requests.length, connector.id).toBeGreaterThan(1)
   }
   expect(JSON.parse(bodies.api ?? '')).toEqual({

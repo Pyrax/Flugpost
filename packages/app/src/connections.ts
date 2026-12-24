@@ -26,14 +26,24 @@ export function useConnections() {
     services: catalog?.connectors,
     serviceOf: (id: string) => catalog?.connectors.find((service) => service.id === id),
     async test({ id, name }: Connection) {
-      if ((await run('connections.test', { id })) !== false)
-        toast(t('Sent. Look for it in {name}.', { name }))
+      const result = await run('connections.test', { id })
+      if (result) toast(tested(result, name))
+    },
+    async retry({ id, name }: Connection) {
+      const result = await run('connections.retry', { id })
+      if (result && !result.error) toast(t('{name} got everything.', { name }))
     },
     toggle: ({ id }: Connection, wish: keyof Sends, on: boolean) =>
       run('connections.change', { id, sends: { [wish]: on } }),
     remove: ({ id }: Connection) => run('connections.remove', { id }),
   }
 }
+
+const tested = ({ isSent }: { isSent: boolean }, name: string) =>
+  isSent ? t('Sent. Look for it in {name}.', { name }) : t('{name} works.', { name })
+
+/** The choices that make sense for a service. */
+export const wishesOf = ({ takes }: Service) => wishes.filter(([id]) => takes.includes(id))
 
 /** The services that match what someone types, in their groups. */
 export function useServices(query: string) {
@@ -71,22 +81,24 @@ export function useMailHint(): string | undefined {
 export function stateOf({ sentAt, error, waiting, lost }: Connection): {
   text: string
   isBroken: boolean
+  /** Something is left that can be sent again. */
+  hasLeft: boolean
 } {
-  if (error)
-    return {
-      text: [
-        error,
-        waiting > 0 && t('It is tried again on its own.'),
-        lost > 0 && plural(lost, '{n} thing did not arrive.', '{n} things did not arrive.'),
-      ]
-        .filter(Boolean)
-        .join(' '),
-      isBroken: true,
-    }
-  return {
-    text: sentAt ? t('Last used: {time}', { time: shortTime(sentAt) }) : t('Nothing sent yet'),
-    isBroken: false,
-  }
+  const isBroken = Boolean(error) || lost > 0
+  const used = sentAt ? t('Last used: {time}', { time: shortTime(sentAt) }) : t('Nothing sent yet')
+  const text = [
+    error,
+    waiting > 0 &&
+      plural(
+        waiting,
+        '{n} thing is waiting and is tried again on its own.',
+        '{n} things are waiting and are tried again on their own.',
+      ),
+    lost > 0 && plural(lost, '{n} thing did not arrive.', '{n} things did not arrive.'),
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return { text: text || used, isBroken, hasLeft: waiting + lost > 0 }
 }
 
 /** Everything one enters to connect a service or to change it later. */
@@ -109,8 +121,8 @@ export function useConnectionForm(service: Service, connection?: Connection) {
     sends,
     wish: (id: keyof Sends, on: boolean) => setSends((now) => ({ ...now, [id]: on })),
     isComplete: service.fields.every(
-      ({ id, optional, secret }) =>
-        optional || Boolean(values[id]?.trim()) || Boolean(secret && connection),
+      ({ id, optional, secret, isPrivate }) =>
+        optional || Boolean(values[id]?.trim()) || Boolean((secret || isPrivate) && connection),
     ),
     async save(): Promise<boolean> {
       setBusy(true)
@@ -124,7 +136,8 @@ export function useConnectionForm(service: Service, connection?: Connection) {
       setBusy(false)
       if (!result) return false
       play('done')
-      toast(t('A test is on its way to {name}.', { name: name.trim() || service.name }))
+      const known = name.trim() || service.name
+      toast(result.isSent ? tested(result, known) : t('{name} is ready.', { name: known }))
       return true
     },
   }

@@ -14,7 +14,7 @@ const hour = 3600_000
 /** Reads the picture and the teaser that a page offers to social networks. */
 export function readPreview(html: string, url: string): Preview {
   const facts = new Map<string, string>()
-  for (const [tag] of html.matchAll(/<meta\s[^>]+>/gi)) {
+  for (const [tag] of html.matchAll(/<meta\s[^<>]+>/gi)) {
     const name = attribute(tag, 'property') ?? attribute(tag, 'name')
     const content = attribute(tag, 'content')
     if (name && content && !facts.has(name.toLowerCase())) facts.set(name.toLowerCase(), content)
@@ -40,7 +40,7 @@ function attribute(tag: string, name: string): string | undefined {
 export async function findIcon(http: Http, siteUrl: string): Promise<string | undefined> {
   const page = await visit(http, siteUrl).catch(() => undefined)
   if (!page?.ok) return undefined
-  const icons = [...page.text.matchAll(/<link\s[^>]+>/gi)].flatMap(([tag]) => {
+  const icons = [...page.text.matchAll(/<link\s[^<>]+>/gi)].flatMap(([tag]) => {
     const rel = attribute(tag, 'rel')?.toLowerCase() ?? ''
     const url = safeUrl(toLine(attribute(tag, 'href') ?? ''), page.url)
     if (!url || !/(^|\s)(icon|apple-touch-icon(-precomposed)?)(\s|$)/.test(rel)) return []

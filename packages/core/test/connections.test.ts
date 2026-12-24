@@ -1,0 +1,201 @@
+import { expect, test } from 'vitest'
+import { asGoogleChat, asHtml, asSlack, asTelegram, asText } from '../src/connectors/formats.ts'
+import { httpOver } from '../src/http.ts'
+import { rss, setup } from './setup.ts'
+
+const feed = 'https://alpha.example/feed'
+const hook = 'https://hook.example/in'
+
+/** One feed with two articles and a webhook that gets what the test chooses. */
+async function connected(sends: object, connector = 'webhook', values: object = { url: hook }) {
+  const app = await setup({
+    [feed]: rss('Alpha', [{ title: 'One' }, { title: 'Two' }]),
+    [hook]: 'ok',
+  })
+  const { client, engine, requests } = app
+  const none = { bookmarks: false, summaries: false, alerts: false, news: false }
+  await client.call('rules.save', { kind: 'alert', name: 'Two', spec: { terms: ['Two'] } })
+  await client.call('settings.update', { digests: { daily: false } })
+  const { id } = await client.call('connections.save', {
+    connector,
+    values: values as Record<string, string>,
+    sends: { ...none, ...sends },
+    test: false,
+  })
+  const got = (address = hook) =>
+    requests.filter(({ url }) => url === address).map(({ body }) => JSON.parse(body ?? '{}'))
+  const work = async (minutes = 1) => {
+    app.pass(minutes)
+    await engine.tick()
+  }
+  return { ...app, id, got, work }
+}
+
+const idOf = async ({ client }: Awaited<ReturnType<typeof connected>>, title: string) =>
+  (await client.call('articles.list', { view: 'all' })).articles.find(
+    (article) => article.title === title,
+  )?.id ?? ''
+
+const summary = { kind: 'daily', title: 'Today', content: 'Much **happened**.' }
+
+test.each([
+  ['bookmarks', ['article']],
+  ['summaries', ['summary']],
+  ['alerts', ['alert']],
+  ['news', ['news']],
+])('sends %s when nothing else is chosen', async (wish, kinds) => {
+  const app = await connected({ [wish]: true })
+  await app.client.call('feeds.add', { url: feed })
+  app.pages[feed] = rss('Alpha', [
+    { title: 'One' },
+    { title: 'Two' },
+    { title: 'Two more', age: 0 },
+  ])
+  await app.work(5)
+  await app.client.call('articles.mark', { ids: [await idOf(app, 'One')], bookmarked: true })
+  const { db, now } = app.engine.system
+  await db.run(
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, articles, starts_at, ends_at, created_at)
+      VALUES ('s1', 'local', 'daily', ?, ?, '[]', 2, ?, ?, ?)`,
+    [summary.title, summary.content, now() - 1000, now(), now()],
+  )
+  for (let round = 0; round < 4; round++) await app.work(90)
+  expect(app.got().map(({ kind }) => kind)).toEqual(kinds)
+})
+
+test('holds alerts for chats at night, but not for other services', async () => {
+  const night = { notifications: { quietFrom: '12:00', quietTo: '14:00', quiet: true } }
+  const loud = await connected({ alerts: true }, 'discord')
+  const calm = await connected({ alerts: true })
+  for (const app of [loud, calm]) {
+    await app.client.call('settings.update', night)
+    await app.client.call('feeds.add', { url: feed })
+    app.pages[feed] = rss('Alpha', [{ title: 'Two at night', age: 0 }])
+    await app.work(60)
+  }
+  expect([loud.got().length, calm.got().length]).toEqual([0, 1])
+  await loud.client.call('settings.update', { notifications: { alertsAnytime: true } })
+  await loud.work()
+  expect(loud.got()).toHaveLength(1)
+})
+
+test('keeps what is waiting, and sends it again when asked', async () => {
+  const app = await connected({ bookmarks: true })
+  const { client, pages, id } = app
+  await client.call('feeds.add', { url: feed })
+  await app.work()
+  delete pages[hook]
+  await client.call('articles.mark', { ids: [await idOf(app, 'One')], bookmarked: true })
+  for (let day = 0; day < 20; day++) for (let part = 0; part < 4; part++) await app.work(361)
+  expect((await client.call('connections.list', {}))[0]).toMatchObject({ waiting: 0, lost: 1 })
+  pages[hook] = 'ok'
+  await client.call('connections.change', { id, sends: { alerts: true } })
+  expect(await client.call('connections.retry', { id })).toMatchObject({
+    error: null,
+    waiting: 0,
+    lost: 0,
+  })
+  expect(app.got().at(-1)).toMatchObject({ title: 'One' })
+})
+
+test('sends a note that was written later', async () => {
+  const app = await connected({ bookmarks: true }, 'discord')
+  const { client, pages } = app
+  await client.call('feeds.add', { url: feed })
+  const { id } = await client
+    .call('connections.save', {
+      connector: 'siyuan',
+      values: { url: 'http://siyuan.local', key: 'k', notebook: 'b' },
+      sends: { bookmarks: true },
+      test: false,
+    })
+    .catch(() => ({ id: '' }))
+  expect(id).toBe('') // It looks for the notebook first, and there is none yet.
+  pages['http://siyuan.local/api/notebook/lsNotebooks'] = JSON.stringify({
+    code: 0,
+    data: { notebooks: [{ id: 'b', name: 'b' }] },
+  })
+  const place = 'http://siyuan.local/api/filetree/createDocWithMd'
+  pages[place] = JSON.stringify({ code: 0, data: 'doc' })
+  await client.call('connections.save', {
+    connector: 'siyuan',
+    values: { url: 'http://siyuan.local', key: 'k', notebook: 'b' },
+    test: false,
+  })
+  const article = await idOf(app, 'One')
+  await app.work()
+  await client.call('articles.mark', { ids: [article], bookmarked: true })
+  await app.work()
+  await client.call('articles.note', { id: article, text: 'Ask Ada about this' })
+  await app.work()
+  await app.work()
+  const [first, note, ...rest] = app.got(place)
+  expect(rest).toEqual([])
+  expect(first.path).toContain('One')
+  expect(first.markdown).not.toContain('Ada')
+  expect(note.path).toContain('Note')
+  expect(note.markdown).toContain('Ask Ada about this')
+})
+
+test('asks for a real address and for nothing a service cannot take', async () => {
+  const { client } = await setup()
+  const save = (connector: string, values: Record<string, string>, sends = {}) =>
+    client.call('connections.save', { connector, values, sends, test: false })
+  for (const url of ['not a place', 'http://', 'ftp://x', 'https://a b.example'])
+    await expect(save('webhook', { url })).rejects.toThrow('is not a web address')
+  await save(
+    'pagerduty',
+    { key: 'k', severity: 'error' },
+    { alerts: true, news: true, bookmarks: true },
+  )
+  const [connection] = await client.call('connections.list', {})
+  expect(connection?.sends).toEqual({
+    alerts: true,
+    bookmarks: false,
+    summaries: false,
+    news: false,
+  })
+})
+
+test('writes Markdown the way each chat wants it', () => {
+  const text =
+    '# Big **news**\n\nFrom [A & B](https://a.example/x?a=1&b=2) <users/all>\n\n- one\n- *two*'
+  expect(asTelegram(text)).toBe(
+    '<b>Big <b>news</b></b>\n\nFrom <a href="https://a.example/x?a=1&amp;b=2">A &amp; B</a> &lt;users/all&gt;\n\n• one\n• <i>two</i>',
+  )
+  expect(asSlack(text)).toBe(
+    '*Big news*\n\nFrom <https://a.example/x?a=1&b=2|A &amp; B> &lt;users/all&gt;\n\n• one\n• _two_',
+  )
+  expect(asGoogleChat(text)).toContain('A & B> ‹users/all>')
+  expect(asText(text)).toBe(
+    'Big news\n\nFrom A & B (https://a.example/x?a=1&b=2) <users/all>\n\n• one\n• two',
+  )
+  expect(asHtml('a\n\n![x](https://a.example/i.png)')).toContain(
+    '<img src="https://a.example/i.png" alt="x" />',
+  )
+  expect(asHtml('<script>alert(1)</script>')).not.toContain('<script')
+})
+
+test('keeps keys and content on their way through redirects', async () => {
+  const seen: { url: string; method?: string; key: string | null }[] = []
+  const http = httpOver(async (url, { method, headers }) => {
+    seen.push({ url, method, key: new Headers(headers).get('x-key') })
+    const to: Record<string, [number, string]> = {
+      'http://app.example/in': [301, 'https://app.example/in'],
+      'https://app.example/moved': [302, 'https://app.example/sign-in'],
+      'https://app.example/away': [307, 'https://other.example/in'],
+      'https://app.example/home': [302, 'http://192.168.1.1/'],
+    }
+    const [status, location] = to[url] ?? [200, '']
+    return new Response(status === 200 ? 'ok' : null, { status, headers: { location } })
+  })
+  const send = (url: string, own = true) =>
+    http(url, { method: 'POST', body: 'x', headers: { 'X-Key': 'secret' }, own })
+  expect((await send('http://app.example/in')).turnedToGet).toBeUndefined()
+  expect(seen.at(-1)).toEqual({ url: 'https://app.example/in', method: 'POST', key: 'secret' })
+  expect((await send('https://app.example/moved')).turnedToGet).toBe(true)
+  await send('https://app.example/away')
+  expect(seen.at(-1)).toEqual({ url: 'https://other.example/in', method: 'POST', key: null })
+  await expect(send('https://app.example/home', false)).rejects.toThrow('your own network')
+  expect((await send('https://app.example/home')).ok).toBe(true)
+})

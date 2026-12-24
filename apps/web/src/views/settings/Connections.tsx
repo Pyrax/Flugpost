@@ -6,7 +6,7 @@ import {
   useConnections,
   useMailHint,
   useServices,
-  wishes,
+  wishesOf,
 } from '@flugpost/app/connections'
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
@@ -38,7 +38,7 @@ export function Connections() {
         <Section title={t('Connected')}>
           {list.map((connection) => {
             const service = serviceOf(connection.connector)
-            const { text, isBroken } = stateOf(connection)
+            const { text, isBroken, hasLeft } = stateOf(connection)
             return (
               <div key={connection.id} className="connection">
                 <div className="flex items-start gap-3">
@@ -50,7 +50,14 @@ export function Connections() {
                     label={t('Options for {name}', { name: connection.name })}
                     trigger={<Ellipsis className="size-5" />}
                     items={[
-                      { label: t('Send a test'), run: () => void actions.test(connection) },
+                      hasLeft && {
+                        label: t('Send again'),
+                        run: () => void actions.retry(connection),
+                      },
+                      service && {
+                        label: service.sendsTest ? t('Send a test') : t('Check the key'),
+                        run: () => void actions.test(connection),
+                      },
                       service && {
                         label: t('Change'),
                         run: () => setOpen({ service, connection }),
@@ -67,11 +74,14 @@ export function Connections() {
                     ]}
                   />
                 </div>
-                <Wishes
-                  label={t('What {name} gets on its own', { name: connection.name })}
-                  sends={connection.sends}
-                  onChange={(wish, on) => void actions.toggle(connection, wish, on)}
-                />
+                {service && (
+                  <Wishes
+                    service={service}
+                    label={t('What {name} gets on its own', { name: connection.name })}
+                    sends={connection.sends}
+                    onChange={(wish, on) => void actions.toggle(connection, wish, on)}
+                  />
+                )}
               </div>
             )
           })}
@@ -152,10 +162,12 @@ export function Services({
 }
 
 const Wishes = ({
+  service,
   label,
   sends,
   onChange,
 }: {
+  service: Service
   label: string
   sends: Partial<Sends>
   onChange: (wish: keyof Sends, on: boolean) => void
@@ -163,7 +175,7 @@ const Wishes = ({
   <fieldset className="mt-2">
     <legend className="sr-only">{label}</legend>
     <div className="flex flex-wrap gap-x-5 gap-y-1">
-      {wishes.map(([id, name]) => (
+      {wishesOf(service).map(([id, name]) => (
         <label key={id} className="flex items-center gap-2 py-1 text-[0.9375rem]">
           <input
             type="checkbox"
@@ -216,11 +228,12 @@ export function ConnectService({
             {t('Open {site}', { site: hostOf(service.link) })} <ExternalLink className="size-4" />
           </a>
         )}
-        {service.fields.map(({ id, label, placeholder, secret, optional, isLong }) => {
+        {service.fields.map(({ id, label, placeholder, secret, isPrivate, optional, isLong }) => {
           const shared = {
             label: optional ? t('{label} (optional)', { label }) : label,
             spellCheck: false,
-            placeholder: secret && connection ? t('Saved. Type to replace it.') : placeholder,
+            placeholder:
+              (secret || isPrivate) && connection ? t('Saved. Type to replace it.') : placeholder,
             value: form.values[id] ?? '',
           }
           return isLong ? (
@@ -242,7 +255,12 @@ export function ConnectService({
         })}
         <div>
           <h3 className="font-semibold text-[0.9375rem]">{t('Goes there on its own')}</h3>
-          <Wishes label={t('Goes there on its own')} sends={form.sends} onChange={form.wish} />
+          <Wishes
+            service={service}
+            label={t('Goes there on its own')}
+            sends={form.sends}
+            onChange={form.wish}
+          />
         </div>
         <details>
           <summary className="cursor-pointer text-[0.9375rem]">{t('Name')}</summary>
@@ -262,7 +280,7 @@ export function ConnectService({
           disabled={!form.isComplete}
           className="justify-self-end"
         >
-          {t('Save and send a test')}
+          {t(service.sendsTest ? 'Save and send a test' : 'Save and check')}
         </Button>
       </form>
     </Dialog>

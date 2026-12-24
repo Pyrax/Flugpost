@@ -1,4 +1,4 @@
-import { type Client, createEngine, type Db, type Engine, type Host } from '@flugpost/core'
+import { type Client, createEngine, type Db, type Engine, type Host, isHeld } from '@flugpost/core'
 import { ask, bridge, http, listen, stream } from './native.ts'
 import { keep } from './phone.ts'
 
@@ -65,10 +65,15 @@ async function notify(client: Client): Promise<void> {
     client.call('settings.get', {}),
     client.call('notices.list', { status: 'new' }),
   ])
-  const { channels, enabled } = settings.notifications
+  const { notifications, timeZone } = settings
+  const { channels, enabled } = notifications
   if (!channels.includes('app')) return
   const shown = new Set((keep.read(shownKey) ?? '').split(' '))
-  for (const { id, kind, title, body, articleId, summaryId } of notices.slice(0, 8)) {
+  // What is held at night is not marked as shown, so it comes in the morning.
+  const due = notices.filter(
+    ({ id, kind }) => shown.has(id) || !isHeld(notifications, timeZone, Date.now(), kind),
+  )
+  for (const { id, kind, title, body, articleId, summaryId } of due.slice(0, 8)) {
     if (shown.has(id) || (kind === 'news' && !enabled)) continue
     const path = articleId
       ? `#/alerts/read/${encodeURIComponent(articleId)}`
@@ -77,5 +82,5 @@ async function notify(client: Client): Promise<void> {
         : '#/unread'
     bridge().notify(JSON.stringify({ id, title, body, path, alert: kind === 'alert' }))
   }
-  keep.write(shownKey, notices.map(({ id }) => id).join(' '))
+  keep.write(shownKey, due.map(({ id }) => id).join(' '))
 }

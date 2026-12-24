@@ -38,7 +38,7 @@ export function Notifications() {
       <Rules kind="alert" />
       <Section
         title={t('New articles')}
-        about={t('One message now and then about what is new. Alerts always come at once.')}
+        about={t('One message now and then about what is new. Alerts do not wait for it.')}
       >
         <Switch
           label={t('Tell me about new articles')}
@@ -83,9 +83,12 @@ export function Notifications() {
       </Section>
       <Messengers />
       <Background />
-      <Section title={t('Quiet hours')}>
+      <Section
+        title={t('Quiet hours')}
+        about={t('Chats, phones and browsers get nothing then. What waited arrives afterwards.')}
+      >
         <Switch
-          label={t('Hold notifications during quiet hours')}
+          label={t('Hold messages during quiet hours')}
           checked={notifications.quiet}
           onChange={(quiet) => change({ quiet })}
         />
@@ -111,6 +114,13 @@ export function Notifications() {
               />
             </span>
           </div>
+        )}
+        {notifications.quiet && (
+          <Switch
+            label={t('Let alerts through')}
+            checked={notifications.alertsAnytime}
+            onChange={(alertsAnytime) => change({ alertsAnytime })}
+          />
         )}
       </Section>
       <Recent />

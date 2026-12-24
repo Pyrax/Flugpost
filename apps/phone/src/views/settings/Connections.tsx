@@ -6,6 +6,7 @@ import {
   useConnections,
   useServices,
   wishes,
+  wishesOf,
 } from '@flugpost/app/connections'
 import { t } from '@flugpost/app/language'
 import { useSettings } from '@flugpost/app/settings'
@@ -130,7 +131,8 @@ export function ConnectService({
 
 function Form({ service, connection }: { service: Service; connection?: Connection }) {
   const form = useConnectionForm(service, connection)
-  const { test, toggle, remove } = useConnections()
+  const { test, retry, toggle, remove } = useConnections()
+  const state = connection && stateOf(connection)
   const { link } = service
   const wish = (id: keyof Sends, on: boolean) => {
     form.wish(id, on)
@@ -146,20 +148,34 @@ function Form({ service, connection }: { service: Service; connection?: Connecti
           </Button>
         </view>
       ) : null}
-      {service.fields.map(({ id, label, placeholder, secret, optional, isLong }) => (
+      {state && connection ? (
+        <view className="flex flex-col gap-3">
+          <text
+            className={`text-base leading-snug ${state.isBroken ? 'text-alert' : 'text-muted'}`}
+          >
+            {state.text}
+          </text>
+          {state.hasLeft ? (
+            <Button onTap={() => void retry(connection)}>{t('Send again')}</Button>
+          ) : null}
+        </view>
+      ) : null}
+      {service.fields.map(({ id, label, placeholder, secret, isPrivate, optional, isLong }) => (
         <Field
           key={id}
           label={optional ? t('{label} (optional)', { label }) : label}
           type={secret ? 'password' : 'text'}
           lines={isLong ? 6 : undefined}
-          placeholder={secret && connection ? t('Saved. Type to replace it.') : placeholder}
+          placeholder={
+            (secret || isPrivate) && connection ? t('Saved. Type to replace it.') : placeholder
+          }
           value={form.values[id] ?? ''}
           onChange={(value) => form.change(id, value)}
         />
       ))}
       <view className="flex flex-col">
         <text className="font-strong text-ink text-sm">{t('Goes there on its own')}</text>
-        {wishes.map(([id, name]) => (
+        {wishesOf(service).map(([id, name]) => (
           <Toggle
             key={id}
             title={t(name)}
@@ -177,11 +193,13 @@ function Form({ service, connection }: { service: Service; connection?: Connecti
           if (await form.save()) goBack()
         }}
       >
-        {t('Save and send a test')}
+        {service.sendsTest ? t('Save and send a test') : t('Save and check')}
       </Button>
       {connection ? (
         <>
-          <Button onTap={() => void test(connection)}>{t('Send a test')}</Button>
+          <Button onTap={() => void test(connection)}>
+            {service.sendsTest ? t('Send a test') : t('Check the key')}
+          </Button>
           <Button
             look="danger"
             icon={Trash2}

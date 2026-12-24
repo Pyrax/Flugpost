@@ -61,7 +61,7 @@ export function listen(name: string, listener: (...values: never[]) => void): ()
   return () => emitter().removeListener(name, listener)
 }
 
-export const http: Http = async (url, { own: _, ...options } = {}) => {
+export const http: Http = async (url, options = {}) => {
   const { status, headers, ...rest } = await ask<
     Omit<HttpResponse, 'ok' | 'headers'> & { headers: Record<string, string> }
   >((native, done) => native.fetch(JSON.stringify({ url, ...options }), done))

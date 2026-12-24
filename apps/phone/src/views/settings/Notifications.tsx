@@ -31,7 +31,7 @@ export function Notifications() {
       <Rules kind="alert" />
       <Group
         title={t('New articles')}
-        about={t('One message now and then about what is new. Alerts always come at once.')}
+        about={t('One message now and then about what is new. Alerts do not wait for it.')}
       >
         <Toggle
           title={t('Tell me about new articles')}
@@ -68,9 +68,12 @@ export function Notifications() {
       </Group>
       <Connected only={isMessenger} />
       <Services only={isMessenger} />
-      <Group title={t('Quiet hours')}>
+      <Group
+        title={t('Quiet hours')}
+        about={t('Chats, phones and browsers get nothing then. What waited arrives afterwards.')}
+      >
         <Toggle
-          title={t('Hold notifications during quiet hours')}
+          title={t('Hold messages during quiet hours')}
           on={notifications.quiet}
           onChange={(quiet) => change({ quiet })}
         />
@@ -85,6 +88,11 @@ export function Notifications() {
               title={t('To')}
               value={notifications.quietTo}
               onChange={(quietTo) => change({ quietTo })}
+            />
+            <Toggle
+              title={t('Let alerts through')}
+              on={notifications.alertsAnytime}
+              onChange={(alertsAnytime) => change({ alertsAnytime })}
             />
           </>
         ) : null}

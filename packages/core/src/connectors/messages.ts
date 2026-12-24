@@ -1,6 +1,6 @@
-import { escapeHtml } from '../content/text.ts'
-import { UserError } from '../context.ts'
+import { type Context, UserError } from '../context.ts'
 import { newId } from '../id.ts'
+import { asGoogleChat, asHtml, asSlack, asTelegram, asText, withoutHeadings } from './formats.ts'
 import { mailOf } from './mail.ts'
 import {
   asMarkdown,
@@ -9,15 +9,20 @@ import {
   bearer,
   cut,
   linked,
+  linkOf,
   parsed,
   pick,
   plain,
   request,
   withNote,
 } from './request.ts'
-import type { Connector, Item } from './types.ts'
+import type { Connector, Item, Values } from './types.ts'
 
 const suggests = { alerts: true, summaries: true }
+
+/** For the small space of a notification. A summary begins with what matters most, and a tap opens the rest. */
+const shortOf = (item: Item, length: number) =>
+  cut(item.kind === 'summary' ? asText(item.markdown) : withNote(item), length) || item.title
 const key = { id: 'key', label: 'Key', secret: true }
 const webhook = { id: 'url', label: 'Webhook address', secret: true }
 
@@ -25,13 +30,19 @@ const webhook = { id: 'url', label: 'Webhook address', secret: true }
 const bodyOf = (item: Item, length: number) =>
   cut(item.kind === 'summary' ? item.markdown : withNote(item), length)
 
-/** Slack has its own signs: <address|text> and one star for bold. */
-const slackText = (text: string) =>
-  escapeHtml(text)
-    .replace(/\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g, '<$2|$1>')
-    .replace(/^#{1,6}\s+(.+)$/gm, '*$1*')
-    .replace(/\*\*([^*\n]+)\*\*/g, '*$1*')
-    .replace(/^- /gm, '• ')
+/** The same with its linked title above, as Markdown that is then written the way a chat wants it. */
+const messageOf = (item: Item, length: number) => {
+  const title = withoutSigns(item.title)
+  return `**${item.url ? `[${title}](<${item.url}>)` : title}**\n\n${markdownOf(item, length)}`
+}
+
+/** The text of an article is no Markdown, so its signs must not turn into any. */
+const markdownOf = (item: Item, length: number) =>
+  item.kind === 'summary'
+    ? cut(item.markdown, length)
+    : withoutSigns(cut(withNote(item), length)).replace(/\n/g, '  \n')
+
+const withoutSigns = (text: string) => text.replace(/[\\`*_[\]<>#~|&]/g, '\\$&')
 
 export const messages: Connector[] = [
   {
@@ -58,14 +69,12 @@ export const messages: Connector[] = [
       return { ...values, chat: String(chat) }
     },
     async send(context, { key, chat }, item) {
-      const title = item.url
-        ? `<a href="${escapeHtml(item.url).replace(/"/g, '&quot;')}">${escapeHtml(item.title)}</a>`
-        : escapeHtml(item.title)
       await request(context, `https://api.telegram.org/bot${key}/sendMessage`, {
         json: {
           chat_id: chat,
           parse_mode: 'HTML',
-          text: `<b>${title}</b>\n${escapeHtml(bodyOf(item, 3500))}`,
+          text: asTelegram(messageOf(item, 3300)),
+          link_preview_options: { is_disabled: item.kind === 'summary' },
         },
       })
     },
@@ -106,7 +115,7 @@ export const messages: Connector[] = [
     suggests,
     async send(context, { url = '' }, item) {
       await request(context, url, {
-        json: { text: slackText(`${linked(item)}\n${bodyOf(item, 3000)}`), unfurl_links: false },
+        json: { text: asSlack(messageOf(item, 3000)), unfurl_links: false },
       })
     },
   },
@@ -137,7 +146,11 @@ export const messages: Connector[] = [
                     size: 'Medium',
                     wrap: true,
                   },
-                  { type: 'TextBlock', text: bodyOf(item, 5000) || ' ', wrap: true },
+                  {
+                    type: 'TextBlock',
+                    text: withoutHeadings(bodyOf(item, 5000)) || ' ',
+                    wrap: true,
+                  },
                 ],
                 actions: item.url
                   ? [{ type: 'Action.OpenUrl', title: 'Read the article', url: item.url }]
@@ -171,7 +184,7 @@ export const messages: Connector[] = [
     suggests,
     async send(context, { url = '' }, item) {
       await request(context, url, {
-        json: { text: slackText(`${linked(item)}\n${bodyOf(item, 3500)}`) },
+        json: { text: asGoogleChat(messageOf(item, 3500)) },
       })
     },
   },
@@ -199,7 +212,6 @@ export const messages: Connector[] = [
     },
     async send(context, { url = '', key, room = '' }, item) {
       const path = `/_matrix/client/v3/rooms/${encodeURIComponent(room)}/send/m.room.message/${newId(context.now())}`
-      const title = escapeHtml(item.title)
       await request(context, at(url, path), {
         method: 'PUT',
         headers: bearer(key),
@@ -207,7 +219,7 @@ export const messages: Connector[] = [
           msgtype: 'm.text',
           body: `${item.title}\n${plain(item)}`,
           format: 'org.matrix.custom.html',
-          formatted_body: `<b>${item.url ? `<a href="${escapeHtml(item.url).replace(/"/g, '&quot;')}">${title}</a>` : title}</b><br>${escapeHtml(bodyOf(item, 3000)).replace(/\n/g, '<br>')}`,
+          formatted_body: asHtml(messageOf(item, 6000)),
         },
       })
     },
@@ -310,7 +322,12 @@ export const messages: Connector[] = [
     help: 'A free app for phones that receives messages from any program. Subscribe to a topic in it and enter the same here. Choose a name that nobody guesses.',
     link: 'https://ntfy.sh',
     fields: [
-      { id: 'url', label: 'Address of the topic', placeholder: 'https://ntfy.sh/…' },
+      {
+        id: 'url',
+        label: 'Address of the topic',
+        placeholder: 'https://ntfy.sh/…',
+        isPrivate: true,
+      },
       { ...key, label: 'Access token', optional: true },
     ],
     suggests: { alerts: true, news: true, summaries: true },
@@ -323,8 +340,8 @@ export const messages: Connector[] = [
         json: {
           topic,
           title: item.title,
-          message: cut(item.text || item.title, 1500),
-          click: item.url ?? context.host.url,
+          message: shortOf(item, 1200),
+          click: linkOf(item, context),
           priority: item.kind === 'alert' ? 4 : 3,
         },
       })
@@ -347,8 +364,8 @@ export const messages: Connector[] = [
           token: key,
           user,
           title: cut(item.title, 240),
-          message: cut(item.text || item.title, 1000),
-          url: item.url ?? undefined,
+          message: shortOf(item, 900),
+          url: linkOf(item, context),
           url_title: item.url ? 'Read the article' : undefined,
         },
       })
@@ -369,7 +386,7 @@ export const messages: Connector[] = [
         json: {
           type: url ? 'link' : 'note',
           title,
-          body: cut(item.text, 1000),
+          body: shortOf(item, 1000),
           url: url ?? undefined,
         },
       })
@@ -392,7 +409,7 @@ export const messages: Connector[] = [
           title: item.title,
           message: plain(item, 2000),
           priority: item.kind === 'alert' ? 8 : 4,
-          extras: item.url ? { 'client::notification': { click: { url: item.url } } } : undefined,
+          extras: { 'client::notification': { click: { url: linkOf(item, context) } } },
         },
       })
     },
@@ -414,8 +431,8 @@ export const messages: Connector[] = [
         headers: bearer(key),
         json: {
           title: item.title,
-          message: cut(item.text || item.title, 1000),
-          data: item.url ? { url: item.url, clickAction: item.url } : undefined,
+          message: shortOf(item, 1000),
+          data: { url: linkOf(item, context), clickAction: linkOf(item, context) },
         },
       })
     },
@@ -427,7 +444,12 @@ export const messages: Connector[] = [
     help: 'Reaches over 100 more services through an Apprise server of yours. Enter the address of a saved configuration.',
     link: 'https://github.com/caronc/apprise-api',
     fields: [
-      { id: 'url', label: 'Address', placeholder: 'http://apprise.local:8000/notify/flugpost' },
+      {
+        id: 'url',
+        label: 'Address',
+        placeholder: 'http://apprise.local:8000/notify/flugpost',
+        isPrivate: true,
+      },
       { id: 'tag', label: 'Tag', optional: true },
     ],
     suggests: { alerts: true },
@@ -450,12 +472,18 @@ export const social: Connector[] = [
     id: 'mastodon',
     name: 'Mastodon',
     group: 'social',
-    help: 'In Mastodon, create an application under Preferences, Development, with the permission write:statuses. Everything you send becomes a public post.',
+    help: 'In Mastodon, create an application under Preferences, Development, with the permissions read:accounts and write:statuses. Everything you send becomes a public post.',
     fields: [
       { id: 'url', label: 'Server', placeholder: 'https://mastodon.social' },
       { ...key, label: 'Access token' },
     ],
     suggests: {},
+    async check(context, { url = '', key }) {
+      await request(context, at(url, '/api/v1/accounts/verify_credentials'), {
+        method: 'GET',
+        headers: bearer(key),
+      })
+    },
     async send(context, { url = '', key }, item) {
       const text = item.note || item.title
       await request(context, at(url, '/api/v1/statuses'), {
@@ -475,14 +503,12 @@ export const social: Connector[] = [
       { id: 'password', label: 'App password', secret: true },
     ],
     suggests: {},
-    async send(context, { user = '', password }, item) {
-      const host = 'https://bsky.social/xrpc'
-      const { accessJwt, did } = parsed<{ accessJwt: string; did: string }>(
-        await request(context, `${host}/com.atproto.server.createSession`, {
-          json: { identifier: user.replace(/^@/, ''), password },
-        }),
-      )
-      await request(context, `${host}/com.atproto.repo.createRecord`, {
+    async check(context, values) {
+      await signInToBluesky(context, values)
+    },
+    async send(context, values, item) {
+      const { accessJwt, did } = await signInToBluesky(context, values)
+      await request(context, `${bluesky}/com.atproto.repo.createRecord`, {
         headers: bearer(accessJwt),
         json: {
           repo: did,
@@ -503,6 +529,15 @@ export const social: Connector[] = [
     },
   },
 ]
+
+const bluesky = 'https://bsky.social/xrpc'
+
+const signInToBluesky = async (context: Context, { user = '', password }: Values) =>
+  parsed<{ accessJwt: string; did: string }>(
+    await request(context, `${bluesky}/com.atproto.server.createSession`, {
+      json: { identifier: user.trim().replace(/^@/, ''), password },
+    }),
+  )
 
 export const more: Connector[] = [
   {

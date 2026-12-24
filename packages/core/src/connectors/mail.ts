@@ -1,13 +1,12 @@
-import { marked } from 'marked'
 import { escapeHtml } from '../content/text.ts'
+import { asHtml } from './formats.ts'
 import type { Item } from './types.ts'
 
 /** Mail programs ignore most styles, so this stays plain: one column, large text, links that say where they lead. */
 export function mailOf(item: Item, home?: string) {
   const { title, url, text, note, markdown, kind, outlet } = item
   const isLong = kind === 'summary' || kind === 'article'
-  // The articles come from the web, so their Markdown must not bring HTML along.
-  const body = isLong && markdown ? marked.parse(escapeHtml(markdown), { async: false }) : ''
+  const body = isLong && markdown ? asHtml(markdown) : ''
   const parts = [
     note && `<blockquote>${escapeHtml(note).replace(/\n/g, '<br>')}</blockquote>`,
     body || `<p>${escapeHtml(text).replace(/\n/g, '<br>')}</p>`,

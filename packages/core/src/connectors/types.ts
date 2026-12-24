@@ -1,3 +1,4 @@
+import type { FileLog, MarkdownFile } from '../careful.ts'
 import type { Context } from '../context.ts'
 
 /** What a connector gets: an article or summary that was saved, or a message such as an alert. */
@@ -18,7 +19,7 @@ export interface Item {
   image?: string | null
   publishedAt?: number
   /** Where a file with this item belongs, and its content with properties at the top. */
-  file?: { path: string; content: string }
+  file?: MarkdownFile
 }
 
 export interface Field {
@@ -26,6 +27,8 @@ export interface Field {
   label: string
   /** Shown as dots and never given out again. */
   secret?: boolean
+  /** Readable while someone types it, but never given out again either: who knows the address can use it. */
+  isPrivate?: boolean
   optional?: boolean
   placeholder?: string
   /** Filled in at the start. */
@@ -62,14 +65,35 @@ export interface Connector {
   fields: Field[]
   /** What makes sense to send there on its own. The person can change it. */
   suggests: Partial<Sends>
+  /** What it can take at all, when that is less than usual for its group. */
+  takes?: (keyof Sends)[]
   /** True when sending an item again replaces the old one instead of adding a second. */
   updates?: boolean
   /** Some hosts cannot do everything, such as sending e-mail. */
   isAvailable?(context: Context): boolean
   /** Completes what the person entered, for example by looking up an id. */
   prepare?(context: Context, values: Values): Promise<Values>
-  send(context: Context, values: Values, item: Item): Promise<void>
+  /** Finds out whether the key works where a test message would be seen by others. */
+  check?(context: Context, values: Values): Promise<void>
+  /** The log remembers under which name an item was saved there, for services that keep files or documents. */
+  send(context: Context, values: Values, item: Item, log: FileLog): Promise<void>
 }
+
+/** What a connector can take on its own. News are messages, so they only fit where people look at messages. */
+export const takesOf = ({ takes, group }: Pick<Connector, 'takes' | 'group'>): (keyof Sends)[] =>
+  takes ??
+  (group === 'chat' || group === 'push' || group === 'more'
+    ? ['bookmarks', 'summaries', 'alerts', 'news']
+    : group === 'later' || group === 'social'
+      ? ['bookmarks', 'alerts']
+      : ['bookmarks', 'summaries', 'alerts'])
+
+/** Most places to read later only save addresses. */
+export const savesLinks = (connector: Connector) =>
+  connector.group === 'later' && !takesOf(connector).includes('summaries')
+
+/** Chats and phones wake people up. Everything else can work at night. */
+export const isLoud = ({ group }: Pick<Connector, 'group'>) => group === 'chat' || group === 'push'
 
 /** What a connection gets without being asked each time. */
 export interface Sends {
