@@ -41,7 +41,7 @@ async function inStorage() {
     password: 'app password',
     url: 'https://cloud.example/dav',
   } as const
-  const device = () => setup(pages, { kind: 'phone' }, storage.http)
+  const device = () => setup({ ...pages }, { kind: 'phone' }, storage.http)
   const [laptop, phone] = [await device(), await device()]
   await laptop.client.call('feeds.add', { url: feed })
   for (const { client } of [laptop, phone]) await client.call('sync.connect', place)
@@ -84,13 +84,18 @@ test('writes only what changed, and everything once a day', async () => {
   expect(await written(laptop)).toEqual([])
   for (const one of [laptop, phone]) expect(await unread(one)).toEqual(['Four'])
 
-  // Without any news, there is no reason to write everything again.
+  // Each has everything once a day, also a device where nobody does anything.
+  const all = { feeds: 1, settings: 1, marks: 3 }
   pass(day)
-  for (const one of [laptop, phone]) expect(await written(one)).toEqual([])
+  for (const one of [laptop, phone])
+    expect(await written(one)).toEqual([{ name: 'flugpost large', has: all }])
+  // Without any news, there is no reason to write it again.
+  for (let days = 0; days < 3; days++) {
+    pass(day)
+    for (const one of [laptop, phone]) expect(await written(one)).toEqual([])
+  }
   await read(laptop, 'Four')
-  expect(await written(laptop)).toEqual([
-    { name: 'flugpost large', has: { feeds: 1, settings: 1, marks: 4 } },
-  ])
+  expect(await written(laptop)).toEqual([{ name: 'flugpost small', has: { marks: 1 } }])
   await sync(phone)
   expect(await unread(phone)).toEqual([])
 })
@@ -124,6 +129,61 @@ test('goes on after the clock was ahead, and after someone deleted the files', a
   expect((await written(laptop)).map(({ name }) => name)).toEqual(['flugpost large'])
 })
 
+test('keeps to its two files in a folder, which has no versions, and after choosing the place again', async () => {
+  const disk = new Map<string, string>()
+  const files = {
+    read: async (_: string, name: string) => disk.get(name),
+    write: async (_: string, name: string, text: string) => {
+      disk.set(name, text)
+    },
+    list: async () => [...disk.keys()],
+  }
+  const laptop = await setup(pages, { kind: 'desktop', files })
+  await laptop.client.call('feeds.add', { url: feed })
+  const place = { kind: 'folder', folder: '/home/ada/Sync' } as const
+  for (let round = 0; round < 12; round++) {
+    if (round % 6 === 0) await laptop.client.call('sync.connect', place)
+    laptop.pass(5)
+    await laptop.client.call('articles.mark', {
+      ids: [await idOf(laptop, 'One')],
+      read: !(round % 2),
+    })
+    await sync(laptop)
+  }
+  expect(disk.size).toBe(2)
+  const [mark] = [...disk.values()].map((text) => JSON.parse(text).marks).findLast(Boolean)
+  expect(mark[1]).toBe(0)
+})
+
+test('an upload whose answer got lost counts from when it arrived', async () => {
+  const { storage, laptop, phone, pass, written } = await inStorage()
+  pass(day)
+  await read(laptop, 'One')
+  storage.losesAnswer = true
+  await laptop.client.call('sync.now', {})
+  storage.losesAnswer = false
+  pass(5)
+  expect(await written(laptop)).toEqual([])
+  await read(laptop, 'Two')
+  expect(await written(laptop)).toEqual([{ name: 'flugpost small', has: { marks: 1 } }])
+  await sync(phone)
+  expect(await unread(phone)).toEqual(['Three', 'Four'])
+})
+
+test('what a rule bookmarks reaches a device that comes too late for the article', async () => {
+  for (const { laptop, phone, pass } of [await inStorage(), await withServer()]) {
+    const rule = { kind: 'save', name: 'Keep', spec: { terms: ['harbour'] } } as const
+    await laptop.client.call('rules.save', rule)
+    for (const one of [laptop, phone]) await sync(one)
+    pass(3 * 60)
+    laptop.pages[feed] = rss('Alpha', [{ title: 'A new harbour' }])
+    await laptop.client.call('feeds.refresh', {})
+    for (const one of [laptop, phone]) await sync(one)
+    const { articles } = await phone.client.call('articles.list', { view: 'bookmarks' })
+    expect(articles.map(({ title }) => title)).toEqual(['A new harbour'])
+  }
+})
+
 /** A server and devices that sync with it. `older` is one that only knows how to answer with everything. */
 async function withServer(older = false, serverPages = pages) {
   const server = await setup(serverPages)
@@ -135,7 +195,7 @@ async function withServer(older = false, serverPages = pages) {
     return { ok: true, status: 200, url, text: JSON.stringify(answer), headers: new Headers() }
   }
   const device = async () => {
-    const one = await setup(pages, { kind: 'phone' }, (url, options) =>
+    const one = await setup({ ...pages }, { kind: 'phone' }, (url, options) =>
       url.startsWith('https://news.example/') ? service(url, options) : undefined,
     )
     await one.client.call('sync.connect', {
@@ -232,10 +292,12 @@ test('what is added to an older AI text reaches the others at once', async () =>
   expect(texts).toEqual([{ content: 'Shorter' }])
 })
 
-test('Cloudflare takes 2 MB for one value, and someone may have read more articles than that', async () => {
+test('puts no more into one value than Cloudflare takes, however much someone has read', async () => {
+  // It takes 2 MB. A third of it, with a third of the articles, keeps this test short.
+  const most = 2_000_000 / 3
   const db = openNodeDb(':memory:')
   const check = (params: unknown[] = []) => {
-    if (params.some((value) => String(value).length > 2_000_000)) throw new Error('TOOBIG')
+    if (params.some((value) => String(value).length > most)) throw new Error('TOOBIG')
   }
   const strict: ReturnType<typeof openNodeDb> = {
     close: () => db.close(),
@@ -254,7 +316,7 @@ test('Cloudflare takes 2 MB for one value, and someone may have read more articl
   }
   const server = await setup({}, {}, undefined, strict)
   const empty = await server.client.call('data.export', {})
-  const marks = Array.from({ length: 90_000 }, (_, index) => [
+  const marks = Array.from({ length: 30_000 }, (_, index) => [
     `${index}`.padStart(22, 'a'),
     1,
     null,
@@ -264,5 +326,5 @@ test('Cloudflare takes 2 MB for one value, and someone may have read more articl
     null,
   ])
   const answer = await server.client.call('sync.exchange', { data: { ...empty, marks } })
-  expect(answer.marks).toHaveLength(90_000)
+  expect(answer.marks).toHaveLength(30_000)
 })

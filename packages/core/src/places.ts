@@ -52,10 +52,11 @@ interface Progress extends Problem {
   at: number
   /** When everything last went to the place, and what the place has seen since. */
   told?: Told
-  /** Fingerprint of what the small file of this device holds, so that nothing is sent twice. */
-  sent?: string
-  /** Fingerprints of what may be in its two files, because nobody knows how an upload ended that got no answer. */
-  prints?: string[]
+  /**
+   * Fingerprints for each file of this device. The first is of what the file holds. The others may be in it as well,
+   * because nobody knows how an upload ended that got no answer.
+   */
+  prints?: Record<string, string[]>
   /** The versions of the files that are in this database already. */
   seen?: Record<string, string>
 }
@@ -201,8 +202,8 @@ async function exchange({ place, ...round }: Round): Promise<Progress> {
         : await exchangeFiles({ place, ...round })),
     }
   } catch (error) {
-    const { told, sent, prints, seen } = round.before
-    return { at, told, sent, prints, seen, ...problemOf(place, error) }
+    const { told, prints, seen } = round.before
+    return { at, told, prints, seen, ...problemOf(place, error) }
   }
 }
 
@@ -300,26 +301,24 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   const news = without(recent, left)
   if (told) told.names = left
 
-  const write = async (name: string, data: Snapshot, result: Result) => {
-    if (!(await isWanted())) return
+  const write = async (name: string, data: Snapshot) => {
     const old = files.find((file) => file.name === name)
-    state.prints = [...(state.prints ?? []).slice(-3), printOf(data)]
+    const print = printOf(data)
+    const [held = '', ...others] = state.prints[name] ?? []
+    if ((old && print === held) || !(await isWanted())) return
+    state.prints[name] = [held, print, ...others.slice(0, 2)]
     await keep(context, place, stateKey, { at: now, ...state })
     await folder.write(name, JSON.stringify(data), old)
-    Object.assign(state, result)
+    state.prints[name] = [print, held, ...others.slice(0, 2)]
     const written = (await folder.list()).find((file) => file.name === name)
     if (written?.version) state.seen[written.id] = written.version
   }
-  const has = (name: string) => files.some((file) => file.name === name)
-  const print = printOf(news)
-  const isNew = !isEmpty(news) && (print !== state.sent || !has(own.small))
+  const isThere = files.some(({ name }) => name === own.large)
   try {
-    if (!told || !has(own.large) || (isNew && isLongAgo(told, now)))
-      await write(own.large, await takeSnapshot(db, userId, now), {
-        told: { at: now, names: namesOf(recent) },
-        sent: undefined,
-      })
-    else if (isNew) await write(own.small, news, { sent: print })
+    if (!told || !isThere || isLongAgo(told, now)) {
+      await write(own.large, await takeSnapshot(db, userId, now))
+      state.told = { at: now, names: namesOf(recent) }
+    } else if (!isEmpty(news)) await write(own.small, news)
   } catch (error) {
     problem = error
   }
@@ -332,8 +331,11 @@ async function readFiles(
   folder: SharedFolder,
   files: SharedFile[],
 ) {
-  const { told, sent, prints } = before
-  const state: Result & Required<Pick<Result, 'seen'>> = { told, sent, prints, seen: {} }
+  const state = {
+    told: before.told,
+    prints: { ...before.prints },
+    seen: {} as Record<string, string>,
+  }
   const names: string[] = []
   let own = await ownFiles(context)
   let problem: unknown
@@ -360,19 +362,22 @@ async function readFiles(
   found.sort((a, b) => (b.data.savedAt ?? 0) - (a.data.savedAt ?? 0))
   const bringFile = async (name: string, data: { savedAt?: number }) => {
     const isOwn = name === own.large || name === own.small
+    const prints = isOwn ? state.prints[name] : undefined
     const print = isOwn ? printOf(data) : ''
+    if (prints?.[0] === print) return
+    const snapshot = check(data)
     if (prints?.includes(print)) {
-      const { savedAt = 0 } = data
       // An upload arrived whose answer got lost.
-      if (name === own.small) state.sent = print
-      else if (savedAt > (state.told?.at ?? 0)) state.told = { at: savedAt, names: [] }
+      state.prints[name] = [print, ...prints.filter((other) => other !== print)]
+      if (name === own.large) state.told = { at: snapshot.savedAt, names: namesOf(snapshot) }
       return
     }
-    const snapshot = check(data)
     await bringIn(context, snapshot)
-    names.push(...namesOf(snapshot))
     // This database is a copy of another one, or an old one that came back. From now on, it has files of its own.
-    if (isOwn && prints) own = await ownFiles(context, true)
+    if (prints) own = await ownFiles(context, true)
+    if (prints || !isOwn) names.push(...namesOf(snapshot))
+    // The person has chosen a place again where this device was before.
+    else state.prints[name] = [print]
   }
   for (const { file, data } of found)
     await attempt(async () => {

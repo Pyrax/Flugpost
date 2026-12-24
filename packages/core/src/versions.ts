@@ -371,7 +371,7 @@ function fitting(texts: SentVersion[], space: number): SentVersion[] {
 export async function sentVersions(db: Db, userId: string, today: number): Promise<SentVersion[]> {
   const since = today - sentDays * day
   const wanted = await db.all<{ id: string }>(
-    `SELECT m.article_id AS id FROM marks m WHERE m.user_id = ? AND m.saved_at IS NOT NULL AND ${hasVersions}
+    `SELECT m.article_id AS id FROM marks m WHERE m.user_id = ? AND m.saved_at > 0 AND ${hasVersions}
       UNION SELECT m.article_id FROM ${editedAfter} WHERE m.opened_at IS NOT NULL`,
     [userId, since, userId, since, userId],
   )
@@ -395,9 +395,10 @@ export async function changedVersions(
 }
 
 const hasVersions = `EXISTS (SELECT 1 FROM versions v WHERE v.article_id = m.article_id AND v.user_id IN ('', m.user_id))`
+// With UNION, or without CROSS, SQLite goes through all articles and all marks instead of the few that were edited.
 const editedAfter = `(SELECT id FROM articles WHERE edited_at > ?
-    UNION SELECT article_id FROM versions WHERE user_id = ? AND max(at, ifnull(back_at, 0)) > ?) e
-  JOIN marks m ON m.user_id = ? AND m.article_id = e.id`
+    UNION ALL SELECT article_id FROM versions WHERE user_id = ? AND max(at, ifnull(back_at, 0)) > ?) e
+  CROSS JOIN marks m ON m.user_id = ? AND m.article_id = e.id`
 
 async function versionsToSend(
   db: Db,

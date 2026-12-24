@@ -190,7 +190,10 @@ type Row = Record<string, any>
 /** What a snapshot takes of the long lists: reading of so many days, or only what changed after a point in time. */
 type Span = { days: number } | { since: number }
 
-/** SQL for marks with more than reading. The index `marks_kept` has them by the time of their latest change. */
+/**
+ * SQL for marks with more than reading. The index `marks_kept` has them by the time of their latest change. What came
+ * here later counts from then on, because a rule or a backup may bring something with a time that is long ago.
+ */
 const isKept = (alias: string) =>
   [
     'bookmarked_at IS NOT NULL',
@@ -201,7 +204,7 @@ const isKept = (alias: string) =>
     .map((condition) => `${alias}.${condition}`)
     .join(' OR ')
 const keptAfter = (alias: string) =>
-  `(${isKept(alias)}) AND max(${alias}.bookmark_changed_at, ${alias}.note_changed_at) > ?`
+  `(${isKept(alias)}) AND max(${alias}.bookmark_changed_at, ${alias}.note_changed_at, ifnull(${alias}.saved_at, 0)) > ?`
 
 function readAll(db: Db, userId: string, now: number, span: Span) {
   const isRecent = 'since' in span

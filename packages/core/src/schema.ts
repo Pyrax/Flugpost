@@ -208,7 +208,7 @@ export const migrations: string[][] = [
   // Most rounds of syncing only ask for what changed lately. These find it without going through all that was ever
   // read or written by an AI.
   [
-    `CREATE INDEX marks_kept ON marks (user_id, max(bookmark_changed_at, note_changed_at))
+    `CREATE INDEX marks_kept ON marks (user_id, max(bookmark_changed_at, note_changed_at, ifnull(saved_at, 0)))
       WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL OR bookmark_changed_at > 0 OR note_changed_at > 0`,
     'CREATE INDEX ai_texts_by_date ON ai_texts (user_id, created_at DESC)',
   ],
