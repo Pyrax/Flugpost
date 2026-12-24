@@ -79,3 +79,31 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
       page.getByRole('heading', { level: 1, name: /Night trains return/ }),
     ).not.toBeInViewport()
   })
+
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 915 } })
+
+  test('swipes an article and holds it for its menu', async ({ page }) => {
+    await page.goto('/#/unread')
+    const row = page.locator('.list .row').nth(1)
+    await expect(row).toHaveAttribute('data-read', 'false')
+    const { x, y, width, height } = (await row.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
+    const finger = await page.context().newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', by = 0) =>
+      finger.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x: x + width / 2 + by, y: y + height / 2 }],
+      })
+    await touch('touchStart')
+    for (const by of [30, 60, 90, 120]) await touch('touchMove', by)
+    await touch('touchEnd')
+    await expect(row).toHaveAttribute('data-read', 'true')
+
+    await touch('touchStart')
+    await page.getByRole('menuitem', { name: 'Bookmark' }).waitFor()
+    await touch('touchEnd')
+    await page.getByRole('menuitem', { name: 'Bookmark' }).tap()
+    await expect(row.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
+    await expect(page).toHaveURL(/unread$/)
+  })
+})

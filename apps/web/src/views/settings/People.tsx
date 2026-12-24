@@ -4,16 +4,8 @@ import { toast } from '@flugpost/app/toast'
 import type { Output } from '@flugpost/core'
 import { Copy, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
-import {
-  Button,
-  Dialog,
-  Field,
-  Loading,
-  Menu,
-  Switch,
-  toClipboard,
-  useConfirm,
-} from '../../ui/index.tsx'
+import { Button, Dialog, Field, Loading, Switch, toClipboard, useConfirm } from '../../ui/index.tsx'
+import { Menu } from '../../ui/menu.tsx'
 import { isLocal, Section } from './parts.tsx'
 
 type Group = Output<'groups.list'>[number]

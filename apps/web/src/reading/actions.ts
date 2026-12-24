@@ -4,6 +4,9 @@ import { toast } from '@flugpost/app/toast'
 import type { ArticleRow } from '@flugpost/core'
 import { saveFile, toClipboard } from '../ui/index.tsx'
 
+/** Whether the system has a place to choose where something goes. */
+export const canShare = 'share' in navigator
+
 /** Everything one can do with an article, used by the reader, the lists and the keyboard. */
 export function useArticleActions() {
   const run = useRun()
@@ -15,6 +18,9 @@ export function useArticleActions() {
     ...marks,
     openOriginal: ({ url }: Pick<ArticleRow, 'url'>) => {
       if (url) window.open(url, '_blank', 'noopener,noreferrer')
+    },
+    share({ title, url }: Pick<ArticleRow, 'title' | 'url'>) {
+      if (url) void navigator.share({ title, url }).catch(() => {})
     },
     async copyLink({ url }: Pick<ArticleRow, 'url'>) {
       if (url) await copy(url, t('Link copied'))

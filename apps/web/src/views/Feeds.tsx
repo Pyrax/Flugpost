@@ -31,7 +31,6 @@ import {
   Empty,
   Field,
   Loading,
-  Menu,
   Problem,
   pickFile,
   Segments,
@@ -42,6 +41,7 @@ import {
   useConfirm,
   useDraft,
 } from '../ui/index.tsx'
+import { Menu } from '../ui/menu.tsx'
 import { Discover } from './Discover.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
 import { Found } from './Sources.tsx'

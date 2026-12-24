@@ -14,8 +14,11 @@ import type { ArticleRow, Settings } from '@flugpost/core'
 import { CheckCheck, PanelLeft, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react'
 import { cameBack, navigate, type Route } from '../app/router.ts'
-import { IconButton, Loading, Menu, Problem, Segments, Spinner } from '../ui/index.tsx'
+import { IconButton, Loading, Problem, Segments, Spinner } from '../ui/index.tsx'
+import { Menu } from '../ui/menu.tsx'
+import { PullToRefresh } from './Pulls.tsx'
 import { Row } from './Row.tsx'
+import { Swipes } from './Swipes.tsx'
 import { shown } from './shown.ts'
 import { Newer } from './trouble.tsx'
 
@@ -211,7 +214,12 @@ export function ArticleList({
         </div>
       )}
       <div ref={scroller} className="pane-scroll relative">
+        <Swipes articles={articles} />
         <div className="sticky top-2 z-2 grid h-0 justify-items-center">
+          <PullToRefresh
+            box={() => scroller.current}
+            feed={route.view === 'feed' ? route.id : undefined}
+          />
           <Newer
             count={newer}
             onShow={() => {
