@@ -534,17 +534,15 @@ const markAllRead = command({
         before ?? time,
       ],
     )
-    for (const part of chunk(rows)) {
-      await db.batch(
-        part.map(({ id }) => ({
-          sql: `INSERT INTO marks (user_id, article_id, read, updated_at) VALUES (?, ?, 1, ?)
-            ON CONFLICT (user_id, article_id) DO UPDATE SET read = 1, updated_at = excluded.updated_at`,
-          params: [userId, id, time],
-        })),
-      )
-    }
-    if (rows.length > 0) changed('articles')
-    return { ids: rows.map((row) => row.id) }
+    const ids = rows.map(({ id }) => id)
+    if (ids.length === 0) return { ids }
+    await db.run(
+      `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, 1, ? FROM json_each(?) WHERE true
+        ON CONFLICT (user_id, article_id) DO UPDATE SET read = 1, updated_at = excluded.updated_at`,
+      [userId, time, JSON.stringify(ids)],
+    )
+    changed('articles')
+    return { ids }
   },
 })
 

@@ -1,7 +1,7 @@
 import { breathe } from './breathe.ts'
 import { teaserWords } from './content/whole.ts'
 import type { System } from './context.ts'
-import { chunk, type Db, marks, type Statement } from './db.ts'
+import { chunk, type Db, marks, runAll, type Statement } from './db.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { realId } from './id.ts'
@@ -91,10 +91,7 @@ export async function storeArticles(
     )),
     ...rest,
   ]
-  for (const part of chunk(statements, 60)) {
-    await breathe()
-    await db.batch(part)
-  }
+  await runAll(db, statements)
   // On a device, nobody else can have brought one.
   if (fresh.length > 0 && host.kind === 'server') await adoptCopies(db, feed)
   return fresh.length
