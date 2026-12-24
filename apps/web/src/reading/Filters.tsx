@@ -57,6 +57,10 @@ export function Filters({ route }: { route: Route }) {
       onScroll={({ currentTarget }) => {
         moved = currentTarget.scrollLeft
       }}
+      // A mouse has only one wheel. Above a list nothing else can scroll there.
+      onWheel={({ currentTarget, deltaY }) => {
+        if (view !== 'home') currentTarget.scrollLeft += deltaY
+      }}
     >
       {choices.map(({ to, label, count }) => (
         <a
