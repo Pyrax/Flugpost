@@ -1,17 +1,10 @@
 import { z } from 'zod'
 import { safest, webAddress } from '../address.ts'
 import { cloudKinds } from '../clouds/types.ts'
+import { connect, connectServer, finishCloud, startCloud, syncNow } from '../connecting.ts'
 import { command, UserError } from '../context.ts'
-import {
-  connect,
-  connectServer,
-  finishCloud,
-  receive,
-  startCloud,
-  syncNow,
-  syncState,
-  writePlace,
-} from '../places.ts'
+import { receive } from '../exchange.ts'
+import { syncState, writePlace } from '../places.ts'
 
 const place = z.discriminatedUnion('kind', [
   z.object({

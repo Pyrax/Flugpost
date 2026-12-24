@@ -430,7 +430,7 @@ test('a device that gets the versions before the mark still knows of the edit', 
   const id = await idOf(laptop)
   await laptop.client.call('articles.track', { id, seconds: 5 })
   // The mark is in the large file, and the versions only in the small one, which is read first.
-  laptop.pass(day)
+  laptop.pass(3 * day)
   await laptop.sync()
   laptop.pages[alpha] = rss('Alpha', [story(second)])
   laptop.pass(5 * hour)
@@ -445,7 +445,7 @@ test('a device that gets the versions before the mark still knows of the edit', 
     { kind: 'phone' },
     storage.http,
   )
-  tablet.pass(2 * day)
+  tablet.pass(4 * day)
   await tablet.client.call('feeds.add', { url: alpha })
   await tablet.client.call('sync.connect', place)
   await tablet.client.call('sync.now', {})
@@ -489,6 +489,7 @@ test('a device with only a bookmark knows its whole text among the versions', as
   await laptop.visit([story(second)])
   laptop.pages[link] = page('Fifteen people were injured.')
   await load()
+  laptop.pass(5)
   await laptop.sync()
   phone.pages[alpha] = rss('Alpha', [])
   phone.pass(2 * day)

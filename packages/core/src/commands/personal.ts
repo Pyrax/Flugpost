@@ -3,10 +3,10 @@ import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
 import { first, type Statement } from '../db.ts'
 import { retry } from '../deliver.ts'
+import { bringIn } from '../exchange.ts'
 import { newId } from '../id.ts'
 import { mayAnnounce, saysOutside } from '../mail/privacy.ts'
 import { applyMutes, tryRule } from '../muting.ts'
-import { bringIn } from '../places.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
 import {
   readSettings,

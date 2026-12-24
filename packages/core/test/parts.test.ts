@@ -187,6 +187,45 @@ test('what a rule bookmarks reaches a device that comes too late for the article
   }
 })
 
+test('a bookmark brings its feed along, because a new device reads the latest file first', async () => {
+  const { laptop, device, place, pass } = await inStorage()
+  pass(5)
+  await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
+  await sync(laptop)
+  const tablet = await device()
+  // The feed has other articles by now.
+  tablet.pages[feed] = rss('Alpha', [])
+  tablet.pass(10)
+  await tablet.client.call('sync.connect', place)
+  expect(await bookmarks(tablet)).toEqual(['Two'])
+})
+
+test('sends what was done while the clock was behind', async () => {
+  const { laptop, phone, pass } = await inStorage()
+  laptop.pass(-5 * 60)
+  await read(laptop, 'One')
+  laptop.pass(5 * 60)
+  pass(5)
+  for (const one of [laptop, phone]) await sync(one)
+  expect(await unread(phone)).toEqual(['Two', 'Three', 'Four'])
+})
+
+test('what two devices change at the same time stays in the files', async () => {
+  const { storage, laptop, phone, pass } = await inStorage()
+  const id = await idOf(laptop, 'One')
+  const both = () => Promise.all([sync(laptop), sync(phone)])
+  pass(5)
+  await read(laptop, 'One')
+  await phone.client.call('articles.mark', { ids: [id], bookmarked: true })
+  for (let round = 0; round < 3; round++) await both()
+  pass(5)
+  await read(laptop, 'Two')
+  await read(phone, 'Three')
+  await both()
+  const marks = [...storage.files.values()].flatMap(({ text }) => JSON.parse(text).marks)
+  expect(marks.some(([article, isRead, at]) => article === id && isRead && at)).toBe(true)
+})
+
 /** A server and devices that sync with it. `older` is one that only knows how to answer with everything. */
 async function withServer(older = false, serverPages = pages) {
   const server = await setup(serverPages)

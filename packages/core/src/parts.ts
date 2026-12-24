@@ -26,12 +26,14 @@ const day = 86_400_000
 export interface Told {
   at: number
   names: string[]
+  /** Of these, what is in the small file of this device. It stays there, even when another device has it as well. */
+  own?: string[]
 }
 
 /** Once a day, and when the clock was ahead that time. */
 export const isLongAgo = ({ at }: Told, now: number): boolean => at > now || now - at >= day
 
-/** Between two devices that talk through a server. The second day is for what another one did while it was offline. */
+/** The second day is for a clock that was wrong, and for what another device did while it was offline. */
 export const lately = (now: number) => ({ since: now - 2 * day })
 
 // Should two entries ever share such a short name, one of them arrives a day later.
@@ -58,6 +60,7 @@ export const namesOf = (snapshot: Snapshot): string[] => [
   ...new Set(named(snapshot).flatMap(([, entries]) => entries.map(([name]) => name))),
 ]
 
+/** Leaves out what has these names. A bookmark keeps its feed, because a device without that has no place for it. */
 export function without(snapshot: Snapshot, names: Iterable<string>): Snapshot {
   const seen = new Set(names)
   const rest: Snapshot = {
@@ -71,7 +74,14 @@ export function without(snapshot: Snapshot, names: Iterable<string>): Snapshot {
     isPart: true,
   }
   const marks = new Set(rest.marks.map(([id]) => id))
-  return { ...rest, readTexts: snapshot.readTexts?.filter(([id]) => marks.has(id)) }
+  const feeds = new Set(rest.bookmarks.map(({ feedUrl }) => feedUrl))
+  for (const { url } of rest.feeds) feeds.add(url)
+  return {
+    ...rest,
+    feeds: snapshot.feeds.filter(({ url }) => feeds.has(url)),
+    readTexts: snapshot.readTexts?.filter(([id]) => marks.has(id)),
+  }
+}
 }
 
 export const isEmpty = (snapshot: Snapshot): boolean =>
