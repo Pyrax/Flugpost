@@ -30,6 +30,11 @@ test('looks most often where most articles come, and when they usually come', ()
   // Twenty at once are no reason to come back soon.
   const batch = Array.from({ length: 20 }, (_, index) => now - 5.5 * day - index * 1000)
   expect(rhythmOf(batch, now)).toBeGreaterThan(50)
+  // But a stream that never pauses is one.
+  expect(rhythmOf(every(4 * minute), now)).toBeLessThan(5)
+  // Whoever stopped long ago is only asked now and then.
+  const ended = every(day).map((time) => time - 60 * day)
+  expect(rhythmOf(ended, now)).toBeGreaterThan(5 * 60)
 })
 
 const visited = (change: Partial<Visited> = {}): Visited => ({
@@ -76,6 +81,8 @@ test('trusts a hub only as long as it tells the news', () => {
   expect(after(300, 299)).toBe(60)
   // A visit found something that it had not told.
   expect(after(300, 0)).toBe(5)
+  // The clock was ahead when it told something. That is no reason to visit it every minute.
+  expect(after(-600, 5)).toBe(60)
   expect(
     minutes({ hearing: { hub_until: now - 1, told_at: now - hour, found_at: now - hour } }),
   ).toBe(5)
@@ -148,6 +155,7 @@ const feedAt = (name: string) => `https://${name}.example/feed`
 
 test('leaves a whole website alone when it asks for that, also when someone wants news now', async () => {
   let isTired = false
+  let wait = '7200'
   const service = (url: string) =>
     isTired && url.startsWith('https://tired.example/')
       ? Promise.resolve({
@@ -155,7 +163,7 @@ test('leaves a whole website alone when it asks for that, also when someone want
           status: 429,
           url,
           text: '',
-          headers: new Headers({ 'Retry-After': '7200' }),
+          headers: new Headers({ 'Retry-After': wait }),
         })
       : undefined
   const pages = Object.fromEntries(
@@ -188,7 +196,47 @@ test('leaves a whole website alone when it asks for that, also when someone want
   requests.length = 0
   pass(100)
   await engine.tick()
+  await client.call('feeds.refresh', {})
   expect(asked()).toBe(0)
+
+  // Also when it wants a whole day.
+  wait = '86400'
+  pass(60)
+  await engine.tick()
+  requests.length = 0
+  for (let round = 0; round < 10; round++) {
+    pass(1)
+    await engine.tick()
+  }
+  expect(asked()).toBe(0)
+  isTired = false
+  pass(25 * 60)
+  await engine.tick()
+  expect(asked()).toBe(9)
+})
+
+test('follows the wish of a website, but not for a whole day when it has a cheap answer', async () => {
+  const slow = (minutes: number) => rss('Slow', [{ title: 'One' }], `<ttl>${minutes}</ttl>`)
+  const pages = { [feedAt('a')]: slow(600), [feedAt('b')]: slow(600) }
+  const isLight = (url: string) => url === feedAt('b')
+  const db = openNodeDb(':memory:')
+  const { client, engine, pass } = await setup(
+    pages,
+    { kind: 'server' },
+    (url, options) =>
+      isLight(url) && options?.headers?.['If-None-Match']
+        ? Promise.resolve({ ok: false, status: 304, url, text: '', headers: new Headers() })
+        : undefined,
+    db,
+  )
+  for (const url of Object.keys(pages)) await client.call('feeds.add', { url })
+  await db.run('UPDATE feeds SET etag = 1 WHERE url = ?', [feedAt('b')])
+  pass(601)
+  await engine.tick()
+  const pauses = await db.all<{ pause: number }>(
+    'SELECT (next_fetch_at - fetched_at) / 60000 AS pause FROM feeds ORDER BY url',
+  )
+  expect(pauses.map(({ pause }) => pause)).toEqual([600, 60])
 })
 
 test('shares the visits fairly when there are more feeds than the host can visit', async () => {
@@ -213,4 +261,35 @@ test('shares the visits fairly when there are more feeds than the host can visit
   requests.length = 0
   await engine.tick()
   expect(requests[0]?.url).toBe(feedAt('f0'))
+
+  // Someone wants news of all of them: the one that waits the longest is first.
+  await db.run('UPDATE feeds SET fetched_at = ? WHERE url = ?', [start - hour, feedAt('f7')])
+  pass(5)
+  requests.length = 0
+  await client.call('feeds.refresh', {})
+  expect(requests[0]?.url).toBe(feedAt('f7'))
+
+  // A website that was down for a week waits no longer than the others.
+  const time = start + 165 * minute
+  await db.run('UPDATE feeds SET fetched_at = ?, next_fetch_at = ?', [
+    time - 25 * minute,
+    time - 5 * minute,
+  ])
+  await db.run('UPDATE feeds SET fetched_at = ?, next_fetch_at = ? WHERE url = ?', [
+    time - 8 * day,
+    time - 7 * hour,
+    feedAt('f3'),
+  ])
+  requests.length = 0
+  await engine.tick()
+  expect(requests[0]?.url).toBe(feedAt('f3'))
+  // One that a hub told something about comes before all of them.
+  await db.run('UPDATE feeds SET told_at = ?, next_fetch_at = ? WHERE url = ?', [
+    time,
+    time,
+    feedAt('f5'),
+  ])
+  requests.length = 0
+  await engine.tick()
+  expect(requests[0]?.url).toBe(feedAt('f5'))
 })

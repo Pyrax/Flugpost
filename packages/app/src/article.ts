@@ -13,7 +13,7 @@ import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMark
 import { t } from './language.ts'
 import { listenToArticle } from './speech.ts'
 import { store } from './store.ts'
-import { translateRest } from './translation.ts'
+import { during, toast } from './toast.ts'
 
 /** Opening an article marks it as read, also when someone moves on before it is on the screen. */
 export function useReadOnOpen(id: string) {
@@ -67,11 +67,31 @@ export async function loadWhole(
     const note = t('The website does not offer more text than the feed.')
     const isMissed = !whole.full && isAwaited()
     remember(id, isMissed ? { isLoading: false, byHand: true, note } : undefined)
-    if (whole.full) void translateRest(client, id)
     return whole
   } catch (error) {
     remember(id, { isLoading: false, byHand: isAwaited(), note: messageOf(error) })
     return undefined
+  }
+}
+
+/** Looks whether the website has edited an article since its whole text was loaded. */
+export async function lookForEdits(client: Client, { id }: Article): Promise<void> {
+  try {
+    const now = await during(
+      t('Asking the website'),
+      client.call('articles.loadFull', { id, again: true }),
+    )
+    queries.setQueryData(['articles.get', { id }], now)
+    patchArticles([id], { minutes: now.minutes })
+    toast(
+      now.isLess
+        ? t('The website shows less of this article by now. The text you have stays.')
+        : now.isEdited
+          ? t('The website has edited this article.')
+          : t('The website has not edited this article.'),
+    )
+  } catch (error) {
+    toast(messageOf(error), { tone: 'error' })
   }
 }
 
@@ -114,6 +134,23 @@ export async function readAloud(client: Client, article: Article): Promise<void>
   listenToArticle(whole ?? article)
 }
 
+/** Whether someone wants whole articles from this feed, if they chose that for it. */
+const useFeedChoice = (id: string) =>
+  useData('feeds.list').data?.feeds.find((feed) => feed.id === id)?.options.fullText
+
+/**
+ * The feed says that the article has changed since its whole text was loaded, so the website is asked again. People who
+ * load whole articles on demand find that in the menu.
+ */
+function useRenewal({ id, feedId, stale }: Article) {
+  const client = useClient()
+  const { data: settings } = useData('settings.get')
+  const isWanted = useFeedChoice(feedId) ?? settings?.wholeArticles
+  useEffect(() => {
+    if (stale && isWanted) void loadWhole(client, id)
+  }, [stale, isWanted, client, id])
+}
+
 const isFresh = ({ isLoading, at }: Asked) => isLoading || at > Date.now() - 10 * 60_000
 
 /**
@@ -144,13 +181,18 @@ export function useWholeArticle(article: Article): {
     () => isShort && !excerpt && isBare(parseContent(content, url)),
     [isShort, excerpt, content, url],
   )
-  const always = feeds?.feeds.find((feed) => feed.id === article.feedId)?.options.fullText
+  const always = useFeedChoice(article.feedId)
   const isAutomatic = always ?? (isShort && (settings?.wholeArticles || isEmpty))
   const isKnown = Boolean(settings && feeds)
   const isWanted = isKnown && isAutomatic && Boolean(url) && more !== 'no' && !answer
   useEffect(() => {
-    if (isWanted) void loadWhole(client, id)
+    if (!isWanted) return
+    // An answer is there a moment before this article changes.
+    const now = queries.getQueryData<Article>(['articles.get', { id }])
+    if (!now?.full && now?.more !== 'no') void loadWhole(client, id)
   }, [isWanted, client, id])
+
+  useRenewal(article)
 
   const isLikely = more === 'likely'
   const hasButton = isKnown && isShort && isLikely && !isAutomatic

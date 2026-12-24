@@ -671,12 +671,21 @@ test('keeps the whole text of an article when its feed changes and the website i
   expect(await client.call('articles.get', { id })).toMatchObject({ teaser: '<p>Points: 1</p>' })
   expect((await client.call('articles.list', {})).articles[0]?.minutes).toBe(1)
 
+  // A counter that went up says nothing about the article.
   pages[alpha] = rss('Alpha', [{ title: 'One', text: 'Points: 2' }])
   delete pages[link]
   pass(24 * 60)
   await engine.tick()
+  expect(await client.call('articles.get', { id })).toMatchObject({
+    full: true,
+    excerpt: 'Points: 2',
+  })
+
+  pages[alpha] = rss('Alpha', [{ title: 'One', text: 'It has been corrected.' }])
+  pass(24 * 60)
+  await engine.tick()
   const later = await client.call('articles.get', { id })
-  expect(later).toMatchObject({ full: false, excerpt: 'Points: 2' })
+  expect(later).toMatchObject({ full: false, excerpt: 'It has been corrected.' })
   expect(later.content).toContain('First version')
 
   // The website is asked again and wins as soon as it answers.

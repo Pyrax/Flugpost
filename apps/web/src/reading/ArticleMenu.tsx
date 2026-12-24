@@ -1,13 +1,14 @@
 import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
+import { useMarkAbove } from '@flugpost/app/lists'
 import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import type { ArticleRow } from '@flugpost/core'
-import { BookOpen, Rss } from 'lucide-react'
+import { BookOpen, Link, ListChecks, Rss } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import { platform } from '../app/platform.ts'
-import { navigate, readRoute } from '../app/router.ts'
+import { isTouch, platform } from '../app/platform.ts'
+import { isList, navigate, readRoute } from '../app/router.ts'
 import { ActionList } from '../ui/menu.tsx'
 import { useArticleActions } from './actions.ts'
 import { articleAt, useQuickActions } from './quick.tsx'
@@ -134,11 +135,14 @@ export function ArticleMenu() {
   const latest = useRef(now)
   if (now) latest.current = now
   const actionsOf = useQuickActions()
+  const markAbove = useMarkAbove()
+  const { copyLink } = useArticleActions()
   const { data: feeds } = useData('feeds.list')
   const { article, x = 0, y = 0 } = latest.current ?? {}
   if (!article) return null
   const { feedId } = article
   const { read, bookmark, ask, send, share, site } = actionsOf(article)
+  const above = !isTouch() && isList(readRoute().view) ? markAbove(article.id) : undefined
   return (
     <ActionList
       label={t('Article')}
@@ -156,10 +160,19 @@ export function ArticleMenu() {
         },
         read,
         bookmark,
+        above && {
+          label: t('Mark all above as read'),
+          icon: <ListChecks />,
+          disabled: above.count === 0,
+          run: () => void above.run(),
+        },
         ask,
         'line',
         send,
-        share,
+        share ??
+          (article.url
+            ? { label: t('Copy the link'), icon: <Link />, run: () => void copyLink(article) }
+            : undefined),
         site,
         {
           label: feeds?.feeds.find((feed) => feed.id === feedId)?.title ?? t('Feed'),

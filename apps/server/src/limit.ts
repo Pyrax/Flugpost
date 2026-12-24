@@ -1,14 +1,3 @@
-import { UserError } from '@flugpost/core'
-import { bodyLimit } from 'hono/body-limit'
-
-export const sizeLimit = (maxSize: number) =>
-  bodyLimit({
-    maxSize,
-    onError: () => {
-      throw new UserError('This is too large.', 413)
-    },
-  })
-
 /** Counts tries for each key. After a number of them in a span of time, the key has to wait. */
 export function createLimit(tries: number, span: number, now: () => number) {
   const seen = new Map<string, { count: number; until: number }>()

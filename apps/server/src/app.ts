@@ -18,10 +18,11 @@ import {
   setPassword,
 } from '@flugpost/core/accounts'
 import { type Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { streamSSE } from 'hono/streaming'
 import type { Hubs } from './hubs.ts'
-import { createLimit, sizeLimit } from './limit.ts'
+import { createLimit } from './limit.ts'
 import { answerMcp } from './mcp.ts'
 
 export interface AppOptions {
@@ -69,6 +70,14 @@ async function fields(c: Context) {
   const text = (name: string) => String(body[name] ?? '').slice(0, 400)
   return { name: text('name'), password: text('password'), code: text('code') }
 }
+
+const sizeLimit = (maxSize: number) =>
+  bodyLimit({
+    maxSize,
+    onError: () => {
+      throw new UserError('This is too large.', 413)
+    },
+  })
 
 /** Everything that works without an account: the first account, signing in and out, and invitations. */
 function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: AppOptions): void {
@@ -230,9 +239,7 @@ export function createApp(options: AppOptions) {
   })
 
   addDoor(app, options)
-  const visit = (id: string) =>
-    void engine.visit(id).catch((error) => console.error('Flugpost:', error))
-  if (options.hubs) app.route('/api/hub', options.hubs.door(visit))
+  if (options.hubs) app.route('/api/hub', options.hubs.door)
 
   /** For apps, which have no page of their own here. */
   app.post('/api/pair', sizeLimit(20_000), async (c) => {

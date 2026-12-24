@@ -30,19 +30,26 @@ const block = (text: string) => (text.startsWith('<') ? text : `<p>${text}</p>`)
 
 const feedUrl = (host: string) => `https://${host}/feed`
 
+/** So many hours ago, an outlet edited its article. */
+const editedAge = 4
+
 /** What a feed offers at a certain time. `started` is the moment that all ages in content.ts count from. */
 function rss(
   { title, host, lang, items }: (typeof feeds)[number],
   started: number,
   now: number,
 ): string {
-  const item = ({ age, title, photo: image, text, author }: DemoItem) => `<item>
-    <title>${escapeHtml(title)}</title><guid isPermaLink="false">${host}/${escapeHtml(title)}</guid>
+  const item = ({ age, title, photo: image, text: newest, before, author }: DemoItem) => {
+    const { title: name, text } =
+      before && now < started - editedAge * hour ? before : { title, text: newest }
+    return `<item>
+    <title>${escapeHtml(name)}</title><guid isPermaLink="false">${host}/${escapeHtml(title)}</guid>
     <link>https://${host}/${slug(title)}</link><pubDate>${new Date(started - age * hour).toUTCString()}</pubDate>
     ${author ? `<dc:creator>${escapeHtml(author)}</dc:creator>` : ''}
     ${image ? `<media:content url="${escapeHtml(photo(image))}" medium="image"/>` : ''}
     <description><![CDATA[${text[0]}]]></description>
     <content:encoded><![CDATA[${text.map(block).join('')}]]></content:encoded></item>`
+  }
   return `<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
     <channel><title>${escapeHtml(title)}</title><link>https://${host}/</link><language>${lang}</language>${items
       .filter(({ age }) => started - age * hour <= now)
@@ -93,9 +100,9 @@ async function readBefore(
 ): Promise<void> {
   const read: string[] = []
   for (const { items, host } of feeds)
-    for (const [index, { title, ai, age }] of items.entries()) {
+    for (const [index, { title, ai, age, before }] of items.entries()) {
       const id = find(title)
-      if (!id) continue
+      if (!id || before) continue
       if (ai) await rewrite(db, id, ai, now - age * hour + 120_000)
       if (age <= 14) continue
       read.push(id)
@@ -107,6 +114,20 @@ async function readBefore(
         )
     }
   await client.call('articles.mark', { ids: read, read: true })
+}
+
+/** Someone reads an article, and then its outlet edits it. */
+async function readEarly(client: Client, setClock: (hours: number) => void): Promise<void> {
+  const { articles } = await client.call('articles.list', { limit: 100 })
+  const titles = feeds.flatMap(({ items }) => items.flatMap(({ before }) => before?.title ?? []))
+  for (const { id, title, feedId } of articles) {
+    if (!titles.includes(title)) continue
+    setClock(-11)
+    await client.call('articles.mark', { ids: [id], read: true })
+    await client.call('articles.track', { id, seconds: 50 })
+    setClock(-editedAge)
+    await client.call('feeds.refresh', { id: feedId })
+  }
 }
 
 /** Fills an empty database with a day of invented news, read by the real engine. */
@@ -167,6 +188,9 @@ export async function startEngine({
   clock = -13 * hour
   await client.call('feeds.refresh', {})
   await client.call('home.visit', {})
+  await readEarly(client, (hours) => {
+    clock = hours * hour
+  })
   clock = 0
   await client.call('feeds.refresh', {})
   await db.run('UPDATE articles SET fetched_at = published_at + 60000')

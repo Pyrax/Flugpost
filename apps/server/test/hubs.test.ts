@@ -28,7 +28,7 @@ const rss = (address: string, titles: string[], hub = 'http://hub.example/') =>
 const rest = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 /** A server with its address, two feeds and the hub that both name. */
-async function open(url: string | undefined = news) {
+async function open(home = news) {
   let time = start
   const now = () => time
   const pages: Record<string, string> = {
@@ -38,11 +38,15 @@ async function open(url: string | undefined = news) {
   const visits: string[] = []
   const asked: URLSearchParams[] = []
   const http: Http = async (address, options) => {
-    if (address === hubUrl) asked.push(new URLSearchParams(options?.body))
-    else visits.push(address)
-    const text = pages[address]
-    const status = address === hubUrl ? 202 : text ? 200 : 404
-    return { ok: status < 400, status, url: address, text: text ?? '', headers: new Headers() }
+    if (options?.method === 'POST') asked.push(new URLSearchParams(options.body))
+    else if (address in pages) visits.push(address)
+    const text = pages[address] ?? ''
+    // A number is the status of an error, with the seconds that the website wants to rest.
+    const [status = 0, wait] = /^\d+( \d+)?$/.test(text)
+      ? text.split(' ').map(Number)
+      : [text ? 200 : address === hubUrl ? 202 : 404]
+    const headers = new Headers(wait ? { 'Retry-After': String(wait) } : {})
+    return { ok: status < 400, status, url: address, text, headers }
   }
   const real = openNodeDb(':memory:')
   let questions = 0
@@ -53,9 +57,9 @@ async function open(url: string | undefined = news) {
       return real.all(...question)
     },
   }
-  const createEverything = async () => {
+  const createEverything = async (url = home) => {
     const engine = await createEngine({ db, http, now, host: { kind: 'server', fetch } })
-    const hubs = await createHubs({ db, http, url, now })
+    const hubs = await createHubs({ db, http, url, now, wake: () => void engine.tick() })
     engine.system.host.askHub = hubs.ask
     const app = createApp({ engine, hubs, addressOf: () => '203.0.113.5' })
     return { engine, hubs, app }
@@ -68,8 +72,10 @@ async function open(url: string | undefined = news) {
 
   const wishFor = (topic: string) => {
     const wish = asked.findLast((wish) => wish.get('hub.topic') === topic)
+    const url = wish?.get('hub.callback') ?? ''
     return {
-      path: wish?.get('hub.callback')?.replace(/^https:\/\/[^/]+/, '') ?? '',
+      url,
+      path: url.replace(/^https:\/\/[^/]+/, ''),
       secret: wish?.get('hub.secret') ?? '',
     }
   }
@@ -122,7 +128,7 @@ it('asks the hub, proves that it was us, and has an article as soon as the hub t
   const { asked, verify, tell, planOf, pages, titles, visits, pass, engine } = await open()
   expect(asked.map((wish) => wish.get('hub.topic')).sort()).toEqual([other, site])
   expect(asked[0]?.get('hub.callback')).toMatch(
-    /^https:\/\/news\.example\/api\/hub\/[\da-z]+\.[\da-f]{64}$/,
+    /^https:\/\/news\.example\/api\/hub\/[\da-z]+\.[\da-f]{16}\.[\da-f]{64}$/,
   )
   expect(new Set(asked.map((wish) => wish.get('hub.secret'))).size).toBe(2)
 
@@ -236,20 +242,22 @@ it('takes nothing from anyone but the hub', async () => {
     expect((await verify(site, change)).status, JSON.stringify(change)).toBe(404)
   // A hub cannot promise for ever.
   await verify(site, { 'hub.lease_seconds': '99999999999' })
-  expect((await planOf(site)).until).toBe(start + 10 * minute + 30 * day)
+  expect((await planOf(site)).until).toBe(start + 10 * day)
 
   // All four kinds of signature work.
   for (const method of ['sha1', 'sha256', 'sha384', 'sha512']) {
     pass(2)
     visits.length = 0
     expect(await tell(site, { method })).toBe(202)
-    expect(visits, method).toEqual([site])
+    expect(visits, method).toContain(site)
   }
 })
 
 it('visits a feed at most once a minute, however often its hub calls', async () => {
   const { verify, tell, visits, pass, changes, engine } = await open()
   await verify(site)
+  // Looks for the pictures of the first articles.
+  await engine.tick()
   pass(10)
   visits.length = 0
   const before = await changes()
@@ -277,6 +285,124 @@ it('hears about something that comes during a visit', async () => {
   })
   await tell(site)
   expect((await planOf(site)).minutes).toBe(1)
+})
+
+it('does not let a hub disturb a website that has trouble or wants to rest', async () => {
+  const { verify, tell, pages, visits, pass, planOf, db, engine, titles } = await open()
+  await verify(site)
+  await verify(other)
+  // It is overloaded for a moment, and asks for an hour.
+  pass(10)
+  pages[site] = '503 3600'
+  visits.length = 0
+  for (let call = 0; call < 7; call++) {
+    await tell(site)
+    pass(3)
+  }
+  expect(visits.filter((url) => url === site)).toHaveLength(1)
+  expect((await planOf(site)).minutes).toBe(60 - 21)
+  pages[site] = rss(site, ['Two', 'One'])
+  pass(40)
+  await engine.tick()
+  expect(await titles()).toContain('Two')
+
+  // Without such a wish, a message brings one try in a quarter of an hour.
+  pages[other] = '500'
+  visits.length = 0
+  for (let call = 0; call < 30; call++) {
+    await tell(other)
+    pass(1)
+  }
+  expect(visits.filter((url) => url === other)).toHaveLength(2)
+
+  // Too many requests: then all feeds of the website rest.
+  await db.run("UPDATE feeds SET fetch_url = 'https://site.example/other' WHERE url = ?", [other])
+  pages['https://site.example/other'] = rss(other, ['Zwei', 'Eins'])
+  pages[site] = '429 7200'
+  await tell(site)
+  visits.length = 0
+  for (let call = 0; call < 5; call++) {
+    pass(20)
+    await tell(other)
+  }
+  expect(visits).toEqual([])
+})
+
+it('keeps nothing of a message in memory', async () => {
+  const { app, verify, wishFor, tell } = await open()
+  await verify(site)
+  let sent = 0
+  // Only a well-formed signature makes it read at all.
+  const post = (signature: string) =>
+    app.request(wishFor(site).path, {
+      method: 'POST',
+      headers: { 'X-Hub-Signature': signature },
+      body: new ReadableStream({
+        pull(controller) {
+          sent += 100_000
+          if (sent > 50_000_000) controller.close()
+          else controller.enqueue(new Uint8Array(100_000))
+        },
+      }),
+      duplex: 'half',
+    } as RequestInit)
+  expect((await post('nothing')).status).toBe(202)
+  expect(sent).toBeLessThan(500_000)
+  expect((await post(`sha256=${'0'.repeat(64)}`)).status).toBe(413)
+  expect(sent).toBeLessThan(6_000_000)
+  expect(await tell(site)).toBe(202)
+})
+
+it('believes only the hub that the website names now', async () => {
+  const { verify, tell, wishFor, asked, pages, pass, engine, planOf } = await open()
+  await verify(site)
+  const { path } = wishFor(site)
+  pages[site] = rss(site, ['Two', 'One'], 'https://new.example/')
+  asked.length = 0
+  pass(24 * 60)
+  await engine.tick()
+  await rest()
+  const wishes = () => asked.filter((wish) => wish.get('hub.topic') === site)
+  expect(wishes()).toHaveLength(1)
+  for (const mode of ['subscribe', 'denied'])
+    expect((await verify(site, { 'hub.mode': mode }, path)).status).toBe(404)
+  // So it forgets us.
+  expect((await verify(site, { 'hub.mode': 'unsubscribe' }, path)).status).toBe(200)
+  expect(await tell(site, { path })).toBe(410)
+  expect(await planOf(site)).toMatchObject({ until: null, tries: 1 })
+  expect((await verify(site)).status).toBe(200)
+
+  // One that names another hub each time gets no request each time.
+  asked.length = 0
+  for (let hours = 0; hours < 48; hours++) {
+    pages[site] = rss(site, ['Two', 'One'], `https://victim.example/${hours}`)
+    pass(60)
+    await engine.tick()
+    await rest()
+  }
+  expect(wishes().length).toBeGreaterThan(1)
+  expect(wishes().length).toBeLessThanOrEqual(5)
+})
+
+it('asks again after a new address, and when someone comes back', async () => {
+  const { client, engine, verify, tell, asked, pass, createEverything, wishFor } = await open()
+  await verify(site)
+  await verify(other)
+  const { feeds } = await client.call('feeds.list', {})
+  await client.call('feeds.remove', { id: feeds.find(({ url }) => url === other)?.id ?? '' })
+  expect(await tell(other)).toBe(410)
+  asked.length = 0
+  await client.call('feeds.add', { url: other })
+  pass(24 * 60)
+  await engine.tick()
+  await rest()
+  expect(asked.map((wish) => wish.get('hub.topic'))).toEqual([other])
+
+  const next = await createEverything('https://moved.example')
+  pass(24 * 60)
+  await next.engine.tick()
+  await rest()
+  expect(wishFor(site).url).toMatch(/^https:\/\/moved\.example\//)
 })
 
 it('ends with the last reader, and asks again in time as long as there is one', async () => {

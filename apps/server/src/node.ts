@@ -71,8 +71,18 @@ for (const name of config.programs)
 const send = createFetch(config.allowPrivate)
 const push = await createPush(db, send, config.url)
 const http = httpOver(send)
+let isWaking = false
+/** Several messages often come at once, and then one round visits all of their feeds. */
+const wake = () => {
+  if (isWaking) return
+  isWaking = true
+  setTimeout(() => {
+    isWaking = false
+    void work()
+  }, 1_000)
+}
 // Without its address, nobody on the internet can tell this server anything.
-const hubs = config.url ? await createHubs({ db, http, url: config.url }) : undefined
+const hubs = config.url ? await createHubs({ db, http, url: config.url, wake }) : undefined
 const host: Host = {
   kind: 'server',
   url: config.url,

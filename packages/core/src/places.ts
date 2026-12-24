@@ -18,6 +18,7 @@ import { markOldRead } from './refresh.ts'
 import { readValue, saveValue, writeValue } from './settings.ts'
 import { checkSnapshot, type Snapshot, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
+import { printOfAll } from './versions.ts'
 
 /** Where devices meet. Each place holds snapshots and needs no other service from Flugpost. */
 export type Place = {
@@ -29,6 +30,8 @@ export type Place = {
   | { kind: 'webdav'; url: string; user: string; password: string }
   | { kind: CloudKind; tokens: Tokens }
 )
+
+type Server = Extract<Place, { kind: 'server' }>
 
 export interface SyncState {
   kind?: Place['kind']
@@ -49,11 +52,11 @@ type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull'>
 
 interface Progress extends Problem {
   at: number
-  /** Fingerprint of what the file of this device holds, so that nothing is sent twice. */
+  /** Fingerprint of what the file of this device holds, so that nothing is sent twice. For a server, of the versions. */
   sent?: string
   /** Fingerprint of what may be in it, when nobody knows how an upload ended. */
   tried?: string
-  /** The versions of the files that are in this database already. */
+  /** The versions of the files that are in this database already. For a server, a fingerprint of its versions. */
   seen?: Record<string, string>
 }
 
@@ -235,11 +238,7 @@ async function exchange(
   before: Progress | null | undefined,
   isWanted: () => Promise<boolean>,
 ): Promise<Omit<Progress, 'at'>> {
-  if (place.kind === 'server') {
-    const text = await askServer(context, place)
-    if (await isWanted()) await bringIn(context, check(read(text)))
-    return {}
-  }
+  if (place.kind === 'server') return exchangeWithServer(context, place, before, isWanted)
   const folder = await openFolder(context, place)
   const files = (await folder.list()).filter(({ name }) =>
     /^flugpost(-[a-z0-9]+)?\.json$/.test(name),
@@ -307,17 +306,36 @@ async function exchange(
   }
 }
 
+/** The server puts everything together. The versions are by far the largest part, and travel only when they changed. */
+async function exchangeWithServer(
+  context: Context,
+  place: Server,
+  before: Progress | null | undefined,
+  isWanted: () => Promise<boolean>,
+): Promise<Omit<Progress, 'at'>> {
+  const own = await takeSnapshot(context.db, context.userId, context.now())
+  const sent = printOfAll(own.versions ?? [])
+  const data = sent === before?.sent ? { ...own, versions: undefined } : own
+  const known = before?.seen?.versions ?? ''
+  const text = await askServer(context, place, { data, known })
+  if (!(await isWanted())) return {}
+  const all = check(read(text))
+  await bringIn(context, all)
+  return { sent, seen: { versions: all.versions ? printOfAll(all.versions) : known } }
+}
+
 /** Gives a server everything of this device. The answer is everything of both. */
 async function askServer(
-  { http, db, userId, now }: Context,
-  { url, token }: Extract<Place, { kind: 'server' }>,
+  { http }: Context,
+  { url, token }: Server,
+  input: { data: Snapshot; known: string },
 ): Promise<string> {
   const response = await http(`${url.replace(/\/+$/, '')}/api/call/sync.exchange`, {
     method: 'POST',
     own: true,
     ...wholeFile,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ data: await takeSnapshot(db, userId, now()) }),
+    body: JSON.stringify(input),
   })
   checkArrival(url, response)
   if (response.status === 401)
@@ -327,10 +345,7 @@ async function askServer(
 }
 
 /** The folder where the devices meet, wherever it is. */
-async function openFolder(
-  context: Context,
-  place: Exclude<Place, { kind: 'server' }>,
-): Promise<SharedFolder> {
+async function openFolder(context: Context, place: Exclude<Place, Server>): Promise<SharedFolder> {
   if (place.kind === 'folder') return localFolder(context, place)
   if (place.kind === 'webdav') return webdavFolder(context, place)
   return openCloud(context, place.kind, place.tokens, (tokens) =>
@@ -476,8 +491,11 @@ export const finishCloud = (
 const reachable = (error: unknown, name: string) =>
   error instanceof UserError ? error : new UserError(`${name} could not be reached.`, 503)
 
-export async function receive(context: Context, data: unknown): Promise<Snapshot> {
+/** `known` is the fingerprint of the versions that the device has from here already. Older apps know nothing of them. */
+export async function receive(context: Context, data: unknown, known?: string): Promise<Snapshot> {
   const problem = 'This device uses another version of Flugpost. Update both.'
   await bringIn(context, checkSnapshot(data, problem))
-  return takeSnapshot(context.db, context.userId, context.now())
+  const all = await takeSnapshot(context.db, context.userId, context.now())
+  const isKnown = known === undefined || known === printOfAll(all.versions ?? [])
+  return isKnown ? { ...all, versions: undefined } : all
 }

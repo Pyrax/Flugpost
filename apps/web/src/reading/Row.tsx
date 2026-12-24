@@ -36,6 +36,7 @@ export function Meta({
         )}
       </span>
       {outlets.size > 0 && <span>{plural(outlets.size + 1, '{n} outlet', '{n} outlets')}</span>}
+      {article.editedSinceRead && <span className="edited">{t('Edited')}</span>}
       {article.ai.title && <span className="ai">{t('AI title')}</span>}
       {!article.ai.title && article.ai.excerpt && <span className="ai">{t('AI summary')}</span>}
       {article.bookmarked && (
@@ -84,6 +85,7 @@ export const Row = memo(function Row({
     alert && t('Alert'),
     outlet,
     shortTime(article.publishedAt),
+    article.editedSinceRead && t('Edited'),
     article.bookmarked && t('Bookmarked'),
     article.note && t('Has a note'),
     article.read && t('Already read'),

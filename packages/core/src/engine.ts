@@ -19,6 +19,7 @@ import { savingCommands } from './commands/saving.ts'
 import { statisticsCommands } from './commands/statistics.ts'
 import { summaryCommands } from './commands/summaries.ts'
 import { syncCommands } from './commands/sync.ts'
+import { wholeCommands } from './commands/whole.ts'
 import {
   type Command,
   type Context,
@@ -30,7 +31,7 @@ import {
   type System,
   UserError,
 } from './context.ts'
-import { type Db, first } from './db.ts'
+import type { Db } from './db.ts'
 import { deliver } from './deliver.ts'
 import { fillGaps } from './feed/previews.ts'
 import type { Http } from './http.ts'
@@ -38,7 +39,7 @@ import { runForOthers } from './mail/privacy.ts'
 import { announceNews } from './notices.ts'
 import { syncIfDue } from './places.ts'
 import { prune } from './prune.ts'
-import { type FeedRow, refreshDue, refreshFeed } from './refresh.ts'
+import { refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'
 import { readTrouble, saveValue, type Trouble, troubleKey } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
@@ -47,6 +48,7 @@ const registry = (): Record<string, Command> => commands as unknown as Record<st
 
 export const commands = {
   ...articleCommands,
+  ...wholeCommands,
   ...feedCommands,
   ...packageCommands,
   ...personalCommands,
@@ -157,7 +159,11 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     const added = await once('fetch', fetchNews)
     // Whoever used the shared AI least goes first. What they pay for, the others get for free.
     const users = await db.all<{ user_id: string }>(
-      `SELECT user_id FROM (SELECT user_id FROM subscriptions WHERE deleted = 0
+      // Goes from person to person instead of through all that they follow, because this happens every minute.
+      `WITH RECURSIVE readers (user_id) AS (SELECT min(user_id) FROM subscriptions UNION ALL
+          SELECT (SELECT min(s.user_id) FROM subscriptions s WHERE s.user_id > r.user_id) FROM readers r WHERE r.user_id IS NOT NULL)
+        SELECT user_id FROM (SELECT user_id FROM readers r WHERE EXISTS
+            (SELECT 1 FROM subscriptions s WHERE s.user_id = r.user_id AND s.deleted = 0)
           UNION SELECT user_id FROM settings WHERE key IN ('secret:sync', 'secret:sync-open') AND value <> 'null') s ORDER BY
         (SELECT sum(input + output) FROM ai_usage u WHERE u.user_id = s.user_id AND u.month = ? AND u.shared = 1)`,
       [monthOf(system.now())],
@@ -166,21 +172,9 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     return added
   }
 
-  /** Visits one feed at once, because its hub told that there is something new, and works for whoever follows it. */
-  async function visit(id: string): Promise<void> {
-    const feed = await first<FeedRow>(db, 'SELECT * FROM feeds WHERE id = ?', [id])
-    if (!feed || !(await refreshFeed(system, feed))) return
-    const readers = await db.all<{ user_id: string }>(
-      'SELECT user_id FROM subscriptions WHERE feed_id = ? AND deleted = 0',
-      [id],
-    )
-    await Promise.all(readers.map(({ user_id }) => workFor(user_id)))
-  }
-
   return {
     system,
     call,
-    visit,
     /** Called on a timer by the host, about once a minute. Returns the number of new articles. */
     tick: work,
     prune: () => prune(system),

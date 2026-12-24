@@ -17,8 +17,10 @@ const around = 2 * hour
  */
 export function rhythmOf(times: number[], now: number): number {
   const newest = times.toSorted((a, b) => b - a).slice(0, habit)
-  const arrivals = newest.filter((time, index) => time - (newest[index + 1] ?? 0) > together)
-  const oldest = arrivals.at(-1)
+  const arrivals: number[] = []
+  for (const time of newest.toReversed())
+    if (time - (arrivals.at(-1) ?? 0) > together) arrivals.push(time)
+  const [oldest] = arrivals
   if (oldest === undefined) return longest
   const days = Math.max(1, (now - oldest) / day)
   const soon = now + 15 * minute
@@ -28,7 +30,10 @@ export function rhythmOf(times: number[], now: number): number {
   })
   const perDay = arrivals.length / days
   const perDayAsNow = (near.length / days) * (day / (2 * around))
-  return Math.min(longest, 0.7 / Math.sqrt((0.4 * perDay + 0.6 * perDayAsNow) / 1440))
+  const pause = 0.7 / Math.sqrt((0.4 * perDay + 0.6 * perDayAsNow) / 1440)
+  // Whoever was silent for two months hardly comes back within the next hours.
+  const silence = (now - (newest[0] ?? 0)) / minute
+  return Math.min(longest, Math.max(pause, silence / 240))
 }
 
 const longest = 12 * 60
@@ -45,7 +50,8 @@ export interface Hearing {
 
 /** Whether a visit comes because the hub has just told something. */
 export const isTold = ({ told_at }: Pick<Hearing, 'told_at'>, now: number): boolean =>
-  now - (told_at ?? 0) < 30 * minute
+  // The clock may have been ahead at that time.
+  Math.abs(now - (told_at ?? 0)) < 30 * minute
 
 export interface Visited {
   /** When the newest articles came. */

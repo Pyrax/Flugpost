@@ -6,6 +6,7 @@ import type { Db } from './db.ts'
 import { realId } from './id.ts'
 import { isNoMail } from './mail/privacy.ts'
 import { pluginsKey } from './plugins.ts'
+import { sentVersions } from './versions.ts'
 
 const phoneModels = providers.flatMap(({ kind, name }) => (kind === 'device' ? [`'${name}'`] : []))
 /** SQL for articles that the small AI of a phone left alone. A larger one on another device may still improve them. */
@@ -92,6 +93,24 @@ const snapshotSchema = z.object({
       publishedAt: stamp,
     }),
   ),
+  /**
+   * Texts that articles had before and after an edit, see versions.ts. Older files have none, and a server leaves them
+   * out when the device has them already.
+   */
+  versions: z
+    .array(
+      z.object({
+        id: z.string(),
+        at: stamp,
+        backAt: stamp.nullable(),
+        title: z.string(),
+        content: z.string(),
+        whole: z.string().nullable(),
+      }),
+    )
+    .optional(),
+  /** For articles with versions: since when the text is known that was read last. */
+  readTexts: z.array(z.tuple([z.string(), stamp])).optional(),
   /** What an AI wrote, so that a phone shows the work of a computer or server. */
   aiTexts: z.array(
     z.object({
@@ -104,6 +123,8 @@ const snapshotSchema = z.object({
       content: z.string().nullable(),
       contentModel: z.string().nullable(),
       contentPrompt: z.string().nullable(),
+      /** It covers what the feed sent, and the website may have more. */
+      contentIsStart: z.boolean().optional(),
       createdAt: stamp,
     }),
   ),
@@ -207,6 +228,12 @@ function readAll(db: Db, userId: string, now: number, days: number) {
       `SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR deleted = 1) AND sources NOT LIKE '%"id":"mail-%'`,
       [userId, today - days * 86_400_000],
     ),
+    sentVersions(db, userId, today),
+    db.all<{ id: string; at: number }>(
+      `SELECT m.article_id AS id, m.text_at AS at FROM marks m WHERE m.user_id = ? AND m.opened_at IS NOT NULL
+        AND m.text_at IS NOT NULL AND m.article_id IN (SELECT article_id FROM versions WHERE user_id IN ('', ?)) ORDER BY id`,
+      [userId, userId],
+    ),
   ])
 }
 
@@ -216,12 +243,18 @@ export async function takeSnapshot(
   now: number,
   days = sentDays,
 ): Promise<Snapshot> {
-  const [folders, feeds, settings, rules, states, bookmarks, texts, summaries] = await readAll(
-    db,
-    userId,
-    now,
-    days,
-  )
+  const [
+    folders,
+    feeds,
+    settings,
+    rules,
+    states,
+    bookmarks,
+    texts,
+    summaries,
+    versions,
+    readTexts,
+  ] = await readAll(db, userId, now, days)
   return {
     format: 'flugpost',
     version: 1,
@@ -280,6 +313,8 @@ export async function takeSnapshot(
       words: row.words,
       publishedAt: row.published_at,
     })),
+    versions: versions.map((version) => ({ ...version, id: realId(version.id) })),
+    readTexts: readTexts.map(({ id, at }) => [realId(id), at]),
     aiTexts: texts.map((row) => ({
       id: realId(row.article_id),
       title: row.title,
@@ -290,6 +325,7 @@ export async function takeSnapshot(
       content: row.content,
       contentModel: row.content_model,
       contentPrompt: row.content_prompt,
+      contentIsStart: row.content_is_start === 1,
       createdAt: row.created_at,
     })),
     summaries: summaries.map((row) => ({

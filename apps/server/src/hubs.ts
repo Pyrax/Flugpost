@@ -1,12 +1,15 @@
-import type { Db, Host, Http, Hub } from '@flugpost/core'
-import { tooFast } from '@flugpost/core/feed/health'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { type Db, type Host, type Http, type Hub, UserError } from '@flugpost/core'
 import { isAtHome } from '@flugpost/core/http'
 import { readValue, writeValue } from '@flugpost/core/settings'
 import { type Context, Hono } from 'hono'
-import { sizeLimit } from './limit.ts'
 
 const minute = 60_000
 const day = 86_400_000
+
+/** For so long we want to be told, and then ask again. Some hubs forget us earlier. */
+const lease = 10 * day
+const largest = 5_000_000
 
 interface Options {
   db: Db
@@ -14,42 +17,53 @@ interface Options {
   /** The address of this server that its administrator chose. */
   url?: string
   now?: () => number
+  /** Starts a round of visits soon. Without it, the next regular round visits the feeds with news. */
+  wake?: () => void
 }
 
-const bytes = (text: string) => new TextEncoder().encode(text)
-const hex = (data: ArrayBuffer | Uint8Array) => Buffer.from(data as Uint8Array).toString('hex')
-
-const keyFor = (secret: string, hash: string) =>
-  crypto.subtle.importKey('raw', bytes(secret), { name: 'HMAC', hash }, false, ['sign', 'verify'])
-
 /** What only this server can write and check, from one secret that never leaves it. */
-async function createSeal(secret: string) {
-  const key = await keyFor(secret, 'SHA-256')
-  const sign = async (...parts: string[]) =>
-    hex(await crypto.subtle.sign('HMAC', key, bytes(parts.join('\n'))))
+function createSeal(secret: string) {
+  const sign = (...parts: string[]) =>
+    createHmac('sha256', secret).update(parts.join('\n')).digest('hex')
+  const isSame = (mark: string, right: Buffer) => {
+    const given = Buffer.from(mark, 'hex')
+    return given.length === right.length && timingSafeEqual(given, right)
+  }
+  /** Tells apart which hub has an address, so that a hub that a website has left can no longer use it. */
+  const nameOf = ({ url, topic }: Hub) => sign('hub', url, topic).slice(0, 16)
   /** With this, the hub signs what it tells about a feed. */
   const wordFor = (id: string, { url, topic }: Hub) => sign('word', id, url, topic)
   return {
+    nameOf,
     wordFor,
-    /** The end of the address where the hub tells something about a feed. */
-    codeFor: async (id: string) => `${id}.${await sign('code', id)}`,
-    /** The feed that such an address is about. */
-    async feedOf(code: string): Promise<string | undefined> {
-      const [, id, mark = ''] = /^([\da-z]{1,40})\.([\da-f]{64})$/.exec(code) ?? []
-      if (!id) return undefined
-      const isOurs = await crypto.subtle.verify(
-        'HMAC',
-        key,
-        Buffer.from(mark, 'hex'),
-        bytes(`code\n${id}`),
-      )
-      return isOurs ? id : undefined
+    /** The end of the address where a hub tells something about a feed. */
+    codeFor(id: string, hub: Hub): string {
+      const name = nameOf(hub)
+      return `${id}.${name}.${sign('code', id, name)}`
     },
-    async isFrom(hub: Hub, id: string, signature: string, body: ArrayBuffer): Promise<boolean> {
+    /** The feed and the hub that such an address is for. */
+    read(code: string): { id: string; name: string } | undefined {
+      const [, id, name, mark = ''] =
+        /^([\da-z]{1,40})\.([\da-f]{16})\.([\da-f]{64})$/.exec(code) ?? []
+      if (!id || !name) return undefined
+      return isSame(mark, Buffer.from(sign('code', id, name), 'hex')) ? { id, name } : undefined
+    },
+    /** Reads a message piece by piece and keeps nothing of it, so that nobody can fill the memory with large ones. */
+    async isFrom(hub: Hub, id: string, signature: string, body: ReadableStream | null) {
       const [, bits, mark = ''] = /^sha(1|256|384|512)=([\da-f]+)$/i.exec(signature) ?? []
-      if (!bits) return false
-      const word = await keyFor(await wordFor(id, hub), `SHA-${bits}`)
-      return crypto.subtle.verify('HMAC', word, Buffer.from(mark, 'hex'), body)
+      if (!bits || !body) return false
+      const hmac = createHmac(`sha${bits}`, wordFor(id, hub))
+      const reader: ReadableStreamDefaultReader<Uint8Array> = body.getReader()
+      let size = 0
+      for (let part = await reader.read(); !part.done; part = await reader.read()) {
+        size += part.value.length
+        if (size > largest) {
+          await reader.cancel()
+          throw new UserError('This is too large.', 413)
+        }
+        hmac.update(part.value)
+      }
+      return isSame(mark, hmac.digest())
     },
   }
 }
@@ -67,24 +81,26 @@ export type Hubs = Awaited<ReturnType<typeof createHubs>>
  * and a message counts only with a signature that only the hub can make. Without the code, not even the database is
  * asked. And a message never brings an article: it only makes the server visit the feed, at most once a minute.
  */
-export async function createHubs({ db, http, url, now = Date.now }: Options) {
+export async function createHubs({ db, http, url, now = Date.now, wake }: Options) {
   const write = (key: string, value: unknown) => {
     const { sql, params } = writeValue('server', key, value, now())
     return db.run(sql, params)
   }
   let secret = await readValue<string>(db, 'server', 'secret:hubs')
   if (!secret) {
-    secret = hex(crypto.getRandomValues(new Uint8Array(32)))
+    secret = randomBytes(32).toString('hex')
     await write('secret:hubs', secret)
   }
-  const seal = await createSeal(secret)
+  const seal = createSeal(secret)
 
   let address = await readValue<string>(db, 'server', 'hubs:address')
   if (url && url !== address) {
     address = url
     await write('hubs:address', url)
-    // Hubs that could not reach the old address get another try.
-    await db.run('UPDATE feeds SET hub_tries = 0, hub_asked_at = NULL WHERE hub_tries > 0')
+    // The hubs only know the old address, and some could not even reach that.
+    await db.run(
+      'UPDATE feeds SET hub_tries = 0, hub_asked_at = NULL, hub_until = NULL WHERE hub IS NOT NULL',
+    )
   }
   let isKnown = Boolean(url)
 
@@ -98,9 +114,9 @@ export async function createHubs({ db, http, url, now = Date.now }: Options) {
     const wish = new URLSearchParams({
       'hub.mode': 'subscribe',
       'hub.topic': hub.topic,
-      'hub.callback': `${address}/api/hub/${await seal.codeFor(id)}`,
-      'hub.secret': await seal.wordFor(id, hub),
-      'hub.lease_seconds': String((10 * day) / 1000),
+      'hub.callback': `${address}/api/hub/${seal.codeFor(id, hub)}`,
+      'hub.secret': seal.wordFor(id, hub),
+      'hub.lease_seconds': String(lease / 1000),
       // Hubs from before the standard insist on it.
       'hub.verify': 'async',
     })
@@ -116,12 +132,12 @@ export async function createHubs({ db, http, url, now = Date.now }: Options) {
 
   return {
     ask,
-    /** `visit` starts to look at a feed and does not wait, because the hub wants its answer at once. */
-    door: (visit: (id: string) => void) => createDoor(db, seal, now, visit),
+    door: createDoor(db, seal, now, wake),
     /** Where nobody told the server its address, the first page that someone opens tells it. */
     async learnAddress(origin: string): Promise<void> {
       if (isKnown || !isPublic(origin)) return
       isKnown = true
+      // People may use two addresses in turn, and hubs can reach both. So nothing is asked again.
       if (origin === address) return
       address = origin
       await write('hubs:address', origin)
@@ -132,27 +148,28 @@ export async function createHubs({ db, http, url, now = Date.now }: Options) {
 /** Everything below /api/hub, where hubs ask and tell. */
 function createDoor(
   db: Db,
-  seal: Awaited<ReturnType<typeof createSeal>>,
+  seal: ReturnType<typeof createSeal>,
   now: () => number,
-  visit: (id: string) => void,
+  wake?: () => void,
 ) {
-  const door = new Hono<{ Variables: { feed: string } }>()
+  const door = new Hono<{ Variables: { id: string; name: string } }>()
 
   door.use('/:code', async (c, next) => {
-    const id = await seal.feedOf(c.req.param('code'))
-    if (!id) return c.body(null, 404)
-    c.set('feed', id)
+    const code = seal.read(c.req.param('code'))
+    if (!code) return c.body(null, 404)
+    c.set('id', code.id)
+    c.set('name', code.name)
     return next()
   })
 
-  /** The hub of a feed as long as someone here follows the feed. */
-  const hubOf = async (id: string): Promise<Hub | undefined> => {
-    const [hub] = await db.all<Hub>(
-      `SELECT hub AS url, hub_topic AS topic FROM feeds WHERE id = ? AND hub IS NOT NULL AND EXISTS
-        (SELECT 1 FROM subscriptions WHERE feed_id = feeds.id AND deleted = 0)`,
+  /** The hub of a feed, if it is still the one that this address was made for. */
+  const hubOf = async (id: string, name: string) => {
+    const [hub] = await db.all<Hub & { isFollowed: number }>(
+      `SELECT hub AS url, hub_topic AS topic, EXISTS (SELECT 1 FROM subscriptions WHERE feed_id = feeds.id AND deleted = 0)
+        AS isFollowed FROM feeds WHERE id = ? AND hub IS NOT NULL`,
       [id],
     )
-    return hub
+    return hub && seal.nameOf(hub) === name ? hub : undefined
   }
 
   const confirm = (c: Context) => {
@@ -165,20 +182,23 @@ function createDoor(
 
   /** The hub wants to know whether it was really us who asked, and says for how long it will tell us news. */
   door.get('/:code', async (c) => {
-    const id = c.get('feed')
-    const hub = await hubOf(id)
+    const id = c.get('id')
+    const hub = await hubOf(id, c.get('name'))
     const mode = c.req.query('hub.mode')
-    if (mode === 'unsubscribe' && !hub) return confirm(c)
-    if (!hub || hub.topic !== c.req.query('hub.topic')) return c.body(null, 404)
+    if (mode === 'unsubscribe' && !hub?.isFollowed) return confirm(c)
+    if (!hub?.isFollowed || hub.topic !== c.req.query('hub.topic')) return c.body(null, 404)
     if (mode === 'denied') {
       // It gets asked again after a month.
-      await db.run('UPDATE feeds SET hub_until = NULL, hub_tries = 6 WHERE id = ?', [id])
+      await db.run(
+        'UPDATE feeds SET hub_until = NULL, hub_tries = 6 WHERE id = ? AND (hub_until IS NOT NULL OR hub_tries <> 6)',
+        [id],
+      )
       return c.body(null, 200)
     }
     const answer = confirm(c)
     if (mode !== 'subscribe' || !answer.ok) return c.body(null, 404)
-    const lease = (Number(c.req.query('hub.lease_seconds')) || 0) * 1000
-    const until = now() + Math.min(30 * day, Math.max(60 * minute, lease))
+    const promised = (Number(c.req.query('hub.lease_seconds')) || 0) * 1000
+    const until = now() + Math.min(lease, Math.max(60 * minute, promised))
     await db.run(
       'UPDATE feeds SET hub_until = ?, hub_tries = 0 WHERE id = ? AND ifnull(hub_until, 0) < ?',
       [until, id, until - 30 * minute],
@@ -186,31 +206,37 @@ function createDoor(
     return answer
   })
 
-  door.post('/:code', sizeLimit(5_000_000), async (c) => {
-    const id = c.get('feed')
-    const hub = await hubOf(id)
-    // It may then forget us.
-    if (!hub) return c.body(null, 410)
+  door.post('/:code', async (c) => {
+    const id = c.get('id')
+    const hub = await hubOf(id, c.get('name'))
+    if (!hub?.isFollowed) {
+      // It may then forget us. Whoever follows the feed again later asks again.
+      if (hub)
+        await db.run(
+          'UPDATE feeds SET hub_until = NULL, hub_asked_at = NULL WHERE id = ? AND hub_until IS NOT NULL',
+          [id],
+        )
+      return c.body(null, 410)
+    }
     const signature = c.req.header('x-hub-signature') ?? ''
     // The answer to an invented message is the same, so that nobody can find out how to sign one.
-    if (await seal.isFrom(hub, id, signature, await c.req.arrayBuffer())) await hear(id)
+    if (await seal.isFrom(hub, id, signature, c.req.raw.body)) await hear(id)
     return c.body(null, 202)
   })
 
   /**
-   * Remembers that there is something new, and visits the feed unless that happened within the last minute. Someone who
-   * sends one message after the other causes few changes in the database.
+   * Remembers that there is something new, and has the feed visited unless that happened within the last minute or the
+   * website needs a rest. Someone who sends one message after the other causes few changes in the database.
    */
   async function hear(id: string): Promise<void> {
     const time = now()
-    const soon = `max(?1, ifnull(fetched_at, 0) + ${minute})`
+    const soon = `max(?1, ifnull(fetched_at, 0) + ${minute}, ifnull(rest_until, 0))`
     const [plan] = await db.all<{ at: number }>(
       `UPDATE feeds SET told_at = ?1, next_fetch_at = min(next_fetch_at, ${soon}) WHERE id = ?2
-        AND (next_fetch_at > ${soon} OR ifnull(told_at, 0) < ?1 - 20000) AND ifnull(error, '') <> ?3
-        RETURNING next_fetch_at AS at`,
-      [time, id, tooFast],
+        AND (next_fetch_at > ${soon} OR ifnull(told_at, 0) < ?1 - 20000) RETURNING next_fetch_at AS at`,
+      [time, id],
     )
-    if (plan && plan.at <= time) visit(id)
+    if (plan && plan.at <= time) wake?.()
   }
 
   return door

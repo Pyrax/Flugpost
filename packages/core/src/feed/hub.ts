@@ -44,5 +44,6 @@ export function hubOf(address: string, link: string | null, links?: HubLinks): H
   const self = inHeader(link ?? '', 'self') ?? links?.self
   // The hub compares letter by letter.
   const topic = self && /^https?:\/\/\S+$/.test(self) && self.length <= 2000 ? self : address
-  return { url, topic }
+  // A hub on the internet could not read a feed at home, and need not know its address.
+  return isAtHome(topic) ? undefined : { url, topic }
 }

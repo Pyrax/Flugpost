@@ -125,15 +125,17 @@ export async function refreshDue(
   limit = 40,
   onVisit?: (done: number, total: number) => void,
 ): Promise<number> {
-  // No pause is longer than a day. A later time is from a clock that was ahead for a while. New feeds go first. When
-  // there are too many for the host, the pauses of all others grow by the same factor.
+  // No pause is much longer than a day. A later time is from a clock that was ahead for a while. New feeds go first, and
+  // those with news according to their hub. When there are too many for the host, all other pauses grow by the same
+  // factor. The time since the last good visit is no pause when a website is down. Only for the first in this line,
+  // the database looks whether someone still follows them, because Cloudflare counts every row that it reads.
   const time = system.now()
   const due = await system.db.all<FeedRow>(
-    `SELECT f.* FROM feeds f WHERE (next_fetch_at <= ? OR next_fetch_at > ?) AND EXISTS
-      (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id AND s.deleted = 0)
-      ORDER BY next_fetch_at > ifnull(fetched_at, next_fetch_at),
-        (? - next_fetch_at) * 1.0 / (next_fetch_at - fetched_at) DESC LIMIT ?`,
-    [time, time + day, time, limit],
+    `SELECT * FROM (SELECT * FROM feeds WHERE next_fetch_at <= ? OR next_fetch_at > ?
+        ORDER BY next_fetch_at > ifnull(fetched_at, next_fetch_at) AND ifnull(told_at, 0) <= fetched_at,
+          abs((? - next_fetch_at) * 1.0 / min(next_fetch_at - fetched_at, ${day})) DESC NULLS FIRST LIMIT -1) f
+      WHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id AND s.deleted = 0) LIMIT ?`,
+    [time, time + day + hour, time, limit],
   )
   if (due.length === 0) return 0
   return atDesk(system, async (desk) => {
@@ -262,12 +264,16 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     const failures = feed.failures + 1
     const wait = Math.max(rest, Math.min(day, 15 * minute * 2 ** Math.min(failures, 7)))
     // The visit does not count, so that the next one is still the first where none worked yet.
-    await db.run('UPDATE feeds SET failures = ?, error = ?, next_fetch_at = ? WHERE id = ?', [
-      failures,
-      isUnsure ? noAnswer : problem,
-      now() + wait,
-      feed.id,
-    ])
+    await db.run(
+      'UPDATE feeds SET failures = ?, error = ?, next_fetch_at = ?, rest_until = ? WHERE id = ?',
+      [
+        failures,
+        isUnsure ? noAnswer : problem,
+        now() + wait,
+        now() + Math.max(rest, 15 * minute),
+        feed.id,
+      ],
+    )
     system.emit({ type: 'changed', topics: ['feeds'] })
     return 0
   }
@@ -281,10 +287,11 @@ const originOf = ({ fetch_url }: FeedRow) => /^\w+:\/\/[^/?#]*/.exec(fetch_url)?
  */
 async function letRest(db: Db, desk: Desk, website: string, until: number): Promise<void> {
   desk.resting.add(website)
+  // Several visits may hear it at the same moment.
   await db.run(
-    `UPDATE feeds SET next_fetch_at = ? + abs(random() % ${10 * minute})
-      WHERE next_fetch_at < ? AND substr(fetch_url, 1, ?) = ?`,
-    [until, until, website.length + 1, `${website}/`],
+    `UPDATE feeds SET rest_until = ?, next_fetch_at = max(next_fetch_at, ? + abs(random() % ${10 * minute}))
+      WHERE ifnull(rest_until, 0) < ? AND substr(fetch_url, 1, ?) = ?`,
+    [until, until, until - minute, website.length + 1, `${website}/`],
   )
 }
 
@@ -368,7 +375,7 @@ const hubStatements = (feed: FeedRow, hub: Hub | undefined): Statement[] =>
     ? []
     : [
         {
-          sql: `UPDATE feeds SET hub = ?, hub_topic = ?, hub_asked_at = NULL, hub_tries = 0, hub_until = NULL WHERE id = ?`,
+          sql: 'UPDATE feeds SET hub = ?, hub_topic = ?, hub_tries = 0, hub_until = NULL WHERE id = ?',
           params: [hub?.url ?? null, hub?.topic ?? null, feed.id],
         },
       ]
@@ -378,9 +385,13 @@ function followHub({ host, now }: System, desk: Desk, feed: FeedRow, found?: Hub
   const { hub: url, hub_topic: topic, hub_tries, hub_asked_at, hub_until } = feed
   const hub = found ?? (url && topic ? { url, topic } : undefined)
   if (!hub || !host.askHub || desk.asked >= 5) return
+  // The first visit also looks for an icon, and such a host allows only so many requests in one go.
+  if (host.visitsAtOnce && !feed.fetched_at) return
   const isNew = !hasHub(feed, hub)
-  const wait = 12 * hour * 2 ** Math.min(hub_tries, 6)
-  if (!isNew && ((hub_until ?? 0) - now() > 2 * day || now() - (hub_asked_at ?? 0) < wait)) return
+  // Some websites name another one each time.
+  const wait = 12 * hour * 2 ** (isNew ? 0 : Math.min(hub_tries, 6))
+  if (now() - (hub_asked_at ?? 0) < wait) return
+  if (!isNew && (hub_until ?? 0) - now() > 2 * day) return
   desk.asked++
   desk.later.push(() => host.askHub?.(feed.id, hub).catch(() => {}) ?? Promise.resolve())
 }
@@ -452,9 +463,9 @@ function visitStatement(
   const { ttl } = parsed ?? feed
   const etag = headers.get('etag')
   const modified = headers.get('last-modified')
-  const { fresh = [], edited = [] } = found ?? {}
+  const { fresh = [], changed = [] } = found ?? {}
   // Hubs differ in whether they tell about corrections too.
-  const hasNews = fresh.length > 0 || (edited.length > 0 && isTold(feed, time))
+  const hasNews = fresh.length > 0 || (isTold(feed, time) && changed.some(({ isEdit }) => isEdit))
   const foundAt = hasNews ? time : feed.found_at
   const pause = pauseAfter({
     times,
@@ -465,12 +476,13 @@ function visitStatement(
     isMail: Boolean(feed.mail),
     // Some send the whole file each time although they give it a mark. That shows when it brings nothing new.
     isLight: status === 304 || (fresh.length > 0 && Boolean(etag ?? modified)),
-    rest: Math.max((status !== 304 && Math.min(ttl ?? 0, 1440)) || 0, cachedFor(headers)),
+    // A day is often only what the program of the website has set, and "nothing new" costs a website next to nothing.
+    rest: Math.max(Math.min(ttl ?? 0, status === 304 ? 60 : 1440), cachedFor(headers)),
     hearing: { ...feed, found_at: foundAt },
   })
   return {
     // What the hub tells during the visit may be too new for it.
-    sql: `UPDATE feeds SET failures = 0, error = NULL, fetched_at = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?),
+    sql: `UPDATE feeds SET failures = 0, error = NULL, rest_until = NULL, fetched_at = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?),
       found_at = ?, etag = ?, last_modified = ?, print = ?, ttl = ?,
       last_article_at = ?, fetch_url = ?, title = ?, site_url = ?, description = coalesce(?, description),
       icon_url = coalesce(icon_url, ?), lang = coalesce(?, lang) WHERE id = ?`,

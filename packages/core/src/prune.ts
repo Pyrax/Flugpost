@@ -1,20 +1,17 @@
 import { isKept } from './aside.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
-import { readSettings } from './settings.ts'
 import { traceDays } from './snapshot.ts'
 
 const day = 86_400_000
 
 /** Days that whoever keeps articles the longest wants them for. */
 export async function longestKeep(db: Db): Promise<number> {
-  const users = await db.all<{ user_id: string }>(
-    'SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0',
+  // Every minute with news asks this. Without a number of days, articles stay for ever.
+  const [row] = await db.all<{ days: number | null }>(
+    "SELECT max(iif(value + 0 = 0, 36500, value + 0)) AS days FROM settings WHERE key = 'keepDays'",
   )
-  const days = await Promise.all(
-    users.map(async ({ user_id }) => (await readSettings(db, user_id)).keepDays || 36_500),
-  )
-  return Math.max(90, ...days)
+  return Math.max(90, row?.days ?? 0)
 }
 
 /** Removes articles and what the search knows about them. */
@@ -94,6 +91,23 @@ export async function prune(system: System): Promise<void> {
         (SELECT 1 FROM articles a WHERE a.id = ai_texts.article_id)`,
       params: [now() - 14 * day],
     },
+    {
+      sql: `DELETE FROM versions WHERE at < ? AND NOT EXISTS
+        (SELECT 1 FROM articles a WHERE a.id = versions.article_id)`,
+      params: [now() - 30 * day],
+    },
+    // From a clock that was wrong for a moment. Otherwise these articles would count as edited since they were read.
+    ...[
+      ['articles', 'edited_at'],
+      ['marks', 'edited_at'],
+      ['marks', 'here_at'],
+      ['marks', 'text_at'],
+      ['versions', 'at'],
+      ['versions', 'back_at'],
+    ].map(([table, column]) => ({
+      sql: `UPDATE ${table} SET ${column} = ? WHERE ${column} > ?`,
+      params: [time, time],
+    })),
     {
       sql: "DELETE FROM summaries WHERE created_at < CASE WHEN kind = 'visit' THEN ? WHEN deleted = 1 THEN ? END",
       params: [now() - 30 * day, now() - traceDays * day],

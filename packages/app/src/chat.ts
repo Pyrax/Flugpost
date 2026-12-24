@@ -176,6 +176,7 @@ const done: Record<string, string> = {
   'articles.note': 'Wrote a note',
   'articles.rewrite': 'Rewrote an article',
   'articles.top': 'Looked at the most reported stories',
+  'articles.versions': 'Compared the versions of an article',
   'connections.catalog': 'Looked at the services you can connect',
   'connections.list': 'Looked at your connections',
   'connections.send': 'Sent it',

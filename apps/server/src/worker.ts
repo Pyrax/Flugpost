@@ -112,8 +112,9 @@ export class Flugpost extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const { app, hubs } = await this.#ready
-    // Cloudflare only lets requests in that came to an address of this account.
-    await hubs.learnAddress(new URL(request.url).origin)
+    const { origin, pathname } = new URL(request.url)
+    // Cloudflare only lets requests in that came to an address of this account. Hubs may still know an older one.
+    if (!pathname.startsWith('/api/hub/')) await hubs.learnAddress(origin)
     return app.fetch(request)
   }
 

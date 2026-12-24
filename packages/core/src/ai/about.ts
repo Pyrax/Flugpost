@@ -72,7 +72,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (they load by themselves unless **Load whole articles on demand** is on), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. The title picture always loads, and a tap loads one that waits. Only Android knows whether it is on Wi-Fi, so other devices then always load them), how often to **Check feeds** (**Automatically** means when each feed usually has news) and how long read articles stay. With **Open articles on their website**, a click on an article opens the website, and its menu still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (they load by themselves unless **Load whole articles on demand** is on), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. The title picture always loads, and a tap loads one that waits. Only Android knows whether it is on Wi-Fi, so other devices then always load them), how often to **Check feeds** (**Automatically**: when each feed usually has news, at most every 30 minutes in an app, 5 on a server) and how long read articles stay. With **Open articles on their website**, a click on an article opens the website, and its menu still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
   ],
   [
     'notifications',
@@ -140,11 +140,11 @@ export const pagesOf = (surroundings: Surroundings): Page[] => [
 
 const places: Record<Host['kind'], string> = {
   desktop:
-    'This is the desktop app. Everything is in an SQLite database on this computer, flugpost.db in the data folder of the app (usually ~/.local/share/io.github.pyrax.flugpost), and stays there when the app is removed. To remove everything, quit Flugpost and delete that folder. Flugpost looks for news while it runs, in each feed at most every 30 minutes, also with a closed window if that is switched on under Notifications.',
+    'This is the desktop app. Everything is in an SQLite database on this computer, flugpost.db in the data folder of the app (usually ~/.local/share/io.github.pyrax.flugpost), and stays there when the app is removed. To remove everything, quit Flugpost and delete that folder. Flugpost looks for news while it runs, also with a closed window if that is switched on under Notifications.',
   phone:
     'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes.',
   server:
-    'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It looks for news all the time, in busy feeds every 5 minutes and in quiet ones less often. Some websites, such as YouTube, tell a server with a public address at once.',
+    'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It always looks for news. If it has a public address, some websites, such as YouTube, tell it at once.',
   browser: 'This is the demo with invented news. It forgets everything when the page is reloaded.',
 }
 const placeOnIphone =
@@ -178,8 +178,8 @@ ${pagesOf(surroundings)
   .join('\n')}
 
 On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts, and ends with **New folder**. The icons at the top right are the search, you (speech bubble) and the settings (gear). At the top of this chat, the clock opens **Earlier chats**.
-Above a list are **Mark all as read** (when much of it is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is there too, on a phone by pulling the page down. A dot in lists and a line in **Latest** mark what is new since the last visit. Read articles are paler with a small check.
-An open article comes without the menus, comments and ads of its website, so nobody needs an ad blocker here. It has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article**, **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and **Use the original title**. Above a text that AI rewrote or translated are **AI version**, **Original** and **Compare**, which shows the original small below or beside each paragraph. **Compare with the original** at the top of the article does the same from anywhere in the text.
+Above a list are **Mark all as read** (when much of it is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is at the top right, and on a phone it is pulling the page down. A dot in lists and a line in **Latest** mark what is new since the last visit. Read articles are paler with a small check.
+An open article comes without the menus, comments and ads of its website, so nobody needs an ad blocker here. It has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article** (or **Look for a newer version**, once it is there), **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and **Use the original title**. Above a text that AI rewrote or translated are **AI version**, **Original** and **Compare**, which shows the original small below or beside each paragraph. **Compare with the original** at the top of the article does the same from anywhere in the text. When a website has changed the words of an article after Flugpost fetched it, **Edited** or **Edited since you read it** stands below the title and leads to **Current**, **Older** and **Changes**. In lists, **Edited** marks articles that were changed after the person had read them.
 With a finger, on Home and in lists, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu. With a mouse, buttons for all that show at the article below it.${surroundings.host.kind === 'desktop' ? ' The right button opens the same menu, and the middle one the website.' : ''} On a keyboard, ? shows all keys, such as j and k for the next and the previous article.
 
 Emails
@@ -193,14 +193,14 @@ Emails
 Files and formats
 - Feeds can be RSS, Atom, RDF or JSON Feed. Many websites without a feed work too: Flugpost then reads the list of articles on the page.
 - OPML holds feeds and folders, for moving from or to another reader.
-- **Export everything** writes one JSON file with feeds, folders, rules, settings, bookmarked articles, notes, summaries and what was read. Other articles, keys, connections and plugins are not in it. **Import** adds such a file to what is here and brings back what was removed since, except summaries. The newer entry wins.
+- **Export everything** writes one JSON file with feeds, folders, rules, settings, bookmarked articles, notes, summaries, what was read and the versions of edited articles that the person opened. Other articles, keys, connections and plugins are not in it. **Import** adds such a file to what is here and brings back what was removed since, except summaries. The newer entry wins.
 - Markdown files are in the folders Articles and Summaries. Those of articles have title, source, author, publisher, published, saved and tags as properties at the top, then the note and the article. Those of summaries have title, date, kind, topic and tags, then the text and its sources. Flugpost never touches a file that somebody changed, moved or deleted.
 - Only a Flugpost server has an HTTP API and MCP for other programs.
 
 Where things are saved
 - ${isIphone(surroundings) ? placeOnIphone : places[surroundings.host.kind]}
 - There is no Flugpost company, account or tracking.
-- Read articles are deleted after the time set under Reading, usually 3 months, and unread ones after a year. Bookmarks and notes stay, also when their feed is gone.
+- Read articles are deleted after the time set under Reading, usually 3 months, and unread ones after a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit, and what a website changed before Flugpost first fetched the article is not known.
 - Keys and passwords are in the same database. They are never synced or exported, and you never see them.
 - Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries and what was read. Each device keeps a file of its own in the chosen place and reads those of the others about every five minutes. Flugpost does not encrypt these files, so the provider of a storage could read them. With a Flugpost server, there are none. The latest change wins.
 - Sync is for one person and would mix up what several read. Each person needs an app of their own, which works without an account, or an account on a Flugpost server.
