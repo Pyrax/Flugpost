@@ -187,6 +187,7 @@ function NewFolder({ feed }: { feed?: string }) {
         placeholder={t('Like Cooking')}
         value={name}
         required
+        maxLength={80}
         onChange={(event) => setName(event.target.value)}
       />
       <Button look="solid" type="submit" disabled={!name.trim()}>
@@ -212,7 +213,7 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
     !isTooSoon() && void run('feeds.update', { id, folderId })
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <Field label={t('Name')} {...name} />
+      <Field label={t('Name')} maxLength={80} {...name} />
       {data && (
         <fieldset className="min-w-0">
           <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
@@ -248,9 +249,11 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
         />
         <AiOptions value={folder.options.ai ?? {}} onChange={(ai) => set({ ai })} />
       </div>
-      <Button look="solid" className="justify-self-end" onClick={() => !isTooSoon() && onClose()}>
-        {t('Done')}
-      </Button>
+      <div className="dialog-end">
+        <Button look="solid" onClick={() => !isTooSoon() && onClose()}>
+          {t('Done')}
+        </Button>
+      </div>
     </div>
   )
 }

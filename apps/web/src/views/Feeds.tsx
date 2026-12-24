@@ -454,6 +454,7 @@ function EditFeed({
         <Field
           label={t('Name')}
           hint={!feed.mail && t('Empty brings back the name of the publisher.')}
+          maxLength={200}
           {...title}
         />
         <div className="field">
@@ -530,13 +531,11 @@ function EditFeed({
           <FeedAddress feed={feed} url={url} onChange={setUrl} onClose={onClose} />
         )}
         {/* A new address waits for its own button. */}
-        <Button
-          look="solid"
-          className={cx('justify-self-end', url.trim() !== feed.url && 'invisible')}
-          onClick={onClose}
-        >
-          {t('Done')}
-        </Button>
+        <div className={cx('dialog-end', url.trim() !== feed.url && 'invisible')}>
+          <Button look="solid" onClick={onClose}>
+            {t('Done')}
+          </Button>
+        </div>
       </div>
     </Dialog>
   )

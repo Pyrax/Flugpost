@@ -577,6 +577,22 @@ test('shows what was bookmarked last at the top, on every page of the list', asy
   expect((await list(first.cursor)).articles.map(({ title }) => title)).toEqual(['Older'])
 })
 
+test('no two folders have the same name, also after an import', async () => {
+  const { client } = await setup()
+  const { id } = await client.call('folders.add', { name: 'Garden' })
+  await expect(client.call('folders.add', { name: ' garden' })).rejects.toThrow('already')
+  const { id: other } = await client.call('folders.add', { name: 'Cooking' })
+  await expect(client.call('folders.update', { id: other, name: 'GARDEN' })).rejects.toThrow()
+  // Another spelling of its own name is fine.
+  await client.call('folders.update', { id, name: 'GARDEN' })
+  const outline = '<outline type="rss" text="Roses" xmlUrl="https://roses.example/feed"/>'
+  await client.call('feeds.import', {
+    opml: `<opml version="2.0"><body><outline text="Garden ">${outline}</outline></body></opml>`,
+  })
+  const { folders } = await client.call('feeds.list', {})
+  expect(folders.map(({ name }) => name)).toEqual(['GARDEN', 'Cooking'])
+})
+
 test('a feed that moved keeps its name, folder and options', async () => {
   const [from, to] = ['https://old.example/feed', 'https://new.example/feed']
   const { client } = await setup({
