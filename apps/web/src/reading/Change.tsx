@@ -200,7 +200,7 @@ export function ArticleText({
     const original = change?.content ? parseContent(article.content, article.url) : []
     return { original, length: lengthChange(toText(original), change?.content ?? '') }
   }, [change?.content, article.content, article.url])
-  const text = coming?.text || (change?.content ?? coming?.text)
+  const text = coming ? coming.text : (change?.content ?? undefined)
   if (text === undefined) return content
   // The buttons for the versions come together with the text, because they would push down what someone is reading.
   if (!text && coming?.until && version !== 'original')
@@ -211,9 +211,12 @@ export function ArticleText({
       </div>
     )
   const isOld = (change?.createdAt ?? 0) < (article.editedAt ?? 0)
-  const facts = change?.content
-    ? [isOld && t('From before the edit'), change.contentModel, length].filter(Boolean).join(', ')
-    : undefined
+  // They are about the version that is there, and not about one that takes its place.
+  const isAnew = change?.isOutdated && text !== change.content
+  const facts =
+    change?.content && !isAnew
+      ? [isOld && t('From before the edit'), change.contentModel, length].filter(Boolean).join(', ')
+      : undefined
   const choose = (next: Version) => {
     if (next === 'compare') return void compare(id, true)
     const isOriginal = next === 'original'

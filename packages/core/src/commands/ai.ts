@@ -20,6 +20,7 @@ import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
 import { assertOpen } from '../mail/privacy.ts'
 import { readSettings, readTrouble, troubleKey, writeValue } from '../settings.ts'
+import { titleAt } from '../versions.ts'
 import { type Article, articleCommands } from './articles.ts'
 import { wholeArticle } from './whole.ts'
 
@@ -277,12 +278,14 @@ const limitShared = command({
 })
 
 /** Keeps what an AI has written about an article, as a whole or only its title. */
-const save = (
-  { db, userId, now }: Context,
-  { id, full, teaser }: Article,
+async function save(
+  context: Context,
+  { id, full, teaser, editedAt }: Article,
   { title, content, model, prompt }: Omit<Rewritten, 'content'> & { content: string | null },
-) =>
-  db.run(
+): Promise<void> {
+  const { db, userId, now } = context
+  const { editedAt: newest } = await articleCommands['articles.get'].run(context, { id })
+  await db.run(
     `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, content, content_model, content_prompt, content_is_start, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET title = coalesce(excluded.title, title),
       -- These tell where the title comes from.
@@ -291,15 +294,18 @@ const save = (
       reason = CASE WHEN excluded.title IS NULL OR excluded.title = title THEN reason END,
       content_is_start = CASE WHEN excluded.content IS NULL THEN content_is_start ELSE excluded.content_is_start END,
       content = coalesce(excluded.content, content), content_model = coalesce(excluded.content_model, content_model),
-      content_prompt = coalesce(excluded.content_prompt, content_prompt), created_at = excluded.created_at,
+      content_prompt = coalesce(excluded.content_prompt, content_prompt),
+      created_at = CASE WHEN excluded.content IS NULL AND content IS NOT NULL THEN created_at ELSE excluded.created_at END,
       -- A new title follows the wishes of one person, so nobody else gets it.
       shared = CASE WHEN excluded.title IS NULL THEN shared ELSE 0 END`,
     [
       ...[userId, id, title, model, prompt, content, content && model, content && prompt],
       Number(!full && teaser === undefined),
-      now(),
+      // What the website has edited in the meantime is not in it.
+      newest === null || newest === editedAt ? now() : newest - 1,
     ],
   )
+}
 
 const textOf = ({ title, change, content, lang }: Article) => ({
   title: change?.originalTitle ?? title,
@@ -395,6 +401,17 @@ const leave = command({
   },
 })
 
+/** Whether an article has a title in this language, which is not from before an edit. */
+async function isTitled(
+  { db, userId }: Context,
+  { id, change }: Article,
+  language: string,
+): Promise<boolean> {
+  if (!change?.title || !isWrittenIn(language, change.prompt)) return false
+  if (!change.isOutdated) return true
+  return (await titleAt(db, userId, id, change.createdAt)) === change.originalTitle
+}
+
 /** All of an article, or its rest when only what the feed sent is translated. */
 async function translateOpened(context: Context, id: string): Promise<Article> {
   const { userId, changed, emit } = context
@@ -405,9 +422,9 @@ async function translateOpened(context: Context, id: string): Promise<Article> {
   const translation = article.translateInto && (await translationFor(context, id))
   if (!translation) return article
   const { language, wishes } = translation
-  const begun = change?.lacksRest ? `${change.content}\n\n` : ''
+  const begun = change?.lacksRest && !change.isOutdated ? `${change.content}\n\n` : ''
   // The lists show this title already, so it stays the same here.
-  const keepsTitle = begun !== '' || Boolean(change?.title && isWrittenIn(language, change.prompt))
+  const keepsTitle = begun !== '' || (await isTitled(context, article, language))
   const wish = { ...textOf(article), style: 'translate' as const, language, wishes, keepsTitle }
   if (begun) wish.text = restOf(article)
   const isOther = ({ change: now }: Article) => now?.content && now.content !== change?.content
