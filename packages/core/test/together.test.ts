@@ -129,12 +129,14 @@ test('an export brings back what was removed after it', async () => {
     name: 'Zebra',
     spec: { terms: ['zebra'] },
   })
+  const summary = await client.call('summaries.create', { period: 'day' })
   const data = await client.call('data.export', {})
   pass(1)
   await client.call('articles.mark', { ids: [one], bookmarked: false })
   await client.call('articles.note', { id: one, text: '' })
   await client.call('articles.note', { id: two, text: 'Written later' })
   await client.call('feeds.remove', { id })
+  await client.call('summaries.remove', { id: summary.id })
   pass(1)
 
   expect(await client.call('data.import', { data })).toEqual({
@@ -145,6 +147,7 @@ test('an export brings back what was removed after it', async () => {
   expect((await client.call('feeds.list', {})).feeds).toHaveLength(1)
   const read = async (id: string) => (await client.call('articles.get', { id })).noteText
   expect([await read(one), await read(two)]).toEqual(['Mine', 'Written later'])
+  expect(await client.call('summaries.list', {})).toMatchObject([{ id: summary.id }])
   const nothing = { feeds: 0, bookmarks: 0, isNew: false }
   expect(await client.call('data.import', { data })).toEqual(nothing)
   await client.call('rules.remove', { id: rule.id })

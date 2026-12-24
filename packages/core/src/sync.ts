@@ -46,15 +46,15 @@ export async function mergeSnapshot(
     ...ruleStatements(userId, news.rules, restores),
     ...(await bookmarkStatements(db, userId, news, isShared)),
     ...(await aiTextStatements(db, userId, news.aiTexts)),
-    ...summaryStatements(userId, news.summaries),
+    ...summaryStatements(userId, news.summaries, restores),
   ])
   await joinFolders(db, userId, now)
   return (await newest(db, userId)) !== before
 }
 
 /** SQL for whether an entry of the snapshot beats the one that is here. */
-const isNewer = (table: string, restores: boolean) =>
-  `excluded.updated_at > ${table}.updated_at${restores ? ` OR (${table}.deleted = 1 AND excluded.deleted = 0)` : ''}`
+const isNewer = (table: string, restores: boolean, time = 'updated_at') =>
+  `excluded.${time} > ${table}.${time}${restores ? ` OR (${table}.deleted = 1 AND excluded.deleted = 0)` : ''}`
 
 /**
  * SQL that merges an entry whose columns each have a time of their own, because two devices can change it without knowing
@@ -373,14 +373,18 @@ async function aiTextStatements(
   ]
 }
 
-const summaryStatements = (userId: string, summaries: Snapshot['summaries']): Statement[] =>
+const summaryStatements = (
+  userId: string,
+  summaries: Snapshot['summaries'],
+  restores: boolean,
+): Statement[] =>
   summaries.map((summary) => ({
     sql: `INSERT INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
       created_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, id) DO UPDATE SET
       topic = excluded.topic, title = excluded.title, content = excluded.content, sources = excluded.sources,
       model = excluded.model, prompt = excluded.prompt, articles = excluded.articles, starts_at = excluded.starts_at,
-      ends_at = excluded.ends_at, created_at = excluded.created_at, deleted = excluded.deleted
-      WHERE excluded.created_at > summaries.created_at`,
+      ends_at = excluded.ends_at, created_at = max(excluded.created_at, summaries.created_at + 1), deleted = excluded.deleted
+      WHERE ${isNewer('summaries', restores, 'created_at')}`,
     params: [
       summary.id,
       userId,
