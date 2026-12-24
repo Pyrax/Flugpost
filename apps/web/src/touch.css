@@ -5,6 +5,11 @@
 .home :is(.row, .story) {
   touch-action: pan-y;
 }
+/* The number of a note is smaller than a finger. */
+.prose sup [data-goal] {
+  margin: -0.7em -0.25em;
+  padding: 0.7em 0.25em;
+}
 /* See ui/taps.ts. */
 [data-touch] :is(.row, .story, .reader):focus-visible {
   outline: none;
