@@ -51,6 +51,11 @@ export async function prune(system: System): Promise<void> {
           sql: 'INSERT OR IGNORE INTO gone (id, published_at) VALUES (?, ?)',
           params: [id, publishedAt],
         })),
+        // The next visit has to look which of them the file still has.
+        {
+          sql: `UPDATE feeds SET print = NULL WHERE id IN (SELECT feed_id FROM articles WHERE id IN (${list}))`,
+          params: ids,
+        },
         {
           sql: `DELETE FROM articles_fts WHERE rowid IN (SELECT rowid FROM articles WHERE id IN (${list}))`,
           params: ids,
@@ -72,7 +77,7 @@ export async function prune(system: System): Promise<void> {
     },
     // Its articles are gone, so someone who follows it again needs all of it.
     {
-      sql: `UPDATE feeds SET etag = NULL, last_modified = NULL
+      sql: `UPDATE feeds SET etag = NULL, last_modified = NULL, print = NULL
         WHERE NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND s.deleted = 0)`,
     },
     // Another device may have sent them before the feed brings the article here.

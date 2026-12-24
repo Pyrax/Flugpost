@@ -20,6 +20,10 @@ interface Texts {
 export const textOf = ({ content, full, isOutdated, words }: Texts): string =>
   full !== null && (!isOutdated || words < teaserWords) ? full : content
 
+/** The same choice within a statement. */
+export const isFullText = (a: string) =>
+  `(${a}.full_content IS NOT NULL AND (${a}.full_outdated = 0 OR ${a}.words < ${teaserWords}))`
+
 /** Only letters and digits count, so other quotation marks or a link in between make no difference. */
 const lettersOf = (nodes: Node[]) =>
   toText(nodes)

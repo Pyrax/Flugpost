@@ -236,10 +236,6 @@ function correction(article: Incoming, feedId: string): Statement[] {
         article.id,
       ],
     },
-    {
-      sql: 'DELETE FROM articles_fts WHERE rowid = (SELECT rowid FROM articles WHERE id = ?)',
-      params: [article.id],
-    },
     indexStatement(article.id, article.title, article.excerpt, article.text),
   ]
 }
@@ -291,6 +287,10 @@ async function adoptCopies(db: Db, feed: Target): Promise<void> {
         params: [article, id],
       })),
       { sql: 'DELETE FROM marks WHERE article_id = ?', params: [id] },
+      {
+        sql: 'DELETE FROM articles_fts WHERE rowid = (SELECT n FROM articles WHERE id = ?)',
+        params: [id],
+      },
       { sql: 'DELETE FROM articles WHERE id = ?', params: [id] },
     ])
   }

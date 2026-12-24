@@ -151,12 +151,20 @@ const checks: Record<string, (before?: string, after?: string) => boolean> = {
   '\\B': (before, after) => isWord(before) === isWord(after),
 }
 
+/** The next character that a way through the pattern can begin with. */
+function nextStart([first]: Step[], chars: string[], from: number): number {
+  let at = from
+  if (first?.does === 'read') while (at < chars.length && !first.test(chars[at] as string)) at++
+  return at
+}
+
 /** Follows every way through the pattern at once, so each character is read a single time. */
 function run(steps: Step[], text: string): boolean {
   const chars = [...text]
   const seen = new Int32Array(steps.length).fill(-1)
   let now: number[] = []
   for (let at = 0; at <= chars.length; at++) {
+    if (now.length === 0) at = nextStart(steps, chars, at)
     const next: number[] = []
     now.push(0)
     while (now.length > 0) {
