@@ -218,18 +218,11 @@
     gap: clamp(14px, 1.7vw, 26px);
     min-height: min(calc(100dvh - var(--top) - 36px), 60rem);
   }
-  .market-main,
   .market-side {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: clamp(12px, 1.3vw, 20px);
-    grid-template-rows: minmax(0, 1fr) auto;
     min-width: 0;
-  }
-  .market-side {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .market-side > .board:only-child {
-    grid-row: 1 / -1;
   }
   .story-lead {
     --cut: 34px;
@@ -271,17 +264,23 @@
   }
   .stalls {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: 1;
+    grid-auto-rows: 1fr;
     gap: inherit;
   }
   .story-stall {
     --cut: 16px;
     padding: 1.5px;
   }
+  .story-stall:has(.photo) {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    align-items: center;
+  }
   .story-stall .photo {
-    width: 100%;
-    aspect-ratio: 16 / 8.2;
-    clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%);
+    height: 100%;
+    min-height: 6rem;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 15px 100%, 0 calc(100% - 15px));
   }
   .story-stall .story-text {
     display: block;
@@ -294,6 +293,15 @@
   @media (hover: hover) {
     .story-stall:hover {
       --edge: var(--accent);
+    }
+  }
+  /* Beside the lead they are higher, and have more room for the photo. */
+  @media (min-width: 1000.02px) {
+    .story-stall:has(.photo) {
+      grid-template-columns: 2fr 3fr;
+    }
+    .story-stall .story-title {
+      font-size: 1.0938rem;
     }
   }
   .story-alert {
@@ -319,37 +327,6 @@
   .story-alert .story-title {
     font-size: clamp(1.3rem, 1rem + 0.7vw, 1.7rem);
     line-height: 1.12;
-  }
-  .board {
-    display: flex;
-    flex-direction: column;
-    padding: 1.05rem 1.35rem 1rem;
-  }
-  .board-title {
-    padding-bottom: 0.85rem;
-    color: var(--muted);
-    font-size: 0.9375rem;
-    font-weight: 500;
-  }
-  .board-title span {
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .story-small {
-    display: flex;
-    flex: 1 0 auto;
-    align-items: center;
-    gap: 0.95rem;
-    padding-block: 0.7rem;
-    border-top: 1px solid var(--line);
-  }
-  .story-small .photo {
-    flex: none;
-    width: 5.6rem;
-    aspect-ratio: 10 / 7;
-  }
-  .story-small .story-title {
-    font-size: 1.0313rem;
   }
   .sections {
     gap: clamp(14px, 1.7vw, 26px);
@@ -420,37 +397,11 @@
       margin: 0;
       height: 100%;
     }
-    .market {
-      display: flex;
-      flex-direction: column;
-    }
-    .market-main,
-    .market-side {
-      display: contents;
-    }
-    .stalls {
-      order: 1;
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .board {
-      order: 2;
-    }
     .story-lead {
       min-height: 24rem;
     }
     .story-lead .story-text {
       padding-top: 4rem;
-    }
-    .story-stall:has(.photo) {
-      display: grid;
-      grid-template-columns: 8.5rem minmax(0, 1fr);
-      align-items: center;
-    }
-    .story-stall .photo {
-      height: 100%;
-      aspect-ratio: auto;
-      min-height: 6rem;
-      clip-path: polygon(0 0, 100% 0, 100% 100%, 15px 100%, 0 calc(100% - 15px));
     }
     .hero-cut {
       --c: 0px;

@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { Client, Output } from '../../core/src/index.ts'
+import type { ArticleRow, Client, Output } from '../../core/src/index.ts'
 import { rss, setup, start } from '../../core/test/setup.ts'
 import { patchArticles, queries } from '../src/data.ts'
 import { earlyClient, packFront, unpackFront } from '../src/front.ts'
@@ -8,6 +8,7 @@ import {
   type HomeModel,
   homeInput,
   isOnHome,
+  newFirst,
   places,
   prepareHome,
   renewHome,
@@ -85,6 +86,8 @@ test('the stories stay while someone reads them', async () => {
   expect(titles()).toEqual(['One', 'Two'])
   await renewHome(client)
   expect(titles()).toEqual(['Three', 'One', 'Two'])
+  // The line where the new ones end belongs to the same visit as the stories.
+  expect(queries.getQueryData(['home.get', {}])).toMatchObject({ since: start, arrived: 1 })
 })
 
 test('Home takes over what was read elsewhere, but never undoes a tap that came in between', async () => {
@@ -185,7 +188,7 @@ test('no story stands twice on Home, and a folder without stories tells why', as
   const [one, two] = articles
   if (!one || !two) throw new Error('Two articles are needed')
   const page = places({
-    latest: articles,
+    list: articles,
     sections: [
       { id: 'a', name: 'Both', articles },
       { id: 'b', name: 'Only the headline', articles: [one] },
@@ -199,6 +202,26 @@ test('no story stands twice on Home, and a folder without stories tells why', as
     ['c', [], false],
   ])
   expect(page.rest()).toEqual([])
+})
+
+test('new articles stand first, also when they came late, and nothing is put above someone who scrolls on', () => {
+  const page = (...ids: string[]) => ({ articles: ids.map((id) => ({ id }) as ArticleRow) })
+  const isNew = ({ id }: ArticleRow) => id.startsWith('new')
+  const ids = (...pages: ReturnType<typeof page>[]) => newFirst(pages, isNew).map(({ id }) => id)
+  expect(ids(page('new 1', 'old 1', 'new 2', 'old 2'))).toEqual([
+    'new 1',
+    'new 2',
+    'old 1',
+    'old 2',
+  ])
+  expect(ids(page('new 1'), page('old 1', 'new 2'), page('new 3', 'old 2'))).toEqual([
+    'new 1',
+    'new 2',
+    'old 1',
+    'new 3',
+    'old 2',
+  ])
+  expect(ids(page('new 1'), page('new 2'))).toEqual(['new 1', 'new 2'])
 })
 
 test('questions wait for the engine, and whoever left before hears nothing', async () => {

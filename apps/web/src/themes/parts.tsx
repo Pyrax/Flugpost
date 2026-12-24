@@ -2,12 +2,12 @@ import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import type { HomeModel, PlacedSection } from '@flugpost/app/home'
-import { dayName, plural, t } from '@flugpost/app/language'
+import { dayName, plural, since, t } from '@flugpost/app/language'
 import { plainRow } from '@flugpost/app/settings'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import type { ArticleRow } from '@flugpost/core'
-import { Volume2 } from 'lucide-react'
-import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
+import { ArrowUp, Volume2 } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
 import { navigate, pathOf } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Meta, Row } from '../reading/Row.tsx'
@@ -141,6 +141,7 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
   }, [hasMore])
   if (articles.length === 0) return null
   let day = dayName(Date.now())
+  const firstOld = home.news > 0 ? articles.findIndex((article) => !home.isNew(article)) : -1
   return (
     <section className="latest">
       <div className="latest-title">
@@ -148,19 +149,20 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
         <FoldersHere />
       </div>
       <SwipeHint />
-      {articles.map((article) => {
+      {articles.map((article, index) => {
         const name = dayName(article.publishedAt)
         const heading = name !== day
         day = name
         return (
           <Fragment key={article.id}>
+            {index === firstOld && <NewUntilHere home={home} />}
             {heading && <h2 className="day">{name}</h2>}
             <Row
               article={article}
               list={homeList}
               outlet={home.outletOf(article)}
               show={settings?.list ?? homeRow}
-              fresh={home.isFresh(article)}
+              fresh={home.isNew(article)}
               alert={home.isAlert(article)}
               underDay
             />
@@ -171,6 +173,14 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
     </section>
   )
 }
+
+/** Stands in the list below everything that came since the last visit. */
+const NewUntilHere = ({ home }: { home: HomeModel }) => (
+  <p className="new-until-here">
+    <ArrowUp aria-hidden="true" />
+    {t('{n} new', { n: home.news })} {since(home.since ?? 0)}
+  </p>
+)
 
 /** The folders that someone gave a place on the front page, each with its first unread stories. */
 export function Sections({
@@ -217,23 +227,20 @@ export function Sections({
   )
 }
 
-/** What comes after the first screen: the folders, and below them the briefing with the children above it, and the list. */
+/** What comes after the first screen: the folders, and below them the briefing and the list. */
 export const Hold = ({
   home,
   sections,
   articles,
-  children,
 }: {
   home: HomeModel
   sections: PlacedSection[]
   articles: ArticleRow[]
-  children?: ReactNode
 }) => (
   <div className="hold">
     <Sections home={home} sections={sections} />
-    {(children || home.briefing !== null) && (
+    {home.briefing !== null && (
       <div className="hold-side">
-        {children}
         <Briefing home={home} />
       </div>
     )}
