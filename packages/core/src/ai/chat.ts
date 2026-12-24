@@ -3,6 +3,7 @@ import { wholeArticle } from '../commands/articles.ts'
 import { type Feed, type Folder, isSameName } from '../commands/feeds.ts'
 import { toMarkdown } from '../content/markdown.ts'
 import { parseContent } from '../content/nodes.ts'
+import { excerpt } from '../content/text.ts'
 import { type Command, type Context, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { hostOf } from '../feed/parse.ts'
@@ -195,10 +196,9 @@ export async function send(
     await settle(context, registry, chatId, [])
   } else {
     chatId = newId(now())
-    const title = input.text.replace(/\s+/g, ' ').slice(0, 80)
     await db.run(
       'INSERT INTO chats (id, user_id, title, article_id, updated_at) VALUES (?, ?, ?, ?, ?)',
-      [chatId, userId, title, input.articleId ?? null, now()],
+      [chatId, userId, excerpt(input.text, 80), input.articleId ?? null, now()],
     )
   }
   await append(context, chatId, { role: 'user', text: input.text })

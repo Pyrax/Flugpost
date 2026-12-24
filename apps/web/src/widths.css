@@ -143,6 +143,10 @@
   :root:not([data-glide="in"]) .reading[data-open="true"] > .list {
     display: none;
   }
+  /* No article stands beside it. */
+  .list {
+    border-inline-end: 0;
+  }
   .page {
     padding-bottom: 2rem;
   }

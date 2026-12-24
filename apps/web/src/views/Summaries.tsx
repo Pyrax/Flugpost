@@ -11,10 +11,13 @@ import {
   nextSummary,
   type SummaryFilter,
   scheduleLine,
+  sourcesOf,
   summaryFilters,
+  toShare,
   useNewSummary,
 } from '@flugpost/app/summaries'
-import type { Summary } from '@flugpost/core'
+import { toast } from '@flugpost/app/toast'
+import { firstLine, type Source, type Summary } from '@flugpost/core'
 import {
   ArrowLeft,
   Ellipsis,
@@ -22,14 +25,15 @@ import {
   FileText,
   NotebookPen,
   Plus,
+  Share2,
   Sparkles,
   Trash2,
   Volume2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { isNarrow } from '../app/platform.ts'
-import { goBack, navigate, pathOf } from '../app/router.ts'
-import { useFiles } from '../reading/actions.ts'
+import { closeLayers, goBack, navigate, pathOf } from '../app/router.ts'
+import { canShare, useFiles } from '../reading/actions.ts'
 import { AiText } from '../reading/Content.tsx'
 import {
   Button,
@@ -51,6 +55,9 @@ export function Summaries({ id }: { id?: string }) {
   const kind = filter === 'every' ? undefined : filter
   const { data, error, refetch } = useData('summaries.list', { kind }, { keep: true })
   const { data: settings } = useData('settings.get')
+  const { data: feeds } = useData('feeds.list')
+  // Nothing arrives without feeds, so there is nothing to write about either.
+  const hasFeeds = feeds?.feeds.length !== 0
   // Beside the list there is always one open. On a phone there is only the list.
   const shown = id ?? data?.[0]?.id
   const isAlone = isNarrow()
@@ -63,9 +70,11 @@ export function Summaries({ id }: { id?: string }) {
       <section className="pane list" aria-label={t('Summaries')}>
         <header className="pane-head">
           <h1 className="head flex-1 text-lg">{t('Summaries')}</h1>
-          <Button small onClick={() => setCreating(true)}>
-            <Plus className="size-4" /> {t('New')}
-          </Button>
+          {hasFeeds && (
+            <Button small onClick={() => setCreating(true)}>
+              <Plus className="size-4" /> {t('New')}
+            </Button>
+          )}
         </header>
         <div className="flex-none px-5 pt-3 pb-1">
           <Segments<SummaryFilter>
@@ -75,10 +84,13 @@ export function Summaries({ id }: { id?: string }) {
             onChange={setFilter}
             className="segments-small"
           />
-          {settings && (
+          {settings && hasFeeds && (
             <p className="pt-2.5 pb-1.5 text-muted text-sm">
               {scheduleLine(settings.digests, filter)}{' '}
-              <a className="link" href={pathOf({ view: 'settings', id: 'summaries' })}>
+              <a
+                className="link reach inline-block"
+                href={pathOf({ view: 'settings', id: 'summaries' })}
+              >
                 {t(nextSummary(settings.digests, filter, Date.now()) ? 'Change' : 'Switch on')}
               </a>
             </p>
@@ -90,6 +102,17 @@ export function Summaries({ id }: { id?: string }) {
             <Problem error={error} retry={() => void refetch()} />
           ) : !data ? (
             <Loading />
+          ) : data.length === 0 && !hasFeeds ? (
+            <Empty
+              title={t('No feeds yet')}
+              action={
+                <Button look="solid" onClick={() => navigate({ view: 'feeds', id: 'discover' })}>
+                  {t('Discover feeds')}
+                </Button>
+              }
+            >
+              {t('Follow a few websites, and summaries of their articles appear here.')}
+            </Empty>
           ) : data.length === 0 ? (
             <Empty
               title={t('No summaries yet')}
@@ -112,6 +135,9 @@ export function Summaries({ id }: { id?: string }) {
                 <span className="min-w-0">
                   <span className="row-title" lang={guessLanguage(summary.content)}>
                     {summary.title}
+                  </span>
+                  <span className="row-excerpt" lang={guessLanguage(summary.content)}>
+                    {firstLine(summary.content)}
                   </span>
                   <span className="meta">
                     {factsOf(summary).map((fact) => (
@@ -175,6 +201,11 @@ function SummaryView({ id }: { id: string }) {
             label={t('More')}
             trigger={<Ellipsis className="size-5" />}
             items={[
+              canShare() && {
+                label: t('Share'),
+                icon: <Share2 />,
+                run: () => void navigator.share(toShare(summary)).catch(() => {}),
+              },
               {
                 label: t('Copy as Markdown'),
                 icon: <FileText />,
@@ -196,8 +227,12 @@ function SummaryView({ id }: { id: string }) {
                 icon: <Trash2 />,
                 danger: true,
                 run: async () => {
-                  if (!(await confirm({ title: t('Delete this summary?'), action: t('Delete') })))
-                    return
+                  const question = {
+                    title: t('Delete this summary?'),
+                    text: t('This cannot be undone. The articles stay.'),
+                    action: t('Delete'),
+                  }
+                  if (!(await confirm(question))) return
                   if ((await run('summaries.remove', { id })) === false) return
                   dropTeaser(id)
                   navigate({ view: 'summaries' }, { replace: true })
@@ -222,30 +257,42 @@ function SummaryView({ id }: { id: string }) {
             <div className="mt-7">
               <AiText text={summary.content} sources={summary.sources} />
             </div>
-            {summary.sources.length > 0 && (
-              <details className="mt-10 border-line border-t pt-4">
-                <summary className="cursor-pointer font-semibold">
-                  {plural(summary.sources.length, '{n} source', '{n} sources')}
-                </summary>
-                <ol className="mt-3 grid gap-2.5 text-[0.9375rem]">
-                  {summary.sources.map((source) => (
-                    <li key={source.id} className="outside" lang={guessLanguage(source.title)}>
-                      <a
-                        className="hover:underline"
-                        href={pathOf({ view: 'summaries', id, article: source.id })}
-                      >
-                        <span className="text-muted">{source.outlet}</span> {source.title}
-                      </a>
-                    </li>
-                  ))}
-                </ol>
-              </details>
-            )}
+            {summary.sources.length > 0 && <Sources summary={summary} />}
           </div>
         </article>
       </div>
       {dialog}
     </>
+  )
+}
+
+function Sources({ summary }: { summary: Summary }) {
+  const { named, others } = sourcesOf(summary)
+  const show = (sources: Source[]) => (
+    <ol className="mt-2 text-[0.9375rem]">
+      {sources.map((source) => (
+        <li key={source.id} className="outside" lang={guessLanguage(source.title)}>
+          <a
+            className="block pointer-coarse:py-[0.7rem] py-1.5 hover:underline"
+            href={pathOf({ view: 'summaries', id: summary.id, article: source.id })}
+          >
+            <span className="text-muted">{source.outlet}</span> {source.title}
+          </a>
+        </li>
+      ))}
+    </ol>
+  )
+  return (
+    <details className="mt-10 border-line border-t pt-4">
+      <summary className="cursor-pointer font-semibold">
+        {plural(summary.sources.length, '{n} source', '{n} sources')}
+      </summary>
+      {named.length > 0 && show(named)}
+      {named.length > 0 && others.length > 0 && (
+        <h2 className="mt-5 text-muted text-sm">{t('Read, but not mentioned')}</h2>
+      )}
+      {others.length > 0 && show(others)}
+    </details>
   )
 }
 
@@ -286,6 +333,8 @@ function Create({
   onClose: () => void
 }) {
   const { period, topic, change, busy, write } = useNewSummary()
+  const { data: ai } = useData('ai.state')
+  const isPlain = ai && !ai.ready.chat
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new summary begins without a topic
   useEffect(() => {
     if (open) change({ topic: '', period: length })
@@ -296,10 +345,16 @@ function Create({
         className="grid gap-5"
         onSubmit={async (event) => {
           event.preventDefault()
+          const form = event.currentTarget
           const id = await write()
           if (!id) return
-          onClose()
-          navigate({ view: 'summaries', id })
+          const show = () => {
+            closeLayers()
+            navigate({ view: 'summaries', id })
+          }
+          // Whoever closed the window in the meantime does something else by now, and goes there when they like.
+          if (form.isConnected) show()
+          else toast(t('Your summary is ready'), { action: { label: t('Open'), run: show } })
         }}
       >
         <div className="grid justify-items-start gap-2">
@@ -318,9 +373,17 @@ function Create({
           value={topic}
           onChange={(event) => change({ topic: event.target.value })}
         />
+        {isPlain && (
+          <p className="text-muted">
+            {t('Without an AI you get the most reported stories as a list.')}{' '}
+            <a className="link" href={pathOf({ view: 'settings', id: 'ai' })}>
+              {t('Connect an AI')}
+            </a>
+          </p>
+        )}
         <Button look="solid" type="submit" disabled={busy} className="justify-self-end">
-          {busy ? <Spinner /> : <Sparkles className="size-4" />}
-          {t(busy ? 'Reading the articles' : 'Write the summary')}
+          {busy ? <Spinner /> : !isPlain && <Sparkles className="size-4" />}
+          {t(busy ? 'Reading the articles' : isPlain ? 'Make the list' : 'Write the summary')}
         </Button>
       </form>
     </Dialog>

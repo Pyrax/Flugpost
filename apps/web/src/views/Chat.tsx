@@ -45,11 +45,11 @@ function Chat({ page }: { page?: boolean }) {
     void send(waiting)
   }, [waiting, ready, send])
 
-  // A chat opens at its end. A new question moves to the top, and its answer then grows below without moving anything.
+  // A chat opens at its end, and the examples of a new one at their beginning. A new question moves to the top, and its answer then grows below without moving anything.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only another chat or a new question scrolls
   useLayoutEffect(() => {
     const isNew = isBusy && turns.length > 1
-    const top = talk.current?.scrollHeight
+    const top = turns.length && talk.current?.scrollHeight
     talk.current?.scrollTo({ top, behavior: isNew ? 'smooth' : 'instant' })
   }, [chatId, turns.length])
 
@@ -135,7 +135,7 @@ function Chat({ page }: { page?: boolean }) {
         ))}
       </div>
       <form
-        className="flex-none border-line border-t p-3"
+        className="flex-none border-line border-t px-5 py-3"
         onSubmit={(event) => {
           event.preventDefault()
           void submit(text)
@@ -260,7 +260,12 @@ function ChatTools({ page }: { page?: boolean }) {
         <IconButton
           label={t('Delete this chat')}
           onClick={async () => {
-            if (!(await confirm({ title: t('Delete this chat?'), action: t('Delete') }))) return
+            const question = {
+              title: t('Delete this chat?'),
+              text: t('This cannot be undone.'),
+              action: t('Delete'),
+            }
+            if (!(await confirm(question))) return
             await run('chat.remove', { id: chatId })
             show({})
           }}

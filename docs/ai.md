@@ -64,7 +64,7 @@ There are three jobs, so that a strong model is only used where it pays off:
 - **Assistant and summaries** runs rarely. A strong model is worth it.
 - **Quick decisions** answers yes or no for alerts and clickbait. Decision models cost a fraction of the others.
 
-You can set a limit for each month. Flugpost shows what was used and stops at the limit.
+You can set a limit for each month. Flugpost shows what was used and stops at the limit. Then there is no briefing on Home until the next month, and a summary is a list of the most reported stories.
 
 ## What AI changes
 
