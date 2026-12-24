@@ -89,9 +89,17 @@ function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void
       }, 900)
       if (run) run(event)
     }
+    // An article takes the focus by itself. Only whoever uses keys wants to see it there.
+    const root = document.documentElement
+    const onKeys = () => root.toggleAttribute('data-keys', true)
+    const onPointer = () => root.removeAttribute('data-keys')
+    addEventListener('keydown', onKeys, { capture: true })
+    addEventListener('pointerdown', onPointer, { capture: true })
     addEventListener('keydown', focusPage, { capture: true })
     addEventListener('keydown', onKey)
     return () => {
+      removeEventListener('keydown', onKeys, { capture: true })
+      removeEventListener('pointerdown', onPointer, { capture: true })
       removeEventListener('keydown', focusPage, { capture: true })
       removeEventListener('keydown', onKey)
       clearTimeout(timer)

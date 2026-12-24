@@ -4,7 +4,12 @@ use crate::{
     WINDOW, db, files, is_own, mail, names, network, options::Options, programs, start_clock, voice,
 };
 use serde::Serialize;
-use std::{env, fs, thread, time::Duration};
+use std::{
+    env, fs,
+    sync::atomic::{AtomicBool, Ordering::Relaxed},
+    thread,
+    time::Duration,
+};
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, Theme, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -18,7 +23,12 @@ use tauri_plugin_opener::OpenerExt;
 
 const TRAY: &str = "tray";
 
+/// Set from the moment someone quits until the app is gone.
+static LEAVING: AtomicBool = AtomicBool::new(false);
+
 fn show(app: &AppHandle) {
+    // Whoever starts it again in that moment keeps this one.
+    LEAVING.store(false, Relaxed);
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.show();
         let _ = window.unminimize();
@@ -26,16 +36,25 @@ fn show(app: &AppHandle) {
     }
 }
 
-/// The page saves what someone is writing as soon as nobody sees it. So the window goes first, and the rest soon after.
+/// The window goes at once. Its page then saves what someone was writing, brings the last changes to the other devices
+/// and says when it is done, see startEngine in desktop.ts. A page that says nothing is not waited for any longer.
 fn leave(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.hide();
     }
+    LEAVING.store(true, Relaxed);
+    let _ = app.emit("leave", ());
     let app = app.clone();
     thread::spawn(move || {
-        thread::sleep(Duration::from_millis(500));
-        app.exit(0);
+        thread::sleep(Duration::from_secs(6));
+        end(&app);
     });
+}
+
+fn end(app: &AppHandle) {
+    if LEAVING.load(Relaxed) {
+        app.exit(0);
+    }
 }
 
 /// Without a tray the app would be hard to find again, so it only stays in the background together with one.
@@ -124,6 +143,10 @@ fn window(window: WebviewWindow, options: State<'_, Options>, wish: &str) -> tau
         "close" => window.close(),
         "quit" => {
             leave(window.app_handle());
+            Ok(())
+        }
+        "end" => {
+            end(window.app_handle());
             Ok(())
         }
         "full" => window.set_fullscreen(!window.is_fullscreen()?),

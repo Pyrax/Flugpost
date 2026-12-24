@@ -104,24 +104,24 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
       headers: { 'Content-Type': 'application/json' },
       body,
       // What someone was writing when they closed the page. Browsers allow only little of it.
-      keepalive: document.hidden && body.length < 60_000,
+      keepalive: globalThis.document?.hidden && body.length < 60_000,
     })
-    // What stands in front of the server answers like that while the server starts again. The server itself sends JSON.
+    const { ok, status } = response
+    // The server itself sends JSON. What stands in front of it answers in another way while the server does not.
     const isOurs = response.headers.get('Content-Type')?.includes('json')
-    if ([502, 503, 504].includes(response.status) && !isOurs)
-      throw new TypeError(response.statusText)
-    const text = await response.text()
-    const answer = text ? JSON.parse(text) : undefined
-    if (response.status === 401) {
+    if (!isOurs && (ok || status >= 500)) throw new TypeError(response.statusText)
+    const answer = isOurs ? await response.json() : undefined
+    if (status === 401) {
       signedOut()
       throw new SignedOut(t('Please sign in again.'))
     }
-    if (!response.ok)
-      throw new UserError(answer?.error ?? t('The server had a problem.'), response.status)
+    const problem = status === 413 ? t('This is too large.') : t('The server had a problem.')
+    if (!ok) throw new UserError(answer?.error ?? problem, status)
     return answer
   }
 
   let isSending = false
+  let failures = 0
   const sendWaiting = async () => {
     if (isSending) return
     isSending = true
@@ -130,9 +130,12 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
       try {
         await post(...next)
       } catch (error) {
-        // The server refused this one for good, unless it was not reached or wants a new sign-in first.
-        if (error instanceof TypeError || error instanceof SignedOut) break
+        if (!(error instanceof UserError)) break
+        const isRefused = error.status < 500 && error.status !== 408 && error.status !== 429
+        // A problem of the server may be over soon. Only one that always comes back makes room for the others.
+        if (!isRefused && ++failures < 20) break
       }
+      failures = 0
       const [first, ...rest] = readWaiting()
       // Another tab may have sent it at the same time.
       if (JSON.stringify(first) === JSON.stringify(next))

@@ -11,7 +11,7 @@ import {
 import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { useMarkAll, useRefresh } from '@flugpost/app/lists'
-import { aboutChoice, mailWindow } from '@flugpost/app/mail'
+import { aboutChoice, isMailAddress, mailWindow } from '@flugpost/app/mail'
 import { toast } from '@flugpost/app/toast'
 import type { Feed, Folder } from '@flugpost/core'
 import {
@@ -106,6 +106,12 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
     setText(offer)
     void find(offer)
   }, [offer])
+  /** Such as name@example.org, which can also be someone on Mastodon. So it is looked for first. */
+  const isMail = Boolean(problem) && !stay && isMailAddress(text)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for every address that was looked for in vain
+  useEffect(() => {
+    if (isMail) mailWindow.set({ address: text.trim(), isConnecting: true })
+  }, [isMail])
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <form

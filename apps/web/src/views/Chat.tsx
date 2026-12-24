@@ -73,7 +73,7 @@ function Chat({ page }: { page?: boolean }) {
 
   if (ai && !ready)
     return (
-      <div className="grid gap-4 p-6">
+      <div className={cx('grid gap-4 p-6', page && 'mx-auto w-full max-w-3xl')}>
         <p className="head text-xl">{t('Connect an AI to use the assistant')}</p>
         <p className="text-muted leading-relaxed">
           {t(
@@ -150,7 +150,7 @@ function Chat({ page }: { page?: boolean }) {
             ref={field}
             aria-label={t('Your question')}
             placeholder={t('Ask or tell me what to change')}
-            className="input !min-h-10 resize-none"
+            className="input !min-h-10 resize-none placeholder:truncate"
             rows={1}
             value={text}
             onChange={(event) => draft.set(event.target.value)}

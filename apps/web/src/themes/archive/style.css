@@ -240,13 +240,15 @@
   }
   .shelf-row {
     display: grid;
-    grid-template-columns: 4.4rem minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 1.6rem;
     padding-block: 0.72rem;
   }
   .shelf-row + .shelf-row {
     border-top: 1px solid color-mix(in oklab, var(--on-scene) 16%, transparent);
   }
   .shelf-row > time {
+    min-width: 2.8rem;
     padding-top: 0.06rem;
     color: var(--on-scene-muted);
     font-size: 0.875rem;

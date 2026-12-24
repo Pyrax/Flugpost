@@ -11,6 +11,7 @@ import { platform, setPlatform } from '../app/platform.ts'
 import { readRoute } from '../app/router.ts'
 import { shell } from '../app/shell.ts'
 import { look, mode } from '../app/theme.ts'
+import { wait } from '../app/wait.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
 import { report, startPhone } from './phone.ts'
@@ -83,9 +84,40 @@ async function startEngine(): Promise<Client> {
     clearTimeout(timer)
     timer = setTimeout(keep, 1500)
   })
+  if (!isPhone) await handOver(client)
   setTimeout(work, 2_000)
   setTimeout(() => void prune().catch(() => {}), 60_000)
   return client
+}
+
+/**
+ * What someone has read or bookmarked goes to their other devices when they turn to another window, and not only with
+ * the next round. Before the app ends, there is a moment for that too.
+ */
+async function handOver(client: Client): Promise<void> {
+  let isAhead = false
+  let last = 0
+  client.subscribe((event) => {
+    if (event.type === 'changed' && event.userId && !event.topics.includes('settings'))
+      isAhead = true
+  })
+  const sync = async () => {
+    if (!isAhead) return
+    const { kind, signedOut } = await client.call('sync.state', {})
+    if (!kind || signedOut) return
+    isAhead = false
+    last = Date.now()
+    await client.call('sync.now', {})
+  }
+  addEventListener('blur', () => {
+    if (Date.now() - last > 60_000) sync().catch(() => {})
+  })
+  await listen('leave', async () => {
+    // A note that is open is saved as soon as the window is hidden.
+    await wait(300)
+    await Promise.race([sync().catch(() => {}), wait(5000)])
+    void invoke('window', { wish: 'end' })
+  })
 }
 
 /** Resolves when the first screen is drawn. In a window that nobody sees, that never happens. */

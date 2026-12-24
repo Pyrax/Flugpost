@@ -29,6 +29,7 @@ import {
   WebLink,
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
+import { once } from '../../ui/once.ts'
 import { Waiting } from '../../ui/Waiting.tsx'
 import { Section } from './parts.tsx'
 
@@ -428,13 +429,12 @@ function OwnLinks() {
       ))}
       <form
         className="mt-3 flex flex-wrap items-end gap-3"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           if (await set({ shareLinks: [...shareLinks, { name, url }] })) {
             setName('')
             setUrl('')
           }
-        }}
+        })}
       >
         <Field
           className="min-w-32 flex-1 max-sm:basis-full"

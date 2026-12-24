@@ -43,8 +43,8 @@
   --radius: 4px;
   --gutter: clamp(16px, 3vw, 44px);
   --tree: clamp(250px, 22vw, 15.625rem);
-  --list: clamp(320px, 30vw, 26.875rem);
-  --chat: clamp(17.5rem, 40vw, 27rem);
+  --list: clamp(max(320px, min(20rem, 40vw)), 30vw, 26.875rem);
+  --chat: clamp(17.5rem, 40vw, min(27rem, max(460px, 26vw)));
   --top: 76px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   /* How long a photo flies from its story into the article, see moves.css. */

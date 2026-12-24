@@ -123,7 +123,7 @@ export function Problem({ error, retry }: { error: Error; retry?: () => void }) 
         )
       }
     >
-      {error.message}
+      {messageOf(error)}
     </Empty>
   )
 }

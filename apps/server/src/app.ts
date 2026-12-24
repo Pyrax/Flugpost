@@ -79,6 +79,15 @@ const sizeLimit = (maxSize: number) =>
     },
   })
 
+const giveCookie = (c: Context, token: string) =>
+  setCookie(c, cookie, token, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: isSecure(c),
+    maxAge: quarter,
+  })
+
 /** Everything that works without an account: the first account, signing in and out, and invitations. */
 function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: AppOptions): void {
   // An office shares one address, so wrong passwords count for each name, and only many of them for the address.
@@ -87,13 +96,7 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
 
   const signIn = async (c: Context, userId: string) => {
     const token = await createSession(system, userId, 'web', deviceName(c.req.header('user-agent')))
-    setCookie(c, cookie, token, {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'Lax',
-      secure: isSecure(c),
-      maxAge: quarter,
-    })
+    giveCookie(c, token)
     return c.json({})
   }
 
@@ -259,6 +262,7 @@ export function createApp(options: AppOptions) {
         'WWW-Authenticate': 'Bearer realm="Flugpost"',
       })
     if (!key && !isOwnPage(c)) throw new UserError('This came from another website.', 403)
+    if (!key && session.isLonger) giveCookie(c, token as string)
     c.set('session', session)
     c.set('token', token as string)
     await next()
