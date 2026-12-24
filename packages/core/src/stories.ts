@@ -13,6 +13,16 @@ const stop = new Set(
   ses son sont sur un une vous con del el las los más para por se su una`.split(/\s+/),
 )
 
+/** Headlines are full of these, and a filter for one of them would find anything. */
+const vague = new Set(
+  `again back best big bring brings call calls come comes cost costs cut cuts day days down empty even ever every face
+  faces fall falls find finds first full get gets give gives good help helps here high keep keeps last leave leaves less let
+  lets long look looks lose loses made make makes many much need needs next offer offers old only open opens other over people
+  plan plans popular real rise rises run runs same says second set sets show shows small start starts still stop stops take
+  takes tell tells thing things time times today turn turns under until used uses using very want wants warn warns week weeks
+  well wins without work works world worst year years`.split(/\s+/),
+)
+
 const wordsOf = (text: string) =>
   text
     .normalize('NFD')
@@ -22,23 +32,27 @@ const wordsOf = (text: string) =>
     ?.filter((word) => word.length > 2 && !stop.has(word))
     .map((word) => (word.length > 5 ? word.replace(/(ings?|ern?|en|es|ed|s)$/, '') : word)) ?? []
 
-/** Words of a headline that make sense in a filter, written as they are there. Longer ones say more. */
+/** The few words of a headline that make sense in a filter, written as they are there. Names say the most. */
 export function topicsOf(title: string, tags: string[] = []): string[] {
   const words = title.match(/[\p{L}\p{N}][\p{L}\p{N}.+-]*[\p{L}\p{N}]/gu) ?? []
-  const good = words.filter(
-    (word) =>
-      !stop.has(word.toLowerCase()) &&
-      !/^[\d.+-]+$/.test(word) &&
-      // Short words help only as names, such as AI, EU or Go.
-      (word.length > 3 || /^\p{Lu}/u.test(word)),
-  )
-  const seen = new Set<string>()
-  return [...tags.slice(0, 4), ...good].filter((word) => {
-    const key = word.toLowerCase()
-    if (word.length > 40 || word.includes(',') || seen.has(key)) return false
-    seen.add(key)
-    return true
+  const good = words.filter((word) => {
+    const plain = word.toLowerCase()
+    // Short words help only as names, such as AI, EU or Go.
+    const isLong = word.length > 3 || /^\p{Lu}/u.test(word)
+    return isLong && !stop.has(plain) && !vague.has(plain) && !/^[\d.+-]+$/.test(word)
   })
+  // The first word has a capital letter in any case.
+  const isName = (word: string) => (word === words[0] ? /.\p{Lu}/u : /^\p{Lu}/u).test(word)
+  const names = good.filter(isName)
+  const seen = new Set<string>()
+  return [...tags.slice(0, 4), ...names, ...good]
+    .filter((word) => {
+      const key = word.toLowerCase()
+      if (word.length > 40 || word.includes(',') || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .slice(0, 5)
 }
 
 /** The words that matter. Those of the title come first, because they say most about the story. */
