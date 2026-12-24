@@ -1,4 +1,5 @@
 import { type System, UserError } from '../context.ts'
+import { readTrouble, saveValue, troubleKey } from '../settings.ts'
 import { inShort } from './about.ts'
 import { type Answer, estimate, noAi, type Question, stopped } from './answer.ts'
 import { askClaude } from './anthropic.ts'
@@ -62,6 +63,14 @@ export function ask(system: System, target: Model, question: Question): Promise<
   )
 }
 
+/** The settings say why the AI could not do its work in the background, until it answers again. */
+export async function endTrouble(system: System, userId: string, role: AiRole): Promise<void> {
+  const step = role === 'chat' ? 'summaries' : 'ai'
+  if (!(await readTrouble(system.db, userId, step))) return
+  await saveValue({ ...system, userId }, troubleKey(step), null)
+  system.emit({ type: 'changed', topics: ['ai'], userId })
+}
+
 /** Asks the model a person chose for a job, within their monthly limit, and records what it used. */
 export async function askFor(
   system: System,
@@ -92,5 +101,6 @@ export async function askFor(
     throw error
   })
   await count(answer.usage)
+  await endTrouble(system, userId, role)
   return { ...answer, model: nameOf(target), shared: Boolean(target.shared) }
 }
