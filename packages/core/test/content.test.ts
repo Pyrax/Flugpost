@@ -139,6 +139,34 @@ test('keeps the size of pictures, so that their place is there before they are',
   ])
 })
 
+test('finds the file of a film in the tag inside of it', () => {
+  const html = `<video controls><source src="/1.webm" type="video/webm"><source src="/1.mp4">No film here</video>
+    <picture><source srcset="/2.webp"><img src="/2.jpg"></picture><audio><source src="/3.mp3"></audio>`
+  expect(parseContent(html, 'https://a.example/')).toMatchObject([
+    { tag: 'video', src: 'https://a.example/1.webm' },
+    { tag: 'img', src: 'https://a.example/2.jpg' },
+    { tag: 'audio', src: 'https://a.example/3.mp3' },
+  ])
+  // WordPress also adds the files in a text as enclosures.
+  const { articles } = parseFeed(
+    `<rss version="2.0"><channel><title>A</title>${[
+      '<![CDATA[<audio><source src="https://a.example/3.mp3?_=1"></audio>]]>',
+      'Words',
+    ]
+      .map(
+        (text, at) =>
+          `<item><guid>${at}</guid><description>${text}</description><enclosure url="https://a.example/3.mp3" type="audio/mpeg"/></item>`,
+      )
+      .join('')}</channel></rss>`,
+    'https://a.example/rss',
+  )
+  expect(articles.map(({ content }) => content.match(/<audio/g)?.length)).toEqual([1, 1])
+  const isPublic = (url: string) => !url.includes('//192.168.')
+  expect(
+    parseContent('<audio><source src="http://192.168.0.1/x"></audio>', null, isPublic),
+  ).toEqual([])
+})
+
 test('goes on where a teaser stopped, or keeps a summary above the article', () => {
   const read = (html: string) => parseContent(html, 'https://a.example/')
   const whole = read(

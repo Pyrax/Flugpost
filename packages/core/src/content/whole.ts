@@ -41,6 +41,12 @@ const playersIn = (nodes: Node[]): Element[] =>
 /** The same film can have other options at the end of its address. */
 const fileOf = ({ src }: Element) => src?.split('?')[0]
 
+/** The players that another version of the text does not have. */
+export function playersOnlyIn(nodes: Node[], other: Node[]): Element[] {
+  const files = new Set(playersIn(other).map(fileOf))
+  return playersIn(nodes).filter((node) => !files.has(fileOf(node)))
+}
+
 /**
  * Puts the whole article below what the feed sent, so that nothing someone has read moves or changes. Most teasers are
  * the first lines of the article: then the text goes on where the teaser stopped. Others are a summary of their own,
@@ -57,8 +63,7 @@ export function continueTeaser(
   isCut: boolean
 } {
   // The player of a website is often made by a script and missing in `whole`. Then the one from the feed stays.
-  const files = new Set(playersIn(whole).map(fileOf))
-  const kept = (nodes: Node[]) => playersIn(nodes).filter((node) => !files.has(fileOf(node)))
+  const kept = (nodes: Node[]) => playersOnlyIn(nodes, whole)
   const opening = teaser.findIndex((node) => !isSilent(node) && lettersOf([node]))
   if (opening < 0) return { start: kept(teaser), rest: whole, goesOn: true, isCut: false }
   const known = lettersOf(teaser.filter((node) => !isSilent(node)))

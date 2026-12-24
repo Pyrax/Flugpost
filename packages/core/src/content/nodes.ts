@@ -143,6 +143,12 @@ export function parseContent(
   const stack = [root]
   let skipping = 0
   const top = () => stack.at(-1) as Element
+  /** Many films and sounds name their file in a tag of its own, and often the same one in several formats. */
+  const addFile = (player: Element, address?: string) => {
+    if ((player.tag !== 'video' && player.tag !== 'audio') || player.src) return
+    const src = safeUrl(address, baseUrl)
+    if (src && mayShow(src)) player.src = src
+  }
 
   const parser = new Parser({
     onopentag(name, attributes) {
@@ -153,12 +159,12 @@ export function parseContent(
       const tag = rename.get(name) ?? (known.has(name) ? (name as Tag) : undefined)
       if (!tag) {
         if (wrappers.has(name)) top().children.push('\n\n')
+        if (name === 'source') addFile(top(), attributes.src)
         stack.push(top())
         return
       }
-      // WordPress sends each emoji as a picture and keeps the sign itself in its description.
-      if (tag === 'img' && attributes.alt && /\bwp-smiley\b/.test(attributes.class ?? '')) {
-        top().children.push(attributes.alt)
+      if (isEmoji(tag, attributes)) {
+        top().children.push(attributes.alt ?? '')
         stack.push(top())
         return
       }
@@ -184,6 +190,10 @@ export function parseContent(
   parser.end(html)
   return paragraphs(root.children)
 }
+
+/** WordPress sends each emoji as a picture and keeps the sign itself in its description. */
+const isEmoji = (tag: Tag, { alt, class: name = '' }: Record<string, string>) =>
+  tag === 'img' && Boolean(alt) && /\bwp-smiley\b/.test(name)
 
 function build(
   tag: Tag,

@@ -1,6 +1,7 @@
 import { parseFeed as parse } from 'feedsmith'
 import { type Node, parseContent, safeUrl } from '../content/nodes.ts'
 import { countWords, escapeHtml, excerpt, firstImage, toLine, toText } from '../content/text.ts'
+import { playersOnlyIn } from '../content/whole.ts'
 import { hashId } from '../id.ts'
 
 export interface ParsedFeed {
@@ -175,13 +176,15 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   const date = item.date ? Date.parse(item.date) : Number.NaN
   const width = Number(item.image?.width)
   const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
+  // The text of many podcasts has the player already.
+  const hasPlayer = playersOnlyIn(parseContent(item.player ?? '', url ?? base), nodes).length === 0
   return {
     guid,
     url,
     title,
     // Some feeds send only a link that says "Comments".
     excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser),
-    content: `${item.player ?? ''}${body}`,
+    content: hasPlayer ? body : `${item.player}${body}`,
     text,
     author: toLine(item.author ?? '') || undefined,
     imageUrl: photo ?? firstImage(nodes),
