@@ -562,7 +562,9 @@ test('keeps a tag that a title is about, and drops those that format it', () => 
     parseFeed(rss('Blog', `<item><title>${title}</title></item>`), 'https://a.example/feed')
       .articles[0]?.title
   expect(titleOf('Use &lt;button&gt;, not &lt;/div&gt;')).toBe('Use <button>, not </div>')
+  expect(titleOf('What &lt;a&gt; is for')).toBe('What <a> is for')
   expect(titleOf('&lt;b class="x"&gt;Bold&lt;/b&gt; &amp;amp; 1 &lt; 2')).toBe('Bold & 1 < 2')
+  expect(titleOf('&lt;h2&gt;Role of &lt;scp&gt;DNA&lt;/scp&gt;&lt;/h2&gt;')).toBe('Role of DNA')
 })
 
 test('reads dates with the zones that feeds name, and takes an impossible one for none', () => {
