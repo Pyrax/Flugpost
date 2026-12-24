@@ -194,7 +194,7 @@ export function Plugins() {
             setting={setting}
             value={set.values[setting.id] ?? setting.default}
             save={(value) =>
-              void run('plugins.configure', { id: set.id, values: { [setting.id]: value } })
+              run('plugins.configure', { id: set.id, values: { [setting.id]: value } })
             }
           />
         ))}
@@ -389,7 +389,7 @@ function PluginSetting({
 }: {
   setting: Plugin['settings'][number]
   value: Value
-  save: (value: Value) => void
+  save: (value: Value) => unknown
 }) {
   const draft = useDraft(String(value), (text) => save(kind === 'number' ? Number(text) : text))
   if (kind === 'lines')

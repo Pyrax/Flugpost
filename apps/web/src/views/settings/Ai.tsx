@@ -346,13 +346,9 @@ function PickModel({
 /** Only the AI for the assistant and summaries writes the briefing. */
 function Wishes({ hasChat }: { hasChat: boolean }) {
   const { settings, set } = useSettings()
-  const language = useDraft(
-    settings?.ai.language ?? '',
-    (next) => void set({ ai: { language: next } }),
-  )
-  const instructions = useDraft(
-    settings?.ai.instructions ?? '',
-    (next) => void set({ ai: { instructions: next } }),
+  const language = useDraft(settings?.ai.language ?? '', (next) => set({ ai: { language: next } }))
+  const instructions = useDraft(settings?.ai.instructions ?? '', (next) =>
+    set({ ai: { instructions: next } }),
   )
   if (!settings) return null
   const { ai } = settings

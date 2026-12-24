@@ -37,12 +37,12 @@ function Words({
   hint?: ReactNode
   value: string[]
   placeholder?: string
-  onChange: (next: string[]) => void
+  onChange: (next: string[]) => unknown
 }) {
   const field = useDraft('', (text) => {
     const words = new Set([...value, ...text.split(',').map((word) => word.trim())])
     words.delete('')
-    onChange([...words])
+    return onChange([...words])
   })
   return (
     <div className="field py-3">
@@ -143,7 +143,7 @@ export function SummarySettings() {
         hint={t('Each topic gets its own daily summary when something about it arrived.')}
         placeholder={t('Add a topic')}
         value={digests.topics}
-        onChange={(topics) => void set({ digests: { topics } })}
+        onChange={(topics) => set({ digests: { topics } })}
       />
     </Section>
   )
@@ -153,13 +153,11 @@ export function MarkdownSettings() {
   const { settings, set } = useSettings()
   const { data: me } = useData('accounts.me')
   const { data: state } = useData('markdown.state')
-  const folder = useDraft(
-    settings?.markdown.folder ?? '',
-    (next) => void set({ markdown: { folder: next } }),
+  const folder = useDraft(settings?.markdown.folder ?? '', (next) =>
+    set({ markdown: { folder: next } }),
   )
-  const vault = useDraft(
-    settings?.markdown.vault ?? '',
-    (next) => void set({ markdown: { vault: next } }),
+  const vault = useDraft(settings?.markdown.vault ?? '', (next) =>
+    set({ markdown: { vault: next } }),
   )
   const browserFolder = useBrowserFolder()
   if (!settings || !me) return <Waiting for={['settings.get', 'accounts.me']} />
@@ -234,7 +232,7 @@ export function MarkdownSettings() {
           label={t('Tags')}
           placeholder={t('Add a tag')}
           value={markdown.tags}
-          onChange={(tags) => void set({ markdown: { tags } })}
+          onChange={(tags) => set({ markdown: { tags } })}
         />
       </Section>
       <Section title="Obsidian">

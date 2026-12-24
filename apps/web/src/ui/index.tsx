@@ -457,19 +457,21 @@ function useOnLeave(finish: () => void) {
   useEffect(() => () => latest.current(), [])
 }
 
-/** Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. */
-export function useDraft(value: string, save: (value: string) => void) {
+/**
+ * Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. When `save` answers
+ * with false, the text stays in the field, and leaving it once more tries again.
+ */
+export function useDraft(value: string, save: (value: string) => unknown) {
   const [draft, setDraft] = useState<string>()
-  const finish = () => {
-    if (draft !== undefined && draft !== value) save(draft)
-  }
+  const finish = () => (draft !== undefined && draft !== value ? save(draft) : undefined)
   useOnLeave(finish)
   return {
     value: draft ?? value,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
-    onBlur: () => {
-      finish()
+    onBlur: async () => {
+      const saving = finish()
       setDraft(undefined)
+      if ((await saving) === false) setDraft((now) => now ?? draft)
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
       if (event.key === 'Enter' && event.currentTarget instanceof HTMLInputElement)
