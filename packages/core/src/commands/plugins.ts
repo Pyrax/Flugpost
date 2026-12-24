@@ -44,6 +44,13 @@ export async function installedPlugins(
 const forget = ({ db, userId }: Context, id: string) =>
   db.run('DELETE FROM settings WHERE user_id = ? AND key = ?', [userId, memoryKey(id)])
 
+/** A theme that goes cannot stay chosen. The one it was made from takes its place. */
+async function leaveTheme(context: Context, plugins: Plugin[], id: string): Promise<void> {
+  const base = plugins.find((plugin) => plugin.id === id)?.theme?.base
+  if (base && (await readValue(context.db, context.userId, 'theme')) === id)
+    await saveValue(context, 'theme', base)
+}
+
 /** What the code gets without asking for any command. */
 const readsFrom = ({ hooks }: Pick<Manifest, 'hooks'>): string[] => [
   ...(hooks.articlePanel ? ['Read every article you open'] : []),
@@ -236,12 +243,6 @@ export const pluginCommandsOf = (registry: () => Registry) => {
     change(context, async (list) =>
       list.map((plugin) => (plugin.id === id ? next(plugin) : plugin)),
     )
-  /** A theme that goes cannot stay chosen. The one it was made from takes its place. */
-  const leaveTheme = async (context: Context, id: string) => {
-    const base = (await read(context)).find((plugin) => plugin.id === id)?.theme?.base
-    if (base && (await readValue(context.db, context.userId, 'theme')) === id)
-      await saveValue(context, 'theme', base)
-  }
   return {
     'plugins.list': command({
       summary: 'List the installed plugins and themes',
@@ -289,7 +290,7 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       access: 'person',
       input: z.object({ id: z.string(), enabled: z.boolean() }),
       async run(context, { id, enabled }) {
-        if (!enabled) await leaveTheme(context, id)
+        if (!enabled) await leaveTheme(context, await read(context), id)
         await changeOne(context, id, (plugin) => ({ ...plugin, enabled }))
       },
     }),
@@ -344,7 +345,7 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       access: 'person',
       input: z.object({ id: z.string() }),
       async run(context, { id }) {
-        await leaveTheme(context, id)
+        await leaveTheme(context, await read(context), id)
         await change(context, async (list) => list.filter((plugin) => plugin.id !== id))
         await forget(context, id)
       },
