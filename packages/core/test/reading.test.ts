@@ -123,6 +123,14 @@ test('mutes, bookmarks and alerts, with a daily maximum', async () => {
   expect((await client.call('articles.list', { view: 'alerts' })).articles).toHaveLength(2)
 })
 
+test('an article in two feeds of one outlet is shown once, however short its title is', async () => {
+  const items = ['Endspiel!', '北京大学宣布新的研究计划'].map((title) => ({ title }))
+  const { client } = await setup({ [alpha]: rss('Top', items), [beta]: rss('Sports', items) })
+  for (const url of [alpha, beta]) await client.call('feeds.add', { url })
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ others }) => others.length)).toEqual([1, 1])
+})
+
 test('one story is one alert, and marking alerts as read touches nothing else', async () => {
   const world = await setup({
     [alpha]: rss('Alpha', [{ title: 'Start' }]),

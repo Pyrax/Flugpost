@@ -169,8 +169,9 @@ async function toItems(
   round: Round,
 ): Promise<StoryItem[]> {
   const items: StoryItem[] = []
-  for (const { id, title, excerpt, publishedAt } of fresh) {
-    items.push({ id, feedId: feed.id, storyId: id, terms: termsOf(title, excerpt), publishedAt })
+  for (const { id, url, title, excerpt, publishedAt } of fresh) {
+    const terms = termsOf(title, excerpt)
+    items.push({ id, feedId: feed.id, storyId: id, url, terms, publishedAt })
     await breathe()
   }
   // A private email is no report on what happened, even when it has the same words.
@@ -186,7 +187,7 @@ async function toItems(
 
 async function recentItems(db: Db, now: number): Promise<StoryItem[]> {
   const rows = await db.all<Omit<StoryItem, 'terms'> & { terms: string }>(
-    `SELECT id, feed_id AS feedId, story_id AS storyId, terms, published_at AS publishedAt FROM articles
+    `SELECT id, feed_id AS feedId, story_id AS storyId, ifnull(url, '') AS url, terms, published_at AS publishedAt FROM articles
       WHERE published_at > ? AND ${isNoMail('feed_id')} ORDER BY published_at DESC LIMIT 2000`,
     [now - 3 * day],
   )
