@@ -24,6 +24,11 @@ if (shell) {
   }
   fit()
   addEventListener('insets', fit)
+  // The keyboard makes the page smaller. The field that it writes in stays in sight.
+  addEventListener('resize', () => {
+    const field = document.activeElement
+    if (field?.matches('input, textarea')) field.scrollIntoView({ block: 'nearest' })
+  })
 }
 
 /** Whether an element writes in a color that is closer to black than to white. */

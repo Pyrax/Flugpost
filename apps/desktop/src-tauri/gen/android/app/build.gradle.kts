@@ -20,7 +20,8 @@ android {
     defaultConfig {
         applicationId = "io.github.pyrax.flugpost.tauri"
         minSdk = 26
-        targetSdk = 37
+        // Android 17 wants a permission for the home network from apps that target it.
+        targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }

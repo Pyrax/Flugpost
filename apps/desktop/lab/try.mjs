@@ -344,6 +344,7 @@ for (const [theme, mode] of [
 }
 await step('a list scrolls, and keeps its place', async () => {
   await go('#/unread')
+  await placeOf('.list a[href]')
   const [x, from, to] = await ask(() =>
     [innerWidth / 2, innerHeight * 0.75, innerHeight * 0.35].map((at) =>
       Math.round(at * devicePixelRatio),

@@ -36,7 +36,7 @@ export function Welcome({
           {t('Skip')}
         </button>
       </header>
-      <main className="main page !pb-0">
+      <main className="main page !pb-0 scroll-pb-28">
         <div className="page-inner panel page-panel mb-10 !max-w-3xl">
           {step === 'feeds' ? (
             <ChooseFeeds
