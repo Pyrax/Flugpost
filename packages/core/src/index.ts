@@ -34,6 +34,7 @@ export {
 } from './engine.ts'
 export { type CatalogFeed, languages, topics } from './feed/catalog.ts'
 export type { FeedCandidate } from './feed/discover.ts'
+export type { Package, PackageKind } from './feed/packages.ts'
 export { hostOf } from './feed/parse.ts'
 export {
   decodeBody,

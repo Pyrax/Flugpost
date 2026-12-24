@@ -39,6 +39,19 @@ function round(value, written) {
   return rounded.toLocaleString(undefined, { maximumFractionDigits: 2 })
 }
 
+const weight = /weigh|heav|lift|cargo|load|lighter|\blost\b|gained/i
+const money =
+  /cost|pric|pay|paid|fine|sterling|worth|salar|wage|£|ticket|fee|budget|spen[dt]|loan|debt|tax|rent|bill|earn|sold|sell|raise|fund|invest|save/i
+
+/** In Britain, a pound is money as well. */
+function isMoney(unit, many, text, at) {
+  if (!unit.startsWith('pound')) return false
+  // Only this sentence, because the next one may be about something else.
+  const end = /[.!?]\s/
+  const around = `${text.slice(0, at).split(end).at(-1)}${text.slice(at).split(end)[0]}`
+  return !weight.test(around) && (Boolean(many) || money.test(around))
+}
+
 function find(text) {
   const found = new Map()
   let rest = text
@@ -47,7 +60,8 @@ function find(text) {
       `(?<![\\w$€£.,])${number}(?:[ -]|\\s)?(million |billion )?(${unit.source})(?![\\w²³])`,
       'g',
     )
-    rest = rest.replace(pattern, (whole, written, many = '') => {
+    rest = rest.replace(pattern, (whole, written, many = '', name, at) => {
+      if (isMoney(name, many, rest, at)) return whole
       const value = Number(written.replaceAll(',', ''))
       const result = typeof how === 'function' ? how(value) : value * how
       // Weather is a feeling: whole degrees are enough.

@@ -12,6 +12,7 @@ import { CircleAlert } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { navigate } from '../app/router.ts'
 import { Button, Dialog, Field } from '../ui/index.tsx'
+import { PackagesDialog, usePackageFile } from './Packages.tsx'
 
 const openFeed = (id: string) => navigate({ view: 'feed', id })
 
@@ -20,6 +21,7 @@ export function Sources({ query, language }: { query: string; language: Language
   const sources = useSources(query)
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState<Source>()
+  const packages = usePackageFile()
   if (sources.length === 0) return null
   const shown = all || query ? sources : sources.filter(({ isPopular }) => isPopular)
   return (
@@ -45,6 +47,13 @@ export function Sources({ query, language }: { query: string; language: Language
           </button>
         ))}
       </div>
+      <p className="text-muted text-sm">
+        {t('Building something? Follow the new versions of all its packages.')}{' '}
+        <button type="button" className="link" onClick={() => void packages.load()}>
+          {t('Choose its package.json, SBOM or requirements.txt')}
+        </button>
+      </p>
+      <PackagesDialog packages={packages} />
       {open && (
         <Dialog title={open.name} open onClose={() => setOpen(undefined)}>
           <SourceForm source={open} language={language} onDone={() => setOpen(undefined)} />

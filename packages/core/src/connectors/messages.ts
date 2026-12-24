@@ -649,11 +649,16 @@ const hook = (about: {
   ],
   suggests: { bookmarks: true, summaries: true, alerts: true },
   updates: true,
-  async send(context, { url = '', secret }, { file, markdown, ...item }) {
+  async send(context, { url = '', secret }, { file, markdown, publishedAt, ...item }) {
     // Some services insist on the slash at the end.
     await request(context, complete(url), {
       headers: secret ? bearer(secret) : {},
-      json: { ...item, markdown: file?.content ?? markdown, path: file?.path },
+      json: {
+        ...item,
+        markdown: file?.content ?? markdown,
+        publishedAt: publishedAt ? new Date(publishedAt).toISOString() : undefined,
+        path: file?.path,
+      },
     })
   },
 })

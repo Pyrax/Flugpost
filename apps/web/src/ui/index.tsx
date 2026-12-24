@@ -17,7 +17,7 @@ import { useLayer } from '../app/router.ts'
 export const cx = (...names: (string | false | null | undefined)[]) =>
   names.filter(Boolean).join(' ')
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ComponentProps<'button'> & {
   look?: 'solid' | 'line' | 'quiet' | 'danger'
   small?: boolean
   busy?: boolean

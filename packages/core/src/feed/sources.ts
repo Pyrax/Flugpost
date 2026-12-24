@@ -345,7 +345,11 @@ export const sources: FeedSource[] = [
     label: 'community@server or link',
     example: 'technology@lemmy.world',
     rules: [
-      [/^!?(\w+)@([\w-]+\.[\w.-]+)$/, 'https://$2/feeds/c/$1.xml?sort=New'],
+      // A community from another server, as in lemmy.world/c/linux@lemmy.ml, is best read where it lives.
+      [
+        /^(?:!|(?:https?:\/\/[^/]+\/)?c\/)?(\w+)@([\w-]+\.[\w.-]+)$/,
+        'https://$2/feeds/c/$1.xml?sort=New',
+      ],
       [/^https?:\/\/([^/]+)\/c\/(\w+)/, 'https://$1/feeds/c/$2.xml?sort=New'],
     ],
   },

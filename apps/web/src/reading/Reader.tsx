@@ -112,7 +112,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
       {article.imageUrl && <Hero article={article} />}
       <div className="reader-text">
         <header>
-          <h1 className="reader-title head" lang={langOf(article, 'title')}>
+          <h1 className="reader-title head" lang={langOf(article, 'title')} dir="auto">
             {article.title || t('Untitled')}
           </h1>
           <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
@@ -254,6 +254,7 @@ function Note({ article }: { article: Article }) {
   const open = noteEditor.use() === article.id
   const [text, setText] = useState(article.noteText)
   const box = useRef<HTMLTextAreaElement>(null)
+  const editButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (open) {
       box.current?.focus()
@@ -278,7 +279,11 @@ function Note({ article }: { article: Article }) {
     }
   }, [open, article.id])
   if (!open && !article.noteText) return null
-  const save = () => noteEditor.set(undefined)
+  const save = () => {
+    noteEditor.set(undefined)
+    // The keys j, k and s work again without a click.
+    requestAnimationFrame(() => editButton.current?.focus({ preventScroll: true }))
+  }
   return (
     <section className="note">
       <h2 className="mb-2 font-semibold text-sm">{t('Your note')}</h2>
@@ -309,6 +314,7 @@ function Note({ article }: { article: Article }) {
         <>
           <AiText text={article.noteText} />
           <Button
+            ref={editButton}
             small
             className="mt-3"
             onClick={() => {

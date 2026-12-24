@@ -3,7 +3,7 @@ import { type Language, languageFrom, languageNames, useFirstFeeds } from '@flug
 import { plural, t } from '@flugpost/app/language'
 import { toasts } from '@flugpost/app/toast'
 import { languages } from '@flugpost/core'
-import { ArrowRight, Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { platform } from '../app/platform.ts'
 import { navigate } from '../app/router.ts'
@@ -46,6 +46,11 @@ export function Welcome({ theme: { Scene }, onDone }: { theme: ThemeModule; onDo
               about={t(
                 'Each theme has its own place, layout and sounds. You can change it at any time.',
               )}
+              back={
+                <Button onClick={() => setStep('feeds')}>
+                  <ArrowLeft className="size-4" /> {t('Back')}
+                </Button>
+              }
               action={
                 <Button
                   look="solid"
@@ -74,11 +79,13 @@ function Step({
   title,
   about,
   children,
+  back,
   action,
 }: {
   title: string
   about: string
   children: ReactNode
+  back?: ReactNode
   action: ReactNode
 }) {
   return (
@@ -89,6 +96,8 @@ function Step({
       </div>
       {children}
       <div className="sticky bottom-0 -mx-1 -mb-3 flex justify-end border-line border-t bg-panel px-1 pt-4 pb-3">
+        {back}
+        <span className="flex-1" />
         {action}
       </div>
     </div>

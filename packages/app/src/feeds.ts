@@ -228,6 +228,55 @@ export function useOpml(
   }
 }
 
+type Package = Output<'packages.find'>['packages'][number]
+
+/** Follows the new versions of everything a program is made of. */
+export function usePackages(pick: () => Promise<string | undefined>) {
+  const run = useRun()
+  const visit = useVisit()
+  const [packages, setPackages] = useState<Package[]>()
+  const [chosen, setChosen] = useState<ReadonlySet<Package>>(new Set())
+  const [busy, setBusy] = useState(false)
+  return {
+    /** What the file names, once one was chosen. */
+    packages,
+    chosen,
+    busy,
+    async load() {
+      const text = await pick()
+      if (!text) return
+      const found = await run('packages.find', { text })
+      if (!found) return
+      setPackages(found.packages)
+      // A short list is what the person wrote, a long one has every small part in it.
+      setChosen(new Set(found.packages.length > 40 ? [] : found.packages))
+    },
+    toggle(entry: Package) {
+      const next = new Set(chosen)
+      if (!next.delete(entry)) next.add(entry)
+      setChosen(next)
+    },
+    close: () => setPackages(undefined),
+    async follow() {
+      setBusy(true)
+      const result = await run('packages.follow', { packages: [...chosen] })
+      setBusy(false)
+      if (!result) return
+      setPackages(undefined)
+      toast(
+        [
+          plural(result.added, '{n} feed added', '{n} feeds added'),
+          result.unknown.length > 0 &&
+            t('without releases: {names}', { names: result.unknown.slice(0, 5).join(', ') }),
+        ]
+          .filter(Boolean)
+          .join(', '),
+      )
+      void visit()
+    },
+  }
+}
+
 export function useUnsubscribe() {
   const run = useRun()
   return async (...feeds: { id: string; title: string }[]) => {

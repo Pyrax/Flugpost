@@ -30,7 +30,14 @@ export function useClient(): Client {
 
 export const queries = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: Number.POSITIVE_INFINITY, retry: false, refetchOnWindowFocus: false },
+    queries: {
+      staleTime: Number.POSITIVE_INFINITY,
+      retry: false,
+      refetchOnWindowFocus: false,
+      // Most apps carry their data with them. Where it is on a server, an error says more than waiting forever.
+      networkMode: 'always',
+    },
+    mutations: { networkMode: 'always' },
   },
 })
 

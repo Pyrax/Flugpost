@@ -88,7 +88,11 @@ const example = (context: Context): Item => ({
   text: 'This is a test. From now on, things from Flugpost arrive here.',
   markdown: 'This is a test. From now on, things from Flugpost arrive here.',
   tags: ['flugpost'],
+  // Services such as Zapier learn from the first message which fields there are.
+  note: 'This is the place of your own note.',
   outlet: 'Flugpost',
+  author: 'Flugpost',
+  image: 'https://raw.githubusercontent.com/Pyrax/Flugpost/main/apps/web/public/icon-512.png',
   publishedAt: context.now(),
   file: {
     path: 'Flugpost is connected.md',

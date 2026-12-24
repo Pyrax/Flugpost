@@ -74,6 +74,7 @@ export function ThemePicker() {
           </div>
         )
       })}
+      <h3 className="col-span-full mt-2 font-semibold">{t('Without pictures, only colors')}</h3>
       <div className="palettes col-span-full">
         {palettes.map((palette) => {
           const chosen = settings.theme === palette.id

@@ -133,7 +133,14 @@ function EditRule({
         <Field
           label={t('Words')}
           placeholder={t('For example {words}', { words: t(ruleKinds[kind].example) })}
-          hint={form.found || t('Separate several with commas.')}
+          hint={
+            form.problem ? (
+              <span className="text-alert">{form.problem}</span>
+            ) : (
+              form.found || t('Separate several with commas.')
+            )
+          }
+          aria-invalid={Boolean(form.problem)}
           value={form.terms}
           onChange={(event) => change({ terms: event.target.value })}
         />
@@ -209,7 +216,7 @@ function EditRule({
           />
         )}
         <Field
-          label={t('Name')}
+          label={t('{label} (optional)', { label: t('Name') })}
           placeholder={form.usualName}
           value={form.name}
           maxLength={80}

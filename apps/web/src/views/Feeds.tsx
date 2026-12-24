@@ -12,6 +12,7 @@ import {
   Download,
   Ellipsis,
   FolderPlus,
+  PackagePlus,
   Pencil,
   Plus,
   RefreshCw,
@@ -42,6 +43,7 @@ import {
   useDraft,
 } from '../ui/index.tsx'
 import { Discover } from './Discover.tsx'
+import { PackagesDialog, usePackageFile } from './Packages.tsx'
 import { Found } from './Sources.tsx'
 import { Statistics } from './Statistics.tsx'
 
@@ -123,6 +125,7 @@ function YourFeeds() {
   const { data, error } = useData('feeds.list')
   const run = useRun()
   const opml = useOpmlFiles()
+  const packages = usePackageFile()
   const refresh = useRefresh()
   const remove = useUnsubscribe()
   const [filter, setFilter] = useState('')
@@ -217,6 +220,12 @@ function YourFeeds() {
                 hint: t('OPML file'),
                 icon: <Upload />,
                 run: () => void opml.load(),
+              },
+              {
+                label: t('Follow the packages of a project'),
+                hint: 'package.json, SBOM, requirements.txt …',
+                icon: <PackagePlus />,
+                run: () => void packages.load(),
               },
               {
                 label: t('Export feeds'),
@@ -348,9 +357,11 @@ function YourFeeds() {
               ? undefined
               : (data.folders.find(({ id }) => id === folder.id) ?? folder)
           }
+          onCreated={setFolder}
           onClose={() => setFolder(undefined)}
         />
       )}
+      <PackagesDialog packages={packages} />
       {dialog}
     </div>
   )
@@ -488,8 +499,17 @@ function EditFeed({
   )
 }
 
-function EditFolder({ folder, onClose }: { folder?: Folder; onClose: () => void }) {
+function EditFolder({
+  folder,
+  onCreated,
+  onClose,
+}: {
+  folder?: Folder
+  onCreated: (folder: Folder) => void
+  onClose: () => void
+}) {
   const run = useRun()
+  const { data } = useData('feeds.list')
   const [name, setName] = useState(folder?.name ?? '')
   const set = (options: Folder['options']) =>
     folder && void run('folders.update', { id: folder.id, options })
@@ -499,10 +519,13 @@ function EditFolder({ folder, onClose }: { folder?: Folder; onClose: () => void 
         className="grid gap-4"
         onSubmit={async (event) => {
           event.preventDefault()
-          const result = folder
-            ? await run('folders.update', { id: folder.id, name })
-            : await run('folders.add', { name })
-          if (result !== false) onClose()
+          if (folder) {
+            if ((await run('folders.update', { id: folder.id, name })) !== false) onClose()
+            return
+          }
+          const created = await run('folders.add', { name })
+          // Stays open, because an empty folder is of no use yet.
+          if (created) onCreated({ id: created.id, name, options: {}, unread: 0 })
         }}
       >
         <div className="flex items-end gap-2">
@@ -517,6 +540,34 @@ function EditFolder({ folder, onClose }: { folder?: Folder; onClose: () => void 
             {t(folder ? 'Rename' : 'Create')}
           </Button>
         </div>
+        {folder && data && (
+          <fieldset>
+            <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
+            <div className="grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
+              {data.feeds.map((feed) => (
+                <label key={feed.id} className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-accent"
+                    checked={feed.folderId === folder.id}
+                    onChange={(event) =>
+                      void run('feeds.update', {
+                        id: feed.id,
+                        folderId: event.target.checked ? folder.id : null,
+                      })
+                    }
+                  />
+                  <span className="min-w-0 flex-1 truncate">{feed.title}</span>
+                  {feed.folderId && feed.folderId !== folder.id && (
+                    <span className="flex-none text-muted text-sm">
+                      {data.folders.find(({ id }) => id === feed.folderId)?.name}
+                    </span>
+                  )}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
       </form>
       {folder && (
         <div>

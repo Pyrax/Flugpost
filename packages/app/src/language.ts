@@ -6,7 +6,11 @@ export let language = 'en'
 /** Texts are written in English in the code. A translation is a file that maps them to another language. */
 export function t(text: string, values?: Record<string, string | number>): string {
   const found = words[text] ?? text
-  return values ? found.replace(/\{(\w+)\}/g, (match, key) => String(values[key] ?? match)) : found
+  if (!values) return found
+  return found.replace(/\{(\w+)\}/g, (match, key) => {
+    const value = values[key] ?? match
+    return typeof value === 'number' ? number(value) : value
+  })
 }
 
 /** Picks the singular or plural form: plural(3, '{n} feed', '{n} feeds'). */

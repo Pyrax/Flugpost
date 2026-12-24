@@ -49,7 +49,15 @@ type NotionColumns = Partial<
   Record<'title' | 'url' | 'date' | 'multi_select' | 'rich_text', string>
 >
 
-/** When the address belongs to a database: its table, and the first column of each kind that Flugpost can fill. */
+/** What the columns are often called. Without such a name the first one of its kind is taken. */
+const usualNames: Record<string, RegExp> = {
+  url: /url|link|address/i,
+  date: /publish|date|datum/i,
+  multi_select: /tag|topic|label|thema/i,
+  rich_text: /source|outlet|site|publisher|quelle/i,
+}
+
+/** When the address belongs to a database: its table, and a column for everything that Flugpost can fill in. */
 async function notionTable(
   context: Context,
   key: string | undefined,
@@ -67,7 +75,13 @@ async function notionTable(
   if (!answer.ok) throw refusal(answer.url, answer)
   const { properties = {} } = parsed<{ properties?: Record<string, { type: string }> }>(answer)
   const columns: Record<string, string> = {}
-  for (const [name, { type }] of Object.entries(properties)) columns[type] ??= name
+  for (const [name, { type }] of Object.entries(properties)) {
+    const isUsual = usualNames[type]?.test(name)
+    const isTaken = columns[type] !== undefined && usualNames[type]?.test(columns[type])
+    // A text could be for anything, such as notes of the person.
+    if (isUsual ? !isTaken : type !== 'rich_text')
+      columns[type] = isUsual ? name : (columns[type] ?? name)
+  }
   return { source: table.id, columns }
 }
 
@@ -205,16 +219,17 @@ export const notes: Connector[] = [
     id: 'confluence',
     name: 'Confluence',
     group: 'notes',
-    help: 'Create an API token on this page. The key of a space is in the address of its pages, after /spaces/.',
+    help: 'Create an API token on this page. The key of a space is in the address of its pages, after /spaces/. For Confluence on your own server, use a personal access token from your profile and leave the email address empty.',
     link: 'https://id.atlassian.com/manage-profile/security/api-tokens',
     fields: [
       { ...url, placeholder: 'https://company.atlassian.net' },
-      { id: 'user', label: 'Email address of your account' },
+      { id: 'user', label: 'Email address of your account', optional: true },
       { ...key, label: 'API token' },
       { id: 'space', label: 'Key of the space', placeholder: 'NEWS' },
     ],
     suggests: { summaries: true },
     async prepare(context, values) {
+      if (!values.user) return values
       const { results } = parsed<{ results: { id: string }[] }>(
         await request(
           context,
@@ -228,18 +243,22 @@ export const notes: Connector[] = [
       if (!results[0]) throw new UserError('Confluence has no space with this key.')
       return { ...values, spaceId: results[0].id }
     },
-    async send(context, { url = '', user, key, spaceId }, item) {
+    async send(context, { url = '', user, key, space, spaceId }, item) {
       // Every title may exist only once in a space.
       const day = new Date(item.publishedAt || context.now()).toISOString().slice(0, 10)
-      await request(context, at(url, '/wiki/api/v2/pages'), {
-        headers: basic(user, key),
-        json: {
-          spaceId,
-          status: 'current',
-          title: `${cut(item.title, 230)} (${day})`,
-          body: { representation: 'storage', value: toHtml(item) },
-        },
-      })
+      const title = `${cut(item.title, 230)} (${day})`
+      const body = { representation: 'storage', value: toHtml(item) }
+      if (user)
+        await request(context, at(url, '/wiki/api/v2/pages'), {
+          headers: basic(user, key),
+          json: { spaceId, status: 'current', title, body },
+        })
+      // The one on an own server has kept the older interface.
+      else
+        await request(context, at(url, '/rest/api/content'), {
+          headers: bearer(key),
+          json: { type: 'page', title, space: { key: space }, body: { storage: body } },
+        })
     },
   },
   {

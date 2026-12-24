@@ -121,6 +121,7 @@ function Form({ kind, rule, about }: { kind: RuleKind; rule?: Rule; about?: Arti
         label={t('Words')}
         placeholder={t('For example {words}', { words: t(ruleKinds[kind].example) })}
         hint={form.found || t('Separate several with commas.')}
+        problem={form.problem}
         value={form.terms}
         onChange={(terms) => change({ terms })}
       />
@@ -197,7 +198,7 @@ function Form({ kind, rule, about }: { kind: RuleKind; rule?: Rule; about?: Arti
         ) : null}
       </view>
       <Field
-        label={t('Name')}
+        label={t('{label} (optional)', { label: t('Name') })}
         placeholder={form.usualName}
         value={form.name}
         onChange={(name) => change({ name })}

@@ -175,12 +175,19 @@ export const work: Connector[] = [
         'mutation ($board: ID!, $name: String!) { create_item (board_id: $board, item_name: $name) { id } }',
         { board: boardId, name: cut(item.title, 250) },
       )
-      await monday(
-        context,
-        key,
-        'mutation ($item: ID!, $body: String!) { create_update (item_id: $item, body: $body) { id } }',
-        { item: created.id, body: toHtml(item) },
-      )
+      try {
+        await monday(
+          context,
+          key,
+          'mutation ($item: ID!, $body: String!) { create_update (item_id: $item, body: $body) { id } }',
+          { item: created.id, body: toHtml(item) },
+        )
+      } catch (error) {
+        // Otherwise the next try would leave a second one.
+        const remove = 'mutation ($item: ID!) { delete_item (item_id: $item) { id } }'
+        await monday(context, key, remove, { item: created.id }).catch(() => {})
+        throw error
+      }
     },
   },
   {
@@ -349,11 +356,11 @@ export const work: Connector[] = [
     id: 'jira',
     name: 'Jira',
     group: 'work',
-    help: 'Create an API token on this page. The project key is the short name in front of every issue number.',
+    help: 'Create an API token on this page. The project key is the short name in front of every issue number. For Jira on your own server, use a personal access token from your profile and leave the email address empty.',
     link: 'https://id.atlassian.com/manage-profile/security/api-tokens',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://company.atlassian.net' },
-      { id: 'user', label: 'Email address of your account' },
+      { id: 'user', label: 'Email address of your account', optional: true },
       { ...key, label: 'API token' },
       { id: 'project', label: 'Project key', placeholder: 'SEC' },
       { id: 'type', label: 'Type of issue', value: 'Task' },
@@ -361,7 +368,7 @@ export const work: Connector[] = [
     suggests: {},
     async send(context, { url = '', user, key, project, type }, item) {
       await request(context, at(url, '/rest/api/2/issue'), {
-        headers: basic(user, key),
+        headers: user ? basic(user, key) : bearer(key),
         json: {
           fields: {
             project: { key: project },
@@ -488,8 +495,11 @@ export const security: Connector[] = [
       { ...key, label: 'Password or API key' },
     ],
     suggests: { alerts: true },
+    updates: true,
     async send(context, { url = '', index = '', user, key = '' }, item) {
-      await request(context, at(url, `/${encodeURIComponent(index)}/_doc`), {
+      const path = [index, '_doc', item.id].map(encodeURIComponent).join('/')
+      await request(context, at(url, `/${path}`), {
+        method: 'PUT',
         headers: user ? basic(user, key) : { Authorization: `ApiKey ${key}` },
         json: { '@timestamp': new Date(context.now()).toISOString(), ...eventOf(item) },
       })

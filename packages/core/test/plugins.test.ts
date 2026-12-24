@@ -202,7 +202,7 @@ test('plugins show what they promise', async () => {
     ),
   ).toBe('Discussions Hacker News Flaw 12 comments')
   expect(await run('cite', 'articleAction', { action: 'citation', article })).toBe(
-    'copy: Ada Lovelace. (2026, December 23). Old flaw is back. The News. https://news.example/flaw',
+    'copy: Lovelace, A. (2026, December 23). Old flaw is back. The News. https://news.example/flaw',
   )
 })
 
@@ -312,6 +312,9 @@ test('studies, projects, units and dates in an article', async () => {
     },
   })
   expect(project).toContain('ada/engine An engine 12k stars, Rust, MIT, no longer maintained')
+  const pounds = 'She paid 200 pounds for the ticket. The box weighs 50 pounds.'
+  const box = await run('units', 'articlePanel', { article: { ...article, text: pounds } })
+  expect(box).toBe('In metric units 50 pounds 23 kg')
   const text =
     'At 70 miles per hour and 95°F the car drove 1,200 miles. The trial starts on 12 January. It cost $20 million.'
   const units = await run('units', 'articlePanel', { article: { ...article, text } })

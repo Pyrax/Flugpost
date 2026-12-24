@@ -3,8 +3,9 @@ import { type Context, command, UserError } from '../context.ts'
 import { chunk, first, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
+import { packageKinds, readPackages, releasesOf } from '../feed/packages.ts'
 import { feedId, hostOf } from '../feed/parse.ts'
-import { sourceOfShort } from '../feed/sources.ts'
+import { sourceOfShort, sources } from '../feed/sources.ts'
 import { newId } from '../id.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { type FeedRow, markOldRead, refreshDue, refreshFeed } from '../refresh.ts'
@@ -351,6 +352,66 @@ const importOpml = command({
   },
 })
 
+const findPackages = command({
+  summary:
+    'List the packages a program is made of, from an SBOM (CycloneDX or SPDX as JSON), package.json, composer.json, requirements.txt, pyproject.toml, Cargo.toml, go.mod, Gemfile or .csproj',
+  effect: 'read',
+  input: z.object({ text: z.string().max(20_000_000) }),
+  async run(_, { text }) {
+    const packages = readPackages(text)
+    if (!packages)
+      throw new UserError(
+        'No packages were found in this file. It can be an SBOM as JSON, package.json, composer.json, requirements.txt, pyproject.toml, Cargo.toml, go.mod, a Gemfile or a .csproj file.',
+      )
+    const names = new Map(sources.map(({ id, name }) => [id, name]))
+    return {
+      packages: packages.map((entry) => ({ ...entry, service: names.get(entry.kind) ?? '' })),
+    }
+  },
+})
+
+const followPackages = command({
+  summary: 'Subscribe to the new versions of packages, in a folder of their own',
+  effect: 'write',
+  input: z.object({
+    packages: z
+      .array(z.object({ kind: z.enum(packageKinds), name: z.string().min(1).max(200) }))
+      .min(1, 'Choose at least one package.')
+      .max(200, 'Choose at most 200 packages at a time.'),
+    folder: z.string().trim().min(1).max(80).default('Releases'),
+  }),
+  async run(context, { packages, folder }) {
+    const known: { url: string; name: string }[] = []
+    /** Packages that say nowhere where their new versions are announced. */
+    const unknown: string[] = []
+    let isReachable = false
+    for (const part of chunk(packages, 8))
+      await Promise.all(
+        part.map(async (entry) => {
+          const url = await releasesOf(entry, context.http).then(
+            (address) => {
+              isReachable = true
+              return address
+            },
+            () => undefined,
+          )
+          if (url) known.push({ url, name: entry.name })
+          else unknown.push(entry.name)
+        }),
+      )
+    if (!isReachable) throw new UserError('npm could not be reached. Try again later.')
+    if (known.length === 0) return { added: 0, unknown }
+    const { folders } = await list.run(context, {})
+    const { id: folderId } =
+      folders.find(({ name }) => name.toLowerCase() === folder.toLowerCase()) ??
+      (await addFolder.run(context, { name: folder }))
+    let added = 0
+    for (const feed of known) if ((await subscribe(context, { ...feed, folderId })).isNew) added++
+    context.changed('feeds')
+    return { added, unknown }
+  },
+})
+
 const exportOpml = command({
   summary: 'Export all feeds and folders as OPML',
   effect: 'read',
@@ -458,6 +519,8 @@ export const feedCommands = {
   'feeds.refresh': refresh,
   'feeds.import': importOpml,
   'feeds.export': exportOpml,
+  'packages.find': findPackages,
+  'packages.follow': followPackages,
   'folders.add': addFolder,
   'folders.update': updateFolder,
   'folders.sort': sortFolders,

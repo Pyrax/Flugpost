@@ -50,7 +50,7 @@ export function useRules(kind: RuleKind) {
         .filter(Boolean)
         .join(', '),
       spec.question,
-      kind === 'alert' && t('at most {n} a day', { n: spec.maxPerDay }),
+      kind === 'alert' && t('At most {n} a day', { n: spec.maxPerDay }),
     ]
       .filter(Boolean)
       .join('. ') || t('In every feed')
@@ -79,10 +79,14 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     question: rule?.spec.question ?? '',
   })
   const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
   const words = splitTerms(form.terms)
   const folderIds = new Set(feeds?.folders.map(({ id }) => id))
   const usualName = words.slice(0, 3).join(', ')
-  const change = (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch }))
+  const change = (patch: Partial<typeof form>) => {
+    setProblem('')
+    setForm((now) => ({ ...now, ...patch }))
+  }
   const has = (word: string) => words.some((term) => term.toLowerCase() === word.toLowerCase())
   const found = useTry({
     terms: words,
@@ -113,6 +117,8 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     usualName,
     /** What the rule would have found in the last week. */
     found,
+    /** What is missing before the rule can be saved. */
+    problem,
     busy,
     canAsk: kind === 'alert' && Boolean(ai?.ready.decisions || ai?.ready.texts),
     places: [
@@ -120,8 +126,12 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
       ...(feeds?.feeds.map(({ id, title }) => ({ id, name: title, isFolder: false })) ?? []),
     ],
     async save() {
-      setBusy(true)
       const { name, match, where, perDay } = form
+      if (words.length === 0 && where.length === 0) {
+        setProblem(t('Enter at least one word, or choose feeds below.'))
+        return false
+      }
+      setBusy(true)
       const question = form.question.trim()
       const result = await run('rules.save', {
         id: rule?.id,

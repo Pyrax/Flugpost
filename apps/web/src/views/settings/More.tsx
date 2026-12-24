@@ -174,7 +174,11 @@ export function MarkdownSettings() {
                 state?.folderError ? (
                   <span className="text-alert">{state.folderError}</span>
                 ) : (
-                  t('For example a folder inside your Obsidian vault. Empty saves nothing.')
+                  t(
+                    me.host === 'server'
+                      ? 'A folder inside the one that your administrator has set, for example Obsidian/News. Empty saves nothing.'
+                      : 'For example a folder inside your Obsidian vault. Empty saves nothing.',
+                  )
                 )
               }
               spellCheck={false}
