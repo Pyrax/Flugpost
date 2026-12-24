@@ -9,6 +9,7 @@ Your feeds, folders, rules, settings, bookmarks, notes, summaries and what you h
 ## Who your device talks to
 
 - **The websites you follow** and those you search under Discover. They see your IP address, as with any browser.
+- **Services that pass on news for some websites**, if you use a server with a public address. They are called hubs, and Google runs the one for YouTube. A hub learns the address of your server and which of its feeds the server follows, but not who reads them.
 - **Your mail provider**, if you connect a mailbox. To find a server it does not know yet, Flugpost asks the domain of your address and the public list of Thunderbird about that domain, never about the part before the @.
 - **Services you connect yourself**, such as an AI, a notes app or a chat. They get what you send them, and nothing before you connect them. [AI](ai.md) lists what goes to a model.
 - **Google, on an Android phone, once you open Settings, AI**, and after that whenever you use the app while Gemini Nano is switched on. The AI runs on the phone and your articles stay there, but the part from Google that Flugpost needs for it [reports figures about its speed and use](https://developers.google.com/ml-kit/terms) to Google. It never starts on a phone without AICore, the part of Android that Gemini Nano lives in.

@@ -32,6 +32,8 @@ apps/desktop      Tauri around the web app, for Linux, Android and the first try
 
 **The engine has a thread of its own.** Reading a hundred feeds keeps a processor busy for a while, and the app has to answer every tap in the meantime. So the apps run the engine in a worker ([`desktop-engine.ts`](../apps/web/src/client/desktop-engine.ts)), and [`apart.ts`](../packages/core/src/apart.ts) carries questions and answers between the two. Long work in the engine also calls [`breathe`](../packages/core/src/breathe.ts) between its steps, so that a question in between does not have to wait either.
 
+**News come at the right moment.** [`rhythm.ts`](../packages/core/src/rhythm.ts) decides when to visit a feed again: when it usually has news, but not more often than its website wants. Websites with a hub tell the server themselves, see [`hubs.ts`](../apps/server/src/hubs.ts). On the free plan of Cloudflare, each visit costs one of the 100,000 rows that may be written in a day, and 15 feeds are visited per minute.
+
 **One list of commands.** Everything the app can do is a [command](../packages/core/src/commands) with a description, an input and an effect (`read`, `write` or `danger`). The screens, the HTTP API, MCP, plugins and the assistant all use the same list, so a new command works everywhere at once.
 
 **The assistant knows the screens.** [`about.ts`](../packages/core/src/ai/about.ts) tells it where everything is. Whoever adds, moves or renames a page or button changes its line there too. A test fails when a name or page in it is no longer on the screen, or when a page of the settings is missing. [AGENTS.md](../AGENTS.md) says what belongs in there.

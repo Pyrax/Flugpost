@@ -72,7 +72,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (they load by themselves unless **Load whole articles on demand** is on), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. The title picture always loads, and a tap loads one that waits. Only Android knows whether it is on Wi-Fi, so other devices then always load them), how often to **Check feeds** and how long read articles stay. With **Open articles on their website**, a tap opens the website, and holding an article opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (they load by themselves unless **Load whole articles on demand** is on), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. The title picture always loads, and a tap loads one that waits. Only Android knows whether it is on Wi-Fi, so other devices then always load them), how often to **Check feeds** (**Automatically** means when each feed usually has news) and how long read articles stay. With **Open articles on their website**, a tap opens the website, and holding an article opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
   ],
   [
     'notifications',
@@ -140,11 +140,11 @@ export const pagesOf = (surroundings: Surroundings): Page[] => [
 
 const places: Record<Host['kind'], string> = {
   desktop:
-    'This is the desktop app. Everything is in an SQLite database on this computer, flugpost.db in the data folder of the app (usually ~/.local/share/io.github.pyrax.flugpost), and stays there when the app is removed. To remove everything, quit Flugpost and delete that folder. Flugpost looks for news while it runs, also with a closed window if that is switched on under Notifications.',
+    'This is the desktop app. Everything is in an SQLite database on this computer, flugpost.db in the data folder of the app (usually ~/.local/share/io.github.pyrax.flugpost), and stays there when the app is removed. To remove everything, quit Flugpost and delete that folder. Flugpost looks for news while it runs, in each feed at most every 30 minutes, also with a closed window if that is switched on under Notifications.',
   phone:
     'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes.',
   server:
-    'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there, and it looks for news all the time.',
+    'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It looks for news all the time, in busy feeds every 5 minutes and in quiet ones less often. Some websites, such as YouTube, tell a server with a public address at once.',
   browser: 'This is the demo with invented news. It forgets everything when the page is reloaded.',
 }
 const placeOnIphone =
