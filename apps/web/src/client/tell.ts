@@ -31,22 +31,20 @@ export async function workAndTell(
   }
 }
 
-/** The round of the window. While it runs, the one in the background waits. */
-export const inWindow = <T>(work: () => Promise<T>): Promise<T> =>
-  navigator.locks ? navigator.locks.request('round', { ifAvailable: true }, work) : work()
-
 /**
- * Someone may just have left the app, and two rounds at once could send the same message twice. But Android can also
- * put the window to sleep in the middle of its round, so nobody waits for long.
+ * The window and the work in the background take turns, because two rounds at once could send the same message twice.
+ * But Android can put either of them to sleep in the middle of its round, so nobody waits for longer than this.
  */
-export async function afterWindow<T>(work: () => Promise<T>): Promise<T> {
+export async function inTurn<T>(patience: number, work: () => Promise<T>): Promise<T> {
+  // The web view of an iPhone has no locks, and nothing works in the background there.
+  if (!navigator.locks) return work()
   let hasBegun = false
   const begin = () => {
     hasBegun = true
     return work()
   }
   try {
-    return await navigator.locks.request('round', { signal: AbortSignal.timeout(30_000) }, begin)
+    return await navigator.locks.request('round', { signal: AbortSignal.timeout(patience) }, begin)
   } catch (error) {
     if (hasBegun) throw error
     return work()

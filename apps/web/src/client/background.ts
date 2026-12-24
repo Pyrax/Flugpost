@@ -3,7 +3,7 @@ import { followTimeZone } from '../app/zone.ts'
 import { startWorker } from './engine.ts'
 import { keepFront } from './front.ts'
 import { fetchOver } from './page.ts'
-import { afterWindow, keepChanges, workAndTell } from './tell.ts'
+import { inTurn, keepChanges, workAndTell } from './tell.ts'
 
 /**
  * One round of work while nobody sees the app on Android: looks for news and tells about them. If Android still keeps
@@ -58,7 +58,7 @@ startWorker('background', invoke)
       if (event.type === 'changed') keepChanges(event.topics)
     })
     await followTimeZone(client).catch(() => {})
-    await workAndTell(() => afterWindow(tick), client, note)
+    await workAndTell(() => inTurn(30_000, tick), client, note)
     // So the next start of the app begins with what is new now.
     await keepFront(client, load)
   })
