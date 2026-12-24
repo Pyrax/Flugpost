@@ -1,3 +1,5 @@
+import { expect, onTestFinished } from 'vitest'
+import type { Db } from '../src/db.ts'
 import { createEngine, type Host, type Http } from '../src/index.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
@@ -39,6 +41,18 @@ export const hasTimes = ({ marks }: Snapshot) =>
       (bookmarkedAt === null || bookmarkChangedAt) && (note === null || noteChangedAt),
   )
 
+/** Counts by hand what the triggers of counts.ts keep up to date. */
+const wrongCounts = (db: Db) =>
+  db.all(
+    `SELECT f.id, 'articles' AS what, f.article_count AS kept, count(a.id) AS counted FROM feeds f
+      LEFT JOIN articles a ON a.feed_id = f.id GROUP BY f.id HAVING kept <> counted
+      UNION ALL SELECT u.user_id || ' ' || f.id, 'read', ifnull(r.count, 0) AS kept,
+      (SELECT count(*) FROM articles a JOIN marks m ON m.article_id = a.id
+        WHERE a.feed_id = f.id AND m.user_id = u.user_id AND (m.read = 1 OR m.muted = 1)) AS counted
+      FROM feeds f JOIN (SELECT DISTINCT user_id FROM marks UNION SELECT user_id FROM read_counts) u
+      LEFT JOIN read_counts r ON r.user_id = u.user_id AND r.feed_id = f.id WHERE kept <> counted`,
+  )
+
 /** An engine in memory whose web consists of the given pages. `service` may answer first. */
 export async function setup(
   pages: Record<string, string> = {},
@@ -67,6 +81,9 @@ export async function setup(
     http,
     host: { kind: 'server', fetch: noAi, ...host },
     now: () => now,
+  })
+  onTestFinished(async () => {
+    expect(await wrongCounts(db)).toEqual([])
   })
   return {
     engine,

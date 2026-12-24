@@ -14,12 +14,13 @@ import {
   ScrollText,
   Search,
 } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { usePlugins } from '../plugins/enabled.ts'
 import { CheckNow } from '../reading/trouble.tsx'
 import { Count, IconButton } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { useAlertCount } from './alerts.ts'
+import { isAsking } from './asking.ts'
 import { isIncoming, navigate, pathOf, type Route } from './router.ts'
 
 function useNav({ view }: Route) {
@@ -44,12 +45,25 @@ function useNav({ view }: Route) {
 export function Top({ route }: { route: Route }) {
   const alerts = useAlertCount()
   const pages = usePlugins().filter(({ hooks }) => hooks.page)
+  const names = useRef<HTMLElement>(null)
+  const isAsked = isAsking.use()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another page, or less room beside the assistant
+  useLayoutEffect(() => {
+    names.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [route.view, isAsked])
   return (
     <header className="top">
       <a href={pathOf({ view: 'home' })} className="brand">
         Flugpost
       </a>
-      <nav className="nav" aria-label={t('Main')}>
+      <nav
+        ref={names}
+        className="nav"
+        aria-label={t('Main')}
+        onWheel={({ currentTarget, deltaY }) => {
+          currentTarget.scrollLeft += deltaY
+        }}
+      >
         {useNav(route).map(({ label, to, on, count }) => (
           <a key={pathOf(to)} href={pathOf(to)} aria-current={on ? 'page' : undefined}>
             <span className="nav-name" data-name={label}>

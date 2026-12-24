@@ -20,6 +20,7 @@ import { statisticsCommands } from './commands/statistics.ts'
 import { summaryCommands } from './commands/summaries.ts'
 import { syncCommands } from './commands/sync.ts'
 import { wholeCommands } from './commands/whole.ts'
+import { syncIfDue } from './connecting.ts'
 import {
   type Command,
   type Context,
@@ -37,7 +38,6 @@ import { fillGaps } from './feed/previews.ts'
 import type { Http } from './http.ts'
 import { runForOthers } from './mail/privacy.ts'
 import { announceNews } from './notices.ts'
-import { syncIfDue } from './places.ts'
 import { prune } from './prune.ts'
 import { refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'

@@ -12,56 +12,112 @@
   }
 }
 
-/* What someone asks about stays visible beside the assistant. The feeds step aside, see Reading.tsx, and then the list. */
-@media (min-width: 1000px) {
-  /* The front page keeps its size, but its buttons can be reached. */
-  body:has(.chat-panel) .app[data-kind="home"] > .top {
-    padding-inline-end: 28rem;
+/* The list can be made wider with its edge, see ListEdge.tsx. The article keeps enough room to be read. */
+.list-edge {
+  display: none;
+}
+@media (min-width: 1180.02px) {
+  .reading {
+    --list: clamp(320px, var(--list-width, min(30vw, 26.875rem)), 100vw - 800px);
   }
-  body:has(.chat-panel) .app:is([data-kind="reading"], [data-kind="article"], [data-kind="page"]) {
-    width: calc(100% - 27rem);
-    @media (max-width: 1240px) {
-      .split.settings[data-open="true"] {
-        grid-template-columns: minmax(0, 1fr);
-        > .list {
-          display: none;
-        }
-      }
+  .reading > .article {
+    grid-area: 1 / -2;
+  }
+}
+@media (min-width: 1180.02px) and (pointer: fine) {
+  .app:not(:has(> .chat-panel)) .list-edge {
+    display: block;
+    z-index: 2;
+    grid-area: 1 / -2;
+    width: 9px;
+    margin-inline-start: -2px;
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+    &:is(:hover, :active, :focus-visible) {
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+  }
+}
+
+/*
+ * What someone asks about stays visible beside the assistant. The feeds step aside, see Reading.tsx, and then the list
+ * and the text take turns.
+ */
+@media (min-width: 820.02px) {
+  .app:has(> .chat-panel) {
+    width: calc(100% - var(--chat));
+    > .top {
+      gap: 1rem;
     }
     .reading {
-      grid-template-columns: minmax(16rem, 0.6fr) minmax(0, 1fr);
+      grid-template-columns: clamp(16rem, 37.5%, 36rem) minmax(0, 1fr);
     }
     @media (max-width: 1300px) {
-      .reading[data-open="true"] {
+      .reading,
+      .split[data-open="true"] {
         grid-template-columns: minmax(0, 1fr);
-        > .list {
-          display: none;
-        }
       }
-    }
-    /* Every button of the header stays visible. */
-    @media (max-width: 1360px) {
-      .brand {
+      .split[data-open="false"] {
+        grid-template-columns: minmax(12rem, 0.4fr) minmax(0, 1fr);
+      }
+      :is(.reading, .split)[data-open="true"] > .list,
+      .reading[data-open="false"] > .article {
         display: none;
       }
-      .top {
-        gap: 0.5rem;
-      }
-      .nav {
-        gap: 0.9rem;
-      }
     }
-    @media (max-width: 1080px) {
-      .nav {
-        gap: 0.65rem;
-        font-size: 0.9063rem;
-      }
-      .tools {
-        gap: 0;
-      }
-      .tools .icon-button {
-        min-width: 2.25rem;
-      }
+  }
+}
+
+/* The names of the pages stay readable in a narrow window, with large letters and beside the assistant. */
+@media (min-width: 820.02px) {
+  .top {
+    container: top / inline-size;
+  }
+  @container top (max-width: 50rem) {
+    .nav {
+      gap: 1rem;
+    }
+  }
+  @container top (max-width: 46rem) {
+    /* The menu above each list checks for new articles too. */
+    :root .app > .top > .brand,
+    .tools > .check-all {
+      display: none;
+    }
+    .nav {
+      gap: 0.9rem;
+    }
+  }
+  @container top (max-width: 37rem) {
+    /* What still does not fit fades out, and can be scrolled. */
+    .nav {
+      gap: 0.55rem;
+      margin-inline-end: -1rem;
+      padding-inline-end: 0.9rem;
+      scroll-padding-inline-end: 0.9rem;
+      font-size: 0.875rem;
+      mask-image: linear-gradient(to left, transparent, #000 0.9rem);
+    }
+    .tools {
+      gap: 0;
+    }
+    .tools .icon-button {
+      min-width: 2.25rem;
+    }
+  }
+  @container top (max-width: 29.5rem) {
+    .nav .count {
+      display: none;
+    }
+  }
+  /* In a narrow article, the signs of its buttons are enough. */
+  .reader-tools {
+    container: tools / inline-size;
+  }
+  @container tools (max-width: 26rem) {
+    .tool-label {
+      display: none;
     }
   }
 }

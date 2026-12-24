@@ -43,7 +43,7 @@ export function ThemePicker() {
     }),
   ]
   return (
-    <fieldset className="grid grid-cols-2 gap-3 py-3 min-[560px]:max-[820px]:grid-cols-3 min-[821px]:gap-4 lg:grid-cols-3">
+    <fieldset className="grid grid-cols-2 gap-3 py-3 min-[560px]:max-[820px]:grid-cols-3 min-[821px]:grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] min-[821px]:gap-4">
       <legend className="sr-only">{t('Theme')}</legend>
       {options.map(({ id, name, about, theme, colors }) => {
         const chosen = settings.theme === id

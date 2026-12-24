@@ -105,6 +105,8 @@ export async function fillGaps(system: System, limit = 48): Promise<'done' | 'mo
   /** The same for articles whose page gave no answer, and the websites of those. */
   const unanswered: Statement[] = []
   const silent = new Set<string | undefined>()
+  /** Feeds with a picture on one of these articles. */
+  const withPicture = new Set<string>()
   const visits = rows.map((row) => async () => {
     let list = statements
     const page = mayOpen(row.url, row.feed_url)
@@ -115,14 +117,12 @@ export async function fillGaps(system: System, limit = 48): Promise<'done' | 'mo
       : undefined
     const found: Preview = page?.ok ? readPreview(page.text, page.url) : {}
     if (found.imageUrl && !mayOpen(found.imageUrl, row.feed_url)) found.imageUrl = undefined
+    const image =
+      (row.image_small ? found.imageUrl : undefined) ?? row.image_url ?? found.imageUrl ?? null
+    if (image) withPicture.add(row.feed_id)
     list.push({
       sql: 'UPDATE articles SET looked_up = 1, image_url = ?, excerpt = ?, whole_words = ? WHERE id = ?',
-      params: [
-        (row.image_small ? found.imageUrl : undefined) ?? row.image_url ?? found.imageUrl ?? null,
-        row.excerpt || found.excerpt || '',
-        found.words ?? null,
-        row.id,
-      ],
+      params: [image, row.excerpt || found.excerpt || '', found.words ?? null, row.id],
     })
   })
   await sideBySide(visits, 8)
@@ -131,12 +131,14 @@ export async function fillGaps(system: System, limit = 48): Promise<'done' | 'mo
     silent.size > 0 && ((await host.wasAway?.(begin)) || (await isOnline(system, silent)) === false)
   if (!isOver) statements.push(...unanswered)
   else if (statements.length === 0) return 'offline'
-  // The same picture on several articles is the logo of the site.
-  for (const id of new Set(rows.map((row) => row.feed_id)))
+  // The same picture on several articles is the logo of the site. A server pays for each row that
+  // it reads, so only the latest articles are compared.
+  for (const id of withPicture)
     statements.push({
-      sql: `UPDATE articles SET image_url = NULL WHERE feed_id = ? AND looked_up = 1 AND image_url IN
-        (SELECT image_url FROM articles WHERE feed_id = ? AND image_url IS NOT NULL GROUP BY image_url HAVING count(*) > 2)`,
-      params: [id, id],
+      sql: `WITH latest AS (SELECT id, looked_up, image_url FROM articles WHERE feed_id = ? ORDER BY published_at DESC LIMIT 100)
+        UPDATE articles SET image_url = NULL WHERE id IN (SELECT id FROM latest WHERE looked_up = 1 AND image_url IN
+          (SELECT image_url FROM latest GROUP BY image_url HAVING count(*) > 2))`,
+      params: [id],
     })
   await db.batch(statements)
   system.emit({ type: 'changed', topics: ['articles'] })
