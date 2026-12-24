@@ -117,7 +117,7 @@ const scope = z.object({
     .optional()
     .describe(`Search in titles, texts and names of outlets. ${searchHelp}`),
 })
-type Scope = z.output<typeof scope>
+type Scope = z.output<typeof scope> & { savedSince?: number }
 
 /** The WHERE part of a list, for the article alias `a` and its marks alias `m`. */
 function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string {
@@ -144,8 +144,8 @@ function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string
 const isByDate = ({ view, feedId }: Scope) => view !== 'bookmarks' && !feedId
 
 /** What a person kept stays after its feed is removed. */
-const isKept = ({ view, query }: Scope) =>
-  view === 'bookmarks' || Boolean(query && findsOnlyKept(query))
+const isKept = ({ view, query, savedSince }: Scope) =>
+  view === 'bookmarks' || Boolean(savedSince || (query && findsOnlyKept(query)))
 
 /** A search through everything also finds what was kept from feeds that are gone. */
 const findsKept = (input: Scope) =>
@@ -219,12 +219,10 @@ function readPage(
 ): Promise<RawRow[]> {
   const [way, past] = order === 'oldest' ? (['ASC', '>'] as const) : (['DESC', '<'] as const)
   const { params, put } = parameters()
-  // What was saved stays, also when the feed is gone.
-  const from = input.savedSince ? { ...input, view: 'bookmarks' as const } : input
-  const isMerged = mergeStories && !input.feedId && !input.query && from.view !== 'bookmarks'
+  const isMerged = mergeStories && !input.feedId && !input.query && !isKept(input)
   const place = input.view === 'bookmarks' ? 'm.bookmarked_at' : 'a.published_at'
   const page = () => {
-    let sql = `SELECT ${columns}, ${place} AS place FROM articles a ${joins(from, userId, put)} ${aiJoin(put(userId))}
+    let sql = `SELECT ${columns}, ${place} AS place FROM articles a ${joins(input, userId, put)} ${aiJoin(put(userId))}
       WHERE ${where(input, userId, put)}`
     if (input.savedSince)
       sql += ` AND m.saved_at > ${put(input.savedSince)} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`

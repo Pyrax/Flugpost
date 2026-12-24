@@ -6,7 +6,7 @@ import {
   useWholeArticle,
 } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
-import { langOf } from '@flugpost/app/content'
+import { guessLanguage, langOf } from '@flugpost/app/content'
 import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
@@ -284,7 +284,13 @@ function Others({ article, list }: { article: Article; list: Route }) {
               className="grid gap-0.5 border-line py-2.5 not-first:border-t hover:underline"
             >
               <span className="text-muted text-sm">{names.get(other.feedId)}</span>
-              <span className="font-medium leading-snug">{other.title}</span>
+              <span
+                className="outside font-medium leading-snug"
+                lang={guessLanguage(other.title) ?? langOf(article)}
+                dir="auto"
+              >
+                {other.title}
+              </span>
             </a>
           ))}
           {ai?.ready.chat && (

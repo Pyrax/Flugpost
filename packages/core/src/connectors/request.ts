@@ -1,5 +1,6 @@
 import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
+import { type Fields, fieldsOf } from '../fields.ts'
 import type { HttpResponse } from '../http.ts'
 import { cut } from './texts.ts'
 import type { Request } from './types.ts'
@@ -145,9 +146,9 @@ export function detailOf(text: string): string {
 function reasonOf(value: unknown, depth = 0): string | undefined {
   if (typeof value === 'string') return value.trim().length > 2 ? value : undefined
   if (!value || typeof value !== 'object' || depth > 4) return
-  const entries = value as Record<string, unknown>
+  const entries = value as Fields
   // Linear puts the text for people beside a technical one.
-  const { userPresentableMessage: readable } = (entries.extensions ?? {}) as Record<string, unknown>
+  const { userPresentableMessage: readable } = fieldsOf(entries.extensions)
   if (typeof readable === 'string' && readable.trim()) return readable
   const names = Object.keys(entries)
   const known = reasons.filter((name) => name in entries)

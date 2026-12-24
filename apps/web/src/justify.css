@@ -1,0 +1,31 @@
+/*
+ * Lines of equal length, for those who want them, in everything that comes from feeds and websites: titles,
+ * teasers and texts, and what AI makes of them. The words of the app itself never have them.
+ * Such lines need words that can be divided, or the gaps between the words grow. The few words of a title need it
+ * most. It is also the reason why the lines of a title are not balanced: they would be stretched to their full length.
+ */
+[data-justify="true"] {
+  /* On a phone, the end of such a title is seen to stand in line with everything below it. */
+  @media (max-width: 820px) {
+    --lead-width: none;
+  }
+  .prose:not(.talk .prose) {
+    text-align: justify;
+    hyphenate-limit-chars: 7 3 3;
+  }
+  .prose pre {
+    text-align: start;
+  }
+  :is(.story-title, .row-title, .reader-title, .story-excerpt, .row-excerpt, .outside),
+  .prose:not(.talk .prose) :is(h2, h3, h4) {
+    text-align: justify;
+    text-wrap: wrap;
+    hyphens: auto;
+    hyphenate-limit-chars: 5 2 3;
+    /* Browsers never divide the last word, so that something follows it that nobody sees. */
+    &::after {
+      content: " \200b";
+      font-size: 0;
+    }
+  }
+}

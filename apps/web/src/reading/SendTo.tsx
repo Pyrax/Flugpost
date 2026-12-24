@@ -1,4 +1,5 @@
 import { useConnections } from '@flugpost/app/connections'
+import { langOf } from '@flugpost/app/content'
 import { useData, useRun } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
 import { t } from '@flugpost/app/language'
@@ -45,7 +46,9 @@ function Places({ id, close }: { id: string; close: () => void }) {
   }
   return (
     <div className="grid gap-5">
-      <p className="text-muted">{article.title}</p>
+      <p className="outside text-muted" lang={langOf(article, 'title')} dir="auto">
+        {article.title}
+      </p>
       {list.length > 0 ? (
         <div className="services">
           {list.map(({ id, name }) => (

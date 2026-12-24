@@ -6,6 +6,7 @@ import { type Command, type Context, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl } from '../feed/discover.ts'
+import { fieldsOf, isRecord } from '../fields.ts'
 
 export type Registry = Record<string, Command>
 type Feeds = { feeds: Feed[]; aside: Feed[]; folders: Folder[] }
@@ -83,10 +84,6 @@ function isKnownAddress(address: string, typed: string): boolean {
     )
   })
 }
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-const fieldsOf = (value: unknown) => (isRecord(value) ? value : {})
 
 /** The beginning of a description says what happens. The rest is for the model. */
 export const inShort = (summary: string) => summary.replace(/[.:](\s.*)?$/s, '')

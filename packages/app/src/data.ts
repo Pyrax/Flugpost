@@ -7,6 +7,7 @@ import type {
   Settings,
   Topic,
 } from '@flugpost/core'
+import { type Fields, fieldsOf, isRecord } from '@flugpost/core/fields'
 import {
   type InfiniteData,
   keepPreviousData,
@@ -81,12 +82,9 @@ const unsaved = new Set<Input<'settings.update'>>()
 
 /** The settings with some of them changed. Groups such as notifications can change in part. */
 export function patchSettings(settings: Settings, patch: Input<'settings.update'>): Settings {
-  const next = { ...settings } as Record<string, unknown>
+  const next: Fields = { ...settings }
   for (const [key, value] of Object.entries(patch))
-    next[key] =
-      typeof value === 'object' && value !== null && !Array.isArray(value)
-        ? { ...(next[key] as object), ...value }
-        : value
+    next[key] = isRecord(value) ? { ...fieldsOf(next[key]), ...value } : value
   return next as unknown as Settings
 }
 

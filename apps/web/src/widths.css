@@ -66,7 +66,7 @@
   }
 }
 
-/* What these themes have left of the navigation takes another room on every page. So it starts from the right, and stays. */
+/* What stands before the navigation has another width on every page there. So it starts from the right, and stays. */
 @media (min-width: 821px) {
   :is([data-theme="altitude"], [data-theme="night-market"]) {
     .nav {

@@ -1,3 +1,4 @@
+import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
@@ -136,6 +137,7 @@ export function ArticleMenu() {
     <ActionList
       label={t('Article')}
       title={article.title || article.excerpt}
+      lang={langOf(article, 'title')}
       open={Boolean(now)}
       onClose={() => held.set(undefined)}
       place={() => ({ left: x, right: x, top: y, bottom: y })}

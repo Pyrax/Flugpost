@@ -119,14 +119,23 @@ async function ownSetupCode({ system }: Engine): Promise<string> {
   return code
 }
 
+/** Cloudflare takes 100 values with a question. A search for a whole headline has more, so they come as one list. */
+const askWith = ({ sql }: Storage, text: string, params: Value[] = []) => {
+  if (params.length <= 100) return sql.exec(text, ...params)
+  let place = 0
+  return sql.exec(
+    text.replace(/\?/g, () => `(?1 ->> ${place++})`),
+    JSON.stringify(params),
+  )
+}
+
 const openObjectDb = (storage: Storage): Db => ({
-  all: async <T>(text: string, params: Value[] = []) =>
-    storage.sql.exec(text, ...params).toArray() as T[],
-  run: async (text, params = []) => {
-    storage.sql.exec(text, ...params)
+  all: async <T>(text: string, params?: Value[]) => askWith(storage, text, params).toArray() as T[],
+  run: async (text, params) => {
+    askWith(storage, text, params)
   },
   batch: async (statements) =>
     storage.transactionSync(() => {
-      for (const { sql: text, params = [] } of statements) storage.sql.exec(text, ...params)
+      for (const { sql, params } of statements) askWith(storage, sql, params)
     }),
 })

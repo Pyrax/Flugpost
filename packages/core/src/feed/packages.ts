@@ -1,3 +1,4 @@
+import { type Fields, fieldsOf, isRecord } from '../fields.ts'
 import type { Http } from '../http.ts'
 import { releasesAtNpm } from './sources/development.ts'
 import { safelyDecoded } from './sources/types.ts'
@@ -66,9 +67,9 @@ const placeOf = (address: string) =>
   /^(?:[\w+]+:(?:\/\/)?)?(?:[^@/]*@)?([^/:?#]+)/.exec(address)?.[1] ?? 'other places'
 
 function fromJson(text: string): Found[] | undefined {
-  let data: Record<string, unknown>
+  let data: Fields
   try {
-    data = JSON.parse(text)
+    data = fieldsOf(JSON.parse(text))
   } catch {
     return undefined
   }
@@ -76,19 +77,16 @@ function fromJson(text: string): Found[] | undefined {
   if (parts.length > 0) return parts
   if (data.require)
     // Names without a slash are PHP itself and its extensions.
-    return Object.keys({ ...entries(data.require), ...entries(data['require-dev']) })
+    return Object.keys({ ...fieldsOf(data.require), ...fieldsOf(data['require-dev']) })
       .filter((name) => name.includes('/'))
       .map((name) => ({ kind: 'packagist', name }))
   return ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].flatMap(
     (group) =>
-      Object.entries(entries(data[group])).flatMap(([name, version]) =>
+      Object.entries(fieldsOf(data[group])).flatMap(([name, version]) =>
         fromNpm(name, String(version)),
       ),
   )
 }
-
-const entries = (value: unknown) =>
-  (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
 
 /** What stands behind a name in package.json is not always a version: it can be another name, a project or a folder. */
 function fromNpm(name: string, version: string): Found[] {
@@ -107,13 +105,12 @@ function partsOf(start: unknown[]): Found[] {
   const found: Found[] = []
   const waiting = [...start]
   while (waiting.length > 0) {
-    const value = waiting.pop()
-    if (Array.isArray(value)) {
-      for (const entry of value) waiting.push(entry)
+    const part = waiting.pop()
+    if (Array.isArray(part)) {
+      for (const entry of part) waiting.push(entry)
       continue
     }
-    if (!value || typeof value !== 'object') continue
-    const part = value as Record<string, unknown>
+    if (!isRecord(part)) continue
     waiting.push(part.components)
     const purls = [part.purl, ...listOf(part.externalRefs).map(locatorOf)]
     const purl = purls.find((address) => typeof address === 'string')
@@ -130,11 +127,8 @@ function partsOf(start: unknown[]): Found[] {
   return found
 }
 
-const listOf = (value: unknown) =>
-  (Array.isArray(value) ? value : []).filter(
-    (entry) => entry && typeof entry === 'object',
-  ) as Record<string, unknown>[]
-const locatorOf = ({ referenceType, referenceLocator }: Record<string, unknown>) =>
+const listOf = (value: unknown) => (Array.isArray(value) ? value.filter(isRecord) : [])
+const locatorOf = ({ referenceType, referenceLocator }: Fields) =>
   referenceType === 'purl' ? referenceLocator : undefined
 
 const homes: Record<string, string> = {

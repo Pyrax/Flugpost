@@ -1,6 +1,7 @@
 import '@fontsource-variable/jura'
 import '@fontsource/michroma/latin-400.css'
 import './style.css'
+import { langOf } from '@flugpost/app/content'
 import { type HomeModel, outletCount, places, useTrail } from '@flugpost/app/home'
 import { clock, plural, t } from '@flugpost/app/language'
 import type { ArticleRow } from '@flugpost/core'
@@ -130,7 +131,7 @@ function useLines(times: number[], now: number) {
           const [px, py] = point(angleOf(times[index] ?? now, now), 436)
           const x = ring.left - from.left + (px + 24) * scale
           const y = ring.top - from.top + (py + 24) * scale
-          const endX = at.left - from.left - 10
+          const endX = at.left - from.left - 18
           const endY = at.top - from.top + Math.min(at.height / 2, 34)
           const bend = Math.max(x + 14, endX - 52)
           return `M${x.toFixed(1)} ${y.toFixed(1)}L${bend.toFixed(1)} ${endY.toFixed(1)}H${endX.toFixed(1)}`
@@ -154,7 +155,7 @@ function Home({ home }: { home: HomeModel }) {
     return () => clearInterval(timer)
   }, [])
   const { take, rest, sections } = places(home)
-  const [lead] = take([...(home.lead ? [home.lead] : []), ...home.latest], 1)
+  const [lead] = take([home.lead, ...home.latest], 1)
   const folders = sections()
   const orbit = take(home.latest, 4)
   const today = home.latest.filter(({ publishedAt }) => now - publishedAt < day).slice(0, 60)
@@ -195,7 +196,9 @@ function Home({ home }: { home: HomeModel }) {
                 )}
             {pointed && (
               <span className="window-title">
-                <span className="line-clamp-4">{pointed.title}</span>
+                <span className="outside line-clamp-4" lang={langOf(pointed, 'title')} dir="auto">
+                  {pointed.title}
+                </span>
                 <small>
                   {home.outletOf(pointed)}, {clock(pointed.publishedAt)}
                 </small>

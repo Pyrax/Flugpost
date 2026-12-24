@@ -6,6 +6,7 @@ import { parseContent } from '../content/nodes.ts'
 import { type Command, type Context, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { hostOf } from '../feed/parse.ts'
+import { isRecord } from '../fields.ts'
 import { newId } from '../id.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { guide } from './about.ts'
@@ -15,7 +16,6 @@ import {
   chatCommands,
   commandOf,
   inShort,
-  isRecord,
   needsYes,
   type Pending,
   problemWith,
