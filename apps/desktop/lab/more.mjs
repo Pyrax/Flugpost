@@ -56,6 +56,9 @@ const press = async (pattern, times = 12) => {
   throw new Error(`Android shows nothing like ${pattern}, ${answer}`)
 }
 
+// The emulator has no network for a while after its start.
+for (let i = 0; i < 30 && !shell('ping -c 1 -W 1 10.0.2.2 2>&1').includes('1 received'); i++)
+  await sleep(1000)
 fill()
 await step('opens with news', async () => {
   await open()
@@ -287,10 +290,23 @@ await step('looks for news while the app is closed', async () => {
   check(isTold(), `nothing was told after ${seconds} seconds`)
 })
 await step('that notification opens its article', async () => {
-  shell('cmd statusbar expand-notifications')
-  await sleep(1500)
   const title = shownNotes().find((title) => title && title !== 'Flugpost') ?? 'nothing'
-  await press(new RegExp(title.replace(/[^\p{L}\d ]/gu, '.').slice(0, 25), 'u'))
+  // Android 17 does not always show its test tools what lies there.
+  for (let attempt = 1; ; attempt++) {
+    shell('cmd statusbar collapse')
+    await sleep(1000)
+    shell('cmd statusbar expand-notifications')
+    await sleep(2500)
+    const isPressed = await press(
+      new RegExp(title.replace(/[^\p{L}\d ]/gu, '.').slice(0, 25), 'u'),
+      3,
+    ).then(
+      () => true,
+      () => false,
+    )
+    if (isPressed) break
+    check(attempt < 5, `Android does not show "${title}"`)
+  }
   await sleep(4000)
   await connect()
   await until(() => Boolean(document.querySelector('.reader-text')))
@@ -301,6 +317,7 @@ await step('that notification opens its article', async () => {
   log('after going back', await ask(() => location.hash))
 })
 await step('says whether the phone has an AI', async () => {
+  await open()
   await go('#/settings/ai')
   const section = () =>
     [...document.querySelectorAll('.settings-section')]
