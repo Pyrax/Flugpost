@@ -2,7 +2,6 @@ import { readAloud } from '@flugpost/app/article'
 import { chatPanel, openChat } from '@flugpost/app/chat'
 import { queries, queryOf, useClient } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { useRefresh } from '@flugpost/app/lists'
 import { canListen, pause, speech } from '@flugpost/app/speech'
 import { rememberUndo, toast, undoLast } from '@flugpost/app/toast'
 import { useEffect, useRef } from 'react'
@@ -12,7 +11,7 @@ import { noteEditor, useTextSize } from '../reading/Reader.tsx'
 import { sendTo } from '../reading/SendTo.tsx'
 import { focused, openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder } from '../reading/Tree.tsx'
-import { openFeeds } from '../reading/trouble.tsx'
+import { useCheck } from '../reading/trouble.tsx'
 import { closeChat } from '../views/Chat.tsx'
 import { platform } from './platform.ts'
 import { goBack, isList, navigate, pageBox, type Route, useRoute } from './router.ts'
@@ -122,7 +121,7 @@ export function useShortcuts(help: () => void) {
   const route = useRoute()
   const client = useClient()
   const actions = useArticleActions()
-  const refresh = useRefresh(openFeeds)
+  const check = useCheck()
   const textSize = useTextSize()
   /** The open article, or the one that has the focus in a list. */
   const here = () => route.article ?? focused()
@@ -157,7 +156,7 @@ export function useShortcuts(help: () => void) {
     field()?.select()
   }
   useKeys({
-    ...windowKeys(() => void refresh(), search),
+    ...windowKeys(check, search),
     j: () => openNext(1),
     k: () => openNext(-1),
     ArrowDown: (event) => focusRow(event, 1),
@@ -197,7 +196,7 @@ export function useShortcuts(help: () => void) {
     },
     l: async () => {
       const reading = speech.get()
-      if (reading && (!route.article || reading.id === route.article))
+      if (reading && (!route.article || reading.place.article === route.article))
         return pause(!reading.isPaused)
       const now = await article()
       if (now && canListen()) void readAloud(client, now)
@@ -211,10 +210,11 @@ export function useShortcuts(help: () => void) {
       openChat({ articleId: here() })
     },
     c: () => press('[data-compare]'),
+    e: () => press('[data-edits]'),
     '+': () => textSize.more?.(),
     '-': () => textSize.less?.(),
     A: () => press('[data-mark-all]'),
-    r: () => void refresh(),
+    r: check,
     z: () => {
       if (!undoLast()) toast(t('Nothing to undo'))
     },

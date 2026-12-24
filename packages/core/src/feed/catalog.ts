@@ -1,17 +1,18 @@
+/** In the order in which they are offered: first what most people read. */
 export const topics = [
   'World',
-  'Technology',
-  'Security',
-  'Threat intelligence',
-  'Science',
   'Business',
-  'Design',
-  'Development',
-  'AI',
+  'Science',
+  'Technology',
   'Culture',
   'Sport',
-  'Space',
   'Climate',
+  'Space',
+  'Design',
+  'AI',
+  'Development',
+  'Security',
+  'Threat intelligence',
 ] as const
 export const languages = ['en', 'de', 'fr', 'es'] as const
 

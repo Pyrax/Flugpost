@@ -1,12 +1,13 @@
 import { useParts, type useWholeArticle } from '@flugpost/app/article'
 import { langOf } from '@flugpost/app/content'
 import { t } from '@flugpost/app/language'
+import { inVersion, preferOriginal } from '@flugpost/app/original'
 import { useTranslation } from '@flugpost/app/translation'
 import type { Article } from '@flugpost/core'
 import { ChevronsDown } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Button, cx, Spinner } from '../ui/index.tsx'
-import { ArticleText, preferOriginal, useIsOriginal, WithEdits } from './Change.tsx'
+import { ArticleText, useVersion, WithEdits } from './Change.tsx'
 import { Content } from './Content.tsx'
 import { EmailPictures } from './Email.tsx'
 import { Translating } from './Translating.tsx'
@@ -15,7 +16,8 @@ type Whole = ReturnType<typeof useWholeArticle>
 
 /** The text of an article in the version that someone wants, and what the rest of the page has to know about it. */
 export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
-  const isOriginal = useIsOriginal(article.id)
+  const version = useVersion(article.id)
+  const isOriginal = version === 'original'
   const translation = useTranslation(article, !whole.isBusy && !isOriginal)
   const note = translation && <Translating {...translation} />
   /** Without a single paragraph, there is only the original to read. Whoever reads it already is not disturbed. */
@@ -32,15 +34,19 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
     </EmailPictures>
   )
   // A title that is translated together with the text would move the original while someone reads it.
-  const head = isOriginal && !before.change?.title ? withTitleOf(before, article) : article
+  const known = isOriginal && !before.change?.title ? withTitleOf(before, article) : article
+  const hasSwitch = Boolean(change?.content || (translation && !hasFailed))
   return {
     /** The article with the title that belongs to this text. */
-    head,
+    head: hasSwitch ? inVersion(known, isOriginal) : known,
+    /** Someone can choose between the versions, of the title as well. */
+    hasSwitch,
     isGrowing,
     text: (
       <WithEdits article={article}>
         <ArticleText
           article={article}
+          version={version}
           coming={translation && !hasFailed ? { text: translation.text, until } : undefined}
           end={
             note ??
@@ -162,7 +168,7 @@ function More({
       onClick={() => void load()}
     >
       {state === 'loading' ? <Spinner /> : <ChevronsDown className="size-[1.1rem]" />}
-      {t(state === 'loading' ? 'Loading the whole article' : 'Read the whole article')}
+      {t(state === 'loading' ? 'Loading the whole article' : 'Load the whole article')}
     </Button>
   )
 }

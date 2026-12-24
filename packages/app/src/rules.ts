@@ -4,32 +4,45 @@ import { useEffect, useState } from 'react'
 import { useClient, useData, useRun } from './data.ts'
 import { reloadHome } from './home.ts'
 import { plural, t } from './language.ts'
-import { store } from './store.ts'
 import { toast } from './toast.ts'
 
 export type RuleKind = Rule['kind']
 
 export const ruleKinds: Record<
   RuleKind,
-  { title: string; about: string; add: string; example: string }
+  {
+    title: string
+    about: string
+    add: string
+    example: string
+    /** The question before one is deleted, and what happens to its articles then. */
+    remove: string
+    removed: string
+  }
 > = {
   alert: {
     title: 'Alerts',
     about: 'You are told at once when an article matches, up to a limit for each day.',
     add: 'New alert',
-    example: 'CVE, Linux kernel',
+    example: 'your town, night trains',
+    remove: 'Delete the alert {name}?',
+    removed: 'What it found stays under Alerts.',
   },
   mute: {
     title: 'Muted',
     about: 'Matching articles are hidden, also those that are already here.',
     add: 'Mute something',
     example: 'horoscope, transfer rumours',
+    remove: 'Delete the rule {name}?',
+    removed: 'The articles it hid come back.',
   },
   save: {
     title: 'Bookmarked automatically',
     about: 'Matching articles become bookmarks, and Markdown files if you save those.',
     add: 'New rule',
     example: 'SQLite',
+    remove: 'Delete the rule {name}?',
+    removed: 'The bookmarks it made stay.',
   },
 }
 
@@ -73,12 +86,10 @@ export const splitTerms = (text: string) =>
     .map((term) => term.trim())
     .filter(Boolean)
 
-/** A rule someone starts from an article, such as "no more of this". */
-export const ruleAbout = store<{ kind: RuleKind; article: Article } | undefined>(undefined)
-
 /** Everything one can say about a rule while writing it. An article suggests words. */
 export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Article) {
   const run = useRun()
+  const { remove } = useRuleActions()
   const places = usePlaces()
   const { data: ai } = useData('ai.state')
   const [form, setForm] = useState({
@@ -112,19 +123,17 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     change,
     words,
     topics: about
-      ? topicsOf(about.title, about.tags)
-          .slice(0, 10)
-          .map((word) => ({
-            word,
-            on: has(word),
-            toggle: () =>
-              change({
-                terms: (has(word)
-                  ? words.filter((term) => term.toLowerCase() !== word.toLowerCase())
-                  : [...words, word]
-                ).join(', '),
-              }),
-          }))
+      ? topicsOf(about.title, about.tags).map((word) => ({
+          word,
+          on: has(word),
+          toggle: () =>
+            change({
+              terms: (has(word)
+                ? words.filter((term) => term.toLowerCase() !== word.toLowerCase())
+                : [...words, word]
+              ).join(', '),
+            }),
+        }))
       : [],
     usualName,
     /** What the rule would have found in the last week. */
@@ -154,8 +163,8 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
       })
       setBusy(false)
       if (!result) return false
-      if (result.hidden + result.back > 0) tellMuted(result)
-      else toast(t('Saved'))
+      if (result.hidden + result.back === 0) toast(t('Saved'))
+      else tellMuted(result, rule ? undefined : () => void remove(result))
       return true
     },
   }
@@ -164,9 +173,10 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
 export const perDayChoices = [1, 2, 3, 5, 10, 25, 100].map((n): [number, string] => [n, String(n)])
 
 /** Says how many articles a change of the mute rules has hidden or brought back. */
-function tellMuted({ hidden, back }: { hidden: number; back: number }): void {
+function tellMuted({ hidden, back }: { hidden: number; back: number }, undo?: () => void): void {
   if (hidden + back > 0) void reloadHome()
-  if (hidden > 0) toast(plural(hidden, '{n} article is hidden now', '{n} articles are hidden now'))
+  if (hidden > 0)
+    toast(plural(hidden, '{n} article is hidden now', '{n} articles are hidden now'), { undo })
   else if (back > 0) toast(plural(back, '{n} article is back', '{n} articles are back'))
 }
 
@@ -179,7 +189,7 @@ export function useRuleActions() {
       const result = await run('rules.save', { ...rule, enabled: !rule.enabled }, looking())
       if (result) tellMuted(result)
     },
-    async remove({ id }: Rule) {
+    async remove({ id }: Pick<Rule, 'id'>) {
       const result = await run('rules.remove', { id }, looking())
       if (result) tellMuted(result)
     },

@@ -95,6 +95,11 @@
   }
 }
 
+/* Above the buttons of the first start. */
+body:has([data-kind="welcome"]) .toasts {
+  inset-block-end: calc(7.5rem + var(--inset-bottom));
+}
+
 @media (max-width: 820px) {
   .top {
     gap: 0.5rem;
@@ -112,7 +117,7 @@
     padding-bottom: var(--inset-bottom);
     background: var(--panel);
     border-top: 1px solid var(--line);
-    font-size: min(0.75rem, 3.1vw);
+    font-size: min(0.75rem, 3.6vw);
     font-weight: 500;
   }
   .tabs svg {
@@ -143,8 +148,19 @@
   :root:not([data-glide="in"]) .reading[data-open="true"] > .list {
     display: none;
   }
+  /* No article stands beside it. */
+  .list {
+    border-inline-end: 0;
+  }
   .page {
     padding-bottom: 2rem;
+  }
+  /* What one needs every day stays at the edge under the thumb, also where a folder has one button more. */
+  .pane-head [data-mark-all] {
+    order: 2;
+  }
+  .pane-head > .contents + .icon-button {
+    order: 1;
   }
   .toasts,
   .speech {
@@ -171,6 +187,26 @@
   .reader-body {
     padding-bottom: calc(4rem + var(--inset-bottom));
   }
+  /* With large text on a small phone, all of the buttons fit. The word beside the arrow is the first to go. */
+  .reader-tools > div {
+    flex: none;
+  }
+  .reader-tools > div > :is(.icon-button, :has(> .tool-label)) {
+    min-width: min(2.5rem, 12vw);
+    padding-inline: 0;
+  }
+  .reader-tools > .back {
+    flex-flow: wrap;
+    align-content: start;
+    justify-content: start;
+    height: 2.5rem;
+    padding-block: 0;
+    overflow: hidden;
+    line-height: 2.5rem;
+  }
+  .back > svg {
+    height: 2.5rem;
+  }
   /* A text shines through the thin line at the bottom of Android, but three buttons need a ground of their own. */
   :root[data-buttons] .app[data-alone="text"] .reader {
     border-bottom: var(--inset-bottom) solid var(--bg);
@@ -180,6 +216,6 @@
   }
   /* What stands at the end of an article can be reached above the bar of the voice. */
   .app:has(> .speech) .reader-body {
-    padding-bottom: calc(5rem + var(--inset-bottom));
+    padding-bottom: calc(6.5rem + var(--inset-bottom));
   }
 }

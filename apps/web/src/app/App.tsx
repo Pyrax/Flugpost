@@ -4,7 +4,7 @@ import { editedFolder } from '@flugpost/app/folders'
 import { checkHome, isOnHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
-import { ruleAbout } from '@flugpost/app/rules'
+import { ruleAbout } from '@flugpost/app/rule-about'
 import { useSyncStopped } from '@flugpost/app/sync'
 import type { Client } from '@flugpost/core'
 import type { Query } from '@tanstack/react-query'
@@ -49,6 +49,7 @@ import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle } from './title.ts'
 import './voice.ts'
+import { drawn } from './wait.ts'
 
 /** Whoever skipped the first screen is not asked again on this device. */
 const startedKey = 'flugpost:started'
@@ -351,7 +352,8 @@ function useMoveSound(route: Route) {
   useEffect(() => {
     const old = before.current
     before.current = route
-    if (route.article && route.article !== old.article) play('open')
-    else if (route.view !== old.view || route.id !== old.id) play('move')
+    // The new page comes first. Two frames later, a browser still counts the tap that allows a sound.
+    if (route.article && route.article !== old.article) void drawn().then(() => play('open'))
+    else if (route.view !== old.view || route.id !== old.id) void drawn().then(() => play('move'))
   }, [route])
 }

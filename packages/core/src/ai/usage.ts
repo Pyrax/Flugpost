@@ -67,13 +67,15 @@ async function limitReached(
 export const hasBudget = async (system: System, userId: string, target: Model) =>
   !(await limitReached(system, userId, target))
 
+/** The apps know by the 402 that the settings of AI help. */
 export async function needBudget(system: System, userId: string, target: Model): Promise<void> {
   const limit = await limitReached(system, userId, target)
   if (limit === 'own')
-    throw new UserError('The monthly AI limit is reached. You can raise it in the settings.')
+    throw new UserError('The monthly AI limit is reached. You can raise it in the settings.', 402)
   if (limit === 'shared')
     throw new UserError(
       'Your monthly share of the AI on this server is used up. You can connect an AI of your own.',
+      402,
     )
 }
 
