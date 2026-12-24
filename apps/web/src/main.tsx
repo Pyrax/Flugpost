@@ -76,16 +76,20 @@ function Remote() {
   const isShut = typeof door === 'object' && !door.signedIn
   useEffect(() => {
     if (!isShut) return
-    // Someone may have signed in again in another tab.
-    const look = () => {
+    // Someone may have signed in again in another tab, or in a window beside this one.
+    const check = () => {
       if (!document.hidden)
         void askDoor().then(
           ({ signedIn }) => signedIn && location.reload(),
           () => {},
         )
     }
-    document.addEventListener('visibilitychange', look)
-    return () => document.removeEventListener('visibilitychange', look)
+    document.addEventListener('visibilitychange', check)
+    addEventListener('focus', check)
+    return () => {
+      document.removeEventListener('visibilitychange', check)
+      removeEventListener('focus', check)
+    }
   }, [isShut])
   if (!door) return <Loading />
   if (door === 'offline' || (door.signedIn && !location.hash.startsWith('#/invite')))
