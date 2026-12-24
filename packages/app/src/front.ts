@@ -19,10 +19,10 @@ export async function packFront(client: Client): Promise<{ text: string; photos:
     await client.call(name, input),
   ]
   const now = Date.now()
-  const next = await client.call('home.get', { at: now + visitGap + 1 })
-  const [stories, counts, settings, ...answers] = await Promise.all([
+  const [stories, counts, next, settings, ...answers] = await Promise.all([
     readStories(client),
     client.call('home.get', {}),
+    client.call('home.get', { at: now + visitGap + 1 }),
     client.call('settings.get', {}),
     ask('plugins.list', {}),
     ask('notices.list', {}),
