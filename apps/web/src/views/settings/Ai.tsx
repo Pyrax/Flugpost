@@ -257,9 +257,24 @@ function PickModel({
               options={connections.map(({ id, name }) => [id, name])}
               onChange={choice.setConnection}
             />
-            {choice.hasModels && (
+            {choice.hasModels && models.length > 0 && models.length <= 40 && (
+              <Choice
+                label={t('Model')}
+                value={choice.model}
+                options={[
+                  ['', t('The usual one')],
+                  ...[...new Set([choice.model, ...models])]
+                    .filter(Boolean)
+                    .map((name): [string, string] => [name, name]),
+                ]}
+                onChange={choice.setModel}
+              />
+            )}
+            {choice.hasModels && (models.length === 0 || models.length > 40) && (
               <>
+                {/* With its cross, one click shows all models instead of the ones like the current name. */}
                 <Field
+                  type="search"
                   label={t('Model')}
                   list="models"
                   placeholder={choice.loading ? t('Loading the models') : t('The usual one')}
@@ -415,7 +430,7 @@ function Connect({
   state: AiState
   open: Provider | 'choose' | undefined
   canShare: boolean
-  onChoose: (provider: Provider) => void
+  onChoose: (next: Provider | 'choose') => void
   onClose: () => void
 }) {
   const provider = typeof open === 'object' ? open : undefined
@@ -427,7 +442,12 @@ function Connect({
       onClose={onClose}
     >
       {provider ? (
-        <ConnectForm provider={provider} canShare={canShare} onClose={onClose} />
+        <ConnectForm
+          provider={provider}
+          canShare={canShare}
+          onBack={() => onChoose('choose')}
+          onClose={onClose}
+        />
       ) : (
         <div className="grid gap-2.5 sm:grid-cols-2">
           {state.providers.map((entry) => (
@@ -453,10 +473,12 @@ function Connect({
 function ConnectForm({
   provider,
   canShare,
+  onBack,
   onClose,
 }: {
   provider: Provider
   canShare: boolean
+  onBack: () => void
   onClose: () => void
 }) {
   const form = useConnect(provider)
@@ -522,9 +544,12 @@ function ConnectForm({
           {form.problem}
         </p>
       )}
-      <Button look="solid" type="submit" busy={form.busy} className="justify-self-end">
-        {t(form.busy ? 'Trying it out' : 'Connect')}
-      </Button>
+      <div className="flex justify-between gap-2">
+        <Button onClick={onBack}>{t('Back')}</Button>
+        <Button look="solid" type="submit" busy={form.busy}>
+          {t(form.busy ? 'Trying it out' : 'Connect')}
+        </Button>
+      </div>
     </form>
   )
 }
