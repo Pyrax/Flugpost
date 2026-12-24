@@ -31,7 +31,7 @@
     <main></main>
     <script>
       // The outside of a plugin: it knows the app only through messages.
-      ;(() => {
+      {
         const calls = new Map()
         const hooks = new Map()
         let next = 1
@@ -177,7 +177,7 @@
           }
         })
         send({ type: 'loaded' })
-      })()
+      }
     </script>
   </body>
 </html>

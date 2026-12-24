@@ -68,31 +68,19 @@ async function fields(c: Context) {
   return { name: text('name'), password: text('password'), code: text('code') }
 }
 
-export function createApp({ engine, setupCode, pushKey, addressOf }: AppOptions) {
-  const { system } = engine
-  const app = new Hono<Env>()
+const sizeLimit = (maxSize: number) =>
+  bodyLimit({
+    maxSize,
+    onError: () => {
+      throw new UserError('This is too large.', 413)
+    },
+  })
+
+/** Everything that works without an account: the first account, signing in and out, and invitations. */
+function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: AppOptions): void {
   // An office shares one address, so wrong passwords count for each name, and only many of them for the address.
   const guesses = createLimit(12, 15 * 60_000, system.now)
   const visitors = createLimit(100, 15 * 60_000, system.now)
-
-  app.onError((error, c) => {
-    if (error instanceof UserError) return c.json({ error: error.message }, error.status as 400)
-    console.error('Flugpost:', error)
-    return c.json({ error: 'The server had a problem.' }, 500)
-  })
-
-  app.use(async (c, next) => {
-    await next()
-    const { headers } = c.res
-    headers.set('X-Content-Type-Options', 'nosniff')
-    headers.set('Referrer-Policy', 'no-referrer')
-    // Only the frame of a plugin is shown inside a page, and only inside our own.
-    headers.set(
-      'Content-Security-Policy',
-      c.req.path.endsWith('/plugin.html') ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
-    )
-    if (isSecure(c)) headers.set('Strict-Transport-Security', 'max-age=31536000')
-  })
 
   const signIn = async (c: Context, userId: string) => {
     const token = await createSession(system, userId, 'web', deviceName(c.req.header('user-agent')))
@@ -125,25 +113,12 @@ export function createApp({ engine, setupCode, pushKey, addressOf }: AppOptions)
     }
   }
 
-  app.get('/api/health', async (c) => {
-    await system.db.all('SELECT version FROM schema_version LIMIT 1')
-    return c.json({ ok: true })
-  })
-
   app.get('/api/door', async (c) => {
     const token = getCookie(c, cookie)
     const signedIn = Boolean(token && (await readSession(system, token)))
     const fresh = !signedIn && !(await hasUsers(system))
     return c.json({ fresh, needsCode: Boolean(setupCode), signedIn })
   })
-
-  const sizeLimit = (maxSize: number) =>
-    bodyLimit({
-      maxSize,
-      onError: () => {
-        throw new UserError('This is too large.', 413)
-      },
-    })
 
   const door = ['setup', 'login', 'invite', 'invited', 'logout'].map((name) => `/api/${name}`)
   app.on('POST', door, sizeLimit(20_000), async (c, next) => {
@@ -195,6 +170,72 @@ export function createApp({ engine, setupCode, pushKey, addressOf }: AppOptions)
     deleteCookie(c, cookie, { path: '/' })
     return c.json({})
   })
+}
+
+/** Tells a page what changed for as long as it is open. */
+function sendEvents(c: Context<Env>, engine: Engine) {
+  const { userId } = c.get('session')
+  const token = c.get('token')
+  return streamSSE(c, async (stream) => {
+    let checkedAt = Date.now()
+    let isOpen = true
+    /** Someone may sign this device out or remove the person while the connection stays open. */
+    const isSignedIn = async () => {
+      if (isOpen && Date.now() - checkedAt > 1000) {
+        checkedAt = Date.now()
+        isOpen = Boolean(await readSession(engine.system, token))
+      }
+      return isOpen
+    }
+    // One after the other, because the parts of an answer have to keep their order.
+    let sending: Promise<void> = Promise.resolve()
+    const send = (event: EngineEvent) => {
+      if (event.userId && event.userId !== userId) return
+      sending = sending.then(async () => {
+        if (await isSignedIn()) await stream.writeSSE({ data: JSON.stringify(event) })
+        else await stream.close()
+      })
+    }
+    const stop = engine.subscribe(send)
+    stream.onAbort(stop)
+    while (!stream.aborted && !stream.closed && (await isSignedIn())) {
+      await stream.write(': still here\n\n')
+      await stream.sleep(25_000)
+    }
+    stop()
+  })
+}
+
+export function createApp(options: AppOptions) {
+  const { engine, pushKey } = options
+  const { system } = engine
+  const app = new Hono<Env>()
+
+  app.onError((error, c) => {
+    if (error instanceof UserError) return c.json({ error: error.message }, error.status as 400)
+    console.error('Flugpost:', error)
+    return c.json({ error: 'The server had a problem.' }, 500)
+  })
+
+  app.use(async (c, next) => {
+    await next()
+    const { headers } = c.res
+    headers.set('X-Content-Type-Options', 'nosniff')
+    headers.set('Referrer-Policy', 'no-referrer')
+    // Only the frame of a plugin is shown inside a page, and only inside our own.
+    headers.set(
+      'Content-Security-Policy',
+      c.req.path.endsWith('/plugin.html') ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+    )
+    if (isSecure(c)) headers.set('Strict-Transport-Security', 'max-age=31536000')
+  })
+
+  app.get('/api/health', async (c) => {
+    await system.db.all('SELECT version FROM schema_version LIMIT 1')
+    return c.json({ ok: true })
+  })
+
+  addDoor(app, options)
 
   /** For apps, which have no page of their own here. */
   app.post('/api/pair', sizeLimit(20_000), async (c) => {
@@ -230,38 +271,7 @@ export function createApp({ engine, setupCode, pushKey, addressOf }: AppOptions)
     return c.json(answer ?? null)
   })
 
-  app.get('/api/events', signedIn, (c) => {
-    const { userId } = c.get('session')
-    const token = c.get('token')
-    return streamSSE(c, async (stream) => {
-      let checkedAt = Date.now()
-      let isOpen = true
-      /** Someone may sign this device out or remove the person while the connection stays open. */
-      const isSignedIn = async () => {
-        if (isOpen && Date.now() - checkedAt > 1000) {
-          checkedAt = Date.now()
-          isOpen = Boolean(await readSession(system, token))
-        }
-        return isOpen
-      }
-      // One after the other, because the parts of an answer have to keep their order.
-      let sending: Promise<void> = Promise.resolve()
-      const send = (event: EngineEvent) => {
-        if (event.userId && event.userId !== userId) return
-        sending = sending.then(async () => {
-          if (await isSignedIn()) await stream.writeSSE({ data: JSON.stringify(event) })
-          else await stream.close()
-        })
-      }
-      const stop = engine.subscribe(send)
-      stream.onAbort(stop)
-      while (!stream.aborted && !stream.closed && (await isSignedIn())) {
-        await stream.write(': still here\n\n')
-        await stream.sleep(25_000)
-      }
-      stop()
-    })
-  })
+  app.get('/api/events', signedIn, (c) => sendEvents(c, engine))
 
   app.get('/api/push-key', signedIn, (c) =>
     pushKey ? c.json({ key: pushKey }) : c.json({ error: 'Push is not set up.' }, 404),

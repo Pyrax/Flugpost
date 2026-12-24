@@ -48,6 +48,73 @@ function rss(
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** The demo has an AI from the start, so that nobody has to connect one. */
+async function connectAi(db: Db, now: number): Promise<void> {
+  const connection = {
+    id: 'demo',
+    provider: 'custom',
+    name: 'Demo AI',
+    baseUrl: 'https://ai.demo.example/v1',
+  }
+  const role = (model: string) => ({ connection: 'demo', model })
+  await db.run(
+    "INSERT OR REPLACE INTO settings (user_id, key, value, updated_at) VALUES ('local', 'secret:ai', ?, ?)",
+    [
+      JSON.stringify({
+        connections: [connection],
+        roles: { texts: role('demo-small'), chat: role('demo-large') },
+      }),
+      now,
+    ],
+  )
+}
+
+/** What the AI made of an article. */
+async function rewrite(
+  db: Db,
+  id: string,
+  text: NonNullable<DemoItem['ai']>,
+  at: number,
+): Promise<void> {
+  const { title = null, excerpt = null, content = null, reason = null } = text
+  await db.run(
+    `INSERT OR REPLACE INTO ai_texts (user_id, article_id, title, excerpt, content, reason, model, prompt, content_model, content_prompt, created_at)
+      VALUES ('local', ?, ?, ?, ?, ?, 'demo-small', ?, ?, ?, ?)`,
+    [
+      ...[id, title, excerpt, content, reason],
+      'Rewrite titles from other languages into English, concise and natural. Replace clickbait with a plain title that gives the point away. Use only facts from the article.',
+      content && 'demo-small',
+      content && 'Rewrite the article in English. Do not translate word by word.',
+      at,
+    ],
+  )
+}
+
+/** Texts that the AI wrote, and what someone read in the last days. */
+async function readBefore(
+  client: Client,
+  db: Db,
+  find: (title: string) => string | undefined,
+  now: number,
+): Promise<void> {
+  const read: string[] = []
+  for (const { items, host } of feeds)
+    for (const [index, { title, ai, age }] of items.entries()) {
+      const id = find(title)
+      if (!id) continue
+      if (ai) await rewrite(db, id, ai, now - age * hour + 120_000)
+      if (age <= 14) continue
+      read.push(id)
+      if ((index * 0.37) % 1 < (interest[host] ?? 0))
+        await db.run(
+          `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at) VALUES ('local', ?, ?, ?, ?)
+            ON CONFLICT DO UPDATE SET opened_at = excluded.opened_at, seconds = excluded.seconds`,
+          [id, now - (age - 3) * hour, 40 + ((index * 61) % 190), now],
+        )
+    }
+  await client.call('articles.mark', { ids: read, read: true })
+}
+
 /** Fills an empty database with a day of invented news, read by the real engine. */
 export async function startEngine({
   db,
@@ -116,55 +183,9 @@ export async function startEngine({
 
   const { articles } = await client.call('articles.list', { limit: 200 })
   const find = (title: string) => articles.find((article) => article.title === title)?.id
-  const connection = {
-    id: 'demo',
-    provider: 'custom',
-    name: 'Demo AI',
-    baseUrl: 'https://ai.demo.example/v1',
-  }
-  const role = (model: string) => ({ connection: 'demo', model })
-  await db.run(
-    "INSERT OR REPLACE INTO settings (user_id, key, value, updated_at) VALUES ('local', 'secret:ai', ?, ?)",
-    [
-      JSON.stringify({
-        connections: [connection],
-        roles: { texts: role('demo-small'), chat: role('demo-large') },
-      }),
-      now(),
-    ],
-  )
+  await connectAi(db, now())
   await client.call('settings.update', { ai: { language: 'English' }, list: { image: true } })
-  const read: string[] = []
-  for (const { items, host } of feeds)
-    for (const [index, { title, ai, age }] of items.entries()) {
-      const id = find(title)
-      if (!id) continue
-      if (ai)
-        await db.run(
-          `INSERT OR REPLACE INTO ai_texts (user_id, article_id, title, excerpt, content, reason, model, prompt, content_model, content_prompt, created_at)
-            VALUES ('local', ?, ?, ?, ?, ?, 'demo-small', ?, ?, ?, ?)`,
-          [
-            id,
-            ai.title ?? null,
-            ai.excerpt ?? null,
-            ai.content ?? null,
-            ai.reason ?? null,
-            'Rewrite titles from other languages into English, concise and natural. Replace clickbait with a plain title that gives the point away. Use only facts from the article.',
-            ai.content ? 'demo-small' : null,
-            ai.content ? 'Rewrite the article in English. Do not translate word by word.' : null,
-            now() - age * hour + 120_000,
-          ],
-        )
-      if (age <= 14) continue
-      read.push(id)
-      if ((index * 0.37) % 1 < (interest[host] ?? 0))
-        await db.run(
-          `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at) VALUES ('local', ?, ?, ?, ?)
-            ON CONFLICT DO UPDATE SET opened_at = excluded.opened_at, seconds = excluded.seconds`,
-          [id, now() - (age - 3) * hour, 40 + ((index * 61) % 190), now()],
-        )
-    }
-  await client.call('articles.mark', { ids: read, read: true })
+  await readBefore(client, db, find, now())
   await db.run('UPDATE subscriptions SET added_at = ?', [now() - 40 * 24 * hour])
   const library = find('The library that stays open until midnight')
   const cluster = find('What we learned from moving 400 services to one cluster')

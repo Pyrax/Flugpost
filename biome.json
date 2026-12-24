@@ -86,28 +86,7 @@
       }
     },
     {
-      "includes": [
-        "apps/web/src/client/demo/ai.ts",
-        "apps/web/src/client/demo/seed.ts",
-        "apps/web/src/plugins/host.tsx",
-        "packages/core/src/http.ts"
-      ],
-      "linter": {
-        "rules": {
-          "complexity": {
-            "noExcessiveCognitiveComplexity": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "apps/server/src/app.ts",
-        "apps/web/public/plugin.html",
-        "apps/web/src/client/demo/seed.ts",
-        "apps/web/src/reading/List.tsx",
-        "apps/web/src/reading/Reader.tsx"
-      ],
+      "includes": ["apps/web/src/reading/List.tsx", "apps/web/src/reading/Reader.tsx"],
       "linter": {
         "rules": {
           "complexity": {

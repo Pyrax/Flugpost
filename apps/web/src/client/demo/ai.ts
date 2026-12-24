@@ -24,81 +24,88 @@ const cite = (template: string, listing: string) =>
     })
     .join('\n')
 
-const talk = (messages: Message[]): { text?: string; run?: { command: string; input: object } } => {
-  const last = messages.at(-1)
-  const question = (messages.findLast(({ role }) => role === 'user')?.content ?? '').toLowerCase()
-  const result = last?.role === 'tool' ? (last.content ?? '') : undefined
-  if (/alert me|benachrichtig/.test(question)) {
-    if (!result)
-      return {
-        run: {
-          command: 'rules.save',
-          input: {
-            kind: 'alert',
-            name: 'Linux security',
-            spec: { terms: ['Linux', 'CVE', 'kernel'], maxPerDay: 2 },
-          },
-        },
-      }
-    if (result.includes('said no')) return { text: 'All right, no alert was set up.' }
-    return {
-      text: 'Done. You get an alert when an article mentions Linux, CVE or kernel, at most twice a day. You can change it under Settings, Notifications.',
-    }
-  }
-  if (/dark|light mode|theme/.test(question)) {
-    if (!result)
-      return {
-        run: {
-          command: 'settings.update',
-          input: { mode: /light/.test(question) ? 'light' : 'dark' },
-        },
-      }
-    return {
-      text: result.includes('said no')
+interface Topic {
+  /** Words of a question that belong to it. */
+  about: RegExp
+  /** What it looks up or changes first. */
+  run?: { command: string; input: object }
+  text: string | ((result: string) => string)
+}
+
+const link = (result: string, title: string, text: string) => {
+  const before = result.slice(0, result.indexOf(title))
+  const id = before.match(/"id":"([^"]+)"[^{}]*$/)?.[1]
+  return id ? `[${text}](article:${id})` : text
+}
+
+/** What the demo can talk about. The first one that fits wins. `opening` names the article that is open. */
+const topicsOf = (question: string, opening = ''): Topic[] => [
+  {
+    about: /alert me|benachrichtig/,
+    run: {
+      command: 'rules.save',
+      input: {
+        kind: 'alert',
+        name: 'Linux security',
+        spec: { terms: ['Linux', 'CVE', 'kernel'], maxPerDay: 2 },
+      },
+    },
+    text: (result) =>
+      result.includes('said no')
+        ? 'All right, no alert was set up.'
+        : 'Done. You get an alert when an article mentions Linux, CVE or kernel, at most twice a day. You can change it under Settings, Notifications.',
+  },
+  {
+    about: /dark|light mode|theme/,
+    run: {
+      command: 'settings.update',
+      input: { mode: /light/.test(question) ? 'light' : 'dark' },
+    },
+    text: (result) =>
+      result.includes('said no')
         ? 'All right, nothing was changed.'
         : 'Done, the appearance is changed.',
-    }
-  }
-  if (/hardly|drop|unsubscribe/.test(question)) {
-    if (!result) return { run: { command: 'stats.reading', input: {} } }
-    return {
-      text: 'You opened nothing from **Ledger & Loom** and **Orbit Report** in the last 30 days, although each sent 11 articles. Your favorite is **Kernel Weekly**.\n\nStatistics under Feeds shows all numbers. You can unsubscribe there, or tell me to do it.',
-    }
-  }
-  if (/astronomy|add a/.test(question)) {
-    if (!result)
-      return { run: { command: 'discover.browse', input: { topic: 'Space', language: 'en' } } }
-    return {
-      text: 'In the full app I would look through the well-known feeds about space and add one for you. The demo has no connection to the web, so nothing was added.',
-    }
-  }
-  if (/obsidian|markdown/.test(question))
-    return {
-      text: 'Choose a folder in your vault under [Settings, Markdown and Obsidian](page:settings/markdown). From then on, every bookmark, note and summary appears there as a Markdown file. With the name of your vault, articles also get the button **Open in Obsidian**.',
-    }
-  if (/outlet|compare|differ/.test(question)) {
-    // The app names the article that is open in its first message.
-    const story = demoComparisons.find(({ about }) =>
-      about.test(`${messages[0]?.content} ${question}`),
-    )
-    if (story && !result)
-      return { run: { command: 'articles.list', input: { query: story.query, limit: 10 } } }
-    if (story) return { text: story.text }
-  }
-  if (/today|happened|new|know/.test(question)) {
-    if (!result) return { run: { command: 'articles.list', input: { limit: 20 } } }
-    const link = (title: string, text: string) => {
-      const before = result.slice(0, result.indexOf(title))
-      const found = before.match(/"id":"([^"]+)"[^{}]*$/)?.[1]
-      return found ? `[${text}](article:${found})` : text
-    }
-    return {
-      text: `Three things stand out:\n\n1. ${link('Flaw in a popular image library', 'A flaw in a popular image library')} is already used in attacks. If you run a server that creates thumbnails, update it today.\n2. ${link('Night trains return', 'Night trains return')} to eleven European cities in March. Tickets go on sale on 12 January.\n3. ${link('Coffee prices reach', 'Coffee')} costs more than at any time since 1986.`,
-    }
-  }
-  return {
+  },
+  {
+    about: /hardly|drop|unsubscribe/,
+    run: { command: 'stats.reading', input: {} },
+    text: 'You opened nothing from **Ledger & Loom** and **Orbit Report** in the last 30 days, although each sent 11 articles. Your favorite is **Kernel Weekly**.\n\nStatistics under Feeds shows all numbers. You can unsubscribe there, or tell me to do it.',
+  },
+  {
+    about: /astronomy|add a/,
+    run: { command: 'discover.browse', input: { topic: 'Space', language: 'en' } },
+    text: 'In the full app I would look through the well-known feeds about space and add one for you. The demo has no connection to the web, so nothing was added.',
+  },
+  {
+    about: /obsidian|markdown/,
+    text: 'Choose a folder in your vault under [Settings, Markdown and Obsidian](page:settings/markdown). From then on, every bookmark, note and summary appears there as a Markdown file. With the name of your vault, articles also get the button **Open in Obsidian**.',
+  },
+  ...demoComparisons
+    .filter(({ about }) => about.test(`${opening} ${question}`))
+    .map(({ query, text }) => ({
+      about: /outlet|compare|differ/,
+      run: { command: 'articles.list', input: { query, limit: 10 } },
+      text,
+    })),
+  {
+    about: /today|happened|new|know/,
+    run: { command: 'articles.list', input: { limit: 20 } },
+    text: (result) =>
+      `Three things stand out:\n\n1. ${link(result, 'Flaw in a popular image library', 'A flaw in a popular image library')} is already used in attacks. If you run a server that creates thumbnails, update it today.\n2. ${link(result, 'Night trains return', 'Night trains return')} to eleven European cities in March. Tickets go on sale on 12 January.\n3. ${link(result, 'Coffee prices reach', 'Coffee')} costs more than at any time since 1986.`,
+  },
+  {
+    about: /^/,
     text: 'This demo answers only a few questions, because no real AI is connected. Try "What happened today that I should know?" or "Alert me about security flaws in Linux, at most twice a day." In the full app you connect the AI of your choice.',
-  }
+  },
+]
+
+function talk(messages: Message[]): { text?: string; run?: Topic['run'] } {
+  const last = messages.at(-1)
+  const question = (messages.findLast(({ role }) => role === 'user')?.content ?? '').toLowerCase()
+  const topics = topicsOf(question, messages[0]?.content ?? '')
+  const { run, text } = topics.find(({ about }) => about.test(question)) as Topic
+  if (run && last?.role !== 'tool') return { run }
+  return { text: typeof text === 'string' ? text : text(last?.content ?? '') }
 }
 
 /** Stands in for an AI service, so the demo can show those parts without sending anything anywhere. */
@@ -113,7 +120,7 @@ export const demoAi: Host['fetch'] = async (url, init) => {
   const system = body.messages[0]?.content ?? ''
   const user = body.messages.at(-1)?.content ?? ''
   let text = ''
-  let run: { command: string; input: object } | undefined
+  let run: Topic['run']
   if (body.tools) ({ text = '', run } = talk(body.messages))
   else if (system.includes('You prepare news')) text = '[]'
   else if (system.includes('You brief')) text = cite(demoBriefing, user)
