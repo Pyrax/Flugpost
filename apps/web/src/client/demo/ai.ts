@@ -111,7 +111,7 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
   },
   {
     about: /^/,
-    text: 'This demo answers only a few questions, because no real AI is connected. Try "What happened today that I should know?" or "Alert me about security flaws in Linux, at most twice a day." In the full app you connect the AI of your choice.',
+    text: 'This demo answers only a few questions, because no real AI is connected. Try "What happened today that I should know?" or "Alert me about night trains, at most twice a day." In the full app you connect the AI of your choice.',
   },
 ]
 
