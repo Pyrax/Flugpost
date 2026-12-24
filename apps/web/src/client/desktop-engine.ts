@@ -5,7 +5,7 @@ import { fetch as fetchOverTauri } from '@tauri-apps/plugin-http'
 import type { Place } from './engine.ts'
 import { mailOver } from './mail.ts'
 import { fetchOver, loadPage } from './page.ts'
-import { deviceAi, files } from './phone-native.ts'
+import { deviceAi, files, push } from './phone-native.ts'
 
 /**
  * The engine of the desktop app, in a worker, so that the window can answer while feeds are read. Only the window can
@@ -93,7 +93,7 @@ const computer: Pick<Host, 'kind' | 'files' | 'runProgram'> = {
 const isAndroid = /Android/.test(navigator.userAgent)
 
 const host: Host = {
-  ...(place === 'desktop' ? computer : { kind: 'phone', files: isAndroid ? files : undefined }),
+  ...(place === 'desktop' ? computer : { kind: 'phone', ...(isAndroid && { files, push }) }),
   // It answers only while the app is on the screen.
   deviceAi: place === 'phone' ? deviceAi : undefined,
   fetch: place === 'background' ? fetchOver(invoke) : (url, init) => fetchOverTauri(url, init),

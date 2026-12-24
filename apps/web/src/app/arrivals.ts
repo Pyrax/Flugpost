@@ -1,5 +1,6 @@
 import { parseRoute } from '@flugpost/app/route'
 import { store } from '@flugpost/app/store'
+import type { Input } from '@flugpost/core'
 import { closeLayers, navigate, stepBack } from './router.ts'
 import { shell } from './shell.ts'
 
@@ -8,6 +9,9 @@ export const siteOffer = store<string | undefined>(undefined)
 
 /** A server that wants to be connected, from the code that its settings show. The person still has to agree. */
 export const serverOffer = store<{ url: string; token: string } | undefined>(undefined)
+
+/** What a message of the server was about. This phone may not have it yet, see told.ts. */
+export const toldOffer = store<Input<'push.bring'> | undefined>(undefined)
 
 /** Any website can open "flugpost://connect?url=…&key=…", so nothing happens by itself. */
 function readServer(path: string) {
@@ -22,8 +26,17 @@ function arrive(path: string): void {
   if (!path) return
   closeLayers()
   // As an own step, so that "Back" leads to Home. While the page loads, a new hash would take the place of the first one.
-  if (path.startsWith('#/')) navigate(parseRoute(path))
-  else if (path.startsWith('add:')) {
+  if (path.startsWith('#/')) {
+    const [place = '', feedId] = path.split('?feed=')
+    const route = parseRoute(place)
+    if (feedId !== undefined)
+      toldOffer.set({
+        feedId,
+        articleId: route.article,
+        summaryId: route.view === 'summaries' ? route.id : undefined,
+      })
+    navigate(route)
+  } else if (path.startsWith('add:')) {
     siteOffer.set(path.slice(4))
     navigate({ view: 'feeds', id: 'add' })
   } else if (path.startsWith('flugpost://connect')) {

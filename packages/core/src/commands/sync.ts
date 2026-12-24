@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { safest, webAddress } from '../address.ts'
 import { cloudKinds } from '../clouds/types.ts'
 import { command, UserError } from '../context.ts'
+import { leavePush } from '../phone-push.ts'
 import {
   connect,
   connectServer,
@@ -72,7 +73,10 @@ export const syncCommands = {
     effect: 'write',
     access: 'person',
     input: z.object({}),
-    run: (context) => writePlace(context, null),
+    async run(context) {
+      await leavePush(context)
+      return writePlace(context, null)
+    },
   }),
   'sync.startCloud': command({
     summary:

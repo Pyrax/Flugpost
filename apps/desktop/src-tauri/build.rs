@@ -26,6 +26,9 @@ fn main() {
             "ai_load",
             "ai_ask",
             "stay_awake",
+            "push_on",
+            "push_state",
+            "push_off",
         ])
         .default_permission(DefaultPermissionRule::AllowAllCommands);
     tauri_build::try_build(Attributes::new().plugin("phone", phone))

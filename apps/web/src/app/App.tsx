@@ -51,6 +51,7 @@ import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle, useUnseen } from './title.ts'
+import { useTold } from './told.ts'
 import { followTimeZone } from './zone.ts'
 import './voice.ts'
 import { drawn } from './wait.ts'
@@ -225,6 +226,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useShortcuts(() => setHelp(true))
   useNewArticleHooks()
   useAlerts()
+  useTold()
   useUnseen()
   useSyncStopped(route.view === 'settings', () => navigate({ view: 'settings', id: 'sync' }))
   useFolderSaving()

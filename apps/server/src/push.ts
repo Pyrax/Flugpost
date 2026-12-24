@@ -1,4 +1,4 @@
-import type { Db, Host, PushSubscription } from '@flugpost/core'
+import type { Db, Host } from '@flugpost/core'
 import { readValue, writeValue } from '@flugpost/core/settings'
 import * as push from 'web-push'
 
@@ -12,7 +12,7 @@ export async function createPush(
   db: Db,
   fetch: Host['fetch'],
   url?: string,
-): Promise<{ key: string; send: (to: PushSubscription, payload: string) => Promise<boolean> }> {
+): Promise<{ key: string; send: NonNullable<Host['sendPush']> }> {
   let keys = await readValue<Keys>(db, 'server', 'secret:push')
   if (!keys) {
     keys = push.generateVAPIDKeys()
@@ -24,13 +24,15 @@ export async function createPush(
   const subject = url?.startsWith('https:') ? url : 'https://github.com/Pyrax/Flugpost'
   return {
     key: publicKey,
-    async send(subscription, payload) {
+    async send(subscription, payload, isUrgent) {
       const { endpoint, method, headers, body } = push.generateRequestDetails(
         subscription,
         payload,
         {
           vapidDetails: { subject, publicKey, privateKey },
           TTL: 86_400,
+          // Android wakes up for an alert, and gets the rest together with other messages.
+          urgency: isUrgent ? 'high' : 'normal',
           contentEncoding: 'aes128gcm',
         },
       )

@@ -297,8 +297,11 @@ export function createApp(options: AppOptions) {
   return app
 }
 
+/** What a phone needs from its server. */
+const forPhones = new Set(['sync.exchange', 'accounts.me', 'push.add', 'push.remove'])
+
 /** A key works for reading and syncing, not for managing people, passwords, plugins or connections. */
 const allowedForKeys = (name: string) => {
   const access = Object.hasOwn(commands, name) ? commands[name as CommandName].access : undefined
-  return !access || name === 'sync.exchange' || name === 'accounts.me'
+  return !access || forPhones.has(name)
 }

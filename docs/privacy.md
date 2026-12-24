@@ -29,6 +29,17 @@ Emails that you [read as feeds](connectors.md#emails) are more private than news
 
 “Disconnect” under Settings, Connections forgets the password and deletes the emails here, except for those with a bookmark or note.
 
+## Messages from your server
+
+If you let your server tell a browser or the Android app about news while Flugpost is closed there, a push service passes these messages on. For a browser, its maker runs that service, such as Google for Chrome and Mozilla for Firefox. For the Android app, it is Google or an app that you chose, such as ntfy.
+
+- **It cannot read them.** Your server encrypts each message for this one browser or phone, as the [standard](https://www.rfc-editor.org/rfc/rfc8291) for push asks. So it learns no title, no website and no summary.
+- **It sees** which phone or browser gets a message, when, how large it is and whether it is urgent, which alerts are. It also sees the IP address of your server, the address in `FLUGPOST_URL` and, on a phone, that the messages are for Flugpost. Google may also know whose phone it is.
+- **Private emails stay out** of what goes to the phone. A message about new articles then only says that there is a private email.
+- **To stop**, switch it off on the phone. If the phone is lost, sign it out on your server under Settings, Devices and account. It gets nothing more from then on.
+
+Without a server, or while this is off, none of it happens.
+
 ## Google Drive, Dropbox and OneDrive
 
 If you sync through one of these, Flugpost asks for one permission: a folder of its own. It cannot see, change or delete any other file in your storage.

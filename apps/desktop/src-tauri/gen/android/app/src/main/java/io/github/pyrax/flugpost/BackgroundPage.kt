@@ -86,6 +86,8 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
             Folders.write(context, args.getString("folder"), args.getString("path"), args.getString("content")).let { "null" }
         "plugin:phone|list_files" -> JSONArray(Folders.list(context, args.getString("folder"))).toString()
         "plugin:phone|note" -> Notes.show(context, args).let { "null" }
+        "plugin:phone|push_state" -> Push.address(context)?.toString() ?: "null"
+        "plugin:phone|push_off" -> Push.stop(context).let { "null" }
         else -> error("The background has no $command.")
     }
 

@@ -15,6 +15,7 @@ import { mailCommands } from './commands/mail.ts'
 import { packageCommands } from './commands/packages.ts'
 import { personalCommands } from './commands/personal.ts'
 import { pluginCommandsOf } from './commands/plugins.ts'
+import { pushCommands } from './commands/push.ts'
 import { savingCommands } from './commands/saving.ts'
 import { statisticsCommands } from './commands/statistics.ts'
 import { summaryCommands } from './commands/summaries.ts'
@@ -37,6 +38,7 @@ import { fillGaps } from './feed/previews.ts'
 import type { Http } from './http.ts'
 import { runForOthers } from './mail/privacy.ts'
 import { announceNews } from './notices.ts'
+import { renewPush } from './phone-push.ts'
 import { syncIfDue } from './places.ts'
 import { prune } from './prune.ts'
 import { refreshDue } from './refresh.ts'
@@ -63,6 +65,7 @@ export const commands = {
   ...chatCommandsOf(registry),
   ...syncCommands,
   ...accountCommands,
+  ...pushCommands,
   ...pluginCommandsOf(registry),
   ...extraCommandsOf(registry),
 }
@@ -221,6 +224,7 @@ async function sendFor(context: Context): Promise<void> {
   await quietly(context, 'news', () => announceNews(context))
   await quietly(context, 'messages', () => deliver(context))
   await quietly(context, 'sync', () => syncIfDue(context))
+  if (context.host.push) await quietly(context, 'push', () => renewPush(context))
 }
 
 /** Tells whether there is something new to send. */

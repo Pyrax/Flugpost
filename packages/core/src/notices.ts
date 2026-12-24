@@ -1,11 +1,11 @@
 import { readConnections } from './connectors/connections.ts'
 import { excerpt as shorten } from './content/text.ts'
-import { type Context, type PushSubscription, UserError } from './context.ts'
-import { first, type Statement } from './db.ts'
+import type { Context } from './context.ts'
+import type { Statement } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
 import { isQuiet } from './quiet.ts'
-import { readSettings, readValue, saveValue, writeValue } from './settings.ts'
+import { readSettings, readValue, writeValue } from './settings.ts'
 
 /** held: over the maximum of the day. unsure: the AI had no clear answer. Both are listed, and nobody is told. */
 export type NoticeStatus = 'new' | 'seen' | 'held' | 'unsure' | 'asking' | 'rejected'
@@ -107,44 +107,4 @@ export async function announceNews(context: Context): Promise<void> {
     writeValue(userId, 'news-sent', now, now),
   ])
   changed('notices')
-}
-
-const pushKey = 'secret:push'
-
-export const readPushSubscriptions = async (context: Context) =>
-  (await readValue<PushSubscription[]>(context.db, context.userId, pushKey)) ?? []
-
-export const savePushSubscriptions = (context: Context, list: PushSubscription[]) =>
-  saveValue(context, pushKey, list)
-
-/** Shows a notice in every browser and phone where the person allowed it, even while Flugpost is closed. */
-export async function pushOut(context: Context, id: string): Promise<void> {
-  const { db, userId, host } = context
-  const notice = await first<{
-    title: string
-    body: string
-    articleId: string | null
-    summaryId: string | null
-  }>(
-    db,
-    'SELECT title, body, article_id AS articleId, summary_id AS summaryId FROM notices WHERE user_id = ? AND id = ?',
-    [userId, id],
-  )
-  const subscriptions = await readPushSubscriptions(context)
-  if (!notice || !host.sendPush || subscriptions.length === 0) return
-  const payload = JSON.stringify({ ...notice, body: notice.body.slice(0, 300) })
-  const gone = new Set<string>()
-  const results = await Promise.allSettled(
-    subscriptions.map(async (subscription) => {
-      if (!(await host.sendPush?.(subscription, payload))) gone.add(subscription.endpoint)
-    }),
-  )
-  if (gone.size > 0)
-    await savePushSubscriptions(
-      context,
-      subscriptions.filter(({ endpoint }) => !gone.has(endpoint)),
-    )
-  // One browser that got it is enough. Trying again would show it twice there.
-  if (results.every(({ status }) => status === 'rejected'))
-    throw new UserError('No browser could be reached for a notification.')
 }

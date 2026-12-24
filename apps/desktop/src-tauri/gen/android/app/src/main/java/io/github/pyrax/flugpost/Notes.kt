@@ -40,10 +40,11 @@ object Notes {
     fun isAllowed(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    fun show(context: Context, note: JSONObject) {
+    fun show(context: Context, note: JSONObject, isFromServer: Boolean = false) {
         if (!mayShow(context)) return
         val id = note.getString("id")
         val path = note.optString("path")
+        if (isKnown(context, path.substringBefore('?'), isFromServer)) return
         val body = note.optString("body")
         val channel = if (note.optBoolean("alert")) ALERTS else NEWS
         val one = build(context, channel, id, path)
@@ -60,6 +61,20 @@ object Notes {
         } catch (_: SecurityException) {
             // The permission was taken back a moment ago.
         }
+    }
+
+    /** The server of this phone may find the same article or summary, see Push.kt. Whoever comes second is silent. */
+    @Synchronized
+    private fun isKnown(context: Context, place: String, isFromServer: Boolean): Boolean {
+        if ("/read/" !in place && "/summaries/" !in place) return false
+        val kept = context.getSharedPreferences("told", Context.MODE_PRIVATE)
+        fun toldBy(name: String) = kept.getString(name, null).orEmpty().split('\n')
+        val byServer = toldBy("server")
+        // The server tries again when it does not know whether a message arrived.
+        if (place in byServer || (isFromServer && place in toldBy("phone"))) return true
+        val name = if (isFromServer) "server" else "phone"
+        kept.edit().putString(name, (toldBy(name) + place).takeLast(100).joinToString("\n")).apply()
+        return false
     }
 
     private fun build(context: Context, channel: String, id: String, path: String): NotificationCompat.Builder {

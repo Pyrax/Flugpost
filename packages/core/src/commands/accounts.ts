@@ -12,7 +12,6 @@ import {
 import { monthOf } from '../ai/usage.ts'
 import { command, UserError } from '../context.ts'
 import { type Db, first } from '../db.ts'
-import { readPushSubscriptions, savePushSubscriptions } from '../notices.ts'
 
 const name = z.string().trim().min(1, 'Enter a name.').max(60)
 
@@ -265,37 +264,6 @@ const removeGroup = command({
   },
 })
 
-const subscription = z.object({
-  endpoint: z.url({ protocol: /^https$/ }),
-  keys: z.object({ p256dh: z.string(), auth: z.string() }),
-})
-
-const addPush = command({
-  summary: 'Let this browser receive push notifications',
-  effect: 'write',
-  access: 'person',
-  input: subscription,
-  async run(context, input) {
-    const others = (await readPushSubscriptions(context)).filter(
-      ({ endpoint }) => endpoint !== input.endpoint,
-    )
-    await savePushSubscriptions(context, [...others.slice(-9), input])
-  },
-})
-
-const removePush = command({
-  summary: 'Stop push notifications in this browser',
-  effect: 'write',
-  access: 'person',
-  input: z.object({ endpoint: z.string() }),
-  async run(context, { endpoint }) {
-    await savePushSubscriptions(
-      context,
-      (await readPushSubscriptions(context)).filter((entry) => entry.endpoint !== endpoint),
-    )
-  },
-})
-
 export const accountCommands = {
   'accounts.me': me,
   'accounts.changePassword': changePassword,
@@ -311,6 +279,4 @@ export const accountCommands = {
   'groups.list': listGroups,
   'groups.save': saveGroupCommand,
   'groups.remove': removeGroup,
-  'push.add': addPush,
-  'push.remove': removePush,
 }

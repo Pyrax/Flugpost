@@ -31,7 +31,7 @@ export type Place = {
   | { kind: CloudKind; tokens: Tokens }
 )
 
-type Server = Extract<Place, { kind: 'server' }>
+export type Server = Extract<Place, { kind: 'server' }>
 
 export interface SyncState {
   kind?: Place['kind']
@@ -102,6 +102,12 @@ export async function writePlace(
     writeValue(context.userId, stateKey, progress, time),
   ])
   context.changed('settings')
+}
+
+/** The server that this device syncs with, unless it syncs elsewhere or not at all. */
+export async function serverOf(context: Context): Promise<Server | undefined> {
+  const place = await readPlace(context)
+  return place?.kind === 'server' ? place : undefined
 }
 
 const isCurrent = async (context: Context, { id }: Place) => {
@@ -339,23 +345,27 @@ async function exchangeWithServer(
   const sent = printOfAll(own.versions ?? [])
   const data = sent === before?.sent ? { ...own, versions: undefined } : own
   const known = before?.seen?.versions ?? ''
-  const text = await askServer(context, place, { data, known })
+  // Gives the server everything of this device. The answer is everything of both.
+  const text = await askServer(context, place, 'sync.exchange', { data, known })
   if (!(await isWanted())) return {}
   const all = check(read(text))
   await bringIn(context, all)
   return { sent, seen: { versions: all.versions ? printOfAll(all.versions) : known } }
 }
 
-/** Gives a server everything of this device. The answer is everything of both. */
-async function askServer(
+/** Runs a command on a server. */
+export async function askServer(
   { http }: Context,
   { url, token }: Server,
-  input: { data: Snapshot; known: string },
+  name: string,
+  input: unknown,
+  timeout: number = wholeFile.timeout,
 ): Promise<string> {
-  const response = await http(`${url.replace(/\/+$/, '')}/api/call/sync.exchange`, {
+  const response = await http(`${url.replace(/\/+$/, '')}/api/call/${name}`, {
     method: 'POST',
     own: true,
     ...wholeFile,
+    timeout,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(input),
   })

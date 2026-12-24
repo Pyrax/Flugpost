@@ -32,7 +32,10 @@ class Phone(private val activity: Activity) : Plugin(activity) {
     private val files = Executors.newSingleThreadExecutor()
     private val kept = activity.getSharedPreferences("phone", Context.MODE_PRIVATE)
 
-    override fun load(webView: WebView) = Notes.prepare(activity)
+    override fun load(webView: WebView) {
+        Notes.prepare(activity)
+        Push.renew(activity)
+    }
 
     /** The page hears how far it is through the event "voice", see Voice.kt. */
     @Command
@@ -102,6 +105,23 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         activity.startActivity(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName),
         )
+        invoke.resolve()
+    }
+
+    /** The answer is the address of this phone at its push service, see Push.kt. */
+    @Command
+    fun pushOn(invoke: Invoke) {
+        Push.start(MainActivity.current?.get() ?: activity, invoke.getArgs().getString("key")) { address, problem ->
+            if (address != null) invoke.resolve(address) else invoke.reject(problem)
+        }
+    }
+
+    @Command
+    fun pushState(invoke: Invoke) = invoke.resolve(Push.address(activity))
+
+    @Command
+    fun pushOff(invoke: Invoke) {
+        Push.stop(activity)
         invoke.resolve()
     }
 

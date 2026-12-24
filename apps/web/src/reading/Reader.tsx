@@ -40,6 +40,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
+import { useIsComing } from '../app/told.ts'
 import { usePlugins } from '../plugins/enabled.ts'
 import { ArticlePanels, runArticleAction } from '../plugins/host.tsx'
 import { Button, cx, IconButton, Loading, Problem } from '../ui/index.tsx'
@@ -87,7 +88,9 @@ export function Reader({
     scroller.current?.focus({ preventScroll: true })
   }, [id])
 
-  const wait = error ? <Problem error={error} retry={() => void refetch()} /> : <Loading />
+  const isComing = useIsComing(id)
+  const wait =
+    error && !isComing ? <Problem error={error} retry={() => void refetch()} /> : <Loading />
   return (
     <article className="pane article">
       <Toolbar article={article} list={list} alone={alone} />

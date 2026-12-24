@@ -52,6 +52,17 @@ Flugpost learns from the last articles of each feed how often and at what time o
 
 Some websites tell Flugpost about a new article within moments ([WebSub](https://www.w3.org/TR/websub/)): YouTube, Medium, Vimeo and many blogs. That needs a server that the internet can reach, with its address in `FLUGPOST_URL`. On Cloudflare it works by itself and takes up to a minute. With Tailscale, or Cloudflare Access in front, it does not work. Such a message only makes Flugpost look at the feed, and only if it is signed.
 
+### On your phone
+
+The Android app looks for news about every 30 minutes while it is closed. If it [syncs with your server](sync.md), the server can tell it about alerts, new articles and summaries at once. That is off until you turn on “At once from” your server under Settings, Notifications on the phone.
+
+Android lets no app wait for messages all the time, so a push service passes them on:
+
+- **Google**, on phones with Google Play. You need no account with Firebase, and the app has no code of Google for it.
+- **Another app that you choose**, such as [ntfy](https://docs.ntfy.sh/), also with a server of your own. Install it before you turn this on. Flugpost finds it through [UnifiedPush](https://unifiedpush.org/users/distributors/), and Android asks when there are several.
+
+What these services can see is written under [Privacy](privacy.md#messages-from-your-server).
+
 ## Settings
 
 All of them are optional environment variables. With Docker, write them into a file named `.env` next to `compose.yaml`, which updates never touch, and run `docker compose up -d` again:

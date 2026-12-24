@@ -93,6 +93,10 @@ dependencies {
     // With the older ones that it asks for, it fails at the end of a download, and Guava has known holes.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     constraints { implementation("com.google.guava:guava:33.7.2-android") }
+    // Messages of a server, see Push.kt. The second one asks the push service of Google when no other app does it, and
+    // has nothing of Google inside.
+    implementation("org.unifiedpush.android:connector:3.3.6")
+    implementation("org.unifiedpush.android:embedded-fcm-distributor:3.1.0")
 }
 
 apply(from = file("tauri.build.gradle.kts"))
