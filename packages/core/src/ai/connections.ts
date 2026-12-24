@@ -22,6 +22,8 @@ export interface Assignment {
 export interface AiConfig {
   connections: Connection[]
   roles: Partial<Record<AiRole, Assignment>>
+  /** For shared connections: how many tokens each person may use a month. */
+  monthlyTokens?: number
 }
 
 /** The administrator of a server can share connections with everyone. They are stored under this name. */
@@ -52,6 +54,8 @@ export interface Model {
   provider: Provider
   connection: Connection
   model: string
+  /** The connection belongs to the administrator, who can limit it. */
+  shared?: boolean
 }
 
 /** The model for a job: the person's own choice first, then what the administrator shared. */
@@ -60,13 +64,14 @@ export async function modelFor(
   userId: string,
   role: AiRole,
 ): Promise<Model | undefined> {
-  for (const config of [await readConfig(system, userId), await readShared(system)]) {
+  for (const shared of [false, true]) {
+    const config = shared ? await readShared(system) : await readConfig(system, userId)
     const assignment = config.roles[role]
     const connection = config.connections.find(({ id }) => id === assignment?.connection)
     const provider = connection && providerOf(connection.provider)
     if (!assignment || !connection || !provider) continue
     if (provider.kind === 'program' && !system.host.runProgram) continue
-    return { provider, connection, model: assignment.model }
+    return { provider, connection, model: assignment.model, shared }
   }
   return undefined
 }

@@ -162,6 +162,9 @@
   .story-card .story-text {
     padding: 0.85rem 1.1rem 1.05rem;
   }
+  .story-lead .alert {
+    color: var(--on-scene-accent);
+  }
   .story-card .story-title {
     font-size: 1.375rem;
     line-height: 1.06;
@@ -249,8 +252,12 @@
         color-mix(in oklab, var(--scrim) var(--calm, 84%), transparent) 44%
       );
     }
+    /* On a narrow screen the airship scrolls away with the headline below it. */
+    .main:has(> .airship) {
+      position: relative;
+    }
     .airship {
-      top: calc(var(--top) - 4px);
+      top: -4px;
       right: -4vw;
       width: 108vw;
     }

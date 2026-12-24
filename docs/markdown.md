@@ -37,20 +37,11 @@ Choose a folder under Settings, Markdown and Obsidian. New bookmarks, notes and 
 
 A rule under Settings, Filters can bookmark articles for you, so that everything about a topic ends up in your notes.
 
-## Webhook
+Flugpost never touches a file you changed, moved or deleted. It belongs to you from then on.
 
-For n8n, Zapier, Home Assistant or a program of your own, set an address under "Other programs". Every saved item is sent there once:
+## Other programs
 
-```json
-{
-  "type": "article",
-  "id": "k3v…",
-  "path": "Articles/2026-12-23 Night trains return to eleven European cities.md",
-  "markdown": "---\ntitle: …"
-}
-```
-
-Any answer other than success is tried again later.
+Notion, Readwise, Todoist, Telegram, n8n and [many more](connectors.md) can be connected under Settings, Connections.
 
 ## HTTP API
 
@@ -82,7 +73,8 @@ const { files, until } = await response.json()
 for (const { path, content } of files) {
   const file = join('vault', path)
   await mkdir(dirname(file), { recursive: true })
-  await writeFile(file, content)
+  // "wx" leaves files alone that are already there.
+  await writeFile(file, content, { flag: 'wx' }).catch(() => {})
 }
 await writeFile('.flugpost', String(until))
 ```

@@ -3,7 +3,7 @@ import { askClaude } from './anthropic.ts'
 import { type Model, modelFor } from './connections.ts'
 import { askOpenAi } from './openai.ts'
 import { askProgram } from './program.ts'
-import { hasBudget, type Usage, usageStatement } from './usage.ts'
+import { nameOf, needBudget, type Usage, usageStatement } from './usage.ts'
 
 export interface ToolCall {
   id: string
@@ -70,13 +70,11 @@ export async function askFor(
 ): Promise<Answer & { model: string }> {
   const target = await modelFor(system, userId, role)
   if (!target) throw new UserError('Connect an AI in the settings first.')
-  if (!(await hasBudget(system, userId)))
-    throw new UserError('The monthly AI limit is reached. You can raise it in the settings.')
+  await needBudget(system, userId, target)
   const answer = await ask(system, target, question)
-  const name = target.model || target.provider.name
-  const { sql, params } = usageStatement(userId, name, purpose, answer.usage, system.now())
+  const { sql, params } = usageStatement(userId, target, purpose, answer.usage, system.now())
   await system.db.run(sql, params)
-  return { ...answer, model: name }
+  return { ...answer, model: nameOf(target) }
 }
 
 /** Services do not always report usage. About four characters make a token. */

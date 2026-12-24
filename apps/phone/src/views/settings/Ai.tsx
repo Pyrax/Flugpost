@@ -211,13 +211,20 @@ export function ConnectAi({ provider: id }: { provider?: string }) {
 
 function ConnectForm({ provider }: { provider: Provider }) {
   const form = useConnect(provider)
-  const { change } = form
-  const { keyUrl } = provider
+  const { change, link } = form
   return (
     <view className="flex flex-col gap-5 px-5 pt-6">
       <view className="flex flex-col gap-2.5">
         <text className="text-base text-ink leading-normal">{t(provider.hint)}</text>
         <Privacy kind={provider.privacy} />
+        {form.before ? (
+          <text className="text-base text-ink leading-normal">{form.before}</text>
+        ) : null}
+        {link ? (
+          <Tap role="link" onTap={() => openLink(link.url)} className="py-1.5">
+            <text className="text-accent text-base">{link.label}</text>
+          </Tap>
+        ) : null}
       </view>
       {form.needsUrl ? (
         <Field
@@ -228,29 +235,20 @@ function ConnectForm({ provider }: { provider: Provider }) {
         />
       ) : null}
       {form.takesKey ? (
-        <view className="flex flex-col gap-2.5">
-          <Field
-            label={t('API key')}
-            type="password"
-            value={form.key}
-            onChange={(key) => change({ key })}
-            problem={form.problem}
-          />
-          {keyUrl ? (
-            <Tap role="link" onTap={() => openLink(keyUrl)} className="py-1.5">
-              <text className="text-accent text-base">
-                {t('Get a key from {name}', { name: provider.name })}
-              </text>
-            </Tap>
-          ) : null}
-        </view>
+        <Field
+          label={t('API key')}
+          type="password"
+          value={form.key}
+          onChange={(key) => change({ key })}
+          problem={form.problem}
+        />
       ) : form.problem ? (
         <text className="text-alert text-sm">{form.problem}</text>
       ) : null}
       <Button
         look="solid"
         busy={form.busy}
-        disabled={Boolean(keyUrl) && !form.key.trim()}
+        disabled={Boolean(provider.keyUrl) && !form.key.trim()}
         onTap={async () => {
           if (!(await form.connect())) return
           // Back to the settings, over the list of services.

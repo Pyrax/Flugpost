@@ -8,6 +8,7 @@ import {
   saveGroup,
   setPassword,
 } from '../accounts.ts'
+import { monthOf } from '../ai/usage.ts'
 import { command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { readPushSubscriptions, savePushSubscriptions } from '../notices.ts'
@@ -90,7 +91,7 @@ const listPeople = command({
   effect: 'read',
   access: 'owner',
   input: z.object({}),
-  async run({ db }) {
+  async run({ db, now }) {
     const rows = await db.all<{
       id: string
       name: string
@@ -99,11 +100,14 @@ const listPeople = command({
       createdAt: number
       usedAt: number | null
       feeds: number
+      sharedTokens: number
     }>(
       `SELECT u.id, u.name, u.role, u.password IS NOT NULL AS hasPassword, u.created_at AS createdAt,
         (SELECT max(used_at) FROM sessions s WHERE s.user_id = u.id AND s.kind <> 'invite') AS usedAt,
-        (SELECT count(*) FROM subscriptions s WHERE s.user_id = u.id AND s.deleted = 0) AS feeds
+        (SELECT count(*) FROM subscriptions s WHERE s.user_id = u.id AND s.deleted = 0) AS feeds,
+        (SELECT ifnull(sum(input + output), 0) FROM ai_usage a WHERE a.user_id = u.id AND a.shared = 1 AND a.month = ?) AS sharedTokens
         FROM users u ORDER BY u.name COLLATE NOCASE`,
+      [monthOf(now())],
     )
     return rows.map((row) => ({ ...row, hasPassword: row.hasPassword === 1 }))
   },

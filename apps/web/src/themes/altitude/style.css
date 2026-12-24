@@ -59,13 +59,18 @@
       }
       > .top {
         color: var(--ink);
+        --focus: var(--accent);
         --on-scene-accent: var(--accent);
       }
       .brand {
         width: calc(var(--tree) - var(--gutter) - 0.55rem);
         color: var(--on-scene);
       }
+      .tree-row .count {
+        opacity: 1;
+      }
       .tree {
+        text-shadow: 0 0 10px var(--scrim);
         color: var(--on-scene);
         --focus: var(--on-scene);
         scrollbar-color: rgb(255 255 255 / 0.4) transparent;
@@ -92,6 +97,7 @@
     }
     > .top {
       color: var(--ink);
+      --focus: var(--accent);
       --on-scene-accent: var(--accent);
     }
     .brand {
@@ -193,7 +199,15 @@
       }
       > .top {
         color: var(--on-scene);
+        --focus: var(--on-scene);
+        --on-scene-accent: var(--on-scene);
       }
+    }
+    .app[data-article="true"] .reader-tools {
+      color: var(--on-scene);
+      --focus: var(--on-scene);
+      --accent: var(--on-scene);
+      --ai: var(--on-scene);
     }
     .home {
       display: block;

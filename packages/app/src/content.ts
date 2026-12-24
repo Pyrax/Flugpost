@@ -1,19 +1,24 @@
-import type { Node, Source } from '@flugpost/core'
+import type { ArticleRow, Node, Source } from '@flugpost/core'
 
-const pathname = (url: string) => {
-  try {
-    return new URL(url).pathname
-  } catch {
-    return url
-  }
+/** What different sizes of one picture have in common: the file name without its size and ending. */
+const pictureName = (url: string) => {
+  const path = url.split(/[?#]/)[0] ?? url
+  const name = (path.split('/').at(-1) ?? '')
+    .replace(/\.\w{3,4}$/, '')
+    .replace(/([-_@](\d{2,4}x\d{2,4}|\d{2,4}[wpx]?|\dx|scaled|large|medium|small|thumb))+$/i, '')
+  return name.length > 5 ? name : path
 }
+
+/** The language of an original text, so that it is read out and broken into lines correctly. */
+export const langOf = (article: ArticleRow, part?: 'title' | 'excerpt') =>
+  (part && article.ai[part] ? undefined : article.lang) || undefined
 
 /** Many articles start with the photo that is already shown above the title. */
 export function withoutImage(nodes: Node[], url: string): Node[] {
-  const path = pathname(url)
+  const name = pictureName(url)
   const isSame = (node: Node | undefined): boolean =>
     typeof node === 'object' &&
-    ((node.tag === 'img' && Boolean(node.src) && pathname(node.src ?? '') === path) ||
+    ((node.tag === 'img' && Boolean(node.src) && pictureName(node.src ?? '') === name) ||
       (['figure', 'p', 'a'].includes(node.tag) &&
         node.children.length <= 2 &&
         isSame(node.children.find((child) => typeof child === 'object'))))

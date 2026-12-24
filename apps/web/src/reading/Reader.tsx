@@ -1,5 +1,6 @@
 import { useWholeArticle } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
+import { langOf } from '@flugpost/app/content'
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
@@ -24,6 +25,7 @@ import {
 import { type ComponentType, useEffect, useRef, useState } from 'react'
 import { goBack, navigate, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
+import { usePageTitle } from '../app/title.ts'
 import { runArticleAction, usePlugins } from '../plugins/host.tsx'
 import { Button, cx, Loading, Menu, Photo, Problem, Spinner } from '../ui/index.tsx'
 import { useArticleActions } from './actions.ts'
@@ -46,6 +48,7 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
   } = useData('articles.get', { id }, { enabled: Boolean(id) })
   const scroller = useRef<HTMLElement>(null)
   useOpened(article)
+  usePageTitle(article?.title)
   useTracking(id)
   usePrefetchNext(id)
 
@@ -99,7 +102,9 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
       {article.imageUrl && <Hero article={article} />}
       <div className="reader-text">
         <header>
-          <h1 className="reader-title head">{article.title || t('Untitled')}</h1>
+          <h1 className="reader-title head" lang={langOf(article, 'title')}>
+            {article.title || t('Untitled')}
+          </h1>
           <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
             <a
               href={pathOf({ view: 'feed', id: article.feedId })}

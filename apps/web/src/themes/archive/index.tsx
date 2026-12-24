@@ -6,6 +6,7 @@ import '@fontsource/encode-sans-expanded/latin-ext-500.css'
 import '@fontsource/encode-sans-expanded/latin-ext-600.css'
 import '@fontsource-variable/hanken-grotesk'
 import './style.css'
+import { langOf } from '@flugpost/app/content'
 import { type HomeModel, outletCount, places } from '@flugpost/app/home'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
@@ -212,8 +213,14 @@ function Home({ home }: { home: HomeModel }) {
                   <Photo src={front.imageUrl} eager />
                 </span>
               )}
-              <span className="story-title">{front.title}</span>
-              {front.excerpt && <span className="story-excerpt">{front.excerpt}</span>}
+              <span className="story-title" lang={langOf(front, 'title')}>
+                {front.title}
+              </span>
+              {front.excerpt && (
+                <span className="story-excerpt" lang={langOf(front, 'excerpt')}>
+                  {front.excerpt}
+                </span>
+              )}
               <span className="meta">
                 {home.isAlert(front) && <span className="alert">{t('Alert')}</span>}
                 <span>

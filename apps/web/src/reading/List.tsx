@@ -93,7 +93,9 @@ export function ArticleList({
   const { data: feeds } = useData('feeds.list')
   const { data: home } = useData('home.get')
   const { data: notices } = useData('notices.list')
-  const list = useArticles(input)
+  // Without words there is nothing to look for yet.
+  const isIdle = route.view === 'search' && !route.id
+  const list = useArticles(input, !isIdle)
   const refresh = useRefresh(() => navigate({ view: 'feeds' }))
   const markAll = useMarkAll()
   const marks = useMarks()
@@ -103,8 +105,8 @@ export function ArticleList({
   const end = useRef<HTMLDivElement>(null)
 
   const articles = useMemo(
-    () => list.data?.pages.flatMap((page) => page.articles) ?? [],
-    [list.data],
+    () => (isIdle ? [] : (list.data?.pages.flatMap((page) => page.articles) ?? [])),
+    [list.data, isIdle],
   )
   const outlets = useMemo(() => new Map(feeds?.feeds.map((feed) => [feed.id, feed.title])), [feeds])
   const alerts = useMemo(
@@ -193,7 +195,7 @@ export function ArticleList({
             </button>
           </div>
         )}
-        {list.isPending ? (
+        {list.isPending && !isIdle ? (
           <Loading />
         ) : list.isError ? (
           <Problem error={list.error} retry={() => void list.refetch()} />

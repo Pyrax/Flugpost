@@ -46,6 +46,7 @@ export function Ai() {
   const { data: ai } = useData('ai.state')
   const { data: me } = useData('accounts.me')
   const { settings, set } = useSettings()
+  const run = useRun()
   const [adding, setAdding] = useState<Provider | 'choose'>()
   if (!ai || !settings) return <Loading />
   const ready = Boolean(ai.ready.texts || ai.ready.chat)
@@ -98,12 +99,21 @@ export function Ai() {
         <Section
           title={t('For everyone on this server')}
           about={t(
-            'People without their own connection use these. Each person has their own monthly limit.',
+            'People without their own connection use these. How much each of them used is under People and groups.',
           )}
         >
           <Connections state={ai} shared />
           {ai.shared.connections.length > 0 &&
             aiRoles.map((entry) => <RolePicker key={entry.role} {...entry} state={ai} shared />)}
+          {ai.shared.connections.length > 0 && (
+            <Choice
+              label={t('Limit for each person')}
+              hint={t('For each month. Someone who reached it can connect an AI of their own.')}
+              value={ai.shared.monthlyTokens}
+              options={choices.tokens()}
+              onChange={(monthlyTokens) => void run('ai.limitShared', { monthlyTokens })}
+            />
+          )}
         </Section>
       )}
       <Connect
@@ -410,6 +420,16 @@ function ConnectForm({
     >
       <p className="text-muted leading-relaxed">{t(provider.hint)}</p>
       <Privacy kind={provider.privacy} />
+      {(form.before || form.link) && (
+        <p className="leading-relaxed">
+          {form.before}{' '}
+          {form.link && (
+            <a className="link" href={form.link.url} target="_blank" rel="noopener noreferrer">
+              {form.link.label}
+            </a>
+          )}
+        </p>
+      )}
       {form.needsUrl && (
         <Field
           label={t('Address')}
@@ -428,13 +448,6 @@ function ConnectForm({
           autoComplete="off"
           required={Boolean(provider.keyUrl)}
           value={form.key}
-          hint={
-            provider.keyUrl && (
-              <a className="link" href={provider.keyUrl} target="_blank" rel="noopener noreferrer">
-                {t('Get a key from {name}', { name: provider.name })}
-              </a>
-            )
-          }
           onChange={(event) => change({ key: event.target.value })}
         />
       )}

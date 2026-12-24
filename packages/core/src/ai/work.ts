@@ -46,10 +46,10 @@ async function answerAlerts(context: Context): Promise<boolean> {
     [userId],
   )
   if (waiting.length === 0) return false
-  const hasAi = Boolean(
-    (await modelFor(context, userId, 'decisions')) ?? (await modelFor(context, userId, 'texts')),
-  )
-  if (hasAi && !(await hasBudget(context, userId))) return false
+  const model =
+    (await modelFor(context, userId, 'decisions')) ?? (await modelFor(context, userId, 'texts'))
+  const hasAi = Boolean(model)
+  if (model && !(await hasBudget(context, userId, model))) return false
   for (const [ruleId, notices] of Map.groupBy(waiting, (notice) => notice.ruleId)) {
     const spec = JSON.parse(notices[0]?.spec ?? '{}') as RuleSpec
     const answers = hasAi
@@ -122,7 +122,8 @@ export const instructionsFor = ({ titles, summaries, language, instructions }: C
 
 async function improveTexts(context: Context, limit: number): Promise<void> {
   const { db, userId, now, changed } = context
-  if (!(await modelFor(context, userId, 'texts')) || !(await hasBudget(context, userId))) return
+  const model = await modelFor(context, userId, 'texts')
+  if (!model || !(await hasBudget(context, userId, model))) return
   const { ai } = await readSettings(db, userId)
   const rows = await db.all<Omit<Job, 'choices'> & { feed: string; folder: string | null }>(
     `SELECT a.id, a.title, a.excerpt, substr(a.content, 1, 12000) AS content, coalesce(a.lang, f.lang) AS lang, s.options AS feed,

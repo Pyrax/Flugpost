@@ -77,6 +77,8 @@ export function useConnect(provider: Provider) {
   const [form, setForm] = useState({ key: '', baseUrl: provider.baseUrl ?? '', shared: false })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
+  const { data: me } = useData('accounts.me')
+  const isHere = provider.privacy === 'local' || provider.kind === 'program'
   const needsUrl =
     provider.id === 'custom' || provider.privacy === 'local' || provider.id === 'cloudflare'
   return {
@@ -84,6 +86,22 @@ export function useConnect(provider: Provider) {
     change: (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch })),
     needsUrl,
     takesKey: Boolean(provider.keyUrl) || provider.id === 'custom',
+    /** What to do outside of the app first. */
+    before: provider.keyUrl
+      ? t(
+          'A key is a password that {name} makes for this app. Sign in there, create one and copy it here.',
+          { name: provider.name },
+        )
+      : isHere && me?.host === 'server'
+        ? t('It has to run on the server Flugpost runs on, not on the computer in front of you.')
+        : provider.downloadUrl
+          ? t('Install it, load a model in it and leave it running.')
+          : undefined,
+    link: provider.keyUrl
+      ? { url: provider.keyUrl, label: t('Get a key from {name}', { name: provider.name }) }
+      : provider.downloadUrl
+        ? { url: provider.downloadUrl, label: t('Get {name}', { name: provider.name }) }
+        : undefined,
     busy,
     problem,
     async connect() {

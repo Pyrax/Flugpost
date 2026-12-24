@@ -101,7 +101,8 @@ const find = command({
       throw new UserError('Enter the address of a website or feed, such as example.com.')
     try {
       return { feeds: await discover(url, http) }
-    } catch {
+    } catch (error) {
+      if (error instanceof UserError) throw error
       throw new UserError('This website could not be reached. Check the address and try again.')
     }
   },

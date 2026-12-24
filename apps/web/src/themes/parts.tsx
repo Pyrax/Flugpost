@@ -1,4 +1,5 @@
 import { compareQuestion, openChat } from '@flugpost/app/chat'
+import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import type { HomeModel } from '@flugpost/app/home'
 import { dayName, plural, t } from '@flugpost/app/language'
@@ -38,8 +39,14 @@ export function Story({
     >
       {photo && <Photo src={article.imageUrl} />}
       <span className="story-text">
-        <span className="story-title">{article.title || article.excerpt || t('Untitled')}</span>
-        {excerpt && article.excerpt && <span className="story-excerpt">{article.excerpt}</span>}
+        <span className="story-title" lang={langOf(article, 'title')}>
+          {article.title || article.excerpt || t('Untitled')}
+        </span>
+        {excerpt && article.excerpt && (
+          <span className="story-excerpt" lang={langOf(article, 'excerpt')}>
+            {article.excerpt}
+          </span>
+        )}
         <Meta
           article={article}
           outlet={home.outletOf(article)}

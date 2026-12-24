@@ -66,10 +66,12 @@ const daysAgo = (time: number, now: number) =>
 
 export const clock = (time: number) => writer.date('clock', time)
 
-/** Short enough for a row: 14:32, Yesterday, 12 Dec, 12 Dec 2024. */
+const halfDay = 12 * 3_600_000
+
+/** Short enough for a row: 14:32, Yesterday, 12 Dec, 12 Dec 2024. Last night still counts as today. */
 export function shortTime(time: number, now = Date.now()): string {
   const days = daysAgo(time, now)
-  if (days <= 0) return clock(time)
+  if (days <= 0 || now - time < halfDay) return clock(time)
   if (days === 1) return t('Yesterday')
   const sameYear = new Date(time).getFullYear() === new Date(now).getFullYear()
   return sameYear ? writer.date('day', time) : writer.date('year', time)

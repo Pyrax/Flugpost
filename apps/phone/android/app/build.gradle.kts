@@ -13,7 +13,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        // x86_64 is only for emulators, see the "emulator" build below.
+        // Lynx has no icons for x86_64. Emulators with Android 11 and newer run ARM apps too.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -35,11 +35,6 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (keyFile != null) "release" else "debug")
-        }
-        create("emulator") {
-            initWith(getByName("release"))
-            matchingFallbacks += "release"
-            ndk { abiFilters += "x86_64" }
         }
     }
 

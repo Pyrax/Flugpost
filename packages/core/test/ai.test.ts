@@ -170,3 +170,21 @@ test('reads tool calls from programs that only write text', () => {
     ),
   ).toMatchObject([{ name: 'run', input: { command: 'feeds.list' } }, { name: 'describe' }])
 })
+
+test('shares an AI with everyone up to a limit for each person', async () => {
+  const ai = fakeAi(() => 'Fine.')
+  const { client, engine } = await setup({}, { fetch: ai.fetch })
+  await client.call('ai.connect', {
+    provider: 'custom',
+    baseUrl: 'https://ai.example/v1',
+    shared: true,
+  })
+  await client.call('ai.limitShared', { monthlyTokens: 1 })
+  const member = engine.client('ada', 'member')
+  const ask = () => member.call('chat.send', { text: 'Hello' })
+  await ask()
+  await expect(ask()).rejects.toThrow('monthly share')
+  await expect(member.call('ai.limitShared', { monthlyTokens: 0 })).rejects.toThrow()
+  await client.call('ai.limitShared', { monthlyTokens: 0 })
+  await ask()
+})

@@ -11,7 +11,6 @@ export const shareLinks: ShareLink[] = [
   { name: 'Email', url: 'mailto:?subject={title}&body={text}%0A%0A{url}' },
   { name: 'WhatsApp', url: 'https://wa.me/?text={title}%20{url}' },
   { name: 'Telegram', url: 'https://t.me/share/url?url={url}&text={title}' },
-  { name: 'Signal, SMS', url: 'sms:?&body={title}%20{url}' },
   { name: 'Mastodon', url: 'https://share.joinmastodon.org/#text={title}%20{url}' },
   { name: 'Bluesky', url: 'https://bsky.app/intent/compose?text={title}%20{url}' },
   { name: 'Threads', url: 'https://www.threads.net/intent/post?text={title}%20{url}' },

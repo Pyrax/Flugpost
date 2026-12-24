@@ -16,7 +16,7 @@ export function Statistics() {
   if (!stats) return <Loading />
   const { totals, feeds, drop, favor, mostOpened } = stats
   return (
-    <div className="grid gap-9">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-9">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <dl className="flex flex-wrap gap-x-10 gap-y-3">
           {totals.map(({ label, value }) => (

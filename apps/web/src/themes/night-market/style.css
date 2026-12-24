@@ -415,7 +415,11 @@
   @media (max-width: 820px) {
     --gutter: 14px;
     .brand {
+      gap: 0;
       font-size: 0;
+    }
+    .brand::before {
+      font-size: min(1rem, 4vw);
     }
     .reading,
     .reading[data-tree="false"],

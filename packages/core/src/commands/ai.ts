@@ -23,6 +23,7 @@ const roles = z.enum(['texts', 'chat', 'decisions'])
 /** Connections as interfaces see them. A key never leaves the engine again. */
 const publicView = (config: AiConfig) => ({
   roles: config.roles,
+  monthlyTokens: config.monthlyTokens ?? 0,
   connections: config.connections.map(({ key, ...connection }) => ({
     ...connection,
     hasKey: Boolean(key),
@@ -74,6 +75,12 @@ async function listModels(
       for await (const model of client.models.list({ limit: 100 })) models.push(model.id)
       return models
     }
+    if (provider.checkUrl) {
+      const check = await context.host
+        .fetch(provider.checkUrl, { headers: headersOf({ connection }) })
+        .catch(() => undefined)
+      if (check?.status === 401 || check?.status === 403) throw check.status
+    }
     const response = await context.host.fetch(urlOf({ provider, connection }, '/models'), {
       headers: headersOf({ connection }),
     })
@@ -81,12 +88,15 @@ async function listModels(
     const body = (await response.json()) as { data?: { id: string }[] }
     return (body.data ?? []).map(({ id }) => id.replace(/^models\//, ''))
   } catch (error) {
+    if (error instanceof UserError) throw error
     const status = typeof error === 'number' ? error : (error as { status?: number }).status
     if (status === 401 || status === 403)
       throw new UserError(`${provider.name} did not accept the key.`)
     throw new UserError(
       provider.privacy === 'local'
-        ? `${provider.name} does not answer. Is it running on this computer?`
+        ? context.host.kind === 'server'
+          ? `${provider.name} does not answer. It has to run on this server, or the address has to lead to it.`
+          : `${provider.name} does not answer. Is it running on this computer?`
         : `${provider.name} could not be reached.`,
     )
   }
@@ -143,6 +153,7 @@ const addConnection = command({
     await writeConfig(
       context,
       {
+        ...config,
         connections: [...config.connections, connection],
         roles: {
           texts: config.roles.texts ?? pick('texts'),
@@ -183,6 +194,7 @@ const removeConnection = command({
     await writeConfig(
       context,
       {
+        ...config,
         connections: config.connections.filter((connection) => connection.id !== id),
         roles: Object.fromEntries(
           Object.entries(config.roles).filter(([, assignment]) => assignment?.connection !== id),
@@ -226,6 +238,16 @@ const assign = command({
     if (connection) next[role] = { connection, model }
     else delete next[role]
     await writeConfig(context, { ...config, roles: next }, shared)
+  },
+})
+
+const limitShared = command({
+  summary: 'Set how many tokens each person may use a month with the shared AI, 0 for no limit',
+  effect: 'write',
+  access: 'owner',
+  input: z.object({ monthlyTokens: z.number().int().min(0) }),
+  async run(context, { monthlyTokens }) {
+    await writeConfig(context, { ...(await readShared(context)), monthlyTokens }, true)
   },
 })
 
@@ -297,5 +319,6 @@ export const aiCommands = {
   'ai.disconnect': removeConnection,
   'ai.models': models,
   'ai.assign': assign,
+  'ai.limitShared': limitShared,
   'articles.rewrite': rewrite,
 }

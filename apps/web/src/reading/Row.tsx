@@ -1,3 +1,4 @@
+import { langOf } from '@flugpost/app/content'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { Bookmark, NotebookPen } from 'lucide-react'
@@ -83,9 +84,14 @@ export const Row = memo(function Row({
         </span>
       )}
       <span className="min-w-0">
-        {(show.title || !show.summary) && <span className="row-title block">{title}</span>}
+        {(show.title || !show.summary) && (
+          <span className="row-title block" lang={langOf(article, 'title')}>
+            {title}
+          </span>
+        )}
         {show.summary && article.excerpt && (
           <span
+            lang={langOf(article, 'excerpt')}
             className={cx('row-excerpt', !show.title && 'text-ink')}
             style={{ '--lines': show.lines } as React.CSSProperties}
           >

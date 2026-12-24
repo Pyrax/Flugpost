@@ -102,16 +102,22 @@ export function Content({
   html,
   baseUrl,
   skipImage,
+  lang,
 }: {
   html: string
   baseUrl: string | null
   skipImage?: string | null
+  lang?: string
 }) {
   const nodes = useMemo(() => {
     const all = parseContent(html, baseUrl)
     return skipImage ? withoutImage(all, skipImage) : all
   }, [html, baseUrl, skipImage])
-  return <div className="prose">{render(nodes, { trusted: true })}</div>
+  return (
+    <div className="prose" lang={lang}>
+      {render(nodes, { trusted: true })}
+    </div>
+  )
 }
 
 const openArticle = (article: string) => pathOf({ ...currentList(), article })

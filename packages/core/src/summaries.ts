@@ -172,10 +172,8 @@ export async function makeSummary(
   const sources = stories.flatMap((story) =>
     story.articles.map(({ id, title, outlet, url }): Source => ({ id, title, outlet, url })),
   )
-  const useAi =
-    mayUseAi &&
-    Boolean(await modelFor(context, userId, 'chat')) &&
-    (await hasBudget(context, userId))
+  const model = mayUseAi ? await modelFor(context, userId, 'chat') : undefined
+  const useAi = Boolean(model) && (await hasBudget(context, userId, model))
   const written = useAi
     ? await write(context, period, stories, ai)
     : { content: outline(stories), model: null, prompt: null }

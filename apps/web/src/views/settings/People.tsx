@@ -1,5 +1,5 @@
 import { useData, useRun } from '@flugpost/app/data'
-import { plural, shortTime, t } from '@flugpost/app/language'
+import { number, plural, shortTime, t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import type { Output } from '@flugpost/core'
 import { Copy, Ellipsis, Plus } from 'lucide-react'
@@ -48,6 +48,8 @@ export function People() {
                   person.hasPassword
                     ? person.usedAt && t('last here {time}', { time: shortTime(person.usedAt) })
                     : t('invitation not used yet'),
+                  person.sharedTokens > 0 &&
+                    t('{n} AI tokens this month', { n: number(person.sharedTokens) }),
                 ]
                   .filter(Boolean)
                   .join(', ')}

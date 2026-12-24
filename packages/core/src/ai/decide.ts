@@ -26,7 +26,7 @@ export async function decide(
   const answers = new Map<string, number>()
   if (candidates.length === 0) return answers
   const model = await modelFor(system, userId, 'decisions')
-  if (model && !(await hasBudget(system, userId))) return answers
+  if (model && !(await hasBudget(system, userId, model))) return answers
   for (let start = 0; start < candidates.length; start += batchSize) {
     const batch = candidates.slice(start, start + batchSize)
     const state = Object.fromEntries(
@@ -90,7 +90,7 @@ async function askDecisionModel(
   })
   if (!response.ok) throw problemOf(response.status, await detailOf(response))
   const { usage, answers } = readDecisions(await response.json())
-  const { sql, params } = usageStatement(userId, target.model, 'decisions', usage, system.now())
+  const { sql, params } = usageStatement(userId, target, 'decisions', usage, system.now())
   await system.db.run(sql, params)
   return answers
 }

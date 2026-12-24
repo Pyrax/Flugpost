@@ -14,6 +14,7 @@ import { dismiss, toasts } from '@flugpost/app/toast'
 import type { Plugin } from '@flugpost/core'
 import { Bell, Settings as Gear, MessageCircle, Search } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { PluginPage, useNewArticleHooks, usePlugins } from '../plugins/host.tsx'
 import { useArticleActions } from '../reading/actions.ts'
 import { ArticleList, treeOpen } from '../reading/List.tsx'
@@ -31,6 +32,7 @@ import { platform } from './platform.ts'
 import { goBack, navigate, pathOf, type Route, useRoute } from './router.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
+import { usePageTitle } from './title.ts'
 
 const Summaries = lazy(() =>
   import('../views/Summaries.tsx').then((m) => ({ default: m.Summaries })),
@@ -138,6 +140,16 @@ function Main({ theme }: { theme: ThemeModule }) {
   useFolderSaving()
   useMoveSound(route)
   const isList = lists.has(route.view)
+  const place = useNav(route).find(({ on }) => on)?.label
+  usePageTitle(
+    route.article || isList
+      ? undefined
+      : route.view === 'settings'
+        ? t('Settings')
+        : route.view === 'chat'
+          ? t('Assistant')
+          : place,
+  )
   const { Scene } = theme
   return (
     <div
@@ -296,6 +308,7 @@ function Reading({ route, theme }: { route: Route; theme: ThemeModule }) {
     feed: feed?.title ?? t('Feed'),
     folder: folder?.name ?? t('Folder'),
   }
+  usePageTitle(route.article ? undefined : titles[route.view])
   return (
     <div className="reading" data-tree={tree} data-open={Boolean(route.article)}>
       {tree && (
@@ -634,7 +647,7 @@ function useShortcuts(help: () => void) {
     r: () => void refresh(),
     '/': (event) => {
       event.preventDefault()
-      navigate({ view: 'search' })
+      flushSync(() => navigate({ view: 'search' }))
       document.getElementById('search')?.focus()
     },
     '?': help,

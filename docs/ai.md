@@ -16,7 +16,23 @@ AI is off until you connect one under Settings, AI. Feeds, alerts by words, sear
 
 A label at every connection says the same. Keys stay on the device or server where you typed them and are left out of sync and export.
 
-Programs such as Claude Code have to be installed and signed in already. Flugpost starts them without any tools, gives them the text and reads the answer. It never asks for the login of such an account. On a server, list the allowed ones in `FLUGPOST_PROGRAMS`.
+Programs such as Claude Code have to be installed and signed in already. Flugpost gives them the text and reads the answer. It switches off what they could otherwise do on your computer:
+
+- Claude Code gets no tools at all, no MCP servers and none of your settings.
+- Codex runs in its read-only sandbox, without commands, web search or plugins.
+- OpenCode gets no tool. Only version 1 is started, because the switch may change with version 2.
+
+It never asks for the login of such an account.
+
+### On a server
+
+- A program has to be installed on the server and listed in `FLUGPOST_PROGRAMS`. The Docker image contains none of them.
+- Only administrators can use programs, because they run with the account that is signed in on the server.
+- Ollama and LM Studio are on the private network of the server, which is closed. `FLUGPOST_ALLOW_PRIVATE_NETWORK=yes` opens it. From Docker, a program on the same computer has the address `http://host.docker.internal:11434/v1`.
+
+### For everyone on a server
+
+An administrator can share a connection under Settings, AI, and set how many tokens each person may use a month. Nobody else sees the key. How much each person used is shown under People and groups. Whoever connects an AI of their own uses that one instead.
 
 ## Which model does what
 

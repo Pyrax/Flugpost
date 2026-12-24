@@ -5,9 +5,12 @@ export { pathOf, type Route, type View } from '@flugpost/app/route'
 
 const listeners = new Set<() => void>()
 let current = parseRoute(location.hash)
+let address = location.hash
 let steps = 0
 
 const update = () => {
+  if (address === location.hash) return
+  address = location.hash
   current = parseRoute(location.hash)
   for (const listener of listeners) listener()
 }
@@ -32,6 +35,8 @@ export function navigate(route: Route, { replace = false } = {}): void {
   } else {
     steps++
     location.hash = path
+    // The browser tells about the change a little later. Whoever types fast is already on the new screen by then.
+    update()
   }
 }
 

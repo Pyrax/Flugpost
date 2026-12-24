@@ -466,7 +466,7 @@
   }
   .nav .count {
     margin-inline-start: 0.3rem;
-    opacity: 0.72;
+    opacity: 0.9;
     font-variant-numeric: tabular-nums;
   }
   .tools {
@@ -650,6 +650,8 @@
     font-size: 1.125rem;
     line-height: 1.62;
     overflow-wrap: break-word;
+    hyphens: auto;
+    hyphenate-limit-chars: 10 4 4;
   }
   .prose > * + * {
     margin-top: 1.1em;
@@ -837,6 +839,12 @@
     --top: 58px;
     --gutter: 20px;
   }
+  .top {
+    gap: 0.5rem;
+  }
+  .tools .icon-button {
+    min-width: min(2.5rem, 11vw);
+  }
   .top > .nav {
     display: none;
   }
@@ -847,13 +855,16 @@
     padding-bottom: env(safe-area-inset-bottom);
     background: var(--tabs-bg, var(--panel));
     border-top: 1px solid var(--line);
-    font-size: 0.8438rem;
+    font-size: min(0.8438rem, 3.3vw);
+    letter-spacing: -0.01em;
     font-weight: 500;
   }
   .tabs > a {
     display: grid;
     place-items: center;
+    min-width: 0;
     height: 3.75rem;
+    white-space: nowrap;
     color: var(--muted);
   }
   .tabs > a[aria-current] {
@@ -870,6 +881,9 @@
   }
   .page {
     padding-bottom: 2rem;
+  }
+  .toasts {
+    inset-block-end: calc(4.5rem + env(safe-area-inset-bottom));
   }
   .app[data-article="true"] > .tabs,
   .app[data-article="true"] > .top {

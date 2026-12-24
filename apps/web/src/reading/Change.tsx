@@ -1,4 +1,5 @@
 import { compare, lengthChange } from '@flugpost/app/changes'
+import { langOf } from '@flugpost/app/content'
 import { useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
 import { type AiChange, type Article, type Change, parseContent, toText } from '@flugpost/core'
@@ -112,7 +113,14 @@ export function ArticleText({
     () => (change?.content ? toText(parseContent(article.content, article.url)) : ''),
     [change?.content, article.content, article.url],
   )
-  const content = <Content html={article.content} baseUrl={article.url} skipImage={skipImage} />
+  const content = (
+    <Content
+      html={article.content}
+      baseUrl={article.url}
+      skipImage={skipImage}
+      lang={langOf(article)}
+    />
+  )
   if (!change?.content) return content
   return (
     <>

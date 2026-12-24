@@ -6,6 +6,10 @@ export interface Provider {
   baseUrl?: string
   /** Where a person gets a key. */
   keyUrl?: string
+  /** Where a person gets the program that answers on their own computer. */
+  downloadUrl?: string
+  /** An address that only answers to a valid key, when the list of models is public. */
+  checkUrl?: string
   /** What people should know before they send articles there. */
   privacy: 'local' | 'account' | 'cloud' | 'training'
   hint: string
@@ -24,8 +28,9 @@ export const providers: Provider[] = [
     kind: 'openai',
     baseUrl: 'https://openrouter.ai/api/v1',
     keyUrl: 'https://openrouter.ai/settings/keys',
+    checkUrl: 'https://openrouter.ai/api/v1/key',
     privacy: 'training',
-    hint: 'One key for hundreds of models, some of them free. Free models may learn from what you send.',
+    hint: 'A good start: free to use, works everywhere, and one key opens hundreds of models. Free models may learn from what you send.',
     prefer: { texts: [/^openrouter\/free$/], chat: [/^openrouter\/free$/] },
     decisions: {
       style: 'questions',
@@ -64,6 +69,7 @@ export const providers: Provider[] = [
     name: 'Ollama',
     kind: 'openai',
     baseUrl: 'http://localhost:11434/v1',
+    downloadUrl: 'https://ollama.com/download',
     privacy: 'local',
     hint: 'Free models on your own computer. Nothing leaves it.',
     prefer: { texts: [/./], chat: [/./] },
@@ -73,6 +79,7 @@ export const providers: Provider[] = [
     name: 'LM Studio',
     kind: 'openai',
     baseUrl: 'http://localhost:1234/v1',
+    downloadUrl: 'https://lmstudio.ai/download',
     privacy: 'local',
     hint: 'Free models on your own computer. Nothing leaves it.',
     prefer: { texts: [/^(?!.*embed)/], chat: [/^(?!.*embed)/] },

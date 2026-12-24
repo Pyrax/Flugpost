@@ -62,8 +62,8 @@ const migrations: string[][] = [
       created_at INTEGER NOT NULL, PRIMARY KEY (user_id, article_id))`,
     `CREATE TABLE ai_usage (
       user_id TEXT NOT NULL, month TEXT NOT NULL, model TEXT NOT NULL, purpose TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0,
-      input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0,
-      PRIMARY KEY (user_id, month, model, purpose))`,
+      shared INTEGER NOT NULL DEFAULT 0, input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0,
+      cost REAL NOT NULL DEFAULT 0, PRIMARY KEY (user_id, month, model, purpose, shared))`,
     `CREATE TABLE summaries (
       id TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, topic TEXT, title TEXT NOT NULL, content TEXT NOT NULL,
       sources TEXT NOT NULL, model TEXT, prompt TEXT, articles INTEGER NOT NULL, starts_at INTEGER NOT NULL,
