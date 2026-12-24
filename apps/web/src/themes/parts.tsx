@@ -101,7 +101,7 @@ function useSoftRoom<Element extends HTMLElement>(isHere: boolean) {
   return box
 }
 
-/** What happened since the last visit, in a few lines. Without AI it is a list of the biggest stories. */
+/** What happened since the last visit, in a few lines. */
 export function Briefing({ home: { briefing } }: { home: HomeModel }) {
   const box = useSoftRoom<HTMLElement>(Boolean(briefing?.content))
   if (!briefing?.content) return null
@@ -113,7 +113,7 @@ export function Briefing({ home: { briefing } }: { home: HomeModel }) {
         {canListen() && (
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 hover:underline"
+            className="reach inline-flex items-center gap-1.5 hover:underline"
             onClick={() => listenToMarkdown('briefing', t('Briefing'), briefing.content)}
           >
             <Volume2 className="size-4" /> {t('Read aloud')}

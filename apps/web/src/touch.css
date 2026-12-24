@@ -134,6 +134,30 @@
   }
 }
 
+/* A finger needs more room than a small button or a link has. What answers it grows to 44 px, and nothing moves. */
+@media (pointer: coarse) {
+  .button-small,
+  .reach {
+    position: relative;
+  }
+  :is(.button-small, .segment, .reach)::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, (100% - 44px) / 2) 0;
+  }
+  /* In two rows, each option answers for all of itself before the room around its neighbour does. */
+  .segments {
+    isolation: isolate;
+    pointer-events: none;
+  }
+  .segment {
+    pointer-events: auto;
+  }
+  .segment::after {
+    z-index: -1;
+  }
+}
+
 /* On narrow screens a menu comes from the bottom edge, where the thumb is. */
 @media (max-width: 820px) {
   .menu {
