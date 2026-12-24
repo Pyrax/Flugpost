@@ -1,8 +1,10 @@
 import { type Article, fromMarkdown, parseContent, toText } from '@flugpost/core'
 import { guessLanguage, langOf } from './content.ts'
 import { t } from './language.ts'
+import type { Route } from './route.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
+import { inVersion, isOriginal } from './versions.ts'
 
 /** What turns text into speech: the browser on the web, Android on a phone. */
 export interface Voice {
@@ -12,8 +14,8 @@ export interface Voice {
 }
 
 interface Reading {
-  /** The article or summary that is read out. */
-  id: string
+  /** Where it can be read: a page, or an article, which opens on top of any page. */
+  place: Route | { article: string }
   title: string
   lang?: string
   parts: string[]
@@ -55,11 +57,11 @@ async function speak(): Promise<void> {
 }
 
 export function listen(
-  { id, title, text }: { id: string; title: string; text: string },
+  { place, title, text }: Pick<Reading, 'place' | 'title'> & { text: string },
   lang?: string,
 ) {
   const parts = [title, ...split(text)]
-  speech.set({ id, title, lang: guessLanguage(text) ?? lang, parts, at: 0, isPaused: false })
+  speech.set({ place, title, lang: guessLanguage(text) ?? lang, parts, at: 0, isPaused: false })
   void speak()
 }
 
@@ -100,16 +102,21 @@ export function split(text: string, size = 220): string[] {
   })
 }
 
-/** The text someone sees when the article is open: the AI version when there is one. */
+/** The text someone sees when the article is open: the AI version when there is one, unless they chose the original. */
 export function listenToArticle(article: Article): void {
-  const { id, title, change, content, excerpt } = article
-  const nodes = change?.content ? fromMarkdown(change.content) : parseContent(content)
-  listen({ id, title, text: toText(nodes) || excerpt }, langOf(article))
+  const { id, change, content } = article
+  const isAi = Boolean(change?.content) && !isOriginal(id)
+  const shown = change?.content ? inVersion(article, !isAi) : article
+  const nodes = isAi ? fromMarkdown(change?.content ?? '') : parseContent(content)
+  listen(
+    { place: { article: id }, title: shown.title, text: toText(nodes) || shown.excerpt },
+    langOf(shown),
+  )
 }
 
-export const listenToMarkdown = (id: string, title: string, markdown: string) =>
+export const listenToMarkdown = (place: Route, title: string, markdown: string) =>
   listen({
-    id,
+    place,
     title,
     // The numbers of the sources help the eyes and not the ears.
     text: toText(fromMarkdown(markdown)).replace(/\s*\[\d+(?:,\s*\d+)*\]/g, ''),

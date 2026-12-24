@@ -13,6 +13,7 @@ import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMark
 import { t } from './language.ts'
 import { listenToArticle } from './speech.ts'
 import { store } from './store.ts'
+import { during, toast } from './toast.ts'
 
 /** Opening an article marks it as read, also when someone moves on before it is on the screen. */
 export function useReadOnOpen(id: string) {
@@ -48,15 +49,18 @@ const remember = (id: string, state?: Omit<Asked, 'at'>) =>
     return next
   })
 
+/** Who asks while an article is on its way waits for the same one. */
+const running = new Map<string, Promise<Article | undefined>>()
+
 /** Asks the website for the whole article. Everyone who shows the article gets it. */
-export async function loadWhole(
-  client: Client,
-  id: string,
-  byHand = false,
-): Promise<Article | undefined> {
-  const isRunning = asked.get().get(id)?.isLoading
-  if (byHand || !isRunning) remember(id, { isLoading: true, byHand })
-  if (isRunning) return undefined
+function loadWhole(client: Client, id: string, byHand = false): Promise<Article | undefined> {
+  if (byHand || !running.has(id)) remember(id, { isLoading: true, byHand })
+  const work = running.get(id) ?? load(client, id).finally(() => running.delete(id))
+  running.set(id, work)
+  return work
+}
+
+async function load(client: Client, id: string): Promise<Article | undefined> {
   const isAwaited = () => asked.get().get(id)?.byHand ?? false
   try {
     const whole = await client.call('articles.loadFull', { id })
@@ -71,6 +75,13 @@ export async function loadWhole(
     remember(id, { isLoading: false, byHand: isAwaited(), note: messageOf(error) })
     return undefined
   }
+}
+
+/** For whoever asks in the menu. The text grows at its end, which they may not see from there. */
+export async function askForWhole(client: Client, id: string): Promise<void> {
+  const whole = await during(t('Loading the whole article'), loadWhole(client, id, true))
+  const note = whole?.full ? t('The whole article is here') : asked.get().get(id)?.note
+  if (note) toast(note, { tone: whole ? 'plain' : 'error' })
 }
 
 /** Films and sound stay what they are. */

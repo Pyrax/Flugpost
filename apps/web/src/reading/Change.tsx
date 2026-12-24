@@ -2,12 +2,13 @@ import { guessLanguage, langOf, lengthChange } from '@flugpost/app/content'
 import { useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
-import { type AiChange, type Article, parseContent, toText } from '@flugpost/core'
+import { preferOriginal, useIsOriginal } from '@flugpost/app/versions'
+import { type Article, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { LineComparison, TextComparison } from '../app/parts.tsx'
-import { Segments } from '../ui/index.tsx'
+import { cx, Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
 
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
@@ -30,16 +31,24 @@ const Prompt = ({ text }: { text: string }) => (
 )
 
 /** The line below a title that AI has changed, with everything needed to judge the change. */
-export function TitleChange({ article, change }: { article: Article; change: AiChange }) {
+export function TitleChange({
+  article,
+  hasSwitch,
+}: {
+  article: Article
+  /** The switch above the text also changes the title. */
+  hasSwitch: boolean
+}) {
   const run = useRun()
   const [open, setOpen] = useState(false)
-  const { title, excerpt, originalTitle, originalExcerpt, hidden } = change
-  if (title === null && excerpt === null) return null
+  const { change } = article
+  const { title, excerpt, originalTitle = '', originalExcerpt = '', hidden } = change ?? {}
+  if (!change || !(title || excerpt) || (hasSwitch && hidden)) return null
   const what =
     title && excerpt ? t('AI title and summary') : title ? t('AI title') : t('AI summary')
   return (
     <div className="change">
-      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
         <span className="font-semibold text-ai">{hidden ? t('Original title') : what}</span>
         {!hidden && title && (
           <span className="outside min-w-0 text-muted">
@@ -52,21 +61,23 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
         <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
           {t(open ? 'Hide the changes' : 'Show the changes')}
         </button>
-        <button
-          type="button"
-          className="link"
-          onClick={() => void run('articles.showOriginal', { id: article.id, original: !hidden })}
-        >
-          {t(
-            hidden
-              ? title
-                ? 'Use the AI title'
-                : 'Use the AI summary'
-              : title
-                ? 'Use the original title'
-                : 'Use the original',
-          )}
-        </button>
+        {!hasSwitch && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => void run('articles.showOriginal', { id: article.id, original: !hidden })}
+          >
+            {t(
+              hidden
+                ? title
+                  ? 'Use the AI title'
+                  : 'Use the AI summary'
+                : title
+                  ? 'Use the original title'
+                  : 'Use the original',
+            )}
+          </button>
+        )}
       </div>
       {open && (
         <dl className="mt-3 grid grid-cols-1 gap-4.5 rounded-ui border border-line bg-raised p-4 text-[0.9375rem] leading-relaxed">
@@ -101,47 +112,52 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
 
 type Version = 'ai' | 'original' | 'compare'
 
-/** The rewritten articles whose original someone liked better, on this device. */
-const originals = store<string[]>([], 'originals')
-export const preferOriginal = (id: string, isPreferred: boolean) =>
-  originals.set((ids) => [
-    ...ids.filter((entry) => entry !== id).slice(-300),
-    ...(isPreferred ? [id] : []),
-  ])
-export const useIsOriginal = (id: string) => originals.use().includes(id)
-
 /** The article whose versions someone compares right now. */
 const comparing = store<string | undefined>(undefined)
 export const useIsComparing = (id: string) => comparing.use() === id
+
+export function useVersion(id: string): Version {
+  const isOriginal = useIsOriginal(id)
+  return useIsComparing(id) ? 'compare' : isOriginal ? 'original' : 'ai'
+}
 
 /** Everything of the AI version that is on the screen, whether it stands alone or with its original. */
 const paragraphs = () => {
   const own = '.reader [data-version] .prose:not(.origin *)'
   return document.querySelectorAll(`${own} > :not(ul, ol, hr), ${own} > :is(ul, ol) > li`)
 }
+const versions = () => document.querySelector('.reader .versions')
 
-/** Shows the original below each paragraph, or takes it away again. What someone is reading stays where it is. */
-export async function compare(id: string, isWanted: boolean): Promise<void> {
-  await TextComparison.prepare()?.catch(() => {})
-  const change = () => comparing.set(isWanted ? id : undefined)
+/** Shows another version. What someone is reading stays where it is, also when the title above gets another height. */
+function switchTo(show: () => void): void {
   const box = document.querySelector('.reader')
   const top = box?.getBoundingClientRect().top ?? 0
   const before = [...paragraphs()].map((it) => it.getBoundingClientRect())
   const at = before.findIndex(({ bottom }) => bottom > top + 8)
-  flushSync(change)
-  const [was, is] = [before[at], paragraphs()[at]]
+  const read = before[at]
   // At the top of the text, the buttons above it stay in their place instead.
-  if (box && was && is && (at > 0 || was.top < top))
-    box.scrollTop += is.getBoundingClientRect().top - was.top
+  const isInText = read && (at > 0 || read.top < top)
+  const was = isInText ? read.top : versions()?.getBoundingClientRect().top
+  flushSync(show)
+  const is = (isInText ? paragraphs()[at] : versions())?.getBoundingClientRect().top
+  if (box && was !== undefined && is !== undefined) box.scrollTop += is - was
+}
+
+/** Shows the original below each paragraph, or takes it away again. */
+export async function compare(id: string, isWanted: boolean): Promise<void> {
+  await TextComparison.prepare()?.catch(() => {})
+  switchTo(() => comparing.set(isWanted ? id : undefined))
 }
 
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
 export function ArticleText({
   article,
+  version,
   coming,
   children: content,
 }: {
   article: Article
+  version: Version
   /** A version that is still being written: what is there of it, and what to say below it. */
   coming?: { text: string; note: ReactNode }
   /** The original. */
@@ -149,10 +165,8 @@ export function ArticleText({
 }) {
   // Its paragraphs come one by one. When the last one is there, the others are not shown anew.
   const [wasComing] = useState(Boolean(coming))
-  const isComparing = useIsComparing(article.id)
-  const isOriginal = useIsOriginal(article.id)
-  const version: Version = isComparing ? 'compare' : isOriginal ? 'original' : 'ai'
-  const { change } = article
+  const run = useRun()
+  const { id, change } = article
   const { original, length } = useMemo(() => {
     const original = change?.content ? parseContent(article.content, article.url) : []
     return { original, length: lengthChange(toText(original), change?.content ?? '') }
@@ -160,9 +174,20 @@ export function ArticleText({
   const text = change?.content ?? coming?.text
   if (text === undefined) return content
   const facts = change?.content ? `${change.contentModel}, ${length}` : undefined
+  const choose = (next: Version) => {
+    if (next === 'compare') return void compare(id, true)
+    const isOriginal = next === 'original'
+    switchTo(() => {
+      comparing.set(undefined)
+      preferOriginal(id, isOriginal)
+    })
+    // The lists show the title of the same version.
+    if (change?.title || change?.excerpt)
+      void run('articles.showOriginal', { id, original: isOriginal })
+  }
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="versions">
         <Segments
           label={t('Version')}
           value={version}
@@ -171,13 +196,10 @@ export function ArticleText({
             ['original', t('Original')],
             ['compare', t('Compare'), !change?.content],
           ]}
-          onChange={(next) => {
-            void compare(article.id, next === 'compare')
-            if (next !== 'compare') preferOriginal(article.id, next === 'original')
-          }}
+          onChange={choose}
         />
         {/* As high as one line from the start, because someone may be reading below it when the facts come. */}
-        <span className="min-w-0 flex-[1_1_12rem] truncate text-ai text-sm" title={facts}>
+        <span className={cx('facts', version === 'compare' && 'facts-shown')} title={facts}>
           {facts ?? '\u00a0'}
         </span>
       </div>

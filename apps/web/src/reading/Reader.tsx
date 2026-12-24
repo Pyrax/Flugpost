@@ -1,5 +1,5 @@
 import {
-  loadWhole,
+  askForWhole,
   readAloud,
   useParts,
   useReadOnOpen,
@@ -14,7 +14,9 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
+import { toast } from '@flugpost/app/toast'
 import { useTranslation } from '@flugpost/app/translation'
+import { inVersion, preferOriginal } from '@flugpost/app/versions'
 import type { Article, Input } from '@flugpost/core'
 import {
   ALargeSmall,
@@ -48,14 +50,7 @@ import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx
 import { Button, cx, IconButton, Loading, Photo, Problem, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
-import {
-  ArticleText,
-  compare,
-  preferOriginal,
-  TitleChange,
-  useIsComparing,
-  useIsOriginal,
-} from './Change.tsx'
+import { ArticleText, compare, TitleChange, useIsComparing, useVersion } from './Change.tsx'
 import { AiText, Content } from './Content.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { sendTo } from './SendTo.tsx'
@@ -126,15 +121,15 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
   const [isLate] = useState(!article.minutes && whole.isComing)
   const [minutes] = useState(article.minutes)
 
-  const isOriginal = useIsOriginal(article.id)
+  const version = useVersion(article.id)
+  const isOriginal = version === 'original'
   const translation = useTranslation(article, whole.state !== 'loading' && !isOriginal)
   const note = translation && <Translating {...translation} />
   /** Without a single paragraph, there is only the original to read. */
   const hasFailed = Boolean(translation?.problem && !translation.text)
   const isGrowing = whole.isComing || Boolean(translation && !translation.problem && !isOriginal)
-  // A title that is translated together with the text would move the original while someone reads it.
-  const [before] = useState(article)
-  const head = isOriginal && !before.change ? before : article
+  const hasSwitch = Boolean(article.change?.content || (translation && !hasFailed))
+  const head = hasSwitch ? inVersion(article, isOriginal) : article
 
   return (
     <div className="reader-body">
@@ -161,12 +156,13 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
               </span>
             )}
           </div>
-          {head.change && <TitleChange article={head} change={head.change} />}
+          <TitleChange article={head} hasSwitch={hasSwitch} />
           <Others article={article} list={list} />
         </header>
         <div className="mt-7">
           <ArticleText
             article={article}
+            version={version}
             coming={translation && !hasFailed ? { text: translation.text, note } : undefined}
           >
             {hasFailed && note}
@@ -288,6 +284,8 @@ function Others({ article, list }: { article: Article; list: Route }) {
   const { data: ai } = useData('ai.state')
   if (article.others.length === 0) return null
   const names = new Map(feeds?.feeds.map(({ id, title }) => [id, title]))
+  const [first, second] = article.others
+  const name = (!second && names.get(first?.feedId ?? '')) || ''
   return (
     <div className="mt-4 rounded-ui border border-line">
       <button
@@ -296,7 +294,16 @@ function Others({ article, list }: { article: Article; list: Route }) {
         className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-start font-semibold text-[0.9375rem]"
         onClick={() => setOpen(!open)}
       >
-        {plural(article.others.length, 'Also in {n} other article', 'Also in {n} other articles')}
+        <span className="wrap-anywhere">
+          {/* A longer name would fill the first screen of a phone. */}
+          {name && name.length < 40
+            ? t('{name} also reports on this', { name })
+            : plural(
+                article.others.length,
+                '{n} other article on this story',
+                '{n} other articles on this story',
+              )}
+        </span>
         <ArrowRight className={cx('size-4 flex-none transition-transform', open && 'rotate-90')} />
       </button>
       {open && (
@@ -305,9 +312,9 @@ function Others({ article, list }: { article: Article; list: Route }) {
             <a
               key={other.id}
               href={pathOf({ ...list, article: other.id })}
-              className="grid gap-0.5 border-line py-2.5 not-first:border-t hover:underline"
+              className="grid grid-cols-1 gap-0.5 border-line py-2.5 not-first:border-t hover:underline"
             >
-              <span className="text-muted text-sm">{names.get(other.feedId)}</span>
+              <span className="wrap-anywhere text-muted text-sm">{names.get(other.feedId)}</span>
               <span
                 className="outside font-medium leading-snug"
                 lang={guessLanguage(other.title) ?? langOf(article)}
@@ -336,6 +343,8 @@ function Others({ article, list }: { article: Article; list: Route }) {
 /** The article whose note is being written. */
 export const noteEditor = store<string | undefined>(undefined)
 
+const readerBox = () => document.querySelector('.reader')
+
 /** A note in Markdown. It is saved with the article, also into the Obsidian folder. */
 function Note({ article }: { article: Article }) {
   const run = useRun()
@@ -350,8 +359,11 @@ function Note({ article }: { article: Article }) {
   const text = draft ?? article.noteText
   const box = useRef<HTMLTextAreaElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
+  /** Where someone was in the text before they wrote a note. */
+  const place = useRef(0)
   useEffect(() => {
     if (open) {
+      place.current = readerBox()?.scrollTop ?? 0
       box.current?.focus()
       // Notes grow at the end.
       box.current?.setSelectionRange(box.current.value.length, box.current.value.length)
@@ -360,7 +372,9 @@ function Note({ article }: { article: Article }) {
   }, [open])
   const keep = async () => {
     if (text.trim() === article.noteText.trim()) return
-    if ((await run('articles.note', { id: article.id, text })) !== false) play('save')
+    if ((await run('articles.note', { id: article.id, text })) === false) return
+    play('save')
+    toast(t('Note saved'))
   }
   const latest = useRef(keep)
   latest.current = keep
@@ -378,8 +392,11 @@ function Note({ article }: { article: Article }) {
   if (!open && !article.noteText) return null
   const save = () => {
     noteEditor.set(undefined)
-    // The keys j, k and s work again without a click.
-    requestAnimationFrame(() => editButton.current?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => {
+      // The keys j, k and s work again without a click.
+      editButton.current?.focus({ preventScroll: true })
+      readerBox()?.scrollTo(0, place.current)
+    })
   }
   return (
     <section className="note">
@@ -490,13 +507,12 @@ function Rewrite({ article: { id } }: { article: Article }) {
 }
 
 /** In reach wherever someone is in the text. The switch above it does the same. */
-function Compare({ id, isReady }: { id: string; isReady: boolean }) {
+function Compare({ id }: { id: string }) {
   const isOn = useIsComparing(id)
   return (
     <IconButton
       label={t('Compare with the original')}
       aria-pressed={isOn}
-      disabled={!isReady}
       onClick={() => void compare(id, !isOn)}
     >
       <Columns2 className="size-[1.1rem]" />
@@ -522,6 +538,8 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
       </Button>
       {article && (
         <div className="ms-auto flex items-center gap-0.5">
+          {/* The first one, so that the others stay in their place when it comes. */}
+          {article.change?.content && <Compare id={article.id} />}
           <Button
             look="quiet"
             aria-pressed={article.bookmarked}
@@ -543,10 +561,6 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             <MessageCircle className="size-[1.1rem] text-ai" />
             <span className="tool-label">{t('Ask')}</span>
           </Button>
-          {/* There from the start of a translation, so that the buttons beside it stay in their place. */}
-          {(article.change?.content || article.translateInto) && (
-            <Compare id={article.id} isReady={Boolean(article.change?.content)} />
-          )}
           <Rewrite article={article} />
           <Menu
             label={t('More')}
@@ -564,7 +578,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 label: t('Load the whole article'),
                 icon: <FileText />,
                 disabled: !article.url,
-                run: () => void loadWhole(client, article.id, true),
+                run: () => void askForWhole(client, article.id),
               },
               canListen() && {
                 label: t('Read aloud'),
