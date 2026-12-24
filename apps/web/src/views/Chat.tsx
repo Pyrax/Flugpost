@@ -17,7 +17,7 @@ import { useWriting } from '@flugpost/app/writing'
 import { ArrowUp, Check, History, Maximize2, Plus, Trash2, X } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Confirm } from '../app/parts.tsx'
-import { isTouch, smooth, useNarrow } from '../app/platform.ts'
+import { isTouch, smooth, useNarrow, useSingle } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
 import { drawn } from '../app/wait.ts'
 import { AiText } from '../reading/Content.tsx'
@@ -297,15 +297,22 @@ function ChatTools({ page }: { page?: boolean }) {
 
 /** The assistant next to the article, so both stay visible. */
 export function ChatPanel() {
-  // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone.
+  const title = useRef<HTMLHeadingElement>(null)
+  // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone, but on a
+  // phone that lies on its side, the back button still closes what was opened last.
   const coversAll = useNarrow()
-  useLayer(coversAll, closeChat)
-  // Before the field in it takes the focus.
+  useLayer(useSingle(), closeChat)
+  // Before the field in it takes the focus. On a phone it does not, because of the keyboard.
+  const before = useRef<Element>(null)
   useLayoutEffect(() => {
-    const before = document.activeElement
+    before.current ??= document.activeElement
+    if (isTouch()) title.current?.focus({ preventScroll: true })
     return () => {
       // On a phone the page is still hidden behind the assistant. A focus in there now would leave it hidden for good.
-      if (before instanceof HTMLElement) void drawn().then(() => before.focus())
+      void drawn().then(() => {
+        const isGone = !document.querySelector('.chat-panel')
+        if (isGone && before.current instanceof HTMLElement) before.current.focus()
+      })
     }
   }, [])
   return (
@@ -324,7 +331,9 @@ export function ChatPanel() {
       }}
     >
       <header className="pane-head">
-        <h2 className="head flex-1 text-lg">{t('Assistant')}</h2>
+        <h2 ref={title} tabIndex={-1} className="head flex-1 text-lg outline-none">
+          {t('Assistant')}
+        </h2>
         <ChatTools />
         <IconButton label={t('Close')} onClick={closeChat}>
           <X className="size-5" />

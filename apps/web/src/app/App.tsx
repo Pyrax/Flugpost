@@ -5,6 +5,7 @@ import { checkHome, isOnHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
 import { ruleAbout } from '@flugpost/app/rule-about'
+import { prepareToListen } from '@flugpost/app/speech'
 import { useSyncStopped } from '@flugpost/app/sync-stopped'
 import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
@@ -238,7 +239,10 @@ function Main({ theme }: { theme: ThemeModule }) {
   const isSending = Boolean(sendTo.use())
   useEffect(() => {
     // The first tap is most likely on an article.
-    void drawn().then(() => Reader.prepare()?.catch(() => {}))
+    const prepare = () => Promise.all([Reader.prepare(), prepareToListen()])
+    void drawn()
+      .then(prepare)
+      .catch(() => {})
     const timer = setTimeout(loadParts, 3000)
     return () => clearTimeout(timer)
   }, [])

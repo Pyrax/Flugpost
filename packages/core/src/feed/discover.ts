@@ -56,7 +56,12 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
   const before = keptFeed(http, url)
   if (before) return [before]
   if (isPage(url)) return [describe(url, readFeed((await http(url)).text, url))]
-  return feedsBehind(url, http)
+  return feedsBehind(url, http).catch((error) => {
+    // Some old websites only know http, and few people type that.
+    const plain = url.replace('https:', 'http:')
+    if (error instanceof UserError || input.includes('://') || plain === url) throw error
+    return feedsBehind(plain, http)
+  })
 }
 
 async function feedsBehind(url: string, http: Http): Promise<FeedCandidate[]> {
@@ -72,7 +77,11 @@ async function feedsBehind(url: string, http: Http): Promise<FeedCandidate[]> {
     return { ok: false, text: '', url }
   })
   const direct = page.ok ? attempt(page.text, page.url) : undefined
-  if (direct && 'status' in page) return [keep(http, page.url, page, describe(page.url, direct))]
+  if (direct && 'status' in page) {
+    // Where a temporary redirect leads may change at any time.
+    const address = page.movedTo ?? url
+    return [keep(http, address, page, describe(address, direct))]
+  }
   // A short link such as boxd.it/1a2b shows its service only after it was followed. But many services lead their own
   // front page to a longer address, and that still asks for the whole service.
   const isShort = hostOf(page.url) !== hostOf(url)
@@ -124,10 +133,13 @@ async function visit(
       }
     }),
   )
+  // Websites offer the same feed in several formats. But their sections often share one title, too.
   const unique = new Map<string, FeedCandidate>()
-  for (const feed of found)
-    if (feed && !unique.has(feed.title + feed.articles))
-      unique.set(feed.title + feed.articles, feed)
+  for (const feed of found) {
+    if (!feed) continue
+    const key = JSON.stringify([feed.title, feed.articles, feed.latest?.map(({ title }) => title)])
+    if (!unique.has(key)) unique.set(key, feed)
+  }
   return { feeds: [...unique.values()], refused, problem }
 }
 

@@ -3,7 +3,7 @@ import { command, UserError } from '../context.ts'
 import { chunk } from '../db.ts'
 import { packageKinds, readPackages, releasesOf } from '../feed/packages.ts'
 import { sources } from '../feed/sources.ts'
-import { subscribeAll } from '../subscribing.ts'
+import { startCalmly, subscribeAll } from '../subscribing.ts'
 import { folderNamed } from './feeds.ts'
 
 const findPackages = command({
@@ -66,6 +66,7 @@ const followPackages = command({
       context,
       known.map((feed) => ({ ...feed, folderId })),
     )
+    await startCalmly(context, added)
     context.changed('feeds')
     return { added: added.length, unknown }
   },

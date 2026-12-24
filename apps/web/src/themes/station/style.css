@@ -212,7 +212,7 @@
   }
   .story-small .photo {
     flex: none;
-    width: 6.4rem;
+    width: min(6.4rem, 28vw);
     aspect-ratio: 3 / 2;
   }
   :is(.story-small, .story-brief) .photo {

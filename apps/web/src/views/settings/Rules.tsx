@@ -25,6 +25,7 @@ import {
   useConfirm,
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
+import { once } from '../../ui/once.ts'
 import { Section } from './parts.tsx'
 
 /** Opens when someone starts a rule from an article. */
@@ -42,7 +43,8 @@ export function Rules({ kind }: { kind: RuleKind }) {
   const text = ruleKinds[kind]
   const { settings } = useSettings()
   const { quiet, alertsAnytime, quietFrom: from, quietTo: to } = settings?.notifications ?? {}
-  const waits = kind === 'alert' && quiet && !alertsAnytime
+  // From 07:00 to 07:00 is no time at all, see `isQuiet`.
+  const waits = kind === 'alert' && quiet && !alertsAnytime && from !== to
   return (
     <Section
       title={t(text.title)}
@@ -128,12 +130,11 @@ function EditRule({
     >
       <form
         className="grid gap-4"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           if (!(await form.save())) return
           onClose()
           if (kind === 'alert' && channels?.includes('app')) await askToNotify()
-        }}
+        })}
       >
         <Field
           label={t('Words')}

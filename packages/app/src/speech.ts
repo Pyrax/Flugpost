@@ -147,12 +147,23 @@ export function split(text: string, size = 220): string[] {
   })
 }
 
+let texts: typeof import('./texts.ts') | undefined
+
+/**
+ * What finds the words of an article is large, so it comes after the first page. It has to be here before a tap asks
+ * for it, because an iPhone only speaks at once after a tap and not when something had to be waited for.
+ */
+export async function prepareToListen() {
+  texts ??= await import('./texts.ts')
+  return texts
+}
+
 /** The text someone sees when the article is open: the AI version when there is one, unless they chose the original. */
 export async function listenToArticle(article: Article): Promise<void> {
   const { id, change, content } = article
   const isAi = Boolean(change?.content) && !isOriginal(id)
   const shown = change?.content ? inVersion(article, !isAi) : article
-  const { textOfHtml, textOfMarkdown } = await import('./texts.ts')
+  const { textOfHtml, textOfMarkdown } = texts ?? (await prepareToListen())
   const { title, excerpt } = shown
   const text = (isAi ? textOfMarkdown(change?.content ?? '') : textOfHtml(content)) || excerpt
   // One voice reads all of it, and could not say a title that AI wrote in another language.
@@ -166,7 +177,7 @@ export async function listenToArticle(article: Article): Promise<void> {
 }
 
 export async function listenToMarkdown(place: Route, title: string, markdown: string) {
-  const { textOfMarkdown } = await import('./texts.ts')
+  const { textOfMarkdown } = texts ?? (await prepareToListen())
   listen({
     place,
     title,

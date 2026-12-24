@@ -50,6 +50,7 @@ export const setMover = (next: Mover | undefined) => {
 
 const update = (hasMoved = false) => {
   if (address === location.hash) return
+  keepRow()
   address = location.hash
   const before = current
   current = parseRoute(address)
@@ -211,10 +212,40 @@ export const pageBox = () =>
     isOpen,
   )
 
+/**
+ * The first article in sight of a list, and how far below its top. Articles that were never drawn only guess their
+ * height, so after a hundred of them the number alone leads somewhere else.
+ */
+const rows = new Map<number, { id: string | undefined; top: number }>()
+const topOf = (element: Element) => element.getBoundingClientRect().top
+
+function keepRow(): void {
+  const box = boxOf('list')
+  if (!box) return
+  const start = topOf(box)
+  const row = [...box.querySelectorAll<HTMLElement>('.row')].find((row) => topOf(row) >= start)
+  if (row) rows.set(seen.place, { id: row.dataset.id, top: topOf(row) - start })
+}
+
+/** Scrolls a part to its old place, and says whether it was there already. */
+function bringBack(part: string, top: number): boolean {
+  const box = boxOf(part)
+  if (!box) return false
+  const kept = part === 'list' ? rows.get(seen.place) : undefined
+  const row = kept && box.querySelector(`.row[data-id="${kept.id}"]`)
+  const goal = row ? Math.max(0, box.scrollTop + topOf(row) - topOf(box) - kept.top) : top
+  if (Math.abs(box.scrollTop - goal) < 2) return true
+  box.scrollTop = goal
+  return false
+}
+
 /** A list stays where it is while its articles open one after the other. */
 function startPlaces(before: Route, after: Route): void {
   const isSame = before.view === after.view && before.id === after.id
   places.set(entry.step, new Map(isSame ? places.get(seen.place) : []))
+  const row = rows.get(seen.place)
+  if (isSame && row) rows.set(entry.step, row)
+  else rows.delete(entry.step)
 }
 
 document.addEventListener(
@@ -259,11 +290,8 @@ export function useReturnToPlace(route: Route): void {
     let frame = 0
     const restore = () => {
       for (const [part, top] of wanted) {
-        const box = boxOf(part)
-        const isThere = box && Math.abs(box.scrollTop - top) < 2
-        if (box && !isThere) box.scrollTop = top
         // What comes late can still move the page, so it has to be there for a moment.
-        const times = isThere ? (still.get(part) ?? 0) + 1 : 0
+        const times = bringBack(part, top) ? (still.get(part) ?? 0) + 1 : 0
         if (times < 4) still.set(part, times)
         else wanted.delete(part)
       }

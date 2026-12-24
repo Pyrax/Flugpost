@@ -1,5 +1,5 @@
 import type { Notice } from '@flugpost/core'
-import { useSyncExternalStore } from 'react'
+import { type ComponentType, useSyncExternalStore } from 'react'
 
 /** What the surroundings can do: a browser tab, the window of the desktop app, or the app on a phone. */
 export interface Platform {
@@ -34,6 +34,10 @@ export interface Platform {
   }
   /** Signs out of the server. */
   signOut?(): Promise<void>
+  /** A page of the settings that only this kind has. The header leads to it. */
+  page?: [id: string, title: string, Body: ComponentType]
+  /** What only this kind has to say on another page of the settings, or in the window that connects something. */
+  Note?: ComponentType<{ page: string }>
 }
 
 /** Browsers allow notifications only for addresses with https:// and for this computer itself. */

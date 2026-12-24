@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { readDecisions } from '../src/ai/decide.ts'
 import { readCalls } from '../src/ai/program.ts'
-import type { Host } from '../src/index.ts'
+import { type Host, UserError } from '../src/index.ts'
 import { fakeAi, rss, setup } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
@@ -540,18 +540,54 @@ test('waits with the daily summary while the AI cannot be reached', async () => 
   expect((await client.call('summaries.list', {}))[0]).toMatchObject({ model: null })
 })
 
+test('does not wait for hours with the daily summary for an AI that is too slow', async () => {
+  const tooSlow = new UserError('The AI did not answer within five minutes.', 504)
+  const host = {
+    isAway: false,
+    wasAway: async () => host.isAway,
+    fetch: async (url: string) => {
+      if (url.endsWith('/models')) return Response.json({ data: [{ id: 'small' }] })
+      throw tooSlow
+    },
+  }
+  const pages = { [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]) }
+  const { client, engine, pass } = await setup(pages, host)
+  await client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1' })
+  await client.call('feeds.add', { url: feed })
+  await engine.tick()
+  // Android puts an app to sleep that nobody looks at, and then the AI is not to blame.
+  host.isAway = true
+  pass(20 * 60)
+  for (let time = 0; time < 60; time += 10) {
+    await engine.tick()
+    pass(10)
+  }
+  expect(await client.call('summaries.list', {})).toEqual([])
+  host.isAway = false
+  for (let time = 0; time < 30; time += 10) {
+    await engine.tick()
+    pass(10)
+  }
+  expect((await client.call('summaries.list', {}))[0]).toMatchObject({ model: null })
+})
+
 test('writes the first summary on the same day when its time is still to come', async () => {
   const { client, engine, pass } = await setup({
-    [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]),
+    [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }, { title: '国会で予算案が可決' }]),
   })
   await client.call('feeds.add', { url: feed })
-  await client.call('settings.update', { digests: { at: '20:00', topics: ['Budget', 'Rockets'] } })
+  const topics = ['Budget', 'Rockets', '予算案']
+  await client.call('settings.update', { digests: { at: '20:00', topics } })
   await engine.tick()
   expect(await client.call('summaries.list', {})).toEqual([])
   pass(9 * 60)
   await engine.tick()
   const written = await client.call('summaries.list', {})
-  expect(written.map(({ title }) => title).sort()).toEqual(['Budget', 'Wednesday 23 December'])
+  expect(written.map(({ title }) => title).sort()).toEqual([
+    'Budget',
+    'Wednesday 23 December',
+    '予算案',
+  ])
 })
 
 test('reads the answers of all three kinds of decision models', () => {

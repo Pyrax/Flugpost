@@ -2,6 +2,7 @@ import { clouds, FullError, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Tokens } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
+import { isUntrusted, noTrust } from './http.ts'
 import { newId } from './id.ts'
 import type { Told } from './parts.ts'
 import { readValue, writeValue } from './settings.ts'
@@ -135,7 +136,9 @@ export const problemOf = (place: Place, error: unknown): Problem => ({
   error:
     error instanceof UserError
       ? error.message
-      : `${place.kind === 'webdav' ? 'The storage' : nameOf(place)} could not be reached.`,
+      : 'url' in place && isUntrusted(error)
+        ? noTrust(new URL(place.url).host)
+        : `${place.kind === 'webdav' ? 'The storage' : nameOf(place)} could not be reached.`,
   signedOut: error instanceof SignedOutError || undefined,
   isFull: error instanceof FullError || undefined,
 })

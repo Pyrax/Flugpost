@@ -21,6 +21,7 @@ import {
   useDraft,
 } from '../ui/index.tsx'
 import { Menu, type MenuEntry } from '../ui/menu.tsx'
+import { once } from '../ui/once.ts'
 
 /** What AI does in one feed or folder. An empty choice takes the setting from above. */
 export function AiOptions({
@@ -180,14 +181,13 @@ function NewFolder({ feed }: { feed?: string }) {
   return (
     <form
       className="flex items-end gap-2"
-      onSubmit={async (event) => {
-        event.preventDefault()
+      onSubmit={once(async () => {
         const created = await run('folders.add', { name })
         if (!created) return
         if (feed) await run('feeds.update', { id: feed, folderId: created.id })
         // Stays open, because an empty folder is of no use yet.
         editedFolder.set({ id: created.id, made: { ...created, name, options: {}, unread: 0 } })
-      }}
+      })}
     >
       <Field
         className="min-w-0 flex-1"

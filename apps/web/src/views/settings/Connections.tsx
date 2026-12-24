@@ -285,6 +285,7 @@ export function useConnectWindow(): [ReactNode, (what: Connecting) => void] {
 
 function ConnectService({ service, connection, onClose }: Connecting & { onClose: () => void }) {
   const form = useConnectionForm(service, connection)
+  const { Note } = platform()
   return (
     <Dialog
       open
@@ -302,12 +303,17 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
           if (await form.save()) onClose()
         }}
       >
+        {Note && <Note page="connect" />}
         <p className="max-w-[60ch] leading-relaxed">{service.help}</p>
         {service.isNearby && (
           <p className="max-w-[60ch] text-muted leading-relaxed">
-            {t(
-              'Your server opens this address, not your browser. So the server has to reach it, and the administrator has to allow it.',
-            )}{' '}
+            {platform().kind === 'phone'
+              ? t(
+                  'Enter the address of your computer. The program has to listen on the network, and this phone has to be in the same one.',
+                )
+              : t(
+                  'Your server opens this address, not your browser. So the server has to reach it, and the administrator has to allow it.',
+                )}{' '}
             <WebLink href="https://github.com/Pyrax/Flugpost/blob/main/docs/connectors.md#programs-on-your-own-computer">
               {t('How that works')}
             </WebLink>
@@ -437,7 +443,7 @@ function OwnLinks() {
           onChange={(event) => setName(event.target.value)}
         />
         <Field
-          className="min-w-56 flex-[3] max-sm:basis-full"
+          className="min-w-[min(14rem,100%)] flex-[3] max-sm:basis-full"
           label={t('Address')}
           placeholder="https://example.org/add?url={url}"
           spellCheck={false}

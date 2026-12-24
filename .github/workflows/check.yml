@@ -8,6 +8,7 @@ on:
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
     paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,6 +21,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      pages: ${{ steps.pages.outputs.source }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -32,3 +38,28 @@ jobs:
       - run: pnpm test
       - run: pnpm e2e
       - run: pnpm measure
+      # The demo that was just tested goes online, see docs/development.md#online-demo.
+      - id: pages
+        if: github.ref == 'refs/heads/main'
+        run: |
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type) || source=none
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.pages.outputs.source == 'workflow'
+        with: { path: apps/web/dist-demo }
+
+  demo:
+    needs: check
+    if: needs.check.outputs.pages == 'workflow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.online.outputs.page_url }}
+    steps:
+      - id: online
+        uses: actions/deploy-pages@v5

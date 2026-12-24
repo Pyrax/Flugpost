@@ -147,9 +147,10 @@ const listRules = command({
   input: z.object({}),
   async run({ db, userId }): Promise<Rule[]> {
     const rows = await db.all<Omit<Rule, 'spec' | 'enabled'> & { spec: string; enabled: number }>(
-      'SELECT id, kind, name, spec, enabled FROM rules WHERE user_id = ? AND deleted = 0 ORDER BY kind, name COLLATE NOCASE',
+      'SELECT id, kind, name, spec, enabled FROM rules WHERE user_id = ? AND deleted = 0',
       [userId],
     )
+    rows.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name))
     return rows.flatMap((row) => {
       const spec = readSpec(row.spec)
       return spec ? [{ ...row, spec, enabled: row.enabled === 1 }] : []

@@ -249,7 +249,7 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
       onClose={() => finish(false)}
     >
       {question?.text && <p className="text-muted">{question.text}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={() => finish(false)}>{t('Cancel')}</Button>
         <Button look="danger" onClick={() => finish(true)}>
           {question?.action}
@@ -598,7 +598,7 @@ export async function toClipboard(text: string): Promise<boolean> {
     before?.focus()
     if (done) return true
   } catch {}
-  toast(t('The browser did not allow copying. Select the text and copy it yourself.'), {
+  toast(t('Copying did not work. Select the text and copy it yourself.'), {
     tone: 'error',
   })
   return false

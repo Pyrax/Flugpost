@@ -21,6 +21,7 @@ import { Count, IconButton } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { useAlertCount } from './alerts.ts'
 import { isAsking } from './asking.ts'
+import { platform } from './platform.ts'
 import { isIncoming, navigate, pathOf, type Route } from './router.ts'
 
 function useNav({ view }: Route) {
@@ -45,6 +46,7 @@ function useNav({ view }: Route) {
 export function Top({ route }: { route: Route }) {
   const alerts = useAlertCount()
   const pages = usePlugins().filter(({ hooks }) => hooks.page)
+  const { page: own } = platform()
   const names = useRef<HTMLElement>(null)
   const isAsked = isAsking.use()
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page, or less room beside the assistant
@@ -56,6 +58,11 @@ export function Top({ route }: { route: Route }) {
       <a href={pathOf({ view: 'home' })} className="brand">
         Flugpost
       </a>
+      {own && (
+        <span className="own-page">
+          <a href={pathOf({ view: 'settings', id: own[0] })}>{t(own[1])}</a>
+        </span>
+      )}
       <nav
         ref={names}
         className="nav"

@@ -112,8 +112,10 @@
       --on-scene-accent: var(--accent);
     }
     .brand {
-      width: calc(var(--sky) - var(--gutter) + 0.6rem);
       color: var(--on-scene);
+      @media (min-width: 820.02px) {
+        width: calc(var(--sky) - var(--gutter) + 0.6rem);
+      }
     }
     /* Its name lies on the sky, and the names of the pages never do. */
     @media (min-width: 820.02px) {
@@ -209,7 +211,7 @@
   }
   .story-small .photo {
     flex: none;
-    width: 6.2rem;
+    width: min(6.2rem, 28vw);
     aspect-ratio: 4 / 3;
   }
   .section-stories {

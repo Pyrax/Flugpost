@@ -187,6 +187,11 @@ class MainActivity : TauriActivity() {
         webView.setBackgroundColor(getColor(R.color.start))
         webView.addJavascriptInterface(Shell(), "FlugpostShell")
         WebView.setWebContentsDebuggingEnabled(BuildConfig.IS_TEST)
+        if (isTooOld(webView)) {
+            // Otherwise the start picture of Android would wait for the page.
+            hasPage = true
+            askForUpdate(this)
+        }
     }
 
     /**
