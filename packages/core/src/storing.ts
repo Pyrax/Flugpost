@@ -64,7 +64,8 @@ export async function compareArticles(
 }
 
 /**
- * Stores what is new or was edited, and does the rest of the visit in the same go. Returns how many articles are new.
+ * Stores what is new or was edited, and does the rest of the visit in the same go. Returns when the next feed may
+ * begin, with a promise of how many articles are new once they are stored.
  * Feeds do this one after the other. Otherwise two that bring the same story at once would not see each other, and each
  * could use up the daily maximum of an alert.
  */
@@ -74,7 +75,7 @@ export async function storeArticles(
   { fresh, edited, rules, lang }: Found,
   round: Round,
   rest: Statement[],
-): Promise<number> {
+): Promise<{ stored: Promise<number> }> {
   const { db, host } = system
   const now = system.now()
   const items = await toItems(db, feed, fresh, now, round)
@@ -91,10 +92,16 @@ export async function storeArticles(
     )),
     ...rest,
   ]
-  await runAll(db, statements)
-  // On a device, nobody else can have brought one.
-  if (fresh.length > 0 && host.kind === 'server') await adoptCopies(db, feed)
-  return fresh.length
+  const store = async () => {
+    await runAll(db, statements)
+    // On a device, nobody else can have brought one.
+    if (fresh.length > 0 && host.kind === 'server') await adoptCopies(db, feed)
+    return fresh.length
+  }
+  const stored = store()
+  // Alerts are counted in the database. The stories are in the round already, and writing takes a phone long.
+  if (rules.some(({ kind }) => kind === 'alert')) await stored
+  return { stored }
 }
 
 /** Papers that arXiv had revised before they first came here were once stored under the number of that revision. */

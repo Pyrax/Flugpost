@@ -221,7 +221,7 @@ async function take(
     compareArticles(system, feed, parsed, desk.round),
     readersOf(db, feed.id),
   ])
-  const added = await inTurn(desk, 'store', () =>
+  const { stored } = await inTurn(desk, 'store', () =>
     storeArticles(system, feed, found, desk.round, [
       ...(feed.fetched_at
         ? []
@@ -233,6 +233,7 @@ async function take(
       visitStatement(feed, response, parsed, readers, now()),
     ]),
   )
+  const added = await stored
   if (!feed.icon_url && !parsed.iconUrl)
     desk.icons.push(() => saveIcon(system, feed, parsed).catch(() => {}))
   return added
