@@ -1,6 +1,21 @@
 // Writes the invented news of the demo into a database for the emulator.
+import { registerHooks } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
-import { startEngine } from '../../web/src/client/demo/seed.ts'
+
+// What Vite and a browser would give to the demo.
+const site = 'http://10.0.2.2:8081'
+globalThis.document = { baseURI: `${site}/` }
+globalThis.location = { origin: site }
+globalThis.photos = new Proxy({}, { get: (_, file) => file.replace('./photos/', '/photo/') })
+registerHooks({
+  load(url, context, next) {
+    const loaded = next(url, context)
+    if (!url.endsWith('/demo/seed.ts')) return loaded
+    const source = String(loaded.source).replace(/import\.meta\.glob.*/, 'globalThis.photos')
+    return { ...loaded, source }
+  },
+})
+const { startEngine } = await import('../../web/src/client/demo/seed.ts')
 
 const file = process.argv[2]
 const raw = new DatabaseSync(file)
@@ -17,7 +32,6 @@ const db = {
 }
 await startEngine({
   db,
-  photo: (name) => `http://10.0.2.2:8081/photo/${name}.webp`,
   empty: false,
   settings: { theme: 'altitude', mode: 'light', sounds: false },
 })
