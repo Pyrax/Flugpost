@@ -1,7 +1,9 @@
+import { syncNow } from './connecting.ts'
 import { type Context, type PushAddress, UserError } from './context.ts'
 import { first } from './db.ts'
+import { askServer, type ServerPlace } from './exchange.ts'
 import { isNoMail } from './mail/privacy.ts'
-import { askServer, type Server, serverOf, syncNow, syncState } from './places.ts'
+import { inTurn, readPlace, syncState } from './places.ts'
 import { type FeedRow, refreshFeed } from './refresh.ts'
 import { readValue, saveValue } from './settings.ts'
 
@@ -18,6 +20,12 @@ interface Joined {
 const key = 'device:push'
 const day = 86_400_000
 const patience = 20_000
+
+/** The server that this phone syncs with, unless it syncs elsewhere or not at all. */
+async function serverOf(context: Context): Promise<ServerPlace | undefined> {
+  const place = await readPlace(context)
+  return place?.kind === 'server' ? place : undefined
+}
 
 const readJoined = ({ db, userId }: Context) => readValue<Joined | null>(db, userId, key)
 
@@ -56,7 +64,14 @@ const hasEmails = async ({ db, userId }: Context) =>
   )
 
 /** Signs this phone up with its push service, and tells the server how to reach it there. */
-export async function joinPush(context: Context): Promise<void> {
+export const joinPush = (context: Context) => inTurn(context, 'push', () => join(context))
+
+export const leavePush = (context: Context) => inTurn(context, 'push', () => leave(context))
+
+/** Keeps the server up to date, because the address of this phone can change. */
+export const renewPush = (context: Context) => inTurn(context, 'push', () => renew(context))
+
+async function join(context: Context): Promise<void> {
   const { host } = context
   const server = await serverOf(context)
   if (!host.push || !server) throw new UserError('Connect this phone with a Flugpost server first.')
@@ -70,7 +85,7 @@ export async function joinPush(context: Context): Promise<void> {
 }
 
 /** With this key, the push service knows whose messages it may pass on. */
-async function keyOf({ http }: Context, { url, token }: Server): Promise<string> {
+async function keyOf({ http }: Context, { url, token }: ServerPlace): Promise<string> {
   const response = await http(`${url.replace(/\/+$/, '')}/api/push-key`, {
     own: true,
     timeout: patience,
@@ -83,7 +98,11 @@ async function keyOf({ http }: Context, { url, token }: Server): Promise<string>
   return key
 }
 
-async function tellServer(context: Context, server: Server, address: PushAddress): Promise<void> {
+async function tellServer(
+  context: Context,
+  server: ServerPlace,
+  address: PushAddress,
+): Promise<void> {
   const { endpoint, keys, service } = address
   await askServer(context, server, 'push.add', { endpoint, keys }, patience)
   const { url, id: place } = server
@@ -91,7 +110,7 @@ async function tellServer(context: Context, server: Server, address: PushAddress
   context.changed('settings')
 }
 
-export async function leavePush(context: Context): Promise<void> {
+async function leave(context: Context): Promise<void> {
   const joined = await readJoined(context)
   if (!joined) return
   await context.host.push?.stop().catch(() => {})
@@ -105,14 +124,13 @@ export async function leavePush(context: Context): Promise<void> {
     )
 }
 
-/** Keeps the server up to date, because the address of this phone can change. */
-export async function renewPush(context: Context): Promise<void> {
+async function renew(context: Context): Promise<void> {
   const joined = await readJoined(context)
   if (!joined) return
   const server = await serverOf(context)
   const address = await context.host.push?.current()
   // The push service was removed, or this phone no longer belongs to that server.
-  if (!address || server?.url !== joined.url) return leavePush(context)
+  if (!address || server?.url !== joined.url) return leave(context)
   const isKnown = address.endpoint === joined.endpoint && server.id === joined.place
   if (isKnown && Math.abs(context.now() - joined.at) < day) return
   await tellServer(context, server, address)

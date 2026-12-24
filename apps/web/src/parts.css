@@ -90,8 +90,10 @@
 }
 .hero {
   width: 100%;
+  max-width: 80rem;
   max-height: min(56vh, 34rem);
   aspect-ratio: 16 / 8;
+  margin-inline: auto;
 }
 .change {
   margin-top: 1rem;
@@ -316,7 +318,7 @@ body:has(.chat-panel) .toasts {
   display: flex;
   flex-direction: column;
   /* Turned sideways, a phone has its three buttons at the side. */
-  width: min(27rem + var(--inset-right), 100vw);
+  width: min(var(--chat) + var(--inset-right), 100vw);
   padding: var(--inset-top) var(--inset-right) var(--inset-bottom) 0;
   background: var(--panel);
   color: var(--ink);
@@ -370,8 +372,9 @@ body:has(.chat-panel) .toasts {
   }
 }
 
-/* Front pages. Each theme arranges these pieces in its own way. */
+/* Front pages. Each theme arranges these pieces in its own way, and by the room that is left beside the assistant. */
 .home {
+  container-type: inline-size;
   position: relative;
   height: 100%;
   overflow-y: auto;

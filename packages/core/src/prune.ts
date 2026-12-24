@@ -1,5 +1,6 @@
 import { isKept } from './aside.ts'
 import type { System } from './context.ts'
+import { countAll } from './counts.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
 import { traceDays } from './snapshot.ts'
 
@@ -125,5 +126,6 @@ export async function prune(system: System): Promise<void> {
         (SELECT 1 FROM articles a WHERE a.id = marks.article_id)`,
       params: [now() - 180 * day, now() - traceDays * day],
     },
+    ...countAll.map((sql) => ({ sql })),
   ])
 }

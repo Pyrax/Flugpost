@@ -1,18 +1,11 @@
 import { z } from 'zod'
 import { safest, webAddress } from '../address.ts'
 import { cloudKinds } from '../clouds/types.ts'
+import { connect, connectServer, finishCloud, startCloud, syncNow } from '../connecting.ts'
 import { command, UserError } from '../context.ts'
+import { receive } from '../exchange.ts'
 import { leavePush } from '../phone-push.ts'
-import {
-  connect,
-  connectServer,
-  finishCloud,
-  receive,
-  startCloud,
-  syncNow,
-  syncState,
-  writePlace,
-} from '../places.ts'
+import { syncState, writePlace } from '../places.ts'
 
 const place = z.discriminatedUnion('kind', [
   z.object({
@@ -101,7 +94,15 @@ export const syncCommands = {
     summary: 'Give a snapshot and get the merged one back. Used by other Flugpost apps.',
     effect: 'write',
     access: 'person',
-    input: z.object({ data: z.unknown(), known: z.string().optional() }),
-    run: (context, { data, known }) => receive(context, data, known),
+    input: z.object({
+      data: z.unknown(),
+      seen: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'Names of entries that the other app has seen. Then only the latest others come back.',
+        ),
+    }),
+    run: (context, { data, seen }) => receive(context, data, seen),
   }),
 }

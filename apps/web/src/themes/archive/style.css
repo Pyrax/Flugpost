@@ -392,6 +392,8 @@
     .shine {
       display: none;
     }
+  }
+  @container (max-width: 1000px) {
     .deck {
       grid-template: auto auto auto / minmax(0, 1fr);
       gap: 1.6rem;
