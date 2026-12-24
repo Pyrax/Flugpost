@@ -56,7 +56,12 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
   const before = keptFeed(http, url)
   if (before) return [before]
   if (isPage(url)) return [describe(url, readFeed((await http(url)).text, url))]
-  return feedsBehind(url, http)
+  return feedsBehind(url, http).catch((error) => {
+    // Some old websites only know http, and few people type that.
+    const plain = url.replace('https:', 'http:')
+    if (error instanceof UserError || input.includes('://') || plain === url) throw error
+    return feedsBehind(plain, http)
+  })
 }
 
 async function feedsBehind(url: string, http: Http): Promise<FeedCandidate[]> {

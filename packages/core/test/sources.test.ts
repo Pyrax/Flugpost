@@ -304,6 +304,16 @@ test('offers the feed of a WordPress site for the link of a post, not its commen
   expect(found).toMatchObject([{ title: 'A site' }])
 })
 
+test('finds an old website that only knows http, unless someone asks for https', async () => {
+  const { http } = web({ 'http://a.example/': rss('Old') })
+  const only: typeof http = async (url, options) => {
+    if (url.startsWith('https:')) throw new TypeError('fetch failed')
+    return http(url, options)
+  }
+  expect(await discover('a.example', only)).toMatchObject([{ url: 'http://a.example/' }])
+  await expect(discover('https://a.example', only)).rejects.toThrow('fetch failed')
+})
+
 test('does not offer the feed of a whole service for a link without a feed', async () => {
   const { http } = web({
     'https://github.com/features/actions': '<p>Nothing here</p>',
