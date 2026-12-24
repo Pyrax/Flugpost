@@ -28,7 +28,9 @@ export const ruleSpec = z.object({
     .trim()
     .max(500)
     .optional()
-    .describe('Alerts only. A question an AI must answer with yes before the alert is sent.'),
+    .describe(
+      'Alerts only. A question an AI must answer with yes before the alert is sent. Empty for none.',
+    ),
 })
 export type RuleSpec = z.infer<typeof ruleSpec>
 

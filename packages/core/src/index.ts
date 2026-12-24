@@ -1,6 +1,7 @@
-export type { ChatMessage, Pending } from './ai/chat.ts'
+export type { ChatMessage } from './ai/chat.ts'
 export type { AiRole } from './ai/connections.ts'
 export type { DeviceAi, DeviceState } from './ai/device.ts'
+export type { Pending } from './ai/permission.ts'
 export { registrationsFrom } from './clouds/registrations.ts'
 export type { CloudKind } from './clouds/types.ts'
 export type { AiChange, Article, ArticleRow } from './commands/articles.ts'

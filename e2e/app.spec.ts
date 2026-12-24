@@ -26,7 +26,7 @@ test('read, bookmark and find an article again', async ({ page }) => {
   await expect(page.getByRole('link', { name: /Flamingos return/ })).toBeVisible()
 })
 
-test('the assistant changes a setting only after a yes', async ({ page }) => {
+test('the assistant changes settings and folders only after a yes', async ({ page }) => {
   await page.goto('/#/chat')
   await page.getByRole('textbox').fill('Make the app dark')
   await page.keyboard.press('Enter')
@@ -36,6 +36,14 @@ test('the assistant changes a setting only after a yes', async ({ page }) => {
   await yes.click()
   await expect(page.getByText('Done, the appearance is changed.')).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark')
+
+  await page.getByRole('textbox').fill('Sort my feeds into folders by topic.')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(/^Put into the new folder “Computers”: .*Night Desk/)).toBeVisible()
+  await yes.click()
+  await expect(page.getByText('has the four feeds about software')).toBeVisible()
+  await page.getByRole('link', { name: 'Feeds' }).first().click()
+  await expect(page.getByRole('heading', { name: 'Computers' })).toBeVisible()
 })
 
 test('no word of an answer moves while the assistant writes on', async ({ page }) => {

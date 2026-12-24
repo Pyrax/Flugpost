@@ -34,6 +34,7 @@ export const remove = command({
   summary: 'Unsubscribe from a feed. Bookmarks and notes from it are kept.',
   effect: 'danger',
   input: z.object({ id: z.string() }),
+  check: (context, { id }) => assertOwn(context, id),
   async run(context, { id }) {
     await assertOwn(context, id)
     await place(context, id, {})
@@ -45,6 +46,7 @@ export const setAside = command({
     'Set a feed aside that no longer works. It is not visited or listed until it is brought back with feeds.restore, and keeps its articles, folder and options.',
   effect: 'write',
   input: z.object({ id: z.string() }),
+  check: (context, { id }) => assertOwn(context, id),
   async run(context, { id }) {
     await assertOwn(context, id)
     await place(context, id, { isAside: true })

@@ -149,7 +149,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
         spec: {
           ...spec,
           maxPerDay: form.perDay,
-          question: kind === 'alert' && question ? question : undefined,
+          question: kind === 'alert' ? question : undefined,
         },
       })
       setBusy(false)
