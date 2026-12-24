@@ -25,7 +25,7 @@ import {
   readOnce,
 } from './permission.ts'
 
-type Stored = Message & { pending?: Pending[] }
+type Stored = Message & { pending?: Pending[]; isCut?: boolean }
 
 export interface ChatMessage {
   id: string
@@ -34,6 +34,8 @@ export interface ChatMessage {
   /** What the assistant did after it had written this. */
   steps: { name: string; summary: string; failed?: 'refused' | 'problem' }[]
   pending?: Pending[]
+  /** It broke off, or somebody stopped it. */
+  isCut?: boolean
   createdAt: number
 }
 
@@ -195,10 +197,10 @@ export async function readChat(
       const { name, steps } = calls.get(message.callId) ?? {}
       if (name && message.text !== notAsked) steps?.push(stepOf(registry, name, message))
     } else {
-      const { id, role, text, createdAt } = message
+      const { id, role, text, isCut, createdAt } = message
       const steps: ChatMessage['steps'] = []
       const { calls: made = [], pending } = message.role === 'assistant' ? message : {}
-      shown.push({ id, role, text, steps, pending, createdAt })
+      shown.push({ id, role, text, steps, pending, isCut, createdAt })
       for (const call of made)
         calls.set(call.id, {
           name: call.name === 'run' ? readCall(call).command : undefined,
@@ -325,7 +327,7 @@ async function think(
     }).catch(async (error) => {
       // Someone who stops an answer has read its beginning.
       if (signal.aborted && written.trim())
-        await append(context, chatId, { role: 'assistant', text: written }, messageId)
+        await append(context, chatId, { role: 'assistant', text: written, isCut: true }, messageId)
       throw error
     })
     const pending = await questionsIn(context, registry, answer.calls, typed)
@@ -334,6 +336,8 @@ async function think(
       text: answer.text.trim() || answer.calls.length > 0 ? answer.text : noUse,
       calls: answer.calls,
       raw: answer.raw,
+      // A call that broke off comes back to the assistant as a mistake.
+      ...(answer.isCut && answer.text.trim() && answer.calls.length === 0 ? { isCut: true } : {}),
       ...(pending.length > 0 ? { pending } : {}),
     }
     await append(context, chatId, message, messageId)
@@ -487,7 +491,7 @@ function inRows({ folders, feeds, aside, unread }: FeedList) {
 
 /** Long chats lose their oldest rounds, always at a message of the person, so tool calls keep their results. */
 function trim(messages: Stored[]): Message[] {
-  const clean = messages.map(({ pending: _, ...message }) => message as Message)
+  const clean = messages.map(({ pending: _, isCut: __, ...message }) => message as Message)
   let size = 0
   let start = clean.length
   for (let index = clean.length - 1; index >= 0; index--) {

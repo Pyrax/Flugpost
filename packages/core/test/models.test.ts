@@ -177,6 +177,13 @@ test('says so when something other than an AI answers, or only half of it arrive
   }
 })
 
+test('tells when an answer is not complete', async () => {
+  const cut = { choices: [{ delta: { content: 'A long' }, finish_reason: 'length' }] }
+  const replies = [parts(cut), said('All.')]
+  const { send } = await connected('mistral', { reply: () => replies.shift() as object })
+  for (const isCut of [true, undefined]) expect((await send('Hi'))?.isCut).toBe(isCut)
+})
+
 test('keeps a question that got no answer, and asks it again without a copy', async () => {
   const replies = [new Response('', { status: 500 }), said('Hello')]
   const { client, send } = await connected('mistral', { reply: () => replies.shift() as object })
@@ -209,7 +216,7 @@ test('keeps what was read when somebody stops an answer, and says nothing about 
   }
   const stop = (chatId: string) => client.call('chat.stop', { chatId })
   expect(await sendUntil(true, stop)).toMatchObject({
-    messages: [{ text: 'Hi' }, { text: 'Some words' }],
+    messages: [{ text: 'Hi' }, { text: 'Some words', isCut: true }],
     isUnanswered: false,
   })
   expect(await sendUntil(false, stop)).toMatchObject({

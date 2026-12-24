@@ -15,7 +15,9 @@ export interface Panel {
 
 export const chatPanel = store<Panel>({ open: false })
 
-type Answer = Pick<ChatMessage, 'id' | 'text' | 'steps' | 'pending'> & { isWriting?: boolean }
+type Answer = Pick<ChatMessage, 'id' | 'text' | 'steps' | 'pending' | 'isCut'> & {
+  isWriting?: boolean
+}
 
 /** A question with everything the assistant wrote and did for it. */
 export interface Turn {

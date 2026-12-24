@@ -219,7 +219,7 @@ const TurnView = ({
   </section>
 )
 
-function Answer({ text, steps, pending, isWriting = false }: Turn['answers'][number]) {
+function Answer({ text, steps, pending, isCut, isWriting = false }: Turn['answers'][number]) {
   const { chatId } = chatPanel.use()
   const shown = useWriting(text, isWriting)
   const isWhole = shown === text
@@ -233,6 +233,9 @@ function Answer({ text, steps, pending, isWriting = false }: Turn['answers'][num
             <Spinner /> {t('Thinking')}
           </span>
         )
+      )}
+      {isWhole && isCut && (
+        <p className="text-muted text-sm">{t('This answer is not complete.')}</p>
       )}
       {isWhole && <Steps steps={steps} />}
       {isWhole && pending && chatId && (
