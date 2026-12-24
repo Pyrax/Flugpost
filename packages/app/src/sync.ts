@@ -4,7 +4,6 @@ import { useClient, useData, useRun } from './data.ts'
 import { t } from './language.ts'
 import { toast } from './toast.ts'
 
-export type { CloudKind } from '@flugpost/core'
 export type PlaceKind = Input<'sync.connect'>['kind']
 type SyncState = Output<'sync.state'>
 
@@ -93,6 +92,8 @@ export interface Storage {
 const mailHint =
   'The user name is your e-mail address. With two-factor sign-in, you need an app password.'
 
+const pcloudHint = 'pCloud allows this in paid plans, and only without two-factor sign-in.'
+
 const nextcloud: Storage = {
   id: 'nextcloud',
   name: 'Nextcloud',
@@ -111,13 +112,13 @@ export const storages: Storage[] = [
     id: 'pcloud-eu',
     name: 'pCloud, Europe',
     address: () => 'https://ewebdav.pcloud.com',
-    hint: 'pCloud allows this in paid plans, and only without two-factor sign-in.',
+    hint: pcloudHint,
   },
   {
     id: 'pcloud-us',
     name: 'pCloud, USA',
     address: () => 'https://webdav.pcloud.com',
-    hint: 'pCloud allows this in paid plans, and only without two-factor sign-in.',
+    hint: pcloudHint,
   },
   {
     id: 'magentacloud',

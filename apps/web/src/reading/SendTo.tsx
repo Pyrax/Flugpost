@@ -9,7 +9,7 @@ import type { Article } from '@flugpost/core'
 import { Copy, NotebookPen, Send } from 'lucide-react'
 import { useState } from 'react'
 import { navigate } from '../app/router.ts'
-import { Button, Dialog, Loading, Spinner } from '../ui/index.tsx'
+import { Button, Dialog, Loading, Spinner, WebLink } from '../ui/index.tsx'
 import { useArticleActions } from './actions.ts'
 
 /** The article someone wants to pass on. Opens the dialog below. */
@@ -110,16 +110,9 @@ const Links = ({
 }) => (
   <div className="flex flex-wrap gap-x-4 gap-y-2.5 text-[0.9375rem]">
     {[...own, ...shareLinks].map((link) => (
-      <a
-        key={link.name + link.url}
-        className="link"
-        href={shareUrl(link, article)}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={close}
-      >
+      <WebLink key={link.name + link.url} href={shareUrl(link, article)} onClick={close}>
         {link.name}
-      </a>
+      </WebLink>
     ))}
   </div>
 )

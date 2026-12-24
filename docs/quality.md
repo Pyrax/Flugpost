@@ -21,7 +21,7 @@ The packages for Android and Linux take minutes to build. GitHub builds and meas
 | Duplicated lines                | 0.5 %                                            | [.jscpd.json](../.jscpd.json)               |
 | Size of each app                | about a tenth above its size on 24 December 2026 | [scripts/measure.ts](../scripts/measure.ts) |
 
-Complexity is [cognitive complexity](https://redirect.sonarsource.com/doc/cognitive-complexity.html): every branch and loop counts, and counts more the deeper it is nested. Lines are lines of code: Biome leaves out text between tags, comments and long strings, so a file or a screen can look longer than its number. Tests may be as long and complex as they like. Rust and Kotlin are few lines so far and only checked for copies.
+Complexity is [cognitive complexity](https://redirect.sonarsource.com/doc/cognitive-complexity.html): every branch and loop counts, and counts more the deeper it is nested. Lines are lines of code: Biome leaves out text between tags, comments and long strings, so a file or a screen can look longer than its number. Tests may be as long and complex as they like. No other file has an exception, and a `biome-ignore` comment for one of these limits fails too. Rust and Kotlin are few lines so far and only checked for copies.
 
 The total of lines and packages has no limit and only shows where the project is going.
 
@@ -32,12 +32,6 @@ The total of lines and packages has no limit and only shows where the project is
 3. **Copied:** give it one place, for the logic of the screens in `packages/app`.
 4. **Too large:** `pnpm --filter @flugpost/web build` lists every file. Load what few people need only when they need it, and look for a smaller package.
 5. **Worth it:** raise the limit in the same commit and say in its message what people get for it. The history of [scripts/measure.ts](../scripts/measure.ts) then tells how the apps grew.
-
-## Exceptions
-
-Some files were above a limit before there was one. They are listed at the end of [biome.json](../biome.json). `known` in [scripts/measure.ts](../scripts/measure.ts) holds how many places there are and how bad the worst of them is, so neither can grow. Once a file is within the limits, take it off the list and lower the number, the table says when.
-
-No file should join them, and a `biome-ignore` comment for one of these limits fails too.
 
 ## How it grew
 

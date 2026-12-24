@@ -180,12 +180,17 @@ async function readLimited(
   }
   const chunks: Uint8Array[] = []
   let size = 0
-  for await (const chunk of (response.body ?? []) as AsyncIterable<Uint8Array>) {
-    size += chunk.length
-    chunks.push(chunk)
-    if (size <= maxBytes) continue
+  // An iPhone can only loop over a body from iOS 27 on.
+  const reader = response.body?.getReader()
+  while (reader && size <= maxBytes) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    chunks.push(value)
+  }
+  if (size > maxBytes) {
+    await reader?.cancel()
     if (!onlyStart) throw new UserError('This page is too large.')
-    break // Leaving the loop also ends the transfer.
   }
   const bytes = new Uint8Array(size)
   let at = 0

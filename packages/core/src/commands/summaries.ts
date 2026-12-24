@@ -69,10 +69,13 @@ const visit = command({
   input: z.object({}),
   async run(context): Promise<Summary | null> {
     const { db, userId, now } = context
-    const visit = await readValue<Visit>(db, userId, visitKey)
+    const [visit, { ai }, model] = await Promise.all([
+      readValue<Visit>(db, userId, visitKey),
+      readSettings(db, userId),
+      modelFor(context, userId, 'chat'),
+    ])
     const before = visit && sinceOf(visit, now())
-    const { ai } = await readSettings(db, userId)
-    if (!ai.briefing || !before || !(await modelFor(context, userId, 'chat'))) return null
+    if (!ai.briefing || !before || !model) return null
     const id = `visit-${before}`
     const existing = await first(
       db,

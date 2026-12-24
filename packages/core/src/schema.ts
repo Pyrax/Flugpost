@@ -160,6 +160,14 @@ export const migrations: string[][] = [
     // This many articles in a row turned out to be whole already.
     'ALTER TABLE feeds ADD COLUMN without_more INTEGER NOT NULL DEFAULT 0',
   ],
+  // Unread articles are counted after every change. With all of it inside, no article and no mark is opened for that.
+  [
+    'DROP INDEX articles_by_feed',
+    'CREATE INDEX articles_by_feed ON articles (feed_id, published_at DESC, n, id, fetched_at)',
+    'CREATE INDEX marks_state ON marks (user_id, article_id, read, muted)',
+  ],
+  // Fingerprint of the file that the last visit brought, and the minutes until the next one that the file asks for.
+  ['ALTER TABLE feeds ADD COLUMN print TEXT', 'ALTER TABLE feeds ADD COLUMN ttl INTEGER'],
 ]
 
 export async function migrate(db: Db): Promise<void> {

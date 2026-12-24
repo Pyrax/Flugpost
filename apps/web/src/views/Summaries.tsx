@@ -4,6 +4,7 @@ import { longTime, plural, t } from '@flugpost/app/language'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import {
   factsOf,
+  type Length,
   lengths,
   nextSummary,
   type SummaryFilter,
@@ -24,6 +25,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { isNarrow } from '../app/platform.ts'
 import { goBack, navigate, pathOf } from '../app/router.ts'
 import { useFiles } from '../reading/actions.ts'
 import { AiText } from '../reading/Content.tsx'
@@ -49,7 +51,7 @@ export function Summaries({ id }: { id?: string }) {
   const { data: settings } = useData('settings.get')
   // Beside the list there is always one open. On a phone there is only the list.
   const shown = id ?? data?.[0]?.id
-  const isAlone = matchMedia('(max-width: 820px)').matches
+  const isAlone = isNarrow()
 
   return (
     <div className="split" data-open={Boolean(id)}>
@@ -268,7 +270,7 @@ function Create({
 }: {
   open: boolean
   /** What the list shows is what someone most likely wants. */
-  length: 'day' | 'week' | 'month'
+  length: Length
   onClose: () => void
 }) {
   const { period, topic, change, busy, write } = useNewSummary()

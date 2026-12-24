@@ -14,7 +14,7 @@ import {
   writeValue,
 } from '../settings.ts'
 import { checkSnapshot, takeSnapshot } from '../snapshot.ts'
-import { sinceOf, type Visit, visitKey } from '../visit.ts'
+import { sinceOf, type Visit, visitGap, visitKey } from '../visit.ts'
 
 const day = 86_400_000
 const home = command({
@@ -23,19 +23,28 @@ const home = command({
   effect: 'read',
   input: z.object({ at: z.number().optional().describe('Answer for this time instead of now') }),
   async run({ db, userId, now }, { at = now() }) {
-    const visit = await readValue<Visit>(db, userId, visitKey)
-    const before = visit && sinceOf(visit, at)
-    const since = before ?? at - day
+    // Found out by SQLite, because a phone answers one question sooner than two.
+    const visit = `(SELECT iif(? - (value ->> 'last') > ${visitGap}, value ->> 'last', value ->> 'since') FROM settings
+      WHERE user_id = ? AND key = '${visitKey}')`
     const mine = `FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id WHERE ifnull(m.muted, 0) = 0`
     // A feed that was just added brings its past along, which is not news.
-    const isNew = '(a.fetched_at > ? AND (a.fetched_at > s.added_at + 60000 OR a.published_at > ?))'
-    const [counts, stories] = await Promise.all([
-      first<{ unread: number; fresh: number; arrived: number }>(
+    const isNew = '(a.fetched_at > s.added_at + 60000 OR a.published_at > v.since)'
+    const [unread, counts, stories] = await Promise.all([
+      first<{ count: number }>(
         db,
-        `SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS unread, ifnull(sum(${isNew} AND ifnull(m.read, 0) = 0), 0) AS fresh,
-          ifnull(sum(${isNew}), 0) AS arrived ${mine}`,
-        [since, since, since, since, userId],
+        `SELECT count(*) AS count FROM subscriptions s JOIN articles a ON a.feed_id = s.feed_id WHERE s.user_id = ? AND s.deleted = 0
+          AND a.id NOT IN (SELECT article_id FROM marks WHERE user_id = ? AND (read = 1 OR muted = 1))`,
+        [userId, userId],
+      ),
+      first<{ before: number | null; fresh: number; arrived: number }>(
+        db,
+        `WITH v AS MATERIALIZED (SELECT before, ifnull(before, ?) AS since FROM (SELECT ${visit} AS before))
+          SELECT v.before, n.* FROM v, (SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS fresh, count(*) AS arrived
+          FROM v CROSS JOIN subscriptions s CROSS JOIN articles a ON a.feed_id = s.feed_id
+          LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
+          WHERE s.user_id = ? AND s.deleted = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > v.since AND ${isNew}) n`,
+        [at - day, at, userId, userId],
       ),
       db.all<{ storyId: string; id: string; title: string; outlets: number; publishedAt: number }>(
         `SELECT a.story_id AS storyId, a.id, a.title, count(DISTINCT a.feed_id) AS outlets, max(a.published_at) AS publishedAt
@@ -43,9 +52,10 @@ const home = command({
         [userId, at - 1.5 * day],
       ),
     ])
+    const before = counts?.before ?? undefined
     return {
       since: before,
-      unread: counts?.unread ?? 0,
+      unread: unread?.count ?? 0,
       fresh: before ? (counts?.fresh ?? 0) : 0,
       /** New since the last visit, read or not. */
       arrived: before ? (counts?.arrived ?? 0) : 0,

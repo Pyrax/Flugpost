@@ -1,0 +1,181 @@
+/*
+ * How the frame and its pages use a wide window, a narrow one and a phone. These rules are in no layer, so they win over
+ * the ones for every width.
+ */
+
+@media (max-width: 1180px) {
+  .reading {
+    grid-template-columns: var(--list) minmax(0, 1fr);
+  }
+  .reading > .tree {
+    display: none;
+  }
+}
+
+/* What someone asks about stays visible beside the assistant. The feeds step aside, see Reading.tsx, and then the list. */
+@media (min-width: 1000px) {
+  /* The front page keeps its size, but its buttons can be reached. */
+  body:has(.chat-panel) .app[data-kind="home"] > .top {
+    padding-inline-end: 28rem;
+  }
+  body:has(.chat-panel) .app:is([data-kind="reading"], [data-kind="article"], [data-kind="page"]) {
+    width: calc(100% - 27rem);
+    @media (max-width: 1240px) {
+      .split.settings[data-open="true"] {
+        grid-template-columns: minmax(0, 1fr);
+        > .list {
+          display: none;
+        }
+      }
+    }
+    .reading {
+      grid-template-columns: minmax(16rem, 0.6fr) minmax(0, 1fr);
+    }
+    @media (max-width: 1300px) {
+      .reading[data-open="true"] {
+        grid-template-columns: minmax(0, 1fr);
+        > .list {
+          display: none;
+        }
+      }
+    }
+    /* Every button of the header stays visible. */
+    @media (max-width: 1360px) {
+      .brand {
+        display: none;
+      }
+      .top {
+        gap: 0.5rem;
+      }
+      .nav {
+        gap: 0.9rem;
+      }
+    }
+    @media (max-width: 1080px) {
+      .nav {
+        gap: 0.65rem;
+        font-size: 0.9063rem;
+      }
+      .tools {
+        gap: 0;
+      }
+      .tools .icon-button {
+        min-width: 2.25rem;
+      }
+    }
+  }
+}
+
+/* What these themes have left of the navigation takes another room on every page. So it starts from the right, and stays. */
+@media (min-width: 821px) {
+  :is([data-theme="altitude"], [data-theme="night-market"]) {
+    .nav {
+      margin-inline-start: auto;
+    }
+    .tools {
+      margin-inline-start: 0;
+    }
+  }
+}
+
+@media (min-width: 820.02px) and (max-width: 1080px) {
+  .top,
+  .nav {
+    gap: 1rem;
+  }
+}
+
+/* Without tabs, the lists and pages themselves end at the bars of the phone. The first screen has a bar of its own. */
+@media (min-width: 820.02px) {
+  .app:not([data-kind="welcome"]) {
+    padding-bottom: var(--inset-bottom);
+  }
+  .app:has(> .speech) .reader-body {
+    padding-bottom: 6rem;
+  }
+}
+
+@media (max-width: 820px) {
+  .top {
+    gap: 0.5rem;
+  }
+  .tools .icon-button {
+    min-width: min(2.5rem, 11vw);
+  }
+  .top > .nav {
+    display: none;
+  }
+  .tabs {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    padding-bottom: var(--inset-bottom);
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    font-size: min(0.75rem, 3.1vw);
+    font-weight: 500;
+  }
+  .tabs svg {
+    width: 1.35rem;
+    height: 1.35rem;
+    stroke-width: 1.9;
+  }
+  .tabs > a {
+    display: grid;
+    place-content: center;
+    place-items: center;
+    gap: 0.2rem;
+    min-width: 0;
+    height: 3.75rem;
+    white-space: nowrap;
+    color: var(--muted);
+  }
+  .tabs > a[aria-current] {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .reading,
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.reading, .split)[data-open="false"] > .article,
+  .split[data-open="true"] > .list,
+  :root:not([data-glide="in"]) .reading[data-open="true"] > .list {
+    display: none;
+  }
+  .page {
+    padding-bottom: 2rem;
+  }
+  .toasts,
+  .speech {
+    inset-block-end: calc(4.5rem + var(--inset-bottom));
+  }
+  .speech {
+    inset-inline: 1rem;
+  }
+  :root:not([data-glide="in"]) .app[data-alone="text"] > .tabs,
+  :root:not([data-glide="in"]) .app[data-alone] > .top,
+  /* The keyboard covers the tabs instead of pushing them up. */
+  :root[data-keyboard] .tabs {
+    display: none;
+  }
+  /* In the Android app it lies on the page that it came from for a moment, see glide.ts. */
+  .app[data-alone] .article {
+    background: var(--bg);
+  }
+  /* Nothing is above and below an article, so it keeps away from the bars of the phone itself. */
+  .app[data-alone] .reader-tools {
+    min-height: calc(3.5rem + var(--inset-top));
+    padding-top: var(--inset-top);
+  }
+  .reader-body {
+    padding-bottom: calc(4rem + var(--inset-bottom));
+  }
+  .app[data-alone="text"] > .speech {
+    inset-block-end: calc(0.75rem + var(--inset-bottom));
+  }
+  /* What stands at the end of an article can be reached above the bar of the voice. */
+  .app:has(> .speech) .reader-body {
+    padding-bottom: calc(5rem + var(--inset-bottom));
+  }
+}

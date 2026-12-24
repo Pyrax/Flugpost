@@ -4,6 +4,7 @@ import { during, toast } from '@flugpost/app/toast'
 import { type Client, type CommandName, type Plugin, parseContent, toText } from '@flugpost/core'
 import { complete } from '@flugpost/core/address'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { asData } from '../app/photos.ts'
 import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
 import { Button, Empty, saveFile, toClipboard } from '../ui/index.tsx'
@@ -32,14 +33,6 @@ const pluginColors = [
   ...['bg', 'panel', 'raised', 'ink', 'muted', 'line', 'accent', 'on-accent', 'ai'],
   ...['alert', 'alert-fill', 'on-alert-fill'],
 ]
-
-const asData = (blob: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = reject
-    reader.readAsDataURL(blob)
-  })
 
 const fonts = new Map<string, Promise<string>>()
 
@@ -332,16 +325,18 @@ function ArticlePanel({ about, plugin }: { about: About; plugin: Plugin }) {
   useEffect(() => {
     if (!box.current) return
     let connection: ReturnType<typeof connect> | undefined
+    let isOver = false
     const frame = frameFor(plugin)
     frame.className = 'size-full border-0'
     void about
       .then((article) => {
-        if (!box.current) return
+        if (isOver || !box.current) return
         connection = connect(frame, plugin, client, 'panel', { article }, setHeight)
         box.current.replaceChildren(frame)
       })
       .catch(() => {})
     return () => {
+      isOver = true
       connection?.close()
       frame.remove()
     }

@@ -1,14 +1,14 @@
 import { t } from '@flugpost/app/language'
 import { knowsSwipes, swipeHints, swipes } from '@flugpost/app/swipes'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { isTouch } from '../app/platform.ts'
 import { keepTaps } from '../ui/taps.ts'
-import { articleAt, useQuickActions } from './quick.tsx'
+import { articleAt, type Quick, useQuickActions } from './quick.tsx'
 
 const far = 84
 const slack = 14
 const back = 200
 
-type Quick = NonNullable<ReturnType<ReturnType<typeof useQuickActions>>['read']>
 interface Swipe {
   isRight: boolean
   /** What letting go would do. */
@@ -102,16 +102,15 @@ export function Swipes() {
         timer = undefined
       }, back)
     }
-    box.addEventListener('pointerdown', onDown)
-    box.addEventListener('pointermove', onMove)
-    box.addEventListener('pointerup', onEnd)
-    box.addEventListener('pointercancel', onEnd)
+    const listeners = new AbortController()
+    const { signal } = listeners
+    box.addEventListener('pointerdown', onDown, { signal })
+    box.addEventListener('pointermove', onMove, { signal })
+    box.addEventListener('pointerup', onEnd, { signal })
+    box.addEventListener('pointercancel', onEnd, { signal })
     return () => {
       clear()
-      box.removeEventListener('pointerdown', onDown)
-      box.removeEventListener('pointermove', onMove)
-      box.removeEventListener('pointerup', onEnd)
-      box.removeEventListener('pointercancel', onEnd)
+      listeners.abort()
     }
   }, [])
 
@@ -136,7 +135,7 @@ export function SwipeHint() {
   const choice = swipes.use()
   const [isShown, setShown] = useState(false)
   // It does not go away under the finger that just swiped, only with the next look at the page.
-  useLayoutEffect(() => setShown(!knowsSwipes.get() && matchMedia('(pointer: coarse)').matches), [])
+  useLayoutEffect(() => setShown(!knowsSwipes.get() && isTouch()), [])
   if (!isShown) return null
   return (
     <div className="swipe-hint">

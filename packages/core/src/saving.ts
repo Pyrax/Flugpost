@@ -1,5 +1,6 @@
 import type { MarkdownFile } from './careful.ts'
 import { type Article, articleCommands, wholeArticle } from './commands/articles.ts'
+import { paragraphs } from './connectors/texts.ts'
 import type { Item } from './connectors/types.ts'
 import { escapeText, firstLine, toMarkdown } from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
@@ -55,8 +56,6 @@ const tagName = (text: string) =>
     .replace(/[^\p{L}\p{N}/_-]+/gu, '-')
     .replace(/^-+|-+$/g, '')
 const tagsOf = (...lists: string[][]) => [...new Set(lists.flat().map(tagName).filter(Boolean))]
-const joined = (parts: (string | null | undefined | false)[]) =>
-  `${parts.filter(Boolean).join('\n\n')}\n`
 
 /** What the AI wrote about an article, in words that stand beside it outside of Flugpost. */
 function aiNote({ ai, change }: Article): Pick<Item, 'ai' | 'originalTitle'> {
@@ -111,14 +110,14 @@ export async function articleItem(
     file: {
       path: `${name}.md`,
       otherPath: `${name} (${cut(fileName(feedTitle), 60)}, ${id.slice(0, 4)}).md`,
-      content: joined([
+      content: `${paragraphs(
         front,
         `# ${escapeText(title)}`,
         url ? `[${escapeText(feedTitle)}](${url})` : escapeText(feedTitle),
         noteText && `## Note\n\n${noteText}`,
         noteText && '## Article',
         body,
-      ]),
+      )}\n`,
       source: { kind: 'article', id },
     },
   }
@@ -148,13 +147,11 @@ export async function summaryItem(
       `${index + 1}. ${source.url ? `[${escapeText(source.title)}](${source.url})` : escapeText(source.title)} (${escapeText(source.outlet)})`,
   )
   const ai = summary.model ? 'Written by AI.' : undefined
-  const body = [
+  const body = paragraphs(
     ai && `*${ai}*`,
     content,
     sources.length > 0 && `## Sources\n\n${sources.join('\n')}`,
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  )
   const name = `Summaries/${day} ${fileName(title)}`
   return {
     id,
@@ -169,7 +166,7 @@ export async function summaryItem(
     file: {
       path: `${name}.md`,
       otherPath: `${name} (${kind}).md`,
-      content: joined([front, `# ${escapeText(title)}`, body]),
+      content: `${paragraphs(front, `# ${escapeText(title)}`, body)}\n`,
       source: { kind: 'summary', id },
     },
   }

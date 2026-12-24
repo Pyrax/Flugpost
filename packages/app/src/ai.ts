@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
 import { number, t } from './language.ts'
+import { choices } from './settings.ts'
 import { toast } from './toast.ts'
 
 export type AiState = Output<'ai.state'>
@@ -156,15 +157,11 @@ export function useAiChoices() {
   const { data: settings } = useData('settings.get')
   if (!ai?.ready.texts || !settings) return undefined
   const usual = (value: string) => t('As usual ({value})', { value: value.toLowerCase() })
-  const titles = { never: t('Never'), clickbait: t('Only clickbait'), always: t('Always') }
+  const titles = choices.titles()
+  const usualTitles = new Map(titles).get(settings.ai.titles) ?? ''
   return {
     language: settings.ai.language,
-    titles: [
-      ['', usual(titles[settings.ai.titles])],
-      ['never', titles.never],
-      ['clickbait', titles.clickbait],
-      ['always', titles.always],
-    ] as [string, string][],
+    titles: [['', usual(usualTitles)], ...titles] as [string, string][],
     summaries: [
       ['', usual(settings.ai.summaries ? t('Yes') : t('No'))],
       ['yes', t('Yes')],
@@ -172,6 +169,7 @@ export function useAiChoices() {
     ] as [string, string][],
   }
 }
+
 /** Yes, no or nothing, as the value of a choice. */
 export const answerOf = (value: boolean | null | undefined) =>
   value === undefined || value === null ? '' : value ? 'yes' : 'no'

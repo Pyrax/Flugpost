@@ -127,9 +127,9 @@ const nameOf = (place: Place) =>
       : clouds[place.kind].name
 
 export async function syncState(context: Context): Promise<SyncState> {
-  const place = await readPlace(context)
+  const [place, progress] = await Promise.all([readPlace(context), readProgress(context)])
   if (!place) return {}
-  const { at, error, signedOut, isFull } = (await readProgress(context)) ?? {}
+  const { at, error, signedOut, isFull } = progress ?? {}
   return {
     kind: place.kind,
     name: nameOf(place),

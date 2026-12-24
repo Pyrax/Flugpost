@@ -21,6 +21,8 @@ export function loadTheme(id: ThemeId): Promise<ThemeModule> {
       return theme
     })
   loading.set(id, known)
+  // Without a connection it fails, and the next try loads it again.
+  known.catch(() => loading.delete(id))
   return known
 }
 

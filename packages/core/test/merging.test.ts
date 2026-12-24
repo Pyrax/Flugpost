@@ -381,6 +381,24 @@ test('the file of a broken device still counts, also when the first try fails', 
   expect(JSON.stringify(await tablet.client.call('data.export', {}))).toContain('The last one')
 })
 
+test('hides what a new rule names, also when the app was closed while the rule arrived', async () => {
+  const { laptop, phone } = await pair()
+  await laptop.client.call('feeds.add', { url: beta })
+  await laptop.client.call('articles.mark', { ids: [await laptop.idOf('Three')], bookmarked: true })
+  await laptop.client.call('rules.save', { kind: 'mute', name: 'Twos', spec: { terms: ['two'] } })
+  await laptop.sync()
+  const { db } = phone.engine.system
+  const { batch } = db
+  db.batch = (statements) =>
+    statements.some(({ sql }) => sql.includes('INTO articles '))
+      ? Promise.reject(new Error('closed'))
+      : batch.call(db, statements)
+  await phone.client.call('sync.now', {})
+  db.batch = batch
+  await phone.sync()
+  expect(await phone.titles()).toEqual(['Three', 'One'])
+})
+
 const writeSummary = ({ engine }: Device, name: string, time: number) =>
   engine.system.db.run(
     `INSERT INTO summaries (id, user_id, kind, title, content, sources, articles, starts_at, ends_at, created_at)

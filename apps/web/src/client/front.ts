@@ -1,6 +1,6 @@
 import { packFront, unpackFront } from '@flugpost/app/front'
 import type { Client } from '@flugpost/core'
-import { keptPhotos } from '../app/photos.ts'
+import { asData, keptPhotos } from '../app/photos.ts'
 
 const frontKey = 'flugpost:front'
 const photosKey = 'flugpost:photos'
@@ -58,10 +58,5 @@ async function pack(
   canvas.getContext('2d')?.drawImage(picture, 0, 0, canvas.width, canvas.height)
   const small = await canvas.convertToBlob({ type: 'image/webp', quality: 0.8 })
   if (small.size > largest) return
-  return new Promise((done, fail) => {
-    const reader = new FileReader()
-    reader.onload = () => done(String(reader.result))
-    reader.onerror = () => fail(reader.error)
-    reader.readAsDataURL(small)
-  })
+  return asData(small)
 }

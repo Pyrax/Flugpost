@@ -115,18 +115,18 @@ function termSql(
 
   const like = (what: string, pattern: string) => `${what} LIKE ${put(pattern)} ESCAPE '\\'`
   const inFullText = (query: string) =>
-    `${a}.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ${put(query)})`
+    `+${a}.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ${put(query)})`
   const inAiText = (what: string) =>
-    `${a}.id IN (SELECT article_id FROM ai_texts WHERE user_id = ${put(userId)} AND hidden = 0 AND ${like(what, `%${part}%`)})`
+    `+${a}.id IN (SELECT article_id FROM ai_texts WHERE user_id = ${put(userId)} AND hidden = 0 AND ${like(what, `%${part}%`)})`
   const outlet = 'coalesce(x.title, f.title)'
   const inOutlet = () =>
-    `${a}.feed_id IN (SELECT f.id FROM feeds f LEFT JOIN subscriptions x ON x.feed_id = f.id AND x.user_id = ${put(userId)}
+    `+${a}.feed_id IN (SELECT f.id FROM feeds f LEFT JOIN subscriptions x ON x.feed_id = f.id AND x.user_id = ${put(userId)}
       WHERE ${like(outlet, `${part}%`)} OR ${like(outlet, `% ${part}%`)}
       OR ${like('f.site_url', `%//${text.includes('.') ? '%' : ''}${part}%`)})`
 
   switch (field) {
     case 'folder':
-      return `${a}.feed_id IN (SELECT y.feed_id FROM subscriptions y JOIN folders g ON g.id = y.folder_id
+      return `+${a}.feed_id IN (SELECT y.feed_id FROM subscriptions y JOIN folders g ON g.id = y.folder_id
         WHERE y.user_id = ${put(userId)} AND y.deleted = 0 AND ${like('g.name', `%${part}%`)})`
     case 'title':
       if (hasSigns) return like(`${a}.title`, `%${part}%`)
@@ -158,8 +158,24 @@ function termSql(
   return `(${inFullText(phrase)} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
 }
 
-/** Whoever stores an article also has to tell the index, or a search never finds it. */
+/**
+ * Whoever stores an article also has to tell the index, or a search never finds it. The text of one that is gone goes to
+ * the number 0, which no article has. A "select" would make SQLite write the index to the disk for each article by
+ * itself, which takes twice as long.
+ */
 export const indexStatement = (
+  id: string,
+  title: string,
+  excerpt: string,
+  text: string,
+): Statement => ({
+  sql: `INSERT OR REPLACE INTO articles_fts (rowid, title, excerpt, content)
+    VALUES (ifnull((SELECT n FROM articles WHERE id = ?), 0), ?, ?, ?)`,
+  params: [id, title, excerpt, text.slice(0, 50_000)],
+})
+
+/** The same for one that may not be there, or that has another text there. */
+export const indexMissingStatement = (
   id: string,
   title: string,
   excerpt: string,

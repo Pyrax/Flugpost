@@ -99,7 +99,8 @@ export function scheduleLine(
   return t('The next one comes on {day} at {at}.', { day: fullDate(next.getTime()), at })
 }
 
-export const lengths = (): ['day' | 'week' | 'month', string][] => [
+export type Length = 'day' | 'week' | 'month'
+export const lengths = (): [Length, string][] => [
   ['day', t('Last day')],
   ['week', t('Last week')],
   ['month', t('Last month')],
@@ -108,7 +109,7 @@ export const lengths = (): ['day' | 'week' | 'month', string][] => [
 /** Asks for a summary right now. */
 export function useNewSummary() {
   const run = useRun()
-  const [form, setForm] = useState({ period: 'day' as 'day' | 'week' | 'month', topic: '' })
+  const [form, setForm] = useState({ period: 'day' as Length, topic: '' })
   const [busy, setBusy] = useState(false)
   return {
     ...form,
