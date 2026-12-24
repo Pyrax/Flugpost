@@ -78,6 +78,8 @@ export function dayOf(text: string): number {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime()
   }
+  // Programs and assistants write the time as well.
+  if (/^\d{4}-\d\d-\d\dT/.test(text)) return Date.parse(text)
   const date = text.replace(/^(\d\d?)\.(\d\d?)\.(\d{4})$/, '$3-$2-$1')
   if (!/^\d{4}(?:-\d\d?){0,2}$/.test(date)) return Number.NaN
   const [year = 0, month = 1, day = 1] = date.split('-').map(Number)

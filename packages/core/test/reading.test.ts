@@ -608,6 +608,7 @@ test('searches in texts and outlets, with exceptions and filters', async () => {
   expect(await search('"new language"')).toEqual(['Rust'])
   expect(await search('site:alpha before:2026-12-22')).toEqual(['Python', 'C++'])
   expect(await search('site:alpha before:22.12.2026')).toEqual(['Python', 'C++'])
+  expect(await search('site:alpha before:2026-12-22T00:00:00')).toEqual(['Python', 'C++'])
   expect(await search('after:12.1.2026 before:2027')).toHaveLength(3)
   expect(await search('before:31.11.2026 OR after:tuesday')).toEqual([])
   expect(await search('feed:alpha intitle:python')).toEqual(['Python'])
