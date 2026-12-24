@@ -18,6 +18,7 @@ import {
   Archive,
   ArrowDown,
   ArrowUp,
+  ArrowUpToLine,
   Download,
   Ellipsis,
   FolderPlus,
@@ -401,11 +402,13 @@ function FeedRow(props: FeedActions) {
 function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) {
   const run = useRun()
   const { id, name } = folder
-  const move = (step: -1 | 1) => {
-    const ids = folders.map((folder) => folder.id)
-    const at = ids.indexOf(id)
-    ids.splice(at + step, 0, ...ids.splice(at, 1))
-    void run('folders.sort', { ids })
+  const ids = folders.map((folder) => folder.id)
+  const at = ids.indexOf(id)
+  const move = (to: number) =>
+    run('folders.sort', { ids: ids.toSpliced(at, 1).toSpliced(to, 0, id) })
+  const lift = async () => {
+    // It leaves the screen with that, so somebody should read where it is.
+    if ((await move(0)) !== false) toast(t('{name} is at the top now', { name }))
   }
   return (
     <div className="whole-line flex items-center gap-2 border-line border-b pb-1.5">
@@ -417,17 +420,23 @@ function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) 
       <FolderMenu
         folder={folder}
         more={[
+          // From the second place, moving up does the same.
+          at > 1 && {
+            label: t('Move to the top'),
+            icon: <ArrowUpToLine />,
+            run: () => void lift(),
+          },
           {
             label: t('Move up'),
             icon: <ArrowUp />,
-            disabled: id === folders[0]?.id,
-            run: () => move(-1),
+            disabled: at === 0,
+            run: () => void move(at - 1),
           },
           {
             label: t('Move down'),
             icon: <ArrowDown />,
-            disabled: id === folders.at(-1)?.id,
-            run: () => move(1),
+            disabled: at === ids.length - 1,
+            run: () => void move(at + 1),
           },
         ]}
       />

@@ -104,6 +104,7 @@ const sentences: Record<
   'folders.remove': [
     (_, what) => t('Delete {folder}. Its feeds stay.', { folder: inFolder(what) }),
   ],
+  'folders.restore': [(_, what) => t('Bring back {folder}', { folder: inFolder(what) })],
   'folders.sort': [(_, what) => t('Put the folders in this order: {what}', { what })],
   'folders.update': [(_, what) => t('Change {folder}', { folder: inFolder(what) })],
   'packages.follow': [() => t('Follow the new versions of these packages')],

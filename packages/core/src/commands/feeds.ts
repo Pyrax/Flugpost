@@ -548,10 +548,14 @@ const sortFolders = command({
 })
 
 const removeFolder = command({
-  summary: 'Delete a folder. Its feeds are kept.',
+  summary: 'Delete a folder. Its feeds are kept, and their ids are the answer.',
   effect: 'danger',
   input: z.object({ id: z.string() }),
   async run({ db, userId, now, changed }, { id }) {
+    const inside = await db.all<{ id: string }>(
+      'SELECT feed_id AS id FROM subscriptions WHERE user_id = ? AND folder_id = ?',
+      [userId, id],
+    )
     await db.batch([
       {
         sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?',
@@ -561,6 +565,36 @@ const removeFolder = command({
         // Only a little later, because nobody chose anything for these feeds. What another device did with them wins.
         sql: 'UPDATE subscriptions SET folder_id = NULL, folder_changed_at = folder_changed_at + 1 WHERE user_id = ? AND folder_id = ?',
         params: [userId, id],
+      },
+    ])
+    changed('feeds')
+    return { feeds: inside.map(({ id }) => id) }
+  },
+})
+
+const restoreFolder = command({
+  summary: 'Bring back a folder that was deleted, with its options and these feeds',
+  effect: 'write',
+  input: z.object({ id: z.string(), feeds: z.array(z.string()).max(5000).default([]) }),
+  async run(context, { id, feeds }) {
+    const { db, userId, now, changed } = context
+    const old = await first<{ name: string }>(
+      db,
+      'SELECT name FROM folders WHERE user_id = ? AND id = ? AND deleted = 1',
+      [userId, id],
+    )
+    if (!old) return
+    if (await findFolder(context, old.name)) throw new UserError(nameIsTaken)
+    await db.batch([
+      {
+        sql: 'UPDATE folders SET deleted = 0, updated_at = max(?, updated_at + 1) WHERE user_id = ? AND id = ?',
+        params: [now(), userId, id],
+      },
+      {
+        // One that somebody has put into another folder since then stays there.
+        sql: `UPDATE subscriptions SET folder_id = ?, folder_changed_at = folder_changed_at + 1
+          WHERE user_id = ? AND folder_id IS NULL AND feed_id IN (SELECT value FROM json_each(?))`,
+        params: [id, userId, JSON.stringify(feeds)],
       },
     ])
     changed('feeds')
@@ -585,4 +619,5 @@ export const feedCommands = {
   'folders.update': updateFolder,
   'folders.sort': sortFolders,
   'folders.remove': removeFolder,
+  'folders.restore': restoreFolder,
 }

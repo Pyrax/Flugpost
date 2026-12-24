@@ -297,8 +297,8 @@ async function unknownIn(
   const wanted = idsIn(name, input)
   const found = await lookUp(context, wanted)
   const known = new Set([
-    // What was unsubscribed can come back.
-    ...found.filter(({ isGone }) => !isGone || name === 'feeds.restore').map(keyOf),
+    // What was unsubscribed or deleted can come back.
+    ...found.filter(({ isGone }) => !isGone || name.endsWith('.restore')).map(keyOf),
     // A rule may go on naming a feed or folder that is gone.
     ...idsIn(name, before).map(keyOf),
   ])
