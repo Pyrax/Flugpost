@@ -1,11 +1,21 @@
 import { type Context, UserError } from '../context.ts'
 import { github, repoOf } from './files.ts'
-import { at, basic, bearer, parsed, pick, request } from './request.ts'
+import { at, basic, bearer, detailOf, parsed, pick, request } from './request.ts'
 import { asMarkdown, cut, issueText, linked, plain, said, toHtml } from './texts.ts'
 import type { Connector } from './types.ts'
 
 const key = { id: 'key', label: 'Key', secret: true }
 const labels = { id: 'labels', label: 'Labels', optional: true, placeholder: 'news, security' }
+
+/** Accepts the address of a project on this server as well as its path. */
+const pathOf = (text: string, url: string) => {
+  const bare = (address: string) => address.replace(/^https?:\/\//i, '')
+  const server = bare(at(url, '/'))
+  return (bare(text).startsWith(server) ? bare(text).slice(server.length) : text)
+    .replace(/(\/-\/|[?#]).*$/, '')
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/\.git$/, '')
+}
 
 /** Where something should happen with an article. */
 export const work: Connector[] = [
@@ -23,7 +33,11 @@ export const work: Connector[] = [
         // The name of a task has room for 500 signs, which a long address alone can fill.
         json:
           linked(item).length <= 500
-            ? { content: linked(item), description: cut(said(item), 2000) }
+            ? {
+                content: linked(item),
+                // A summary has no address to open, so all of it goes here. There is room for 16383 signs.
+                description: item.kind === 'summary' ? plain(item, 16_000) : cut(said(item), 2000),
+              }
             : { content: cut(item.title, 480), description: plain(item, 2000) },
       })
     },
@@ -32,7 +46,7 @@ export const work: Connector[] = [
     id: 'github',
     name: 'GitHub issues',
     group: 'work',
-    help: 'For example an issue for every alert about a vulnerability. The token needs the permission Issues: Read and write.',
+    help: 'For example an issue for every alert about a vulnerability. The token needs access to the repository and the permission Issues: Read and write.',
     link: 'https://github.com/settings/personal-access-tokens/new',
     fields: [
       { id: 'repo', label: 'Repository', placeholder: 'name/repository' },
@@ -43,7 +57,15 @@ export const work: Connector[] = [
     async send(context, { repo = '', key, labels = '' }, item) {
       await request(context, `https://api.github.com/repos/${repoOf(repo)}/issues`, {
         headers: github(key),
-        json: { title: cut(item.title, 250), body: issueText(item), labels: wordsOf(labels) },
+        json: {
+          title: cut(item.title, 250),
+          // GitHub leaves a trace in every issue that is linked. This address of theirs leads there without one.
+          body: issueText(item).replace(
+            /https:\/\/github\.com\/(?=[\w.-]+\/[\w.-]+\/(issues|pull|discussions)\/\d)/g,
+            'https://redirect.github.com/',
+          ),
+          labels: wordsOf(labels),
+        },
       })
     },
   },
@@ -60,7 +82,8 @@ export const work: Connector[] = [
     ],
     suggests: {},
     async send(context, { url = '', project = '', key = '', labels = '' }, item) {
-      await request(context, at(url, `/api/v4/projects/${encodeURIComponent(project)}/issues`), {
+      const id = encodeURIComponent(pathOf(project, url))
+      await request(context, at(url, `/api/v4/projects/${id}/issues`), {
         headers: { 'PRIVATE-TOKEN': key },
         json: { title: cut(item.title, 250), description: issueText(item), labels },
       })
@@ -78,7 +101,7 @@ export const work: Connector[] = [
     ],
     suggests: {},
     async send(context, { url = '', repo = '', key }, item) {
-      await request(context, at(url, `/api/v1/repos/${repoOf(repo)}/issues`), {
+      await request(context, at(url, `/api/v1/repos/${repoOf(pathOf(repo, url))}/issues`), {
         headers: { Authorization: `token ${key}` },
         json: { title: cut(item.title, 250), body: issueText(item) },
       })
@@ -121,18 +144,25 @@ export const work: Connector[] = [
     ],
     suggests: {},
     async prepare(context, values) {
-      const projects = parsed<{ id: string; shortName: string; name: string }[]>(
-        await request(
-          context,
-          at(values.url ?? '', '/api/admin/projects?fields=id,shortName,name&$top=1000'),
-          { method: 'GET', headers: { ...bearer(values.key), Accept: 'application/json' } },
-        ),
+      // People copy the address of the page they are on.
+      const url = (values.url ?? '').replace(
+        /(\w)\/(issues?|articles|agiles|projects|dashboard)([/?#].*)?$/,
+        '$1',
       )
+      const projects = parsed<{ id: string; shortName: string; name: string }[]>(
+        await request(context, at(url, '/api/admin/projects?fields=id,shortName,name&$top=1000'), {
+          method: 'GET',
+          headers: { ...bearer(values.key), Accept: 'application/json' },
+        }),
+      )
+      // Only the whole name counts, because PR is also a part of "Demo project".
+      const wanted = values.project?.toLowerCase()
       const project =
-        pick(projects, values.project, ({ shortName }) => shortName) ??
-        pick(projects, values.project, ({ name }) => name)
-      if (!project) throw new UserError('YouTrack has no project with this name.')
-      return { ...values, projectId: project.id }
+        projects.find(({ shortName }) => shortName.toLowerCase() === wanted) ??
+        projects.find(({ name }) => name.toLowerCase() === wanted)
+      if (!project)
+        throw new UserError('Your account sees no project with this short name in YouTrack.')
+      return { ...values, url, projectId: project.id }
     },
     async send(context, { url = '', projectId, key }, item) {
       await request(context, at(url, '/api/issues'), {
@@ -197,7 +227,9 @@ export const work: Connector[] = [
       const { teams } = await linear<{ teams: { nodes: { id: string; name: string }[] } }>(
         context,
         values.key,
-        '{ teams { nodes { id name } } }',
+        // Without a filter, Linear gives only the first 50 teams.
+        'query ($name: String!) { teams(filter: { name: { containsIgnoreCase: $name } }) { nodes { id name } } }',
+        { name: values.team },
       )
       const team = pick(teams.nodes, values.team, ({ name }) => name)
       if (!team) throw new UserError('Linear has no team with this name.')
@@ -279,7 +311,8 @@ export const work: Connector[] = [
     suggests: {},
     async prepare(_, values) {
       // The address ends with the number of the view, which contains the number of the list.
-      const list = /\/li\/(\d+)|-(\d{6,})-\d+/.exec(values.list ?? '')
+      // With 4, 5 or 7 in front, it is the number of a space, a folder or the whole workspace.
+      const list = /\/li\/(\d+)|\/(?![457]-)[^/-]+-(\d{6,})-\d+/.exec(values.list ?? '')
       if (!list) throw new UserError('This is not the address of a list in ClickUp.')
       return { ...values, listId: (list[1] ?? list[2]) as string }
     },
@@ -294,7 +327,7 @@ export const work: Connector[] = [
     id: 'vikunja',
     name: 'Vikunja',
     group: 'work',
-    help: 'Create an API token in Vikunja under Settings, API tokens, that may read projects and create tasks.',
+    help: 'Create an API token in Vikunja under Settings, API tokens. It needs Read all for projects and Create for tasks. If one of them is missing, Vikunja calls the token invalid.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://tasks.example.org' },
       { ...key, label: 'API token' },
@@ -302,13 +335,20 @@ export const work: Connector[] = [
     ],
     suggests: {},
     async prepare(context, values) {
-      const projects = parsed<{ id: number; title: string }[]>(
-        await request(context, at(values.url ?? '', '/api/v1/projects?per_page=250'), {
-          method: 'GET',
-          headers: bearer(values.key),
-        }),
-      )
-      const project = pick(projects, values.project, ({ title }) => title)
+      const projects: { id: number; title: string }[] = []
+      // The server decides how many come at a time, usually 50, and says how many pages there are.
+      for (let page = 1, last = 1; page <= last; page++) {
+        const response = await request(
+          context,
+          at(values.url ?? '', `/api/v1/projects?per_page=250&page=${page}`),
+          { method: 'GET', headers: bearer(values.key) },
+        )
+        projects.push(...(parsed<{ id: number; title: string }[] | null>(response) ?? []))
+        last = Number(response.headers.get('x-pagination-total-pages'))
+      }
+      // Saved filters are in this list too, with ids below zero, and cannot hold a task.
+      const real = projects.filter(({ id }) => id > 0)
+      const project = pick(real, values.project, ({ title }) => title)
       if (!project) throw new UserError('Vikunja has no project with this name.')
       return { ...values, projectId: String(project.id) }
     },
@@ -324,21 +364,24 @@ export const work: Connector[] = [
     id: 'redmine',
     name: 'Redmine',
     group: 'work',
-    help: 'Your API access key is in Redmine under My account. An administrator has to switch on the REST API first.',
+    help: 'Your API access key is in Redmine under My account. An administrator has to switch on the REST API first. If your Redmine uses Textile, enter that as the text formatting.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://redmine.example.org' },
       key,
       { id: 'project', label: 'Identifier of the project', placeholder: 'security' },
+      { id: 'format', label: 'Text formatting', value: 'Markdown', optional: true },
     ],
     suggests: {},
-    async send(context, { url = '', key = '', project }, item) {
+    async send(context, { url = '', key = '', project, format }, item) {
+      // Redmine does not say which formatting it uses. Text without any can be read everywhere.
+      const isMarkdown = !format || /mark/i.test(format)
       await request(context, at(url, '/issues.json'), {
         headers: { 'X-Redmine-API-Key': key },
         json: {
           issue: {
             project_id: project,
             subject: cut(item.title, 250),
-            description: issueText(item),
+            description: isMarkdown ? issueText(item) : plain(item, 60_000),
           },
         },
       })
@@ -348,7 +391,7 @@ export const work: Connector[] = [
     id: 'jira',
     name: 'Jira',
     group: 'work',
-    help: 'Create an API token on this page. The project key is the short name in front of every issue number. For Jira on your own server, use a personal access token from your profile and leave the email address empty.',
+    help: 'On this page, choose Create API token, not the one with scopes. The project key is the short name in front of every issue number. For Jira on your own server, use a personal access token from your profile and leave the email address empty.',
     link: 'https://id.atlassian.com/manage-profile/security/api-tokens',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://company.atlassian.net' },
@@ -358,6 +401,14 @@ export const work: Connector[] = [
       { id: 'type', label: 'Type of issue', value: 'Task' },
     ],
     suggests: {},
+    async prepare(_, values) {
+      const { origin, hostname } = new URL(at(values.url ?? '', ''))
+      if (!hostname.endsWith('.atlassian.net')) return values
+      if (!values.user)
+        throw new UserError('Jira at atlassian.net also needs the email address of your account.')
+      // People copy the address of a board, but the interface is always at the start.
+      return { ...values, url: origin }
+    },
     async send(context, { url = '', user, key, project, type }, item) {
       await request(context, at(url, '/rest/api/2/issue'), {
         headers: user ? basic(user, key) : bearer(key),
@@ -379,13 +430,13 @@ const trello = ({ key = '', token = '' }: Record<string, string>) =>
 
 /** Linear answers with "OK" even when it refuses, and explains it in the text. */
 async function linear<T>(context: Context, key = '', query: string, variables = {}): Promise<T> {
-  const { data, errors } = parsed<{ data?: T; errors?: { message: string }[] }>(
-    await request(context, 'https://api.linear.app/graphql', {
-      headers: { Authorization: key },
-      json: { query, variables },
-    }),
-  )
-  if (!data || errors?.length) throw new UserError(`Linear: ${errors?.[0]?.message ?? 'no answer'}`)
+  const response = await request(context, 'https://api.linear.app/graphql', {
+    headers: { Authorization: key },
+    json: { query, variables },
+  })
+  const { data, errors } = parsed<{ data?: T; errors?: unknown[] }>(response)
+  if (!data || errors?.length)
+    throw new UserError(`Linear did not accept this${detailOf(response.text)}`)
   return data
 }
 

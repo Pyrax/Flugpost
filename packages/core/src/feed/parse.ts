@@ -80,7 +80,7 @@ export function openFeed(source: string, feedUrl: string, now = Date.now()): Ope
   const raw: RawItem[] = isAtom
     ? (feed.entries ?? []).map(fromAtom)
     : (feed.items ?? []).map(format === 'json' ? fromJson : fromRss)
-  const title = shortTitle(toLine(textOf(feed.title) ?? '')) || hostOf(siteUrl ?? feedUrl)
+  const title = titleOf(feed, feedUrl) || hostOf(siteUrl ?? feedUrl)
   const product = productOf(feedUrl)
   const above = feed.xml?.base && safeUrl(feed.xml.base, feedUrl)
   function* articles(): Generator<ParsedArticle> {
@@ -103,6 +103,13 @@ export function openFeed(source: string, feedUrl: string, now = Date.now()): Ope
     ttl: typeof feed.ttl === 'number' ? feed.ttl : undefined,
     articles: articles(),
   }
+}
+
+function titleOf({ title }: Loose, feedUrl: string): string {
+  const own = shortTitle(toLine(textOf(title) ?? ''))
+  // GitHub gives the feed of every person the same name.
+  const person = /^https:\/\/github\.com\/([\w-]+)\.atom$/.exec(feedUrl)?.[1]
+  return person && own === 'GitHub Public Timeline Feed' ? `${person} on GitHub` : own
 }
 
 /**

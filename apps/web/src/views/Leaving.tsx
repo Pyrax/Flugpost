@@ -5,7 +5,8 @@ import type { Feed } from '@flugpost/core'
 import { CircleAlert, Ellipsis, ExternalLink, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { FeedIcon } from '../reading/Tree.tsx'
-import { Button, Dialog, Field, Menu, Spinner } from '../ui/index.tsx'
+import { Button, Dialog, Field, Spinner } from '../ui/index.tsx'
+import { Menu } from '../ui/menu.tsx'
 
 const lastArticle = ({ lastArticleAt }: Feed) =>
   lastArticleAt

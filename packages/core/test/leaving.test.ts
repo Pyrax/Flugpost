@@ -38,7 +38,7 @@ test('tells feeds that are gone from those that are only down', async () => {
   await client.call('feeds.refresh', {})
   const known = [
     ['alpha', null, false],
-    ['beta', 'This feed no longer exists at its address.', true],
+    ['beta', 'The website cannot find this feed.', true],
     ['lost', 'The website could not be found.', true],
   ]
   expect((await state()).toSorted()).toEqual(known)
@@ -64,6 +64,11 @@ test('gives up on a feed when it is silent for a month while others work', () =>
   expect(isGone({ ...silent, failures: 2 }, start + 31 * day)).toBe(false)
   expect(isGone({ ...silent, url: 'http://nas.local/feed' }, start + 31 * day)).toBe(false)
   expect(isGone({ ...silent, error: null }, start + 31 * day)).toBe(false)
+  const video = 'https://www.youtube.com/feeds/videos.xml?channel_id=UC123'
+  const missing = { url: video, error: 'The website cannot find this feed.', fetchedAt: null }
+  expect(isGone({ ...silent, ...missing, failures: 1 }, start)).toBe(false)
+  expect(isGone({ ...silent, ...missing }, start)).toBe(true)
+  expect(isGone({ ...silent, ...missing, url: alpha, failures: 1 }, start)).toBe(true)
   expect(explain('error sending request for url (https://a.example/)')).toBe(
     'The website could not be reached.',
   )

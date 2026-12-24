@@ -6,7 +6,10 @@ import type { Item } from './types.ts'
 /** The texts that services get, made from one item. */
 
 export const cut = (text: string, length: number) =>
-  text.length > length ? `${text.slice(0, length - 1).trimEnd()}…` : text
+  text.length > length ? `${whole(text.slice(0, length - 1)).trimEnd()}…` : text
+
+/** Many signs, such as an emoji, are two characters. Most services refuse a text that ends with half of one. */
+const whole = (text: string) => text.replace(/[\ud800-\udbff]$/, '')
 
 /** The note comes first, because it is what the person thought. */
 export const withNote = (item: Item) => [item.note, item.text, item.ai].filter(Boolean).join('\n\n')
@@ -28,7 +31,7 @@ export const ifShort = (url: string | null | undefined, most: number) =>
 export function cutBytes(text: string, most: number): string {
   let kept = text
   for (let size = sizeOf(kept); size > most; size = sizeOf(kept))
-    kept = kept.slice(0, Math.floor((kept.length * (most - 4)) / size))
+    kept = whole(kept.slice(0, Math.floor((kept.length * (most - 4)) / size)))
   return kept === text ? text : `${kept.trimEnd()}…`
 }
 const sizeOf = (text: string) => new TextEncoder().encode(text).length
@@ -83,7 +86,19 @@ export const shortOf = (item: Item, length: number) =>
 
 /** What a chat shows below the linked title. Articles are short here, because everyone can open them. */
 export const bodyOf = (item: Item, length: number) =>
-  cut(item.kind === 'summary' ? item.markdown : said(item), length)
+  item.kind === 'summary' ? cutLines(item.markdown, length) : withoutList(cut(said(item), length))
+
+/** Cut inside a link, a summary would end in raw signs or a dead address. So it ends after a whole line. */
+const cutLines = (markdown: string, length: number) => {
+  if (markdown.length <= length) return markdown
+  const start = cut(markdown, length - 3)
+  const lines = start.replace(/\n[^\n]*$/, '')
+  // One very long paragraph must not disappear as a whole.
+  return lines.length > length / 2 ? `${lines}\n\n…` : start
+}
+
+/** A headline such as "2. Bundesliga" would become a list that counts from 1. With this space it stays as it is. */
+const withoutList = (text: string) => text.replace(/^(\s*\d+[.)])[ \t]/gm, '$1\u00a0')
 
 /** The same with its linked title above, as Markdown that is then written the way a chat wants it. */
 export const messageOf = (item: Item, length: number) => {
@@ -94,10 +109,24 @@ export const messageOf = (item: Item, length: number) => {
 /** The text of an article is no Markdown, so its signs must not turn into any. */
 export const markdownOf = (item: Item, length: number) =>
   item.kind === 'summary'
-    ? cut(item.markdown, length)
-    : withoutSigns(cut(said(item), length)).replace(/\n/g, '  \n')
+    ? bodyOf(item, length)
+    : withoutSigns(bodyOf(item, length)).replace(/\n/g, '  \n')
 
-export const withoutSigns = (text: string) => text.replace(/[\\`*_[\]<>#~|&]/g, '\\$&')
+/** Addresses keep their signs, because a backslash would become a part of them. An & only matters in codes such as &amp;. */
+export const withoutSigns = (text: string) =>
+  text.replace(/https?:\/\/[^\s\\`*[\]<>|]+|[\\`*_[\]<>#~|]|&(?=#?\w+;)/g, (found) =>
+    found.length > 1 ? found : `\\${found}`,
+  )
 
-/** The same for services with a limit, such as GitHub. */
-export const issueText = (item: Item) => cut(asMarkdown(item), 60_000)
+/** Nobody is called by a name in an article. Rocket.Chat even refuses @all from a bot. Addresses stay as they are. */
+export const withoutCalls = (text: string) => text.replace(/(^|[^\w/.=])@(?=\w)/g, '$1@\u200b')
+
+/** A name in an article would call a stranger, and a number would point to an issue that has nothing to do with it. */
+const quiet = (text: string) =>
+  text.replace(/(`+)[\s\S]*?\1|(^|[^\w/`&=?.-])(@(?=\w)|#(?=\d))/gm, (found, code?: string) =>
+    code ? found : `${found}\u200b`,
+  )
+
+/** The same for issues. What the person wrote themselves stays as it is. */
+export const issueText = (item: Item) =>
+  cut(asMarkdown({ ...item, text: quiet(item.text), markdown: quiet(item.markdown) }), 60_000)

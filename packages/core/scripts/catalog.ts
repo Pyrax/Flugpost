@@ -3,7 +3,7 @@ import { discover, findAt } from '../src/feed/discover.ts'
 import { readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
 import { sources as known } from '../src/feed/sources.ts'
-import { httpOver } from '../src/http.ts'
+import { httpOver, wantsFeed } from '../src/http.ts'
 
 /**
  * Visits every feed of the catalog and names those that are gone, empty or asleep. Then it tries the example of every
@@ -51,7 +51,7 @@ const failures = await Promise.all(
       const feeds = await findAt(source, source.example, http)
       const [first] = feeds
       if (!first) return `${source.name}: nothing found for ${source.example}`
-      const { ok, status, text } = await http(first.url)
+      const { ok, status, text } = await http(first.url, { headers: wantsFeed(first.url) })
       if (!ok) return `${source.name}: ${first.url} answers with ${status}`
       if (readFeed(text, first.url).articles.length === 0)
         return `${source.name}: ${first.url} has no articles`

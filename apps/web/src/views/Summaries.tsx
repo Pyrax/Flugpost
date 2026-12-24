@@ -32,7 +32,6 @@ import {
   Empty,
   Field,
   Loading,
-  Menu,
   Problem,
   Segments,
   Spinner,
@@ -40,6 +39,7 @@ import {
   toClipboard,
   useConfirm,
 } from '../ui/index.tsx'
+import { Menu } from '../ui/menu.tsx'
 
 export function Summaries({ id }: { id?: string }) {
   const [filter, setFilter] = useState<SummaryFilter>('every')

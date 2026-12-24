@@ -82,7 +82,7 @@ export function useMailHint(): string | undefined {
   if (!data || me?.host !== 'server' || me.role === 'member') return undefined
   if (data.connectors.some(({ id }) => id === 'email')) return undefined
   return t(
-    'Email is missing here because this server has no mail server yet. Set SMTP_URL to add it.',
+    'Email is missing here because this server has no mail server yet. Set SMTP_URL and MAIL_FROM to add it.',
   )
 }
 

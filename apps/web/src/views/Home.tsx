@@ -4,6 +4,7 @@ import { t } from '@flugpost/app/language'
 import { useEmptyReason, useRefresh } from '@flugpost/app/lists'
 import { useEffect } from 'react'
 import { cameBack, navigate, pathOf } from '../app/router.ts'
+import { PullToRefresh } from '../reading/Pulls.tsx'
 import { Broken, Fetching, Newer, openFeeds } from '../reading/trouble.tsx'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, Empty, Loading, Problem } from '../ui/index.tsx'
@@ -13,6 +14,8 @@ let opened: string | undefined
 export const rememberOpened = (id: string) => {
   opened = id
 }
+
+const homePage = () => document.querySelector<HTMLElement>('.main > .home')
 
 export function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   const { isPending, error, retry, ...home } = useHome(cameBack)
@@ -42,10 +45,11 @@ export function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   return (
     <>
       <div className="relative top-2 z-2 grid h-0 justify-items-center">
+        <PullToRefresh box={homePage} of={Home} />
         <Newer
           count={home.newer}
           onShow={() => {
-            document.querySelector('.main > .home')?.scrollTo({ top: 0 })
+            homePage()?.scrollTo({ top: 0 })
             void renewHome(client).catch(() => {})
           }}
         />

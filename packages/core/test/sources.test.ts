@@ -1,8 +1,9 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { discover, findAt } from '../src/feed/discover.ts'
 import { parseFeed } from '../src/feed/parse.ts'
 import { addressAt, sources } from '../src/feed/sources.ts'
-import type { Http } from '../src/http.ts'
+import type { Http, HttpOptions } from '../src/http.ts'
+import { setup } from './setup.ts'
 
 const sourceOf = (id: string) => {
   const source = sources.find((entry) => entry.id === id)
@@ -37,6 +38,32 @@ const cases: Record<string, Record<string, string | undefined>> = {
     'https://www.youtube.com/channel/UCHnyfMqiRRG1u-2MsSQLbXA/videos':
       'https://www.youtube.com/feeds/videos.xml?channel_id=UCHnyfMqiRRG1u-2MsSQLbXA',
     'https://www.youtube.com/watch?v=abc': undefined,
+    'https://youtu.be/dQw4w9WgXcQ?si=1': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://www.youtube.com/embed/dQw4w9WgXcQ': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://www.youtube.com/@liveoverflow/videos': 'https://www.youtube.com/@liveoverflow',
+    '@watchmojo': 'https://www.youtube.com/@watchmojo',
+    liveoverflow: 'https://www.youtube.com/@liveoverflow',
+    '@日本語': 'https://www.youtube.com/@日本語',
+    'https://www.youtube.com/clip/Ugkx1': undefined,
+    'https://www.youtube.com/': undefined,
+  },
+  rsshub: {
+    '/google/news/Top stories/hl=en-US': 'https://rsshub.app/google/news/Top%20stories/hl=en-US',
+    'https://rss.example/a/b c?key=1': 'https://rss.example/a/b%20c?key=1',
+  },
+  vimeo: {
+    'https://vimeo.com/nkistudio/videos': 'https://vimeo.com/nkistudio/videos/rss',
+    'https://vimeo.com/channels/staffpicks': 'https://vimeo.com/channels/staffpicks/videos/rss',
+    '@nkistudio': 'https://vimeo.com/nkistudio/videos/rss',
+    'Staff Picks': undefined,
+    'https://vimeo.com/': undefined,
+  },
+  soundcloud: {
+    'https://m.soundcloud.com/nasa/tracks': 'https://soundcloud.com/nasa',
+    'Soundcloud.com/nasa': 'https://soundcloud.com/nasa',
+    'Soft Cell': undefined,
+    Björk: undefined,
+    'https://on.soundcloud.com/AbC123xyz': undefined,
   },
   'google-news': {
     'Züge & Nacht':
@@ -117,10 +144,51 @@ const cases: Record<string, Record<string, string | undefined>> = {
       'https://github.com/tauri-apps/tauri/releases.atom',
     'https://github.com/a/b/commits/main': 'https://github.com/a/b/commits/main.atom',
     torvalds: 'https://github.com/torvalds.atom',
+    'three.js': 'https://github.com/three.js.atom',
+    'https://github.com/torvalds?tab=repositories': 'https://github.com/torvalds.atom',
+    'git@github.com:tauri-apps/tauri.git': 'https://github.com/tauri-apps/tauri/releases.atom',
+    'https://github.com/neovim/neovim/discussions.atom':
+      'https://github.com/neovim/neovim/discussions.atom',
+    'https://github.com/': undefined,
   },
   gitlab: {
+    'gitlab.com/gitlab-org/gitlab-runner':
+      'https://gitlab.com/gitlab-org/gitlab-runner/-/tags?format=atom&sort=updated_desc',
+    'http://192.168.1.10:8080/team/app.git':
+      'http://192.168.1.10:8080/team/app/-/tags?format=atom&sort=updated_desc',
+    'https://gitlab.gnome.org/GNOME/gimp?ref_type=heads#readme':
+      'https://gitlab.gnome.org/GNOME/gimp/-/tags?format=atom&sort=updated_desc',
+    'group/part/project/':
+      'https://gitlab.com/group/part/project/-/tags?format=atom&sort=updated_desc',
     'https://git.example/team/app/-/tags':
       'https://git.example/team/app/-/tags?format=atom&sort=updated_desc',
+  },
+  codeberg: {
+    'ziglang/zig': 'https://codeberg.org/ziglang/zig/tags.rss',
+    'codeberg.org/ziglang/zig': 'https://codeberg.org/ziglang/zig/tags.rss',
+    'https://code.example/ada/app.git': 'https://code.example/ada/app/tags.rss',
+    '192.168.1.10:3000/me/app/releases': 'http://192.168.1.10:3000/me/app/tags.rss',
+  },
+  discourse: {
+    'https://meta.discourse.org/tag/rss/76': 'https://meta.discourse.org/tag/rss/76.rss',
+    'https://meta.discourse.org/c/dev/7/l/latest?order=created':
+      'https://meta.discourse.org/c/dev/7.rss',
+    'Https://forum.example.org?tl=de': 'https://forum.example.org/latest.rss',
+    'Home Assistant': undefined,
+  },
+  pypi: {
+    'pip install -U "requests>=2"': 'https://pypi.org/rss/project/requests/releases.xml',
+    'requests 2.32.3': 'https://pypi.org/rss/project/requests/releases.xml',
+    'https://pypi.python.org/pypi/zope.interface/5.0':
+      'https://pypi.org/rss/project/zope.interface/releases.xml',
+    'scikit learn': undefined,
+  },
+  crates: {
+    'cargo add serde': 'https://static.crates.io/rss/crates/serde.xml',
+    'serde_json = "1.0"': 'https://static.crates.io/rss/crates/serde_json.xml',
+    'https://crates.io/crates/serde/1.0.228': 'https://static.crates.io/rss/crates/serde.xml',
+    'https://crates.io/keywords/async': undefined,
+    'async std': undefined,
   },
   rubygems: {
     'gem install rails': 'https://rubygems.org/gems/rails/versions.atom',
@@ -242,8 +310,110 @@ test('does not offer the feed of a whole service for a link without a feed', asy
     'https://github.com/feed': rss('The GitHub Blog'),
     'https://dev.to/search?q=rust': '<p>Nothing here</p>',
     'https://dev.to/feed': rss('DEV Community'),
+    'https://github.blog/feed/': rss('The GitHub Blog'),
   })
   expect(await discover('https://dev.to/search?q=rust', http)).toEqual([])
+  expect(await discover('https://github.com/ada/private', http)).toEqual([])
+})
+
+test('asks for the type of a feed only where it is needed', async () => {
+  // Forgejo and Gitea answer every address of a project with its commits when someone asks for RSS by its type.
+  const { http } = web({
+    'https://codeberg.org/ada/app': '<p>The project</p>',
+    'https://codeberg.org/ada/app/tags.rss': rss('Tags'),
+    'https://openrss.org/a.example': rss('A'),
+  })
+  const seen: Record<string, string | undefined> = {}
+  const watched: Http = (url, options) => {
+    seen[url] = options?.headers?.Accept
+    return http(url, options)
+  }
+  await discover('https://codeberg.org/ada/app', watched)
+  await discover('https://openrss.org/a.example', watched)
+  expect(seen).toEqual({
+    'https://codeberg.org/ada/app': undefined,
+    'https://codeberg.org/ada/app/tags.rss': undefined,
+    'https://openrss.org/a.example': expect.stringContaining('application/rss+xml'),
+  })
+})
+
+test('takes the front page of a service for the whole service', async () => {
+  const top = 'https://news.google.com/rss?hl=de&gl=DE&ceid=DE:de'
+  const { http } = web({
+    [top]: rss('Top stories'),
+    'https://en.wikipedia.org/wiki/Main_Page':
+      '<link rel="alternate" type="application/atom+xml" href="https://en.wikipedia.org/featured">',
+    'https://en.wikipedia.org/featured': rss('Featured articles'),
+  })
+  const led: Http = async (url, options) => {
+    const isFront = url === 'https://en.wikipedia.org' || url === 'https://en.wikipedia.org/'
+    return http(isFront ? 'https://en.wikipedia.org/wiki/Main_Page' : url, options)
+  }
+  expect(await discover('en.wikipedia.org', led)).toMatchObject([{ title: 'Featured articles' }])
+  expect(await discover('https://news.google.com/home?hl=de&gl=DE&ceid=DE:de', http)).toMatchObject(
+    [{ title: 'Top stories', url: top }],
+  )
+})
+
+test('knows a paper again that was stored with the number of its revision', async () => {
+  const url = 'https://export.arxiv.org/api/query?search_query=all:%22trains%22'
+  const paper = `<feed xmlns="http://www.w3.org/2005/Atom"><title>arXiv Query</title><entry>
+    <id>http://arxiv.org/abs/2612.10002v3</id><title>One</title><published>2026-12-23T10:00:00Z</published></entry></feed>`
+  const { client, engine, pass } = await setup({ [url]: paper })
+  await client.call('feeds.add', { url })
+  const { db } = engine.system
+  await db.run("UPDATE articles SET id = 'old', guid = 'http://arxiv.org/abs/2612.10002v2'", [])
+  pass(24 * 60)
+  await engine.tick()
+  const { articles } = await client.call('articles.list', { view: 'all' })
+  expect(articles.map(({ id }) => id)).toEqual(['old'])
+})
+
+test('tells people and organizations at GitHub apart', async () => {
+  const feed = (entry = '') =>
+    `<feed xmlns="http://www.w3.org/2005/Atom"><title>GitHub Public Timeline Feed</title>${entry}</feed>`
+  const { http } = web({
+    'https://github.com/ada.atom': feed(
+      '<entry><id>1</id><title>ada starred a project</title></entry>',
+    ),
+    'https://github.com/tauri-apps.atom': feed(),
+    'https://api.github.com/users/tauri-apps': '{"login": "tauri-apps", "type": "Organization"}',
+    'https://github.com/quiet.atom': feed(),
+    'https://api.github.com/users/quiet': '{"login": "quiet", "type": "User"}',
+    'https://github.com/unknown.atom': feed(),
+    'https://github.com/tauri-apps/new/releases.atom': feed(),
+  })
+  const at = (text: string) => findAt(sourceOf('github'), text, http)
+  expect(await at('ada')).toMatchObject([{ title: 'ada on GitHub', articles: 1 }])
+  await expect(at('tauri-apps')).rejects.toThrow('enter one of its projects')
+  for (const text of ['quiet', 'unknown', 'tauri-apps/new'])
+    expect(await at(text), text).toMatchObject([{ articles: 0 }])
+})
+
+test('looks up the one package that a link to npm names', async () => {
+  const latest = (repository: unknown) => JSON.stringify({ repository })
+  const { http, asked } = web({
+    'https://registry.npmjs.org/@babel%2Fcore/latest': latest({
+      url: 'https://github.com/babel/babel.git',
+    }),
+    'https://registry.npmjs.org/n/latest': latest('github:tj/n'),
+    'https://registry.npmjs.org/@gitlab%2Fui/latest': latest({
+      url: 'git+https://gitlab.com/gitlab-org/gitlab-ui.git',
+    }),
+    'https://registry.npmjs.org/q/latest': 503,
+  })
+  const at = (text: string) => findAt(sourceOf('npm'), text, http)
+  for (const name of ['%40babel%2Fcore', '%40babel/core', '@babel/core/v/7.0.0'])
+    expect(await at(`https://www.npmjs.com/package/${name}`), name).toMatchObject([
+      { title: '@babel/core', url: 'https://github.com/babel/babel/releases.atom' },
+    ])
+  expect(await at('n')).toMatchObject([{ url: 'https://github.com/tj/n/releases.atom' }])
+  await expect(at('https://www.npmjs.com/package/@gitlab/ui')).rejects.toThrow(
+    'names no project on GitHub',
+  )
+  await expect(at('q')).rejects.toThrow('npm did not answer')
+  expect(await at('https://www.npmjs.com/~ada')).toEqual([])
+  expect(asked).toHaveLength(6)
 })
 
 test('says who refuses to answer, and why', async () => {
@@ -320,4 +490,57 @@ test('reads the feeds that leave out what others have', () => {
     'https://a.example/feed/',
   )
   expect(articles[0]).toMatchObject({ text: 'Snow ❄ today', imageUrl: undefined })
+})
+
+test('follows the channel itself and not one that it recommends', async () => {
+  const [other, own] = ['a', 'b'].map((letter) => `UC${letter.repeat(22)}`)
+  const channel = 'https://www.youtube.com/@ada'
+  const feed = `https://www.youtube.com/feeds/videos.xml?channel_id=${own}`
+  const pages: Record<string, string | number> = {
+    [channel]: `{"channelId":"${other}"}\n{"externalId":"${own}"}`,
+    [feed]: rss('Ada'),
+  }
+  const { http } = web(pages)
+  const seen: HttpOptions[] = []
+  const watched: Http = (url, options = {}) => {
+    seen.push(options)
+    return http(url, options)
+  }
+  expect(await findAt(sourceOf('youtube'), '@ada', watched)).toMatchObject([
+    { url: feed, title: 'Ada' },
+  ])
+  expect(seen[0]?.headers).toMatchObject({
+    Cookie: 'SOCS=CAI',
+  })
+  // The feeds of YouTube are gone for some hours a day.
+  pages[feed] = 404
+  await expect(findAt(sourceOf('youtube'), '@ada', http)).rejects.toThrow(
+    'YouTube knows this name, but its feed does not answer right now',
+  )
+})
+
+test('asks Open RSS for one feed after another', async () => {
+  let open = 0
+  const together: number[] = []
+  const app = await setup({}, {}, async (url, options) => {
+    const isFeed = options?.headers?.Accept?.includes('application/rss+xml')
+    if (isFeed) together.push(++open)
+    for (let step = 0; step < 5; step++) await Promise.resolve()
+    if (isFeed) open -= 1
+    return { ok: true, status: 200, url, text: rss(url), headers: new Headers() }
+  })
+  const { client, engine, pass } = app
+  for (const page of ['a', 'b', 'c'])
+    await client.call('feeds.add', { url: `https://openrss.org/${page}.example/news` })
+  together.length = 0
+  pass(24 * 60)
+  vi.useFakeTimers({ toFake: ['setTimeout'] })
+  try {
+    const visits = engine.tick()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await visits
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(together).toEqual([1, 1, 1])
 })

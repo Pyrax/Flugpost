@@ -5,7 +5,7 @@ import { isPage, readCalmly } from './feed/page.ts'
 import { type ParsedFeed, shortTitle } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
 import { sourceOf } from './feed/sources.ts'
-import { type HttpResponse, isAtHome, mayOpen } from './http.ts'
+import { type HttpResponse, isAtHome, isOpenRss, mayOpen, wantsFeed } from './http.ts'
 import { sentDays } from './snapshot.ts'
 import { type Round, storeArticles } from './storing.ts'
 
@@ -87,11 +87,14 @@ async function tellMissing({ db, emit }: System, desk: Desk): Promise<void> {
   emit({ type: 'changed', topics: ['feeds'] })
 }
 
-async function sideBySide(next: () => (() => Promise<unknown>) | undefined): Promise<void> {
+async function sideBySide(
+  next: () => (() => Promise<unknown>) | undefined,
+  workers = parallel,
+): Promise<void> {
   const worker = async () => {
     for (let work = next(); work; work = next()) await work()
   }
-  await Promise.all(Array.from({ length: parallel }, worker))
+  await Promise.all(Array.from({ length: workers }, worker))
 }
 
 /**
@@ -112,19 +115,27 @@ export async function refreshDue(
   if (due.length === 0) return 0
   return atDesk(system, async (desk) => {
     let added = 0
-    const visits = due.map((feed) => visitOf(system, desk, feed))
-    await sideBySide(() => {
-      const visit = visits.shift()
-      return (
-        visit &&
-        (async () => {
-          // Six work side by side, so the sum is read only after the visit.
-          const found = await visit()
-          added += found
-          onVisit?.(desk.done, desk.total)
-        })
-      )
-    })
+    const inLine = (feeds: FeedRow[], rest = 0) => {
+      const visits = feeds.map((feed) => visitOf(system, desk, feed))
+      return () => {
+        const visit = visits.shift()
+        return (
+          visit &&
+          (async () => {
+            // Several work side by side, so the sum is read only after the visit.
+            const found = await visit()
+            added += found
+            onVisit?.(desk.done, desk.total)
+            if (rest && visits.length > 0) await new Promise((resolve) => setTimeout(resolve, rest))
+          })
+        )
+      }
+    }
+    // Open RSS blocks whoever asks for several feeds at the same moment, so these get one worker that takes breaks.
+    const isShy = (feed: FeedRow) => isOpenRss(feed.fetch_url)
+    const shy = due.filter(isShy)
+    const others = due.filter((feed) => !isShy(feed))
+    await Promise.all([sideBySide(inLine(others)), sideBySide(inLine(shy, 2000), 1)])
     return added
   })
 }
@@ -164,7 +175,7 @@ function inTurn<T>(desk: Desk, work: () => Promise<T>): Promise<T> {
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const { db, http, now } = system
   try {
-    const headers: Record<string, string> = {}
+    const headers = wantsFeed(feed.fetch_url)
     if (feed.etag) headers['If-None-Match'] = feed.etag
     if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
     const response = await http(feed.fetch_url, { headers })
