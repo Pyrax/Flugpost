@@ -156,7 +156,7 @@ test('a feed that someone follows again starts like a new one', async () => {
   expect(await state()).toEqual(first)
 })
 
-test('goes back to the own address of a feed when the one it moved to is gone', async () => {
+test('knows a feed that moved by both addresses, and goes back when the new one is gone', async () => {
   const moved = 'https://moved.example/feed'
   let isMoved = true
   const web = { [moved]: rss('Alpha', [{ title: 'One' }]) }
@@ -165,7 +165,11 @@ test('goes back to the own address of a feed when the one it moved to is gone', 
   )
   await client.call('feeds.import', { opml: opml(alpha) })
   await client.call('feeds.refresh', {})
-  expect((await client.call('feeds.export', {})).opml).toContain(moved)
+  const file = await client.call('feeds.export', {})
+  expect(file.opml).toContain(moved)
+  expect(await client.call('feeds.import', file)).toEqual({ added: 0, skipped: 1 })
+  expect(await client.call('feeds.add', { url: moved })).toMatchObject({ isNew: false })
+  expect((await client.call('feeds.list', {})).feeds.map(({ url }) => url)).toEqual([alpha])
 
   delete pages[moved]
   isMoved = false
