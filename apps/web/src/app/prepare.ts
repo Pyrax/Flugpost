@@ -2,6 +2,7 @@ import { prepareArticles, prepareData } from '@flugpost/app/data'
 import { prepareHome } from '@flugpost/app/home'
 import { inputOf } from '@flugpost/app/lists'
 import type { Client } from '@flugpost/core'
+import { ChatPage, PluginPage, Reader } from './late.tsx'
 import { Feeds, SettingsView, Summaries } from './parts.tsx'
 import type { Route } from './router.ts'
 
@@ -9,7 +10,7 @@ type Needed = Promise<unknown> | undefined
 
 /** What a page begins with. */
 function needsOf(client: Client, { view, id, article }: Route, isReturn: boolean): Needed[] {
-  if (article) return [prepareData(client, 'articles.get', { id: article })]
+  if (article) return [Reader.prepare(), prepareData(client, 'articles.get', { id: article })]
   switch (view) {
     case 'home':
       return [prepareHome(client, isReturn)]
@@ -28,8 +29,9 @@ function needsOf(client: Client, { view, id, article }: Route, isReturn: boolean
     case 'settings':
       return [SettingsView.prepare(), prepareData(client, 'accounts.me')]
     case 'chat':
+      return [ChatPage.prepare()]
     case 'plugin':
-      return []
+      return [PluginPage.prepare()]
     default:
       // Without words there is nothing to look for yet.
       return view === 'search' && !id

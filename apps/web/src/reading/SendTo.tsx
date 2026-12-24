@@ -4,16 +4,13 @@ import { useData, useRun } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
 import { t } from '@flugpost/app/language'
 import { shareLinks, shareUrl } from '@flugpost/app/share'
-import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import { Copy, NotebookPen, Send } from 'lucide-react'
 import { useState } from 'react'
 import { navigate } from '../app/router.ts'
 import { Button, Dialog, Loading, Spinner } from '../ui/index.tsx'
 import { useArticleActions } from './actions.ts'
-
-/** The article someone wants to pass on. Opens the dialog below. */
-export const sendTo = store<string | undefined>(undefined)
+import { sendTo } from './open.tsx'
 
 export function SendTo() {
   const id = sendTo.use()

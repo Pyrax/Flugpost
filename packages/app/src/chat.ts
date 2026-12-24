@@ -44,6 +44,9 @@ export const openChat = (next: Omit<Panel, 'open'> = {}) =>
     send: next.send,
   }))
 
+/** Leaves the chat as it is, for whoever opens it again. */
+export const closeChat = () => chatPanel.set((panel) => ({ ...panel, open: false }))
+
 export const compareQuestion = () =>
   t(
     'Compare how the outlets report on this story. What do they agree on, and where do they differ?',

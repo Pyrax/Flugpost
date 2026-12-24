@@ -141,7 +141,7 @@ const isTeaser = ({ words, full, url }: Article) =>
 export async function readAloud(client: Client, article: Article): Promise<void> {
   const isMore = isTeaser(article) && article.more !== 'no'
   const whole = isMore ? await loadWhole(client, article.id) : undefined
-  listenToArticle(whole ?? article)
+  await listenToArticle(whole ?? article)
 }
 
 /** Whether someone wants whole articles from this feed, if they chose that for it. */
