@@ -1,7 +1,7 @@
 import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
-import { type Block, editsBetween, knownVersion, textOf } from '@flugpost/app/versions'
+import { type Block, editsBetween, knownVersion, textIn, textOf } from '@flugpost/app/versions'
 import type { Article, Version } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
@@ -141,14 +141,18 @@ function Changes({
 }
 
 /** Whoever looks for changes does not have to read the rest again. */
-const Unchanged = ({ block: { parts }, lang }: { block: Block; lang?: string }) => (
+const Unchanged = ({ block, lang }: { block: Block; lang?: string }) => (
   <details className="group">
     <summary className="flex min-h-8 cursor-pointer items-center gap-1.5 text-muted text-sm">
-      {plural(parts.length, '{n} paragraph without changes', '{n} paragraphs without changes')}
+      {plural(
+        block.parts.length,
+        '{n} paragraph without changes',
+        '{n} paragraphs without changes',
+      )}
       <ChevronDown className="size-3.5 flex-none transition-transform group-open:rotate-180" />
     </summary>
     <div className="mt-3 grid grid-cols-1 gap-5">
-      <Words nodes={parts.flatMap(({ after }) => after)} lang={lang} />
+      <Words nodes={textIn(block)} lang={lang} />
     </div>
   </details>
 )

@@ -39,7 +39,7 @@ const isList = (node: Node): node is Element =>
   typeof node === 'object' && (node.tag === 'ul' || node.tag === 'ol')
 
 /** What is compared: paragraphs, headings, and each item of a list. Pictures say nothing. */
-const unitsOf = (nodes: Node[]): Element[] =>
+export const unitsOf = (nodes: Node[]): Element[] =>
   nodes
     .flatMap((node): Node[] =>
       isList(node)
@@ -51,7 +51,7 @@ const unitsOf = (nodes: Node[]): Element[] =>
 const isMostlyList = (units: Element[]) => units.filter(isList).length > units.length / 2
 
 /** Puts the items of a list back together. */
-function joined(units: Element[]): Element[] {
+export function joined(units: Element[]): Element[] {
   const result: Element[] = []
   for (const unit of units) {
     const last = result.at(-1)
@@ -101,7 +101,7 @@ const replaceText = (nodes: Node[], replace: (text: string) => Node[]): Node[] =
     return [{ ...node, children }]
   })
 
-function plain(node: Element): string {
+export function plain(node: Element): string {
   let text = ''
   replaceText([node], (piece) => {
     text += piece
@@ -112,7 +112,7 @@ function plain(node: Element): string {
 
 const lettersIn = (text: string) => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0
 
-function partOf(before: Element[], after: Element[]): Part {
+export function partOf(before: Element[], after: Element[]): Part {
   const [a, b] = [before.map(plain).join(''), after.map(plain).join('')]
   const part = { before: joined(before), after: joined(after) }
   if (a.trim() === b.trim()) return { ...part, differs: 'not' }

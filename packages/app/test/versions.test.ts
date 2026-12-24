@@ -40,6 +40,16 @@ test('finds the paragraphs that stayed, also when they look much alike', () => {
   ])
 })
 
+test('tells a new paragraph and a new point apart from one with other words', () => {
+  const before = `${same}<p>The police count 12 injured people, two of them badly.</p><ul><li>No ferries.</li>
+    <li>Trains go as far as Bremen.</li><li>No school.</li></ul>`
+  const after = `${same}<p>The police count 15 injured people, three of them badly.</p><p>In the north, a dike broke.</p>
+    <ul><li>No ferries.</li><li>Trains go as far as Hanover.</li><li>No school.</li><li>Listen to the radio.</li></ul>`
+  const edits = editsBetween(version(1, before), version(2, after), article)
+  expect(words(edits)).toEqual([2, ['words', 'all'], 1, ['words'], 1, ['all']])
+  expect(edits.blocks[1]?.parts[1]?.before).toEqual([])
+})
+
 test('compares the whole texts, or what the feed sent when only one of them is known', () => {
   const [teaser, news] = ['<p>The storm is here.</p>', '<p>The storm is gone.</p>']
   const whole = editsBetween(

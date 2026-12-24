@@ -1,12 +1,13 @@
 import {
   type Article,
+  type Element,
   type Node,
   type Output,
   parseContent,
-  toText,
+  splitWords,
   type Version,
 } from '@flugpost/core'
-import { compareLines, compareTexts, type Part } from './changes.ts'
+import { compareLines, compareTexts, joined, type Part, partOf, plain, unitsOf } from './changes.ts'
 import { withoutImage } from './content.ts'
 
 /** The version that someone knows, if it is an older one. Else the one before the last edit. */
@@ -26,6 +27,10 @@ export interface Block {
   isSame: boolean
   parts: Part[]
 }
+
+/** The text of a block in the newer version, with its lists in one piece again. */
+export const textIn = ({ parts }: Block): Node[] =>
+  joined(parts.flatMap(({ after }) => after as Element[]))
 
 export interface Edits {
   /** Only when it is another one. */
@@ -50,53 +55,92 @@ export function editsBetween(before: Version, after: Version, article: Article):
   return { title: title.differs === 'not' ? undefined : title, blocks, isBeginning }
 }
 
-/** An edit leaves most paragraphs as they are. Only what is between those has to be compared. */
+/**
+ * An edit leaves most paragraphs as they are, and changes a few words in others. So those that are the same are found
+ * first, then those that are much alike, and only what is left between them is compared as a text that was written anew.
+ */
 function partsOf(before: Node[], after: Node[]): Part[] {
-  const [a, b] = [before, after].map((nodes) =>
-    nodes.flatMap((node) => {
-      const text = toText([node]).replace(/\s+/g, ' ').trim()
-      return text ? [{ node, text }] : []
-    }),
-  ) as [Paragraph[], Paragraph[]]
+  const [a, b] = [unitsOf(before).map(paragraphOf), unitsOf(after).map(paragraphOf)]
+  const isSame = (x: Paragraph, y: Paragraph) => Number(x.text === y.text)
+  return partsBetween(a, b, pairsOf(a, b, isSame), (c, d) =>
+    partsBetween(c, d, pairsOf(c, d, likeness), (e, f) =>
+      e.length > 0 && f.length > 0
+        ? compareTexts(nodesOf(e), nodesOf(f))
+        : e.length + f.length > 0
+          ? [partOf(nodesOf(e), nodesOf(f))]
+          : [],
+    ),
+  )
+}
+
+interface Paragraph {
+  node: Element
+  text: string
+  words: Set<string>
+}
+
+function paragraphOf(node: Element): Paragraph {
+  const text = plain(node).trim()
+  const words = splitWords(text.toLowerCase()).filter((word) => /[\p{L}\p{N}]/u.test(word))
+  return { node, text, words: new Set(words) }
+}
+
+const nodesOf = (paragraphs: Paragraph[]) => paragraphs.map(({ node }) => node)
+
+/** How many of their words two paragraphs share, from 0 to 1. With less than half, they are not the same one. */
+function likeness({ words: a }: Paragraph, { words: b }: Paragraph): number {
+  let shared = 0
+  for (const word of a) if (b.has(word)) shared++
+  const share = (2 * shared) / (a.size + b.size || 1)
+  return share < 0.5 ? 0 : share
+}
+
+type Pair = [number, number]
+
+function partsBetween(
+  a: Paragraph[],
+  b: Paragraph[],
+  pairs: Pair[],
+  between: (a: Paragraph[], b: Paragraph[]) => Part[],
+): Part[] {
   const parts: Part[] = []
   let [i, j] = [0, 0]
-  for (const [x, y] of [...sharedBy(a, b), [a.length, b.length] as const]) {
+  for (const [x, y] of [...pairs, [a.length, b.length] as Pair]) {
     parts.push(...between(a.slice(i, x), b.slice(j, y)))
-    const [was, is] = [a[x], b[y]]
-    if (was && is) parts.push({ before: [was.node], after: [is.node], differs: 'not' })
+    parts.push(
+      ...(x < a.length ? [partOf(nodesOf(a.slice(x, x + 1)), nodesOf(b.slice(y, y + 1)))] : []),
+    )
     ;[i, j] = [x + 1, y + 1]
   }
   return parts
 }
 
-interface Paragraph {
-  node: Node
-  text: string
-}
+/** Nobody writes so many paragraphs. The table would take too much memory on a phone. */
+const maxTable = 1_000_000
 
-function between(a: Paragraph[], b: Paragraph[]): Part[] {
-  const [before, after] = [a.map(({ node }) => node), b.map(({ node }) => node)]
-  if (a.length > 0 && b.length > 0) return compareTexts(before, after)
-  return a.length + b.length > 0 ? [{ before, after, differs: 'all' }] : []
-}
-
-/** The positions of the paragraphs that both texts have, in the same order: the longest common sequence. */
-function sharedBy(a: Paragraph[], b: Paragraph[]): [number, number][] {
-  // Nobody writes so much. The table would take too much memory on a phone.
-  if (a.length * b.length > 4_000_000) return []
+/** The positions of paragraphs that belong together, in the same order in both texts and as much alike as possible. */
+function pairsOf(
+  a: Paragraph[],
+  b: Paragraph[],
+  weigh: (a: Paragraph, b: Paragraph) => number,
+): Pair[] {
+  if (a.length * b.length > maxTable) return []
   const width = b.length + 1
-  const table = new Uint16Array((a.length + 1) * width)
-  const at = (i: number, j: number) => table[i * width + j] as number
-  const isSame = (i: number, j: number) => a[i]?.text === b[j]?.text
+  const best = new Float64Array((a.length + 1) * width)
+  const at = (i: number, j: number) => best[i * width + j] as number
+  const isPair = new Uint8Array(best.length)
   for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      table[i * width + j] = isSame(i, j)
-        ? at(i + 1, j + 1) + 1
-        : Math.max(at(i + 1, j), at(i, j + 1))
-  const pairs: [number, number][] = []
+    for (let j = b.length - 1; j >= 0; j--) {
+      const weight = weigh(a[i] as Paragraph, b[j] as Paragraph)
+      const together = weight > 0 ? weight + at(i + 1, j + 1) : 0
+      const apart = Math.max(at(i + 1, j), at(i, j + 1))
+      isPair[i * width + j] = Number(together > 0 && together >= apart)
+      best[i * width + j] = Math.max(together, apart)
+    }
+  const pairs: Pair[] = []
   let [i, j] = [0, 0]
   while (i < a.length && j < b.length) {
-    if (isSame(i, j)) pairs.push([i++, j++])
+    if (isPair[i * width + j]) pairs.push([i++, j++])
     else if (at(i + 1, j) >= at(i, j + 1)) i++
     else j++
   }
