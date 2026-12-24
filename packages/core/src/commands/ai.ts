@@ -131,8 +131,13 @@ const addConnection = command({
       .string()
       .trim()
       .max(500)
-      // Examples show the key with this word in front.
-      .transform((key) => key.replace(/^Bearer\s+/i, ''))
+      // Examples show the key with this word in front. Signs that nobody sees come along from some pages.
+      .transform((key) => key.replace(/^Bearer\s+/i, '').replace(/[\s\p{Cf}]/gu, ''))
+      // Nothing else can be sent, and the service would seem to be out of reach.
+      .refine(
+        (key) => /^[!-~]*$/.test(key),
+        'This key contains a sign that no key has. Copy it again at the service.',
+      )
       .optional(),
     shared: z
       .boolean()

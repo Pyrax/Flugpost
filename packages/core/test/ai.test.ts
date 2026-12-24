@@ -173,6 +173,8 @@ test('says why an AI service cannot be connected', async () => {
   await expect(connect('gemini')).rejects.toThrow('refused the request: API key not valid.')
   answer = async () => new Response('<html>')
   await expect(connect('mistral')).rejects.toThrow('not like an AI')
+  const odd = client.call('ai.connect', { provider: 'mistral', key: 'sk–1' })
+  await expect(odd).rejects.toThrow('a sign that no key has')
   answer = () => Promise.reject(new TypeError('fetch failed'))
   for (const provider of ['mistral', 'cloudflare'])
     await expect(connect(provider)).rejects.toThrow('could not be reached. Check your connection.')
