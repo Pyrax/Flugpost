@@ -56,6 +56,7 @@ export function Story({
         <span className="story-title" dir="auto" lang={langOf(article, 'title')}>
           {article.title || article.excerpt || t('Untitled')}
         </span>
+        {article.read && <span className="sr-only">{t('Already read')}</span>}
         {excerpt && article.excerpt && (
           <span className="story-excerpt" dir="auto" lang={langOf(article, 'excerpt')}>
             {article.excerpt}

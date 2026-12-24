@@ -255,7 +255,7 @@
       -2px 0 rgb(255 45 99 / 0.85),
       2px 0 rgb(79 227 250 / 0.8);
     text-decoration: none !important;
-    max-width: var(--lead-width, 21ch);
+    max-width: var(--lead-width, calc(21ch + 0.8rem));
   }
   .story-lead .meta {
     margin-top: 0.75rem;

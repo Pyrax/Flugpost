@@ -1,0 +1,75 @@
+/*
+ * What tells read articles from unread ones, in every list and on Home: the text steps back, and a small check stands
+ * beside the title, where new articles have a dot. Nothing here changes the size or the place of the text, so a list
+ * keeps still while its articles are read.
+ */
+:root {
+  --read: color-mix(in oklab, var(--muted) 92%, var(--panel));
+}
+[data-mode="dark"] {
+  --read: color-mix(in oklab, var(--muted) 87%, var(--panel));
+}
+/* Its muted color is almost as strong as its ink. */
+[data-theme="airship"][data-mode="light"][data-picture="true"] {
+  --read: color-mix(in oklab, var(--muted) 85%, var(--panel));
+}
+/* The open one lies on a color of its own. */
+.row[data-read="true"][aria-current] {
+  --read: var(--muted);
+}
+.row[data-read="true"] :is(.row-title, .row-excerpt, .meta),
+.story[data-read="true"]:not(.story-lead, .story-alert, .story-line)
+  :is(.story-title, .story-excerpt, .meta) {
+  color: var(--read);
+}
+.row[data-read="true"] .ai,
+.story[data-read="true"]:not(.story-lead, .story-alert, .story-line) .ai {
+  color: color-mix(in oklab, var(--ai) 55%, var(--read));
+}
+/* These lie on a picture or on another color. */
+.story[data-read="true"]:is(.story-lead, .story-alert, .story-line) .story-title {
+  opacity: 0.74;
+}
+
+/* The start of a title reaches out to the left, which makes room for the check. */
+.story-title {
+  position: relative;
+  margin-inline-start: -1rem;
+  padding-inline-start: 1rem;
+}
+.row[data-read="true"]::after,
+.story[data-read="true"] .story-title::before {
+  content: "";
+  position: absolute;
+  width: 0.3rem;
+  height: 0.55rem;
+  border: solid currentColor;
+  border-width: 0 0.115rem 0.115rem 0;
+  rotate: 40deg;
+}
+.row[data-read="true"]::after {
+  top: 1.2rem;
+  inset-inline-start: 0.45rem;
+  color: var(--read);
+}
+.story[data-read="true"] .story-title::before {
+  top: calc(0.5lh - 0.34rem);
+  inset-inline-start: 0.33rem;
+}
+/* On a phone, these cards leave little room at their edge. */
+@media (max-width: 820px) {
+  .story-card .story-title::before {
+    inset-inline-start: 0.45rem;
+  }
+}
+
+/* New since the last visit. */
+.fresh {
+  position: absolute;
+  top: 1.35rem;
+  left: 0.5rem;
+  width: 6px;
+  height: 6px;
+  border-radius: 9px;
+  background: var(--accent);
+}

@@ -86,6 +86,7 @@ export const Row = memo(function Row({
     shortTime(article.publishedAt),
     article.bookmarked && t('Bookmarked'),
     article.note && t('Has a note'),
+    article.read && t('Already read'),
   ]
   return (
     <a
