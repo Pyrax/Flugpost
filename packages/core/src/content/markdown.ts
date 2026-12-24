@@ -71,7 +71,11 @@ function inline(node: Node): string {
   const { tag, children } = node
   if (tag === 'br') return '  \n'
   if (tag === 'img') return node.src ? `![${escapeText(node.alt ?? '')}](${address(node.src)})` : ''
-  if (tag === 'code') return `\`${plain(children).replace(/`/g, "'")}\``
+  // Obsidian with Dataview runs code that begins with these signs.
+  if (tag === 'code')
+    return `\`${plain(children)
+      .replace(/`/g, "'")
+      .replace(/^(?=\$?=)/, ' ')}\``
   const text = children.map(inline).join('')
   if (!text.trim()) return text
   if (tag === 'a') return node.href ? `[${text.trim()}](${address(node.href)})` : text

@@ -49,11 +49,12 @@ export function useRules(kind: RuleKind) {
         .map((id) => names.get(id))
         .filter(Boolean)
         .join(', '),
-      spec.question,
+      spec.question !== name && spec.question,
       kind === 'alert' && t('At most {n} a day', { n: spec.maxPerDay }),
     ]
       .filter(Boolean)
-      .join('. ') || t('In every feed')
+      .join('. ')
+      .replace(/([?!.])\. /g, '$1 ') || t('In every feed')
   return rules
     ?.filter((rule) => rule.kind === kind)
     .map((rule) => ({ rule, about: describe(rule) }))

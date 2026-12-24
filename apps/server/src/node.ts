@@ -192,7 +192,7 @@ async function runTask(): Promise<void> {
     const [saved] = await db.all<{ people: number; articles: number }>(
       'SELECT (SELECT count(*) FROM users) AS people, (SELECT count(*) FROM articles) AS articles',
     )
-    console.log(`Saved ${saved?.people} accounts and ${saved?.articles} articles in ${target}`)
+    console.log(`Saved in ${target}. Accounts: ${saved?.people}, articles: ${saved?.articles}`)
   } else stop(`There is no task named ${task}. There are: reset NAME, backup FILE, restore FILE`)
   process.exit(0)
 }

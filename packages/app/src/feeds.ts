@@ -233,7 +233,10 @@ export function useOpml(
       if (!result) return
       toast(
         result.skipped > 0
-          ? t('{added} feeds added, {skipped} were already there', result)
+          ? [
+              plural(result.added, '{n} feed added', '{n} feeds added'),
+              plural(result.skipped, '{n} was already there', '{n} were already there'),
+            ].join(', ')
           : plural(result.added, '{n} feed added', '{n} feeds added'),
       )
       void visit()

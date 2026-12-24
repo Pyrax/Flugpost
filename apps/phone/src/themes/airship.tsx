@@ -47,13 +47,16 @@ const Airship = ({ photo }: { photo: string | null | undefined }) => {
         mode="scaleToFill"
         className="absolute inset-0 h-full w-full"
       />
-      {photo ? (
-        <Photo src={photo} className="absolute" style={board} />
-      ) : (
-        <view className="absolute flex items-center justify-center" style={board}>
-          <text className="font-head text-3xl text-scene">Flugpost</text>
-        </view>
-      )}
+      <Photo
+        src={photo}
+        className="absolute"
+        style={board}
+        instead={
+          <view className="absolute flex items-center justify-center" style={board}>
+            <text className="font-head text-3xl text-scene">Flugpost</text>
+          </view>
+        }
+      />
     </view>
   )
 }

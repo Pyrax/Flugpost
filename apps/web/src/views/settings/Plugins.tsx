@@ -64,6 +64,9 @@ const placeOf = ({ hooks }: Pick<Card, 'hooks'>) =>
 /** Others see only the article that is open, or none at all. */
 const readsAll = ({ commands = [] }: Pick<Card, 'commands'>) => commands.includes('articles.list')
 
+const isNeeded = ({ kind, default: value }: Plugin['settings'][number]) =>
+  (kind === 'address' || kind === 'password') && !value
+
 /** The hosts a plugin asks. An address that the person has yet to enter goes by the name of its field. */
 const hostsOf = ({ hosts = [], settings = [] }: Pick<Card, 'hosts' | 'settings'>) =>
   [...hosts, ...settings.filter(({ kind }) => kind === 'address').map(({ label }) => label)].join(
@@ -111,8 +114,16 @@ export function Plugins() {
     if (plugin) setPreview({ origin: { url: origin.url, source: plugin.source }, plugin })
   }
 
-  const install = async (origin: Origin, plugin: Pick<Card, 'id' | 'name' | 'hooks'>) => {
+  const install = async (
+    origin: Origin,
+    plugin: Pick<Card, 'id' | 'name' | 'hooks' | 'settings'>,
+  ) => {
     if (!(await run('plugins.install', origin))) return false
+    // Without its address or key it could not do anything yet.
+    if (!origin.isOurs && isNew(plugin) && plugin.settings?.some(isNeeded)) {
+      setOpen(plugin.id)
+      return true
+    }
     toast(t('{name} is ready', { name: plugin.name }), {
       action: plugin.hooks?.page && {
         label: t('Open'),
@@ -133,7 +144,7 @@ export function Plugins() {
     setBusy('')
   }
 
-  const isNew = ({ id }: Card) => !plugins?.some((plugin) => plugin.id === id)
+  const isNew = ({ id }: Pick<Card, 'id'>) => !plugins?.some((plugin) => plugin.id === id)
   const set = plugins?.find(({ id }) => id === open)
 
   return (
@@ -243,7 +254,9 @@ export function Plugins() {
       )}
       <Section
         title={t('From somewhere else')}
-        about={t('A plugin is one small file. You see what it may do before it is installed.')}
+        about={t(
+          'You see what a plugin may do before it is installed. If its code is in a second file, choose both together.',
+        )}
       >
         <form
           className="flex flex-wrap items-end gap-2 py-3"
@@ -348,6 +361,9 @@ export function Plugins() {
             }
           />
         ))}
+        <Button look="solid" className="justify-self-start" onClick={() => setOpen(undefined)}>
+          {t('Done')}
+        </Button>
       </Dialog>
       {dialog}
     </>

@@ -214,12 +214,16 @@ export function Photo({
   src,
   className,
   style,
+  instead,
 }: {
   src: string | null | undefined
   className?: string
   style?: StandardProps['style']
+  /** What stands there when the photo cannot be loaded. Otherwise the place stays empty. */
+  instead?: ReactNode
 }) {
   const [broken, setBroken] = useState<string>()
+  if (instead && (!src || broken === src)) return instead
   if (!src || broken === src) return <view className={cx('bg-soft', className)} style={style} />
   return (
     <image

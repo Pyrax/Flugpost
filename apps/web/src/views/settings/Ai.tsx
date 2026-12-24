@@ -59,7 +59,9 @@ export function Ai() {
       <Section
         title={t('Connections')}
         about={t(
-          'AI is off until you connect one. You can use a free service, a program on your computer or your own API key. Keys stay on this server or device.',
+          ai.shared.connections.length > 0
+            ? 'You can use what your administrator shares, or connect an AI of your own. Keys stay on this server or device.'
+            : 'AI is off until you connect one. You can use a free service, a program on your computer or your own API key. Keys stay on this server or device.',
         )}
       >
         <Connections state={ai} shared={false} />

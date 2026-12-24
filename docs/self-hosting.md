@@ -81,7 +81,7 @@ The folder has to belong to the user of the container: `mkdir -p vault && sudo c
 
 ## Backup and updates
 
-Everything is in one file, `flugpost.db`, in the volume `flugpost` or in `FLUGPOST_DATA`. A backup works while the server runs:
+Everything is in one database, `flugpost.db`, in the volume `flugpost` or in `FLUGPOST_DATA`. While the server runs, its latest changes are in `flugpost.db-wal`, so do not copy the file yourself. This makes a complete backup at any time:
 
 ```sh
 # With Docker

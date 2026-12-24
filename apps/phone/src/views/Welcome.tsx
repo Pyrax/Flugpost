@@ -146,6 +146,18 @@ function ChooseFeeds({ onNext, onSkip }: { onNext: () => void; onSkip: () => voi
         </Button>
       }
     >
+      <Tap
+        onTap={() => {
+          onSkip()
+          navigate({ view: 'settings', id: 'sync' })
+        }}
+        className="-mt-2 pb-1"
+      >
+        <text className="text-base text-muted leading-normal">
+          {`${t('Already using Flugpost elsewhere?')} `}
+          <text className="text-accent">{t('Connect this device')}</text>
+        </text>
+      </Tap>
       <Segments
         value={feeds.language}
         options={languages.map((code) => [code, languageNames[code]])}
@@ -239,18 +251,6 @@ function ChooseFeeds({ onNext, onSkip }: { onNext: () => void; onSkip: () => voi
           <text className="text-base text-muted leading-normal">
             {`${t('Coming from another reader?')} `}
             <text className="text-accent">{t('Import your feeds')}</text>
-          </text>
-        </Tap>
-        <Tap
-          onTap={() => {
-            onSkip()
-            navigate({ view: 'settings', id: 'sync' })
-          }}
-          className="py-2"
-        >
-          <text className="text-base text-muted leading-normal">
-            {`${t('Already using Flugpost elsewhere?')} `}
-            <text className="text-accent">{t('Connect this device')}</text>
           </text>
         </Tap>
       </view>

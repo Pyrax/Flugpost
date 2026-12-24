@@ -49,8 +49,10 @@
 .reader-tools .button {
   font-weight: 500;
 }
+/* The keys j and k move here again and again, so its focus is a thin edge and no frame. */
 .reader:focus-visible {
-  outline-offset: -3px;
+  outline: none;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .reader-body {
   padding-bottom: 4rem;

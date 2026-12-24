@@ -7,6 +7,7 @@ import {
   languageNames,
   useAddFeed,
   useFollow,
+  useSources,
 } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
 import { languages, topics } from '@flugpost/core'
@@ -28,6 +29,7 @@ export function Discover() {
   const words = useDeferredValue(query)
   const isWebsite = isAddress(query)
   const { busy, follow } = useFollow(openFeed)
+  const services = useSources(words)
   const { data } = useData(
     'discover.browse',
     { topic, language: language === 'every' ? undefined : language, query: words || undefined },
@@ -92,12 +94,13 @@ export function Discover() {
       )}
       {!data ? (
         <Loading />
-      ) : data.length === 0 && isWebsite ? null : data.length === 0 ? (
+      ) : data.length === 0 &&
+        (isWebsite || (words && services.length > 0)) ? null : data.length === 0 ? (
         <p className="py-6 text-muted">
           {t('No feed matches. You can also type the address of any website.')}
         </p>
       ) : (
-        <div className="grid gap-x-8 md:grid-cols-2">
+        <div className="grid gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">
           {data.map((feed) => (
             <div key={feed.url} className="feed-row">
               <div className="min-w-0 flex-1">

@@ -403,11 +403,12 @@ const importOpml = command({
       throw new UserError('This is not an OPML file.')
     }
     if (feeds.length === 0) throw new UserError('This file contains no feeds.')
-    const folders = new Map(
-      (await list.run(context, {})).folders.map((folder) => [folder.name.toLowerCase(), folder.id]),
-    )
+    const here = await list.run(context, {})
+    const folders = new Map(here.folders.map((folder) => [folder.name.toLowerCase(), folder.id]))
+    const known = new Set(here.feeds.map(({ url }) => url))
     let added = 0
     for (const feed of feeds) {
+      if (known.has(feed.url)) continue // It stays where the person put it.
       const name = feed.folder?.toLowerCase()
       if (feed.folder && name && !folders.has(name))
         folders.set(name, (await addFolder.run(context, { name: feed.folder })).id)

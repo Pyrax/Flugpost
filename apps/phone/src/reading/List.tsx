@@ -307,7 +307,19 @@ function NothingHere({ route }: { route: Route }) {
   const unread = onlyUnread.use()
   const trouble = useTrouble(route)
   const hint = useSearchHint(view === 'search' ? route.id : undefined)
+  const { data } = useData('feeds.list')
   if (trouble && (view === 'all' || view === 'feed')) return trouble
+  if (data?.feeds.length === 0 && view === 'unread')
+    return (
+      <Empty
+        title={t('No feeds yet')}
+        text={t('Follow a few websites, and their new articles appear here.')}
+      >
+        <Button look="solid" onTap={() => navigate({ view: 'feeds', id: 'discover' })}>
+          {t('Discover feeds')}
+        </Button>
+      </Empty>
+    )
   if (unread && (view === 'feed' || view === 'folder'))
     return (
       <Empty title={t('All read')}>

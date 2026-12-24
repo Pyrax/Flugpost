@@ -48,7 +48,7 @@ export function Data() {
       <Group
         title={t('Everything')}
         about={t(
-          'Feeds, folders, rules, settings, bookmarks, notes and what you have read, in one file. AI keys are left out.',
+          'Feeds, folders, rules, settings, bookmarks, notes and what you have read, in one file. Connections, plugins and all keys are left out.',
         )}
       >
         <view className="flex flex-col gap-3 pt-3">

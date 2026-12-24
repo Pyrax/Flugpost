@@ -683,7 +683,7 @@ export function Data() {
       <Section
         title={t('Everything')}
         about={t(
-          'Feeds, folders, rules, settings, bookmarks, notes and what you have read, in one file. AI keys are left out.',
+          'Feeds, folders, rules, settings, bookmarks, notes and what you have read, in one file. Connections, plugins and all keys are left out.',
         )}
       >
         <div className="flex flex-wrap gap-2 py-3">
@@ -745,8 +745,7 @@ export const shortcuts: [string[], string][] = [
   [['r'], 'Check for new articles'],
   [['Shift', 'A'], 'Mark all as read'],
   [['z'], 'Undo'],
-  [['Shift', 'J'], 'Next feed with something new'],
-  [['Shift', 'K'], 'The one before'],
+  [['Shift J', 'Shift K'], 'Next and previous feed with something new'],
   [['g', 'h'], 'Go to Home'],
   [['g', 'u'], 'Go to Unread'],
   [['g', 'a'], 'Go to All articles'],

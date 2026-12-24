@@ -163,18 +163,21 @@ function Window({
           borderColor: isNight ? '#161D23' : '#F8FAFB',
         }}
       >
-        {seen?.imageUrl ? (
-          <Photo key={seen.id} src={seen.imageUrl} className="appear h-full w-full" />
-        ) : (
-          <view className="flex h-full w-full flex-col items-center justify-center gap-1 px-10">
-            <text className="font-head text-4xl text-ink">
-              {chosen && seen ? clock(seen.publishedAt) : home.news.count}
-            </text>
-            <text className="text-center text-muted text-sm">
-              {chosen && seen ? (home.outletOf(seen) ?? '') : home.news.since}
-            </text>
-          </view>
-        )}
+        <Photo
+          key={seen?.id}
+          src={seen?.imageUrl}
+          className="appear h-full w-full"
+          instead={
+            <view className="flex h-full w-full flex-col items-center justify-center gap-1 px-10">
+              <text className="font-head text-4xl text-ink">
+                {chosen && seen ? clock(seen.publishedAt) : home.news.count}
+              </text>
+              <text className="text-center text-muted text-sm">
+                {chosen && seen ? (home.outletOf(seen) ?? '') : home.news.since}
+              </text>
+            </view>
+          }
+        />
         <view className="absolute inset-0 rounded-full glass" />
       </Tap>
       {seen ? (

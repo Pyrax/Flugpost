@@ -27,7 +27,7 @@ export async function restore(source: string, file: string): Promise<string> {
         rm(`${file}.old${part}`, { force: true }),
       )
     await rename(next, file)
-    return `Restored ${people} accounts and ${articles} articles. The database from before is ${file}.old`
+    return `Restored. Accounts: ${people}, articles: ${articles}. The database from before is ${file}.old`
   } finally {
     await rm(next, { force: true })
   }

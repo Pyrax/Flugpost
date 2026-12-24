@@ -74,12 +74,12 @@ export function Discover({ address }: { address?: string }) {
           onChange={feed.setText}
           onDone={() => isWebsite && void feed.find()}
           done={isWebsite ? 'go' : 'search'}
-          placeholder={t('Website, or a word to search for')}
+          placeholder={t('Outlet, service or address')}
           problem={feed.problem}
         />
         {isWebsite ? (
           <Button look="solid" icon={Plus} busy={feed.busy} onTap={() => void feed.find()}>
-            {t('Add this website')}
+            {t('Follow {name}', { name: feed.text.trim() })}
           </Button>
         ) : null}
         <Found finder={feed} />
