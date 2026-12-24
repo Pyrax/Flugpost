@@ -13,6 +13,8 @@ import { hashId } from './id.ts'
 import { openPost, type Post } from './mail/post.ts'
 import { isMail } from './mail/privacy.ts'
 import { visitMail } from './mail/visit.ts'
+import { NoServer } from './mail/wire.ts'
+import { hostIn, isOnline } from './online.ts'
 import { longestKeep } from './prune.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
 import { sentDays } from './snapshot.ts'
@@ -65,6 +67,8 @@ interface Desk {
   /** Whether any website has answered, and the feeds whose website was not found, see `tellMissing`. */
   isOnline: boolean
   missing: string[]
+  /** Feeds that got no answer at all, with their websites, see `forgive`. */
+  unanswered: Map<string, string | undefined>
   /** Feeds that were asked for since nothing was under way, and those of them that were visited. */
   total: number
   done: number
@@ -85,6 +89,7 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
     resting: new Map(),
     isOnline: false,
     missing: [],
+    unanswered: new Map(),
     total: 0,
     done: 0,
     users: 0,
@@ -93,6 +98,7 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
   desk.users++
   try {
     const result = await work(desk)
+    if (desk.unanswered.size > 0) await forgive(system, desk)
     await tellMissing(system, desk)
     await sideBySide(desk.later, parallel)
     return result
@@ -104,7 +110,7 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
   }
 }
 
-/** Someone who is offline finds no website at all. One that is missing while another one answers is really not there. */
+/** Someone who is offline finds no website at all. One that is missing while others answer is really not there. */
 async function tellMissing({ db, emit }: System, desk: Desk): Promise<void> {
   if (!desk.isOnline || desk.missing.length === 0) return
   for (const ids of chunk(desk.missing.splice(0)))
@@ -117,6 +123,26 @@ async function tellMissing({ db, emit }: System, desk: Desk): Promise<void> {
 }
 
 /**
+ * A device without a network is no fault of the feeds, so they do not have to wait for hours once it is back. The
+ * network can also end in the middle of a round, for example because someone left the app on Android.
+ */
+async function forgive(system: System, desk: Desk): Promise<void> {
+  const unanswered = [...desk.unanswered]
+  desk.unanswered.clear()
+  const answers = await isOnline(system, new Set(unanswered.map(([, host]) => host)))
+  desk.isOnline = answers ?? desk.isOnline
+  if (desk.isOnline) return
+  const isOffline = answers === false
+  if (isOffline) desk.missing.length = 0
+  for (const ids of chunk(unanswered.map(([id]) => id)))
+    await system.db.run(
+      `UPDATE feeds SET failures = max(failures - ?, 0), next_fetch_at = min(next_fetch_at, ?)
+        WHERE id IN (${marks(ids.length)})`,
+      [isOffline ? 1 : 0, system.now() + (isOffline ? 5 : 30) * minute, ...ids],
+    )
+}
+
+/**
  * Visits every feed that is due. One that is visited already, because someone asked a moment ago, is not visited twice.
  * `onVisit` tells how far all of this is together.
  */
@@ -126,9 +152,10 @@ export async function refreshDue(
   onVisit?: (done: number, total: number) => void,
 ): Promise<number> {
   // No pause is much longer than a day. A later time is from a clock that was ahead for a while. New feeds go first, and
-  // those with news according to their hub, unless it says so all the time. When there are too many for the host, all other pauses grow by the same
-  // factor. The time since the last good visit is no pause when a website is down. Only for the first in this line,
-  // the database looks whether someone still follows them, because Cloudflare counts every row that it reads.
+  // those with news according to their hub, unless it says so all the time. When there are too many for the host, all
+  // other pauses grow by the same factor. The time since the last good visit is no pause when a website is down. Only
+  // for the first in this line, the database looks whether someone still follows them, because Cloudflare counts every
+  // row that it reads.
   const time = system.now()
   const due = await system.db.all<FeedRow>(
     `SELECT * FROM (SELECT * FROM feeds WHERE next_fetch_at <= ? OR next_fetch_at > ?
@@ -241,7 +268,9 @@ async function visitWebsite(
   feed: FeedRow,
   website: string,
 ): Promise<number> {
-  const { db, http, now } = system
+  const { db, http, host, now } = system
+  const begin = now()
+  let hasAnswer = false
   let rest = 0
   try {
     if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
@@ -250,6 +279,7 @@ async function visitWebsite(
     if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
     const found = feed.fetched_at ? undefined : takePage(http, feed.fetch_url)
     const response = found ?? (await http(feed.fetch_url, { headers }))
+    hasAnswer = true
     if (!isAtHome(feed.url)) desk.isOnline = true
     // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
     // the days that articles are kept, and on this version of the app.
@@ -272,20 +302,11 @@ async function visitWebsite(
     const parsed = await inTurn(desk, 'read', () => readCalmly(response.text, address, now()))
     return await take(system, desk, { ...feed, print }, response, parsed)
   } catch (error) {
-    const problem = explain(error)
-    const isUnsure = problem === noWebsite && feed.error !== noWebsite
-    if (isUnsure) desk.missing.push(feed.id)
-    const failures = feed.failures + 1
-    const wait = Math.max(rest, Math.min(day, 15 * minute * 2 ** Math.min(failures, 7)))
-    const until = now() + Math.max(rest, 15 * minute)
-    // The visit does not count, so that the next one is still the first where none worked yet. When a hub told something
-    // in the meantime, the website is probably back.
-    await db.run(
-      `UPDATE feeds SET failures = ?, error = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?), rest_until = ?
-        WHERE id = ?`,
-      [failures, isUnsure ? noAnswer : problem, feed.told_at, until, now() + wait, until, feed.id],
-    )
-    system.emit({ type: 'changed', topics: ['feeds'] })
+    const isSilent = feed.mail ? error instanceof NoServer : !hasAnswer && !isAtHome(feed.url)
+    // Nothing is noted, so the feed is still due, and the next round asks again.
+    if (isSilent && (await host.wasAway?.(begin))) return 0
+    if (isSilent) desk.unanswered.set(feed.id, hostIn(feed.fetch_url))
+    await noteFailure(system, desk, feed, error, rest)
     return 0
   }
 }
@@ -304,6 +325,30 @@ async function letRest(db: Db, desk: Desk, website: string, until: number): Prom
       error = iif(error IS NULL, NULL, ?) WHERE ifnull(rest_until, 0) < ? AND substr(fetch_url, 1, ?) = ?`,
     [until, until, tooFast, until - minute, website.length + 1, `${website}/`],
   )
+}
+
+/** `rest` is how long the website wants to be left alone. */
+async function noteFailure(
+  { db, now, emit }: System,
+  desk: Desk,
+  feed: FeedRow,
+  error: unknown,
+  rest: number,
+) {
+  const problem = explain(error)
+  const isUnsure = problem === noWebsite && feed.error !== noWebsite
+  if (isUnsure) desk.missing.push(feed.id)
+  const failures = feed.failures + 1
+  const wait = Math.max(rest, Math.min(day, 15 * minute * 2 ** Math.min(failures, 7)))
+  const until = now() + Math.max(rest, 15 * minute)
+  // The visit does not count, so that the next one is still the first where none worked yet. When a hub told something
+  // in the meantime, the website is probably back.
+  await db.run(
+    `UPDATE feeds SET failures = ?, error = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?), rest_until = ?
+      WHERE id = ?`,
+    [failures, isUnsure ? noAnswer : problem, feed.told_at, until, now() + wait, until, feed.id],
+  )
+  emit({ type: 'changed', topics: ['feeds'] })
 }
 
 /** What a visit leaves behind besides the articles. */

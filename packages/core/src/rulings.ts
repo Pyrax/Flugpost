@@ -116,8 +116,8 @@ export async function alertsLeft(
 ): Promise<number> {
   const sent = await first<{ count: number }>(
     db,
-    "SELECT count(*) AS count FROM notices WHERE user_id = ? AND rule_id = ? AND status IN ('new', 'seen') AND created_at > ?",
-    [userId, ruleId, now - day],
+    "SELECT count(*) AS count FROM notices WHERE user_id = ? AND rule_id = ? AND status IN ('new', 'seen') AND created_at > ? AND created_at <= ?",
+    [userId, ruleId, now - day, now],
   )
   return maxPerDay - (sent?.count ?? 0)
 }

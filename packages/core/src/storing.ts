@@ -1,6 +1,7 @@
 import { breathe } from './breathe.ts'
 import { isOtherText, isOtherTitle } from './content/edits.ts'
 import { type Node, parseContent } from './content/nodes.ts'
+import { beginning } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
@@ -221,7 +222,7 @@ async function changesOf(
   for (const article of incoming) {
     const old = known.get(article.id)
     const isMoved = old?.feedId !== feed.id
-    const content = article.content.slice(0, maxContent)
+    const content = beginning(article.content, maxContent)
     const isSame = old?.title === article.title && old.content === content
     if (!old || (isSame && !isMoved && !old.isCopy)) continue
     await breathe()
@@ -306,7 +307,7 @@ function insertion(
         article.url ?? null,
         article.title,
         article.excerpt,
-        article.content.slice(0, maxContent),
+        beginning(article.content, maxContent),
         article.author ?? null,
         article.imageUrl ?? null,
         lang ?? null,
@@ -345,7 +346,7 @@ function correction(
         article.url ?? null,
         article.title,
         article.excerpt,
-        article.content.slice(0, maxContent),
+        beginning(article.content, maxContent),
         JSON.stringify(article.tags),
         ...[article.author, article.imageUrl].flatMap((value) => [
           feedId,

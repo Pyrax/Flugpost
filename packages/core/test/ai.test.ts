@@ -473,6 +473,44 @@ test('writes a daily summary with and without an AI', async () => {
   })
 })
 
+test('waits with the daily summary while the AI cannot be reached', async () => {
+  const net = { isOnline: true }
+  const ai = fakeAi(() => 'The budget dominated [1].')
+  const pages = { [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]) }
+  const { client, engine, pass } = await setup(pages, {
+    fetch: async (url, init) => {
+      if (!net.isOnline) throw new TypeError('fetch failed')
+      return ai.fetch(url, init)
+    },
+  })
+  await client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1' })
+  await client.call('feeds.add', { url: feed })
+  await engine.tick()
+  net.isOnline = false
+  pass(20 * 60)
+  const wait = async (minutes: number) => {
+    for (let time = 0; time < minutes; time += 10) {
+      await engine.tick()
+      pass(10)
+    }
+  }
+  await wait(60)
+  expect(await client.call('summaries.list', {})).toEqual([])
+  net.isOnline = true
+  await wait(20)
+  const [summary] = await client.call('summaries.list', {})
+  expect(summary).toMatchObject({ content: 'The budget dominated [1].' })
+
+  // A plain one is better than none for a whole day.
+  pages[feed] = rss('Alpha', [{ title: 'Budget passed the second house', age: -40 }])
+  pass(20 * 60)
+  await engine.tick()
+  net.isOnline = false
+  pass(4 * 60)
+  await wait(4 * 60)
+  expect((await client.call('summaries.list', {}))[0]).toMatchObject({ model: null })
+})
+
 test('writes the first summary on the same day when its time is still to come', async () => {
   const { client, engine, pass } = await setup({
     [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]),

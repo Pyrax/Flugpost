@@ -1,6 +1,6 @@
 # Self-hosting
 
-You need a computer that is always on, with Docker or Node 22.19 or newer. Flugpost keeps everything in one SQLite file and is content with 150 MB of memory.
+You need a computer that is always on, with a 64-bit system and Docker or Node 22.19 or newer. Flugpost keeps everything in one SQLite file and is content with 150 MB of memory.
 
 ## With Docker
 
@@ -20,6 +20,7 @@ Add more people under Settings, People and groups. Each of them gets a link to c
 ## Without Docker
 
 ```sh
+npm install --global pnpm@12     # once, also when an older pnpm or Corepack is there and fails
 pnpm install
 pnpm build
 pnpm start

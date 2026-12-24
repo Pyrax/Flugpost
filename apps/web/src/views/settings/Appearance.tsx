@@ -4,7 +4,7 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { type Mode, palettes, themeOf, themes } from '@flugpost/themes'
 import { thumbs } from '@flugpost/themes/thumbs'
 import { Check, Volume2 } from 'lucide-react'
-import { isNarrow } from '../../app/platform.ts'
+import { useNarrow } from '../../app/platform.ts'
 import { preview } from '../../app/sound.ts'
 import { colorsOf, look, mode } from '../../app/theme.ts'
 import { Choice, cx, IconButton, Segments, Switch, soft } from '../../ui/index.tsx'
@@ -16,6 +16,7 @@ export function ThemePicker() {
   const { settings, set } = useSettings()
   const { data: plugins } = useData('plugins.list')
   const now: Mode = mode.use()
+  const size = useNarrow() ? 'phone' : 'wide'
   if (!settings) return null
   const own = plugins?.filter(({ enabled, theme }) => enabled && theme) ?? []
   const options = [
@@ -57,7 +58,7 @@ export function ThemePicker() {
                 onChange={() => void set({ theme: id })}
               />
               <span className="theme-thumb" style={colorsOf({ ...theme[now], ...colors })}>
-                <img {...soft(thumbs[theme.id][now][isNarrow() ? 'phone' : 'wide'])} alt="" />
+                <img {...soft(thumbs[theme.id][now][size])} alt="" />
               </span>
               <span className="theme-name">
                 {name} {chosen && <Check aria-hidden className="size-4 text-accent" />}

@@ -8,9 +8,9 @@ import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import { teaserName } from '@flugpost/app/summaries'
 import type { ArticleRow } from '@flugpost/core'
 import { ArrowUp, ScrollText, Volume2 } from 'lucide-react'
-import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AiText } from '../app/late.tsx'
 import { navigate, pathOf } from '../app/router.ts'
-import { AiText } from '../reading/Content.tsx'
 import { Meta, Row } from '../reading/Row.tsx'
 import { SwipeHint } from '../reading/Swipes.tsx'
 import { cx, Photo } from '../ui/index.tsx'
@@ -103,8 +103,18 @@ function useSoftRoom<Element extends HTMLElement>(isHere: boolean) {
 
 /** What happened since the last visit, in a few lines. */
 export function Briefing({ home: { briefing } }: { home: HomeModel }) {
-  const box = useSoftRoom<HTMLElement>(Boolean(briefing?.content))
-  if (!briefing?.content) return null
+  const content = briefing?.content
+  // It makes room for all of itself, so what shows its text has to be here first.
+  const [isReady, setReady] = useState(AiText.isHere)
+  useEffect(() => {
+    const load = async () => {
+      await AiText.prepare()
+      setReady(true)
+    }
+    if (content) load().catch(() => {})
+  }, [content])
+  const box = useSoftRoom<HTMLElement>(Boolean(content && isReady))
+  if (!content || !isReady) return null
   return (
     <section ref={box} className="briefing" aria-label={t('Briefing')}>
       <AiText text={briefing.content} sources={briefing.sources} small />

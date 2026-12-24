@@ -1,7 +1,7 @@
 import type { HomeModel } from '@flugpost/app/home'
 import type { ComponentType } from 'react'
 import type { Route } from '../app/router.ts'
-import type { Hero } from '../reading/Reader.tsx'
+import type { Hero } from '../reading/open.tsx'
 
 /** What a theme brings beyond its colors: a place, a front page and a way to show a photo. */
 export interface ThemeModule {

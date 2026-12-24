@@ -2,7 +2,7 @@ import { type Context, type Host, UserError } from '../context.ts'
 import { readValue, saveValue } from '../settings.ts'
 import { type Mailbox, openMailbox } from './imap.ts'
 import type { MailServer } from './servers.ts'
-import { inTime, Lines, TooLate, type Wire } from './wire.ts'
+import { inTime, Lines, NoServer, TooLate, type Wire } from './wire.ts'
 
 /** What it takes to open a mailbox. The key of the setting keeps it on this device, see `isPrivate` in snapshot.ts. */
 export interface Account extends MailServer {
@@ -31,11 +31,11 @@ export async function open(host: Host, account: Omit<Account, 'id' | 'address'>)
   const wire = await inTime(opening, 20_000).catch((error) => {
     closeLater(opening)
     if (error instanceof UserError) throw error
-    throw new UserError(reason(String(Object(error).message ?? error), name))
+    throw problemWith(name, String(Object(error).message ?? error))
   })
   return inTime(openMailbox(wire, user, password), 45_000).catch((error) => {
     wire.close()
-    throw error instanceof UserError ? error : new UserError(lost)
+    throw error instanceof UserError ? error : new NoServer(lost)
   })
 }
 
@@ -73,10 +73,10 @@ export async function isMailServer({ openMail }: Host, server: MailServer): Prom
 
 const lost = 'The connection to the mail server broke off.'
 
-const reason = (problem: string, server: string) =>
+const problemWith = (server: string, problem: string) =>
   /certificate|CERT_|self.signed|UnknownIssuer|altname/i.test(problem)
-    ? `${server} cannot prove that it is this server, so it gets no password.`
-    : `The mail server ${server} could not be reached.`
+    ? new UserError(`${server} cannot prove that it is this server, so it gets no password.`)
+    : new NoServer(`The mail server ${server} could not be reached.`)
 
 /** Even a slow phone is done by then with the first emails of a feed. All others wait for it. */
 const longest = 8 * 60_000
@@ -118,7 +118,7 @@ export function openPost(host: Host): Post {
           // everyone waiting is not asked again.
           line.opening = error instanceof TooLate ? Promise.reject(error) : undefined
           line.opening?.catch(() => {})
-          throw error instanceof UserError ? error : new UserError(lost)
+          throw error instanceof UserError ? error : new NoServer(lost)
         }
       })
       line.last = mine.catch(() => {})

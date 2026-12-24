@@ -1,4 +1,5 @@
 import { readConnections } from './connectors/connections.ts'
+import { excerpt as shorten } from './content/text.ts'
 import { type Context, type PushSubscription, UserError } from './context.ts'
 import { first, type Statement } from './db.ts'
 import { newId } from './id.ts'
@@ -51,9 +52,11 @@ export async function announceNews(context: Context): Promise<void> {
   const isWanted =
     notifications.enabled || (await readConnections(context)).some(({ sends }) => sends.news)
   if (!isWanted || isQuiet(notifications, timeZone, now)) return
-  const last =
-    (await readValue<number>(db, userId, 'news-sent')) ?? now - notifications.everyMinutes * 60_000
-  if (now - last < notifications.everyMinutes * 60_000) return
+  const pause = notifications.everyMinutes * 60_000
+  const sent = (await readValue<number>(db, userId, 'news-sent')) ?? 0
+  // A later time is from a clock that was ahead for a while.
+  const last = sent === 0 || sent > now + pause ? now - pause : sent
+  if (now - last < pause) return
   const articles = await db.all<{
     title: string
     excerpt: string
@@ -68,9 +71,9 @@ export async function announceNews(context: Context): Promise<void> {
       JOIN subscriptions s ON s.feed_id = a.feed_id AND s.user_id = ? AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
-      WHERE a.fetched_at > ? AND a.fetched_at > s.added_at + 60000 AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0
+      WHERE a.fetched_at > ? AND a.fetched_at <= ? AND a.fetched_at > s.added_at + 60000 AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0
       AND coalesce(json_extract(s.options, '$.notify'), json_extract(d.options, '$.notify'), 1) = 1 ORDER BY a.published_at DESC LIMIT 3`,
-    [userId, userId, last],
+    [userId, userId, last, now],
   )
   const count = articles[0]?.count ?? 0
   if (count === 0) return
@@ -81,7 +84,7 @@ export async function announceNews(context: Context): Promise<void> {
         ? 'A private email'
         : [
             `${title} (${outlet}${isAi ? ', AI title' : ''})`,
-            notifications.detail === 'summaries' && excerpt.slice(0, 140),
+            notifications.detail === 'summaries' && shorten(excerpt, 140),
           ]
             .filter(Boolean)
             .join('\n'),

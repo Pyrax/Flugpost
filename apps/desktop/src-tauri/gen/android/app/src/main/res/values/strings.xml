@@ -6,4 +6,5 @@
     <string name="alerts_about">Articles that match your own alerts</string>
     <string name="news">News</string>
     <string name="news_about">New articles and summaries, as often as you choose</string>
+    <string name="reading">Reading aloud</string>
 </resources>

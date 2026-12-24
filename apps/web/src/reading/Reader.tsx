@@ -10,14 +10,11 @@ import { guessLanguage, langOf } from '@flugpost/app/content'
 import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rule-about'
-import { choices, useSettings } from '@flugpost/app/settings'
 import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
-import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import type { Article, Client } from '@flugpost/core'
 import {
-  ALargeSmall,
   ArrowLeft,
   ArrowRight,
   BellRing,
@@ -39,25 +36,25 @@ import {
   TextQuote,
   Volume2,
 } from 'lucide-react'
-import { type ComponentType, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
-import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx'
-import { Button, cx, IconButton, Loading, Photo, Problem } from '../ui/index.tsx'
+import { usePlugins } from '../plugins/enabled.ts'
+import { ArticlePanels, runArticleAction } from '../plugins/host.tsx'
+import { Button, cx, IconButton, Loading, Problem } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
 import { compare, Edited, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText } from './Content.tsx'
 import { isPrivate } from './Email.tsx'
+import { LargePicture } from './LargePicture.tsx'
+import { type Hero, noteEditor, sendTo, useTextSize } from './open.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { Rewrite } from './Rewrite.tsx'
-import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor } from './shown.ts'
 import { useText } from './Text.tsx'
 import { useTracking } from './tracking.ts'
-
-export type Hero = ComponentType<{ article: Article }>
 
 export function Reader({
   id,
@@ -106,6 +103,7 @@ export function Reader({
           <Loading />
         )}
       </section>
+      {article && <LargePicture photo={article.imageUrl} />}
     </article>
   )
 }
@@ -256,9 +254,6 @@ function Others({ article, list }: { article: Article; list: Route }) {
   )
 }
 
-/** The article whose note is being written. */
-export const noteEditor = store<string | undefined>(undefined)
-
 const readerBox = () => document.querySelector<HTMLElement>('.reader')
 
 /** A note in Markdown. It is saved with the article, also into the Obsidian folder. */
@@ -356,24 +351,6 @@ function Note({ article }: { article: Article }) {
       )}
     </section>
   )
-}
-
-/** Larger or smaller text, chosen while the article can be seen. */
-export function useTextSize() {
-  const { settings, set } = useSettings()
-  const sizes = choices.textSize()
-  const size = sizes.findIndex(([value]) => value === settings?.textSize)
-  const resize = (step: 1 | -1) => {
-    const [textSize] = sizes[size + step] ?? []
-    return textSize && size >= 0 ? () => void set({ textSize }) : undefined
-  }
-  return {
-    steps: t('Text size'),
-    icon: <ALargeSmall />,
-    value: sizes[size]?.[1] ?? '',
-    less: resize(-1),
-    more: resize(1),
-  }
 }
 
 /** In reach wherever someone is in the text. The switch above it does the same. */
@@ -559,8 +536,3 @@ function usePrefetchNext(id: string) {
     return () => clearTimeout(timer)
   }, [client, id])
 }
-
-/** The plain photo above an article. Themes replace it with their own. */
-export const PlainHero: Hero = ({ article }) => (
-  <Photo src={article.imageUrl} eager className="hero" />
-)

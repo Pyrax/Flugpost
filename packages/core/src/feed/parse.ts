@@ -190,11 +190,12 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   return {
     guid,
     url,
-    title,
+    // Scripts that write JSON sometimes cut an emoji in half.
+    title: title.toWellFormed(),
     // Some feeds send only a link that says "Comments".
-    excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser),
-    content: `${item.player ?? ''}${body}`,
-    text,
+    excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser).toWellFormed(),
+    content: `${item.player ?? ''}${body}`.toWellFormed(),
+    text: text.toWellFormed(),
     author: toLine(item.author ?? '') || undefined,
     imageUrl: photo ?? firstImage(nodes),
     isImageSmall: Boolean(photo) && width < 400,
