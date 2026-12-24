@@ -24,7 +24,7 @@ import { t } from './language.ts'
 import { followChanges } from './pace.ts'
 
 import { pathOf } from './route.ts'
-import { during, rememberUndo, toast } from './toast.ts'
+import { during, rememberUndo, settle, toast } from './toast.ts'
 
 export const ClientContext = createContext<Client | undefined>(undefined)
 
@@ -238,7 +238,9 @@ export function useRun() {
   ): Promise<Output<Name> | false> => {
     try {
       const work = client.call(name, input)
-      return await (wait ? during(wait, work) : work)
+      const result = await (wait ? during(wait, work) : work)
+      settle(name)
+      return result
     } catch (error) {
       play('error')
       // Only the settings of AI help when its limit is reached.
@@ -249,7 +251,7 @@ export function useRun() {
           location.hash = pathOf({ view: 'settings', id: 'ai' })
         },
       }
-      toast(messageOf(error), { tone: 'error', action: action || undefined })
+      toast(messageOf(error), { tone: 'error', action: action || undefined, of: name })
       return false
     }
   }
