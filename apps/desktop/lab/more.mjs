@@ -300,6 +300,18 @@ await step('that notification opens its article', async () => {
   await sleep(1500)
   log('after going back', await ask(() => location.hash))
 })
+await step('says whether the phone has an AI', async () => {
+  await go('#/settings/ai')
+  const section = () =>
+    [...document.querySelectorAll('.settings-section')]
+      .find((section) => section.querySelector('h2, h3')?.textContent.includes('On this phone'))
+      ?.textContent.trim()
+  const words = await until(section)
+  await sleep(2500)
+  log(words, '/', await ask(section))
+  await snap('w0-ai')
+  check(/not|no /i.test(await ask(section)), 'an emulator has no AI')
+})
 await step('larger text of Android', async () => {
   shell('settings put system font_scale 1.3')
   await sleep(1500)
