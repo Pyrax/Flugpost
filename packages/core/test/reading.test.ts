@@ -562,13 +562,8 @@ test('shows what was bookmarked last at the top, on every page of the list', asy
 
   // Undoing puts a bookmark back where it was.
   const id = first.articles[1]?.id ?? ''
-  const { bookmarkedAt } = await client.call('articles.get', { id })
-  await client.call('articles.mark', { ids: [id], bookmarked: false })
-  await client.call('articles.mark', {
-    ids: [id],
-    bookmarked: true,
-    bookmarkedAt: bookmarkedAt ?? 0,
-  })
+  const removed = await client.call('articles.mark', { ids: [id], bookmarked: false })
+  await client.call('articles.mark', { ids: [id], bookmarked: true, ...removed })
   expect(await list()).toEqual(first)
 })
 
