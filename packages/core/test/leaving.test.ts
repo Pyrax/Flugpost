@@ -71,7 +71,11 @@ test('looks for news soon after the device was offline, however long that was', 
   }
   net.isOnline = true
   pass(6)
+  // The page has to hear that they work again, although they bring nothing new.
+  const changed: string[] = []
+  engine.subscribe((event) => event.type === 'changed' && changed.push(...event.topics))
   await engine.tick()
+  expect(changed).toContain('feeds')
   expect((await client.call('feeds.list', {})).feeds.map(({ error }) => error)).toEqual([
     null,
     null,

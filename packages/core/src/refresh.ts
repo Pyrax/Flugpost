@@ -238,6 +238,7 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     if (response.status === 304 || isSame) {
       const readers = await readersOf(db, feed.id)
       await db.batch([visitStatement(feed, response, undefined, readers, now())])
+      if (feed.error) system.emit({ type: 'changed', topics: ['feeds'] })
       return 0
     }
     if (!response.ok) throw new Error(sourceOf(feed.url)?.gone ?? statusText(response.status))
@@ -302,8 +303,9 @@ async function take(
   const added = await stored
   if (!feed.icon_url && !parsed.iconUrl && !feed.mail)
     desk.icons.push(() => saveIcon(system, feed, parsed).catch(() => {}))
-  // Rules may have raised an alert for one of them.
-  if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds', 'notices'] })
+  // Rules may have raised an alert for one of them. And a feed that works again says so, also without news.
+  if (added > 0 || feed.error)
+    system.emit({ type: 'changed', topics: ['articles', 'feeds', 'notices'] })
   return added
 }
 
