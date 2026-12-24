@@ -4,10 +4,9 @@ import { t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { Feed, Output } from '@flugpost/core'
 import { ChevronRight, CircleAlert } from 'lucide-react'
-import { useState } from 'react'
 import { useAlertCount } from '../app/alerts.ts'
 import { pathOf, type Route } from '../app/router.ts'
-import { Count, cx } from '../ui/index.tsx'
+import { Count, cx, useBroken } from '../ui/index.tsx'
 
 /** Whether the feeds show beside a list. */
 export const treeOpen = store(true, 'tree')
@@ -22,14 +21,14 @@ export function FeedIcon({
   feed: Pick<Feed, 'title' | 'iconUrl'>
   className?: string
 }) {
-  const [broken, setBroken] = useState(false)
-  return feed.iconUrl && !broken ? (
+  const [isBroken, onBroken] = useBroken(feed.iconUrl)
+  return feed.iconUrl && !isBroken ? (
     <img
       src={feed.iconUrl}
       alt=""
       loading="lazy"
       referrerPolicy="no-referrer"
-      onError={() => setBroken(true)}
+      onError={onBroken}
       className={cx('size-4 flex-none rounded-[3px] object-contain', className)}
     />
   ) : (
