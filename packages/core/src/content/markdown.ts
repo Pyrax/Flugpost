@@ -1,5 +1,5 @@
 import { marked } from 'marked'
-import { type Element, type Node, parseContent } from './nodes.ts'
+import { type Element, isBlock, type Node, parseContent } from './nodes.ts'
 
 /** Turns the safe node tree of an article into Markdown. */
 export const toMarkdown = (nodes: Node[]): string =>
@@ -50,12 +50,7 @@ function block(node: Node): string {
 }
 
 /** Quotes and list items hold either text or whole paragraphs. */
-const mixed = (nodes: Node[]) =>
-  nodes.some((node) => typeof node === 'object' && blocks.has(node.tag))
-    ? paragraphs(nodes)
-    : line(nodes)
-
-const blocks = new Set(['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'blockquote', 'pre', 'figure', 'table'])
+const mixed = (nodes: Node[]) => (nodes.some(isBlock) ? paragraphs(nodes) : line(nodes))
 
 const line = (nodes: Node[]) =>
   nodes
@@ -106,9 +101,7 @@ function table(node: Element): string {
     (row): row is Element => typeof row === 'object' && row.tag === 'tr',
   )
   const cells = rows.map((row) =>
-    row.children.flatMap((cell) =>
-      typeof cell === 'object' ? [line(cell.children).replace(/\|/g, '\\|')] : [],
-    ),
+    row.children.flatMap((cell) => (typeof cell === 'object' ? [inCell(cell.children)] : [])),
   )
   const width = Math.max(0, ...cells.map((row) => row.length))
   if (width === 0) return ''
@@ -117,6 +110,17 @@ function table(node: Element): string {
   const [head = [], ...body] = cells
   return [show(head), `|${' --- |'.repeat(width)}`, ...body.map(show)].join('\n')
 }
+
+/** A cell is one line, whatever is in it. */
+const inCell = (nodes: Node[]) => line(apart(nodes)).replace(/\s+/g, ' ').replace(/\|/g, '\\|')
+
+/** Keeps the words of two paragraphs or items apart where both have to stand in one line. */
+const apart = (nodes: Node[]): Node[] =>
+  nodes.flatMap((node) =>
+    typeof node === 'object' && (isBlock(node) || node.tag === 'li')
+      ? [' ', ...apart(node.children), ' ']
+      : [node],
+  )
 
 const plain = (nodes: Node[]): string =>
   nodes

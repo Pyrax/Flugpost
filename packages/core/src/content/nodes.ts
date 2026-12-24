@@ -54,22 +54,22 @@ const tags = [
 export type Tag = (typeof tags)[number]
 
 const known = new Set<string>(tags)
-const rename: Record<string, Tag> = {
-  h1: 'h2',
-  h5: 'h4',
-  h6: 'h4',
-  b: 'strong',
-  i: 'em',
-  cite: 'em',
-  del: 's',
-  strike: 's',
-  kbd: 'code',
-  samp: 'code',
-  dl: 'ul',
-  dt: 'li',
-  dd: 'li',
-  iframe: 'embed',
-}
+const rename = new Map<string, Tag>([
+  ['h1', 'h2'],
+  ['h5', 'h4'],
+  ['h6', 'h4'],
+  ['b', 'strong'],
+  ['i', 'em'],
+  ['cite', 'em'],
+  ['del', 's'],
+  ['strike', 's'],
+  ['kbd', 'code'],
+  ['samp', 'code'],
+  ['dl', 'ul'],
+  ['dt', 'li'],
+  ['dd', 'li'],
+  ['iframe', 'embed'],
+])
 const blocks = new Set<string>([
   'p',
   'h2',
@@ -86,6 +86,7 @@ const blocks = new Set<string>([
   'audio',
   'embed',
 ])
+export const isBlock = (node: Node) => typeof node === 'object' && blocks.has(node.tag)
 /** Containers that end a paragraph but add nothing themselves. */
 const wrappers = new Set([
   'div',
@@ -147,7 +148,7 @@ export function parseContent(
         skipping++
         return
       }
-      const tag = rename[name] ?? (known.has(name) ? (name as Tag) : undefined)
+      const tag = rename.get(name) ?? (known.has(name) ? (name as Tag) : undefined)
       if (!tag) {
         if (wrappers.has(name)) top().children.push('\n\n')
         stack.push(top())

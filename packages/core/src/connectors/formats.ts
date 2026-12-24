@@ -9,6 +9,9 @@ import { escapeHtml } from '../content/text.ts'
 
 type Inline = (tag: Element['tag'], text: string, node: Element) => string
 
+/** Between the rows and items there is only the space that the source was written with. */
+const isElement = (node: Node) => typeof node === 'object'
+
 const lines = (nodes: Node[], inline: Inline, safe: (text: string) => string): string => {
   const words = (node: Node): string => {
     if (typeof node === 'string') return safe(node.replace(/\s+/g, ' '))
@@ -24,7 +27,7 @@ const lines = (nodes: Node[], inline: Inline, safe: (text: string) => string): s
       case 'ul':
       case 'ol':
         return children
-          .filter((child) => typeof child === 'object')
+          .filter(isElement)
           .map((item, index) => {
             const mark = tag === 'ol' ? `${index + 1}.` : '•'
             const isList = (child: Node) =>
@@ -43,9 +46,15 @@ const lines = (nodes: Node[], inline: Inline, safe: (text: string) => string): s
       case 'pre':
         return inline(tag, safe(wordsOf(children)).trim(), node)
       case 'tr':
-        return children.map((cell) => words(cell).trim()).join(' | ')
+        return children
+          .filter(isElement)
+          .map((cell) => words(cell).trim())
+          .join(' | ')
       case 'table':
-        return children.map((row) => block(row)).join('\n')
+        return children
+          .filter(isElement)
+          .map((row) => block(row))
+          .join('\n')
       default:
         return words(node).trim()
     }

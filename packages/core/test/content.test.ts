@@ -52,6 +52,20 @@ test('writes Markdown that reads back the same', () => {
   expect(toMarkdown(fromMarkdown(markdown))).toBe(markdown)
 })
 
+test('loses nothing in quotes, lists and tables', () => {
+  const markdown = (html: string) => toMarkdown(parseContent(html))
+  const video = '<video src="https://a.example/1.mp4"></video>'
+  const link = '[Video](https://a.example/1.mp4)'
+  expect(markdown(`<ul><li>${video}</li></ul>`)).toBe(`- ${link}`)
+  expect(markdown(`<blockquote>${video}</blockquote>`)).toBe(`> ${link}`)
+  const cell = '<td><p>One</p><p>two</p><ul><li>three</li><li>four</li></ul>five<br>six</td>'
+  expect(markdown(`<table><tr><th>A</th></tr><tr>${cell}</tr></table>`)).toBe(
+    '| A |\n| --- |\n| One two three four five six |',
+  )
+  // Names that every object in JavaScript knows are no tags.
+  expect(markdown('<p>One <constructor>two</constructor></p>')).toBe('One two')
+})
+
 test('makes file names and front matter that every system accepts', () => {
   expect(fileName('What? A/B: "test" #1 [draft]...')).toBe('What A B test 1 draft')
   expect(fileName('???')).toBe('Untitled')
