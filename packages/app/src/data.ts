@@ -2,7 +2,6 @@ import type {
   ArticleRow,
   Client,
   CommandName,
-  EngineEvent,
   Input,
   Output,
   Settings,
@@ -20,6 +19,7 @@ import {
 import { createContext, useContext, useEffect } from 'react'
 import { play } from './feedback.ts'
 import { t } from './language.ts'
+import { followChanges } from './pace.ts'
 import { toast } from './toast.ts'
 
 export const ClientContext = createContext<Client | undefined>(undefined)
@@ -265,37 +265,30 @@ function isTouched({ queryKey: [name], state }: Query, topics: Set<Topic>): bool
 }
 
 /**
- * Loads again what an event from the engine touches. Several events in a row are handled together. `stays` tells what
- * has to be left alone, because someone is reading it, and `check` what to do instead when another device may have
- * changed it.
+ * Loads again what an event from the engine touches. `stays` tells what has to be left alone, because someone is
+ * reading it, and `check` what to do instead when another device may have changed it.
  */
 export function useLiveUpdates(
   client: Client,
   stays?: (query: Query) => boolean,
   check?: (client: Client) => Promise<void>,
 ): void {
-  useEffect(() => {
-    let topics = new Set<Topic>()
-    const flush = () => {
-      const now = topics
-      topics = new Set()
-      let isHeldBack = false
-      void queries.invalidateQueries({
-        predicate: (query) => {
-          if (!isTouched(query, now)) return false
-          const isStaying = stays?.(query) ?? false
-          isHeldBack ||= isStaying
-          return !isStaying
-        },
-      })
-      // Data from other devices always comes with these two.
-      if (isHeldBack && (now.has('settings') || now.has('rules')))
-        void check?.(client).catch(() => {})
-    }
-    return client.subscribe((event: EngineEvent) => {
-      if (event.type !== 'changed') return
-      if (topics.size === 0) setTimeout(flush, 150)
-      for (const topic of event.topics) topics.add(topic)
-    })
-  }, [client, stays, check])
+  useEffect(
+    () =>
+      followChanges(client, (topics) => {
+        let isHeldBack = false
+        void queries.invalidateQueries({
+          predicate: (query) => {
+            if (!isTouched(query, topics)) return false
+            const isStaying = stays?.(query) ?? false
+            isHeldBack ||= isStaying
+            return !isStaying
+          },
+        })
+        // Data from other devices always comes with these two.
+        if (isHeldBack && (topics.has('settings') || topics.has('rules')))
+          void check?.(client).catch(() => {})
+      }),
+    [client, stays, check],
+  )
 }

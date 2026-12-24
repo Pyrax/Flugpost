@@ -1,0 +1,189 @@
+import { breathe } from './breathe.ts'
+import { htmlToText } from './content/text.ts'
+import type { Context } from './context.ts'
+import { chunk, type Db, first, marks, type Statement } from './db.ts'
+import { noticeStatement } from './notices.ts'
+import { matches, type RuleSpec, readSpec } from './rules.ts'
+
+const day = 86_400_000
+
+/** An article as rules see it. */
+interface Fresh {
+  id: string
+  title: string
+  text: string
+  author?: string
+  tags: string[]
+  excerpt: string
+  storyId: string
+}
+
+type Judged = Fresh & { before?: Fresh }
+
+interface Feed {
+  id: string
+  fetched_at: number | null
+}
+
+interface Rule {
+  user_id: string
+  id: string
+  kind: string
+  name: string
+  spec: string
+  folder_id: string | null
+  outlet: string
+}
+
+/** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed. */
+export async function ruleStatements(
+  db: Db,
+  feed: Feed,
+  fresh: Judged[],
+  now: number,
+  onlyFor?: string,
+): Promise<Statement[]> {
+  if (fresh.length === 0) return []
+  const rules = await db.all<Rule>(
+    `SELECT r.user_id, r.id, r.kind, r.name, r.spec, s.folder_id, coalesce(s.title, f.title) AS outlet FROM rules r
+      JOIN subscriptions s ON s.user_id = r.user_id AND s.feed_id = ? AND s.deleted = 0 JOIN feeds f ON f.id = s.feed_id
+      WHERE r.enabled = 1 AND r.deleted = 0 ${onlyFor ? 'AND r.user_id = ?' : ''}`,
+    onlyFor ? [feed.id, onlyFor] : [feed.id],
+  )
+  const statements: Statement[] = []
+  for (const rule of rules) {
+    // A damaged rule of one person must not stop the feed for everyone.
+    const spec = readSpec(rule.spec)
+    if (!spec) continue
+    const hits = await hitsOf(spec, feed, rule, fresh)
+    if (hits.length === 0) continue
+    if (rule.kind === 'mute') statements.push(...hits.map((hit) => hiding(rule, hit)))
+    // The first visit brings old articles. Those are not news.
+    else if (!feed.fetched_at) continue
+    else if (rule.kind === 'save') statements.push(...hits.map((hit) => bookmark(rule, hit, now)))
+    else statements.push(...(await alerts(db, rule, spec, hits, now)))
+  }
+  return statements
+}
+
+async function hitsOf(
+  spec: RuleSpec,
+  feed: Feed,
+  { folder_id: folderId }: Rule,
+  fresh: Judged[],
+): Promise<Judged[]> {
+  const isHit = (article: Fresh) => matches(spec, { ...article, feedId: feed.id, folderId })
+  const hits: Judged[] = []
+  for (const article of fresh) {
+    if (isHit(article) && !(article.before && isHit(article.before))) hits.push(article)
+    await breathe()
+  }
+  return hits
+}
+
+const hiding = (rule: Rule, hit: Fresh): Statement => ({
+  sql: `INSERT INTO marks (user_id, article_id, muted, updated_at) VALUES (?, ?, 1, 0)
+    ON CONFLICT (user_id, article_id) DO UPDATE SET muted = bookmarked_at IS NULL AND note IS NULL`,
+  params: [rule.user_id, hit.id],
+})
+
+/** The oldest change of all, so that it never undoes what the person did with the article on another device. */
+const bookmark = (rule: Rule, hit: Fresh, now: number): Statement => ({
+  sql: `INSERT INTO marks (user_id, article_id, bookmarked_at, saved_at, bookmark_changed_at, updated_at)
+    SELECT ?, id, ?, ?, 1, 0 FROM articles WHERE id = ?
+    ON CONFLICT (user_id, article_id) DO UPDATE SET bookmarked_at = excluded.bookmarked_at, muted = 0,
+    saved_at = excluded.saved_at, bookmark_changed_at = excluded.bookmark_changed_at
+    WHERE marks.bookmark_changed_at < excluded.bookmark_changed_at`,
+  params: [rule.user_id, now, now, hit.id],
+})
+
+async function alerts(
+  db: Db,
+  rule: Rule,
+  spec: RuleSpec,
+  hits: Fresh[],
+  now: number,
+): Promise<Statement[]> {
+  const sent = await first<{ count: number }>(
+    db,
+    "SELECT count(*) AS count FROM notices WHERE user_id = ? AND rule_id = ? AND status IN ('new', 'seen') AND created_at > ?",
+    [rule.user_id, rule.id, now - day],
+  )
+  let left = spec.maxPerDay - (sent?.count ?? 0)
+  // One story is one alert, however many outlets report on it.
+  const told = await toldStories(db, rule, hits)
+  const statements: Statement[] = []
+  for (const hit of hits) {
+    if (told.has(hit.storyId)) continue
+    told.add(hit.storyId)
+    const status = spec.question ? 'asking' : left-- > 0 ? 'new' : 'held'
+    statements.push(
+      noticeStatement({
+        userId: rule.user_id,
+        kind: 'alert',
+        title: hit.title,
+        body: `${rule.name} · ${rule.outlet}`,
+        articleId: hit.id,
+        ruleId: rule.id,
+        status,
+        now,
+      }),
+    )
+  }
+  return statements
+}
+
+/** Stories a rule has reported already. */
+async function toldStories(db: Db, rule: Rule, hits: Fresh[]): Promise<Set<string>> {
+  const told = new Set<string>()
+  for (const part of chunk(hits.map(({ storyId }) => storyId))) {
+    const rows = await db.all<{ storyId: string }>(
+      `SELECT DISTINCT a.story_id AS storyId FROM articles a JOIN notices n ON n.article_id = a.id
+        WHERE a.story_id IN (${marks(part.length)}) AND n.user_id = ? AND n.rule_id = ? AND n.status <> 'rejected'`,
+      [...part, rule.user_id, rule.id],
+    )
+    for (const { storyId } of rows) told.add(storyId)
+  }
+  return told
+}
+
+/**
+ * Rules also count for what an AI wrote for one person, such as an English title for a Japanese article.
+ * Whatever the original matched was already handled when the article arrived.
+ */
+export async function rewrittenStatements(
+  { db, userId, now }: Pick<Context, 'db' | 'userId' | 'now'>,
+  texts: { id: string; title: string | null; summary: string | null }[],
+): Promise<Statement[]> {
+  const rows = await db.all<{
+    id: string
+    feedId: string
+    title: string
+    excerpt: string
+    content: string
+    author: string | null
+    tags: string
+    storyId: string
+    isNews: number
+  }>(
+    `SELECT a.id, a.story_id AS storyId, a.feed_id AS feedId, a.title, a.excerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags,
+      a.fetched_at > s.added_at + 60000 AS isNews FROM articles a
+      JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0 WHERE a.id IN (${marks(texts.length)})`,
+    [userId, ...texts.map(({ id }) => id)],
+  )
+  const written = new Map(texts.map((text) => [text.id, text]))
+  const statements: Statement[] = []
+  for (const { feedId, isNews, content, author, ...row } of rows) {
+    const before: Fresh = {
+      ...row,
+      text: htmlToText(content),
+      author: author ?? undefined,
+      tags: JSON.parse(row.tags),
+    }
+    const { title, summary } = written.get(row.id) ?? {}
+    const after = { ...before, title: title ?? row.title, text: summary ?? '', before }
+    const feed = { id: feedId, fetched_at: isNews || null }
+    statements.push(...(await ruleStatements(db, feed, [after], now(), userId)))
+  }
+  return statements
+}

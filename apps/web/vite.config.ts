@@ -49,6 +49,7 @@ export default defineConfig({
       ),
     },
   },
+  worker: { format: 'es' },
   server: { port: 5173, proxy: { '/api': server } },
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
   build: { target: 'es2023', chunkSizeWarningLimit: 900, assetsInlineLimit: 2048 },

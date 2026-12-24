@@ -1,7 +1,7 @@
 import { readAloud } from '@flugpost/app/article'
 import { chatPanel, openChat, useChatEvents } from '@flugpost/app/chat'
 import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
-import { useHome } from '@flugpost/app/home'
+import { checkHome, isOnHome } from '@flugpost/app/home'
 import { number, plural, t } from '@flugpost/app/language'
 import {
   inputOf,
@@ -17,6 +17,7 @@ import { canListen, pause, speech } from '@flugpost/app/speech'
 import { useSyncStopped } from '@flugpost/app/sync'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import { isHeld, type Notice, type Plugin } from '@flugpost/core'
+import type { Query } from '@tanstack/react-query'
 import {
   Bell,
   Blocks,
@@ -39,20 +40,12 @@ import { SendTo, sendTo } from '../reading/SendTo.tsx'
 import { SpeechBar } from '../reading/SpeechBar.tsx'
 import { openNeighbor, shown } from '../reading/shown.ts'
 import { feedsInOrder, Tree } from '../reading/Tree.tsx'
+import { Broken, Checking, Fetching, openFeeds } from '../reading/trouble.tsx'
 import { loadedTheme, loadTheme } from '../themes/index.ts'
 import type { ThemeModule } from '../themes/types.ts'
-import {
-  Button,
-  cx,
-  Dialog,
-  Empty,
-  IconButton,
-  Loading,
-  Menu,
-  Problem,
-  Spinner,
-} from '../ui/index.tsx'
+import { Button, cx, Dialog, Empty, IconButton, Loading, Menu, Problem } from '../ui/index.tsx'
 import { ChatPage, ChatPanel } from '../views/Chat.tsx'
+import { HomeScreen, rememberOpened } from '../views/Home.tsx'
 import { saveToBrowserFolder } from './folder.ts'
 import { useKeys } from './keys.ts'
 import { useMoves } from './moves.ts'
@@ -68,11 +61,11 @@ import {
 } from './parts.tsx'
 import { platform } from './platform.ts'
 import {
-  cameBack,
   goBack,
   navigate,
   pathOf,
   type Route,
+  readRoute,
   useReturnToPlace,
   useRoute,
 } from './router.ts'
@@ -123,9 +116,12 @@ function useTheme(): ThemeModule | undefined {
   return theme
 }
 
+/** Home keeps still while someone looks at it. */
+const staysOnHome = (query: Query) => isOnHome(query) && readRoute().view === 'home'
+
 export function App() {
   const client = useClient()
-  useLiveUpdates(client)
+  useLiveUpdates(client, staysOnHome, checkHome)
   useChatEvents()
   const theme = useTheme()
   const { data: feeds, error } = useData('feeds.list')
@@ -240,6 +236,7 @@ function Main({ theme }: { theme: ThemeModule }) {
       </a>
       <Scene view={route.view} reading={Boolean(route.article)} />
       <Top route={route} />
+      <Checking />
       <main className="main" id="main" tabIndex={-1}>
         <Careful place={`${route.view} ${route.id} ${route.article}`}>
           <Suspense fallback={<Loading />}>
@@ -274,7 +271,7 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
   if (lists.has(route.view)) return <Reading route={route} theme={theme} />
   // From Home, a summary or a chat an article opens as a page of its own.
   if (route.article) {
-    if (route.view === 'home') opened = route.article
+    if (route.view === 'home') rememberOpened(route.article)
     return <Reader route={route} hero={theme.Hero} alone />
   }
   switch (route.view) {
@@ -291,108 +288,6 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
     default:
       return <HomeScreen theme={theme} />
   }
-}
-
-function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
-  const { isPending, error, retry, ...home } = useHome(cameBack)
-  const refresh = useRefresh(openFeeds)
-  const { isWaiting, broken } = useEmptyReason({ view: 'home' })
-  const { data: feeds } = useData('feeds.list')
-  const hasFeeds = feeds?.feeds.length !== 0
-  useEffect(() => {
-    if (isPending || !cameBack() || !opened) return
-    const path = pathOf({ view: 'home', article: opened })
-    // The page scrolls to its old place first.
-    const timer = setTimeout(() => {
-      if (document.activeElement && document.activeElement !== document.body) return
-      document
-        .querySelector<HTMLElement>(`#main a[href="${CSS.escape(path)}"]:not([tabindex="-1"])`)
-        ?.focus({ preventScroll: true })
-    }, 150)
-    return () => clearTimeout(timer)
-  }, [isPending])
-  if (isPending) return <Loading />
-  if (error) return <Problem error={error} retry={retry} />
-  if (home.latest.length === 0)
-    return (
-      <div className="page">
-        <div className="page-inner panel page-panel">
-          {isWaiting ? (
-            <Fetching />
-          ) : broken.length > 0 ? (
-            <Broken broken={broken} />
-          ) : (
-            <Empty
-              title={hasFeeds ? t('Nothing here yet') : t('You have no feeds yet')}
-              action={
-                <>
-                  <Button look="solid" onClick={() => navigate({ view: 'feeds', id: 'discover' })}>
-                    {t('Discover feeds')}
-                  </Button>
-                  {hasFeeds ? (
-                    <Button onClick={() => void refresh()}>{t('Check for new articles')}</Button>
-                  ) : (
-                    <Button onClick={() => navigate({ view: 'feeds', id: 'add' })}>
-                      {t('Add a website')}
-                    </Button>
-                  )}
-                </>
-              }
-            >
-              {hasFeeds
-                ? t('Articles appear here as soon as your feeds have some.')
-                : t('Choose some, and their articles appear here.')}
-            </Empty>
-          )}
-        </div>
-      </div>
-    )
-  return <Home home={home} />
-}
-
-const openFeeds = () => navigate({ view: 'feeds' })
-
-/** The story that was opened last on Home. Coming back puts the focus there again. */
-let opened: string | undefined
-
-const Fetching = () => (
-  <Empty title={t('Fetching your first articles')} action={<Spinner className="size-6" />}>
-    {t('This takes a few seconds. They appear here on their own.')}
-  </Empty>
-)
-
-/** Says which feeds could not be loaded and why, instead of pretending that there is no news. */
-function Broken({ broken }: { broken: { id: string; title: string; error: string }[] }) {
-  const refresh = useRefresh(openFeeds)
-  const [first] = broken
-  if (!first) return null
-  return (
-    <Empty
-      title={
-        broken.length === 1
-          ? t('{name} could not be loaded', { name: first.title })
-          : plural(broken.length, '', '{n} feeds could not be loaded')
-      }
-      action={
-        <>
-          <Button
-            look="solid"
-            onClick={() => void refresh(broken.length === 1 ? first.id : undefined)}
-          >
-            {t('Try again')}
-          </Button>
-          <Button onClick={openFeeds}>{t('Show your feeds')}</Button>
-        </>
-      }
-    >
-      {broken.length === 1
-        ? first.error
-        : broken
-            .slice(0, 3)
-            .map(({ title, error }) => `${title}: ${error}`)
-            .join(' ')}
-    </Empty>
-  )
 }
 
 function Reading({ route, theme }: { route: Route; theme: ThemeModule }) {
@@ -513,10 +408,7 @@ function NothingHere({ route }: { route: Route }) {
     )
   if (route.view !== 'bookmarks' && route.view !== 'alerts' && route.view !== 'search') {
     if (isWaiting) return <Fetching />
-    // Among several feeds, one that fails is no reason for the others to be empty.
-    const isEveryOne = broken.length === data?.feeds.length
-    if (broken.length > 0 && (route.view === 'feed' || route.view === 'all' || isEveryOne))
-      return <Broken broken={broken} />
+    if (broken.length > 0) return <Broken broken={broken} />
   }
   if (isFiltered && (route.view === 'feed' || route.view === 'folder'))
     return (

@@ -4,14 +4,14 @@ import { chunk, first, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
 import { packageKinds, readPackages, releasesOf } from '../feed/packages.ts'
-import { feedId, hostOf } from '../feed/parse.ts'
+import { feedId } from '../feed/parse.ts'
 import { sourceOfShort, sources } from '../feed/sources.ts'
 import { newId } from '../id.ts'
 import { applyMutes } from '../muting.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { type FeedRow, markOldRead, refreshDue, refreshFeed } from '../refresh.ts'
 import { aiChoices } from '../settings.ts'
-import { addedTime } from '../snapshot.ts'
+import { type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
 
 export interface Feed {
   id: string
@@ -125,56 +125,6 @@ const find = command({
     }
   },
 })
-
-export async function subscribe(
-  context: Context,
-  feed: {
-    url: string
-    title?: string
-    /** What this person calls the feed, instead of its own title. */
-    name?: string
-    siteUrl?: string
-    folderId?: string | null
-  },
-) {
-  const { db, userId, now } = context
-  const url = completeUrl(feed.url)
-  if (!url) throw new UserError('This is not a valid web address.')
-  const id = feedId(url)
-  const existing = await first<{ deleted: number }>(
-    db,
-    'SELECT deleted FROM subscriptions WHERE user_id = ? AND feed_id = ?',
-    [userId, id],
-  )
-  if (existing?.deleted === 0) return { id, isNew: false }
-  const time = now()
-  const title = feed.title?.trim() || hostOf(url)
-  await db.batch([
-    {
-      sql: 'INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) VALUES (?, ?, ?, ?, ?)',
-      params: [id, url, url, feed.siteUrl ?? null, title],
-    },
-    {
-      // When it was followed before, this beats what it had then. But it is only a choice when that was one.
-      sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at, added_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
-        folder_changed_at = iif(folder_changed_at < 1e12, folder_changed_at + 1, excluded.updated_at),
-        title = excluded.title, title_changed_at = iif(title_changed_at < 1e12, title_changed_at + 1, excluded.updated_at),
-        added_at = excluded.added_at, updated_at = excluded.updated_at, deleted = 0`,
-      params: [
-        userId,
-        id,
-        feed.folderId ?? null,
-        feed.folderId ? addedTime(time) : 0,
-        feed.name ?? null,
-        feed.name ? addedTime(time) : 0,
-        time,
-        time,
-      ],
-    },
-  ])
-  return { id, isNew: true }
-}
 
 async function firstVisit(context: Context, id: string) {
   const feed = await first<FeedRow>(context.db, 'SELECT * FROM feeds WHERE id = ?', [id])
@@ -426,35 +376,26 @@ const importOpml = command({
     const here = await list.run(context, {})
     const folders = new Map(here.folders.map((folder) => [folder.name.toLowerCase(), folder.id]))
     const known = new Map(here.feeds.map(({ url, folderId }) => [url, folderId]))
-    let added = 0
-    for (const feed of feeds) {
+    const wanted: NewFeed[] = []
+    for (const { title, folder, ...feed } of feeds) {
       if (known.get(feed.url)) continue // It stays where the person put it.
-      const name = feed.folder?.toLowerCase()
-      if (feed.folder && name && !folders.has(name))
-        folders.set(name, (await addFolder.run(context, { name: feed.folder })).id)
-      const place = name && folders.get(name)
-      if (known.has(feed.url)) {
-        // The folder of the old reader is better than none.
-        if (place)
-          await context.db.run(
-            `UPDATE subscriptions SET folder_id = ?, folder_changed_at = ? WHERE user_id = ? AND feed_id = ?
-              AND folder_id IS NULL AND group_id IS NULL`,
-            [place, context.now(), context.userId, feedId(feed.url)],
-          )
-        continue
-      }
-      const result = await subscribe(context, {
-        ...feed,
-        name: feed.title,
-        folderId: place || null,
-      })
-      if (!result.isNew) continue
-      added++
-      // On a server, others may have followed it for long.
-      await markOldRead(context, result.id, context.userId)
+      const name = folder?.toLowerCase()
+      if (folder && name && !folders.has(name))
+        folders.set(name, (await addFolder.run(context, { name: folder })).id)
+      const place = (name && folders.get(name)) || null
+      if (!known.has(feed.url)) wanted.push({ ...feed, title, name: title, folderId: place })
+      // The folder of the old reader is better than none.
+      else if (place)
+        await context.db.run(
+          `UPDATE subscriptions SET folder_id = ?, folder_changed_at = ? WHERE user_id = ? AND feed_id = ?
+            AND folder_id IS NULL AND group_id IS NULL`,
+          [place, context.now(), context.userId, feedId(feed.url)],
+        )
     }
+    const added = await subscribeAll(context, wanted)
+    await startCalmly(context, added)
     context.changed('feeds')
-    return { added, skipped: feeds.length - added }
+    return { added: added.length, skipped: feeds.length - added.length }
   },
 })
 
@@ -517,10 +458,12 @@ const followPackages = command({
     const { id: folderId } =
       folders.find(({ name }) => name.toLowerCase() === folder.toLowerCase()) ??
       (await addFolder.run(context, { name: folder }))
-    let added = 0
-    for (const feed of known) if ((await subscribe(context, { ...feed, folderId })).isNew) added++
+    const added = await subscribeAll(
+      context,
+      known.map((feed) => ({ ...feed, folderId })),
+    )
     context.changed('feeds')
-    return { added, unknown }
+    return { added: added.length, unknown }
   },
 })
 

@@ -35,8 +35,9 @@ export function toText(nodes: Node[]): string {
 
 export const htmlToText = (html: string) => toText(parseContent(html))
 
-/** Plain text on one line, for titles that contain markup or entities. */
-export const toLine = (html: string) => htmlToText(html).replace(/\s+/g, ' ').trim()
+/** Plain text on one line, for titles that may contain markup or entities. Most have none and need no parser. */
+export const toLine = (html: string) =>
+  (/[<&]/.test(html) ? htmlToText(html) : html).replace(/\s+/g, ' ').trim()
 
 export function firstImage(nodes: Node[]): string | undefined {
   for (const node of nodes) {

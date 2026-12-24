@@ -27,19 +27,19 @@ const known: Known[] = [
   {
     rule: 'complexity/noExcessiveCognitiveComplexity',
     name: 'Functions above complexity 25',
-    limit: 18,
+    limit: 16,
     worst: { name: 'Highest complexity', limit: 50 },
   },
   {
     rule: 'complexity/noExcessiveLinesPerFunction',
     name: 'Functions above 100 lines',
-    limit: 13,
+    limit: 12,
     worst: { name: 'Longest function', limit: 220 },
   },
   {
     rule: 'style/noExcessiveLinesPerFile',
     name: 'Files above 600 lines',
-    limit: 6,
+    limit: 4,
     worst: { name: 'Longest file', limit: 1_100 },
   },
   { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 2 },

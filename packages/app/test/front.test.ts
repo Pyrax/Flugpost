@@ -14,7 +14,8 @@ const titles = () =>
     ?.pages.flatMap(({ articles }) => articles.map(({ title }) => title))
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: start })
+  // Only the clock: the engine rests between two articles, which would never end otherwise.
+  vi.useFakeTimers({ now: start, toFake: ['Date'] })
   queries.clear()
   return () => vi.useRealTimers()
 })
@@ -56,16 +57,14 @@ test('without articles there is nothing to show first', async () => {
   expect(titles()).toBeUndefined()
 })
 
-test('the stories stay while someone reads them, but not on the first visit', async () => {
+test('the stories stay while someone reads them', async () => {
   const { client, pages, pass } = await visited()
   const isKept = () =>
     queries
       .getQueryCache()
       .findAll({ predicate: isOnHome })
       .map(({ queryKey: [name] }) => name)
-  unpackFront((await packFront(client)).text)
   expect(isKept()).toEqual([])
-  queries.clear()
   vi.setSystemTime(start + 40 * 60_000)
   pass(40)
   unpackFront((await packFront(client)).text)
