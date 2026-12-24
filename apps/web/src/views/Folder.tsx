@@ -7,7 +7,7 @@ import { toast } from '@flugpost/app/toast'
 import type { AiChoices, Folder } from '@flugpost/core'
 import { Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { navigate } from '../app/router.ts'
+import { leavePage, navigate } from '../app/router.ts'
 import {
   Button,
   Checkbox,
@@ -148,7 +148,7 @@ export function FolderTools({ id }: { id: string }) {
   const { data } = useData('feeds.list')
   const folder = data?.folders.find((folder) => folder.id === id)
   if (!folder) return null
-  return <FolderMenu folder={folder} onGone={() => navigate({ view: 'home' }, { replace: true })} />
+  return <FolderMenu folder={folder} onGone={() => leavePage(id)} />
 }
 
 /** Makes a folder or changes one, wherever someone asked for it. */

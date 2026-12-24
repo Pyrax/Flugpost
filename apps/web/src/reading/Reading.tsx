@@ -6,6 +6,7 @@ import { cameBack, navigate, type Route } from '../app/router.ts'
 import { usePageTitle } from '../app/title.ts'
 import { isAsking } from '../views/Chat.tsx'
 import { ArticleList } from './List.tsx'
+import { PointedFeed } from './PointedFeed.tsx'
 import { type Hero, Reader } from './Reader.tsx'
 import { Tree, treeOpen } from './Tree.tsx'
 
@@ -37,7 +38,8 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
     <div className="reading" data-tree={tree} data-open={Boolean(route.article)}>
       {tree && (
         <aside className="pane tree">
-          <div className="pane-scroll px-3 pb-6">
+          <div className="pane-scroll relative px-3 pb-6">
+            <PointedFeed />
             <Tree route={route} />
           </div>
         </aside>

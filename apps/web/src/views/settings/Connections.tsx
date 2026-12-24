@@ -14,6 +14,7 @@ import { useSettings } from '@flugpost/app/settings'
 import { hostOf, type Sends } from '@flugpost/core'
 import { Ellipsis, ExternalLink, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
 import {
   Button,
@@ -115,7 +116,9 @@ export function Services({
       title={t(only ? 'Send messages to' : 'Connect a service')}
       about={t(
         only
-          ? 'Alerts, summaries and news also arrive in these services, even when Flugpost is closed.'
+          ? platform().computer
+            ? 'Alerts, summaries and news also arrive in these services, as long as Flugpost runs on this computer.'
+            : 'Alerts, summaries and news also arrive in these services, even when Flugpost is closed.'
           : 'Send an article there from its menu, or let your bookmarks, summaries and alerts go there on their own.',
       )}
     >

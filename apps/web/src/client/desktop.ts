@@ -88,6 +88,14 @@ export async function startDesktop(): Promise<Client> {
       if (button === 4) history.forward()
     })
 
+  // The menu of a browser has nothing for an app, except for a text and the address of a website.
+  if (!isPhone)
+    addEventListener('contextmenu', (event) => {
+      const isUseful =
+        event.target instanceof Element && event.target.closest('input, textarea, a[href^="http"]')
+      if (!isUseful && !getSelection()?.toString()) event.preventDefault()
+    })
+
   // Links to websites open in the browser of the person, never inside this window.
   addEventListener('click', (event) => {
     const link = (event.target as Element | null)?.closest?.('a[href]')

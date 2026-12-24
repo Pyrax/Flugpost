@@ -132,6 +132,7 @@ export function People() {
       <Dialog
         title={t('Link for {name}', { name: link?.name ?? '' })}
         open={Boolean(link)}
+        stays
         onClose={() => setLink(undefined)}
       >
         <p className="text-muted">

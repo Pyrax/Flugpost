@@ -50,10 +50,25 @@ export function toast(
     ...list.filter((entry) => entry.undo || entry.text !== text).slice(-2),
     { id, text, tone, undo, action, at, stay },
   ])
-  const leave = () => setTimeout(() => dismiss(id), stay)
+  const leave = () => leaveIn(id, stay)
   // The desktop app also runs without a window. Then the message waits for it.
   if (document.hidden) document.addEventListener('visibilitychange', leave, { once: true })
   else leave()
+}
+
+const timers = new Map<number, ReturnType<typeof setTimeout>>()
+/** Lets a message leave after a while. */
+export function leaveIn(id: number, time: number): void {
+  keepToast(id)
+  timers.set(
+    id,
+    setTimeout(() => dismiss(id), time),
+  )
+}
+/** Someone points at it and may want to use it. */
+export function keepToast(id: number): void {
+  clearTimeout(timers.get(id))
+  timers.delete(id)
 }
 
 /** Says what is going on, as soon as it takes longer than a moment. */

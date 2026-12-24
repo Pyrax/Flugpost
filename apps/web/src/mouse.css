@@ -34,6 +34,23 @@
   height: 1.05rem;
 }
 
+/* The menu of the feed or folder below the mouse. It covers the number at the end of the row. */
+.pointed-feed {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0.95rem;
+}
+.pointed-feed > .icon-button {
+  min-width: 2rem;
+  height: 1.85rem;
+  margin-block: 0.2rem;
+  background: var(--raised);
+  color: var(--ink);
+}
+.pointed-feed > .icon-button:hover {
+  background: color-mix(in oklab, var(--raised) 86%, var(--ink));
+}
+
 /* The focus goes there for the keys that scroll, see app/keys.ts. */
 :is(.home, .page, .pane-scroll:not(.reader)):focus-visible {
   outline: none;

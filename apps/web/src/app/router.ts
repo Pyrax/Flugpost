@@ -1,7 +1,7 @@
 import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 
-export { pathOf, type Route } from '@flugpost/app/route'
+export { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 
 /** What the browser keeps with every entry of its history, also when the page is loaded again. */
 interface Entry {
@@ -95,6 +95,15 @@ addEventListener('click', ({ target }) => {
     if (!box.contains(link) && box.checkVisibility()) box.scrollTo({ top: 0, behavior: 'smooth' })
 })
 
+/** From one article of a list to the next, the way back still leads to the list. */
+addEventListener('click', (event) => {
+  const { target, defaultPrevented, ctrlKey, metaKey, shiftKey } = event
+  const row = target instanceof Element && target.closest('.row')
+  if (!row || !current.article || defaultPrevented || ctrlKey || metaKey || shiftKey) return
+  event.preventDefault()
+  navigate(parseRoute(row.getAttribute('href') ?? ''), { replace: true })
+})
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => {
@@ -105,6 +114,11 @@ const subscribe = (listener: () => void) => {
 export const useRoute = (): Route => useSyncExternalStore(subscribe, () => seen.route)
 export const readRoute = () => current
 export const cameBack = () => isReturn
+
+/** After a feed or folder is gone, its page is not the right place any more. */
+export const leavePage = (id: string) => {
+  if (current.id === id) navigate({ view: 'home' }, { replace: true })
+}
 
 export function navigate(route: Route, { replace = false } = {}): void {
   const path = pathOf(route)

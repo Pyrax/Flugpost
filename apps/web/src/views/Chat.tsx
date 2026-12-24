@@ -37,6 +37,7 @@ function Chat({ page }: { page?: boolean }) {
   const send = useSend()
   const [text, setText] = useState('')
   const talk = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
   const ready = Boolean(ai?.ready.chat)
 
   useEffect(() => {
@@ -52,6 +53,12 @@ function Chat({ page }: { page?: boolean }) {
     const top = talk.current?.scrollHeight
     talk.current?.scrollTo({ top, behavior: isNew ? 'smooth' : 'instant' })
   }, [chatId, turns.length])
+
+  // Whoever has a keyboard writes on, also after a button took the focus with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every new chat, question and answer to one
+  useEffect(() => {
+    if (!isTouch()) field.current?.focus()
+  }, [chatId, about, turns.length, ready, isBusy])
 
   const submit = async (value: string) => {
     if (!value.trim() || isBusy) return
@@ -136,13 +143,12 @@ function Chat({ page }: { page?: boolean }) {
       >
         <div className="flex items-end gap-2">
           <textarea
+            ref={field}
             aria-label={t('Your question')}
             placeholder={t('Ask or tell me what to change')}
             className="input !min-h-10 resize-none"
             rows={1}
             value={text}
-            // biome-ignore lint/a11y/noAutofocus: the person opened the chat to write
-            autoFocus={matchMedia('(pointer: fine)').matches}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -351,7 +357,8 @@ export function ChatPanel() {
   // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone.
   const coversAll = isNarrow()
   useLayer(open && coversAll, closeChat)
-  useEffect(() => {
+  // Before the field in it takes the focus.
+  useLayoutEffect(() => {
     if (!open) return
     const before = document.activeElement
     return () => {

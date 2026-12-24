@@ -46,7 +46,7 @@ function focusPage({ key, target }: KeyboardEvent): void {
 /** Goes through the rows of a list without opening one. */
 function focusRow(event: KeyboardEvent, step: 1 | -1): void {
   const rows = [...document.querySelectorAll<HTMLElement>('.list .row')]
-  const at = rows.findIndex((row) => row === document.activeElement)
+  const at = rows.indexOf(document.activeElement as HTMLElement)
   if (at < 0 && document.querySelector('.reader')) return
   const isInSight = (row: HTMLElement) => row.getBoundingClientRect().bottom > 160
   const next = at < 0 ? rows.find(isInSight) : rows[at + step]
@@ -95,7 +95,7 @@ function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void
 }
 
 /** What the window of the desktop app needs keys for, because no browser is around the page. */
-function windowKeys(refresh: () => void, search: () => void) {
+function windowKeys(refresh: () => void, search: () => void): Record<string, () => void> {
   const wish = platform().computer?.window
   if (!wish) return {}
   return {
