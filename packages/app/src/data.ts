@@ -126,7 +126,9 @@ const longer = new Set<CommandName>([
   'articles.top',
   'articles.sections',
   'home.get',
+  'notices.list',
   'summaries.teaser',
+  'summaries.visit',
 ])
 
 /** How a command is asked and where its answer is kept. */
