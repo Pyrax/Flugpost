@@ -5,7 +5,7 @@ import { choices, rowParts } from '@flugpost/app/settings'
 import type { Input } from '@flugpost/core'
 import { PanelLeft, RefreshCw, Search, SlidersHorizontal } from 'lucide-react'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { FeedTools } from '../app/parts.tsx'
+import { FeedTools, FolderTools } from '../app/parts.tsx'
 import { isNarrow } from '../app/platform.ts'
 import { isIncoming, navigate, type Route, readRoute } from '../app/router.ts'
 import { cx, IconButton, Segments } from '../ui/index.tsx'
@@ -64,10 +64,8 @@ export function ListHead({
         </IconButton>
         {view !== 'bookmarks' && <MarkAll input={input} disabled={isEmpty} />}
         <LayoutMenu canFilter={view === 'feed' || view === 'folder'} onRefresh={check} />
-        {feed && (
-          <Suspense>
-            <FeedTools id={feed} />
-          </Suspense>
+        {id && (view === 'feed' || view === 'folder') && (
+          <Suspense>{view === 'feed' ? <FeedTools id={id} /> : <FolderTools id={id} />}</Suspense>
         )}
       </header>
       {view === 'bookmarks' && (

@@ -222,6 +222,8 @@
     flex: none;
     width: 6.4rem;
     aspect-ratio: 3 / 2;
+  }
+  :is(.story-small, .story-brief) .photo {
     border-radius: 6px;
   }
   .hold {
@@ -233,6 +235,11 @@
   }
   .hold-side {
     top: 2rem;
+  }
+  /* The briefing below has no heading, and would seem to belong to the last folder. */
+  .hold > .sections {
+    padding-bottom: 1.75rem;
+    border-bottom: 1px solid var(--line);
   }
 
   /* Lists and articles */

@@ -1,10 +1,10 @@
-import { answerOf, fromAnswer, useAiChoices } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
 import { useAddFeed, useOpml, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
+import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
 import { toast } from '@flugpost/app/toast'
-import type { AiChoices, Feed, Folder } from '@flugpost/core'
+import type { Feed, Folder } from '@flugpost/core'
 import {
   Archive,
   ArrowDown,
@@ -26,8 +26,6 @@ import { navigate, pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import {
   Button,
-  Checkbox,
-  Choice,
   cx,
   Dialog,
   Empty,
@@ -40,12 +38,11 @@ import {
   Select,
   Switch,
   saveFile,
-  TextArea,
-  useConfirm,
   useDraft,
 } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { Discover } from './Discover.tsx'
+import { AiOptions, FolderMenu } from './Folder.tsx'
 import { AsideFeeds, BrokenFeeds, lastArticle, NewAddress } from './Leaving.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
 import { Found, openFeed, ServicesFor } from './Sources.tsx'
@@ -136,25 +133,13 @@ export const useOpmlFiles = () =>
 
 function YourFeeds({ isNew }: { isNew: boolean }) {
   const { data, error } = useData('feeds.list')
-  const run = useRun()
   const opml = useOpmlFiles()
   const packages = usePackageFile()
   const [filter, setFilter] = useState('')
   const [editing, setEditing] = useState<Feed>()
   const [looking, setLooking] = useState<Feed>()
-  const [folder, setFolder] = useState<Folder | 'new'>()
-  const [dialog, confirm] = useConfirm()
   if (error) return <Problem error={error} />
   if (!data) return <Loading />
-
-  const removeFolder = async ({ id, name }: Folder) => {
-    const yes = await confirm({
-      title: t('Delete the folder {name}?', { name }),
-      text: t('Its feeds stay. They move out of the folder.'),
-      action: t('Delete the folder'),
-    })
-    if (yes) await run('folders.remove', { id })
-  }
 
   const words = filter.trim().toLowerCase()
   const matching = (feeds: Feed[]) =>
@@ -182,7 +167,7 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
           />
-          <Button onClick={() => setFolder('new')}>
+          <Button onClick={() => editedFolder.set({})}>
             <FolderPlus className="size-4" /> {t('New folder')}
           </Button>
           <Menu
@@ -235,12 +220,7 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
         if (words && feeds.length === 0) return null
         return (
           <section key={entry.id}>
-            <FolderHead
-              folder={entry}
-              folders={data.folders}
-              onEdit={() => setFolder(entry)}
-              onRemove={() => void removeFolder(entry)}
-            />
+            <FolderHead folder={entry} folders={data.folders} />
             {feeds.length > 0 ? (
               feeds.map(row)
             ) : (
@@ -267,19 +247,7 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           onClose={() => setEditing(undefined)}
         />
       )}
-      {folder && (
-        <EditFolder
-          folder={
-            folder === 'new'
-              ? undefined
-              : (data.folders.find(({ id }) => id === folder.id) ?? folder)
-          }
-          onCreated={setFolder}
-          onClose={() => setFolder(undefined)}
-        />
-      )}
       <PackagesDialog packages={packages} />
-      {dialog}
     </div>
   )
 }
@@ -372,18 +340,9 @@ function FeedRow(props: FeedActions) {
   )
 }
 
-function FolderHead({
-  folder: { id, name },
-  folders,
-  onEdit,
-  onRemove,
-}: {
-  folder: Folder
-  folders: Folder[]
-  onEdit: () => void
-  onRemove: () => void
-}) {
+function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) {
   const run = useRun()
+  const { id, name } = folder
   const move = (step: -1 | 1) => {
     const ids = folders.map((folder) => folder.id)
     const at = ids.indexOf(id)
@@ -397,11 +356,9 @@ function FolderHead({
           {name}
         </a>
       </h2>
-      <Menu
-        label={t('Options for {name}', { name })}
-        trigger={<Ellipsis className="size-5" />}
-        items={[
-          { label: t('Edit'), icon: <Pencil />, run: onEdit },
+      <FolderMenu
+        folder={folder}
+        more={[
           {
             label: t('Move up'),
             icon: <ArrowUp />,
@@ -414,57 +371,14 @@ function FolderHead({
             disabled: id === folders.at(-1)?.id,
             run: () => move(1),
           },
-          { label: t('Delete the folder'), icon: <Trash2 />, danger: true, run: onRemove },
         ]}
       />
     </div>
   )
 }
 
-/** What AI does in one feed or folder. An empty choice takes the setting from above. */
-function AiOptions({
-  value,
-  onChange,
-}: {
-  value: AiChoices
-  onChange: (patch: AiChoices) => void
-}) {
-  const options = useAiChoices()
-  const language = useDraft(value.language ?? '', (next) => onChange({ language: next || null }))
-  const instructions = useDraft(value.instructions ?? '', (next) =>
-    onChange({ instructions: next || null }),
-  )
-  if (!options) return null
-  return (
-    <div>
-      <h3 className="mt-2 font-semibold text-ai text-sm">{t('AI')}</h3>
-      <Choice<string>
-        label={t('Rewrite titles')}
-        value={value.titles ?? ''}
-        options={options.titles}
-        onChange={(next) => onChange({ titles: (next || null) as AiChoices['titles'] })}
-      />
-      <Choice<string>
-        label={t('Write summaries')}
-        value={answerOf(value.summaries)}
-        options={options.summaries}
-        onChange={(next) => onChange({ summaries: fromAnswer(next) })}
-      />
-      <Field
-        className="mt-3"
-        label={t('Rewrite other languages into')}
-        placeholder={options.language || t('Never')}
-        {...language}
-      />
-      <TextArea
-        className="mt-3"
-        label={t('Extra instructions')}
-        placeholder={t('For example: Always name the version number.')}
-        {...instructions}
-      />
-    </div>
-  )
-}
+/** No folder has this id. */
+const newFolder = 'new'
 
 function EditFeed({
   feed,
@@ -496,8 +410,10 @@ function EditFeed({
           <Select
             id="feed-folder"
             value={feed.folderId ?? ''}
-            onChange={(event) =>
-              void run('feeds.update', { id: feed.id, folderId: event.target.value || null })
+            onChange={({ target: { value } }) =>
+              value === newFolder
+                ? editedFolder.set({ feed: feed.id })
+                : void run('feeds.update', { id: feed.id, folderId: value || null })
             }
           >
             <option value="">{t('No folder')}</option>
@@ -506,6 +422,7 @@ function EditFeed({
                 {folder.name}
               </option>
             ))}
+            <option value={newFolder}>{t('New folder …')}</option>
           </Select>
         </div>
         <div>
@@ -549,85 +466,6 @@ function EditFeed({
           )}
         </form>
       </div>
-    </Dialog>
-  )
-}
-
-function EditFolder({
-  folder,
-  onCreated,
-  onClose,
-}: {
-  folder?: Folder
-  onCreated: (folder: Folder) => void
-  onClose: () => void
-}) {
-  const run = useRun()
-  const { data } = useData('feeds.list')
-  const [name, setName] = useState(folder?.name ?? '')
-  const set = (options: Folder['options']) =>
-    folder && void run('folders.update', { id: folder.id, options })
-  return (
-    <Dialog title={folder ? folder.name : t('New folder')} open onClose={onClose}>
-      <form
-        className="grid gap-4"
-        onSubmit={async (event) => {
-          event.preventDefault()
-          if (folder) {
-            if ((await run('folders.update', { id: folder.id, name })) !== false) onClose()
-            return
-          }
-          const created = await run('folders.add', { name })
-          // Stays open, because an empty folder is of no use yet.
-          if (created) onCreated({ id: created.id, name, options: {}, unread: 0 })
-        }}
-      >
-        <div className="flex items-end gap-2">
-          <Field
-            className="flex-1"
-            label={t('Name')}
-            value={name}
-            required
-            onChange={(event) => setName(event.target.value)}
-          />
-          <Button look="solid" type="submit" disabled={!name.trim() || name === folder?.name}>
-            {t(folder ? 'Rename' : 'Create')}
-          </Button>
-        </div>
-        {folder && data && (
-          <fieldset>
-            <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
-            <div className="grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
-              {data.feeds.map((feed) => (
-                <Checkbox
-                  key={feed.id}
-                  checked={feed.folderId === folder.id}
-                  onChange={(isIn) =>
-                    void run('feeds.update', { id: feed.id, folderId: isIn ? folder.id : null })
-                  }
-                >
-                  <span className="min-w-0 flex-1 truncate">{feed.title}</span>
-                  {feed.folderId && feed.folderId !== folder.id && (
-                    <span className="flex-none text-muted text-sm">
-                      {data.folders.find(({ id }) => id === feed.folderId)?.name}
-                    </span>
-                  )}
-                </Checkbox>
-              ))}
-            </div>
-          </fieldset>
-        )}
-      </form>
-      {folder && (
-        <div>
-          <Switch
-            label={t('Include in notifications')}
-            checked={folder.options.notify ?? true}
-            onChange={(notify) => set({ notify })}
-          />
-          <AiOptions value={folder.options.ai ?? {}} onChange={(ai) => set({ ai })} />
-        </div>
-      )}
     </Dialog>
   )
 }

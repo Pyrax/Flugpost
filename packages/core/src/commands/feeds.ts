@@ -50,15 +50,22 @@ export interface Folder {
   options: FolderOptions
 }
 
-const folderOptions = z.object({
+const shared = z.object({
   notify: z.boolean().optional().describe('False leaves this feed or folder out of notifications'),
   ai: aiChoices
     .optional()
     .describe('What AI does here. Leave a value out to use the general setting.'),
 })
+
+const folderOptions = shared.extend({
+  home: z
+    .boolean()
+    .optional()
+    .describe('True gives this folder a section of its own on the front page'),
+})
 type FolderOptions = z.infer<typeof folderOptions>
 
-const options = folderOptions.extend({
+const options = shared.extend({
   fullText: z
     .boolean()
     .optional()

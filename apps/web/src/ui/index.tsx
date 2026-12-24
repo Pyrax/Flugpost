@@ -180,8 +180,8 @@ export function Dialog({
       {open && (
         <div className="dialog-body">
           <header className="flex items-start justify-between gap-4">
-            <h2 className="head text-2xl">{title}</h2>
-            <IconButton label={t('Close')} onClick={onClose}>
+            <h2 className="head hyphens-auto wrap-anywhere min-w-0 text-2xl">{title}</h2>
+            <IconButton label={t('Close')} className="flex-none" onClick={onClose}>
               <X className="size-5" />
             </IconButton>
           </header>
