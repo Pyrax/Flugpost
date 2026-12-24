@@ -288,6 +288,34 @@ for (const [theme, mode] of [
     check(left === 0, 'a transition left something behind')
   })
 }
+await step('divides words by itself, which justified titles need', async () => {
+  const found = await ask(async () => {
+    const lines = (lang, hyphens, word) => {
+      const box = document.createElement('div')
+      box.lang = lang
+      box.textContent = word
+      box.style.cssText = `position:fixed;width:6em;hyphens:${hyphens};font:16px sans-serif`
+      document.body.append(box)
+      const height = box.getBoundingClientRect().height
+      box.remove()
+      return Math.round(height / 18)
+    }
+    const words = { de: 'Bundesverfassungsgericht', en: 'internationalization' }
+    // The dictionaries of Android come a moment after the first question.
+    for (const [lang, word] of Object.entries(words)) lines(lang, 'auto', word)
+    await new Promise((done) => setTimeout(done, 1500))
+    return Object.entries(words).map(([lang, word]) => [
+      lang,
+      lines(lang, 'manual', word),
+      lines(lang, 'auto', word),
+    ])
+  })
+  log('lines without and with dividing', found)
+  check(
+    found.every(([, without, divided]) => divided > without),
+    'the WebView does not divide words',
+  )
+})
 await step('a list scrolls, and keeps its place', async () => {
   await go('#/unread')
   await placeOf('.list a[href]')
