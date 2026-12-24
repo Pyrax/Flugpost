@@ -183,6 +183,9 @@ export const migrations: string[][] = [
   ],
   // AI had only what the feed sent when it wrote the content. The website may have more by now.
   ['ALTER TABLE ai_texts ADD COLUMN content_is_start INTEGER NOT NULL DEFAULT 0'],
+  // The articles without a date that the last visit found. One that was cleaned up since is not new while it is still
+  // in the file.
+  ['ALTER TABLE feeds ADD COLUMN listed TEXT'],
 ]
 
 export async function migrate(db: Db): Promise<void> {

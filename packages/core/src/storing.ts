@@ -24,6 +24,7 @@ interface Target {
   id: string
   url: string
   fetched_at: number | null
+  listed: string | null
 }
 
 type Incoming = ParsedArticle & { id: string; publishedAt: number }
@@ -32,6 +33,8 @@ type Incoming = ParsedArticle & { id: string; publishedAt: number }
 interface Found {
   fresh: Incoming[]
   edited: Incoming[]
+  /** The ids of all articles without a date. */
+  undated: string[]
   rules: Rule[]
   lang?: string
 }
@@ -55,6 +58,7 @@ export async function compareArticles(
       id: isMail(feed.id)
         ? `${feed.id}-${hashId(article.guid)}`
         : articleId(feed.url, article.guid),
+      // Without a date, the order of the file is kept.
       publishedAt: article.publishedAt ?? now - index * 1000,
     }),
   )
@@ -63,7 +67,8 @@ export async function compareArticles(
     compare(db, feed, incoming, now, round),
     rulesFor(db, feed.id),
   ])
-  return { ...changes, rules, lang: parsed.lang }
+  const undated = incoming.filter((_, index) => !parsed.articles[index]?.publishedAt)
+  return { ...changes, undated: undated.map(({ id }) => id), rules, lang: parsed.lang }
 }
 
 /**
@@ -173,10 +178,12 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
     const strange = incoming.filter(({ id }) => !known.has(id) && !gone.has(id))
     for (const old of await recognize(db, feed, incoming, strange)) known.set(old.id, old)
   }
+  const listed = new Set<string>(JSON.parse(feed.listed ?? '[]'))
   const cutoff = round.keepDays && isAgain ? now - (await round.keepDays) * day : 0
   return {
     fresh: incoming.filter(
-      ({ id, publishedAt }) => !known.has(id) && !gone.has(id) && publishedAt >= cutoff,
+      ({ id, publishedAt }) =>
+        !known.has(id) && !gone.has(id) && !listed.has(id) && publishedAt >= cutoff,
     ),
     edited: incoming.flatMap((article) => {
       const old = known.get(article.id)

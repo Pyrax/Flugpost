@@ -19,7 +19,7 @@ export async function longestKeep(db: Db): Promise<number> {
 
 /** Forgets the visits to a feed, so that the next one is the first again. */
 export const startAnew = `UPDATE feeds SET fetch_url = url, fetched_at = NULL, next_fetch_at = 0, failures = 0, error = NULL,
-  etag = NULL, last_modified = NULL, print = NULL`
+  etag = NULL, last_modified = NULL, print = NULL, listed = NULL`
 
 /** Removes articles and what the search knows about them. */
 export function removals(ids: string[]): Statement[] {

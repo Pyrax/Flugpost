@@ -74,7 +74,7 @@ export function parsePage(html: string, url: string, now = Date.now()): ParsedFe
   }
   const articles = pick([...found.values()])
     .slice(0, 40)
-    .map((entry, index) => toArticle(entry, url, now, index))
+    .map((entry) => toArticle(entry, url, now))
   if (articles.length < 3) throw new Error('This page has no list of articles.')
   const icon = document.querySelector('link[rel~="icon"][href]')?.getAttribute('href')
   return {
@@ -115,12 +115,7 @@ function shapeOf(element: Element): string {
   return parts.join('<').replace(/\d+/g, '')
 }
 
-function toArticle(
-  { url, title, link }: Found,
-  base: string,
-  now: number,
-  index: number,
-): ParsedArticle {
+function toArticle({ url, title, link }: Found, base: string, now: number): ParsedArticle {
   const card = cardOf(link)
   const time = card.querySelector('time[datetime], [datetime]')?.getAttribute('datetime')
   const summary = ([...card.querySelectorAll('p')] as Element[])
@@ -142,8 +137,7 @@ function toArticle(
     imageUrl: source?.startsWith('data:') ? undefined : safeUrl(source ?? undefined, base),
     tags: [],
     words: countWords(summary ?? ''),
-    // Without a date the order of the page is kept.
-    publishedAt: readDate(time, now) ?? now - index * 1000,
+    publishedAt: readDate(time, now),
   }
 }
 

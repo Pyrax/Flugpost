@@ -415,10 +415,19 @@ test('visits a feed without dates as often as any other while it brings somethin
   }
   // Nobody knows how old they are, so only the first ones count as new.
   expect(await state()).toEqual(['Story 9', 'Story 8', 'Story 7', 'Story 6', 'Story 5'])
-  web[alpha] = file(10)
+  web[alpha] = file(20)
   pass(31)
   await engine.tick()
-  expect((await state())[0]).toBe('Story 10')
+  expect((await state())[0]).toBe('Story 20')
+
+  // What was read and cleaned up since is still in the file, but not new again.
+  await client.call('articles.markAllRead', {})
+  pass(100 * 24 * 60)
+  await engine.prune()
+  expect((await client.call('articles.list', { view: 'all' })).articles).toHaveLength(10)
+  web[alpha] = file(21)
+  await engine.tick()
+  expect(await state()).toEqual(['Story 21'])
 })
 
 test('suggests words of a headline for a rule', () => {

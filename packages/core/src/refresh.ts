@@ -26,6 +26,7 @@ export interface FeedRow {
   etag: string | null
   last_modified: string | null
   print: string | null
+  listed: string | null
   ttl: number | null
   fetched_at: number | null
   last_article_at: number | null
@@ -287,9 +288,14 @@ async function take(
     compareArticles(system, feed, parsed, desk.round),
     readersOf(db, feed.id),
   ])
-  // An article without a date is from now when it is new here.
-  const dates = [...parsed.articles, ...found.fresh].map(({ publishedAt }) => publishedAt ?? 0)
+  // An article without a date is from now when it is new here, and on a page always.
+  const unknown = isPage(feed.url) ? now() : 0
+  const dates = [...parsed.articles, ...found.fresh].map(
+    (article) => article.publishedAt ?? unknown,
+  )
   const latest = Math.max(feed.last_article_at ?? 0, ...dates) || null
+  const listed = found.undated.length > 0 ? JSON.stringify(found.undated) : null
+  const visited = { ...feed, last_article_at: latest, listed }
   const isDated = !isPage(feed.url) && parsed.articles.some(({ publishedAt }) => publishedAt)
   const { stored } = await inTurn(desk, 'store', () =>
     storeArticles(system, feed, found, desk.round, [
@@ -300,7 +306,7 @@ async function take(
             oldRead(now(), feed.id, undefined, isDated ? 7 : 0),
             ...forgetOldNames(readers, feed.id, parsed.title),
           ]),
-      visitStatement({ ...feed, last_article_at: latest }, response, parsed, readers, now()),
+      visitStatement(visited, response, parsed, readers, now()),
     ]),
   )
   const added = await stored
@@ -377,7 +383,7 @@ function visitStatement(
   // The reader who wants this feed most often decides.
   const wishes = readers.map(({ minutes }) => Number(minutes) || 30)
   return {
-    sql: `UPDATE feeds SET failures = 0, error = NULL, fetched_at = ?, next_fetch_at = ?, etag = ?, last_modified = ?, print = ?, ttl = ?,
+    sql: `UPDATE feeds SET failures = 0, error = NULL, fetched_at = ?, next_fetch_at = ?, etag = ?, last_modified = ?, print = ?, listed = ?, ttl = ?,
       last_article_at = ?, fetch_url = ?, title = ?, site_url = ?, description = coalesce(?, description),
       icon_url = coalesce(icon_url, ?), lang = coalesce(?, lang) WHERE id = ?`,
     params: [
@@ -394,6 +400,7 @@ function visitStatement(
       response.headers.get('last-modified') ?? feed.last_modified,
       // The new address may change what links in the file mean.
       response.movedTo ? null : feed.print,
+      feed.listed,
       ttl ?? null,
       feed.last_article_at,
       response.movedTo ?? feed.fetch_url,
