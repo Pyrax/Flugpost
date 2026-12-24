@@ -1,7 +1,7 @@
 import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
-import { runAll } from './db.ts'
+import { chunk, runAll } from './db.ts'
 import { hashId } from './id.ts'
 import { mayLeave } from './mail/privacy.ts'
 import { matches, type RuleSpec, type RuleTarget, readSpec } from './rules.ts'
@@ -34,7 +34,15 @@ interface Filter {
   sql: string
   params: string[]
 }
-const isHidden: Filter = { sql: 'm.muted = 1', params: [] }
+
+/** Takes the person three times. */
+const candidates = `SELECT a.id, a.title, a.excerpt, t.title AS newTitle, t.excerpt AS newExcerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags, a.feed_id AS feedId,
+  s.folder_id AS folderId, ifnull(m.muted, 0) AS muted,
+  (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AS isKept, a.published_at AS time FROM articles a
+  CROSS JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
+  LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
+  LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0`
+const ofFeeds = 'a.feed_id IN (SELECT value FROM json_each(?))'
 
 /** Goes through recent articles of one person in small portions, or only through those of some feeds. */
 async function* recent(
@@ -48,13 +56,8 @@ async function* recent(
   let cursor = { time: Number.MAX_SAFE_INTEGER, id: '' }
   for (let seen = 0; seen < reach; ) {
     const rows = await db.all<Candidate & { time: number }>(
-      `SELECT a.id, a.title, a.excerpt, t.title AS newTitle, t.excerpt AS newExcerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags, a.feed_id AS feedId,
-        s.folder_id AS folderId, ifnull(m.muted, 0) AS muted,
-        (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AS isKept, a.published_at AS time FROM articles a
-        ${filter === isHidden ? '' : 'CROSS '}JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
-        LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
-        LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
-        WHERE ${feeds ? 'a.feed_id IN (SELECT value FROM json_each(?)) AND ' : ''}${filter ? `(${filter.sql}) AND ` : ''}${isForOthers ? `${mayLeave('a', 's.user_id')} AND ` : ''}a.published_at > ? AND a.published_at <= ? AND (a.published_at < ? OR a.id > ?) ORDER BY a.published_at DESC, a.id LIMIT 250`,
+      `${candidates}
+        WHERE ${feeds ? `${ofFeeds} AND ` : ''}${filter ? `(${filter.sql}) AND ` : ''}${isForOthers ? `${mayLeave('a', 's.user_id')} AND ` : ''}a.published_at > ? AND a.published_at <= ? AND (a.published_at < ? OR a.id > ?) ORDER BY a.published_at DESC, a.id LIMIT 250`,
       [
         ...[userId, userId, userId],
         ...(feeds ? [JSON.stringify(feeds)] : []),
@@ -74,6 +77,33 @@ async function* recent(
     if (!last || rows.length < 250) return
     cursor = last
     seen += rows.length
+  }
+}
+
+/**
+ * All that is hidden, however old, except what is known already. In no order, because the database would have to sort
+ * tens of thousands again for each portion.
+ */
+async function* hiddenOnes(
+  { db, userId }: Context,
+  known: Set<string>,
+  feeds?: string[],
+): AsyncGenerator<Candidate> {
+  const all = await db.all<{ id: string }>(
+    `SELECT a.id FROM marks m JOIN articles a ON a.id = m.article_id
+      WHERE m.user_id = ? AND m.muted = 1 ${feeds ? `AND ${ofFeeds}` : ''}`,
+    [userId, ...(feeds ? [JSON.stringify(feeds)] : [])],
+  )
+  const others = all.map(({ id }) => id).filter((id) => !known.has(id))
+  for (const ids of chunk(others, 250)) {
+    const rows = await db.all<Candidate>(
+      `${candidates} WHERE a.id IN (SELECT value FROM json_each(?))`,
+      [userId, userId, userId, JSON.stringify(ids)],
+    )
+    for (const row of rows) {
+      yield row
+      await breathe()
+    }
   }
 }
 
@@ -183,8 +213,7 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
       check(article)
     }
   // Without its rule, even something that was hidden long ago comes back.
-  for await (const article of recent(everything, always, isHidden, feeds))
-    if (!seen.has(article.id)) check(article)
+  for await (const article of hiddenOnes(context, seen, feeds)) check(article)
   await runAll(
     db,
     changes.map(({ id, muted }) => ({
