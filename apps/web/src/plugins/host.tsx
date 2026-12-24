@@ -1,6 +1,6 @@
 import { messageOf, useClient, useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { toast } from '@flugpost/app/toast'
+import { during, toast } from '@flugpost/app/toast'
 import { type Client, type CommandName, type Plugin, parseContent, toText } from '@flugpost/core'
 import { complete } from '@flugpost/core/address'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -270,10 +270,11 @@ async function describe(client: Client, id: string) {
 
 export async function runArticleAction(client: Client, plugin: Plugin, action: string, id: string) {
   try {
-    await runHidden(client, plugin, 'articleAction', {
-      action,
-      article: await describe(client, id),
-    })
+    const article = await describe(client, id)
+    await during(
+      t('{name} is working', { name: plugin.name }),
+      runHidden(client, plugin, 'articleAction', { action, article }),
+    )
   } catch (error) {
     toast(messageOf(error), { tone: 'error' })
   }

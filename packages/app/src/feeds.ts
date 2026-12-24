@@ -230,7 +230,7 @@ export function useOpml(
     async load() {
       const opml = await pick()
       if (!opml) return
-      const result = await run('feeds.import', { opml })
+      const result = await run('feeds.import', { opml }, t('Adding the feeds'))
       if (!result) return
       toast(
         result.skipped > 0
@@ -269,7 +269,7 @@ export function usePackages(pick: () => Promise<string | undefined>) {
     async load() {
       const text = await pick()
       if (!text) return
-      const result = await run('packages.find', { text })
+      const result = await run('packages.find', { text }, t('Reading the file'))
       if (!result) return
       setFound(result)
       // A short list is what the person wrote, a long one has every small part in it.

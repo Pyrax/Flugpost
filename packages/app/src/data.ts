@@ -20,7 +20,7 @@ import { createContext, useContext, useEffect } from 'react'
 import { play } from './feedback.ts'
 import { t } from './language.ts'
 import { followChanges } from './pace.ts'
-import { toast } from './toast.ts'
+import { during, toast } from './toast.ts'
 
 export const ClientContext = createContext<Client | undefined>(undefined)
 
@@ -172,14 +172,17 @@ export const prepareList = (client: Client, input: ListInput) =>
   })
 
 /** Runs a command that changes something. Problems are told to the person; the promise then holds false. */
+/** Runs a command and says what went wrong. `wait` tells what is going on, where no button shows that it takes a while. */
 export function useRun() {
   const client = useClient()
   return async <Name extends CommandName>(
     name: Name,
     input: Input<Name>,
+    wait?: string,
   ): Promise<Output<Name> | false> => {
     try {
-      return await client.call(name, input)
+      const work = client.call(name, input)
+      return await (wait ? during(wait, work) : work)
     } catch (error) {
       play('error')
       toast(messageOf(error), { tone: 'error' })

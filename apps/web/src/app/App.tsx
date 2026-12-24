@@ -44,7 +44,7 @@ import { feedsInOrder, Tree } from '../reading/Tree.tsx'
 import { Broken, Checking, Fetching, openFeeds } from '../reading/trouble.tsx'
 import { loadedTheme, loadTheme } from '../themes/index.ts'
 import type { ThemeModule } from '../themes/types.ts'
-import { Button, cx, Dialog, Empty, IconButton, Loading, Problem } from '../ui/index.tsx'
+import { Button, cx, Dialog, Empty, IconButton, Loading, Problem, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { HomeScreen, rememberOpened } from '../views/Home.tsx'
@@ -615,6 +615,7 @@ export function Toasts() {
     <div ref={box} popover="manual" className="toasts" role="status">
       {list.map(({ id, text, tone, undo, action }) => (
         <div key={id} className={cx('toast', tone === 'error' && 'toast-error')}>
+          {tone === 'busy' && <Spinner className="shrink-0" />}
           <span className="py-1">{text}</span>
           {(undo || action) && (
             <button
