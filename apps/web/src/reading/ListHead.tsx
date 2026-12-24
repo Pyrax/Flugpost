@@ -3,17 +3,17 @@ import { t } from '@flugpost/app/language'
 import { inputOf, onlyUnread, refreshing, useRefresh } from '@flugpost/app/lists'
 import { choices, rowParts } from '@flugpost/app/settings'
 import type { Input } from '@flugpost/core'
-import { PanelLeft, RefreshCw, Search, SlidersHorizontal } from 'lucide-react'
+import { PanelLeft, Search, SlidersHorizontal } from 'lucide-react'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { FeedTools, FolderTools } from '../app/parts.tsx'
 import { isNarrow } from '../app/platform.ts'
 import { isIncoming, navigate, type Route, readRoute } from '../app/router.ts'
-import { cx, IconButton, Segments } from '../ui/index.tsx'
+import { IconButton, Segments } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { Filters } from './Filters.tsx'
 import { MarkAll } from './MarkAll.tsx'
 import { treeOpen } from './Tree.tsx'
-import { openFeeds } from './trouble.tsx'
+import { CheckNow, openFeeds } from './trouble.tsx'
 
 /** What stands above a list: what it shows, and what one can do with all of it. */
 export function ListHead({
@@ -53,15 +53,7 @@ export function ListHead({
             {t('{done} of {total} feeds', busy)}
           </span>
         )}
-        <IconButton
-          label={t('Check for new articles')}
-          shortcut="r"
-          className="check"
-          disabled={Boolean(busy)}
-          onClick={check}
-        >
-          <RefreshCw className={cx('size-[1.1rem]', busy && 'animate-spin')} />
-        </IconButton>
+        <CheckNow feed={feed} className="check" />
         {view !== 'bookmarks' && <MarkAll input={input} disabled={isEmpty} />}
         <LayoutMenu canFilter={view === 'feed' || view === 'folder'} onRefresh={check} />
         {id && (view === 'feed' || view === 'folder') && (

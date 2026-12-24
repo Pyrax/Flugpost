@@ -9,6 +9,7 @@ import { preview } from '../../app/sound.ts'
 import { colorsOf, look, mode } from '../../app/theme.ts'
 import { Choice, cx, IconButton, Segments, Switch, soft } from '../../ui/index.tsx'
 import { Section } from './parts.tsx'
+import './appearance.css'
 
 /** Small pictures of the themes. Used here and when someone starts. */
 export function ThemePicker() {
