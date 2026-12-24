@@ -255,8 +255,9 @@ test('keeps the names that people gave their feeds in another reader', async () 
 })
 
 test('tells how many feeds were visited while someone waits', async () => {
-  const { client, pass } = await setup(pages())
+  const { client, pages: web, pass } = await setup(pages())
   for (const url of [alpha, beta]) await client.call('feeds.add', { url })
+  web[beta] = `${web[beta]} `
   pass(5)
   const seen: string[] = []
   client.subscribe((event) => {

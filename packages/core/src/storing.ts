@@ -236,10 +236,6 @@ function correction(article: Incoming, feedId: string): Statement[] {
         article.id,
       ],
     },
-    {
-      sql: 'DELETE FROM articles_fts WHERE rowid = (SELECT rowid FROM articles WHERE id = ?)',
-      params: [article.id],
-    },
     indexStatement(article.id, article.title, article.excerpt, article.text),
   ]
 }

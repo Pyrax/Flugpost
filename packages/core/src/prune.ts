@@ -72,7 +72,7 @@ export async function prune(system: System): Promise<void> {
     },
     // Its articles are gone, so someone who follows it again needs all of it.
     {
-      sql: `UPDATE feeds SET etag = NULL, last_modified = NULL
+      sql: `UPDATE feeds SET etag = NULL, last_modified = NULL, print = NULL
         WHERE NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND s.deleted = 0)`,
     },
     // Another device may have sent them before the feed brings the article here.
