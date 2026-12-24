@@ -5,30 +5,30 @@ import { checkHome, isOnHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
 import { ruleAbout } from '@flugpost/app/rule-about'
-import { useSyncStopped } from '@flugpost/app/sync'
+import { useSyncStopped } from '@flugpost/app/sync-stopped'
 import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import type { Query } from '@tanstack/react-query'
 import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { AtWindow } from '../mouse/late.tsx'
-import { PluginPage, useNewArticleHooks } from '../plugins/host.tsx'
+import { useNewArticleHooks } from '../plugins/news.ts'
 import { ArticleMenu } from '../reading/ArticleMenu.tsx'
-import { Reader } from '../reading/Reader.tsx'
+import { sendTo } from '../reading/open.tsx'
 import { Reading } from '../reading/Reading.tsx'
-import { SendTo } from '../reading/SendTo.tsx'
 import { SpeechBar } from '../reading/SpeechBar.tsx'
 import { Checking } from '../reading/trouble.tsx'
 import { loadedTheme, loadTheme } from '../themes/index.ts'
 import type { ThemeModule } from '../themes/types.ts'
 import { Dialog, Loading, Problem } from '../ui/index.tsx'
 import { Toasts } from '../ui/Toasts.tsx'
-import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { HomeScreen, rememberOpened } from '../views/Home.tsx'
 import { useAlerts } from './alerts.ts'
 import { serverOffer } from './arrivals.ts'
+import { isAsking } from './asking.ts'
 import { saveToBrowserFolder } from './folder.ts'
 import { homeStays } from './glide.ts'
 import { useShortcuts } from './keys.ts'
+import { ChatPage, ChatPanel, PluginPage, Reader } from './late.tsx'
 import { softly, useMoves } from './moves.ts'
 import { Tabs, Top } from './Nav.tsx'
 import {
@@ -39,6 +39,7 @@ import {
   MailWindow,
   RuleAboutArticle,
   renewPage,
+  SendTo,
   SettingsView,
   Shortcuts,
   Summaries,
@@ -233,7 +234,10 @@ function Main({ theme }: { theme: ThemeModule }) {
   const isRule = Boolean(ruleAbout.use())
   const isFolder = Boolean(editedFolder.use())
   const isMail = Boolean(mailWindow.use())
+  const isSending = Boolean(sendTo.use())
   useEffect(() => {
+    // The first tap is most likely on an article.
+    void drawn().then(() => Reader.prepare()?.catch(() => {}))
     const timer = setTimeout(loadParts, 3000)
     return () => clearTimeout(timer)
   }, [])
@@ -281,8 +285,7 @@ function Main({ theme }: { theme: ThemeModule }) {
       </main>
       <Tabs route={route} />
       <SpeechBar />
-      <ChatPanel />
-      <SendTo />
+      <Assistant />
       <ArticleMenu />
       <AtWindow />
       {isRule && (
@@ -303,6 +306,13 @@ function Main({ theme }: { theme: ThemeModule }) {
         <Careful place="mail">
           <Suspense>
             <MailWindow />
+          </Suspense>
+        </Careful>
+      )}
+      {isSending && (
+        <Careful place="send">
+          <Suspense>
+            <SendTo />
           </Suspense>
         </Careful>
       )}
@@ -341,6 +351,16 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
       return null
   }
 }
+
+/** On its own, so that the page does not have to be made again when it comes. */
+const Assistant = () =>
+  isAsking.use() && (
+    <Careful place="assistant">
+      <Suspense>
+        <ChatPanel />
+      </Suspense>
+    </Careful>
+  )
 
 function useFolderSaving() {
   const client = useClient()

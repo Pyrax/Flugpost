@@ -219,3 +219,34 @@ body:has([data-kind="welcome"]) .toasts {
     padding-bottom: calc(6.5rem + var(--inset-bottom));
   }
 }
+
+/*
+ * A phone on its side is wide, but so low that a list and a text beside each other show hardly anything of both. A text
+ * gets the whole screen there, as it does upright.
+ */
+@media (min-width: 820.02px) and (max-height: 500px) and (pointer: coarse) {
+  :root {
+    --top: 56px;
+  }
+  .reading,
+  .split:not(.settings) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reading[data-open="false"] > .article,
+  .split:not(.settings)[data-open="false"] > .article,
+  :is(.reading, .split:not(.settings))[data-open="true"] > .list,
+  .app[data-alone="text"] > .top {
+    display: none;
+  }
+  .app[data-alone="text"] {
+    .back-phone {
+      display: inline-flex;
+    }
+    .main {
+      padding-top: var(--inset-top);
+    }
+    .hero {
+      max-height: 48vh;
+    }
+  }
+}

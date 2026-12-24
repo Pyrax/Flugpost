@@ -30,7 +30,10 @@ export function part<Props extends object>(load: Load<Props>) {
     return <Now {...(props as Props & JSX.IntrinsicAttributes)} />
   }
   parts.push(get)
-  return Object.assign(Part, { prepare: () => (ready ? undefined : get()) })
+  return Object.assign(Part, {
+    isHere: () => ready !== undefined,
+    prepare: () => (ready ? undefined : get()),
+  })
 }
 
 /** Views that are loaded after the start, so that the first page appears sooner. */
@@ -40,6 +43,7 @@ export const FeedTools = part(() => import('../views/Feeds.tsx').then((m) => m.F
 export const FolderDialog = part(() => import('../views/Folder.tsx').then((m) => m.FolderDialog))
 export const FolderTools = part(() => import('../views/Folder.tsx').then((m) => m.FolderTools))
 export const Confirm = part(() => import('../views/Confirm.tsx').then((m) => m.Confirm))
+export const SendTo = part(() => import('../reading/SendTo.tsx').then((m) => m.SendTo))
 export const MailWindow = part(() => import('../views/Mail.tsx').then((m) => m.MailWindow))
 export const SettingsView = part(() =>
   import('../views/settings/index.tsx').then((m) => m.SettingsView),
