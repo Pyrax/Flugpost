@@ -11,7 +11,7 @@ import { useEffect, useMemo } from 'react'
 import { withoutImage } from './content.ts'
 import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMarks } from './data.ts'
 import { t } from './language.ts'
-import { isOriginal } from './original.ts'
+import { readsOriginal } from './original.ts'
 import { listenToArticle, waitToListen, wakeVoice } from './speech.ts'
 import { store } from './store.ts'
 import { during, toast } from './toast.ts'
@@ -151,7 +151,7 @@ export async function readAloud(client: Client, article: Article): Promise<void>
   if (work || translateInto) wakeVoice()
   const text = t('Loading the article before reading aloud')
   const whole = (work && (await during(text, work, stop))) ?? article
-  const isReady = isOriginal(id) || stop.signal.aborted
+  const isReady = readsOriginal(id) || stop.signal.aborted
   const shown = isReady ? whole : await translated(client, whole, stop)
   if (!stop.signal.aborted) await listenToArticle(shown)
 }

@@ -1,6 +1,6 @@
 import { useClient, useMarks, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { isOriginal } from '@flugpost/app/original'
+import { readsOriginal } from '@flugpost/app/original'
 import { toast } from '@flugpost/app/toast'
 import type { ArticleRow } from '@flugpost/core'
 import { openProgram } from '../app/platform.ts'
@@ -39,7 +39,7 @@ export function useFiles(of: 'articleId' | 'summaryId') {
   const markdown = (id: string) => run('markdown.get', { [of]: id })
   /** The one of its versions that is on the screen. */
   const shown = (id: string) =>
-    run('markdown.get', { [of]: id, version: isOriginal(id) ? 'original' : 'ai' })
+    run('markdown.get', { [of]: id, version: readsOriginal(id) ? 'original' : 'ai' })
   return {
     async copyMarkdown(id: string) {
       const file = await shown(id)

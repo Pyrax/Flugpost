@@ -11,3 +11,8 @@ export const preferOriginal = (id: string, isPreferred: boolean) =>
   ])
 export const useIsOriginal = (id: string) => originals.use().includes(id)
 export const isOriginal = (id: string) => originals.get().includes(id)
+
+/** The article whose versions someone compares right now. The one by AI is large there, below its title. */
+export const comparing = store<string | undefined>(undefined)
+/** Whether the original is what someone reads right now. */
+export const readsOriginal = (id: string) => isOriginal(id) && comparing.get() !== id

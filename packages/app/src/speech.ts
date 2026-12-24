@@ -1,7 +1,7 @@
 import type { Article } from '@flugpost/core'
 import { guessLanguage, langOf } from './content.ts'
 import { t } from './language.ts'
-import { inVersion, isOriginal } from './original.ts'
+import { inVersion, readsOriginal } from './original.ts'
 import type { Route } from './route.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
@@ -176,7 +176,7 @@ export async function prepareToListen() {
 /** The text someone sees when the article is open: the AI version when there is one, unless they chose the original. */
 export async function listenToArticle(article: Article): Promise<void> {
   const { id, change, content } = article
-  const isAi = Boolean(change?.content) && !isOriginal(id)
+  const isAi = Boolean(change?.content) && !readsOriginal(id)
   const shown = change?.content ? inVersion(article, !isAi) : article
   const { textOfHtml, textOfMarkdown } = texts ?? (await prepareToListen())
   const { title, excerpt } = shown
