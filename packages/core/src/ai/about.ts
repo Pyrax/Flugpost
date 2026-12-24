@@ -25,7 +25,7 @@ const mainPages: Page[] = [
   [
     'unread',
     'Unread',
-    'every unread article. **Show feeds** above the list opens all feeds and folders beside it.',
+    'every unread article. On a wide screen, **Show feeds** above the list opens all feeds and folders beside it.',
   ],
   ['all', 'All articles', 'also what was read.'],
   ['alerts', 'Alerts', 'what matched an alert.'],
@@ -54,7 +54,7 @@ const settingsPages = ({ host, role }: Surroundings): Page[] => [
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, loading whole articles, how often feeds are checked and how long read articles stay.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, loading whole articles, how often feeds are checked and how long read articles stay. With a touchscreen also **With a finger**: what swiping does.',
   ],
   [
     'notifications',
@@ -135,10 +135,10 @@ ${pagesOf(surroundings)
   .map(([path, name, about]) => `- page:${path} **${name}**: ${about}`)
   .join('\n')}
 
-The main pages are in the bar at the top, on a phone at the bottom. The icons at the top right are the search, you (speech bubble) and the settings (gear).
-Above a list are **Check for new articles**, **Mark all as read** and **Layout of the list**.
+On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line above Home switches between **Front page**, Unread, each folder, All articles and Alerts. The icons at the top right are the search, you (speech bubble) and the settings (gear).
+Above a list are **Mark all as read** and **Layout of the list** (only unread ones, what each entry shows, the order). **Check for new articles** is there too, on a phone by pulling the page down.
 An open article has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or another language) and, behind the three dots, **Read aloud**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article**, **Save as Markdown file** and more. Where AI changed a title, **Show the changes** compares it with the original.
-With a finger, swiping an article in a list to the right marks it as read, to the left bookmarks it, and holding it opens its menu. The key ? shows all keys, such as j and k for the next and the previous article.
+With a finger, on Home and in lists, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu. On a keyboard, ? shows all keys, such as j and k for the next and the previous article.
 
 Files and formats
 - Feeds can be RSS, Atom, RDF or JSON Feed. Many websites without a feed work too: Flugpost then reads the list of articles on the page.
