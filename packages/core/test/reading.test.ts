@@ -634,6 +634,7 @@ test('lists what was saved lately, and understands words in a search', async () 
   await client.call('articles.note', { id: idOf('openssh news'), text: 'Look at this' })
   await client.call('feeds.remove', { id })
   expect(await list({ savedSince: since })).toEqual(['openssh news'])
+  expect(await list({ savedSince: since, query: 'openssh' })).toEqual(['openssh news'])
 })
 
 test('keeps the whole text of an article when its feed changes and the website is gone', async () => {
