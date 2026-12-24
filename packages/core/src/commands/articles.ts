@@ -266,26 +266,6 @@ const top = command({
   },
 })
 
-const sections = command({
-  summary:
-    'The first unread articles of each folder that has a section of its own on the front page',
-  effect: 'read',
-  input: z.object({ limit: z.number().int().min(1).max(50).default(8) }),
-  async run(context, { limit }): Promise<{ id: string; articles: ArticleRow[] }[]> {
-    const folders = await context.db.all<{ id: string }>(
-      `SELECT id FROM folders WHERE user_id = ? AND deleted = 0 AND json_extract(options, '$.home') = 1
-        ORDER BY position, name COLLATE NOCASE`,
-      [context.userId],
-    )
-    return Promise.all(
-      folders.map(async ({ id }) => {
-        const { articles } = await list.run(context, { view: 'unread', folderId: id, limit })
-        return { id, articles }
-      }),
-    )
-  },
-})
-
 const toRow = ({
   aiTitle,
   aiExcerpt,
@@ -628,7 +608,6 @@ const track = command({
 export const articleCommands = {
   'articles.list': list,
   'articles.top': top,
-  'articles.sections': sections,
   'articles.get': get,
   'articles.loadFull': loadFull,
   'articles.mark': mark,

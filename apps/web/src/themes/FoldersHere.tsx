@@ -1,5 +1,5 @@
-import { useData } from '@flugpost/app/data'
-import { editedFolder, useFolderOnHome } from '@flugpost/app/folders'
+import { useData, useRun } from '@flugpost/app/data'
+import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { FolderPlus } from 'lucide-react'
 import { Menu } from '../ui/menu.tsx'
@@ -7,7 +7,7 @@ import { Menu } from '../ui/menu.tsx'
 /** Decides on the front page itself which folders have a place there. */
 export function FoldersHere() {
   const { data } = useData('feeds.list')
-  const show = useFolderOnHome()
+  const run = useRun()
   if (!data?.feeds.length) return null
   return (
     <Menu
@@ -24,7 +24,7 @@ export function FoldersHere() {
           label: name,
           checked: options.home ?? false,
           stays: true,
-          run: () => void show(id, !options.home),
+          run: () => void run('folders.update', { id, options: { home: !options.home } }),
         })),
         data.folders.length > 0 && 'line',
         { label: t('New folder'), icon: <FolderPlus />, run: () => editedFolder.set({}) },

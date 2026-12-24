@@ -44,6 +44,8 @@ export interface HomeSection {
   /** The id of the folder. */
   id: string
   name: string
+  /** How many are unread in the folder by now. The stories below are those of the beginning of the visit. */
+  unread: number
   articles: ArticleRow[]
 }
 
@@ -96,6 +98,8 @@ export interface Stories {
   sections: Output<'articles.sections'>
 }
 type Pages = InfiniteData<Stories['page']>
+type Section = Stories['sections'][number]
+type Feeds = Output<'feeds.list'>
 
 const storiesOf = ({ articles }: { articles: ArticleRow[] }) => articles
 
@@ -148,13 +152,41 @@ export async function renewHome(client: Client): Promise<void> {
 const prepareSections = (client: Client) =>
   queries.prefetchQuery(queryOf(client, 'articles.sections', sectionsInput))
 
+/**
+ * Loads the folders that came to the front page or got other feeds during a visit, also when the assistant or another
+ * device did it. The others keep their stories. Holds nothing when all of them are here.
+ */
+export function fillSections(
+  client: Client,
+  feeds = queries.getQueryData<Feeds>(['feeds.list', {}]),
+): Promise<void> | undefined {
+  const old = queries.getQueryData<Section[]>(sectionsKey)
+  const inOrder = (ids: string[] = []) => ids.toSorted().join()
+  const late = new Set(
+    feeds?.folders
+      .filter(
+        ({ id, options }) =>
+          options.home &&
+          inOrder(feeds.feeds.flatMap((feed) => (feed.folderId === id ? feed.id : []))) !==
+            inOrder(old?.find((section) => section.id === id)?.feeds),
+      )
+      .map(({ id }) => id),
+  )
+  if (!old || late.size === 0) return undefined
+  return client.call('articles.sections', sectionsInput).then((found) => {
+    queries.setQueryData<Section[]>(sectionsKey, (old = []) => [
+      ...old.filter(({ id }) => !late.has(id)),
+      ...found.filter(({ id }) => late.has(id)),
+    ])
+  })
+}
+
 /** Loads the front page before it is shown, so that it does not change in front of someone. */
 export function prepareHome(client: Client, isReturn: boolean): Promise<unknown> | undefined {
   if (queries.getQueryData<Pages>(listKey)) {
     if (!isReturn) return renewHome(client)
-    // Someone may have given a folder its place here in the meantime.
-    const isOld = queries.getQueryState(sectionsKey)?.isInvalidated
-    return isOld ? prepareSections(client) : undefined
+    const { data, isInvalidated } = queries.getQueryState(sectionsKey) ?? {}
+    return data && !isInvalidated ? fillSections(client) : prepareSections(client)
   }
   renewedAt = Date.now()
   return Promise.allSettled([
@@ -164,6 +196,32 @@ export function prepareHome(client: Client, isReturn: boolean): Promise<unknown>
     prepareData(client, 'home.get'),
     prepareData(client, 'notices.list'),
   ])
+}
+
+/** Dims the stories of a folder that were read elsewhere. The answer has only unread ones, so those are missing in it. */
+function dimmed(
+  section: Section,
+  now: Section | undefined,
+  isKnown: (article: ArticleRow) => boolean,
+): ArticleRow[] {
+  const [first] = now?.articles ?? []
+  const last = now?.articles.at(-1)
+  const left = new Set(
+    now?.articles.flatMap(({ id, others }) => [id, ...others.map(({ id }) => id)]),
+  )
+  // A long folder goes on after the last story of the answer, and nothing is known about those.
+  const isCovered = ({ publishedAt }: ArticleRow) => {
+    if (!now) return false
+    if (!first || !last || now.articles.length < sectionsInput.limit) return true
+    return first.publishedAt < last.publishedAt
+      ? publishedAt < last.publishedAt
+      : publishedAt > last.publishedAt
+  }
+  return section.articles.map((article) =>
+    isKnown(article) && isCovered(article) && !left.has(article.id)
+      ? { ...article, read: true }
+      : article,
+  )
 }
 
 /** Takes over what was read or changed elsewhere. Which stories the page shows and where they are stays the same. */
@@ -193,20 +251,14 @@ export async function checkHome(client: Client): Promise<void> {
   )
   queries.setQueryData<Stories['top']>(topKey, (old) => old?.map(renew))
   queries.setQueryData<Stories['sections']>(sectionsKey, (old) =>
-    old?.map((section) => {
-      const now = sections.find(({ id }) => id === section.id)?.articles
-      const left = new Set(now?.flatMap(({ id, others }) => [id, ...others.map(({ id }) => id)]))
-      // All that is unread in the folder is in the answer, so what is missing was read elsewhere.
-      const isWhole = now && now.length < sectionsInput.limit
-      return {
-        ...section,
-        articles: section.articles.map((article) =>
-          isWhole && before.has(article) && !rows.has(article.id) && !left.has(article.id)
-            ? { ...article, read: true }
-            : renew(article),
-        ),
-      }
-    }),
+    old?.map((section) => ({
+      ...section,
+      articles: dimmed(
+        section,
+        sections.find(({ id }) => id === section.id),
+        (article) => before.has(article) && !rows.has(article.id),
+      ).map(renew),
+    })),
   )
 }
 
@@ -215,9 +267,6 @@ export const reloadHome = () =>
   Promise.all(
     [listKey, topKey, sectionsKey].map((queryKey) => queries.invalidateQueries({ queryKey })),
   )
-
-/** Shows at once what someone has changed about a folder on the front page. */
-export const reloadSections = () => queries.invalidateQueries({ queryKey: sectionsKey })
 
 /** The stories that someone looks at on Home. */
 export function isOnHome({ queryKey }: Query): boolean {
@@ -258,6 +307,10 @@ export function useHome(
     if (isEarly) void checkHome(client).catch(() => {})
     else if (Date.now() - renewedAt > 1500) void renewHome(client).catch(() => {})
   }, [client])
+
+  useEffect(() => {
+    void fillSections(client, feeds)?.catch(() => {})
+  }, [client, feeds])
 
   const grows = isGrowing.use() && counts !== undefined && !counts.since
   // The counts are another object as soon as something has arrived.
@@ -303,10 +356,10 @@ export function useHome(
   // The folders of the moment say which sections there are, so one that is gone or has a new name is right at once.
   const sections = useMemo(
     () =>
-      (feeds?.folders ?? []).flatMap(({ id, name, options }) => {
+      (feeds?.folders ?? []).flatMap(({ id, name, options, unread }) => {
         const section = found?.find((section) => section.id === id)
         const isShown = options.home && feeds?.feeds.some(({ folderId }) => folderId === id)
-        return section && isShown ? [{ ...section, name }] : []
+        return section && isShown ? [{ id, name, unread, articles: section.articles }] : []
       }),
     [feeds, found],
   )
@@ -337,7 +390,8 @@ export function useHome(
     loadMore: () => {
       if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage()
     },
-    isPending: list.isPending || isFinding,
+    // Whoever comes back keeps the page, also when a folder on it has to be loaded again.
+    isPending: list.isPending || (isFinding && !isReturn()),
     error: list.error,
     retry: () => void list.refetch(),
   }
@@ -384,9 +438,9 @@ export function places(home: HomeModel) {
     take,
     /** The folders with a place of their own. `isAbove` tells that every story of one stands further up already. */
     sections: () =>
-      home.sections.map(({ id, name, articles }) => {
-        const left = take(articles, 4)
-        return { id, name, articles: left, isAbove: articles.length > 0 && left.length === 0 }
+      home.sections.map((section) => {
+        const articles = take(section.articles, 4)
+        return { ...section, articles, isAbove: section.articles.length > 0 && !articles[0] }
       }),
     rest: () => home.latest.filter(({ storyId }) => !used.has(storyId)),
   }

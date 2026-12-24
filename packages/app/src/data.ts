@@ -12,6 +12,7 @@ import {
   keepPreviousData,
   type Query,
   QueryClient,
+  type QueryKey,
   type UseQueryResult,
   useInfiniteQuery,
   useQuery,
@@ -48,7 +49,8 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'articles.get': ['articles', 'settings'],
   // Not with every article that is read, because Home would then rearrange itself behind the open article.
   'articles.top': ['feeds', 'rules'],
-  'articles.sections': ['feeds', 'rules'],
+  // Home itself looks for folders that have other feeds, see fillSections.
+  'articles.sections': ['rules'],
   'home.get': ['articles', 'feeds', 'rules'],
   'feeds.list': ['feeds', 'articles'],
   'settings.get': ['settings'],
@@ -117,6 +119,10 @@ export async function changeSettings(
   return saved !== false
 }
 
+/** Whoever comes back from a long article finds Home and the lists as they were. The rest is kept for five minutes. */
+const gcTime = 30 * 60_000
+const longer = new Set<CommandName>(['articles.top', 'articles.sections', 'home.get'])
+
 /** How a command is asked and where its answer is kept. */
 export const queryOf = <Name extends CommandName>(
   client: Client,
@@ -125,6 +131,7 @@ export const queryOf = <Name extends CommandName>(
 ) => ({
   queryKey: [name, input] as const,
   queryFn: () => read(client, name, input),
+  ...(longer.has(name) && { gcTime }),
 })
 
 /** These change without telling, such as with every article that was read, so their pages load them each time they open. */
@@ -166,7 +173,7 @@ const articlesQuery = (client: Client, input: ListInput) => ({
     client.call('articles.list', { ...input, cursor: pageParam }),
   initialPageParam: undefined as string | undefined,
   getNextPageParam: (page: ListPage) => page.cursor,
-  gcTime: 30 * 60_000,
+  gcTime,
 })
 
 /** `isReturn` tells whether the person came back to the list. Then it is still the one they left. */
@@ -235,31 +242,25 @@ export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
   const changed = new Set(ids)
   const apply = <Row extends { id: string }>(row: Row): Row =>
     changed.has(row.id) ? { ...row, ...patch } : row
-  for (const { queryKey, state } of queries
-    .getQueryCache()
-    .findAll({ queryKey: ['articles.list'] }))
-    queries.setQueryData<InfiniteData<ListPage>>(
-      queryKey,
-      (data) =>
-        data && {
-          ...data,
-          pages: data.pages.map((page) => ({ ...page, articles: page.articles.map(apply) })),
-        },
-      // The list is as old as before. Otherwise one that is opened now would not be loaded again.
-      { updatedAt: state.dataUpdatedAt },
-    )
-  queries.setQueryData<ArticleRow[]>(['articles.top', {}], (top) => top?.map(apply))
-  queries.setQueriesData<Output<'articles.sections'>>(
-    { queryKey: ['articles.sections'] },
-    (sections) =>
-      sections?.map((section) => ({ ...section, articles: section.articles.map(apply) })),
-  )
-  for (const id of ids) {
-    queries.setQueryData<Output<'articles.get'>>(
-      ['articles.get', { id }],
-      (article) => article && { ...article, ...patch },
-    )
+  const change = <Data>(queryKey: QueryKey, changed: (data: Data) => Data) => {
+    for (const query of queries.getQueryCache().findAll({ queryKey })) {
+      const { dataUpdatedAt: updatedAt, isInvalidated } = query.state
+      // It is as old as before. Otherwise a list that is opened now would not be loaded again.
+      queries.setQueryData<Data>(query.queryKey, (data) => data && changed(data), { updatedAt })
+      if (isInvalidated) query.invalidate()
+    }
   }
+  const inside = <Part extends { articles: ArticleRow[] }>(part: Part): Part => ({
+    ...part,
+    articles: part.articles.map(apply),
+  })
+  change<InfiniteData<ListPage>>(['articles.list'], (data) => ({
+    ...data,
+    pages: data.pages.map(inside),
+  }))
+  change<ArticleRow[]>(['articles.top'], (top) => top.map(apply))
+  change<Output<'articles.sections'>>(['articles.sections'], (sections) => sections.map(inside))
+  change<Output<'articles.get'>>(['articles.get'], apply)
 }
 
 /** An article that some list or page has loaded already. */

@@ -1,6 +1,4 @@
 import type { Folder } from '@flugpost/core'
-import { useRun } from './data.ts'
-import { reloadSections } from './home.ts'
 import { store } from './store.ts'
 
 /**
@@ -11,12 +9,5 @@ export const editedFolder = store<{ id?: string; feed?: string; made?: Folder } 
   undefined,
 )
 
-/** Gives a folder a section of its own on the front page, or takes it away. */
-export function useFolderOnHome() {
-  const run = useRun()
-  return async (id: string, home: boolean) => {
-    if ((await run('folders.update', { id, options: { home } })) === false) return false
-    void reloadSections()
-    return true
-  }
-}
+/** The folder that someone wants to see on the front page, until Home has scrolled to it. */
+export const wantedFolder = store<string | undefined>(undefined)

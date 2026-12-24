@@ -15,20 +15,33 @@
   gap: 1rem;
   padding-bottom: 0.6rem;
 }
+.section {
+  scroll-margin-top: 1.5rem;
+}
 .section-title {
   min-width: 0;
   font-size: 1.5rem;
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 .section-more,
 .folders-here {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
   color: var(--muted);
   font-size: 0.9063rem;
+}
+/* Large enough for a finger, without making the heading higher. */
+.section-more {
+  margin-block: -0.5rem;
 }
 /* As many columns as there are stories, up to four, two or one. */
 .section-stories {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(max(13rem, var(--column, 22%)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(13rem, var(--column, 22%))), 1fr));
   gap: 0 clamp(1.2rem, 2.2vw, 2rem);
 }
 .story-brief {
@@ -48,12 +61,6 @@
 }
 .story-brief .story-title {
   font-size: max(1.0313rem, var(--row-size) * 0.95);
-}
-.folders-here {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 2.25rem;
 }
 @media (hover: hover) {
   .section-title > a:hover,

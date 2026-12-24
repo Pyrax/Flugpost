@@ -2,7 +2,7 @@ import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import type { HomeModel, PlacedSection } from '@flugpost/app/home'
-import { dayName, t } from '@flugpost/app/language'
+import { dayName, plural, t } from '@flugpost/app/language'
 import { plainRow } from '@flugpost/app/settings'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import type { ArticleRow } from '@flugpost/core'
@@ -185,17 +185,18 @@ export function Sections({
   if (sections.length === 0) return null
   return (
     <div className="sections">
-      {sections.map(({ id, name, articles, isAbove }) => {
+      {sections.map(({ id, name, unread, articles, isAbove }) => {
         const path = pathOf({ view: 'folder', id })
         return (
-          <section key={id} className={cx('section', panel)} aria-label={name}>
+          <section key={id} data-folder={id} className={cx('section', panel)} aria-label={name}>
             <div className="section-head">
               <h2 className="head section-title">
                 <a href={path}>{name}</a>
               </h2>
-              {articles.length > 0 ? (
+              {articles.length > 0 || (unread > 0 && !isAbove) ? (
                 <a href={path} className="section-more">
-                  {t('Show all')}
+                  {/* What came in the meantime does not push the page away under someone who reads it. */}
+                  {articles.length > 0 ? t('Show all') : plural(unread, '{n} unread', '{n} unread')}
                 </a>
               ) : (
                 <span className="section-more">{t(isAbove ? 'See above' : 'All read')}</span>

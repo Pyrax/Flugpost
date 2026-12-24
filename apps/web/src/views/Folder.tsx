@@ -1,12 +1,11 @@
 import { answerOf, fromAnswer, useAiChoices } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
-import { editedFolder, useFolderOnHome } from '@flugpost/app/folders'
-import { reloadSections } from '@flugpost/app/home'
+import { editedFolder, wantedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import type { AiChoices, Folder } from '@flugpost/core'
 import { Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { navigate } from '../app/router.ts'
 import {
   Button,
@@ -77,8 +76,25 @@ export function FolderMenu({
   onGone?: () => void
 }) {
   const run = useRun()
-  const show = useFolderOnHome()
+  const { data } = useData('feeds.list')
   const [dialog, confirm] = useConfirm()
+  const show = async () => {
+    const home = !options.home
+    if ((await run('folders.update', { id, options: { home } })) === false || !home) return
+    if (!data?.feeds.some(({ folderId }) => folderId === id))
+      return toast(t('{name} appears on the front page as soon as it has feeds', { name }), {
+        action: { label: t('Choose feeds'), run: () => editedFolder.set({ id }) },
+      })
+    toast(t('{name} is on the front page', { name }), {
+      action: {
+        label: t('Show'),
+        run: () => {
+          wantedFolder.set(id)
+          navigate({ view: 'home' })
+        },
+      },
+    })
+  }
   const remove = async () => {
     const yes = await confirm({
       title: t('Delete the folder {name}?', { name }),
@@ -99,12 +115,7 @@ export function FolderMenu({
             hint: t('A section with what is unread in it'),
             icon: <House />,
             checked: options.home ?? false,
-            run: async () => {
-              if (!(await show(id, !options.home)) || options.home) return
-              toast(t('{name} is on the front page', { name }), {
-                action: { label: t('Show'), run: () => navigate({ view: 'home' }) },
-              })
-            },
+            run: () => void show(),
           },
           ...more,
           'line',
@@ -150,18 +161,19 @@ function EditFolder({
   onClose: () => void
 }) {
   const run = useRun()
-  const show = useFolderOnHome()
   const { data } = useData('feeds.list')
   const [name, setName] = useState(folder?.name ?? '')
+  const madeAt = useRef(0)
+  /** The dialog grows with the new folder, and the second half of a double click would hit what appears there. */
+  const isTooSoon = () => Date.now() - madeAt.current < 500
   const set = (options: Folder['options']) =>
-    folder && void run('folders.update', { id: folder.id, options })
-  const move = async (id: string, folderId: string | null) => {
-    if ((await run('feeds.update', { id, folderId })) !== false) void reloadSections()
-  }
+    folder && !isTooSoon() && void run('folders.update', { id: folder.id, options })
+  const move = (id: string, folderId: string | null) =>
+    !isTooSoon() && void run('feeds.update', { id, folderId })
   return (
     <Dialog title={folder ? folder.name : t('New folder')} open onClose={onClose}>
       <form
-        className="grid gap-4"
+        className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"
         onSubmit={async (event) => {
           event.preventDefault()
           if (folder) {
@@ -170,7 +182,8 @@ function EditFolder({
           }
           const created = await run('folders.add', { name })
           if (!created) return
-          if (feed) await move(feed, created.id)
+          if (feed) await run('feeds.update', { id: feed, folderId: created.id })
+          madeAt.current = Date.now()
           // Stays open, because an empty folder is of no use yet.
           editedFolder.set({ id: created.id, made: { ...created, name, options: {}, unread: 0 } })
         }}
@@ -189,18 +202,18 @@ function EditFolder({
           </Button>
         </div>
         {folder && data && (
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
             <div className="grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
               {data.feeds.map((feed) => (
                 <Checkbox
                   key={feed.id}
                   checked={feed.folderId === folder.id}
-                  onChange={(isIn) => void move(feed.id, isIn ? folder.id : null)}
+                  onChange={(isIn) => move(feed.id, isIn ? folder.id : null)}
                 >
                   <span className="min-w-0 flex-1 truncate">{feed.title}</span>
                   {feed.folderId && feed.folderId !== folder.id && (
-                    <span className="flex-none text-muted text-sm">
+                    <span className="max-w-[45%] truncate text-muted text-sm">
                       {data.folders.find(({ id }) => id === feed.folderId)?.name}
                     </span>
                   )}
@@ -216,7 +229,7 @@ function EditFolder({
             label={t('Show on the front page')}
             hint={t('A section with what is unread in it')}
             checked={folder.options.home ?? false}
-            onChange={(home) => void show(folder.id, home)}
+            onChange={(home) => set({ home })}
           />
           <Switch
             label={t('Include in notifications')}

@@ -27,7 +27,6 @@
 }
 .filter-new {
   border-style: dashed;
-  background: none;
 }
 .filter .count {
   color: var(--muted);

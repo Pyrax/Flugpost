@@ -149,7 +149,7 @@ export function ActionList({
               }}
             >
               {item.icon !== undefined && <span className="menu-icon">{item.icon}</span>}
-              <span className="min-w-0 flex-1">
+              <span className="wrap-anywhere min-w-0 flex-1">
                 {item.label}
                 {item.hint && <span className="block text-muted text-xs">{item.hint}</span>}
               </span>

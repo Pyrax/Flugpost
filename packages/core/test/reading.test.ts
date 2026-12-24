@@ -237,6 +237,10 @@ test('a folder has a section on the front page once someone wants it, with what 
   // The other outlet has a newer article about the volcano, but it is not in this folder.
   expect(await sections()).toEqual([[quiet, ['Volcano', 'Old']]])
   const [section] = await client.call('articles.sections', { limit: 1 })
+  const [feed] = (await client.call('feeds.list', {})).feeds.filter(
+    (feed) => feed.folderId === quiet,
+  )
+  expect(section?.feeds).toEqual([feed?.id])
   await client.call('articles.mark', { ids: [section?.articles[0]?.id ?? ''], read: true })
   await client.call('folders.update', { id: quiet, name: 'Rare' })
   expect(await sections()).toEqual([[quiet, ['Old']]])
