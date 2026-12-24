@@ -93,7 +93,13 @@ export function Connections() {
       <Services onOpen={(service) => setOpen({ service })} />
       <OwnLinks />
       <Scripts />
-      {open && <ConnectService {...open} onClose={() => setOpen(undefined)} />}
+      {open && (
+        <ConnectService
+          {...open}
+          // A test may end when another window is open already.
+          onClose={() => setOpen((now) => (now === open ? undefined : now))}
+        />
+      )}
       {dialog}
     </>
   )

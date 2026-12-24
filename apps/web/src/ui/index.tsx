@@ -25,12 +25,20 @@ type ButtonProps = ComponentProps<'button'> & {
   busy?: boolean
 }
 
-export function Button({ look = 'line', small, busy, className, children, ...props }: ButtonProps) {
+export function Button({
+  look = 'line',
+  small,
+  busy,
+  disabled,
+  className,
+  children,
+  ...props
+}: ButtonProps) {
   return (
     <button
       type="button"
       aria-busy={busy || undefined}
-      disabled={busy || props.disabled}
+      disabled={busy || disabled}
       {...props}
       className={cx('button', `button-${look}`, small && 'button-small', className)}
     >
@@ -157,7 +165,8 @@ export function Dialog({
       ref={dialog}
       aria-label={title}
       className={cx('dialog', wide && 'dialog-wide')}
-      onClose={onClose}
+      // A question inside of it tells this one when it closes too.
+      onClose={(event) => event.target === event.currentTarget && onClose()}
       onPointerDown={(event) => {
         isBeside.current = event.target === event.currentTarget
       }}

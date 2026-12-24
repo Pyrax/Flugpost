@@ -222,7 +222,13 @@ function Messengers() {
         </Section>
       )}
       <Services only={isMessenger} onOpen={(service) => setOpen({ service })} />
-      {open && <ConnectService {...open} onClose={() => setOpen(undefined)} />}
+      {open && (
+        <ConnectService
+          {...open}
+          // A test may end when another window is open already.
+          onClose={() => setOpen((now) => (now === open ? undefined : now))}
+        />
+      )}
     </>
   )
 }
