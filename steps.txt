@@ -1,0 +1,45 @@
+a1 02:51:21
+a2 02:51:45 ok 1
+a3 02:51:52 ok 1
+a4 02:51:54 ok 1
+a5 02:51:59 ok 1
+b1 02:52:05 ok 1
+b2 02:52:08 ok 1
+b5 02:52:12 ok 1
+c1 02:52:13
+c2 02:52:35 ok 1
+c3 02:52:38 ok 1
+c4 02:52:44 ok 1
+c5 02:52:48 ok 1
+c6 02:52:52 ok 1
+d1 02:52:52
+d2 02:53:14 ok 1
+e1 02:53:14
+e2 02:53:32 ok 1
+f1 02:53:32
+f2 02:53:51 ok 1
+f3 02:53:57 ok 1
+g1 02:54:02 ok 1
+MemTotal:        4016524 kB
+MemFree:          438864 kB
+MemAvailable:    2003664 kB
+Buffers:           53496 kB
+Cached:          1873676 kB
+               total        used        free      shared  buff/cache   available
+Mem:           15983        9098         287          50        6992        6884
+Swap:           3071           0        3071
+[    8.445216] audit: type=1400 audit(1798079537.414:188): apparmor="DENIED" operation="sendmsg" class="file" profile="systemd-detect-virt" name="/att/systemd-detect-virt/run/systemd/notify" pid=1093 comm="systemd-detect-" requested_mask="w" denied_mask="w" fsuid=0 ouid=0
+[    8.509448] audit: type=1400 audit(1798079537.479:189): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="rsyslogd" pid=1042 comm="apparmor_parser"
+[    8.641418] block nvme0n1: No UUID available providing old NGUID
+[    8.734619] loop0: detected capacity change from 0 to 8
+[    8.780912] NET: Registered PF_QIPCRTR protocol family
+[    8.940287] audit: type=1400 audit(1798079537.910:190): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="/usr/lib/snapd/snap-confine" pid=1283 comm="apparmor_parser"
+[    9.291648] audit: type=1400 audit(1798079538.261:191): apparmor="STATUS" operation="profile_load" profile="unconfined" name="docker-default" pid=1453 comm="apparmor_parser"
+[    9.503342] systemd-fstab-generator[1643]: 'ephemeral0' is not a device path, ignoring x-systemd.device-timeout= option.
+[    9.518176] Initializing XFRM netlink socket
+[    9.533613] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+[    9.754878] systemd-fstab-generator[1844]: 'ephemeral0' is not a device path, ignoring x-systemd.device-timeout= option.
+[    9.978619] Adding 3145724k swap on /swapfile.  Priority:-1 extents:17 across:154894336k SS
+[   49.139016] hv_balloon: Max. dynamic memory size: 16384 MB
+[  925.806365] /proc/cgroups lists only v1 controllers, use cgroup.controllers of root cgroup for v2 info
+[ 1084.696711] kvm: kvm [3592]: vcpu0, guest rIP: 0xffffffff87c03a51 Unhandled WRMSR(0xc0010007) = 0xffff

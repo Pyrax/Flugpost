@@ -1,0 +1,6 @@
+total 28952
+drwxr-xr-x 3 runner runner     4096 Dec 24 02:48 .
+drwxr-xr-x 3 runner runner     4096 Dec 24 02:48 ..
+-rw-r--r-- 1 runner runner 29626707 Dec 24 02:48 app-release.apk
+drwxr-xr-x 4 runner runner     4096 Dec 24 02:48 baselineProfiles
+-rw-r--r-- 1 runner runner      714 Dec 24 02:48 output-metadata.json

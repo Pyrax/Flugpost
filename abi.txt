@@ -1,0 +1,3 @@
+x86_64,arm64-v8a
+Performing Streamed Install
+Success
