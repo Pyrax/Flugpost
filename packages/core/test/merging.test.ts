@@ -1,7 +1,10 @@
 import { expect, test } from 'vitest'
 import { createUser } from '../src/accounts.ts'
+import { createEngine } from '../src/index.ts'
+import { migrations } from '../src/schema.ts'
+import { openNodeDb } from '../src/sqlite-node.ts'
 import { createWebdav } from './services.ts'
-import { type Item, rss, setup } from './setup.ts'
+import { type Item, rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -149,14 +152,70 @@ test.each(['stays as it is', 'gets another name on the second one'])(
         options: feed?.options,
       }
     }
-    const wanted = isChanged
-      ? { title: 'Another name', folder: 'News', options: {} }
-      : { title: 'My name', folder: 'Football', options }
+    const wanted = {
+      title: isChanged ? 'Another name' : 'My name',
+      folder: 'Football',
+      options,
+    }
     expect(await feedOf(phone)).toMatchObject(wanted)
     for (const one of [laptop, phone, laptop, phone]) await one.sync()
     for (const one of [laptop, phone]) expect(await feedOf(one)).toMatchObject(wanted)
   },
 )
+
+test('a folder that was chosen on the second device is better than none on the first', async () => {
+  const { device } = shared()
+  const [phone, laptop] = [await device(), await device('desktop')]
+  await phone.client.call('feeds.add', { url: alpha })
+  for (const { pass } of [laptop, phone]) pass(day)
+  await laptop.client.call('feeds.import', {
+    opml: `<opml><body><outline text="Football"><outline text="My name" xmlUrl="${alpha}"/></outline></body></opml>`,
+  })
+  for (const one of [phone, laptop]) await one.connect()
+  for (const one of [phone, laptop, phone]) await one.sync()
+  for (const { client } of [laptop, phone]) {
+    const { folders, feeds } = await client.call('feeds.list', {})
+    expect(folders).toMatchObject([{ name: 'Football' }])
+    expect(feeds).toMatchObject([{ title: 'My name', folderId: folders[0]?.id }])
+  }
+})
+
+test('a computer that joins last brings its names and folders to all', async () => {
+  const { device } = shared()
+  const [laptop, phone, tablet] = [await device('desktop'), await device(), await device()]
+  const { id: folderId } = await laptop.client.call('folders.add', { name: 'Football' })
+  const { id } = await laptop.client.call('feeds.add', { url: alpha })
+  laptop.pass(5)
+  await laptop.client.call('feeds.update', { id, title: 'My name', folderId })
+  for (const one of [phone, tablet]) {
+    for (const { pass } of [laptop, phone, tablet]) pass(30 * day)
+    await one.client.call('feeds.add', { url: alpha })
+    await one.connect()
+  }
+  await phone.sync()
+  await laptop.connect()
+  for (const one of [phone, tablet, laptop]) {
+    await one.sync()
+    expect((await one.client.call('feeds.list', {})).feeds).toMatchObject([
+      { title: 'My name', folderId },
+    ])
+  }
+})
+
+test('a new phone believes the computer and not the file of the old phone', async () => {
+  const { device } = shared()
+  const [old, laptop, fresh] = [await device(), await device('desktop'), await device()]
+  const { id } = await old.client.call('feeds.add', { url: alpha })
+  for (const one of [old, laptop]) await one.connect()
+  for (const { pass } of [laptop, fresh]) pass(30 * day)
+  await laptop.client.call('feeds.update', { id, title: 'My name' })
+  await laptop.sync()
+  await fresh.client.call('feeds.add', { url: alpha })
+  await fresh.connect()
+  await laptop.sync()
+  for (const { client } of [laptop, fresh])
+    expect((await client.call('feeds.list', {})).feeds[0]?.title).toBe('My name')
+})
 
 test('an export brings the names and folders of feeds that are followed already', async () => {
   const { device } = shared()
@@ -519,4 +578,41 @@ test('takes a backup from the first days', async () => {
     instructions: 'Short, please',
     titles: 'clickbait',
   })
+})
+
+test('an update keeps settings and feeds, also when a device with the new version was first', async () => {
+  const db = openNodeDb(':memory:')
+  // As the version left it that had a single row for a group of settings.
+  const step = migrations.findIndex((statements) => statements.join().includes('json_each'))
+  for (const sql of migrations.slice(0, step).flat()) await db.run(sql)
+  await db.run('CREATE TABLE schema_version (version INTEGER NOT NULL)')
+  await db.run('INSERT INTO schema_version (version) VALUES (?)', [step])
+  const rows = {
+    ai: [{ language: 'German', instructions: 'Say "please"', summaries: true }, 5],
+    'ai.language': ['English', 9],
+    'ai.summaries': [false, 3],
+    digests: [{ topics: ['Space', 'Sea'] }, 5],
+  }
+  for (const [key, [value, time]] of Object.entries(rows))
+    await db.run(
+      "INSERT INTO settings (user_id, key, value, updated_at) VALUES ('local', ?, ?, ?)",
+      [key, JSON.stringify(value), time as number],
+    )
+  await db.run("INSERT INTO feeds (id, url, fetch_url, title) VALUES ('a', ?, ?, 'Alpha')", [
+    alpha,
+    alpha,
+  ])
+  await db.run(
+    `INSERT INTO subscriptions (user_id, feed_id, title, added_at, updated_at) VALUES ('local', 'a', 'My name', ?, ?)`,
+    [start - 90 * day * 60_000, start - 80 * day * 60_000],
+  )
+  const { http, host } = (await setup()).engine.system
+  const engine = await createEngine({ db, http, host })
+  expect(await engine.client().call('settings.get', {})).toMatchObject({
+    ai: { language: 'English', instructions: 'Say "please"', summaries: true, titles: 'clickbait' },
+    digests: { topics: ['Space', 'Sea'], at: '07:00' },
+  })
+  expect((await engine.client().call('data.export', {})).feeds).toMatchObject([
+    { title: 'My name', titleChangedAt: start - 80 * day * 60_000, folderChangedAt: 0 },
+  ])
 })

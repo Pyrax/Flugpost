@@ -4,6 +4,7 @@ import { clouds, FullError, openCloud, registrationOf, SignedOutError } from './
 import {
   type CloudKind,
   type Invitation,
+  type SharedFile,
   type SharedFolder,
   type Tokens,
   wholeFile,
@@ -15,7 +16,8 @@ import { hashId, newId } from './id.ts'
 import { applyMutes } from './muting.ts'
 import { markOldRead } from './refresh.ts'
 import { readValue, writeValue } from './settings.ts'
-import { mergeSnapshot, type Snapshot, snapshotSchema, takeSnapshot } from './sync.ts'
+import { type Snapshot, snapshotSchema, takeSnapshot } from './snapshot.ts'
+import { mergeSnapshot } from './sync.ts'
 
 interface CloudPlace {
   kind: CloudKind
@@ -274,17 +276,29 @@ async function exchange(
   let { sent } = before ?? {}
   const seen: Record<string, string> = {}
   let problem: unknown
+  // Trouble with the file of one device must not keep this one from sending its own.
+  const attempt = (step: () => Promise<void>) =>
+    step().catch((error: unknown) => {
+      problem ??= error
+    })
+  const found: { file: SharedFile; data: { savedAt?: number } }[] = []
   for (const file of files) {
     if (file.version && before?.seen?.[file.id] === file.version) {
       seen[file.id] = file.version
       continue
     }
-    try {
+    await attempt(async () => {
       const text = await folder.read(file)
-      if (!(await isWanted())) return {}
       const data = text === undefined ? undefined : read(text)
-      // It is gone, or another device is still writing it.
-      if (!data) continue
+      // Otherwise it is gone, or another device is still writing it.
+      if (data) found.push({ file, data })
+    })
+    if (!(await isWanted())) return {}
+  }
+  // The latest one first, so that a new device never takes the word of one that nobody uses any more.
+  found.sort((a, b) => (b.data.savedAt ?? 0) - (a.data.savedAt ?? 0))
+  for (const { file, data } of found)
+    await attempt(async () => {
       const print = file === own ? printOf(data) : undefined
       if (print && (print === sent || print === before?.tried)) sent = print
       else {
@@ -296,11 +310,7 @@ async function exchange(
         }
       }
       if (file.version) seen[file.id] = file.version
-    } catch (error) {
-      // Trouble with the file of one device must not keep this one from sending its own.
-      problem ??= error
-    }
-  }
+    })
 
   const snapshot = await takeSnapshot(context.db, context.userId, context.now())
   const print = printOf(snapshot)
@@ -371,7 +381,7 @@ export async function bringIn(
 }
 
 /** Undefined when the text is not complete. */
-function read(text: string): object | undefined {
+function read(text: string): { savedAt?: number } | undefined {
   try {
     return JSON.parse(text)
   } catch {

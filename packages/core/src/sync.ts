@@ -1,286 +1,13 @@
-import { z } from 'zod'
 import { htmlToText } from './content/text.ts'
-import { teaserWords, textOf } from './content/whole.ts'
+import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
 import { copyId, realId } from './id.ts'
-import { pluginsKey } from './plugins.ts'
 import { ruleSpec } from './rules.ts'
 import { indexStatement } from './search.ts'
 import { settingRows } from './settings.ts'
-
-/**
- * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password or API key.
- * Backups, folder sync, Google Drive and the server all exchange snapshots. Merging is "latest change wins" for each
- * entry, so the order in which devices sync does not matter.
- */
-const stamp = z.number().int().nonnegative()
-export const snapshotSchema = z.object({
-  format: z.literal('flugpost'),
-  version: z.literal(1),
-  savedAt: stamp,
-  folders: z.array(
-    z.object({
-      id: z.string(),
-      name: z.string(),
-      position: z.number(),
-      options: z.record(z.string(), z.unknown()),
-      updatedAt: stamp,
-      deleted: z.boolean(),
-    }),
-  ),
-  feeds: z.array(
-    z.object({
-      url: z.url({ protocol: /^https?$/ }),
-      siteUrl: z.string().nullish(),
-      feedTitle: z.string(),
-      folderId: z.string().nullable(),
-      title: z.string().nullable(),
-      options: z.record(z.string(), z.unknown()),
-      addedAt: stamp,
-      updatedAt: stamp,
-      deleted: z.boolean(),
-    }),
-  ),
-  settings: z.array(z.object({ key: z.string(), value: z.unknown(), updatedAt: stamp })),
-  rules: z.array(
-    z.object({
-      id: z.string(),
-      kind: z.enum(['mute', 'alert', 'save']),
-      name: z.string(),
-      spec: z.unknown(),
-      enabled: z.boolean(),
-      updatedAt: stamp,
-      deleted: z.boolean(),
-    }),
-  ),
-  /**
-   * article id, read, bookmarked at, opened at, seconds read, reading changed at, note, bookmark changed at, note
-   * changed at. Backups from the first days end with the note.
-   */
-  marks: z.array(
-    z.tuple([
-      z.string(),
-      z.union([z.literal(0), z.literal(1)]),
-      stamp.nullable(),
-      stamp.nullable(),
-      stamp,
-      stamp,
-      z.string().nullable(),
-      stamp.optional(),
-      stamp.optional(),
-    ]),
-  ),
-  bookmarks: z.array(
-    z.object({
-      id: z.string(),
-      feedUrl: z.string(),
-      guid: z.string(),
-      url: z.string().nullable(),
-      title: z.string(),
-      excerpt: z.string(),
-      content: z.string(),
-      author: z.string().nullable(),
-      imageUrl: z.string().nullable(),
-      words: z.number(),
-      publishedAt: stamp,
-    }),
-  ),
-  /** What an AI wrote, so that a phone shows the work of a computer or server. */
-  aiTexts: z.array(
-    z.object({
-      id: z.string(),
-      title: z.string().nullable(),
-      excerpt: z.string().nullable(),
-      reason: z.string().nullable(),
-      model: z.string(),
-      prompt: z.string(),
-      content: z.string().nullable(),
-      contentModel: z.string().nullable(),
-      contentPrompt: z.string().nullable(),
-      createdAt: stamp,
-    }),
-  ),
-  summaries: z.array(
-    z.object({
-      id: z.string(),
-      kind: z.enum(['visit', 'day', 'week', 'month', 'topic']),
-      topic: z.string().nullable(),
-      title: z.string(),
-      content: z.string(),
-      sources: z.array(
-        z.object({
-          id: z.string(),
-          title: z.string(),
-          outlet: z.string(),
-          url: z.string().nullable(),
-        }),
-      ),
-      model: z.string().nullable(),
-      prompt: z.string().nullable(),
-      articles: z.number(),
-      startsAt: stamp,
-      endsAt: stamp,
-      createdAt: stamp,
-      deleted: z.boolean(),
-    }),
-  ),
-})
-export type Snapshot = z.infer<typeof snapshotSchema>
-
-/** Kept on the device: secrets, times that only make sense here, and plugins, which are code a person allowed there. */
-const isPrivate = (key: string) =>
-  key.startsWith('secret:') ||
-  key.startsWith('device:') ||
-  key.startsWith('plugin:') ||
-  key === 'news-sent' ||
-  // Of two devices in different places, each would write its own again and again.
-  key === 'timeZone' ||
-  // A folder of this device.
-  key === 'markdown.folder' ||
-  key === pluginsKey
-
-/** For so long, devices tell each other what was read. */
-export const sentDays = 120
-/** How long a device can be away and still learns what was removed in the meantime. */
-export const traceDays = 730
-
-// biome-ignore lint/suspicious/noExplicitAny: whole rows go straight into the snapshot, whose schema checks them again
-type Row = Record<string, any>
-
-export async function takeSnapshot(
-  db: Db,
-  userId: string,
-  now: number,
-  days = sentDays,
-): Promise<Snapshot> {
-  // Whole days, so that an old entry that drops out does not send everything again every few minutes.
-  const today = now - (now % 86_400_000)
-  const [folders, feeds, settings, rules, states, bookmarks, texts, summaries] = await Promise.all([
-    db.all<Row>('SELECT * FROM folders WHERE user_id = ?', [userId]),
-    db.all<Row>(
-      `SELECT s.*, f.url, f.site_url, f.title AS feed_title FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ?`,
-      [userId],
-    ),
-    db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
-    db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
-    db.all<Row>(
-      `SELECT * FROM marks WHERE user_id = ? AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL
-        OR bookmark_changed_at > 0 OR note_changed_at > 0)`,
-      [userId, today - days * 86_400_000],
-    ),
-    db.all<Row>(
-      `SELECT a.*, f.url AS feed_url FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
-        WHERE m.user_id = ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
-      [userId],
-    ),
-    db.all<Row>(
-      'SELECT * FROM ai_texts WHERE user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1500',
-      [userId, today - 14 * 86_400_000],
-    ),
-    db.all<Row>(
-      "SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR deleted = 1)",
-      [userId, today - days * 86_400_000],
-    ),
-  ])
-  return {
-    format: 'flugpost',
-    version: 1,
-    savedAt: now,
-    folders: folders.map((row) => ({
-      id: row.id,
-      name: row.name,
-      position: row.position,
-      options: JSON.parse(row.options),
-      updatedAt: row.updated_at,
-      deleted: row.deleted === 1,
-    })),
-    feeds: feeds.map((row) => ({
-      url: row.url,
-      siteUrl: row.site_url,
-      feedTitle: row.feed_title,
-      folderId: row.folder_id,
-      title: row.title,
-      options: JSON.parse(row.options),
-      addedAt: row.added_at,
-      updatedAt: row.updated_at,
-      deleted: row.deleted === 1,
-    })),
-    settings: settings
-      .filter((row) => !isPrivate(row.key))
-      .map((row) => ({
-        key: row.key,
-        value: JSON.parse(row.value),
-        updatedAt: row.updated_at,
-      })),
-    rules: rules.map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      name: row.name,
-      spec: JSON.parse(row.spec),
-      enabled: row.enabled === 1,
-      updatedAt: row.updated_at,
-      deleted: row.deleted === 1,
-    })),
-    marks: states.map((row) => [
-      realId(row.article_id),
-      row.read,
-      row.bookmarked_at,
-      row.opened_at,
-      row.seconds,
-      row.updated_at,
-      row.note,
-      row.bookmark_changed_at,
-      row.note_changed_at,
-    ]),
-    bookmarks: bookmarks.map((row) => ({
-      id: realId(row.id),
-      feedUrl: row.feed_url.replace(/#only-[^#]*$/, ''),
-      guid: row.guid,
-      url: row.url,
-      title: row.title,
-      excerpt: row.excerpt,
-      content: textOf({
-        content: row.content,
-        full: row.full_content,
-        isOutdated: row.full_outdated === 1,
-        words: row.words,
-      }),
-      author: row.author,
-      imageUrl: row.image_url,
-      words: row.words,
-      publishedAt: row.published_at,
-    })),
-    aiTexts: texts.map((row) => ({
-      id: realId(row.article_id),
-      title: row.title,
-      excerpt: row.excerpt,
-      reason: row.reason,
-      model: row.model,
-      prompt: row.prompt,
-      content: row.content,
-      contentModel: row.content_model,
-      contentPrompt: row.content_prompt,
-      createdAt: row.created_at,
-    })),
-    summaries: summaries.map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      topic: row.topic,
-      title: row.title,
-      content: row.content,
-      sources: JSON.parse(row.sources),
-      model: row.model,
-      prompt: row.prompt,
-      articles: row.articles,
-      startsAt: row.starts_at,
-      endsAt: row.ends_at,
-      createdAt: row.created_at,
-      deleted: row.deleted === 1,
-    })),
-  }
-}
+import { addedTime, isPrivate, type Snapshot } from './snapshot.ts'
 
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
@@ -328,46 +55,12 @@ export async function mergeSnapshot(
         ).map(({ id }) => id)
       : [],
   )
-  // Two devices can follow a feed without knowing of each other. Then the one that did so first has the name, the folder
-  // and the options that somebody chose, unless the other one changed them since. The second later makes that a choice
-  // on both sides.
-  const isLaterAdd = (one: string, other: string) =>
-    `(${one}.deleted + ${other}.deleted = 0 AND ${one}.updated_at < ${one}.added_at + 1000 AND ${one}.added_at > ${other}.added_at)`
-  const stays = isLaterAdd('excluded', 'subscriptions')
-  const yields = isLaterAdd('subscriptions', 'excluded')
-  const chosen = (column: string) =>
-    `${column} = CASE WHEN ${stays} THEN subscriptions.${column} ELSE excluded.${column} END`
-  for (const feed of snapshot.feeds) {
-    if (feed.url.includes('#only-')) continue
-    const id = feedId(feed.url)
-    add(
-      'INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) VALUES (?, ?, ?, ?, ?)',
-      [id, feed.url, feed.url, feed.siteUrl ?? null, feed.feedTitle],
-    )
-    add(
-      `INSERT INTO subscriptions (user_id, feed_id, folder_id, title, options, added_at, updated_at, deleted)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET ${chosen('folder_id')},
-        ${chosen('title')}, ${chosen('options')}, ${later('subscriptions')} + 1000 * (${stays} OR ${yields}),
-        -- A feed that a group assigned stays.
-        deleted = CASE WHEN subscriptions.group_id IS NULL THEN excluded.deleted ELSE 0 END
-        WHERE ${isNewer('subscriptions')} OR ${yields}`,
-      [
-        userId,
-        id,
-        feed.folderId,
-        feed.title,
-        JSON.stringify(feed.options),
-        feed.addedAt,
-        feed.updatedAt,
-        Number(feed.deleted),
-      ],
-    )
-  }
+  statements.push(...feedStatements(userId, snapshot.feeds, isNewer('subscriptions')))
   // A folder that comes back gets its feeds again.
   for (const { url, folderId, deleted } of snapshot.feeds)
     if (folderId && !deleted && removedFolders.has(folderId))
       add(
-        `UPDATE subscriptions SET folder_id = ?, updated_at = updated_at + 1
+        `UPDATE subscriptions SET folder_id = ?, folder_changed_at = folder_changed_at + 1
           WHERE user_id = ? AND feed_id = ? AND folder_id IS NULL AND group_id IS NULL`,
         [folderId, userId, feedId(url)],
       )
@@ -552,6 +245,64 @@ export async function mergeSnapshot(
   return (await newest(db, userId)) !== before
 }
 
+/** Takes over the feeds. `isNewer` decides whether someone follows a feed or not. */
+function feedStatements(userId: string, feeds: Snapshot['feeds'], isNewer: string): Statement[] {
+  // The folder, the name and the options each have a time of their own, because two devices can follow a feed without
+  // knowing of each other. Where two times are the same, all devices have to take the same one.
+  const winsFeed = `(${isNewer}
+    OR (excluded.updated_at = subscriptions.updated_at AND excluded.deleted > subscriptions.deleted))`
+  const parts = Object.entries({
+    folder_id: 'folder_changed_at',
+    title: 'title_changed_at',
+    options: 'options_changed_at',
+  }).map(([column, time]) => {
+    const wins = `(excluded.${time} > subscriptions.${time} OR (excluded.${time} = subscriptions.${time}
+      AND ifnull(excluded.${column}, '') > ifnull(subscriptions.${column}, '')))`
+    const set = `${column} = CASE WHEN ${wins} THEN excluded.${column} ELSE subscriptions.${column} END,
+      ${time} = max(excluded.${time}, subscriptions.${time})`
+    return { wins, set }
+  })
+  const sql = `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at,
+    options, options_changed_at, added_at, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (user_id, feed_id) DO UPDATE SET ${parts.map(({ set }) => set).join(', ')},
+    updated_at = CASE WHEN ${winsFeed} THEN max(excluded.updated_at, subscriptions.updated_at + 1)
+      ELSE subscriptions.updated_at END,
+    -- A feed that a group assigned stays.
+    deleted = CASE WHEN subscriptions.group_id IS NOT NULL THEN 0 WHEN ${winsFeed} THEN excluded.deleted
+      ELSE subscriptions.deleted END
+    WHERE ${[winsFeed, ...parts.map(({ wins }) => wins)].join(' OR ')}`
+  return feeds
+    .filter(({ url }) => !url.includes('#only-'))
+    .flatMap((feed) => {
+      const id = feedId(feed.url)
+      // Files of the first versions have one time for all of it.
+      const time = feed.updatedAt < feed.addedAt + 1000 ? addedTime(feed.addedAt) : feed.updatedAt
+      const options = JSON.stringify(feed.options)
+      return [
+        {
+          sql: 'INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) VALUES (?, ?, ?, ?, ?)',
+          params: [id, feed.url, feed.url, feed.siteUrl ?? null, feed.feedTitle],
+        },
+        {
+          sql,
+          params: [
+            userId,
+            id,
+            feed.folderId,
+            feed.folderChangedAt ?? (feed.folderId === null ? 0 : time),
+            feed.title,
+            feed.titleChangedAt ?? (feed.title === null ? 0 : time),
+            options,
+            feed.optionsChangedAt ?? (options === '{}' ? 0 : time),
+            feed.addedAt,
+            feed.updatedAt,
+            Number(feed.deleted),
+          ],
+        },
+      ]
+    })
+}
+
 /**
  * Two devices that began with the same feeds have the same folders under different ids. The oldest one of each name
  * takes the feeds and rules of the others, also of one that is gone already and that a late change still names. Every
@@ -574,7 +325,7 @@ async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
       const [from, to] = [JSON.stringify(id), JSON.stringify(keep.id)]
       await db.batch([
         {
-          sql: 'UPDATE subscriptions SET folder_id = ?, updated_at = updated_at + 1 WHERE user_id = ? AND folder_id = ?',
+          sql: 'UPDATE subscriptions SET folder_id = ?, folder_changed_at = folder_changed_at + 1 WHERE user_id = ? AND folder_id = ?',
           params: [keep.id, userId, id],
         },
         {
@@ -636,7 +387,7 @@ const privateFeed = (url: string, userId: string) => `${url}#only-${userId}`
 async function newest(db: Db, userId: string): Promise<string> {
   const tables = {
     folders: 'updated_at',
-    subscriptions: 'updated_at',
+    subscriptions: 'updated_at + folder_changed_at + title_changed_at + options_changed_at',
     settings: 'updated_at',
     rules: 'updated_at',
     marks: 'updated_at + bookmark_changed_at + note_changed_at',

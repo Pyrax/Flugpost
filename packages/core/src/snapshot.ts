@@ -1,0 +1,298 @@
+import { z } from 'zod'
+import { textOf } from './content/whole.ts'
+import type { Db } from './db.ts'
+import { realId } from './id.ts'
+import { pluginsKey } from './plugins.ts'
+
+/**
+ * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password or API key.
+ * Backups, folder sync, Google Drive and the server all exchange snapshots. Merging is "latest change wins" for each
+ * entry, so the order in which devices sync does not matter.
+ */
+const stamp = z.number().int().nonnegative()
+export const snapshotSchema = z.object({
+  format: z.literal('flugpost'),
+  version: z.literal(1),
+  savedAt: stamp,
+  folders: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      position: z.number(),
+      options: z.record(z.string(), z.unknown()),
+      updatedAt: stamp,
+      deleted: z.boolean(),
+    }),
+  ),
+  feeds: z.array(
+    z.object({
+      url: z.url({ protocol: /^https?$/ }),
+      siteUrl: z.string().nullish(),
+      feedTitle: z.string(),
+      folderId: z.string().nullable(),
+      title: z.string().nullable(),
+      options: z.record(z.string(), z.unknown()),
+      folderChangedAt: stamp.optional(),
+      titleChangedAt: stamp.optional(),
+      optionsChangedAt: stamp.optional(),
+      addedAt: stamp,
+      updatedAt: stamp,
+      deleted: z.boolean(),
+    }),
+  ),
+  settings: z.array(z.object({ key: z.string(), value: z.unknown(), updatedAt: stamp })),
+  rules: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(['mute', 'alert', 'save']),
+      name: z.string(),
+      spec: z.unknown(),
+      enabled: z.boolean(),
+      updatedAt: stamp,
+      deleted: z.boolean(),
+    }),
+  ),
+  /**
+   * article id, read, bookmarked at, opened at, seconds read, reading changed at, note, bookmark changed at, note
+   * changed at. Backups from the first days end with the note.
+   */
+  marks: z.array(
+    z.tuple([
+      z.string(),
+      z.union([z.literal(0), z.literal(1)]),
+      stamp.nullable(),
+      stamp.nullable(),
+      stamp,
+      stamp,
+      z.string().nullable(),
+      stamp.optional(),
+      stamp.optional(),
+    ]),
+  ),
+  bookmarks: z.array(
+    z.object({
+      id: z.string(),
+      feedUrl: z.string(),
+      guid: z.string(),
+      url: z.string().nullable(),
+      title: z.string(),
+      excerpt: z.string(),
+      content: z.string(),
+      author: z.string().nullable(),
+      imageUrl: z.string().nullable(),
+      words: z.number(),
+      publishedAt: stamp,
+    }),
+  ),
+  /** What an AI wrote, so that a phone shows the work of a computer or server. */
+  aiTexts: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string().nullable(),
+      excerpt: z.string().nullable(),
+      reason: z.string().nullable(),
+      model: z.string(),
+      prompt: z.string(),
+      content: z.string().nullable(),
+      contentModel: z.string().nullable(),
+      contentPrompt: z.string().nullable(),
+      createdAt: stamp,
+    }),
+  ),
+  summaries: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(['visit', 'day', 'week', 'month', 'topic']),
+      topic: z.string().nullable(),
+      title: z.string(),
+      content: z.string(),
+      sources: z.array(
+        z.object({
+          id: z.string(),
+          title: z.string(),
+          outlet: z.string(),
+          url: z.string().nullable(),
+        }),
+      ),
+      model: z.string().nullable(),
+      prompt: z.string().nullable(),
+      articles: z.number(),
+      startsAt: stamp,
+      endsAt: stamp,
+      createdAt: stamp,
+      deleted: z.boolean(),
+    }),
+  ),
+})
+export type Snapshot = z.infer<typeof snapshotSchema>
+
+/** Kept on the device: secrets, times that only make sense here, and plugins, which are code a person allowed there. */
+export const isPrivate = (key: string) =>
+  key.startsWith('secret:') ||
+  key.startsWith('device:') ||
+  key.startsWith('plugin:') ||
+  key === 'news-sent' ||
+  // Of two devices in different places, each would write its own again and again.
+  key === 'timeZone' ||
+  // A folder of this device.
+  key === 'markdown.folder' ||
+  key === pluginsKey
+
+/**
+ * The time of a name or a folder that a feed was added with. That is less than any choice made for the feed later, and
+ * of two such, the one of the device that had the feed first counts.
+ */
+export const addedTime = (addedAt: number) => Math.floor((4e12 - addedAt) / 10)
+
+/** For so long, devices tell each other what was read. */
+export const sentDays = 120
+/** How long a device can be away and still learns what was removed in the meantime. */
+export const traceDays = 730
+
+// biome-ignore lint/suspicious/noExplicitAny: whole rows go straight into the snapshot, whose schema checks them again
+type Row = Record<string, any>
+
+function readAll(db: Db, userId: string, now: number, days: number) {
+  // Whole days, so that an old entry that drops out does not send everything again every few minutes.
+  const today = now - (now % 86_400_000)
+  return Promise.all([
+    db.all<Row>('SELECT * FROM folders WHERE user_id = ?', [userId]),
+    db.all<Row>(
+      `SELECT s.*, f.url, f.site_url, f.title AS feed_title FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ?`,
+      [userId],
+    ),
+    db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
+    db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
+    db.all<Row>(
+      `SELECT * FROM marks WHERE user_id = ? AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL
+        OR bookmark_changed_at > 0 OR note_changed_at > 0)`,
+      [userId, today - days * 86_400_000],
+    ),
+    db.all<Row>(
+      `SELECT a.*, f.url AS feed_url FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
+        WHERE m.user_id = ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
+      [userId],
+    ),
+    db.all<Row>(
+      'SELECT * FROM ai_texts WHERE user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1500',
+      [userId, today - 14 * 86_400_000],
+    ),
+    db.all<Row>(
+      "SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR deleted = 1)",
+      [userId, today - days * 86_400_000],
+    ),
+  ])
+}
+
+export async function takeSnapshot(
+  db: Db,
+  userId: string,
+  now: number,
+  days = sentDays,
+): Promise<Snapshot> {
+  const [folders, feeds, settings, rules, states, bookmarks, texts, summaries] = await readAll(
+    db,
+    userId,
+    now,
+    days,
+  )
+  return {
+    format: 'flugpost',
+    version: 1,
+    savedAt: now,
+    folders: folders.map((row) => ({
+      id: row.id,
+      name: row.name,
+      position: row.position,
+      options: JSON.parse(row.options),
+      updatedAt: row.updated_at,
+      deleted: row.deleted === 1,
+    })),
+    feeds: feeds.map((row) => ({
+      url: row.url,
+      siteUrl: row.site_url,
+      feedTitle: row.feed_title,
+      folderId: row.folder_id,
+      title: row.title,
+      options: JSON.parse(row.options),
+      folderChangedAt: row.folder_changed_at,
+      titleChangedAt: row.title_changed_at,
+      optionsChangedAt: row.options_changed_at,
+      addedAt: row.added_at,
+      updatedAt: row.updated_at,
+      deleted: row.deleted === 1,
+    })),
+    settings: settings
+      .filter((row) => !isPrivate(row.key))
+      .map((row) => ({
+        key: row.key,
+        value: JSON.parse(row.value),
+        updatedAt: row.updated_at,
+      })),
+    rules: rules.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      name: row.name,
+      spec: JSON.parse(row.spec),
+      enabled: row.enabled === 1,
+      updatedAt: row.updated_at,
+      deleted: row.deleted === 1,
+    })),
+    marks: states.map((row) => [
+      realId(row.article_id),
+      row.read,
+      row.bookmarked_at,
+      row.opened_at,
+      row.seconds,
+      row.updated_at,
+      row.note,
+      row.bookmark_changed_at,
+      row.note_changed_at,
+    ]),
+    bookmarks: bookmarks.map((row) => ({
+      id: realId(row.id),
+      feedUrl: row.feed_url.replace(/#only-[^#]*$/, ''),
+      guid: row.guid,
+      url: row.url,
+      title: row.title,
+      excerpt: row.excerpt,
+      content: textOf({
+        content: row.content,
+        full: row.full_content,
+        isOutdated: row.full_outdated === 1,
+        words: row.words,
+      }),
+      author: row.author,
+      imageUrl: row.image_url,
+      words: row.words,
+      publishedAt: row.published_at,
+    })),
+    aiTexts: texts.map((row) => ({
+      id: realId(row.article_id),
+      title: row.title,
+      excerpt: row.excerpt,
+      reason: row.reason,
+      model: row.model,
+      prompt: row.prompt,
+      content: row.content,
+      contentModel: row.content_model,
+      contentPrompt: row.content_prompt,
+      createdAt: row.created_at,
+    })),
+    summaries: summaries.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      topic: row.topic,
+      title: row.title,
+      content: row.content,
+      sources: JSON.parse(row.sources),
+      model: row.model,
+      prompt: row.prompt,
+      articles: row.articles,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+      createdAt: row.created_at,
+      deleted: row.deleted === 1,
+    })),
+  }
+}

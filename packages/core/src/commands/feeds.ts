@@ -11,6 +11,7 @@ import { applyMutes } from '../muting.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { type FeedRow, markOldRead, refreshDue, refreshFeed } from '../refresh.ts'
 import { aiChoices } from '../settings.ts'
+import { addedTime } from '../snapshot.ts'
 
 export interface Feed {
   id: string
@@ -154,10 +155,20 @@ export async function subscribe(
       params: [id, url, url, feed.siteUrl ?? null, title],
     },
     {
-      sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, title, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id, title = excluded.title,
+      sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at, added_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
+        folder_changed_at = excluded.updated_at, title = excluded.title, title_changed_at = excluded.updated_at,
         added_at = excluded.added_at, updated_at = excluded.updated_at, deleted = 0`,
-      params: [userId, id, feed.folderId ?? null, feed.name ?? null, time, time],
+      params: [
+        userId,
+        id,
+        feed.folderId ?? null,
+        feed.folderId ? addedTime(time) : 0,
+        feed.name ?? null,
+        feed.name ? addedTime(time) : 0,
+        time,
+        time,
+      ],
     },
   ])
   return { id, isNew: true }
@@ -213,16 +224,20 @@ const update = command({
     options: options.optional().describe('Set a value to null to remove it'),
   }),
   async run({ db, userId, now, changed }, { id, title, folderId, options }) {
+    const time = now()
     const sets: string[] = []
-    const params: (string | null)[] = []
-    if (title !== undefined) sets.push('title = ?') && params.push(title || null)
-    if (folderId !== undefined) sets.push('folder_id = ?') && params.push(folderId)
+    const params: (string | number | null)[] = []
+    if (title !== undefined)
+      sets.push('title = ?, title_changed_at = ?') && params.push(title || null, time)
+    if (folderId !== undefined)
+      sets.push('folder_id = ?, folder_changed_at = ?') && params.push(folderId, time)
     if (options !== undefined)
-      sets.push('options = json_patch(options, ?)') && params.push(JSON.stringify(options))
+      sets.push('options = json_patch(options, ?), options_changed_at = ?') &&
+        params.push(JSON.stringify(options), time)
     if (sets.length === 0) return
     await db.run(
       `UPDATE subscriptions SET ${sets.join(', ')}, updated_at = ? WHERE user_id = ? AND feed_id = ?`,
-      [...params, now(), userId, id],
+      [...params, time, userId, id],
     )
     changed('feeds')
   },
@@ -287,9 +302,9 @@ const replace = command({
       throw new UserError(`The feed at this address could not be loaded: ${next.error}`)
     }
     await db.run(
-      `UPDATE subscriptions SET title = coalesce(?, title), folder_id = ?, options = ?, updated_at = ?
-        WHERE user_id = ? AND feed_id = ?`,
-      [old.title, old.folder_id, old.options, now(), userId, id],
+      `UPDATE subscriptions SET title = coalesce(?, title), folder_id = ?, options = ?, updated_at = ?,
+        title_changed_at = ?, folder_changed_at = ?, options_changed_at = ? WHERE user_id = ? AND feed_id = ?`,
+      [old.title, old.folder_id, old.options, ...Array(4).fill(now()), userId, id],
     )
     await moveMarks(context, input.id, id)
     // Filters and alerts for this feed go along.
@@ -420,7 +435,7 @@ const importOpml = command({
         // The folder of the old reader is better than none.
         if (place)
           await context.db.run(
-            `UPDATE subscriptions SET folder_id = ?, updated_at = ? WHERE user_id = ? AND feed_id = ?
+            `UPDATE subscriptions SET folder_id = ?, folder_changed_at = ? WHERE user_id = ? AND feed_id = ?
               AND folder_id IS NULL AND group_id IS NULL`,
             [place, context.now(), context.userId, feedId(feed.url)],
           )
@@ -596,7 +611,7 @@ const removeFolder = command({
       },
       {
         // Only a little later, because nobody chose anything for these feeds. What another device did with them wins.
-        sql: 'UPDATE subscriptions SET folder_id = NULL, updated_at = updated_at + 1 WHERE user_id = ? AND folder_id = ?',
+        sql: 'UPDATE subscriptions SET folder_id = NULL, folder_changed_at = folder_changed_at + 1 WHERE user_id = ? AND folder_id = ?',
         params: [userId, id],
       },
     ])

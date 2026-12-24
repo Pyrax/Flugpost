@@ -1,6 +1,6 @@
 import { createEngine, type Host, type Http } from '../src/index.ts'
+import type { Snapshot } from '../src/snapshot.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
-import type { Snapshot } from '../src/sync.ts'
 
 export const start = Date.UTC(2026, 11, 23, 12)
 
