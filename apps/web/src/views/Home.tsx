@@ -17,9 +17,27 @@ export const rememberOpened = (id: string) => {
 
 const homePage = () => document.querySelector<HTMLElement>('.main > .home')
 
+/** Whoever comes back after a while wants to see what is new, and not what was new then. */
+function useRenewal() {
+  const client = useClient()
+  useEffect(() => {
+    let left = Date.now()
+    const onChange = () => {
+      if (document.hidden) left = Date.now()
+      else if (Date.now() - left > 5 * 60_000 && !homePage()?.scrollTop) {
+        void client.call('home.visit', {}).catch(() => {})
+        void renewHome(client).catch(() => {})
+      }
+    }
+    document.addEventListener('visibilitychange', onChange)
+    return () => document.removeEventListener('visibilitychange', onChange)
+  }, [client])
+}
+
 export function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   const { isPending, error, retry, ...home } = useHome(cameBack)
   const client = useClient()
+  useRenewal()
   useEffect(() => {
     if (isPending || !cameBack() || !opened) return
     const path = pathOf({ view: 'home', article: opened })

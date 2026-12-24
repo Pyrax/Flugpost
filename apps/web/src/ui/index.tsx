@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { photoFrom } from '../app/photos.ts'
 import { platform } from '../app/platform.ts'
 import { useLayer } from '../app/router.ts'
 
@@ -396,7 +397,7 @@ export function Photo({
   if (!src || broken === src) return null
   return (
     <img
-      src={src}
+      src={photoFrom(src)}
       alt={alt}
       loading={eager ? 'eager' : 'lazy'}
       decoding="async"

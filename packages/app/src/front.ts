@@ -46,6 +46,27 @@ export async function packFront(client: Client): Promise<{ text: string; photos:
   return { text: JSON.stringify(front), photos: firstPhotos(stories) }
 }
 
+/** The screens do not have to wait for the engine. Their first questions are answered as soon as it is there. */
+export function earlyClient(engine: Promise<Client>): Client {
+  return {
+    call: (name, input) => engine.then((client) => client.call(name, input)),
+    subscribe(listener) {
+      let stop: (() => void) | undefined
+      let isOver = false
+      void engine.then(
+        (client) => {
+          if (!isOver) stop = client.subscribe(listener)
+        },
+        () => {},
+      )
+      return () => {
+        isOver = true
+        stop?.()
+      }
+    },
+  }
+}
+
 /** Gives the screens their data back before anything is drawn. They load it again as soon as the engine is there. */
 export function unpackFront(text: string): void {
   if (!text) return

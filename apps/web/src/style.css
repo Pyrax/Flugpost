@@ -240,10 +240,15 @@
     text-align: start;
     line-height: 1.25;
   }
-  .menu-item:hover:not(:disabled),
   .menu-item:focus-visible {
     background: color-mix(in oklab, var(--ink) 9%, transparent);
     outline: none;
+  }
+  /* A finger that holds an article may already lie on the menu that it opens. */
+  @media (hover: hover) {
+    .menu-item:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--ink) 9%, transparent);
+    }
   }
   .menu-item:disabled {
     opacity: 0.5;
@@ -522,7 +527,7 @@
   .checking {
     position: absolute;
     z-index: 5;
-    inset: env(safe-area-inset-top) 0 auto;
+    inset: var(--inset-top) 0 auto;
     height: 2px;
     background: var(--on-scene-accent);
     transform: scaleX(var(--part));

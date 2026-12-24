@@ -93,13 +93,14 @@ const startedKey = 'flugpost:started'
 
 /** The theme of the settings, once its code and pictures are here. Until then the old one stays. */
 function useTheme(): ThemeModule | undefined {
-  const { data: settings } = useData('settings.get')
+  const { data: settings, isStale } = useData('settings.get')
   const { data: plugins } = useData('plugins.list')
   const now = look.use()
   const [theme, setTheme] = useState(() => loadedTheme(now.theme))
   useEffect(() => {
-    if (settings && plugins) look.set(lookOf(settings, plugins as Plugin[]))
-  }, [settings, plugins])
+    // The look of this device is newer than settings that were kept from the last time.
+    if (settings && plugins && !isStale) look.set(lookOf(settings, plugins as Plugin[]))
+  }, [settings, plugins, isStale])
   useEffect(() => {
     let old = false
     void loadTheme(now.theme).then((next) => {

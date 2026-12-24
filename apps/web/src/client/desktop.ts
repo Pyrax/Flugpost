@@ -1,10 +1,13 @@
+import { earlyClient } from '@flugpost/app/front'
 import type { Client } from '@flugpost/core'
 import { type InvokeArgs, type InvokeOptions, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { fetch as send } from '@tauri-apps/plugin-http'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { platform, setPlatform } from '../app/platform.ts'
 import { shell } from '../app/shell.ts'
 import { startWorker } from './engine.ts'
+import { closeFront, keepFront, openFront } from './front.ts'
 import { onWork, startPhone } from './phone.ts'
 
 /** Android shows the same app in a window of its own, see MainActivity.kt. */
@@ -16,12 +19,43 @@ const openLink = (address: string) => {
   else void openUrl(address)
 }
 
-/** What a browser cannot do goes through the commands of the app. */
-export async function startDesktop(): Promise<Client> {
-  const starting = startWorker(isPhone ? 'phone' : 'desktop', (command, args, options) =>
-    invoke(command, args as InvokeArgs, options as InvokeOptions),
+/** The engine with its clock. The next start of the app begins with what is on Home a moment after each change. */
+async function startEngine(): Promise<Client> {
+  const { client, tick, prune } = await startWorker(
+    isPhone ? 'phone' : 'desktop',
+    (command, args, options) => invoke(command, args as InvokeArgs, options as InvokeOptions),
   )
+  const report = (error: unknown) => console.error('Flugpost:', error)
+  const keep = () => keepFront(client, (address) => send(address)).catch(report)
+  const work = () => tick().then(keep, report)
+  if (isPhone) onWork(work)
+  // On a phone that shows something else, Android says when to look for news.
+  await listen('tick', () => void (isPhone && document.hidden ? undefined : work()))
+  await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
+  document.addEventListener('visibilitychange', () => document.hidden && void keep())
+  let timer: ReturnType<typeof setTimeout>
+  client.subscribe(({ type }) => {
+    if (type !== 'changed') return
+    clearTimeout(timer)
+    timer = setTimeout(keep, 1500)
+  })
+  setTimeout(work, 2_000)
+  setTimeout(() => void prune().catch(() => {}), 60_000)
+  return client
+}
 
+/** Resolves when the first screen is drawn. In a window that nobody sees, that never happens. */
+const isDrawn = () =>
+  new Promise<void>((done) => {
+    requestAnimationFrame(() => setTimeout(done))
+    setTimeout(done, 1000)
+  })
+
+/**
+ * What a browser cannot do goes through the commands of the app. The window begins with what Home showed last, and the
+ * engine starts right after that.
+ */
+export async function startDesktop(): Promise<Client> {
   if (isPhone) startPhone()
   else
     setPlatform({
@@ -51,17 +85,16 @@ export async function startDesktop(): Promise<Client> {
     return null
   }
 
-  const engine = await starting
-  const work = () => engine.tick().catch((error) => console.error('Flugpost:', error))
-  if (isPhone) onWork(work)
-  // On a phone that shows something else, Android says when to look for news.
-  await listen('tick', () => void (isPhone && document.hidden ? undefined : work()))
   await listen<string | null>('open', ({ payload }) => {
     if (payload) location.hash = payload
   })
-  const { client } = engine
-  await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
-  setTimeout(work, 2_000)
-  setTimeout(() => void engine.prune().catch(() => {}), 60_000)
-  return client
+
+  if (!openFront()) return startEngine()
+  const starting = isDrawn().then(startEngine)
+  // Without an engine, the last news would look as if everything worked. The next try shows what is wrong.
+  starting.catch(() => {
+    closeFront()
+    location.reload()
+  })
+  return earlyClient(starting)
 }

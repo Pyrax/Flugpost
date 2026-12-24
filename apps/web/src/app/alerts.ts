@@ -8,12 +8,13 @@ import { play } from './sound.ts'
 /** Alerts and other news that arrive while the app is open. */
 export function useAlerts() {
   const { data: settings } = useData('settings.get')
-  const { data: notices } = useData('notices.list', { status: 'new' })
+  const { data: notices, isStale } = useData('notices.list', { status: 'new' })
   const seen = useRef<ReadonlySet<string>>(undefined)
   const client = useClient()
   const route = useRoute()
   useEffect(() => {
-    if (!notices || !settings) return
+    // What was kept from the last time says nothing about what is new since then.
+    if (!notices || !settings || isStale) return
     const { channels } = settings.notifications
     const isStart = !seen.current
     const { fresh, told } = sortNotices(
@@ -32,7 +33,7 @@ export function useAlerts() {
       if (isPushed) return // Once is enough.
       for (const notice of fresh.slice(0, 3)) platform().notify(notice, placeOf(notice))
     })
-  }, [notices, settings])
+  }, [notices, settings, isStale])
   useEffect(() => {
     if (route.view === 'alerts' && notices?.length)
       void client.call('notices.see', {}).catch(() => {})

@@ -42,6 +42,28 @@ function writesDark(element: Element | null): boolean {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 140
 }
 
+const isInSight = (element: Element) => {
+  const { top, bottom, left, right } = element.getBoundingClientRect()
+  return right > Math.max(0, left) && left < innerWidth && bottom > 0 && top < innerHeight
+}
+
+let isShown = false
+
+/** The start picture goes when the first screen is complete with its letters and photos. A slow photo comes later. */
+async function show(shell: Shell): Promise<void> {
+  if (isShown) return
+  isShown = true
+  const photos = [...document.images].filter(isInSight).map((photo) => photo.decode())
+  await Promise.race([
+    Promise.allSettled([document.fonts.ready, ...photos]),
+    new Promise((done) => setTimeout(done, 400)),
+  ])
+  // Nobody could see how it all moved in, so it is in its place already.
+  for (const movement of document.getAnimations())
+    if (movement.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY) movement.finish()
+  shell.ready()
+}
+
 /** The symbols of Android have the color of the text beside them. */
 export function useShell(isReady: boolean): void {
   // Both change the colors on the page.
@@ -59,7 +81,7 @@ export function useShell(isReady: boolean): void {
       // The start picture goes when there is something to read, and not when the page still fetches it.
       const wait = () => {
         if (document.querySelector('.main .loading')) frame = requestAnimationFrame(wait)
-        else shell?.ready()
+        else void show(shell)
       }
       wait()
     })

@@ -4,7 +4,7 @@ import { setKeep } from '../src/store.ts'
 
 setKeep({ read: () => undefined, write: () => {} })
 const { patchArticles, queries } = await import('../src/data.ts')
-const { packFront, unpackFront } = await import('../src/front.ts')
+const { earlyClient, packFront, unpackFront } = await import('../src/front.ts')
 const { checkHome, homeInput, isOnHome, renewHome } = await import('../src/home.ts')
 
 const feed = 'https://alpha.example/feed'
@@ -97,4 +97,18 @@ test('Home takes over what was read elsewhere, but never undoes a tap that came 
   await check
   expect(read()?.toSorted()).toEqual([one, two].toSorted())
   expect(titles()).toEqual(['One', 'Two'])
+})
+
+test('questions wait for the engine, and whoever left before hears nothing', async () => {
+  const { client } = await visited()
+  const { promise, resolve } = Promise.withResolvers<typeof client>()
+  const early = earlyClient(promise)
+  const heard: string[] = []
+  early.subscribe(() => heard.push('stayed'))
+  early.subscribe(() => heard.push('left'))()
+  const answer = early.call('feeds.list', {})
+  resolve(client)
+  expect((await answer).feeds).toHaveLength(1)
+  await early.call('settings.update', { sounds: false })
+  expect(new Set(heard)).toEqual(new Set(['stayed']))
 })
