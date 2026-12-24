@@ -1,12 +1,12 @@
 import { z } from 'zod'
 import { isKept } from '../aside.ts'
+import { excerpt } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
 import { first, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
 import { isGone, tooFast } from '../feed/health.ts'
-import { feedId } from '../feed/parse.ts'
 import { sourceOfShort } from '../feed/sources.ts'
 import { newId } from '../id.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
@@ -14,7 +14,7 @@ import { applyMutes } from '../muting.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { type FeedRow, markOldRead, refreshDue, refreshFeed } from '../refresh.ts'
 import { aiChoices } from '../settings.ts'
-import { type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
+import { movedFeeds, type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
 import { assertOwn, remove, restore, setAside, trace } from './leaving.ts'
 
 export interface Feed {
@@ -201,7 +201,11 @@ const add = command({
     folder: folderName
       .optional()
       .describe('Or the name of a folder. A new one is made. A feed that is in the list stays.'),
-    title: z.string().trim().max(200).optional(),
+    // The app sends the title of the publisher, which can have any length.
+    title: z
+      .string()
+      .transform((title) => excerpt(title, 199))
+      .optional(),
   }),
   async run(context, input) {
     let target = { url: input.url, title: input.title, siteUrl: undefined as string | undefined }
@@ -435,23 +439,27 @@ const importOpml = command({
       )
     const here = await list.run(context, {})
     const folders = new Map(here.folders.map((folder) => [folder.name.toLowerCase(), folder.id]))
+    const moved = await movedFeeds(context)
     const known = new Map(
-      [...here.feeds, ...here.aside].map(({ url, folderId }) => [url, folderId]),
+      [...here.feeds, ...here.aside].flatMap((feed) =>
+        [moved.get(feed.id) ?? feed.url, feed.url].map((url) => [url, feed]),
+      ),
     )
     const wanted: NewFeed[] = []
     for (const { title, folder, ...feed } of feeds) {
-      if (known.get(feed.url)) continue // It stays where the person put it.
+      const old = known.get(feed.url)
+      if (old?.folderId) continue // It stays where the person put it.
       const name = folder?.toLowerCase()
       if (folder && name && !folders.has(name))
         folders.set(name, (await addFolder.run(context, { name: folder })).id)
       const place = (name && folders.get(name)) || null
-      if (!known.has(feed.url)) wanted.push({ ...feed, title, name: title, folderId: place })
+      if (!old) wanted.push({ ...feed, title, name: title, folderId: place })
       // The folder of the old reader is better than none.
       else if (place)
         await context.db.run(
           `UPDATE subscriptions SET folder_id = ?, folder_changed_at = ? WHERE user_id = ? AND feed_id = ?
             AND folder_id IS NULL AND group_id IS NULL`,
-          [place, context.now(), context.userId, feedId(feed.url)],
+          [place, context.now(), context.userId, old.id],
         )
     }
     const added = await subscribeAll(context, wanted)
@@ -472,17 +480,11 @@ const exportOpml = command({
     if (feeds.length === 0) throw new UserError('There is no feed that another reader could use.')
     const names = new Map(folders.map((folder) => [folder.id, folder.name]))
     // Feeds that moved are passed on with the address where they are now.
-    const now = new Map(
-      (
-        await context.db.all<{ id: string; address: string }>(
-          'SELECT id, fetch_url AS address FROM feeds WHERE fetch_url <> url',
-        )
-      ).map(({ id, address }) => [id, address]),
-    )
+    const moved = await movedFeeds(context)
     return {
       opml: writeOpml(
         feeds.map((feed) => ({
-          url: now.get(feed.id) ?? feed.url,
+          url: moved.get(feed.id) ?? feed.url,
           title: feed.title,
           siteUrl: feed.siteUrl ?? undefined,
           folder: feed.folderId ? names.get(feed.folderId) : undefined,

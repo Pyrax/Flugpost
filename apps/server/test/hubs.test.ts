@@ -465,8 +465,6 @@ it('asks again after a new address, and when someone comes back', async () => {
   expect(await tell(other)).toBe(410)
   asked.length = 0
   await client.call('feeds.add', { url: other })
-  pass(24 * 60)
-  await engine.tick()
   await rest()
   expect(asked.map((wish) => wish.get('hub.topic'))).toEqual([other])
 

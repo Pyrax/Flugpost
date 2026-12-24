@@ -160,9 +160,15 @@ export const foundTitle = (found: FeedCandidate[]) =>
   found.some(({ isPage }) => isPage)
     ? t('This website has no feed. Flugpost can read the list of articles on the page instead:')
     : t('Several feeds were found')
-/** What helps to tell one feed from another. */
-export const foundAbout = ({ description, latest, isPage, url }: FeedCandidate) =>
-  (isPage ? latest?.map(({ title }) => title).join(' · ') : description) || url
+/** What helps to tell one feed from the others that were found. */
+export function foundAbout(
+  { description, latest, isPage, url }: FeedCandidate,
+  all: FeedCandidate[],
+) {
+  if (isPage) return latest?.map(({ title }) => title).join(' · ') || url
+  const isShared = all.filter((other) => other.description === description).length > 1
+  return (!isShared && description) || url
+}
 /** What someone should know before following a feed that sends a lot. Most send few articles, and say nothing here. */
 export const amountOf = ({ perDay }: Pick<FeedCandidate, 'perDay'>) =>
   perDay ? t('About {n} articles a day', { n: number(perDay) }) : ''

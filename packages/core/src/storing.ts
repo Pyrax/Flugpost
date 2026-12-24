@@ -5,6 +5,7 @@ import { beginning } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
+import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { hashId, realId } from './id.ts'
@@ -28,6 +29,7 @@ interface Target {
   id: string
   url: string
   fetched_at: number | null
+  listed: string | null
 }
 
 type Incoming = ParsedArticle & { id: string; publishedAt: number }
@@ -53,6 +55,8 @@ export interface Found {
   redated: string[]
   /** The texts that go, as far as someone edited them. */
   versions: Statement[]
+  /** The ids of all articles without a date. */
+  undated: string[]
   rules: Rule[]
   lang?: string
 }
@@ -76,15 +80,18 @@ export async function compareArticles(
       id: isMail(feed.id)
         ? `${feed.id}-${hashId(article.guid)}`
         : articleId(feed.url, article.guid),
+      // Without a date, the order of the file is kept.
       publishedAt: article.publishedAt ?? now - index * 1000,
     }),
   )
   await keepOldIds(db, feed, incoming)
+  const undated = incoming.filter((_, index) => !parsed.articles[index]?.publishedAt)
+  const ids = undated.map(({ id }) => id)
   const [changes, rules] = await Promise.all([
     compare(db, feed, incoming, now, round),
     rulesFor(db, feed.id),
   ])
-  return { ...changes, rules, lang: parsed.lang }
+  return { ...changes, undated: ids, rules, lang: parsed.lang }
 }
 
 /**
@@ -149,6 +156,7 @@ async function keepOldIds(db: Db, feed: Target, incoming: Incoming[]): Promise<v
 interface Known {
   id: string
   title: string
+  excerpt: string
   content: string
   feedId: string
   words: number
@@ -157,33 +165,74 @@ interface Known {
   hasWhole: number
   /** Another device brought it as a bookmark, and the feed sends it here for the first time. */
   isCopy: number
-  isGone: number
+  /** Only of an article that came with a new id. */
+  url?: string
 }
 
-/** Tells apart what is new, what changed and what needs no work. */
+const facts = `id, title, excerpt, content, feed_id AS feedId, words, CASE WHEN full_outdated = 0 THEN full_at END AS wholeAt,
+  full_content IS NOT NULL AS hasWhole, terms = '' AS isCopy`
+
+/**
+ * Websites give all articles new ids when they move, and some do so at every visit. Such an article keeps the id that it
+ * has here. Returns what is known about these.
+ */
+async function recognize(db: Db, feed: Target, incoming: Incoming[], strange: Incoming[]) {
+  // A page has at best the dates of some articles. But there the link was the id.
+  const needsDate = !isPage(feed.url)
+  const lists = await Promise.all(
+    chunk(strange).map((part) =>
+      db.all<Known & { publishedAt: number }>(
+        `SELECT ${facts}, url, published_at AS publishedAt FROM articles
+          WHERE feed_id = ? AND url IS NOT NULL AND ${needsDate ? 'published_at' : 'title'} IN (${marks(part.length)})`,
+        [feed.id, ...part.map(({ publishedAt, title }) => (needsDate ? publishedAt : title))],
+      ),
+    ),
+  )
+  const listed = new Set(incoming.map(({ id }) => id))
+  const others = lists.flat().filter(({ id }) => !listed.has(id))
+  // The place on the website stays the same, also when the website has another name.
+  const keyOf = ({ url, title, publishedAt }: Pick<Incoming, 'url' | 'title' | 'publishedAt'>) =>
+    url && `${needsDate && publishedAt} ${url.replace(/^\w+:\/\/[^/]*/, '')} ${title}`
+  const old = new Map(others.map((article) => [keyOf(article), article]))
+  return strange.flatMap((article) => {
+    const same = article.url && old.get(keyOf(article))
+    if (!same) return []
+    article.id = same.id
+    return [same]
+  })
+}
+
+/** Tells apart what is new, what was edited and what needs no work. */
 async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, round: Round) {
   const lists = await Promise.all(
     chunk(incoming.map(({ id }) => id)).map((ids) =>
-      db.all<Known>(
-        `SELECT id, title, content, feed_id AS feedId, words, CASE WHEN full_outdated = 0 THEN full_at END AS wholeAt,
-            full_content IS NOT NULL AS hasWhole, terms = '' AS isCopy, 0 AS isGone FROM articles WHERE id IN (${marks(ids.length)})
-          UNION ALL SELECT id, '', '', '', 0, NULL, 0, 0, 1 FROM gone WHERE id IN (${marks(ids.length)})`,
+      db.all<Known & { isGone: number }>(
+        `SELECT ${facts}, 0 AS isGone FROM articles WHERE id IN (${marks(ids.length)})
+          UNION ALL SELECT id, '', '', '', '', 0, NULL, 0, 0, 1 FROM gone WHERE id IN (${marks(ids.length)})`,
         [...ids, ...ids],
       ),
     ),
   )
   const rows = lists.flat()
-  const known = new Map(rows.filter(({ isGone }) => !isGone).map((row) => [row.id, row]))
+  const known = new Map<string, Known>(
+    rows.filter(({ isGone }) => !isGone).map((row) => [row.id, row]),
+  )
   const gone = new Set(rows.filter(({ isGone }) => isGone).map(({ id }) => id))
   // A file may still have what was removed here. An email comes only once, also when someone moves an old one.
   const isAgain = feed.fetched_at && !isMail(feed.id)
-  if (isAgain) round.keepDays ??= longestKeep(db)
+  if (isAgain) {
+    round.keepDays ??= longestKeep(db)
+    const strange = incoming.filter(({ id }) => !known.has(id) && !gone.has(id))
+    for (const old of await recognize(db, feed, incoming, strange)) known.set(old.id, old)
+  }
+  const listed = new Set<string>(JSON.parse(feed.listed ?? '[]'))
   const cutoff = round.keepDays && isAgain ? now - (await round.keepDays) * day : 0
   const changed = await changesOf(db, feed, incoming, known)
   const edited = changed.flatMap(({ article, isEdit }) => (isEdit ? [article.id] : []))
   return {
     fresh: incoming.filter(
-      ({ id, publishedAt }) => !known.has(id) && !gone.has(id) && publishedAt >= cutoff,
+      ({ id, publishedAt }) =>
+        !known.has(id) && !gone.has(id) && !listed.has(id) && publishedAt >= cutoff,
     ),
     changed,
     redated: incoming
@@ -223,7 +272,10 @@ async function changesOf(
     const old = known.get(article.id)
     const isMoved = old?.feedId !== feed.id
     const content = beginning(article.content, maxContent)
-    const isSame = old?.title === article.title && old.content === content
+    const isSame =
+      old?.title === article.title &&
+      old.content === content &&
+      (!old.url || old.url === article.url)
     if (!old || (isSame && !isMoved && !old.isCopy)) continue
     await breathe()
     const isOwn = !isMoved && !old.isCopy
@@ -235,7 +287,8 @@ async function changesOf(
     const isShort = !old.hasWhole && old.words >= teaserWords && article.words < teaserWords
     const isOutdated = isMoved || (old.isCopy === 1 && !isSame && !isShort)
     found.push({
-      article,
+      // A teaser from the website stays where the feed has none.
+      article: { ...article, excerpt: article.excerpt || (isMoved ? '' : old.excerpt) },
       isTitle: isOwn && isTitle,
       isText: isOwn && isText,
       isEdit: false,

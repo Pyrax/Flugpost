@@ -4,7 +4,7 @@ import { mayOpen } from '../src/http.ts'
 import { readOpml } from '../src/opml.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { topicsOf } from '../src/stories.ts'
-import { hasTimes, rss, setup, start } from './setup.ts'
+import { hasTimes, redirected, rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -66,6 +66,16 @@ test('finds the feed behind a website and explains what went wrong', async () =>
     url: 'https://site.example/rss',
     title: 'Site',
   })
+  // The same feed in two formats is one, another section with the same title is not.
+  const link = (href: string) => `<link rel="alternate" type="application/rss+xml" href="${href}">`
+  web['https://city.example/'] = link('/politics.xml') + link('/politics.atom') + link('/sport.xml')
+  for (const name of ['politics.xml', 'politics.atom', 'sport.xml'])
+    web[`https://city.example/${name}`] = rss('City', [{ title: name.split('.')[0] ?? '' }])
+  const { feeds } = await client.call('feeds.find', { url: 'city.example' })
+  expect(feeds.map(({ url }) => url)).toEqual([
+    'https://city.example/politics.xml',
+    'https://city.example/sport.xml',
+  ])
   await expect(client.call('feeds.add', { url: 'https://empty.example' })).rejects.toThrow(
     'No articles were found at https://empty.example.',
   )
@@ -81,8 +91,9 @@ test('finds the feed behind a website and explains what went wrong', async () =>
   web['https://sly.example/rss'] = rss('Sly', [
     { title: 'Sly', text: '<p>Hello</p><img src="http://192.168.1.1/reboot">' },
   ])
+  // The app sends the title that it found, also a long one.
   for (const url of ['localhost:4500/news.xml', 'sly.example/rss'])
-    await client.call('feeds.add', { url })
+    await client.call('feeds.add', { url, title: 'Minutes and documents '.repeat(20) })
   const { articles } = await client.call('articles.list', {})
   const texts = await Promise.all(articles.map(({ id }) => client.call('articles.get', { id })))
   expect(texts.map(({ title, content }) => [title, content.includes('<img')]).sort()).toEqual([
@@ -90,6 +101,36 @@ test('finds the feed behind a website and explains what went wrong', async () =>
     ['Sly', false],
   ])
   expect(articles.find(({ title }) => title === 'Sly')?.imageUrl).toBeNull()
+})
+
+test('follows a redirect at every visit, and reads links from where it leads', async () => {
+  const village = '<h2><a href="news/1234">What the village talks about</a></h2>'
+  const page = [1, 2, 3].map((number) => village.replace('1234', `story-${number}`)).join('')
+  let home = 'https://village.example/de/'
+  const { client, engine, pass } = await setup({}, {}, (url) =>
+    url === alpha
+      ? redirected('https://files.example/feed?key=1', pages()[alpha])
+      : url.startsWith('https://village.example/')
+        ? redirected(home, page)
+        : undefined,
+  )
+  const { id } = await client.call('feeds.add', { url: alpha })
+  expect((await client.call('feeds.list', {})).feeds[0]?.url).toBe(alpha)
+  await client.call('feeds.remove', { id })
+
+  await client.call('feeds.add', { url: 'village.example' })
+  const state = async () => {
+    const { articles } = await client.call('articles.list', {})
+    return [articles.length, articles[0]?.url, articles[0]?.read]
+  }
+  expect(await state()).toEqual([3, 'https://village.example/de/news/story-1', false])
+
+  // It is the same article when the website moves.
+  await client.call('articles.markAllRead', {})
+  home = 'https://www.village.example/de/'
+  pass(60)
+  await engine.tick()
+  expect(await state()).toEqual([3, 'https://www.village.example/de/news/story-1', true])
 })
 
 test('knows the feeds of sites that hide them', async () => {
@@ -368,6 +409,55 @@ test('reads a file that did not change only when something else did', async () =
   expect(all).not.toContain('Spoiled')
 })
 
+test('knows an article again when its website gives it a new id', async () => {
+  const file = (host: string, mark: string) =>
+    rss('Alpha', [{ title: 'One' }, { title: 'Two', age: 2 }])
+      .replaceAll('https://site.example', host)
+      .replaceAll('</guid>', `${mark}</guid>`)
+  const web = { [alpha]: file('http://old.example', '') }
+  const { client, engine, pass } = await setup(web)
+  await client.call('feeds.add', { url: alpha })
+  await client.call('articles.markAllRead', {})
+  web[alpha] = file('https://new.example', '#2')
+  pass(60)
+  await engine.tick()
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ url, read }) => [url, read])).toEqual([
+    ['https://new.example/One', true],
+    ['https://new.example/Two', true],
+  ])
+})
+
+test('visits a feed without dates as often as any other while it brings something new', async () => {
+  const file = (count: number) =>
+    rss(
+      'Alpha',
+      Array.from({ length: count }, (_, index) => ({ title: `Story ${count - index}` })),
+    ).replace(/<pubDate>.*?<\/pubDate>/g, '')
+  const web = { [alpha]: file(9) }
+  const { client, engine, pass } = await setup(web)
+  await client.call('feeds.add', { url: alpha })
+  const state = async () => {
+    const { articles } = await client.call('articles.list', { view: 'unread' })
+    return articles.map(({ title }) => title)
+  }
+  // Nobody knows how old they are, so only the first ones count as new.
+  expect(await state()).toEqual(['Story 9', 'Story 8', 'Story 7', 'Story 6', 'Story 5'])
+  web[alpha] = file(20)
+  pass(31)
+  await engine.tick()
+  expect((await state())[0]).toBe('Story 20')
+
+  // What was read and cleaned up since is still in the file, but not new again.
+  await client.call('articles.markAllRead', {})
+  pass(100 * 24 * 60)
+  await engine.prune()
+  expect((await client.call('articles.list', { view: 'all' })).articles).toHaveLength(10)
+  web[alpha] = file(21)
+  await engine.tick()
+  expect(await state()).toEqual(['Story 21'])
+})
+
 test('suggests words of a headline for a rule', () => {
   expect(topicsOf('EU will fine Apple over the App Store rules in 2026', ['Tech'])).toEqual([
     'Tech',
@@ -412,15 +502,17 @@ test('looks up what a feed leaves out on the website, once', async () => {
   const link = (title: string) => `https://site.example/${title}`
   const page = (image: string, text: string) =>
     `<head><meta property="og:image" content="${image}"/><meta content='${text} &amp; more' name='description'></head>`
-  const { engine, client, requests } = await setup({
-    [feed]: rss('Links', [
-      { title: 'One', text: '<a href="https://links.example/1">Comments</a>' },
-      { title: 'Two', text: '<p>A teaser with a few words.</p>', age: 2 },
-      { title: 'Gone', text: '<p>A teaser with a few words.</p>', age: 3 },
-    ]),
+  const file = rss('Links', [
+    { title: 'One', text: '<a href="https://links.example/1">Comments</a>' },
+    { title: 'Two', text: '<p>A teaser with a few words.</p>', age: 2 },
+    { title: 'Gone', text: '<p>A teaser with a few words.</p>', age: 3 },
+  ])
+  const web: Record<string, string> = {
+    [feed]: file,
     [link('One')]: page('/one.jpg?a=1&amp;b=2', 'About one'),
     [link('Two')]: page('https://site.example/two.jpg', 'About two'),
-  })
+  }
+  const { engine, client, requests, pass } = await setup(web)
   await client.call('feeds.add', { url: feed })
   await engine.tick()
   const { articles } = await client.call('articles.list', {})
@@ -432,6 +524,15 @@ test('looks up what a feed leaves out on the website, once', async () => {
   const visits = requests.length
   await engine.tick()
   expect(requests).toHaveLength(visits)
+
+  // The teaser stays when the website corrects the title.
+  web[feed] = file.replace('<title>One<', '<title>One more<')
+  pass(60)
+  await engine.tick()
+  expect((await client.call('articles.list', {})).articles[0]).toMatchObject({
+    title: 'One more',
+    excerpt: 'About one & more',
+  })
 })
 
 test('leaves out a picture that a website shows on every page', async () => {

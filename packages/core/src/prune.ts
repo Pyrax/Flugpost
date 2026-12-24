@@ -16,6 +16,10 @@ export async function longestKeep(db: Db): Promise<number> {
   return Math.max(90, row?.days ?? 0)
 }
 
+/** Forgets the visits to a feed, so that the next one is the first again. */
+export const startAnew = `UPDATE feeds SET fetch_url = url, fetched_at = NULL, next_fetch_at = 0, failures = 0, error = NULL,
+  etag = NULL, last_modified = NULL, print = NULL, listed = NULL`
+
 /** Removes articles and what the search knows about them. */
 export function removals(ids: string[]): Statement[] {
   const list = marks(ids.length)
@@ -82,10 +86,11 @@ export async function prune(system: System): Promise<void> {
       // Without a trace of the removal, a device that was away for long would bring the feed back.
       params: [now() - traceDays * day],
     },
-    // Its articles are gone, so someone who follows it again needs all of it.
+    // Its articles are gone, so for someone who follows it again it is a new feed.
     {
-      sql: `UPDATE feeds SET etag = NULL, last_modified = NULL, print = NULL
-        WHERE NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND s.deleted = 0)`,
+      sql: `${startAnew} WHERE fetched_at IS NOT NULL AND NOT EXISTS
+        (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND (${isKept('s')} OR s.updated_at > ?))`,
+      params: [now() - day],
     },
     // Another device may have sent them before the feed brings the article here.
     {

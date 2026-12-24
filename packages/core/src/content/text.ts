@@ -40,6 +40,20 @@ export const htmlToText = (html: string) => toText(parseContent(html))
 export const toLine = (html: string) =>
   (/[<&]/.test(html) ? htmlToText(html) : html).replace(/\s+/g, ' ').trim()
 
+const tag = /<(?!!)(?:(\/?)([a-z]\w*(?::\w+)?)\b[^<>]*>)?/gi
+
+/** The same for a title. A tag formats it only when it is closed too. Else it is a word, as in "The <select> element". */
+export function titleToLine(html: string): string {
+  const all = new Set([...html.matchAll(tag)].map(([, end, name = '']) => end + name.toLowerCase()))
+  const formats = (name = '') =>
+    /^(br|hr|img|p|wbr)$/.test(name) || (all.has(name) && all.has(`/${name}`))
+  return toLine(
+    html.replace(tag, (sign, _, name) =>
+      formats(name?.toLowerCase()) ? sign : `&lt;${sign.slice(1)}`,
+    ),
+  )
+}
+
 export function firstImage(nodes: Node[]): string | undefined {
   for (const node of nodes) {
     if (typeof node === 'string') continue
@@ -55,6 +69,22 @@ export const escapeHtml = (text: string) =>
     /[&<>"]/g,
     (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[sign] ?? sign,
   )
+
+// Japanese and Chinese put no space between an address and the sign after it.
+const address =
+  /https?:\/\/[^\s<>"\u3001-\u3011\uff01-\uff1f]+[^\s<>"\u3001-\u3011\uff01-\uff1f.,;:!?)\]}'*_]/g
+
+/** Plain text as HTML, in which addresses are links. */
+export function withLinks(text: string): string {
+  let html = ''
+  let at = 0
+  for (const found of text.matchAll(address)) {
+    const [url] = found
+    html += `${escapeHtml(text.slice(at, found.index))}<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`
+    at = found.index + url.length
+  }
+  return html + escapeHtml(text.slice(at))
+}
 
 export function excerpt(text: string, max = 280): string {
   const line = text.replace(/\s+/g, ' ').trim()
