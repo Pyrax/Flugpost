@@ -139,7 +139,10 @@ describe('a feed of emails', () => {
 })
 
 describe('private emails', () => {
-  const app = () => withFeed([letter('Diagnosis', 1)], {}, {}, { kind: 'server' as const, ...ai })
+  const text =
+    'Diagnosis: secret words. The doctor has said that it is not clear when the results will be there.'
+  const app = () =>
+    withFeed([letter('Diagnosis', 1, { text })], {}, {}, { kind: 'server' as const, ...ai })
   const seen: string[] = []
   const { fetch } = fakeAi((body) => {
     seen.push(JSON.stringify(body))
@@ -163,12 +166,17 @@ describe('private emails', () => {
   test('reach no AI, plugin or script until the person allows it for the feed', async () => {
     const { client, engine, id } = await app()
     await connectAi(client)
-    await client.call('settings.update', { ai: { titles: 'always', summaries: true } })
+    await client.call('settings.update', {
+      ai: { titles: 'always', summaries: true, articles: true, language: 'German' },
+    })
     const other = { userId: 'local', role: 'owner' as const, isForOthers: true }
     const { articles } = await client.call('articles.list', {})
     const email = articles[0]?.id ?? ''
+    const translated = async () => (await client.call('articles.get', { id: email })).translateInto
 
     seen.length = 0
+    expect(await translated()).toBeUndefined()
+    expect((await client.call('articles.translate', { id: email })).change).toBeUndefined()
     await engine.tick()
     await client.call('chat.send', { text: 'What does this say?', articleId: email })
     expect(seen.join()).not.toMatch(/Diagnosis|secret words/)
@@ -186,6 +194,7 @@ describe('private emails', () => {
 
     await client.call('feeds.update', allow)
     expect((await engine.call(other, 'articles.list', {})).articles).toHaveLength(1)
+    expect(await translated()).toBe('German')
     await engine.tick()
     expect(seen.join()).toMatch(/Diagnosis/)
   })
