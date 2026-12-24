@@ -31,7 +31,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { isNarrow } from '../app/platform.ts'
+import { isSingle } from '../app/platform.ts'
 import { closeLayers, goBack, navigate, pathOf } from '../app/router.ts'
 import { canShare, useFiles } from '../reading/actions.ts'
 import { AiText } from '../reading/Content.tsx'
@@ -60,7 +60,7 @@ export function Summaries({ id }: { id?: string }) {
   const hasFeeds = feeds?.feeds.length !== 0
   // Beside the list there is always one open. On a phone there is only the list.
   const shown = id ?? data?.[0]?.id
-  const isAlone = isNarrow()
+  const isAlone = isSingle()
   const client = useClient()
   const open = isAlone ? id : shown
   useEffect(() => void (open && markSummary(client, open)), [client, open])

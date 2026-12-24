@@ -68,6 +68,9 @@ export const setPlatform = (next: Platform) => {
 
 /** A phone, or a window as narrow as one. The styles change at the same width. */
 export const isNarrow = () => matchMedia('(max-width: 820px)').matches
+/** Whether a list and a text are never beside each other. That is also so on a phone that lies on its side. */
+export const isSingle = () =>
+  isNarrow() || matchMedia('(max-height: 500px) and (pointer: coarse)').matches
 /** Whether people point with a finger here, and not with a mouse. */
 export const isTouch = () => matchMedia('(pointer: coarse)').matches
 
