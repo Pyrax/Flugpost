@@ -41,26 +41,37 @@ object Notes {
     fun show(context: Context, note: JSONObject) {
         if (!mayShow(context)) return
         val id = note.getString("id")
-        val open = Intent(context, MainActivity::class.java)
-            .setAction(id)
-            .putExtra(Arrival.PATH, note.optString("path"))
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val path = note.optString("path")
         val body = note.optString("body")
-        val built = NotificationCompat.Builder(context, if (note.optBoolean("alert")) ALERTS else NEWS)
-            .setSmallIcon(R.drawable.ic_note)
-            .setColor(context.getColor(R.color.start))
+        val channel = if (note.optBoolean("alert")) ALERTS else NEWS
+        val one = build(context, channel, id, path)
             .setContentTitle(note.getString("title"))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setAutoCancel(true)
-            .setContentIntent(
-                PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
-            )
-            .build()
+        // Android bundles several of them. Without this one, a tap on the bundle would only open the app.
+        val list = path.split('/').take(2).joinToString("/")
+        val bundle = build(context, channel, list, list).setGroupSummary(true)
         try {
-            NotificationManagerCompat.from(context).notify(id, 1, built)
+            val manager = NotificationManagerCompat.from(context)
+            manager.notify(id, 1, one.build())
+            manager.notify(channel, 0, bundle.build())
         } catch (_: SecurityException) {
             // The permission was taken back a moment ago.
         }
+    }
+
+    private fun build(context: Context, channel: String, id: String, path: String): NotificationCompat.Builder {
+        val open = Intent(context, MainActivity::class.java)
+            .setAction(id)
+            .putExtra(Arrival.PATH, path)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        return NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_note)
+            .setColor(context.getColor(R.color.start))
+            .setAutoCancel(true)
+            .setGroup(channel)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
     }
 }
