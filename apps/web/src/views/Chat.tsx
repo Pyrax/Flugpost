@@ -1,31 +1,31 @@
 import {
   askText,
   chatPanel,
-  live,
   type Panel,
   type Step,
   starters,
   stepText,
+  type Turn,
   useAnswer,
   useAskLines,
+  useChat,
   useSend,
 } from '@flugpost/app/chat'
 import { useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
+import { useWriting } from '@flugpost/app/writing'
 import type { Pending } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, ShieldQuestion, Trash2, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { navigate, useLayer } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 
 export function Chat({ page }: { page?: boolean }) {
-  const { chatId, articleId, send: waiting } = chatPanel.use()
-  const writing = live.use()
+  const { send: waiting } = chatPanel.use()
+  const { chatId, about, turns, isLoading, isBusy } = useChat()
   const { data: ai } = useData('ai.state')
-  const { data: chat } = useData('chat.get', { id: chatId ?? '' }, { enabled: Boolean(chatId) })
-  const about = chat?.articleId ?? articleId
   const { data: article } = useData(
     'articles.get',
     { id: about ?? '' },
@@ -33,8 +33,7 @@ export function Chat({ page }: { page?: boolean }) {
   )
   const send = useSend()
   const [text, setText] = useState('')
-  const end = useRef<HTMLDivElement>(null)
-  const messages = chatId ? (chat?.messages ?? []) : []
+  const talk = useRef<HTMLDivElement>(null)
   const ready = Boolean(ai?.ready.chat)
 
   useEffect(() => {
@@ -43,20 +42,22 @@ export function Chat({ page }: { page?: boolean }) {
     void send(waiting)
   }, [waiting, ready, send])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every new part scrolls into view
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' })
-  }, [messages.length, writing?.text, writing?.question])
+  // A chat opens at its end. A new question moves to the top, and its answer then grows below without moving anything.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only another chat or a new question scrolls
+  useLayoutEffect(() => {
+    const isNew = isBusy && turns.length > 1
+    const top = talk.current?.scrollHeight
+    talk.current?.scrollTo({ top, behavior: isNew ? 'smooth' : 'instant' })
+  }, [chatId, turns.length])
 
   const submit = async (value: string) => {
-    if (!value.trim() || writing) return
+    if (!value.trim() || isBusy) return
     setText('')
+    // The keyboard of a phone would cover the answer.
+    if (matchMedia('(pointer: coarse)').matches && document.activeElement instanceof HTMLElement)
+      document.activeElement.blur()
     if (!(await send(value.trim()))) setText(value)
   }
-
-  // The question is already stored while the answer is still being written. It should not appear twice.
-  const lastUser = messages.findLast(({ role }) => role === 'user')
-  const showQuestion = writing?.question && lastUser?.text !== writing.question
 
   if (ai && !ready)
     return (
@@ -83,7 +84,8 @@ export function Chat({ page }: { page?: boolean }) {
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col', page && 'mx-auto w-full max-w-3xl')}>
       <div
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"
+        ref={talk}
+        className="talk min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"
         aria-live="polite"
       >
         {article && (
@@ -95,7 +97,7 @@ export function Chat({ page }: { page?: boolean }) {
             <span className="font-semibold">{article.title}</span>
           </a>
         )}
-        {messages.length === 0 && !writing && (
+        {turns.length === 0 && !isLoading && (
           <div className="grid justify-items-start gap-2">
             <p className="head mb-2 text-xl">
               {t(article ? 'Ask about this article' : 'What do you want to know?')}
@@ -112,29 +114,10 @@ export function Chat({ page }: { page?: boolean }) {
             ))}
           </div>
         )}
-        <div className="grid gap-5">
-          {messages.map((message) =>
-            message.role === 'user' ? (
-              <Question key={message.id} text={message.text} />
-            ) : (
-              <div key={message.id} className="grid gap-3">
-                <Steps steps={message.steps} />
-                {message.text && <AiText text={message.text} small />}
-                {message.pending && chatId && <Confirm chatId={chatId} pending={message.pending} />}
-              </div>
-            ),
-          )}
-          {showQuestion && <Question text={writing.question ?? ''} />}
-          {writing &&
-            (writing.text ? (
-              <AiText text={writing.text} small />
-            ) : (
-              <span role="status" className="flex items-center gap-2 text-muted">
-                <Spinner /> {t('Thinking')}
-              </span>
-            ))}
-        </div>
-        <div ref={end} />
+        {turns.map((turn, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: turns are only ever added
+          <TurnView key={index} turn={turn} />
+        ))}
       </div>
       <form
         className="flex-none border-line border-t p-3"
@@ -164,7 +147,7 @@ export function Chat({ page }: { page?: boolean }) {
             look="solid"
             type="submit"
             aria-label={t('Send')}
-            disabled={!text.trim() || Boolean(writing)}
+            disabled={!text.trim() || isBusy}
             className="!px-2.5"
           >
             <ArrowUp className="size-5" />
@@ -175,11 +158,37 @@ export function Chat({ page }: { page?: boolean }) {
   )
 }
 
-const Question = ({ text }: { text: string }) => (
-  <p className="max-w-[85%] justify-self-end whitespace-pre-wrap rounded-ui bg-raised px-4 py-2.5 leading-relaxed">
-    {text}
-  </p>
+const TurnView = ({ turn: { question, answers } }: { turn: Turn }) => (
+  <section className="turn">
+    <p className="max-w-[85%] justify-self-end whitespace-pre-wrap rounded-ui bg-raised px-4 py-2.5 leading-relaxed">
+      {question}
+    </p>
+    {answers.map((answer) => (
+      <Answer key={answer.id} {...answer} />
+    ))}
+  </section>
 )
+
+function Answer({ text, steps, pending, isWriting = false }: Turn['answers'][number]) {
+  const { chatId } = chatPanel.use()
+  const shown = useWriting(text, isWriting)
+  const isWhole = shown === text
+  return (
+    <div className="grid grid-cols-1 gap-3">
+      {shown ? (
+        <AiText text={shown} small />
+      ) : (
+        isWriting && (
+          <span role="status" className="flex items-center gap-2 text-muted">
+            <Spinner /> {t('Thinking')}
+          </span>
+        )
+      )}
+      {isWhole && <Steps steps={steps} />}
+      {isWhole && pending && chatId && <Confirm chatId={chatId} pending={pending} />}
+    </div>
+  )
+}
 
 function Steps({ steps }: { steps: Step[] }) {
   if (steps.length === 0) return null
@@ -204,13 +213,18 @@ function Steps({ steps }: { steps: Step[] }) {
 function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
   const say = useAnswer()
   const [busy, setBusy] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  // Nothing goes on without an answer to this, so it has to be seen.
+  useEffect(() => {
+    void box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [])
   const answer = async (yes: boolean) => {
     setBusy(true)
     await say(chatId, yes ? pending.map(({ callId }) => callId) : [])
     setBusy(false)
   }
   return (
-    <div className="grid gap-3 rounded-ui border border-accent p-4">
+    <div ref={box} className="grid scroll-m-4 gap-3 rounded-ui border border-accent p-4">
       <p className="flex items-center gap-2 font-semibold">
         <ShieldQuestion className="size-5 text-accent" /> {t('May I do this?')}
       </p>

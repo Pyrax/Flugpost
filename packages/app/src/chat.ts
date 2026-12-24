@@ -1,6 +1,6 @@
-import type { ChatMessage, Pending } from '@flugpost/core'
+import type { ChatMessage, Output, Pending } from '@flugpost/core'
 import { useEffect, useState } from 'react'
-import { useClient, useRun } from './data.ts'
+import { queries, useClient, useData, useRun } from './data.ts'
 import { t } from './language.ts'
 import { store } from './store.ts'
 
@@ -15,10 +15,25 @@ export interface Panel {
 
 export const chatPanel = store<Panel>({ open: false })
 
-/** What the assistant has written so far, while it is still writing. */
-export const live = store<{ chatId?: string; text: string; question?: string } | undefined>(
-  undefined,
-)
+type Answer = Pick<ChatMessage, 'id' | 'text' | 'steps' | 'pending'> & { isWriting?: boolean }
+
+/** A question with everything the assistant wrote and did for it. */
+export interface Turn {
+  question: string
+  answers: Answer[]
+}
+
+/** What was asked last and what came back so far. It stays until the stored messages have all of it. */
+export interface Live {
+  chatId?: string
+  /** A yes or no to the assistant goes on without a new question. */
+  question?: string
+  /** How many questions the chat had before. */
+  before: number
+  answers: { id: string; text: string }[]
+  isBusy: boolean
+}
+const live = store<Live | undefined>(undefined)
 
 export const openChat = (next: Omit<Panel, 'open'> = {}) =>
   chatPanel.set((panel) => ({
@@ -34,34 +49,92 @@ export const compareQuestion = () =>
     'Compare how the outlets report on this story. What do they agree on, and where do they differ?',
   )
 
+/** A chat as a list that only ever grows at its end, whether its last messages are stored yet or not. */
+export function turnsOf(stored: ChatMessage[], now?: Live): Turn[] {
+  const turns: Turn[] = []
+  for (const message of stored)
+    if (message.role === 'user') turns.push({ question: message.text, answers: [] })
+    else turns.at(-1)?.answers.push(message)
+  if (!now) return turns
+  if (now.question && turns.length === now.before)
+    turns.push({ question: now.question, answers: [] })
+  const known = new Set(stored.map(({ id }) => id))
+  const answers = now.answers.length > 0 ? now.answers : [{ id: '', text: '' }]
+  answers.forEach(({ id, text }, index) => {
+    const isWriting = now.isBusy && index === answers.length - 1
+    if (!known.has(id) && (text || isWriting))
+      turns.at(-1)?.answers.push({ id, text, steps: [], isWriting })
+  })
+  return turns
+}
+
+const readChat = (chatId?: string) =>
+  queries.getQueryData<Output<'chat.get'>>(['chat.get', { id: chatId }])?.messages ?? []
+
+/** The chat that is open. */
+export function useChat() {
+  const { chatId, articleId } = chatPanel.use()
+  const now = live.use()
+  const { data: chat } = useData('chat.get', { id: chatId ?? '' }, { enabled: Boolean(chatId) })
+  const isHere = now?.chatId === chatId
+  return {
+    chatId,
+    about: chat?.articleId ?? articleId,
+    turns: turnsOf((chatId && chat?.messages) || [], isHere ? now : undefined),
+    isLoading: Boolean(chatId) && !chat && !isHere,
+    isBusy: Boolean(now?.isBusy),
+  }
+}
+
+/** A new chat gets its id with the first sign of an answer. From then on its stored messages can be read. */
+function nameChat(chatId: string) {
+  if (!live.get() || live.get()?.chatId) return
+  live.set((now) => now && { ...now, chatId })
+  chatPanel.set((panel) => ({ ...panel, chatId }))
+}
+
 export function useChatEvents(): void {
   const client = useClient()
   useEffect(
     () =>
       client.subscribe((event) => {
-        if (event.type !== 'chat') return
-        live.set((now) =>
-          now && (!now.chatId || now.chatId === event.chatId)
-            ? { ...now, chatId: event.chatId, text: now.text + event.text }
-            : now,
-        )
+        if (event.type !== 'chat' || !live.get()?.isBusy) return
+        nameChat(event.chatId)
+        live.set((now) => {
+          if (now?.chatId !== event.chatId) return now
+          const { messageId: id, text } = event
+          const last = now.answers.at(-1)
+          return {
+            ...now,
+            answers:
+              last?.id === id
+                ? now.answers.with(-1, { id, text: last.text + text })
+                : [...now.answers, { id, text }],
+          }
+        })
       }),
     [client],
   )
+}
+
+/** Shows what comes back while the assistant works. Holds false when that failed. */
+async function follow<T>(start: Pick<Live, 'chatId' | 'question'>, work: () => Promise<T | false>) {
+  const before = turnsOf(readChat(start.chatId)).length
+  live.set({ ...start, before, answers: [], isBusy: true })
+  const result = await work()
+  live.set((now) => (result === false ? undefined : now && { ...now, isBusy: false }))
+  return result
 }
 
 export function useSend() {
   const run = useRun()
   return async (text: string) => {
     const { chatId, articleId } = chatPanel.get()
-    live.set({ chatId, text: '', question: text })
-    const result = await run('chat.send', {
-      chatId,
-      articleId: chatId ? undefined : articleId,
-      text,
-    })
-    if (result) chatPanel.set((panel) => ({ ...panel, chatId: result.chatId, send: undefined }))
-    live.set(undefined)
+    const input = { chatId, articleId: chatId ? undefined : articleId, text }
+    const result = await follow({ chatId, question: text }, () => run('chat.send', input))
+    if (result) nameChat(result.chatId)
+    // The question is back in its field then, so a new chat starts anew as well.
+    else chatPanel.set((panel) => ({ ...panel, chatId }))
     return Boolean(result)
   }
 }
@@ -84,11 +157,8 @@ export const starters = (hasArticle: boolean) =>
 /** Says yes or no to what the assistant wants to change. */
 export function useAnswer() {
   const run = useRun()
-  return async (chatId: string, callIds: string[]) => {
-    live.set({ chatId, text: '' })
-    await run('chat.confirm', { chatId, callIds })
-    live.set(undefined)
-  }
+  return (chatId: string, callIds: string[]) =>
+    follow({ chatId }, () => run('chat.confirm', { chatId, callIds }))
 }
 
 /** What the assistant did, for someone who does not know the commands behind it. */

@@ -109,3 +109,29 @@
   font-size: 1rem;
   line-height: 1.55;
 }
+/* A chat. Its answers grow while someone reads them, so their lines break in the plainest way and then stay. */
+.talk {
+  container-type: size;
+}
+.talk .prose {
+  hyphens: manual;
+}
+.talk .prose :is(p, h2, h3) {
+  text-wrap: wrap;
+}
+.talk .prose > :first-child {
+  margin-top: 0;
+}
+.turn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.25rem;
+}
+.turn + .turn {
+  margin-top: 1.25rem;
+}
+/* Leaves room for the answer to the newest question, which so stays in its place at the top. */
+.turn + .turn:last-child {
+  min-height: 100cqh;
+}

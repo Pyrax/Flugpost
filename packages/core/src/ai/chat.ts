@@ -28,7 +28,7 @@ export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   text: string
-  /** What the assistant did on the way to this answer. */
+  /** What the assistant did after it had written this. */
   steps: { name: string; summary: string; failed?: 'refused' | 'problem' }[]
   pending?: Pending[]
   createdAt: number
@@ -170,9 +170,13 @@ async function readStored(
   return rows.map(({ content, ...row }) => ({ ...(JSON.parse(content) as Stored), ...row }))
 }
 
-async function append(context: Context, chatId: string, message: Stored): Promise<string> {
+async function append(
+  context: Context,
+  chatId: string,
+  message: Stored,
+  id = newId(context.now()),
+): Promise<void> {
   const time = context.now()
-  const id = newId(time)
   await context.db.batch([
     {
       sql: 'INSERT INTO chat_messages (id, chat_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)',
@@ -180,58 +184,42 @@ async function append(context: Context, chatId: string, message: Stored): Promis
     },
     { sql: 'UPDATE chats SET updated_at = ? WHERE id = ?', params: [time, chatId] },
   ])
-  return id
 }
 
 /** The beginning of a description says what happens. The rest is for the model. */
 const inShort = (summary: string) => summary.replace(/[.:](\s.*)?$/s, '')
 
+/** In the order in which it happened, so that nothing new ever appears above what a person reads already. */
 export async function readChat(
   context: Context,
   registry: Registry,
   chatId: string,
 ): Promise<ChatMessage[]> {
   const shown: ChatMessage[] = []
-  let steps: ChatMessage['steps'] = []
-  const byCall = new Map<string, ChatMessage['steps'][number]>()
+  const calls = new Map<string, { name?: string; steps: ChatMessage['steps'] }>()
   for (const message of await readStored(context, chatId)) {
-    if (message.role === 'user')
-      shown.push({
-        id: message.id,
-        role: 'user',
-        text: message.text,
-        steps: [],
-        createdAt: message.createdAt,
+    if (message.role === 'tool') {
+      const { name, steps } = calls.get(message.callId) ?? {}
+      if (!name) continue
+      const failed = message.text === saidNo ? 'refused' : 'problem'
+      steps?.push({
+        name,
+        summary: inShort(registry[name]?.summary ?? name),
+        ...(message.failed ? { failed } : {}),
       })
-    else if (message.role === 'assistant') {
-      for (const call of message.calls ?? []) {
-        const { command } = (call.input ?? {}) as { command?: string }
-        if (
-          call.name === 'run' &&
-          command &&
-          !message.pending?.some(({ callId }) => callId === call.id)
-        ) {
-          const step = { name: command, summary: inShort(registry[command]?.summary ?? command) }
-          byCall.set(call.id, step)
-          steps.push(step)
-        }
-      }
-      if (message.calls?.length && !message.pending?.length) continue
-      shown.push({
-        id: message.id,
-        role: 'assistant',
-        text: message.text,
-        steps,
-        pending: message.pending,
-        createdAt: message.createdAt,
-      })
-      steps = []
-    } else if (message.failed) {
-      const step = byCall.get(message.callId)
-      if (step) step.failed = message.text === saidNo ? 'refused' : 'problem'
+    } else {
+      const { id, role, text, createdAt } = message
+      const steps: ChatMessage['steps'] = []
+      const { calls: made = [], pending } = message.role === 'assistant' ? message : {}
+      shown.push({ id, role, text, steps, pending, createdAt })
+      for (const call of made)
+        calls.set(call.id, {
+          name: call.name === 'run' ? readCall(call).command : undefined,
+          steps,
+        })
     }
   }
-  return shown
+  return shown.filter(({ text, steps, pending }) => text.trim() || steps.length > 0 || pending)
 }
 
 export async function send(
@@ -305,6 +293,7 @@ async function settle(
         await execute(context, registry, call, typedIn(stored), Boolean(question)),
       )
   }
+  context.changed('chats')
   return true
 }
 
@@ -321,12 +310,16 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
   for (let step = 0; step < maxSteps; step++) {
     const messages = trim(await readStored(context, chatId))
     const typed = typedIn(messages)
+    const messageId = newId(context.now())
+    const say = (text: string) =>
+      context.emit({ type: 'chat', chatId, messageId, text, userId: context.userId })
+    say('')
     const answer = await askFor(context, context.userId, 'chat', 'chat', {
       system,
       messages,
       tools,
       maxTokens: 4000,
-      onText: (text) => context.emit({ type: 'chat', chatId, text, userId: context.userId }),
+      onText: say,
     })
     const pending: Pending[] = []
     for (const call of answer.calls) {
@@ -336,13 +329,14 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
       const about = await namesIn(context, input)
       pending.push({ callId: call.id, name, input, summary: inShort(command.summary), about })
     }
-    await append(context, chatId, {
+    const message: Stored = {
       role: 'assistant',
       text: answer.text.trim() || answer.calls.length > 0 ? answer.text : noUse,
       calls: answer.calls,
       raw: answer.raw,
       ...(pending.length > 0 ? { pending } : {}),
-    })
+    }
+    await append(context, chatId, message, messageId)
     context.changed('chats')
     if (answer.calls.length === 0 || pending.length > 0) return
     for (const call of answer.calls)
