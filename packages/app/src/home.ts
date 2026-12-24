@@ -1,7 +1,8 @@
-import type { ArticleRow, Client, Output, Settings, Summary, Teaser } from '@flugpost/core'
-import { hashKey, type InfiniteData, type Query } from '@tanstack/react-query'
+import type { ArticleRow, Client, Output, Summary, Teaser } from '@flugpost/core'
+import type { InfiniteData } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import {
+  checkRows,
   prepareArticles,
   prepareData,
   queries,
@@ -250,75 +251,14 @@ export function prepareHome(client: Client, isReturn: boolean): Promise<unknown>
   ])
 }
 
-/** Dims the stories of a folder that were read elsewhere. The answer has only unread ones, so those are missing in it. */
-function dimmed(
-  section: Section,
-  now: Section | undefined,
-  isKnown: (article: ArticleRow) => boolean,
-): ArticleRow[] {
-  const [first] = now?.articles ?? []
-  const last = now?.articles.at(-1)
-  const left = new Set(
-    now?.articles.flatMap(({ id, others }) => [id, ...others.map(({ id }) => id)]),
-  )
-  // A long folder goes on after the last story of the answer, and nothing is known about those. With the oldest first,
-  // a story can also move there, when another outlet reports it later.
-  const isCovered = ({ publishedAt }: ArticleRow) => {
-    if (!now) return false
-    if (!first || !last || now.articles.length < sectionsInput.limit) return true
-    return first.publishedAt > last.publishedAt && publishedAt > last.publishedAt
-  }
-  return section.articles.map((article) =>
-    isKnown(article) && isCovered(article) && !left.has(article.id)
-      ? { ...article, read: true }
-      : article,
-  )
-}
-
 /** Takes over what was read or changed elsewhere. Which stories the page shows and where they are stays the same. */
 export async function checkHome(client: Client): Promise<void> {
   isEarly = false
-  const before = new Set([
-    ...(queries.getQueryData<Pages>(listKey)?.pages.flatMap(({ articles }) => articles) ?? []),
-    ...(queries.getQueryData<Stories['top']>(topKey) ?? []),
-    ...(queries.getQueryData<Stories['sections']>(sectionsKey)?.flatMap(storiesOf) ?? []),
+  await Promise.all([
+    checkRows(client),
+    client.call('summaries.teaser', {}).then(showTeaser, () => {}),
   ])
-  const { page, top, sections, teaser } = await readStories(client)
-  showTeaser(teaser)
-  const rows = new Map(
-    [...sections.flatMap(storiesOf), ...top, ...page.articles].map((article) => [
-      article.id,
-      article,
-    ]),
-  )
-  // A story that was opened or marked in the meantime is another object by now, and newer than the answer.
-  const renew = (article: ArticleRow) => (before.has(article) && rows.get(article.id)) || article
-  queries.setQueryData<Pages>(
-    listKey,
-    (old) =>
-      old && {
-        ...old,
-        pages: old.pages.map((page) => ({ ...page, articles: page.articles.map(renew) })),
-      },
-  )
-  queries.setQueryData<Stories['top']>(topKey, (old) => old?.map(renew))
-  queries.setQueryData<Stories['sections']>(sectionsKey, (old) =>
-    old?.map((section) => ({
-      ...section,
-      articles: dimmed(
-        section,
-        sections.find(({ id }) => id === section.id),
-        (article) => before.has(article) && !rows.has(article.id),
-      ).map(renew),
-    })),
-  )
 }
-
-/** Loads the stories of Home again after a change that hides some of them or brings some back. */
-export const reloadHome = () =>
-  Promise.all(
-    [listKey, topKey, sectionsKey].map((queryKey) => queries.invalidateQueries({ queryKey })),
-  )
 
 /** Changes the newest summary on Home. Nothing happens where it is not known. */
 const changeTeaser = (change: (old: Teaser) => Teaser | null) =>
@@ -338,17 +278,6 @@ export async function markSummary(client: Client, id: string): Promise<void> {
 
 /** A summary was deleted, and its teaser would lead nowhere. */
 export const dropTeaser = (id: string) => changeTeaser((old) => (old.id === id ? null : old))
-
-/** The stories that someone looks at on Home. */
-export function isOnHome({ queryKey }: Query): boolean {
-  const key = hashKey(queryKey)
-  if (![listKey, topKey, sectionsKey, teaserKey].some((ours) => key === hashKey(ours))) return false
-  // A list that begins with the oldest articles cannot offer new ones, so they appear among the top stories.
-  const settings = queries.getQueryData<Settings>(['settings.get', {}])
-  if (key === hashKey(topKey) && settings?.order === 'oldest') return false
-  const [page] = queries.getQueryData<Pages>(listKey)?.pages ?? []
-  return Boolean(page?.articles.length)
-}
 
 /**
  * On the first visit ever, the articles come in one feed after the other. The page takes them in until someone reads

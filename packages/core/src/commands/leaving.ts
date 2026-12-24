@@ -27,7 +27,7 @@ async function place(
       WHERE user_id = ? AND feed_id = ?`,
     [Number(!isFollowed), now(), now(), userId, id],
   )
-  changed('feeds', 'articles')
+  changed('feeds', 'articles', 'lists')
 }
 
 export const remove = command({

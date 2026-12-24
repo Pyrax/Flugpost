@@ -127,6 +127,7 @@ const updateSettings = command({
     )
     if (statements.length > 0) await db.batch(statements)
     changed('settings', 'articles')
+    if (input.order || input.mergeStories !== undefined) changed('lists')
     return readSettings(db, userId)
   },
 })
@@ -160,6 +161,13 @@ const listRules = command({
     })
   },
 })
+
+/** Hides or brings back what the rules say by now. */
+async function mute(context: Context) {
+  const result = await applyMutes(context)
+  if (result.hidden + result.back > 0) context.changed('lists')
+  return result
+}
 
 type RuleChange = Partial<Omit<Rule, 'spec'>> & { spec?: Partial<RuleSpec> }
 
@@ -204,7 +212,7 @@ const saveRule = command({
       [id, userId, kind, name, JSON.stringify(spec), Number(enabled), now()],
     )
     changed('rules')
-    return { id, ...(kind === 'mute' ? await applyMutes(context) : { hidden: 0, back: 0 }) }
+    return { id, ...(kind === 'mute' ? await mute(context) : { hidden: 0, back: 0 }) }
   },
 })
 
@@ -228,7 +236,7 @@ const removeRule = command({
       id,
     ])
     changed('rules')
-    return applyMutes(context)
+    return mute(context)
   },
 })
 
@@ -302,6 +310,7 @@ const importData = command({
     const snapshot = checkSnapshot(data, 'This is not a Flugpost export.')
     const before = await countKept(context)
     await bringIn(context, snapshot, true)
+    context.changed('lists')
     const after = await countKept(context)
     return { feeds: after.feeds - before.feeds, bookmarks: after.bookmarks - before.bookmarks }
   },

@@ -128,12 +128,13 @@ const scope = z.object({
     .optional()
     .describe(`Search in titles, texts and names of outlets. ${searchHelp}`),
 })
-type Scope = z.output<typeof scope> & { savedSince?: number; isForOthers?: boolean }
+type Scope = z.output<typeof scope> & { savedSince?: number; ids?: string[]; isForOthers?: boolean }
 
 /** The WHERE part of a list, for the article alias `a` and its marks alias `m`. */
 function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string {
-  const { view, feedId, folderId, query, isForOthers } = input
+  const { view, feedId, folderId, query, ids, isForOthers } = input
   return [
+    ids && `${a}.id IN (SELECT value FROM json_each(${put(JSON.stringify(ids))}))`,
     isForOthers && mayLeave(a, put(userId)),
     `ifnull(${m}.muted, 0) = 0`,
     findsKept(input) &&
@@ -173,6 +174,7 @@ const joins = (input: Scope, userId: string, put: Put, a = 'a', m = 'm') =>
   } ON ${m}.user_id = ${put(userId)} AND ${m}.article_id = ${a}.id`
 
 const listInput = scope.extend({
+  ids: z.array(z.string()).max(200).optional().describe('Only these articles'),
   limit: z.number().int().min(1).max(200).default(50),
   cursor: z.string().optional().describe('The cursor of the previous page'),
   since: z
@@ -232,7 +234,7 @@ function readPage(
 ): Promise<RawRow[]> {
   const [way, past] = order === 'oldest' ? (['ASC', '>'] as const) : (['DESC', '<'] as const)
   const { params, put } = parameters()
-  const isMerged = mergeStories && !input.feedId && !input.query && !isKept(input)
+  const isMerged = mergeStories && !input.feedId && !input.query && !input.ids && !isKept(input)
   const place = input.view === 'bookmarks' ? 'm.bookmarked_at' : 'a.published_at'
   const page = () => {
     let sql = `SELECT ${columns}, ${place} AS place FROM articles a ${joins(input, userId, put)} ${aiJoin(put(userId))}

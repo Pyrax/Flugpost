@@ -1,13 +1,12 @@
 import { useChatEvents } from '@flugpost/app/chat'
 import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
-import { checkHome, isOnHome } from '@flugpost/app/home'
+import { checkHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
 import { ruleAbout } from '@flugpost/app/rules'
 import { useSyncStopped } from '@flugpost/app/sync'
 import type { Client } from '@flugpost/core'
-import type { Query } from '@tanstack/react-query'
 import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { LinkMenu } from '../mouse/late.tsx'
 import { PluginPage, useNewArticleHooks } from '../plugins/host.tsx'
@@ -99,12 +98,9 @@ function useTheme(): ThemeModule | undefined {
   return theme
 }
 
-/** Home keeps still while someone looks at it. */
-const staysOnHome = (query: Query) => isOnHome(query) && readRoute().view === 'home'
-
 export function App() {
   const client = useClient()
-  useLiveUpdates(client, staysOnHome, checkHome)
+  useLiveUpdates(client, checkHome)
   useChatEvents()
   const theme = useTheme()
   const { data: feeds, error } = useData('feeds.list')

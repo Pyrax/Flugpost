@@ -341,7 +341,7 @@ const disconnect = command({
         ])
         return false
       })
-    changed('feeds', 'articles', 'notices', 'connections')
+    changed('feeds', 'articles', 'lists', 'notices', 'connections')
   },
 })
 

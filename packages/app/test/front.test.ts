@@ -2,13 +2,12 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import type { ArticleRow, Client, Output } from '../../core/src/index.ts'
 import { openNodeDb } from '../../core/src/sqlite-node.ts'
 import { rss, setup, start } from '../../core/test/setup.ts'
-import { patchArticles, queries } from '../src/data.ts'
+import { follow, patchArticles, prepareArticles, queries } from '../src/data.ts'
 import { earlyClient, packFront, unpackFront } from '../src/front.ts'
 import {
   checkHome,
   type HomeModel,
   homeInput,
-  isOnHome,
   markSummary,
   newFirst,
   places,
@@ -17,10 +16,15 @@ import {
 } from '../src/home.ts'
 
 const feed = 'https://alpha.example/feed'
-const titles = () =>
+const rowsIn = (input: object = homeInput) =>
   queries
-    .getQueryData<{ pages: { articles: { title: string }[] }[] }>(['articles.list', homeInput])
-    ?.pages.flatMap(({ articles }) => articles.map(({ title }) => title))
+    .getQueryData<{ pages: { articles: ArticleRow[] }[] }>(['articles.list', input])
+    ?.pages.flatMap(({ articles }) => articles)
+const titles = (input?: object) => rowsIn(input)?.map(({ title }) => title)
+const topTitles = () =>
+  queries.getQueryData<{ title: string }[]>(['articles.top', {}])?.map(({ title }) => title)
+/** The screens follow a change after 150 milliseconds, and nothing tells when nothing had to be loaded. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 300))
 
 beforeEach(() => {
   // Only the clock: the engine rests between two articles, which would never end otherwise.
@@ -67,35 +71,71 @@ test('without articles there is nothing to show first', async () => {
   expect(titles()).toBeUndefined()
 })
 
-test('the stories stay while someone reads them', async () => {
+test('what arrives never moves Home, and a visit begins with it', async () => {
   const { client, pages, pass } = await visited()
-  const isKept = () =>
-    queries
-      .getQueryCache()
-      .findAll({ predicate: isOnHome })
-      .map(({ queryKey: [name] }) => name)
-  expect(isKept()).toEqual([])
-  vi.setSystemTime(start + 40 * 60_000)
-  pass(40)
-  unpackFront((await packFront(client)).text)
-  expect(isKept().toSorted()).toEqual([
-    'articles.list',
-    'articles.sections',
-    'articles.top',
-    'summaries.teaser',
-  ])
-
-  pages[feed] = rss('Alpha', [
-    { title: 'Three', age: 0 },
-    { title: 'One' },
-    { title: 'Two', age: 2 },
-  ])
-  await client.call('feeds.refresh', {})
-  expect(titles()).toEqual(['One', 'Two'])
+  await prepareHome(client, true)
   await renewHome(client)
-  expect(titles()).toEqual(['Three', 'One', 'Two'])
+  const stop = follow(client, checkHome)
+  const shown = () => [titles(), topTitles()?.length]
+  const three = { title: 'Three', age: 0 }
+  pages[feed] = rss('Alpha', [three, { title: 'One' }, { title: 'Two', age: 2 }])
+  pass(40)
+  await client.call('feeds.refresh', {})
+  await settled()
+  expect(shown()).toEqual([['One', 'Two'], 2])
+
+  await renewHome(client)
+  expect(shown()).toEqual([['Three', 'One', 'Two'], 3])
   // The line where the new ones end belongs to the same visit as the stories.
   expect(queries.getQueryData(['home.get', {}])).toMatchObject({ since: start, arrived: 1 })
+  stop()
+})
+
+test('Home and the lists behind another page hold what the person chose there', async () => {
+  const { client } = await visited()
+  const unread = { view: 'unread' } as const
+  await Promise.all([prepareHome(client, true), prepareArticles(client, unread, false)])
+  const stop = follow(client, checkHome)
+  const lists = () => [titles(), titles(unread), topTitles()?.toSorted()]
+  const [first] = (await client.call('articles.list', homeInput)).articles
+  patchArticles([first?.id ?? ''], { read: true })
+  await client.call('articles.mark', { ids: [first?.id ?? ''], read: true })
+  await client.call('settings.update', { textSize: 'large' })
+  await settled()
+  expect(lists()).toEqual([
+    ['One', 'Two'],
+    ['One', 'Two'],
+    ['One', 'Two'],
+  ])
+
+  await client.call('articles.mark', { ids: [first?.id ?? ''], read: false })
+  await client.call('settings.update', { order: 'oldest' })
+  await vi.waitFor(() => expect(titles(unread)).toEqual(['Two', 'One']))
+  await client.call('settings.update', { order: 'newest' })
+  await vi.waitFor(() => expect(titles(unread)).toEqual(['One', 'Two']))
+
+  const { id } = await client.call('rules.save', {
+    kind: 'mute',
+    name: 'Two',
+    spec: { terms: ['two'] },
+  })
+  await vi.waitFor(() => expect(lists()).toEqual([['One'], ['One'], ['One']]))
+  await client.call('rules.remove', { id })
+  await vi.waitFor(() =>
+    expect(lists()).toEqual([
+      ['One', 'Two'],
+      ['One', 'Two'],
+      ['One', 'Two'],
+    ]),
+  )
+
+  const [{ id: gone } = { id: '' }] = (await client.call('feeds.list', {})).feeds
+  await client.call('feeds.remove', { id: gone })
+  await vi.waitFor(() => expect(lists()).toEqual([[], [], []]))
+  // An empty page fills on its own.
+  await client.call('feeds.add', { url: feed })
+  await vi.waitFor(() => expect(titles()).toEqual(['One', 'Two']))
+  stop()
 })
 
 test('whoever has scrolled far down keeps the list, unless something new has come', async () => {
@@ -124,6 +164,8 @@ test('whoever has scrolled far down keeps the list, unless something new has com
 test('Home takes over what was read elsewhere, but never undoes a tap that came in between', async () => {
   const { client } = await visited()
   unpackFront((await packFront(client)).text)
+  const unread = { view: 'unread' } as const
+  await prepareArticles(client, unread, false)
   const { articles } = await client.call('articles.list', homeInput)
   const [one = '', two = ''] = articles.map(({ id }) => id)
   const read = () =>
@@ -137,6 +179,11 @@ test('Home takes over what was read elsewhere, but never undoes a tap that came 
   await check
   expect(read()?.toSorted()).toEqual([one, two].toSorted())
   expect(titles()).toEqual(['One', 'Two'])
+  // A list of unread articles keeps them, too.
+  expect(rowsIn(unread)?.map(({ title, read }) => [title, read])).toEqual([
+    ['One', true],
+    ['Two', true],
+  ])
 })
 
 test('the newest summary is there from the start, and stays until there is another one', async () => {
