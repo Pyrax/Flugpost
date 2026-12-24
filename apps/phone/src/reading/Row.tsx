@@ -24,6 +24,9 @@ const Parts = ({ parts, className }: { parts: Part[]; className: string }) => {
   )
 }
 
+/** Keeps a few words on one line. */
+const whole = (text: string) => text.replaceAll(' ', '\u00a0')
+
 /** Outlet, time and everything special about an article, in one line. How long it takes to read stands at its end. */
 export function Meta({
   article,
@@ -47,9 +50,9 @@ export function Meta({
   const outlets = new Set(article.others.map(({ feedId }) => feedId))
   outlets.delete(article.feedId)
   const at =
-    time && (time === 'clock' ? clock(article.publishedAt) : shortTime(article.publishedAt))
+    time && whole(time === 'clock' ? clock(article.publishedAt) : shortTime(article.publishedAt))
   const ai = article.ai.title ? t('AI title') : article.ai.excerpt ? t('AI summary') : ''
-  const length = minutes && article.minutes ? t('{n} min', { n: article.minutes }) : ''
+  const length = minutes && article.minutes ? whole(t('{n} min', { n: article.minutes })) : ''
   // On a picture, marks in other colors would be hard to read.
   const color = (name: string) => (className === 'text-muted' ? name : '')
   const isCard = form === 'card'
@@ -59,8 +62,8 @@ export function Meta({
     alert && { text: t('Alert'), look: cx('font-strong', color('text-alert')) },
     source && { text: source },
     form === 'line' && length && { text: length },
-    outlets.size > 0 && { text: plural(outlets.size + 1, '{n} outlet', '{n} outlets') },
-    ai && { text: ai, look: color('text-ai') },
+    outlets.size > 0 && { text: whole(plural(outlets.size + 1, '{n} outlet', '{n} outlets')) },
+    ai && { text: whole(ai), look: color('text-ai') },
     article.bookmarked && { text: t('Bookmarked'), look: color('text-accent') },
     article.note && { text: t('Note') },
   ]
