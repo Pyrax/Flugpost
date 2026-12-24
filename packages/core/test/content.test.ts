@@ -5,7 +5,7 @@ import { firstLine } from '../src/content/markdown.ts'
 import { continueTeaser } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
-import { diffWords, fromMarkdown, parseContent, toMarkdown } from '../src/index.ts'
+import { diffWords, fromMarkdown, parseContent, toMarkdown, toText } from '../src/index.ts'
 import { compilePattern } from '../src/pattern.ts'
 import { fileName, frontMatter } from '../src/saving.ts'
 
@@ -51,6 +51,20 @@ test('writes Markdown that reads back the same', () => {
     | 1 | x\\|y |"
   `)
   expect(toMarkdown(fromMarkdown(markdown))).toBe(markdown)
+})
+
+test('escapes numbers only where they would begin a list, and so that nobody sees it', () => {
+  const html =
+    '<p><b>Cologne,</b> 24. December.</p><p>2. Bundesliga: <a href="https://a.example/">3. and</a> 4. place</p><p>1) - one</p>'
+  const markdown = toMarkdown(parseContent(html))
+  expect(markdown).toMatchInlineSnapshot(`
+    "**Cologne,** 24. December.
+
+    2\\. Bundesliga: [3. and](https://a.example/) 4. place
+
+    1\\) - one"
+  `)
+  expect(toText(fromMarkdown(markdown))).toBe(toText(parseContent(html)))
 })
 
 test('loses nothing in quotes, lists and tables', () => {

@@ -54,17 +54,20 @@ function block(node: Node): string {
 const mixed = (nodes: Node[]) => (nodes.some(isBlock) ? paragraphs(nodes) : line(nodes))
 
 const line = (nodes: Node[]) =>
-  nodes
-    .map(inline)
-    .join('')
-    .replace(/[ \t]+/g, ' ')
-    .trim()
+  escapeStart(
+    nodes
+      .map(inline)
+      .join('')
+      .replace(/[ \t]+/g, ' ')
+      .trim(),
+  )
 
 function inline(node: Node): string {
-  if (typeof node === 'string') return escapeText(node.replace(/\s+/g, ' '))
+  if (typeof node === 'string') return escapeSigns(node.replace(/\s+/g, ' '))
   const { tag, children } = node
   if (tag === 'br') return '  \n'
-  if (tag === 'img') return node.src ? `![${escapeText(node.alt ?? '')}](${address(node.src)})` : ''
+  if (tag === 'img')
+    return node.src ? `![${escapeSigns(node.alt ?? '')}](${address(node.src)})` : ''
   // Obsidian with Dataview runs code that begins with these signs.
   if (tag === 'code')
     return `\`${plain(children)
@@ -161,9 +164,14 @@ export function firstLine(markdown: string): string {
 }
 
 /** Escapes only what would change the look, so the files stay pleasant to read. */
-export const escapeText = (text: string) =>
+export const escapeText = (text: string) => escapeStart(escapeSigns(text))
+
+const escapeSigns = (text: string) =>
   text
     .replace(/([\\`*_[\]])/g, '\\$1')
     .replace(/(\w)\\_(\w)/g, '$1_$2')
     .replace(/</g, '&lt;')
-    .replace(/^(\s*)(#{1,6}|[-+]|\d+\.)(\s)/, '$1\\$2$3')
+
+/** What would make a heading or a list out of a line. A backslash only works before a sign, and not before a number. */
+const escapeStart = (text: string) =>
+  text.replace(/^( *)(#{1,6}|[-+])(?=\s)/gm, '$1\\$2').replace(/^( *\d+)([.)])(?=\s)/gm, '$1\\$2')
