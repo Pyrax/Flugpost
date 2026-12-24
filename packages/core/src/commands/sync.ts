@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { webAddress } from '../address.ts'
 import { command, UserError } from '../context.ts'
 import {
   finishDrive,
@@ -10,19 +11,14 @@ import {
   writePlace,
 } from '../places.ts'
 
-const address = z.url({
-  protocol: /^https?$/,
-  error: 'Enter a full address that starts with https://',
-})
-
 const place = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('server'),
-    url: address,
+    url: webAddress,
     token: z.string().trim().min(10, 'Enter the device key from the server.'),
   }),
   z.object({ kind: z.literal('folder'), folder: z.string().trim().min(1, 'Choose a folder.') }),
-  z.object({ kind: z.literal('webdav'), url: address, user: z.string(), password: z.string() }),
+  z.object({ kind: z.literal('webdav'), url: webAddress, user: z.string(), password: z.string() }),
 ])
 
 export const syncCommands = {

@@ -148,9 +148,13 @@ function Permission() {
         <>
           <span className="flex-1 basis-56 text-alert">
             {t(
-              state === 'ask'
-                ? 'The browser has not allowed notifications yet.'
-                : 'The browser blocks notifications for this page. Allow them in its settings, next to the address.',
+              {
+                ask: 'The browser has not allowed notifications yet.',
+                no: 'The browser blocks notifications for this page. Allow them in its settings, next to the address.',
+                never: isSecureContext
+                  ? 'This browser has no notifications. On an iPhone, add Flugpost to the Home Screen first.'
+                  : 'Browsers only allow notifications for addresses that start with https://. Until then, connect a messenger such as ntfy or Telegram below.',
+              }[state],
             )}
           </span>
           {state === 'ask' && (

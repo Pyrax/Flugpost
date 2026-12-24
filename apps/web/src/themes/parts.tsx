@@ -157,6 +157,7 @@ export function Latest({
               }
               fresh={home.isFresh(article)}
               alert={home.isAlert(article)}
+              underDay
             />
           </Fragment>
         )

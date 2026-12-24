@@ -37,7 +37,7 @@ const home = command({
     const [counts, stories, readToday] = await Promise.all([
       first<{ unread: number; fresh: number; today: number; feeds: number }>(
         db,
-        `SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS unread, ifnull(sum(a.fetched_at > ?), 0) AS fresh,
+        `SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS unread, ifnull(sum(a.fetched_at > ? AND ifnull(m.read, 0) = 0), 0) AS fresh,
           ifnull(sum(a.published_at > ?), 0) AS today, count(DISTINCT CASE WHEN a.published_at > ? THEN a.feed_id END) AS feeds ${mine}`,
         [since, now() - day, now() - day, userId],
       ),

@@ -9,7 +9,7 @@ import {
 import { t } from '@flugpost/app/language'
 import type { FeedCandidate } from '@flugpost/core'
 import { CircleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { navigate } from '../app/router.ts'
 import { Button, Dialog, Field } from '../ui/index.tsx'
 
@@ -106,15 +106,23 @@ export function Found({
   }
   onAdded?: () => void
 }) {
+  // The answer may come up below the edge of the screen, or behind the button of the first start.
+  const answer = useCallback((element: HTMLElement | null) => {
+    element?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [])
   if (problem)
     return (
-      <p role="alert" className="flex items-start gap-2 text-[0.9375rem] text-alert">
+      <p
+        ref={answer}
+        role="alert"
+        className="flex scroll-mb-28 items-start gap-2 text-[0.9375rem] text-alert"
+      >
         <CircleAlert className="mt-0.5 size-4 flex-none" /> {problem}
       </p>
     )
   if (!found) return null
   return (
-    <div className="rounded-ui border border-line">
+    <div ref={answer} className="scroll-mb-28 rounded-ui border border-line">
       <p className="px-4 pt-3 pb-1 font-semibold text-[0.9375rem]">{foundTitle(found)}</p>
       {found.map((feed) => (
         <div

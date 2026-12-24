@@ -40,12 +40,12 @@ export function App({ children }: { children?: ReactNode }) {
   const { theme, palette, textSize } = look.use()
   const mode = useMode()
   const { still } = around.use()
-  const { ink, onScene } = useColors()
+  const { ink, onScene, bg } = useColors()
   // An article begins with its panel, every other screen with the picture of the theme.
   const isArticle = Boolean(places.use().at(-1)?.article)
   const above = isDark(isArticle ? ink : onScene)
   const below = isDark(ink)
-  useEffect(() => bridge().bars(above, below), [above, below])
+  useEffect(() => bridge().bars(above, below, bg), [above, below, bg])
   return (
     <page
       className={cx('app bg-bg', `${palette ?? theme}-${mode}`, still && 'still')}

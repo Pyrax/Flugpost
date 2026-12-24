@@ -6,8 +6,8 @@ export interface Platform {
   /** Shows a notification of the system. */
   notify(title: string, body: string, path?: string): void
   mayNotify(): Promise<boolean>
-  /** Whether the system shows notifications: yes, not asked yet, or refused by the person. */
-  noticeState(): 'yes' | 'ask' | 'no'
+  /** Whether the system shows notifications: yes, not asked yet, refused by the person, or not possible here. */
+  noticeState(): 'yes' | 'ask' | 'no' | 'never'
   /** What belongs to this computer and is never synced. */
   computer?: {
     read(): Promise<{ background: boolean; autostart: boolean }>
@@ -17,6 +17,9 @@ export interface Platform {
   /** Signs out of the server. */
   signOut?(): Promise<void>
 }
+
+/** Browsers allow notifications only for addresses with https:// and for this computer itself. */
+const canNotify = () => 'Notification' in window && isSecureContext
 
 export const web: Platform = {
   kind: 'web',
@@ -30,11 +33,11 @@ export const web: Platform = {
     }
   },
   noticeState() {
-    if (!('Notification' in window)) return 'no'
+    if (!canNotify()) return 'never'
     return { granted: 'yes', default: 'ask', denied: 'no' }[Notification.permission] as 'yes'
   },
   async mayNotify() {
-    if (!('Notification' in window)) return false
+    if (!canNotify()) return false
     if (Notification.permission === 'default') await Notification.requestPermission()
     return Notification.permission === 'granted'
   },

@@ -82,7 +82,7 @@ export function AddFeed({ stay }: { stay?: boolean }) {
   const finder = useAddFeed(stay ? undefined : openFeed)
   const { text, setText, busy, problem, find } = finder
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <form
         className="flex gap-2"
         onSubmit={(event) => {
@@ -177,7 +177,7 @@ function YourFeeds() {
   )
 
   return (
-    <div className="grid gap-7">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-7">
       <AddFeed />
       {data.feeds.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">

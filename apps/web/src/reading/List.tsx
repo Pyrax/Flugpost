@@ -250,6 +250,7 @@ export function ArticleList({
                   open={article.id === route.article}
                   fresh={Boolean(home?.since && article.fetchedAt > home.since)}
                   alert={alerts.has(article.id)}
+                  underDay={showDays}
                 />
               </Fragment>
             )

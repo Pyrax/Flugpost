@@ -1,7 +1,7 @@
 import { z } from 'zod'
+import { complete as completeAddress } from '../address.ts'
 import { type Connection, readConnections, writeConnections } from '../connectors/connections.ts'
 import { connectorOf, connectors } from '../connectors/index.ts'
-import { complete as completeAddress } from '../connectors/request.ts'
 import {
   type Connector,
   groups,

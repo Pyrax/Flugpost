@@ -26,8 +26,11 @@ interface Bridge {
   leave(): void
   /** The first screen is there. */
   ready(): void
-  /** Whether the symbols of Android at the top and at the bottom should be dark. */
-  bars(isDarkAbove: boolean, isDarkBelow: boolean): void
+  /**
+   * Whether the symbols of Android at the top and at the bottom should be dark, and the color behind the page,
+   * which shows for a moment when the keyboard opens.
+   */
+  bars(isDarkAbove: boolean, isDarkBelow: boolean, ground: string): void
   remember(key: string, value: string): void
   finished(): void
 }

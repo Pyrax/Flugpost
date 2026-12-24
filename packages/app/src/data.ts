@@ -37,6 +37,7 @@ export const queries = new QueryClient({
 /** What a command reads. When one of these topics changes, its answer is loaded again. */
 const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'articles.get': ['articles', 'settings'],
+  'articles.top': ['articles', 'feeds', 'rules'],
   'home.get': ['articles', 'feeds', 'rules'],
   'feeds.list': ['feeds', 'articles'],
   'settings.get': ['settings'],

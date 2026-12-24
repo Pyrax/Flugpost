@@ -49,6 +49,8 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
   const { data: briefing } = useData('summaries.visit')
   const { data: feeds } = useData('feeds.list')
   const { data: notices } = useData('notices.list')
+  // The newest articles alone would hide the story of the morning from someone with many feeds.
+  const { data: top } = useData('articles.top')
   const list = useArticles(input)
 
   useEffect(() => {
@@ -60,24 +62,21 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
     [list.data],
   )
   const best = useMemo(() => {
-    const key = latest
-      .slice(0, 60)
-      .map(({ id }) => id)
-      .join()
+    const byId = new Map([...(top ?? []), ...latest].map((article) => [article.id, article]))
+    const key = [...(top ?? []), ...latest.slice(0, 60)].map(({ id }) => id).join()
     if (chosen.key !== key) {
       const now = Date.now()
       chosen = {
         key,
-        ids: latest
-          .slice(0, 120)
+        ids: [...new Set([...(top ?? []), ...latest.slice(0, 120)].map(({ id }) => id))]
+          .flatMap((id) => byId.get(id) ?? [])
           .map((article) => ({ id: article.id, score: score(article, now) }))
           .sort((a, b) => b.score - a.score)
           .map(({ id }) => id),
       }
     }
-    const byId = new Map(latest.map((article) => [article.id, article]))
     return chosen.ids.flatMap((id) => byId.get(id) ?? [])
-  }, [latest])
+  }, [latest, top])
 
   const outlets = useMemo(() => new Map(feeds?.feeds.map(({ id, title }) => [id, title])), [feeds])
   const alertIds = useMemo(
@@ -92,9 +91,10 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
   const lead = best.find(({ imageUrl }) => imageUrl) ?? best[0]
 
   useEffect(() => {
-    const ids = [...new Set([...(lead ? [lead.id] : []), ...latest.map(({ id }) => id)])]
+    const first = [...(lead ? [lead] : []), ...latest, ...(top ?? [])]
+    const ids = [...new Set(first.map(({ id }) => id))]
     shown.set({ list: { view: 'home' }, ids })
-  }, [latest, lead])
+  }, [latest, lead, top])
 
   const from = counts?.since
   return {

@@ -179,6 +179,32 @@ const list = command({
   },
 })
 
+const top = command({
+  summary:
+    'The stories of the last two days that matter most: new ones that many outlets report on come first',
+  effect: 'read',
+  input: z.object({ limit: z.number().int().min(1).max(50).default(12) }),
+  async run({ db, userId, now }, { limit }) {
+    const time = now()
+    const best = await db.all<{ id: string; newest: number }>(
+      `SELECT a.id, max(a.published_at) AS newest FROM articles a ${joins({ view: 'all' })}
+        WHERE ifnull(m.muted, 0) = 0 AND a.published_at > ? GROUP BY a.story_id
+        ORDER BY (1 + 0.55 * (count(DISTINCT a.feed_id) - 1)) * (1 + 0.6 * (count(a.image_url) > 0))
+          * (1 - 0.65 * (sum(ifnull(m.read, 0)) = count(*))) / (1 + (? - newest) / 36000000.0) DESC LIMIT ?`,
+      [userId, userId, time - 2 * 86_400_000, time, limit],
+    )
+    if (best.length === 0) return []
+    const rows = await db.all<RawRow>(
+      `SELECT ${columns} FROM articles a LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin}
+        WHERE a.id IN (${marks(best.length)}) ORDER BY a.published_at DESC, a.id`,
+      [userId, userId, ...best.map(({ id }) => id)],
+    )
+    const page = rows.map(toRow)
+    await attachOthers({ db, userId }, page)
+    return page
+  },
+})
+
 const toRow = ({ aiTitle, aiExcerpt, ...row }: RawRow): ArticleRow => ({
   ...row,
   read: Boolean(row.read),
@@ -383,6 +409,7 @@ const track = command({
 
 export const articleCommands = {
   'articles.list': list,
+  'articles.top': top,
   'articles.get': get,
   'articles.loadFull': loadFull,
   'articles.mark': mark,

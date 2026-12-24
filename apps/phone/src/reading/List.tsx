@@ -250,6 +250,7 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
                     show={show}
                     fresh={Boolean(home?.since && article.fetchedAt > home.since)}
                     alert={alerts.has(article.id)}
+                    underDay={view !== 'bookmarks' && view !== 'search'}
                     {...handlers}
                   />
                 ) : (

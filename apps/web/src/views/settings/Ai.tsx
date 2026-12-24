@@ -436,7 +436,8 @@ function ConnectForm({
       {form.needsUrl && (
         <Field
           label={t('Address')}
-          type="url"
+          inputMode="url"
+          autoCapitalize="none"
           required={provider.id === 'custom'}
           placeholder="https://"
           value={form.baseUrl}

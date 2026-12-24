@@ -2,7 +2,7 @@ import { htmlToText } from './content/text.ts'
 import type { Context, System } from './context.ts'
 import { chunk, type Db, first, marks, type Statement } from './db.ts'
 import { isPage, readFeed } from './feed/page.ts'
-import { articleId, type ParsedFeed } from './feed/parse.ts'
+import { articleId, type ParsedFeed, shortTitle } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
 import { type HttpResponse, mayOpen } from './http.ts'
 import { noticeStatement } from './notices.ts'
@@ -68,7 +68,10 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
     const parsed = readFeed(response.text, isPage(feed.url) ? feed.url : feed.fetch_url, now())
     const added = await storeArticles(system, feed, parsed)
     // Pages often have no dates, so only the top of the list counts as new there.
-    if (!feed.fetched_at) await markOldRead(system, feed.id, undefined, isPage(feed.url) ? 0 : 7)
+    if (!feed.fetched_at) {
+      await markOldRead(system, feed.id, undefined, isPage(feed.url) ? 0 : 7)
+      await forgetOldNames(db, feed.id, parsed.title)
+    }
     const icon =
       feed.icon_url ??
       parsed.iconUrl ??
@@ -90,6 +93,20 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
     system.emit({ type: 'changed', topics: ['feeds'] })
     return 0
   }
+}
+
+/** Another reader exports the title of a feed also when nobody gave it a name. */
+async function forgetOldNames(db: Db, id: string, title: string): Promise<void> {
+  const named = await db.all<{ user_id: string; title: string }>(
+    'SELECT user_id, title FROM subscriptions WHERE feed_id = ? AND title IS NOT NULL',
+    [id],
+  )
+  for (const { user_id, title: name } of named)
+    if (shortTitle(name) === title)
+      await db.run('UPDATE subscriptions SET title = NULL WHERE feed_id = ? AND user_id = ?', [
+        id,
+        user_id,
+      ])
 }
 
 /** A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. */

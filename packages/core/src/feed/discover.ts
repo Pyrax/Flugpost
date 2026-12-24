@@ -4,7 +4,7 @@ import { UserError } from '../context.ts'
 import type { Http } from '../http.ts'
 import { catalog } from './catalog.ts'
 import { isPage, pageMark, parsePage, readFeed } from './page.ts'
-import { type ParsedFeed, parseFeed } from './parse.ts'
+import { hostOf, type ParsedFeed, parseFeed } from './parse.ts'
 import { addressAt, addressInside, type FeedSource, sourceOf } from './sources.ts'
 
 export interface FeedCandidate {
@@ -52,8 +52,13 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
   const links = feedLinks(page.text, page.url)
   const more = known.length > 0 ? known : guesses.map((path) => new URL(path, page.url).href)
   const urls = links.length > 0 ? links : more
-  const feeds = await visit(urls, http)
-  if (feeds.length > 0 || !page.ok || source) return feeds
+  const { feeds, refused } = await visit(urls, http)
+  if (feeds.length > 0) return feeds
+  // The website has a feed and does not hand it out, or lets nobody but browsers in.
+  if (links.length > 0 && refused) throw new UserError(refusal(links[0] ?? url, refused))
+  if ('status' in page && page.status >= 400 && page.status !== 404)
+    throw new UserError(refusal(url, page.status))
+  if (!page.ok || source) return []
   try {
     return [{ ...describe(url + pageMark, parsePage(page.text, page.url)), isPage: true }]
   } catch {
@@ -61,11 +66,20 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
   }
 }
 
-async function visit(urls: string[], http: Http): Promise<FeedCandidate[]> {
+const refusal = (url: string, status: number) =>
+  `${hostOf(url)} does not let Flugpost in right now (error ${status}). Some websites only answer to browsers, or refuse servers in data centers.`
+
+/** Reads several addresses at once. When one of them was refused, the answer has the number of the error. */
+async function visit(
+  urls: string[],
+  http: Http,
+): Promise<{ feeds: FeedCandidate[]; refused?: number }> {
+  let refused: number | undefined
   const found = await Promise.all(
     urls.slice(0, 8).map(async (candidate) => {
       try {
         const response = await http(candidate)
+        if (!response.ok && response.status !== 404) refused = response.status
         const feed = response.ok ? attempt(response.text, response.url) : undefined
         return feed ? describe(candidate, feed) : undefined
       } catch {
@@ -77,7 +91,7 @@ async function visit(urls: string[], http: Http): Promise<FeedCandidate[]> {
   for (const feed of found)
     if (feed && !unique.has(feed.title + feed.articles))
       unique.set(feed.title + feed.articles, feed)
-  return [...unique.values()]
+  return { feeds: [...unique.values()], refused }
 }
 
 /** The part of a host that names the site: news.example.org and www.example.org are both example.org. */
@@ -112,7 +126,7 @@ export async function findAt(
   if (feed) return [describe(url, feed)]
   // Some addresses are pages that name their feed, such as a channel on YouTube.
   const inside = addressInside(source, page.text)
-  return visit(inside ? [inside] : feedLinks(page.text, page.url), http)
+  return (await visit(inside ? [inside] : feedLinks(page.text, page.url), http)).feeds
 }
 
 function attempt(source: string, url: string): ParsedFeed | undefined {

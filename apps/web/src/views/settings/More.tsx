@@ -373,7 +373,14 @@ function ConnectPlace({ kind, onClose }: { kind: PlaceKind; onClose: () => void 
             )}
           </div>
         ) : (
-          <Field label={t('Address')} type="url" placeholder="https://" {...field('url')} />
+          <Field
+            label={t('Address')}
+            inputMode="url"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="https://"
+            {...field('url')}
+          />
         )}
         {kind === 'server' && (
           <Field

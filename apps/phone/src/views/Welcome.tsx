@@ -11,13 +11,13 @@ import { plural, t } from '@flugpost/app/language'
 import { toasts } from '@flugpost/app/toast'
 import { languages } from '@flugpost/core'
 import { ArrowRight, Check, Plus } from 'lucide'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useOpmlFiles } from '../files.ts'
 import { around } from '../look.ts'
 import { surroundings } from '../phone.ts'
 import { navigate } from '../router.ts'
 import { useTheme } from '../themes/index.ts'
-import { Button, cx, Field, Icon, Segments, Tap } from '../ui/index.tsx'
+import { Button, cx, Field, Icon, Segments, showOnScreen, Tap } from '../ui/index.tsx'
 import { Chip } from './Discover.tsx'
 import { ThemePicker } from './settings/Appearance.tsx'
 
@@ -121,6 +121,9 @@ function ChooseFeeds({ onNext, onSkip }: { onNext: () => void; onSkip: () => voi
   const feeds = useFirstFeeds(languageFrom([surroundings().language]))
   const website = useAddFeed()
   const { count, already, chosen } = feeds
+  useEffect(() => {
+    if (website.found) showOnScreen('found-0')
+  }, [website.found])
   return (
     <Step
       key="feeds"
@@ -210,9 +213,10 @@ function ChooseFeeds({ onNext, onSkip }: { onNext: () => void; onSkip: () => voi
             {t('Add')}
           </Button>
         ) : null}
-        {website.found?.map((feed) => (
+        {website.found?.map((feed, index) => (
           <Tap
             key={feed.url}
+            id={`found-${index}`}
             onTap={() => void website.add(feed)}
             className="flex flex-row items-center gap-3 rounded-ui border border-edge px-4 py-3"
           >

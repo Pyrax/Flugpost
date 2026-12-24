@@ -217,10 +217,10 @@ async function quietly<T>(
 function problem(error: z.ZodError): string {
   const [issue] = error.issues
   if (!issue) return 'The input is not valid.'
-  // Messages written for people end with a full stop. The others name a field for developers.
-  return issue.path.length > 0 && !issue.message.endsWith('.')
-    ? `${issue.path.join('.')}: ${issue.message}`
-    : issue.message
+  // Messages written for people end with a full stop. The others are for programs and the AI, and name the field.
+  if (issue.message.endsWith('.')) return issue.message
+  const field = issue.path.join('.')
+  return field ? `“${field}” is not valid (${issue.message}).` : `${issue.message}.`
 }
 
 /** Name, description and JSON schema of every command that an AI may use, for MCP. */

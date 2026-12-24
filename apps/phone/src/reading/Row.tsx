@@ -1,4 +1,4 @@
-import { plural, shortTime, t } from '@flugpost/app/language'
+import { clock, plural, shortTime, t } from '@flugpost/app/language'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { runOnBackground, useMainThreadRef } from '@lynx-js/react'
 import type { MainThread } from '@lynx-js/types'
@@ -20,12 +20,14 @@ export function Meta({
   article: ArticleRow
   outlet: string | undefined
   alert?: boolean
-  time?: boolean
+  /** Under the heading of a day, the clock is enough. */
+  time?: boolean | 'clock'
   className?: string
 }) {
   const outlets = new Set(article.others.map(({ feedId }) => feedId))
   outlets.delete(article.feedId)
-  const source = [outlet, time && shortTime(article.publishedAt)].filter(Boolean).join(', ')
+  const at = time === 'clock' ? clock(article.publishedAt) : shortTime(article.publishedAt)
+  const source = [outlet, time && at].filter(Boolean).join(', ')
   const ai = article.ai.title ? t('AI title') : article.ai.excerpt ? t('AI summary') : ''
   // On a picture, marks in other colors would be hard to read.
   const color = (name: string) => (className === 'text-muted' ? name : '')
@@ -66,6 +68,8 @@ interface RowProps {
   show: Settings['list']
   fresh?: boolean
   alert?: boolean
+  /** There is a heading with the day above. */
+  underDay?: boolean
   onOpen: (article: ArticleRow) => void
   onMenu: (article: ArticleRow) => void
   onRead: (article: ArticleRow) => void
@@ -78,6 +82,7 @@ export const Row = memo(function Row({
   show,
   fresh,
   alert,
+  underDay,
   onOpen,
   onMenu,
   onRead,
@@ -134,7 +139,12 @@ export const Row = memo(function Row({
             </text>
           ) : null}
           <view className="mt-1.5">
-            <Meta article={article} outlet={outlet} alert={alert} time={show.date} />
+            <Meta
+              article={article}
+              outlet={outlet}
+              alert={alert}
+              time={show.date && (underDay ? 'clock' : true)}
+            />
           </view>
         </view>
         {show.image && article.imageUrl ? (

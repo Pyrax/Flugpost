@@ -145,8 +145,8 @@ class NativeModule(context: Context) : LynxModule(context) {
     }
 
     @LynxMethod
-    fun bars(isDarkAbove: Boolean, isDarkBelow: Boolean) {
-        MainActivity.get()?.bars(isDarkAbove, isDarkBelow)
+    fun bars(isDarkAbove: Boolean, isDarkBelow: Boolean, ground: String) {
+        MainActivity.get()?.bars(isDarkAbove, isDarkBelow, ground)
     }
 
     /** Values that must be there before the first screen, such as the theme. */

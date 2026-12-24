@@ -9,6 +9,17 @@ import { Icon } from './icons.tsx'
 
 export { Icon } from './icons.tsx'
 
+/** Scrolls until the element is on the screen, also above the keyboard. */
+export const showOnScreen = (id: string) =>
+  lynx
+    .createSelectorQuery()
+    .select(`#${id}`)
+    .invoke({
+      method: 'scrollIntoView',
+      params: { scrollIntoViewOptions: { behavior: 'smooth', block: 'center' } },
+    })
+    .exec()
+
 export const cx = (...names: (string | false | null | undefined)[]) =>
   names.filter(Boolean).join(' ')
 
@@ -324,6 +335,9 @@ export function Field({
     }, 320)
     return () => clearTimeout(timer)
   }, [autoFocus])
+  useEffect(() => {
+    if (problem) showOnScreen(`${id.current}-problem`)
+  }, [problem])
   const change = (event: { detail: { value: string } }) => {
     typed.current = event.detail.value
     onChange(event.detail.value)
@@ -359,7 +373,10 @@ export function Field({
         />
       )}
       {problem || hint ? (
-        <text className={cx('text-sm leading-snug', problem ? 'text-alert' : 'text-muted')}>
+        <text
+          id={`${id.current}-problem`}
+          className={cx('text-sm leading-snug', problem ? 'text-alert' : 'text-muted')}
+        >
           {problem || hint}
         </text>
       ) : null}

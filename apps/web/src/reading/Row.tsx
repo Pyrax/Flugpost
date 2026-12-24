@@ -1,5 +1,5 @@
 import { langOf } from '@flugpost/app/content'
-import { plural, shortTime, t } from '@flugpost/app/language'
+import { clock, plural, shortTime, t } from '@flugpost/app/language'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { Bookmark, NotebookPen } from 'lucide-react'
 import { memo } from 'react'
@@ -17,7 +17,8 @@ export function Meta({
   article: ArticleRow
   outlet: string | undefined
   alert?: boolean
-  time?: boolean
+  /** Under the heading of a day, the clock is enough. */
+  time?: boolean | 'clock'
   className?: string
 }) {
   const outlets = new Set(article.others.map(({ feedId }) => feedId))
@@ -30,7 +31,7 @@ export function Meta({
         {outlet && time && ', '}
         {time && (
           <time dateTime={new Date(article.publishedAt).toISOString()}>
-            {shortTime(article.publishedAt)}
+            {time === 'clock' ? clock(article.publishedAt) : shortTime(article.publishedAt)}
           </time>
         )}
       </span>
@@ -59,6 +60,7 @@ export const Row = memo(function Row({
   open,
   fresh,
   alert,
+  underDay,
 }: {
   article: ArticleRow
   /** The list this row belongs to. The article opens on top of it. */
@@ -68,6 +70,8 @@ export const Row = memo(function Row({
   open?: boolean
   fresh?: boolean
   alert?: boolean
+  /** There is a heading with the day above. */
+  underDay?: boolean
 }) {
   const title = article.title || article.excerpt || t('Untitled')
   return (
@@ -98,7 +102,12 @@ export const Row = memo(function Row({
             {article.excerpt}
           </span>
         )}
-        <Meta article={article} outlet={outlet} alert={alert} time={show.date} />
+        <Meta
+          article={article}
+          outlet={outlet}
+          alert={alert}
+          time={show.date && (underDay ? 'clock' : true)}
+        />
       </span>
       {show.image && <Photo src={article.imageUrl} />}
     </a>

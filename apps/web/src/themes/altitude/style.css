@@ -22,9 +22,9 @@
     inset: 0;
     background: linear-gradient(
       to bottom,
-      color-mix(in oklab, var(--scrim) 86%, transparent),
-      color-mix(in oklab, var(--scrim) 58%, transparent) 55%,
-      color-mix(in oklab, var(--scrim) 10%, transparent)
+      color-mix(in oklab, var(--scrim) 88%, transparent),
+      color-mix(in oklab, var(--scrim) var(--veil, 74%), transparent) 55%,
+      color-mix(in oklab, var(--scrim) var(--veil, 48%), transparent)
     );
   }
   .brand {
@@ -52,6 +52,8 @@
   .app:has(.reading[data-tree="true"]) {
     @media (min-width: 1181px) {
       --scene-w: var(--tree);
+      /* Names of feeds stand all the way down, so the clouds stay calm behind them. */
+      --veil: 78%;
       > .scene {
         width: var(--tree);
         height: auto;

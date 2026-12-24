@@ -36,6 +36,7 @@ test('subscribes, merges the same story, searches and marks as read', async () =
     'Old recipe for bread',
   ])
   expect(articles[0]?.others).toHaveLength(1)
+  expect(await client.call('articles.top', {})).toEqual(articles.slice(0, 1))
 
   const found = await client.call('articles.list', { query: 'harb' })
   expect(found.articles).toHaveLength(2)
@@ -58,6 +59,9 @@ test('finds the feed behind a website and explains what went wrong', async () =>
   })
   await expect(client.call('feeds.add', { url: 'https://empty.example' })).rejects.toThrow(
     'No feed was found',
+  )
+  await expect(client.call('feeds.find', { url: ' ' })).rejects.toThrow(
+    'Enter the address of a website or feed, such as example.com.',
   )
 })
 
@@ -115,6 +119,25 @@ test('keeps folders and feeds through OPML', async () => {
   const [row] = opml.match(/<outline[^>]*xmlUrl[^>]*>/) ?? []
   expect(readOpml(opml.replace('</body>', `${row}</body>`))).toMatchObject([
     { url: alpha, folder: 'World' },
+  ])
+})
+
+test('keeps the names that people gave their feeds in another reader', async () => {
+  const slogan = 'Alpha Daily - everything that is new, every single day'
+  const { client, pass, engine } = await setup({
+    [alpha]: rss(slogan, [{ title: 'One' }]),
+    [beta]: rss('Beta', [{ title: 'Two' }]),
+  })
+  const row = (title: string, url: string) => `<outline text="${title}" xmlUrl="${url}"/>`
+  await client.call('feeds.import', {
+    opml: `<opml version="2.0"><body>${row(slogan, alpha)}${row('News: everything from my old school', beta)}</body></opml>`,
+  })
+  pass(1)
+  await engine.tick()
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds.map(({ title }) => title)).toEqual([
+    'Alpha Daily',
+    'News: everything from my old school',
   ])
 })
 

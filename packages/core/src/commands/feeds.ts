@@ -3,7 +3,7 @@ import { type Context, command, UserError } from '../context.ts'
 import { chunk, first, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
-import { feedId, hostOf, shortTitle } from '../feed/parse.ts'
+import { feedId, hostOf } from '../feed/parse.ts'
 import { sourceOfShort } from '../feed/sources.ts'
 import { newId } from '../id.ts'
 import { readOpml, writeOpml } from '../opml.ts'
@@ -93,11 +93,14 @@ const list = command({
   },
 })
 
+const howToAdd = 'Enter the address of a website or feed, such as example.com.'
+const website = z.string().trim().min(1, howToAdd).max(2000, howToAdd)
+
 const find = command({
   summary:
     'Find the feeds behind a web address, a short form such as r/linux, or the name of a well-known outlet',
   effect: 'read',
-  input: z.object({ url: z.string().trim().min(3).max(2000) }),
+  input: z.object({ url: website }),
   async run({ http }, { url }): Promise<{ feeds: FeedCandidate[] }> {
     try {
       const source = sourceOfShort(url)
@@ -109,7 +112,7 @@ const find = command({
         )
         if (feeds.length > 0)
           return { feeds: feeds.slice(0, 8).map((feed) => ({ ...feed, description: feed.about })) }
-        throw new UserError('Enter the address of a website or feed, such as example.com.')
+        throw new UserError(howToAdd)
       }
       return { feeds: await discover(url, http) }
     } catch (error) {
@@ -166,7 +169,7 @@ const add = command({
   summary: 'Subscribe to a feed. Accepts the address of a feed or of a website that has one.',
   effect: 'write',
   input: z.object({
-    url: z.string().trim().min(3).max(2000),
+    url: website,
     folderId: z.string().nullish(),
     title: z.string().trim().max(200).optional(),
   }),
@@ -309,7 +312,7 @@ const importOpml = command({
         folders.set(name, (await addFolder.run(context, { name: feed.folder })).id)
       const result = await subscribe(context, {
         ...feed,
-        name: feed.title && shortTitle(feed.title),
+        name: feed.title,
         folderId: name ? folders.get(name) : null,
       })
       if (result.isNew) added++

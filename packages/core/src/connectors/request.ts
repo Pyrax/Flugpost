@@ -1,5 +1,6 @@
+import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
-import { type HttpResponse, isAtHome } from '../http.ts'
+import type { HttpResponse } from '../http.ts'
 import { asHtml, asText } from './formats.ts'
 import type { Item, Request } from './types.ts'
 
@@ -70,12 +71,6 @@ export const parsed = <T>(response: HttpResponse): T => {
 /** Joins an address that a person typed with a path. */
 export const at = (address: string, path: string) =>
   `${complete(address).replace(/\/+$/, '')}${path}`
-
-/** Services at home rarely have a certificate. */
-export const complete = (address: string) =>
-  /^https?:\/\//i.test(address)
-    ? address
-    : `${isAtHome(`http://${address}`) ? 'http' : 'https'}://${address}`
 
 export const bearer = (key = '') => ({ Authorization: `Bearer ${key}` })
 

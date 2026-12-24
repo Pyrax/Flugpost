@@ -169,6 +169,7 @@ function FrontPage({ home: model }: { home: HomeModel }) {
                   show={show}
                   fresh={model.isFresh(article)}
                   alert={model.isAlert(article)}
+                  underDay
                   {...handlers}
                 />
               ) : (

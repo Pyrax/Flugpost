@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { webAddress } from '../address.ts'
 import { connect } from '../ai/anthropic.ts'
 import { ask, askFor, readJson } from '../ai/ask.ts'
 import {
@@ -121,9 +122,7 @@ const addConnection = command({
   input: z.object({
     provider: z.string(),
     name: z.string().trim().max(60).optional(),
-    baseUrl: z
-      .url({ protocol: /^https?$/, error: 'Enter a full address that starts with https://' })
-      .optional(),
+    baseUrl: webAddress.optional(),
     key: z.string().trim().max(500).optional(),
     shared: z
       .boolean()

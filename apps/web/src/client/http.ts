@@ -94,6 +94,7 @@ export function httpClient(base = './api', onSignedOut: () => void = () => {}): 
 /** Answers that are kept for reading without a connection. */
 const kept = new Set([
   'articles.list',
+  'articles.top',
   'articles.get',
   'feeds.list',
   'home.get',
