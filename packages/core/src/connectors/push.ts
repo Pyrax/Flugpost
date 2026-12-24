@@ -1,12 +1,20 @@
-import { UserError } from '../context.ts'
+import { complete } from '../address.ts'
+import { type Context, UserError } from '../context.ts'
 import { mailOf } from './mail.ts'
-import { at, bearer, request } from './request.ts'
-import { bodyOf, cut, ifShort, linkOf, plain, shortOf } from './texts.ts'
+import { at, bearer, parsed, request } from './request.ts'
+import { bodyOf, cut, cutBytes, ifShort, linkOf, plain, shortOf } from './texts.ts'
 import type { Connector } from './types.ts'
 
 const suggests = { alerts: true, summaries: true }
 const key = { id: 'key', label: 'Key', secret: true }
 const webhook = { id: 'url', label: 'Webhook address', secret: true }
+
+/** The actions of Home Assistant that send a notification. Each phone has its own. */
+const notifiersOf = async (context: Context, url: string, key?: string) =>
+  parsed<{ domain: string; services: object }[]>(
+    await request(context, at(url, '/api/services'), { method: 'GET', headers: bearer(key) }),
+  ).flatMap(({ domain, services }) => (domain === 'notify' ? Object.keys(services) : []))
+const isPhone = (name: string) => name.startsWith('mobile_app_')
 
 export const push: Connector[] = [
   {
@@ -50,13 +58,14 @@ export const push: Connector[] = [
     suggests: { alerts: true, news: true, summaries: true },
     async send(context, { url = '', key }, item) {
       const { origin, pathname } = new URL(at(url, ''))
-      const topic = pathname.split('/').filter(Boolean).at(-1)
-      if (!topic) throw new UserError('Enter the address with the topic, such as ntfy.sh/news-7f3.')
+      const [topic, ...more] = pathname.split('/').filter(Boolean)
+      if (!topic || more.length > 0)
+        throw new UserError('Enter the address with the topic, such as ntfy.sh/news-7f3.')
       await request(context, origin, {
         headers: key ? bearer(key) : {},
         json: {
           topic,
-          title: item.title,
+          title: cutBytes(item.title, 1000),
           message: shortOf(item, 1200),
           click: linkOf(item, context),
           priority: item.kind === 'alert' ? 4 : 3,
@@ -76,7 +85,7 @@ export const push: Connector[] = [
     ],
     suggests: { alerts: true },
     async send(context, { user, key }, item) {
-      await request(context, 'https://api.pushover.net/1/messages.json', {
+      const { text } = await request(context, 'https://api.pushover.net/1/messages.json', {
         json: {
           token: key,
           user,
@@ -86,6 +95,11 @@ export const push: Connector[] = [
           url_title: item.url ? 'Read the article' : undefined,
         },
       })
+      // Pushover accepts a message that no device can receive, and only mentions it in the answer.
+      if (/no active devices/i.test(text))
+        throw new UserError(
+          'Pushover has no active device for this user key. Open the Pushover app on your phone and sign in.',
+        )
     },
   },
   {
@@ -113,12 +127,14 @@ export const push: Connector[] = [
     id: 'bark',
     name: 'Bark',
     group: 'push',
-    help: 'A free app for iPhones. Copy the address it shows, with your key in it.',
+    help: 'A free app for iPhones. Open the server list in the app, tap your server and choose Copy Address and Key.',
     link: 'https://apps.apple.com/app/id1403753865',
     fields: [{ ...webhook, label: 'Address from the app', placeholder: 'https://api.day.app/…' }],
     suggests,
     async prepare(_, values) {
-      const [, server, device] = /^(https?:\/\/[^/]+)\/([\w-]{8,})/.exec(values.url ?? '') ?? []
+      // An own server can be in a folder, and the app copies two slashes when its address was typed with one.
+      const [, server, device] =
+        /^(https?:\/\/[^/]+(?:\/+[\w.-]{1,7})*)\/+([\w-]{8,})/.exec(values.url ?? '') ?? []
       if (!device) throw new UserError('Copy the whole address, with the key at its end.')
       return { ...values, server: `${server}/push`, device }
     },
@@ -128,10 +144,22 @@ export const push: Connector[] = [
           device_key: device,
           title: item.title,
           body: shortOf(item, 1000),
-          url: item.url ?? undefined,
+          url: linkOf(item, context),
           group: 'Flugpost',
           level: item.kind === 'alert' ? 'timeSensitive' : 'active',
         },
+      }).catch((error: Error) => {
+        if (/ error 418/.test(error.message))
+          throw new UserError(
+            'This server wants a name and password. Write them into the address, such as https://name:password@bark.example.org/key.',
+          )
+        // Bark speaks of a device token, which nobody has ever seen.
+        const isGone = /token (?:invalid|from database)|no rows in|BadDeviceToken|Unregistered/i
+        if (isGone.test(error.message))
+          throw new UserError(
+            'Bark does not know this key any more. Copy the address from the app again and enter it here.',
+          )
+        throw error
       })
     },
   },
@@ -161,13 +189,29 @@ export const push: Connector[] = [
     id: 'home-assistant',
     name: 'Home Assistant',
     group: 'push',
-    help: 'Sends a notification to your phones. Create a long-lived access token in your profile, under Security.',
+    help: 'Sends a notification to your phones. Create a long-lived access token in your profile, under Security. The action notify reaches every phone, and one such as notify.mobile_app_pixel_8 only that phone.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'http://homeassistant.local:8123' },
       { ...key, label: 'Access token' },
-      { id: 'service', label: 'Service', value: 'notify' },
+      { id: 'service', label: 'Action', value: 'notify' },
     ],
     suggests: { alerts: true },
+    async prepare(context, values) {
+      // Pages of Home Assistant have paths, but it always lives at the root of its address.
+      const { origin } = new URL(complete(values.url ?? ''))
+      const service = (values.service ?? '').toLowerCase().replace(/^notify\./, '')
+      const names = await notifiersOf(context, origin, values.key)
+      // Without a phone, notify.notify answers as if everything went well and reaches nobody.
+      if (service === 'notify' && !names.some(isPhone))
+        throw new UserError(
+          'Home Assistant has no phone to notify. Sign in to its app on your phone and allow notifications there, then try again.',
+        )
+      if (!names.includes(service))
+        throw new UserError(
+          `Home Assistant has no action notify.${service}. Enter one of these: ${names.filter((name) => name !== 'send_message').join(', ')}.`,
+        )
+      return { ...values, url: origin, service }
+    },
     async send(context, { url = '', key, service = 'notify' }, item) {
       const name = service.replace(/^notify\./, '')
       await request(context, at(url, `/api/services/notify/${encodeURIComponent(name)}`), {
@@ -177,6 +221,12 @@ export const push: Connector[] = [
           message: shortOf(item, 1000),
           data: { url: linkOf(item, context), clickAction: linkOf(item, context) },
         },
+      }).catch(async (error: Error) => {
+        // One phone of several is away. The others have the message, and another try would ring them again.
+        const away = /Device\(s\) with webhook id\(s\) (.+) not connected/.exec(error.message)?.[1]
+        if (name !== 'notify' || !away) throw error
+        const phones = (await notifiersOf(context, url, key)).filter(isPhone)
+        if (phones.length <= away.split(',').length) throw error
       })
     },
   },
@@ -184,7 +234,7 @@ export const push: Connector[] = [
     id: 'apprise',
     name: 'Apprise',
     group: 'push',
-    help: 'Reaches over 100 more services through an Apprise server of yours. Enter the address of a saved configuration.',
+    help: 'Reaches over 100 more services through an Apprise server of yours. Enter its address with /notify/ and the name of a saved configuration. If the server wants a name and password, write them into the address, such as http://name:password@apprise.local:8000/notify/flugpost.',
     link: 'https://github.com/caronc/apprise-api',
     fields: [
       {
@@ -196,13 +246,21 @@ export const push: Connector[] = [
       { id: 'tag', label: 'Tag', optional: true },
     ],
     suggests: { alerts: true },
+    async prepare(_, values) {
+      // The page of a configuration only gives it out again, which looks like a success.
+      const url = at(values.url ?? '', '').replace(/\/(?:cfg|get)\/(?=[\w-]+$)/, '/notify/')
+      if (!/\/notify(\/|$)/.test(url))
+        throw new UserError('Enter the address with /notify/ and the name of your configuration.')
+      return { ...values, url }
+    },
     async send(context, { url = '', tag }, item) {
       await request(context, at(url, ''), {
         json: {
           title: item.title,
           body: [bodyOf(item, 4000), item.url].filter(Boolean).join('\n\n') || item.title,
           type: item.kind === 'alert' ? 'warning' : 'info',
-          format: 'markdown',
+          // Only a summary is Markdown. Apprise escapes plain text itself where a service needs it.
+          format: item.kind === 'summary' ? 'markdown' : 'text',
           ...(tag ? { tag } : {}),
         },
       })

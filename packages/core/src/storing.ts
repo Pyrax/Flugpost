@@ -46,6 +46,7 @@ export async function storeArticles(
       publishedAt: article.publishedAt ?? now - index * 1000,
     }),
   )
+  await keepOldIds(db, feed, incoming)
   const { fresh, edited } = await compare(db, feed, incoming, now)
   const items = await toItems(db, feed, fresh, now, round)
   const news = fresh.map((article, index) => ({ ...article, item: items[index] as StoryItem }))
@@ -65,6 +66,17 @@ export async function storeArticles(
   }
   if (fresh.length > 0) await adoptCopies(db, feed)
   return fresh.length
+}
+
+/** Papers that arXiv had revised before they first came here were once stored under the number of that revision. */
+async function keepOldIds(db: Db, feed: Target, incoming: Incoming[]): Promise<void> {
+  if (!incoming.some(({ guid }) => guid.includes('//arxiv.org/abs/'))) return
+  const revised = await db.all<{ id: string; guid: string }>(
+    "SELECT id, guid FROM articles WHERE feed_id = ? AND guid NOT LIKE '%v1'",
+    [feed.id],
+  )
+  const ids = new Map(revised.map(({ id, guid }) => [guid.replace(/v\d+$/, 'v1'), id]))
+  for (const article of incoming) article.id = ids.get(article.guid) ?? article.id
 }
 
 /** Tells apart what is new, what was edited and what needs no work. */

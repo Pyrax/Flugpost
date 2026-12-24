@@ -50,6 +50,8 @@ interface Due {
   tries: number
   /** True when it arrived once and something changed since. */
   isAgain: number
+  /** True when only some of the services behind Apprise got it the last time. */
+  wasPartial: number
 }
 
 async function targetsOf(context: Context, settings: Settings): Promise<Target[]> {
@@ -100,6 +102,8 @@ async function sendItem(
   isAgain = false,
 ): Promise<void> {
   const log = logOf(context, id)
+  // An older version sent it without keeping its id. Sent as a change, it would be there twice.
+  if (isAgain && connector.addsTwice && !(await log.find(item.id))) return
   if (connector.updates || connector.group !== 'notes' || item.kind !== 'article')
     return connector.send(context, values, item, log)
   // Where nothing can be changed later, a new note is sent on its own.
@@ -192,7 +196,7 @@ function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): P
         WHERE user_id = ? AND created_at > ? AND deleted = 0 AND kind <> 'visit'`
   })
   return db.all<Due>(
-    `SELECT x.kind, x.id, x.time, ifnull(d.tries, 0) AS tries, d.version IS NOT NULL AS isAgain
+    `SELECT x.kind, x.id, x.time, ifnull(d.tries, 0) AS tries, d.version IS NOT NULL AS isAgain, ifnull(d.error LIKE '%answered with error 424%', 0) AS wasPartial
       FROM (${selects.join(' UNION ALL ')}) x LEFT JOIN deliveries d ON d.user_id = ? AND d.target = ? AND d.item_id = x.id
       WHERE (d.item_id IS NULL AND x.is_new) OR d.retry_at <= ? ${updates ? "OR (x.kind = 'article' AND d.error IS NULL AND d.version < x.time)" : ''}
       ORDER BY x.time LIMIT 20`,
@@ -261,10 +265,14 @@ async function deliverTo(context: Context, target: Target): Promise<void> {
     } catch (error) {
       if (!(error instanceof UserError)) console.error('Flugpost: a delivery failed.', error)
       const message = messageOf(error)
-      const tries = entry.tries + 1
-      const retryAt = context.now() + Math.min(6 * 60, 2 ** tries) * minute
-      const isOver =
-        tries >= target.maxTries || (entry.kind === 'notice' && retryAt > entry.time + day)
+      // Some services behind Apprise failed. The others get the same message with every try, so there are only a few,
+      // with long pauses, because all of them can also be away for a while.
+      const isPartial = error instanceof UserError && error.status === 424
+      // A try before that, when Apprise itself was away, reached nobody and does not count.
+      const tries = isPartial && !entry.wasPartial ? 1 : entry.tries + 1
+      const retryAt = context.now() + Math.min(6 * 60, (isPartial ? 12 : 2) ** tries) * minute
+      const most = isPartial ? 3 : target.maxTries
+      const isOver = tries >= most || (entry.kind === 'notice' && retryAt > entry.time + day)
       await remember(context, target.id, entry, {
         message,
         tries,

@@ -63,16 +63,23 @@ async function listOpenAi({ host }: Context, target: Target): Promise<string[]> 
   }
   const response = await host.fetch(urlOf(target, '/models'), { headers })
   if (!response.ok) throw refusal(provider, response.status, await detailOf(response))
-  const strange = new UserError(`${provider.name} answered, but not like an AI. Check the address.`)
-  const body = (await response.json().catch((error) => {
-    throw error instanceof SyntaxError ? strange : error
-  })) as { data?: { id: string; type?: string }[]; error?: unknown } | { id: string }[]
+  const body = (await jsonOf(response, provider)) as
+    | { data?: { id: string; type?: string }[]; error?: unknown }
+    | { id: string }[]
   // Together sends the list without anything around it.
   if (Array.isArray(body)) return namesIn(body)
   // LM Studio answers 200 with an error to an address it does not know.
-  if (body.error) throw strange
+  if (body.error) throw strange(provider)
   return namesIn(body.data ?? [])
 }
+
+const strange = ({ name }: Provider) =>
+  new UserError(`${name} answered, but not like an AI. Check the address.`)
+
+const jsonOf = (response: Response, provider: Provider): Promise<unknown> =>
+  response.json().catch((error) => {
+    throw error instanceof SyntaxError ? strange(provider) : error
+  })
 
 const namesIn = (list: { id: string; type?: string }[]): string[] =>
   list
@@ -97,9 +104,10 @@ async function listCloudflare({ host }: Context, target: Target): Promise<string
 async function listOllama({ host }: Context, target: Target): Promise<string[]> {
   const response = await host.fetch(urlBeside(target, '/api/tags'), { headers: headersOf(target) })
   if (!response.ok) throw refusal(target.provider, response.status, await detailOf(response))
-  const { models } = (await response.json()) as {
-    models?: { name: string; remote_host?: string; capabilities?: string[] }[]
+  const { models } = (await jsonOf(response, target.provider)) as {
+    models?: { name: string; remote_host?: string; capabilities?: string[] }[] | null
   }
+  if (models === undefined) throw strange(target.provider)
   return (models ?? [])
     .filter(
       ({ name, remote_host, capabilities }) =>

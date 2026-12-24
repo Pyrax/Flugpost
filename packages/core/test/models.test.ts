@@ -18,11 +18,12 @@ async function connected(
 ) {
   const asked: { url: string; body: any; headers: Record<string, string> }[] = []
   const fetch: Host['fetch'] = async (url, init) => {
-    if (init?.method !== 'POST')
-      return Response.json(typeof listed === 'function' ? listed(url) : listed, {
-        // The client of Claude looks at this.
-        headers: { 'Content-Type': 'application/json' },
-      })
+    if (init?.method !== 'POST') {
+      const list = typeof listed === 'function' ? listed(url) : listed
+      // The client of Claude looks at the type.
+      const headers = { 'Content-Type': 'application/json' }
+      return list instanceof Response ? list : Response.json(list, { headers })
+    }
     const body = JSON.parse(String(init.body))
     const headers = Object.fromEntries(
       new Headers(init.headers as Record<string, string>).entries(),
@@ -292,6 +293,49 @@ test('suggests what is loaded in LM Studio, and notices a wrong address', async 
   await expect(
     connected('lm-studio', { listed: { error: 'Unexpected endpoint or method.' } }),
   ).rejects.toThrow('Check the address.')
+  await expect(connected('ollama', { listed: () => new Response('<p>Chat</p>') })).rejects.toThrow(
+    'Check the address.',
+  )
+  for (const [provider, typed] of [
+    ['lm-studio', 'http://localhost:1234/v1/chat/completions'],
+    ['ollama', 'http://localhost:11434/api/chat'],
+  ] as const) {
+    const seen: string[] = []
+    await connected(provider, {
+      baseUrl: typed,
+      listed: (url: string) => {
+        seen.push(new URL(url).pathname)
+        return { models: [{ name: 'gemma', key: 'gemma', type: 'llm' }] }
+      },
+    })
+    expect(seen[0]).toBe(provider === 'ollama' ? '/api/tags' : '/api/v1/models')
+  }
+})
+
+test('asks again about an alert after a bad answer, but not for ever', async () => {
+  const feed = 'https://alpha.example/feed'
+  for (const isMended of [true, false]) {
+    let isGood = false
+    const { asked, client, engine, pages, pass, use } = await connected('openrouter', {
+      reply: () => (isGood ? { answers: { article_0: { noul: 0.9 } } } : { answers: {} }),
+    })
+    pages[feed] = rss('Alpha', [{ title: 'Old news' }])
+    await client.call('settings.update', { ai: { titles: 'never' }, digests: { daily: false } })
+    await client.call('feeds.add', { url: feed })
+    await client.call('rules.save', { kind: 'alert', name: 'Attacks', spec: { question: 'One?' } })
+    await use('~typesafe/jev-latest', 'decisions')
+    pages[feed] = rss('Alpha', [{ title: 'Hackers stop a factory' }])
+    pass(60)
+    await engine.tick()
+    isGood = isMended
+    for (let minute = 0; minute < 180; minute++) {
+      pass(1)
+      await engine.tick()
+    }
+    const alerts = (await client.call('notices.list', {})).filter(({ kind }) => kind === 'alert')
+    expect(alerts).toHaveLength(isMended ? 1 : 0)
+    expect(asked.length).toBeLessThan(10)
+  }
 })
 
 test('sends only decision models to the address for decisions', async () => {

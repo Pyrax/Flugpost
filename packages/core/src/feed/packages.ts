@@ -1,4 +1,5 @@
 import type { Http } from '../http.ts'
+import { projectAtNpm } from './sources/development.ts'
 import { addressAt, sources } from './sources.ts'
 
 /** Where packages come from, by the id of the service that announces new versions of them. */
@@ -292,13 +293,6 @@ export async function releasesOf({ kind, name }: Package, http: Http): Promise<s
   const source = sources.find(({ id }) => id === kind)
   if (!source) return undefined
   if (kind !== 'npm') return addressAt(source, name)
-  const answer = await http(
-    `https://registry.npmjs.org/${encodeURIComponent(name).replace(/^%40/, '@')}/latest`,
-  )
-  const project = answer.ok
-    ? /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?(?:["/#]|$)/.exec(
-        JSON.stringify(JSON.parse(answer.text).repository ?? ''),
-      )?.[1]
-    : undefined
+  const project = await projectAtNpm(name, http)
   return project && `https://github.com/${project}/releases.atom`
 }

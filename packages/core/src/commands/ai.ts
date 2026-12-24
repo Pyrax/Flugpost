@@ -80,7 +80,9 @@ function addressOf(provider: Provider, typed?: string, account = ''): string | u
     return provider.baseUrl?.replace('ACCOUNT_ID', id.toLowerCase())
   }
   // These programs show their address without the end that other apps need.
-  return provider.privacy === 'local' ? typed?.replace(/(\/api)?(\/v1)?\/*$/, '/v1') : typed
+  return provider.privacy === 'local'
+    ? typed?.replace(/(\/api(\/chat)?)?(\/v1(\/chat(\/completions)?)?)?\/*$/, '/v1')
+    : typed
 }
 
 const addConnection = command({

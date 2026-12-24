@@ -310,9 +310,14 @@ test('knows how to talk to every service', async () => {
   const requests: string[] = []
   const bodies: Record<string, string> = {}
   const entry = { id: 3, name: 'me@my.example', title: 'me@my.example' }
+  const columns = ['Title', 'Link', 'Text', 'Outlet', 'Tags'].map((name) => ({ name }))
   /** Services that are asked for a list first, to find what the person named. */
   const lists: Record<string, unknown> = {
     'webexapis.com/v1/rooms': { items: [entry] },
+    '/v1/groups/': [{ ...entry, member: true }],
+    'api/services': [{ domain: 'notify', services: { notify: {}, mobile_app_pixel: {} } }],
+    'fields/table': columns,
+    'coda.io/apis/v1/docs': { id: 'grid', items: columns },
     'api.linear.app': { data: { teams: { nodes: [entry] } } },
     'api.trello.com/1/boards': [entry],
     'api/v1/projects?': [{ id: 3, title: 'inbox' }],
@@ -320,7 +325,7 @@ test('knows how to talk to every service', async () => {
     'collections.list': { data: [entry] },
     'api/books': { data: [entry] },
     lsNotebooks: { data: { notebooks: [entry] } },
-    'api/admin/projects': [{ ...entry, shortName: 'NEWS' }],
+    'api/admin/projects': [{ ...entry, shortName: 'me@my.example' }],
     'api.monday.com': { data: { create_item: { id: '7' }, create_update: { id: '8' } } },
     'notion.com/v1/databases': { data_sources: [{ id: 'table' }] },
     'notion.com/v1/data_sources': {
@@ -342,6 +347,7 @@ test('knows how to talk to every service', async () => {
     access_token: 't',
     userID: 5,
     sha: 'abc',
+    result_code: 'done',
     content: {},
     items: [],
     data: [],
@@ -356,11 +362,13 @@ test('knows how to talk to every service', async () => {
       return { ok: false, status: 404, url, text: '', headers: new Headers() }
     const list = Object.entries(lists).find(([part]) => url.includes(part))?.[1]
     const text = list ? JSON.stringify(list) : answer
-    return { ok: true, status: 200, url, text, headers: new Headers() }
+    const status = url.includes('/wp/v2/posts') ? 201 : 200
+    return { ok: true, status, url, text, headers: new Headers() }
   }
   const context = forUser({ ...engine.system, http }, 'local')
   const places: Record<string, string> = {
     ntfy: 'https://ntfy.sh/mine',
+    apprise: 'http://apprise.local:8000/notify/flugpost',
     notion: `Notes-${'0a'.repeat(16)}`,
     asana: 'https://app.asana.com/0/1200000001/list',
     clickup: 'https://app.clickup.com/9001/v/l/8cb-901100123456-1',

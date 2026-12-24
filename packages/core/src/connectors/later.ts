@@ -1,13 +1,32 @@
+import { UserError } from '../context.ts'
 import { asHtml } from './formats.ts'
 import { at, basic, bearer, formOf, parsed, request } from './request.ts'
-import { withNote } from './texts.ts'
+import { cut, withNote } from './texts.ts'
 import type { Connector } from './types.ts'
 
 const address = (placeholder: string) => ({ id: 'url', label: 'Address', placeholder })
 const key = { id: 'key', label: 'Key', secret: true }
 const suggests = { bookmarks: true }
 
-/** Services that keep articles for later. They get the address and load the article on their own. */
+/** Cuts to what fits into an address, where a letter of Russian takes six characters and one of Japanese nine. */
+const fitting = (text: string, most: number) => {
+  let kept = ''
+  let size = 9 // The sign for what is missing.
+  for (const char of text) {
+    size += encodeURIComponent(char).length
+    if (size > most) return kept && `${kept.trimEnd()}…`
+    kept += char
+  }
+  return kept
+}
+
+/** A comma starts the next tag there, and the names of rules have some. */
+const inOneWord = (tag: string) => tag.replace(/[\s,]+/g, '-')
+
+/**
+ * Services that keep articles for later. They get the address and load the article on their own. A later note changes the
+ * entry that is there already, and what a person deleted there is saved anew.
+ */
 export const later: Connector[] = [
   {
     id: 'readwise',
@@ -23,12 +42,14 @@ export const later: Connector[] = [
       const headers = { Authorization: `Token ${key}` }
       const known = (await log.find(item.id))?.path
       if (known) {
-        await request(context, `https://readwise.io/api/v3/update/${known}/`, {
+        const { ok } = await request(context, `https://readwise.io/api/v3/update/${known}/`, {
           method: 'PATCH',
           headers,
-          json: { notes: item.note ?? '', tags: item.tags },
+          // Tags would replace the ones that the person gave it there.
+          json: { notes: item.note ?? '' },
+          expects: 404,
         })
-        return
+        if (ok) return
       }
       const answer = await request(context, 'https://readwise.io/api/v3/save/', {
         headers,
@@ -61,10 +82,12 @@ export const later: Connector[] = [
     ],
     suggests,
     async send(context, { user, password }, item) {
-      await request(context, 'https://www.instapaper.com/api/add', {
+      const { status } = await request(context, 'https://www.instapaper.com/api/add', {
         headers: basic(user, password),
-        form: { url: item.url ?? '', title: item.title, selection: withNote(item).slice(0, 1000) },
+        form: { url: item.url ?? '', title: item.title, selection: cut(withNote(item), 1000) },
+        expects: 403,
       })
+      if (status === 403) throw new UserError('Instapaper did not accept the name or password.')
     },
   },
   {
@@ -78,22 +101,24 @@ export const later: Connector[] = [
     updates: true,
     async send(context, { key }, item, log) {
       const address = 'https://api.raindrop.io/rest/v1/raindrop'
+      const note = cut(item.note ?? '', 10_000)
       const known = (await log.find(item.id))?.path
       if (known) {
-        await request(context, `${address}/${known}`, {
+        const { ok } = await request(context, `${address}/${known}`, {
           method: 'PUT',
           headers: bearer(key),
-          json: { note: item.note ?? '', tags: item.tags },
+          json: { note },
+          expects: 404,
         })
-        return
+        if (ok) return
       }
       const answer = await request(context, address, {
         headers: bearer(key),
         json: {
           link: item.url,
-          title: item.title,
-          excerpt: item.text.slice(0, 10_000),
-          note: item.note ?? '',
+          title: cut(item.title, 1000),
+          excerpt: cut(item.text, 10_000),
+          note,
           tags: item.tags,
           pleaseParse: {},
         },
@@ -106,22 +131,29 @@ export const later: Connector[] = [
     id: 'pinboard',
     name: 'Pinboard',
     group: 'later',
-    help: 'Copy the API token from this page. It looks like name:1234.',
+    help: 'Copy the API token from this page. It looks like name:1234. Everyone can see your bookmarks and notes there, unless you made them private in the settings of Pinboard.',
     link: 'https://pinboard.in/settings/password',
     fields: [{ ...key, label: 'API token' }],
     suggests,
     // The same address replaces the old entry there.
     updates: true,
     async send(context, { key = '' }, item) {
-      const query = formOf({
+      const fields = {
         auth_token: key,
         url: item.url ?? '',
-        description: item.title.slice(0, 255),
-        extended: withNote(item).slice(0, 5000),
-        tags: item.tags.map((tag) => tag.replace(/\s+/g, '-')).join(' '),
+        description: cut(item.title, 255),
+        tags: item.tags.map(inOneWord).join(' '),
         format: 'json',
-      })
-      await request(context, `https://api.pinboard.in/v1/posts/add?${query}`, { method: 'GET' })
+      }
+      // Everything travels in the address, and Pinboard refuses one with more than about 4100 characters.
+      const extended = fitting(withNote(item), 3900 - formOf(fields).length)
+      const query = formOf({ ...fields, extended })
+      const { result_code: result } = parsed<{ result_code?: string }>(
+        await request(context, `https://api.pinboard.in/v1/posts/add?${query}`, { method: 'GET' }),
+      )
+      // It can also answer with a success when nothing was saved.
+      if (result !== 'done')
+        throw new UserError(`Pinboard did not save this${result ? `: ${result}` : ''}.`)
     },
   },
   {
@@ -136,17 +168,18 @@ export const later: Connector[] = [
       const headers = bearer(key)
       const known = (await log.find(item.id))?.path
       if (known) {
-        await request(context, at(url, `/api/v1/bookmarks/${known}`), {
+        const { ok } = await request(context, at(url, `/api/v1/bookmarks/${known}`), {
           method: 'PATCH',
           headers,
           json: { note: item.note ?? '' },
+          expects: 404,
         })
-        return
+        if (ok) return
       }
       const { id } = parsed<{ id: string }>(
         await request(context, at(url, '/api/v1/bookmarks'), {
           headers,
-          json: { type: 'link', url: item.url, title: item.title.slice(0, 250), note: item.note },
+          json: { type: 'link', url: item.url, title: cut(item.title, 250), note: item.note },
         }),
       )
       if (item.tags.length > 0)
@@ -161,36 +194,73 @@ export const later: Connector[] = [
     id: 'linkding',
     name: 'linkding',
     group: 'later',
-    help: 'The token is in linkding under Settings, Integrations.',
+    help: 'Create an API token in linkding under Settings, Integrations. It is shown only once.',
     fields: [address('https://links.example.org'), key],
     suggests,
     updates: true,
-    async send(context, { url = '', key }, item) {
-      await request(context, at(url, '/api/bookmarks/'), {
-        headers: { Authorization: `Token ${key}` },
+    async prepare(_, values) {
+      // People copy what the browser shows, which is the list or the page with the token.
+      const page = /([^/])\/(bookmarks(\/(archived|shared))?|settings(\/\w+)?)(\?.*)?$/
+      return { ...values, url: (values.url ?? '').replace(page, '$1') }
+    },
+    async send(context, { url = '', key }, item, log) {
+      const headers = { Authorization: `Token ${key}` }
+      const known = await log.find(item.id)
+      // The numbers of another server mean other bookmarks.
+      if (known?.hash === url) {
+        // Sending everything again would undo what the person changed there.
+        const { ok } = await request(context, at(url, `/api/bookmarks/${known.path}/`), {
+          method: 'PATCH',
+          headers,
+          json: { notes: item.note ?? '' },
+          expects: 404,
+        })
+        if (ok) return
+      }
+      const answer = await request(context, at(url, '/api/bookmarks/'), {
+        headers,
         json: {
           url: item.url,
-          title: item.title,
+          title: cut(item.title, 512),
           description: item.text,
           notes: item.note ?? '',
-          tag_names: item.tags.map((tag) => tag.replace(/\s+/g, '-')),
+          tag_names: item.tags.map(inOneWord),
           unread: true,
         },
       })
+      const { id } = parsed<{ id?: number }>(answer)
+      if (id) await log.keep(item.id, String(id), url)
     },
   },
   {
     id: 'readeck',
     name: 'Readeck',
     group: 'later',
-    help: 'Create a token in Readeck under Settings, API Tokens. Your notes stay in Flugpost, because Readeck has none.',
+    help: 'Create a token in Readeck under Settings, API Tokens. Your notes arrive in Readeck 0.23.2 or later.',
     fields: [address('https://read.example.org'), key],
     suggests,
-    async send(context, { url = '', key }, item) {
-      await request(context, at(url, '/api/bookmarks'), {
-        headers: bearer(key),
-        json: { url: item.url, title: item.title, labels: item.tags },
+    updates: true,
+    addsTwice: true,
+    async send(context, { url = '', key }, item, log) {
+      const headers = bearer(key)
+      const write = (id: string) =>
+        request(context, at(url, `/api/bookmarks/${id}`), {
+          method: 'PATCH',
+          headers,
+          json: { note: item.note ?? '' },
+          expects: 404,
+        })
+      const known = (await log.find(item.id))?.path
+      if (known && (await write(known)).ok) return
+      const answer = await request(context, at(url, '/api/bookmarks'), {
+        headers,
+        json: { url: item.url, title: cut(item.title, 1024), labels: item.tags },
       })
+      const id = answer.headers.get('bookmark-id')
+      if (!id) return
+      await log.keep(item.id, id, '')
+      // A new bookmark takes no note, only a change does.
+      if (item.note) await write(id)
     },
   },
   {
@@ -204,26 +274,28 @@ export const later: Connector[] = [
     async send(context, { url = '', key }, item, log) {
       type Answer = { response?: { id?: number } }
       const headers = bearer(key)
+      const description = cut(withNote(item), 2000)
       const known = (await log.find(item.id))?.path
       if (known) {
         const link = at(url, `/api/v1/links/${known}`)
-        const { response } = parsed<Answer>(
-          await request(context, link, { method: 'GET', headers }),
-        )
+        const there = await request(context, link, { method: 'GET', headers, expects: 404 })
         // It wants the whole entry back and not only what is new.
-        await request(context, link, {
-          method: 'PUT',
-          headers,
-          json: { ...response, description: withNote(item).slice(0, 2000) },
-        })
-        return
+        if (there.ok) {
+          const { response } = parsed<Answer>(there)
+          await request(context, link, {
+            method: 'PUT',
+            headers,
+            json: { ...response, description },
+          })
+          return
+        }
       }
       const answer = await request(context, at(url, '/api/v1/links'), {
         headers,
         json: {
           url: item.url,
-          name: item.title.slice(0, 250),
-          description: withNote(item).slice(0, 2000),
+          name: cut(item.title, 250),
+          description,
           tags: item.tags.map((name) => ({ name })),
         },
       })
@@ -259,7 +331,12 @@ export const later: Connector[] = [
       )
       await request(context, at(url, '/api/entries.json'), {
         headers: bearer(token),
-        json: { url: item.url, title: item.title, tags: item.tags.join(',') },
+        json: {
+          url: item.url,
+          title: item.title,
+          // A comma starts the next tag there, and the names of rules have some.
+          tags: item.tags.map((tag) => tag.replace(/,\s*/g, ' ')).join(','),
+        },
       })
     },
   },

@@ -36,7 +36,7 @@ export const files: Connector[] = [
     id: 'obsidian',
     name: 'Obsidian (Local REST API)',
     group: 'notes',
-    help: 'For a vault on this computer or in your network. Install the plugin Local REST API in Obsidian, switch on its HTTP server and copy the key from its settings. Obsidian has to be open. When it runs on another computer than Flugpost, also set Binding Host to 0.0.0.0 there.',
+    help: 'For a vault on this computer or in your network. Install the plugin Local REST API in Obsidian, switch on its HTTP server and copy the key from its settings. Obsidian has to be open. When it runs on another computer than Flugpost, also set Binding host to 0.0.0.0 there under Advanced settings.',
     link: 'https://community.obsidian.md/plugins/obsidian-local-rest-api',
     fields: [
       { id: 'url', label: 'Address', value: 'http://127.0.0.1:27123' },
@@ -46,6 +46,18 @@ export const files: Connector[] = [
     suggests,
     takes: ['bookmarks', 'summaries'],
     updates: true,
+    async prepare(context, values) {
+      const { url = '' } = values
+      // The plugin makes its certificate itself, so nothing trusts it.
+      if (/^https:/i.test(url))
+        await context.http(at(url, '/'), { own: true }).catch((error) => {
+          if (error instanceof UserError) throw error
+          throw new UserError(
+            'Obsidian could not be reached with https. Switch on the HTTP server in the plugin and enter its address, such as http://127.0.0.1:27123.',
+          )
+        })
+      return values
+    },
     async send(context, { url = '', key, folder }, item, log) {
       const address = (path: string) => at(url, `/vault/${encodePath(path)}`)
       await saveFile(
@@ -69,7 +81,7 @@ export const files: Connector[] = [
     id: 'github-files',
     name: 'GitHub (Markdown files)',
     group: 'notes',
-    help: 'Every item becomes a Markdown file in a repository, for example for a site or a vault kept in Git. The token needs the permission Contents: Read and write.',
+    help: 'Every item becomes a Markdown file in a repository, for example for a site or a vault kept in Git. The token needs access to this repository and the permission Contents: Read and write.',
     link: 'https://github.com/settings/personal-access-tokens/new',
     fields: [
       { id: 'repo', label: 'Repository', placeholder: 'name/repository' },
@@ -137,7 +149,8 @@ export const github = (key?: string) => ({
 export const repoOf = (text: string) => {
   const [owner, name] = text
     .trim()
-    .replace(/^(https?:\/\/)?(www\.)?github\.com\//, '')
+    .replace(/^(?:(?:https?|ssh):\/\/)?(?:www\.|git@)?github\.com[/:]/i, '')
+    .replace(/[?#].*$/, '')
     .split('/')
   if (!owner || !name) throw new UserError('Enter the repository as name/repository.')
   return `${owner}/${name.replace(/\.git$/, '')}`
