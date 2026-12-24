@@ -277,6 +277,8 @@
     grid-column: 1 / -1;
     font-size: 0.875rem;
     font-weight: 600;
+    user-select: none;
+    -webkit-user-select: none;
   }
   .timebar-line {
     position: relative;

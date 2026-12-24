@@ -174,7 +174,7 @@ for (const [theme, mode] of [
           shell(
             `input swipe ${Math.round(width / 2)} ${Math.round(height * from)} ${Math.round(width / 2)} ${Math.round(height * to)} ${time}`,
           )
-        swipe(0.7, 0.45, 900)
+        swipe(0.7, 0.45, 450)
         await sleep(300)
         const top = await ask(() => document.querySelector('.home').scrollTop)
         await snap(`p-${name}`, 500)
