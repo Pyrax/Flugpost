@@ -13,7 +13,7 @@ Your devices stay the same without a server of ours. Choose a place that all of 
 
 ## What is synced
 
-Feeds, folders, rules, settings, bookmarks, notes, summaries, texts an AI wrote and what you have read. Never keys, passwords, plugins or [emails](privacy.md#emails). [Privacy](privacy.md) says who can read it.
+Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries, texts an AI wrote and what you have read. Never keys, passwords, plugins or [emails](privacy.md#emails). [Privacy](privacy.md) says who can read it.
 
 Every device keeps one file of its own, `flugpost-….json`, and reads those of the others. So no device ever writes over another, and the order in which they sync does not matter. When the same thing was changed on two devices, the latest change wins. A device syncs about every five minutes while Flugpost is open, and Android wakes it from time to time.
 
