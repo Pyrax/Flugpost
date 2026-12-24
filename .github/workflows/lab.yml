@@ -1,0 +1,30 @@
+name: Sign the Android app
+on:
+  push:
+    branches: [android-lab]
+permissions:
+  contents: write
+concurrency: { group: 'android-signed', cancel-in-progress: true }
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: '3120d60392acb265789162af4c6528595253fd97', path: from }
+      # Only the key that is there already. A new one would not install over the last app.
+      - uses: actions/cache/restore@v5
+        with: { path: ~/test-key, key: app-key-1, fail-on-cache-miss: true }
+      - run: |
+          set -eo pipefail
+          TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          mkdir /tmp/signed
+          "$TOOLS/zipalign" -f -P 16 4 "from/lab-out/build/flugpost-tauri.apk" /tmp/aligned.apk
+          "$TOOLS/apksigner" sign --ks ~/test-key/flugpost.jks --ks-type PKCS12 --ks-key-alias flugpost --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --out /tmp/signed/flugpost.apk /tmp/aligned.apk
+          "$TOOLS/apksigner" verify --verbose --print-certs /tmp/signed/flugpost.apk | tee /tmp/certs.txt
+          grep -q "SHA-256 digest: 6ce496970f1f87059ddfc321" /tmp/certs.txt
+          cd /tmp/signed && git init -q && git checkout -q -b android-signed && git add flugpost.apk
+          git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "The signed app from 3120d60392acb265789162af4c6528595253fd97" -m "$("$TOOLS/aapt2" dump badging flugpost.apk | grep -E "^(package|sdkVersion|targetSdkVersion|native-code)")" -m "$(grep 'SHA-256 digest' /tmp/certs.txt)"
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git android-signed
+        env:
+          KEY_PASSWORD: flugpost-test
