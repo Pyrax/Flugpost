@@ -3,8 +3,9 @@ import { demoAi } from './ai.ts'
 import { type DemoItem, feeds as today } from './content.ts'
 import { interest, pastItems } from './past.ts'
 
-/** The address of a photo in the folder beside this file. */
-type Photo = (name: string) => string
+const photos = import.meta.glob<string>('./photos/*.webp', { eager: true, import: 'default' })
+const photo = (name: string) =>
+  new URL(photos[`./photos/${name}.webp`] ?? '', document.baseURI).href
 
 const hour = 3_600_000
 
@@ -30,7 +31,6 @@ function rss(
   { title, host, lang, items }: (typeof feeds)[number],
   started: number,
   now: number,
-  photo: Photo,
 ): string {
   const item = ({ age, title, photo: image, text, author }: DemoItem) => `<item>
     <title>${safe(title)}</title><guid isPermaLink="false">${host}/${safe(title)}</guid>
@@ -51,12 +51,10 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Fills an empty database with a day of invented news, read by the real engine. */
 export async function startEngine({
   db,
-  photo,
   empty,
   settings,
 }: {
   db: Db
-  photo: Photo
   /** Without any feeds, to see the first start. */
   empty: boolean
   settings: Input<'settings.update'>
@@ -75,7 +73,7 @@ export async function startEngine({
       status: isThere ? 200 : 404,
       url,
       // The feeds of the demo send whole articles, so their websites have nothing to add.
-      text: feed ? rss(feed, started, now(), photo) : '',
+      text: feed ? rss(feed, started, now()) : '',
       headers: new Headers(),
     }
   }
@@ -84,8 +82,8 @@ export async function startEngine({
     http,
     host: {
       kind: 'browser',
-      fetch: demoAi(now),
-      pictures: new URL(photo('')).origin,
+      fetch: demoAi,
+      pictures: location.origin,
       // To show the choice. Nothing leaves the demo.
       clouds: { drive: { id: 'demo' }, dropbox: { id: 'demo' }, onedrive: { id: 'demo' } },
     },
@@ -95,7 +93,6 @@ export async function startEngine({
   await client.call('settings.update', settings)
   if (empty) return client
 
-  const context = forUser(engine.system, 'local', 'owner')
   const outlines = [...Map.groupBy(feeds, ({ folder }) => folder)]
     .map(
       ([folder, list]) =>
@@ -131,7 +128,7 @@ export async function startEngine({
     [
       JSON.stringify({
         connections: [connection],
-        roles: { texts: role('demo-small'), chat: role('demo-large'), decisions: undefined },
+        roles: { texts: role('demo-small'), chat: role('demo-large') },
       }),
       now(),
     ],
@@ -193,7 +190,7 @@ export async function startEngine({
       now(),
     ],
   )
-  context.changed('articles', 'feeds', 'settings', 'ai')
+  forUser(engine.system, 'local', 'owner').changed('articles', 'feeds', 'settings', 'ai')
   setInterval(() => void engine.tick().catch(() => {}), 60_000)
   void engine.tick()
   return client
