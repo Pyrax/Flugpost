@@ -1,8 +1,5 @@
-/**
- * Sounds are small recipes instead of recordings, so a theme costs no download and a plugin can bring its own.
- * They are played with WebAudio.
- */
-export interface Tone {
+/** Sounds are small recipes for WebAudio instead of recordings, so a theme costs no download. */
+interface Tone {
   wave: 'sine' | 'triangle' | 'square' | 'sawtooth' | 'noise'
   /** Start in milliseconds. */
   at?: number

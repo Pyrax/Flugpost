@@ -1,9 +1,9 @@
 import type { MarkdownFile } from './careful.ts'
 import { type Article, articleCommands, wholeArticle } from './commands/articles.ts'
 import type { Item } from './connectors/types.ts'
-import { escapeText, toMarkdown } from './content/markdown.ts'
+import { escapeText, firstLine, toMarkdown } from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
-import type { Context } from './context.ts'
+import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
 import { readSettings, type Settings } from './settings.ts'
 import { getSummary } from './summaries.ts'
@@ -175,18 +175,21 @@ export async function summaryItem(
   }
 }
 
-export const firstLine = (markdown: string) =>
-  (markdown.split('\n').find((line) => line.trim() && !line.startsWith('#')) ?? '')
-    .replace(/\[\d+\]/g, '')
-    .replace(/[*_`]|^- /g, '')
-    .trim()
-    .slice(0, 240)
+/** What someone names by one of two ids. */
+export async function namedItem(
+  context: Context,
+  { articleId, summaryId }: { articleId?: string; summaryId?: string },
+) {
+  if (articleId) return articleItem(context, articleId)
+  if (summaryId) return summaryItem(context, summaryId)
+  throw new UserError('Name an article or a summary.')
+}
 
 /** Everything bookmarked, noted or summarized after a point in time, oldest first. */
 export async function filesSince(
   context: Context,
   since: number,
-  limit = 50,
+  limit: number,
 ): Promise<{ files: MarkdownFile[]; until: number; more: boolean }> {
   const settings = await readSettings(context.db, context.userId)
   const read = (from: string, time: number, end: string) =>

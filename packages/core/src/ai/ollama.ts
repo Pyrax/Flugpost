@@ -1,5 +1,5 @@
-import { type System, UserError } from '../context.ts'
-import { type Answer, estimate, problemOf, type Question } from './answer.ts'
+import type { System } from '../context.ts'
+import { type Answer, estimate, problemOf, type Question, reported } from './answer.ts'
 import type { Model } from './connections.ts'
 import { detailOf, headersOf, linesOf, toolsOf, urlBeside } from './openai.ts'
 
@@ -50,8 +50,7 @@ export async function askOllama(
 }
 
 function take(answer: Answer, part: Part, onText: Question['onText']) {
-  if (part.error)
-    throw new UserError(`The AI service reported a problem: ${part.error.slice(0, 200)}`)
+  if (part.error) throw reported('The AI service', part.error)
   if (part.message?.content) {
     answer.text += part.message.content
     onText?.(part.message.content)

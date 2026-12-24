@@ -18,7 +18,7 @@ const tokens = (n: number): [number, string] => [
   t('{n} million tokens', { n: number(n) }),
 ]
 
-/** What can be chosen in the settings, in the words that every app uses. */
+/** What can be chosen in the settings. */
 export const choices = {
   mode: (): Choices<Settings['mode']> => [
     ['system', t('Like the system')],

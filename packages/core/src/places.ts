@@ -15,14 +15,9 @@ import { type Db, first } from './db.ts'
 import { hashId, newId } from './id.ts'
 import { applyMutes } from './muting.ts'
 import { markOldRead } from './refresh.ts'
-import { readValue, writeValue } from './settings.ts'
-import { type Snapshot, snapshotSchema, takeSnapshot } from './snapshot.ts'
+import { readValue, saveValue, writeValue } from './settings.ts'
+import { checkSnapshot, type Snapshot, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
-
-interface CloudPlace {
-  kind: CloudKind
-  tokens: Tokens
-}
 
 /** Where devices meet. Each place holds snapshots and needs no other service from Flugpost. */
 export type Place = {
@@ -32,7 +27,7 @@ export type Place = {
   | { kind: 'server'; url: string; token: string }
   | { kind: 'folder'; folder: string }
   | { kind: 'webdav'; url: string; user: string; password: string }
-  | CloudPlace
+  | { kind: CloudKind; tokens: Tokens }
 )
 
 export interface SyncState {
@@ -50,11 +45,10 @@ export interface SyncState {
   isFull?: boolean
 }
 
-interface Progress {
+type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull'>
+
+interface Progress extends Problem {
   at: number
-  error?: string
-  signedOut?: boolean
-  isFull?: boolean
   /** Fingerprint of what the file of this device holds, so that nothing is sent twice. */
   sent?: string
   /** Fingerprint of what may be in it, when nobody knows how an upload ended. */
@@ -170,10 +164,7 @@ export async function syncNow(context: Context): Promise<SyncState> {
   return syncState(context)
 }
 
-const problemOf = (
-  place: Place,
-  error: unknown,
-): Pick<Progress, 'error' | 'signedOut' | 'isFull'> => ({
+const problemOf = (place: Place, error: unknown): Problem => ({
   error:
     error instanceof UserError
       ? error.message
@@ -245,29 +236,11 @@ async function exchange(
   isWanted: () => Promise<boolean>,
 ): Promise<Omit<Progress, 'at'>> {
   if (place.kind === 'server') {
-    const snapshot = await takeSnapshot(context.db, context.userId, context.now())
-    const response = await context.http(`${place.url.replace(/\/+$/, '')}/api/call/sync.exchange`, {
-      method: 'POST',
-      own: true,
-      ...wholeFile,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${place.token}` },
-      body: JSON.stringify({ data: snapshot }),
-    })
-    checkArrival(place.url, response)
-    if (response.status === 401)
-      throw new SignedOutError('The server does not accept the key of this device.')
-    if (!response.ok) throw new UserError(`The server answered with error ${response.status}.`)
-    if (await isWanted()) await bringIn(context, check(read(response.text)))
+    const text = await askServer(context, place)
+    if (await isWanted()) await bringIn(context, check(read(text)))
     return {}
   }
-  const folder =
-    place.kind === 'folder'
-      ? localFolder(context, place)
-      : place.kind === 'webdav'
-        ? webdavFolder(context, place)
-        : await openCloud(context, place.kind, place.tokens, (tokens) =>
-            keep(context, place, placeKey, { ...place, tokens }),
-          )
+  const folder = await openFolder(context, place)
   const files = (await folder.list()).filter(({ name }) =>
     /^flugpost(-[a-z0-9]+)?\.json$/.test(name),
   )
@@ -334,16 +307,46 @@ async function exchange(
   }
 }
 
+/** Gives a server everything of this device. The answer is everything of both. */
+async function askServer(
+  { http, db, userId, now }: Context,
+  { url, token }: Extract<Place, { kind: 'server' }>,
+): Promise<string> {
+  const response = await http(`${url.replace(/\/+$/, '')}/api/call/sync.exchange`, {
+    method: 'POST',
+    own: true,
+    ...wholeFile,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ data: await takeSnapshot(db, userId, now()) }),
+  })
+  checkArrival(url, response)
+  if (response.status === 401)
+    throw new SignedOutError('The server does not accept the key of this device.')
+  if (!response.ok) throw new UserError(`The server answered with error ${response.status}.`)
+  return response.text
+}
+
+/** The folder where the devices meet, wherever it is. */
+async function openFolder(
+  context: Context,
+  place: Exclude<Place, { kind: 'server' }>,
+): Promise<SharedFolder> {
+  if (place.kind === 'folder') return localFolder(context, place)
+  if (place.kind === 'webdav') return webdavFolder(context, place)
+  return openCloud(context, place.kind, place.tokens, (tokens) =>
+    keep(context, place, placeKey, { ...place, tokens }),
+  )
+}
+
 /** What a snapshot holds, whenever it was taken. */
 const printOf = (snapshot: object) => hashId(JSON.stringify({ ...snapshot, savedAt: 0 }))
 
 /** The file of this device. `anew` gives the device another one. */
-async function fileName({ db, userId, now }: Context, anew = false): Promise<string> {
-  let id = anew ? undefined : await readValue<string>(db, userId, 'device:id')
+async function fileName(context: Context, anew = false): Promise<string> {
+  let id = anew ? undefined : await readValue<string>(context.db, context.userId, 'device:id')
   if (!id) {
-    id = newId(now())
-    const { sql, params } = writeValue(userId, 'device:id', id, now())
-    await db.run(sql, params)
+    id = newId(context.now())
+    await saveValue(context, 'device:id', id)
   }
   return `flugpost-${id}.json`
 }
@@ -354,7 +357,7 @@ export async function bringIn(
   snapshot: Snapshot,
   restores = false,
 ): Promise<void> {
-  const { db, userId, host, changed } = context
+  const { db, userId, changed } = context
   const visited = async () =>
     (
       await db.all<{ id: string }>(
@@ -371,8 +374,7 @@ export async function bringIn(
     )
   const before = await rules()
   const known = new Set(await visited())
-  if (!(await mergeSnapshot(context, snapshot, { isShared: host.kind === 'server', restores })))
-    return
+  if (!(await mergeSnapshot(context, snapshot, restores))) return
   // Someone else on this server follows the feed for long, so its first visit is over.
   for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
   const after = await rules()
@@ -389,11 +391,8 @@ function read(text: string): { savedAt?: number } | undefined {
   }
 }
 
-function check(data: unknown): Snapshot {
-  const parsed = snapshotSchema.safeParse(data)
-  if (parsed.success) return parsed.data
-  throw new UserError('The synced data comes from a newer version of Flugpost. Update this device.')
-}
+const check = (data: unknown) =>
+  checkSnapshot(data, 'The synced data comes from a newer version of Flugpost. Update this device.')
 
 /** Any program may carry the files on, such as Syncthing or the one of a cloud storage. */
 function localFolder(
@@ -413,10 +412,7 @@ type Open = Invitation & { kind: CloudKind }
 
 const readOpen = ({ db, userId }: Context) => readValue<Open | null>(db, userId, openKey)
 
-async function writeOpen({ db, userId, now }: Context, open: Open | null): Promise<void> {
-  const { sql, params } = writeValue(userId, openKey, open, now())
-  await db.run(sql, params)
-}
+const writeOpen = (context: Context, open: Open | null) => saveValue(context, openKey, open)
 
 /**
  * Begins to sign in at a cloud storage. The answer tells what to show. Someone who comes back from the page of the
@@ -481,9 +477,7 @@ const reachable = (error: unknown, name: string) =>
   error instanceof UserError ? error : new UserError(`${name} could not be reached.`, 503)
 
 export async function receive(context: Context, data: unknown): Promise<Snapshot> {
-  const parsed = snapshotSchema.safeParse(data)
-  if (!parsed.success)
-    throw new UserError('This device uses another version of Flugpost. Update both.')
-  await bringIn(context, parsed.data)
+  const problem = 'This device uses another version of Flugpost. Update both.'
+  await bringIn(context, checkSnapshot(data, problem))
   return takeSnapshot(context.db, context.userId, context.now())
 }

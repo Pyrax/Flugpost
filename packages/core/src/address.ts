@@ -39,10 +39,13 @@ export async function safest(http: Http, address: string): Promise<string> {
   return address
 }
 
-/** The address of a service, as a person types it. */
-export const webAddress = z
+/**
+ * The address of a service, as a person types it. The marks tell the build that it can leave this out, and zod with it,
+ * where only `complete` is used, such as at the start of the web app.
+ */
+export const webAddress = /* @__PURE__ */ z
   .string()
   .trim()
   .min(1, 'Enter an address, such as https://example.com.')
   .transform(complete)
-  .pipe(z.url({ protocol: /^https?$/, error: 'This is not a web address.' }))
+  .pipe(/* @__PURE__ */ z.url({ protocol: /^https?$/, error: 'This is not a web address.' }))

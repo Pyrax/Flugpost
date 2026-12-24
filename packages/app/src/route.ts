@@ -1,29 +1,4 @@
-export type View =
-  | 'home'
-  | 'unread'
-  | 'all'
-  | 'alerts'
-  | 'bookmarks'
-  | 'feed'
-  | 'folder'
-  | 'search'
-  | 'summaries'
-  | 'feeds'
-  | 'chat'
-  | 'settings'
-  | 'plugin'
-  | 'invite'
-  | 'setup'
-
-export interface Route {
-  view: View
-  /** What the view shows, such as the id of a feed or the words of a search. */
-  id?: string
-  /** The article that is open on top of the view. */
-  article?: string
-}
-
-const views = new Set<string>([
+const views = [
   'home',
   'unread',
   'all',
@@ -39,14 +14,22 @@ const views = new Set<string>([
   'plugin',
   'invite',
   'setup',
-])
+] as const
+
+export interface Route {
+  view: (typeof views)[number]
+  /** What the view shows, such as the id of a feed or the words of a search. */
+  id?: string
+  /** The article that is open on top of the view. */
+  article?: string
+}
 
 /** Addresses live behind the #, so the app works from any folder, server or window. */
 export function parseRoute(hash: string): Route {
   const [path = '', article] = hash.replace(/^#\/?/, '').split('/read/')
   const [view = '', ...rest] = path.split('/')
   const id = rest.join('/')
-  const route: Route = views.has(view) ? { view: view as View } : { view: 'home' }
+  const route: Route = { view: views.find((name) => name === view) ?? 'home' }
   if (id) route.id = decode(id)
   if (article) route.article = decode(article)
   return route

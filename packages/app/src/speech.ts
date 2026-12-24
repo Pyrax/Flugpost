@@ -27,7 +27,7 @@ export const speed = store(1, 'speech-rate')
 export const speeds = [0.8, 1, 1.25, 1.5, 1.75, 2]
 
 let voice: Voice | undefined
-export const setVoice = (next: Voice | undefined) => {
+export const setVoice = (next: Voice) => {
   voice = next
 }
 export const canListen = () => Boolean(voice)

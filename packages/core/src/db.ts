@@ -19,6 +19,19 @@ export async function first<T>(db: Db, sql: string, params?: Value[]): Promise<T
   return (await db.all<T>(sql, params))[0]
 }
 
+/** Gives the question mark for a value. */
+export type Put = (value: Value) => string
+
+/** For a query that is put together from parts. Each value is named right where its question mark stands. */
+export function parameters(): { params: Value[]; put: Put } {
+  const params: Value[] = []
+  const put = (value: Value) => {
+    params.push(value)
+    return '?'
+  }
+  return { params, put }
+}
+
 export const marks = (count: number) => Array.from({ length: count }, () => '?').join(',')
 
 /** Splits long lists so that no statement passes SQLite's or D1's parameter limit. */

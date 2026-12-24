@@ -1,10 +1,9 @@
 import { UserError } from '../context.ts'
 import { asText } from './formats.ts'
-import { at, bearer, parsed, request } from './request.ts'
+import { answerOf, at, bearer, request } from './request.ts'
 import { withNote } from './texts.ts'
-import type { Connector, Item } from './types.ts'
+import { type Item, inGroup } from './types.ts'
 
-const suggests = { bookmarks: true }
 const token = { id: 'key', label: 'Token', secret: true }
 
 const row = (item: Item) => ({
@@ -26,18 +25,16 @@ function checkColumns(found: { name: string }[]): void {
 }
 
 /** One row for every item. */
-export const tables: Connector[] = [
+export const tables = inGroup({ group: 'tables', suggests: { bookmarks: true } }, [
   {
     id: 'airtable',
     name: 'Airtable',
-    group: 'tables',
     help: `Create a token on this page with the scope data.records:write for your base. ${columns}`,
     link: 'https://airtable.com/create/tokens',
     fields: [
       token,
       { id: 'table', label: 'Address of the table', placeholder: 'https://airtable.com/app…/tbl…' },
     ],
-    suggests,
     async prepare(_, values) {
       const table = /(app\w{10,})\/(tbl\w{10,})/.exec(values.table ?? '')
       if (!table) throw new UserError('This is not the address of a table in Airtable.')
@@ -53,7 +50,6 @@ export const tables: Connector[] = [
   {
     id: 'baserow',
     name: 'Baserow',
-    group: 'tables',
     help: `Create a database token in the settings of your account. ${columns}`,
     fields: [
       {
@@ -63,7 +59,6 @@ export const tables: Connector[] = [
       },
       token,
     ],
-    suggests,
     async prepare(context, values) {
       const [, server = '', id] =
         /^(https?:\/\/[^/]+)\/.*table\/(\d+)/.exec(values.table ?? '') ?? []
@@ -71,12 +66,9 @@ export const tables: Connector[] = [
       // Only the hosted service has a server of its own for programs.
       const api = server.replace(/^https:\/\/(www\.)?baserow\.io$/, 'https://api.baserow.io')
       checkColumns(
-        parsed(
-          await request(context, `${api}/api/database/fields/table/${id}/`, {
-            method: 'GET',
-            headers: { Authorization: `Token ${values.key}` },
-          }),
-        ),
+        await answerOf(context, `${api}/api/database/fields/table/${id}/`, {
+          headers: { Authorization: `Token ${values.key}` },
+        }),
       )
       return { ...values, rows: `${api}/api/database/rows/table/${id}/?user_field_names=true` }
     },
@@ -87,21 +79,18 @@ export const tables: Connector[] = [
   {
     id: 'nocodb',
     name: 'NocoDB',
-    group: 'tables',
     help: `Create a token under Account, Tokens, and copy the ID from the menu of the table. ${columns}`,
     fields: [
       { id: 'url', label: 'Address', value: 'https://app.nocodb.com' },
       { id: 'table', label: 'ID of the table', placeholder: 'm1a2b3c4d5e6f7g' },
       token,
     ],
-    suggests,
     async prepare(context, values) {
       // The browser shows /dashboard/#/… behind the address of a server, which is not part of it.
       const url = (values.url ?? '').replace(/(\/dashboard)?\/*([?#].*)?$/, '')
       const path = `/api/v2/tables/${encodeURIComponent(values.table ?? '')}/records`
       // NocoDB leaves out what has no column and still says that it worked. Reading names the missing ones.
       await request(context, at(url, `${path}?limit=1&fields=${names.join(',')}`), {
-        method: 'GET',
         headers: { 'xc-token': values.key ?? '' },
       })
       return { ...values, url }
@@ -116,7 +105,6 @@ export const tables: Connector[] = [
   {
     id: 'grist',
     name: 'Grist',
-    group: 'tables',
     help: `Create an API key in the settings of your profile. The ID of the document is in its settings, and the ID of the table is under Raw data. ${columns}`,
     fields: [
       { id: 'url', label: 'Address', value: 'https://docs.getgrist.com' },
@@ -124,7 +112,6 @@ export const tables: Connector[] = [
       { id: 'table', label: 'ID of the table', value: 'Table1' },
       { ...token, label: 'API key' },
     ],
-    suggests,
     async send(context, { url = '', document = '', table = '', key }, item) {
       const path = [document, 'tables', table, 'records'].map(encodeURIComponent).join('/')
       await request(context, at(url, `/api/docs/${path}`), {
@@ -136,7 +123,6 @@ export const tables: Connector[] = [
   {
     id: 'coda',
     name: 'Coda',
-    group: 'tables',
     help: `Create an API token on this page. ${columns}`,
     link: 'https://coda.io/account',
     fields: [
@@ -144,18 +130,14 @@ export const tables: Connector[] = [
       { id: 'table', label: 'Name of the table' },
       { ...token, label: 'API token' },
     ],
-    suggests,
     async prepare(context, values) {
       // https://coda.io/d/Reading-list_dAbCdEf1234/… has the id behind "_d".
       const id = /\/d\/(?:[^/]*_)?d([\w-]{10})(?:[/?#]|$)/.exec(values.page ?? '')?.[1]
       if (!id) throw new UserError('This is not the address of a doc in Coda.')
-      const read = async <T>(path: string) =>
-        parsed<T>(
-          await request(context, `https://coda.io/apis/v1/docs/${id}/tables/${path}`, {
-            method: 'GET',
-            headers: bearer(values.key),
-          }),
-        )
+      const read = <T>(path: string) =>
+        answerOf<T>(context, `https://coda.io/apis/v1/docs/${id}/tables/${path}`, {
+          headers: bearer(values.key),
+        })
       const found = await read<{ id: string; tableType?: string; parentTable?: { id: string } }>(
         encodeURIComponent(values.table ?? ''),
       )
@@ -178,4 +160,4 @@ export const tables: Connector[] = [
       )
     },
   },
-]
+])

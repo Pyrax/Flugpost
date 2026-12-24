@@ -10,8 +10,8 @@ import { gzipSync } from 'node:zlib'
 
 /** In kB. Raise one only on purpose, and say in the commit what people get for the additional size. */
 const sizes = {
-  webStart: 250,
-  webAll: 5_500,
+  webStart: 215,
+  webAll: 3_750,
   apk: 28_000,
   deb: 9_500,
   appImage: 95_000,
@@ -25,14 +25,14 @@ const known: Known[] = [
   {
     rule: 'complexity/noExcessiveCognitiveComplexity',
     name: 'Functions above complexity 25',
-    limit: 12,
+    limit: 5,
     worst: { name: 'Highest complexity', limit: 50 },
   },
   {
     rule: 'complexity/noExcessiveLinesPerFunction',
     name: 'Functions above 100 lines',
-    limit: 10,
-    worst: { name: 'Longest function', limit: 220 },
+    limit: 8,
+    worst: { name: 'Longest function', limit: 170 },
   },
   {
     rule: 'style/noExcessiveLinesPerFile',
@@ -40,7 +40,7 @@ const known: Known[] = [
     limit: 3,
     worst: { name: 'Longest file', limit: 1_100 },
   },
-  { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 2 },
+  { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 0 },
 ]
 
 interface Known {

@@ -30,7 +30,7 @@ export function rememberPlace(list: Route, id: string): void {
 export function neighborOf(
   article: string | undefined,
   step: 1 | -1,
-  timeOf?: (id: string) => number | undefined,
+  timeOf: (id: string) => number | undefined,
 ): string | undefined {
   const { ids, list, times } = shown.get()
   const isHere = last?.list === nameOf(list)
@@ -38,7 +38,7 @@ export function neighborOf(
   if (!from) return ids[0]
   const at = ids.indexOf(from)
   if (at >= 0) return ids[at + step]
-  const time = (isHere && last?.id === from ? last.time : undefined) ?? timeOf?.(from)
+  const time = (isHere && last?.id === from ? last.time : undefined) ?? timeOf(from)
   if (time === undefined || !times?.length) return article ? undefined : ids[0]
   const isNewestFirst = (times[0] ?? 0) >= (times.at(-1) ?? 0)
   const isAfter = (other: number) => (isNewestFirst ? other <= time : other >= time)

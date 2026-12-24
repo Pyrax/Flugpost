@@ -1,4 +1,3 @@
-import type { Feed } from '@flugpost/core'
 import { useData } from './data.ts'
 import { duration, number, t } from './language.ts'
 
@@ -16,7 +15,7 @@ export function useStatistics(days: number) {
   const byId = new Map(list.feeds.map((feed) => [feed.id, feed]))
   const feeds = data.feeds.flatMap((row) => {
     const feed = byId.get(row.feedId)
-    return feed ? [{ ...row, feed: feed as Feed }] : []
+    return feed ? [{ ...row, feed }] : []
   })
   const sum = (key: 'opened' | 'seconds' | 'bookmarked') =>
     feeds.reduce((total, row) => total + row[key], 0)

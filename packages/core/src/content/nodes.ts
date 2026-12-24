@@ -54,22 +54,22 @@ const tags = [
 export type Tag = (typeof tags)[number]
 
 const known = new Set<string>(tags)
-const rename: Record<string, Tag> = {
-  h1: 'h2',
-  h5: 'h4',
-  h6: 'h4',
-  b: 'strong',
-  i: 'em',
-  cite: 'em',
-  del: 's',
-  strike: 's',
-  kbd: 'code',
-  samp: 'code',
-  dl: 'ul',
-  dt: 'li',
-  dd: 'li',
-  iframe: 'embed',
-}
+const rename = new Map<string, Tag>([
+  ['h1', 'h2'],
+  ['h5', 'h4'],
+  ['h6', 'h4'],
+  ['b', 'strong'],
+  ['i', 'em'],
+  ['cite', 'em'],
+  ['del', 's'],
+  ['strike', 's'],
+  ['kbd', 'code'],
+  ['samp', 'code'],
+  ['dl', 'ul'],
+  ['dt', 'li'],
+  ['dd', 'li'],
+  ['iframe', 'embed'],
+])
 const blocks = new Set<string>([
   'p',
   'h2',
@@ -86,6 +86,7 @@ const blocks = new Set<string>([
   'audio',
   'embed',
 ])
+export const isBlock = (node: Node) => typeof node === 'object' && blocks.has(node.tag)
 /** Containers that end a paragraph but add nothing themselves. */
 const wrappers = new Set([
   'div',
@@ -136,51 +137,49 @@ export function parseContent(
   // What is nested to keep this app busy is shown as plain text.
   const html = isSensible(text, 250, 200_000) ? text : text.replace(/<[^<>]*>?/g, ' ')
   const root: Element = { tag: 'p', children: [] }
-  const stack: { name: string; element: Element }[] = [{ name: '', element: root }]
+  /** The element that takes what comes next, for each tag that is open. */
+  const stack = [root]
   let skipping = 0
-  const top = () => (stack[stack.length - 1] as { element: Element }).element
+  const top = () => stack.at(-1) as Element
 
-  const parser = new Parser(
-    {
-      onopentag(name, attributes) {
-        if (skipping > 0 || dropped.has(name)) {
-          skipping++
-          return
-        }
-        const tag = rename[name] ?? (known.has(name) ? (name as Tag) : undefined)
-        if (!tag) {
-          if (wrappers.has(name)) top().children.push('\n\n')
-          stack.push({ name, element: top() })
-          return
-        }
-        // WordPress sends each emoji as a picture and keeps the sign itself in its description.
-        if (tag === 'img' && attributes.alt && /\bwp-smiley\b/.test(attributes.class ?? '')) {
-          top().children.push(attributes.alt)
-          stack.push({ name, element: top() })
-          return
-        }
-        const built = build(tag, attributes, baseUrl)
-        const element = built?.src && !mayShow(built.src) ? undefined : built
-        if (element) top().children.push(element)
-        const isOpen = element && !voids.has(tag) && stack.length < deepest
-        stack.push({ name, element: isOpen ? element : top() })
-      },
-      ontext(text) {
-        if (skipping === 0) top().children.push(text)
-      },
-      onclosetag(name) {
-        if (skipping > 0) {
-          skipping--
-          return
-        }
-        if (stack.length > 1) stack.pop()
+  const parser = new Parser({
+    onopentag(name, attributes) {
+      if (skipping > 0 || dropped.has(name)) {
+        skipping++
+        return
+      }
+      const tag = rename.get(name) ?? (known.has(name) ? (name as Tag) : undefined)
+      if (!tag) {
         if (wrappers.has(name)) top().children.push('\n\n')
-      },
+        stack.push(top())
+        return
+      }
+      // WordPress sends each emoji as a picture and keeps the sign itself in its description.
+      if (tag === 'img' && attributes.alt && /\bwp-smiley\b/.test(attributes.class ?? '')) {
+        top().children.push(attributes.alt)
+        stack.push(top())
+        return
+      }
+      const built = build(tag, attributes, baseUrl)
+      const element = built?.src && !mayShow(built.src) ? undefined : built
+      if (element) top().children.push(element)
+      const isOpen = element && !voids.has(tag) && stack.length < deepest
+      stack.push(isOpen ? element : top())
     },
-    { decodeEntities: true, lowerCaseTags: true },
-  )
-  parser.write(html)
-  parser.end()
+    ontext(text) {
+      if (skipping === 0) top().children.push(text)
+    },
+    onclosetag(name) {
+      if (skipping > 0) {
+        skipping--
+        return
+      }
+      // A tag that the text ends in the middle of is closed without ever having been open.
+      if (stack.length > 1) stack.pop()
+      if (wrappers.has(name)) top().children.push('\n\n')
+    },
+  })
+  parser.end(html)
   return paragraphs(root.children)
 }
 
@@ -196,10 +195,12 @@ function build(
   }
   if (tag === 'img') {
     if (attributes.width === '1' || attributes.height === '1') return undefined // tracking pixel
-    const lazy =
-      attributes['data-src'] ?? attributes['data-lazy-src'] ?? attributes['data-original']
-    const src =
-      safeUrl(lazy ?? attributes.src, baseUrl) ?? safeUrl(largest(attributes.srcset), baseUrl)
+    const address =
+      attributes['data-src'] ??
+      attributes['data-lazy-src'] ??
+      attributes['data-original'] ??
+      attributes.src
+    const src = safeUrl(address, baseUrl) ?? safeUrl(largest(attributes.srcset), baseUrl)
     if (!src) return undefined
     element.src = src
     if (attributes.alt) element.alt = attributes.alt
@@ -209,8 +210,8 @@ function build(
   }
   if (tag === 'video' || tag === 'audio' || tag === 'embed') {
     const src = safeUrl(attributes.src, baseUrl)
-    if (!src && tag === 'embed') return undefined
     if (src) element.src = src
+    else if (tag === 'embed') return undefined
   }
   if (attributes.lang) element.lang = attributes.lang
   return element
@@ -249,10 +250,8 @@ function paragraphs(nodes: Node[]): Node[] {
   }
   for (const [index, node] of nodes.entries()) {
     if (typeof node === 'string') {
-      const [head = '', ...rest] = node.split(/\n\s*\n/)
-      if (head) inline.push(head)
-      for (const part of rest) {
-        flush()
+      for (const [place, part] of node.split(/\n\s*\n/).entries()) {
+        if (place > 0) flush()
         if (part) inline.push(part)
       }
     } else if (node.tag === 'br' && isBreak(nodes[index + 1])) {
@@ -275,24 +274,21 @@ function paragraphs(nodes: Node[]): Node[] {
 const isBreak = (node?: Node) => typeof node === 'object' && node.tag === 'br'
 
 function clean(node: Element): Element | undefined {
-  if (node.tag === 'blockquote' || node.tag === 'li' || node.tag === 'td') {
+  if (node.tag === 'blockquote' || node.tag === 'li') {
     const children = paragraphs(node.children)
     const only = children[0]
     node.children =
       children.length === 1 && typeof only === 'object' && only.tag === 'p'
         ? only.children
         : children
-  } else if (node.tag === 'pre') {
-    return node.children.length ? node : undefined
-  } else {
-    node.children = trim(
-      node.children.flatMap((child): Node[] => {
-        if (typeof child === 'string') return [child]
-        const cleaned =
-          blocks.has(child.tag) || child.tag === 'li' || child.tag === 'tr' ? clean(child) : child
-        return cleaned ? [cleaned] : []
-      }),
+  } else if (node.tag !== 'pre') {
+    const children = node.children.map((child) =>
+      typeof child === 'object' &&
+      (blocks.has(child.tag) || child.tag === 'li' || child.tag === 'tr')
+        ? clean(child)
+        : child,
     )
+    node.children = trim(children.filter((child) => child !== undefined))
   }
   const empty = node.children.length === 0 && !node.src && node.tag !== 'hr'
   return empty ? undefined : node

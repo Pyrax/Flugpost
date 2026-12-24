@@ -1,8 +1,6 @@
 import { expect, test } from 'vitest'
-import { setKeep } from '../src/store.ts'
+import { placeTitle, storageAddress, storageOf, storages } from '../src/sync.ts'
 
-setKeep({ read: () => undefined, write: () => {} })
-const { placeTitle, storageAddress, storageOf, storages } = await import('../src/sync.ts')
 const storage = (id: string) => storages.find((entry) => entry.id === id) as (typeof storages)[0]
 
 test('for Nextcloud, the address of any of its pages is enough', () => {

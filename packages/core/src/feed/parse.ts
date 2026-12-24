@@ -95,18 +95,19 @@ export function openFeed(source: string, feedUrl: string, now = Date.now()): Ope
   }
   return {
     title,
-    description: toLine(textOf(feed.subtitle) ?? textOf(feed.description) ?? '') || undefined,
+    description: toLine(feed.subtitle?.value ?? feed.description ?? '') || undefined,
     siteUrl,
     iconUrl: safeUrl(feed.icon ?? feed.favicon, feedUrl),
     logoUrl: safeUrl(feed.logo ?? feed.image?.url, feedUrl),
     lang: (feed.language ?? feed.xml?.lang ?? feed.dc?.languages?.[0])?.toLowerCase(),
-    ttl: typeof feed.ttl === 'number' ? feed.ttl : undefined,
+    ttl: feed.ttl,
     articles: articles(),
   }
 }
 
 function titleOf({ title }: Loose, feedUrl: string): string {
-  const own = shortTitle(toLine(textOf(title) ?? ''))
+  // Atom also says whether it is text or HTML.
+  const own = shortTitle(toLine(title?.value ?? title ?? ''))
   // GitHub gives the feed of every person the same name.
   const person = /^https:\/\/github\.com\/([\w-]+)\.atom$/.exec(feedUrl)?.[1]
   return person && own === 'GitHub Public Timeline Feed' ? `${person} on GitHub` : own
@@ -156,7 +157,9 @@ function withProduct(title: string, feed: string, product?: string): string {
 
 /** Newsletters and statistics add these to a link, and some change them at every visit. */
 const withoutTracking = (url: string) =>
-  url.replace(/([?&])(?:utm_\w+|fbclid|gclid|mc_[ce]id)=[^&#]*&?/g, '$1').replace(/[?&](?=#|$)/, '')
+  url
+    .replace(/(?<=[?&])(?:utm_\w+|fbclid|gclid|mc_[ce]id)=[^&#]*&?/g, '')
+    .replace(/[?&](?=#|$)/, '')
 
 /** Turns what a feed says about an article into one shape. */
 export function normalize(item: RawItem, base: string, now: number): ParsedArticle | undefined {
@@ -244,7 +247,7 @@ function fromRss(item: Loose): RawItem {
     summary: item.description,
     content: item.content?.encoded,
     player: player(item.enclosures),
-    author: personOf(item.authors?.[0]) ?? item.dc?.creators?.[0] ?? item.itunes?.author,
+    author: item.authors?.[0]?.name ?? item.dc?.creators?.[0] ?? item.itunes?.author,
     image:
       pickImage(media) ??
       item.media?.thumbnails?.[0] ??
@@ -264,7 +267,7 @@ const player = (enclosures: Loose[] | undefined) => {
 const fromPlain = (text: string) => escapeHtml(text).replace(/\n{2,}/g, '<p>')
 
 function fromAtom(entry: Loose): RawItem {
-  const group = entry.media?.group ?? entry.media?.groups?.[0]
+  const group = entry.media?.groups?.[0]
   const text = (value?: Loose) =>
     value && (value.type === undefined || value.type === 'text')
       ? fromPlain(value.value ?? '')
@@ -279,7 +282,7 @@ function fromAtom(entry: Loose): RawItem {
       text(entry.summary) ??
       (group?.description?.value ? fromPlain(group.description.value) : undefined),
     content: text(entry.content),
-    author: personOf(entry.authors?.[0]),
+    author: entry.authors?.[0]?.name,
     image: group?.thumbnails?.[0] ?? entry.media?.thumbnails?.[0],
     tags: entry.categories?.map((category: Loose) => category.label ?? category.term),
     date: entry.published ?? entry.updated,
@@ -288,22 +291,17 @@ function fromAtom(entry: Loose): RawItem {
 
 function fromJson(item: Loose): RawItem {
   return {
-    guid: item.id === undefined ? undefined : String(item.id),
+    guid: item.id,
     url: item.url ?? item.external_url,
     title: item.title,
     summary: item.summary && escapeHtml(item.summary),
     content: item.content_html ?? (item.content_text && escapeHtml(item.content_text)),
-    author: personOf(item.authors?.[0] ?? item.author),
+    author: item.authors?.[0]?.name,
     image: { url: item.image ?? item.banner_image },
     tags: item.tags,
     date: item.date_published ?? item.date_modified,
   }
 }
-
-const textOf = (value: unknown): string | undefined =>
-  typeof value === 'string' ? value : (value as Loose | undefined)?.value
-const personOf = (value: unknown): string | undefined =>
-  typeof value === 'string' ? value : (value as Loose | undefined)?.name
 
 const pickLink = (links?: Loose[]): string | undefined =>
   (

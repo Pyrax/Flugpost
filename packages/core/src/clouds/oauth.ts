@@ -26,11 +26,7 @@ export async function post(
   const response = await http(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formOf(
-      Object.fromEntries(
-        Object.entries(values).filter((entry): entry is [string, string] => Boolean(entry[1])),
-      ),
-    ),
+    body: formOf(values),
   })
   // A refusal has a reason in it. A page with an error is only a service that is down.
   if (response.status >= 500 || !response.text.trimStart().startsWith('{'))

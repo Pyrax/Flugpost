@@ -38,8 +38,10 @@ export async function prune(system: System): Promise<void> {
           ORDER BY b.published_at DESC LIMIT 1 OFFSET 9), 0)))
     ORDER BY a.n LIMIT 500`
   type Old = { n: number; id: string; publishedAt: number; isFollowed: number }
-  for (let last: Old | undefined, isDone = false; !isDone; ) {
-    const rows: Old[] = await db.all<Old>(old, [last?.n ?? 0, time, time])
+  let last = 0
+  let rows: Old[]
+  do {
+    rows = await db.all<Old>(old, [last, time, time])
     for (const part of chunk(rows, 30)) {
       const ids = part.map(({ id }) => id)
       const list = marks(ids.length)
@@ -56,9 +58,8 @@ export async function prune(system: System): Promise<void> {
         { sql: `DELETE FROM articles WHERE id IN (${list})`, params: ids },
       ])
     }
-    last = rows.at(-1)
-    isDone = rows.length < 500
-  }
+    last = rows.at(-1)?.n ?? last
+  } while (rows.length === 500)
   await db.run('DELETE FROM gone WHERE published_at < ?', [time - (await longestKeep(db)) * day])
   await db.batch([
     {

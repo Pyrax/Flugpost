@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { discover, findAt } from '../src/feed/discover.ts'
 import { parseFeed } from '../src/feed/parse.ts'
 import { addressAt, sources } from '../src/feed/sources.ts'
-import type { Http, HttpOptions } from '../src/http.ts'
+import { type Http, type HttpOptions, httpOver } from '../src/http.ts'
 import { setup } from './setup.ts'
 
 const sourceOf = (id: string) => {
@@ -490,6 +490,53 @@ test('reads the feeds that leave out what others have', () => {
     'https://a.example/feed/',
   )
   expect(articles[0]).toMatchObject({ text: 'Snow ❄ today', imageUrl: undefined })
+})
+
+test('finds the author, the number and the picture in every kind of feed', () => {
+  const json = {
+    version: 'https://jsonfeed.org/version/1.1',
+    title: 'Blog',
+    items: [{ id: 7, url: '/one', content_text: 'Snow & ice', author: { name: 'Ada' } }],
+  }
+  expect(parseFeed(JSON.stringify(json), 'https://a.example/feed.json').articles).toMatchObject([
+    { guid: '7', url: 'https://a.example/one', author: 'Ada', text: 'Snow & ice' },
+  ])
+  const video = parseFeed(
+    `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><title>Ada</title>
+     <entry><id>yt:1</id><title>One</title><author><name>Ada</name></author><media:group>
+     <media:thumbnail url="https://i.example/1.jpg" width="480"/><media:description>On snow</media:description></media:group></entry></feed>`,
+    'https://www.youtube.com/feeds/videos.xml?channel_id=1',
+  )
+  expect(video.articles).toMatchObject([
+    { author: 'Ada', imageUrl: 'https://i.example/1.jpg', text: 'On snow' },
+  ])
+  const timed = parseFeed(rss('Blog', undefined, '').replace('<item>', '<ttl>90</ttl><item>'), '')
+  expect(timed.ttl).toBe(90)
+})
+
+test('knows an article without an id again, whatever its link counts', () => {
+  const guidOf = (query: string) =>
+    parseFeed(
+      `<rss version="2.0"><channel><title>Blog</title><item><title>One</title><link>https://a.example/1${query}</link></item></channel></rss>`,
+      'https://a.example/feed',
+    ).articles[0]?.guid
+  expect(guidOf('?utm_source=a&amp;utm_medium=b&amp;page=2&amp;utm_campaign=c')).toBe(
+    'https://a.example/1?page=2',
+  )
+  expect(guidOf('?utm_source=a&amp;utm_medium=b&amp;fbclid=c')).toBe('https://a.example/1')
+})
+
+test('reads feeds in old encodings, whatever they call them', async () => {
+  const bytes = Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?>Züge', 'latin1')
+  const read = async (type: string) =>
+    (
+      await httpOver(async () => new Response(bytes, { headers: { 'Content-Type': type } }))(
+        'https://a.example/',
+      )
+    ).text
+  expect(await read('text/xml')).toContain('Züge')
+  expect(await read('text/xml; charset="Latin1"')).toContain('Züge')
+  expect(await read('text/xml; charset=windows-1251')).toContain('Zьge')
 })
 
 test('follows the channel itself and not one that it recommends', async () => {
