@@ -22,6 +22,7 @@ import {
   BellRing,
   Bookmark,
   ChevronsDown,
+  Columns2,
   Ellipsis,
   ExternalLink,
   EyeOff,
@@ -43,10 +44,10 @@ import { goBack, navigate, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
 import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx'
-import { Button, cx, Loading, Photo, Problem, Spinner } from '../ui/index.tsx'
+import { Button, cx, IconButton, Loading, Photo, Problem, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
-import { ArticleText, preferOriginal, TitleChange } from './Change.tsx'
+import { ArticleText, compare, preferOriginal, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText, Content } from './Content.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { sendTo } from './SendTo.tsx'
@@ -144,7 +145,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
           {article.change && <TitleChange article={article} change={article.change} />}
           <Others article={article} list={list} />
         </header>
-        <div className="mt-7 @container">
+        <div className="mt-7">
           <ArticleText article={article}>
             <Text article={article} whole={whole} showsMinutes={!minutes && !isLate} />
           </ArticleText>
@@ -465,6 +466,20 @@ function Rewrite({ article: { id } }: { article: Article }) {
   )
 }
 
+/** In reach wherever someone is in the text. The switch above it does the same. */
+function Compare({ id }: { id: string }) {
+  const isOn = useIsComparing(id)
+  return (
+    <IconButton
+      label={t('Compare with the original')}
+      aria-pressed={isOn}
+      onClick={() => void compare(id, !isOn)}
+    >
+      <Columns2 className="size-[1.1rem]" />
+    </IconButton>
+  )
+}
+
 function Toolbar({ article, list, alone }: { article?: Article; list: Route; alone?: boolean }) {
   const actions = useArticleActions()
   const { data: settings } = useData('settings.get')
@@ -504,6 +519,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             <MessageCircle className="size-[1.1rem] text-ai" />
             <span className="tool-label">{t('Ask')}</span>
           </Button>
+          {article.change?.content && <Compare id={article.id} />}
           <Rewrite article={article} />
           <Menu
             label={t('More')}

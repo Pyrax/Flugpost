@@ -1,0 +1,78 @@
+/*
+ * Two versions of a text. The newer one looks as always, and what it was before is small print. These rules are in no
+ * layer and name the root, so that this is so in every theme.
+ */
+
+.part + .part {
+  margin-top: 1.75rem;
+}
+.origin {
+  margin-top: 0.7rem;
+  padding-inline-start: 0.9rem;
+  border-inline-start: 2px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+:root .part .origin .prose {
+  font-size: inherit;
+  line-height: inherit;
+}
+:root .part .origin .prose :is(h2, h3, h4) {
+  font-size: 1em;
+}
+/* A title and a summary are short, and there are other facts beside them. */
+:root .change .part > .prose {
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+.change .origin {
+  margin-top: 0.4rem;
+}
+/* The space above a heading is already between the parts. */
+.part > .prose > :first-child,
+.origin > .prose > :first-child {
+  margin-top: 0;
+}
+.origin > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+.origin > summary + * {
+  margin-top: 0.35rem;
+}
+.part mark {
+  color: inherit;
+  background: color-mix(in oklab, var(--ai) 20%, transparent);
+  border-radius: 2px;
+}
+.origin mark {
+  background: color-mix(in oklab, var(--ink) 12%, transparent);
+}
+
+/* It belongs to the words of a list, and not to the signs before them. */
+.part > .prose:has(> :is(ul, ol):last-child) + .origin {
+  margin-inline-start: 1.575rem;
+}
+.reader-tools .icon-button[aria-pressed="true"] {
+  background: color-mix(in oklab, currentColor 16%, transparent);
+}
+
+/* Beside the text, the older version needs a width of its own. The text itself stays where it is. */
+.reader-body:has(.compare) {
+  container: reader / inline-size;
+}
+@container reader (min-width: 74rem) {
+  .compare > .part {
+    display: grid;
+    grid-template-columns: 100% min(26rem, (100cqw - 43rem) / 2 - 0.75rem);
+    column-gap: 2.5rem;
+  }
+  .compare .origin {
+    grid-column: 2;
+    margin: 0.15rem 0 0;
+  }
+}

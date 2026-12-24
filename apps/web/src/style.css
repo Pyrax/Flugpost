@@ -9,6 +9,7 @@
 @import "./justify.css" layer(components);
 @import "./read.css";
 @import "./filters.css";
+@import "./compare.css";
 @import "./touch.css";
 @import "./widths.css";
 

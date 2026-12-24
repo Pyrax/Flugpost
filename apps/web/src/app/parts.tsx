@@ -46,6 +46,12 @@ export const Shortcuts = part(() => import('../views/settings/More.tsx').then((m
 export const RuleAboutArticle = part(() =>
   import('../views/settings/Rules.tsx').then((m) => m.RuleAboutArticle),
 )
+export const LineComparison = part(() =>
+  import('../reading/Comparison.tsx').then((m) => m.LineComparison),
+)
+export const TextComparison = part(() =>
+  import('../reading/Comparison.tsx').then((m) => m.TextComparison),
+)
 export const Welcome = lazy(() =>
   import('../views/Welcome.tsx').then((m) => ({ default: m.Welcome })),
 )

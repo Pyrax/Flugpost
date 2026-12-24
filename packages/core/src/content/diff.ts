@@ -3,10 +3,13 @@ export interface Change {
   text: string
 }
 
-/** Compares two texts word by word, for showing what an AI changed. */
+/** Compares two texts word by word, for showing what an AI changed. A capital letter alone is no change. */
 export function diffWords(before: string, after: string): Change[] {
-  const a = split(before)
-  const b = split(after)
+  const [a, b] = [splitWords(before), splitWords(after)]
+  const [x, y] = [a, b].map((words) => words.map((word) => word.toLowerCase())) as [
+    string[],
+    string[],
+  ]
   // The longest common sequence needs a table of both lengths, so very long texts are compared as a whole.
   if (a.length * b.length > 4_000_000) {
     return [
@@ -17,10 +20,15 @@ export function diffWords(before: string, after: string): Change[] {
   const width = b.length + 1
   const table = new Uint32Array((a.length + 1) * width)
   const at = (i: number, j: number) => table[i * width + j] as number
+  /** Words count more than the signs between them, and those that go on together more than ones apart. */
+  const same = (i: number, j: number) =>
+    at(i + 1, j + 1) +
+    (/[\p{L}\p{N}]/u.test(x[i] as string) ? 4 : 1) +
+    (i + 2 < a.length && x[i + 1] === y[j + 1] && x[i + 2] === y[j + 2] ? 1 : 0)
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) {
-      table[i * width + j] =
-        a[i] === b[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1))
+      const apart = Math.max(at(i + 1, j), at(i, j + 1))
+      table[i * width + j] = x[i] === y[j] ? Math.max(same(i, j), apart) : apart
     }
   }
   const changes: Change[] = []
@@ -32,7 +40,7 @@ export function diffWords(before: string, after: string): Change[] {
   let i = 0
   let j = 0
   while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
+    if (i < a.length && j < b.length && x[i] === y[j] && at(i, j) === same(i, j)) {
       push('same', a[i++] as string)
       j++
     } else if (i < a.length && (j === b.length || at(i + 1, j) >= at(i, j + 1)))
@@ -42,4 +50,14 @@ export function diffWords(before: string, after: string): Change[] {
   return changes
 }
 
-const split = (text: string) => text.match(/\s+|[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu) ?? []
+/** Chinese, Japanese and Thai put no spaces between their words. */
+const isDense = (text: string) => /[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/.test(text)
+
+/** Every word, space and sign of a text. Together they are the text again. */
+export const splitWords = (text: string): string[] =>
+  isDense(text)
+    ? Array.from(
+        new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text),
+        (it) => it.segment,
+      )
+    : (text.match(/\s+|[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu) ?? [])
