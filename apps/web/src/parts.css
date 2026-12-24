@@ -445,21 +445,6 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
   .reader-tools {
     padding-inline-start: calc(clamp(20px, 4vw, 48px) - 0.5rem);
   }
-  /* The numbers take only what they need, so that the names of the feeds fit. */
-  .stats-table {
-    table-layout: auto;
-    th:first-child {
-      width: 100%;
-    }
-    thead th {
-      font-size: min(0.8438rem, 4.1vw);
-    }
-    :is(th, td):not(:first-child) {
-      width: auto;
-      padding-inline-start: 0.6rem;
-      white-space: nowrap;
-    }
-  }
 }
 
 /* Front pages. Each theme arranges these pieces in its own way. */
