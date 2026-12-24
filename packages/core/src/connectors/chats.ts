@@ -12,6 +12,7 @@ import {
   linked,
   markdownOf,
   messageOf,
+  paragraphs,
   plain,
   withoutCalls,
   withoutSigns,
@@ -126,9 +127,7 @@ export const chats: Connector[] = [
                 description:
                   item.kind === 'summary'
                     ? bodyOf(item, 4000)
-                    : [withoutSigns(bodyOf(item, 1900)), !link && ifShort(item.url, 200)]
-                        .filter(Boolean)
-                        .join('\n\n'),
+                    : paragraphs(withoutSigns(bodyOf(item, 1900)), !link && ifShort(item.url, 200)),
                 image: linkable(item.image) ? { url: item.image } : undefined,
               },
             ],
@@ -299,12 +298,10 @@ export const chats: Connector[] = [
               elements: [
                 {
                   tag: 'markdown',
-                  content: [
+                  content: paragraphs(
                     markdownOf(item, 4000),
                     item.url && `[${withoutSigns(item.outlet ?? 'Read')}](${item.url})`,
-                  ]
-                    .filter(Boolean)
-                    .join('\n\n'),
+                  ),
                 },
               ],
             },

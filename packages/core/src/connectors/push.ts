@@ -2,7 +2,7 @@ import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
 import { mailOf } from './mail.ts'
 import { answerOf, at, bearer, request } from './request.ts'
-import { bodyOf, cut, cutBytes, ifShort, linkOf, plain, shortOf } from './texts.ts'
+import { bodyOf, cut, cutBytes, ifShort, linkOf, paragraphs, plain, shortOf } from './texts.ts'
 import { type Connector, key, webhook } from './types.ts'
 
 const suggests = { alerts: true, summaries: true }
@@ -257,7 +257,7 @@ export const push: Connector[] = [
       await request(context, at(url, ''), {
         json: {
           title: item.title,
-          body: [bodyOf(item, 4000), item.url].filter(Boolean).join('\n\n') || item.title,
+          body: paragraphs(bodyOf(item, 4000), item.url) || item.title,
           type: item.kind === 'alert' ? 'warning' : 'info',
           // Only a summary is Markdown. Apprise escapes plain text itself where a service needs it.
           format: item.kind === 'summary' ? 'markdown' : 'text',

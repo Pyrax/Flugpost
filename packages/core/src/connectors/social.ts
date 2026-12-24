@@ -2,7 +2,7 @@ import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
 import { hashId } from '../id.ts'
 import { answerOf, at, bearer, request } from './request.ts'
-import { cut, withoutCalls } from './texts.ts'
+import { cut, paragraphs, withoutCalls } from './texts.ts'
 import { type Connector, key, type Values } from './types.ts'
 
 /** People copy the address of their profile, but the API is always at the start of the server. */
@@ -41,7 +41,7 @@ export const social: Connector[] = [
     async send(context, { url = '', key }, item) {
       // A name in a title would notify whoever has it on this server. In a note, the person meant it.
       const text = item.note || withoutCalls(item.title)
-      const status = [cut(text, 440), item.url].filter(Boolean).join('\n\n')
+      const status = paragraphs(cut(text, 440), item.url)
       await request(context, mastodonAt(url, '/api/v1/statuses'), {
         // When only the answer got lost, the next try must not post it a second time.
         headers: { ...bearer(key), 'Idempotency-Key': hashId(status) },
