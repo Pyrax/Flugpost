@@ -236,6 +236,10 @@
   border-radius: var(--radius);
   font-size: max(0.9375rem, 16px);
 }
+/* On light ground, the thin edge has to be darker to be seen. */
+[data-mode="light"] :is(.input, .select select) {
+  border-color: color-mix(in oklab, var(--muted) 72%, transparent);
+}
 @media (pointer: fine) {
   .input,
   .select select {
