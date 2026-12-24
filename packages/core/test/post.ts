@@ -8,6 +8,11 @@ export interface Letter {
   html?: string
   /** When it arrived. */
   at: number
+  /** When the sender says it was sent. */
+  sent?: number
+  messageId?: string
+  /** What the server says about its parts, instead of the truth. */
+  structure?: string
 }
 
 export const password = 'open sesame'
@@ -18,7 +23,7 @@ export const password = 'open sesame'
  */
 export function fakePost(folders: Record<string, Letter[]>) {
   const commands: string[] = []
-  const state = { password, connections: 0 }
+  const state = { password, connections: 0, isAway: false }
   const quote = (text: string) => `{${new TextEncoder().encode(text).length}}\r\n${text}`
   const date = (at: number) => {
     const [, day, month, year, time] = new Date(at).toUTCString().split(' ')
@@ -32,9 +37,12 @@ export function fakePost(folders: Record<string, Letter[]>) {
     return [
       `UID ${uid}`,
       wanted.includes('ENVELOPE') &&
-        `INTERNALDATE ${date(letter.at)} ENVELOPE (NIL ${quote(letter.subject)} ((${name} NIL "${user}" "${host}")) NIL NIL NIL NIL NIL NIL "<${letter.subject.length}.${letter.at}@${host}>")`,
+        `INTERNALDATE ${date(letter.at)} ENVELOPE (${letter.sent ? date(letter.sent) : 'NIL'} ${quote(letter.subject)} ((${name} NIL "${user}" "${host}")) NIL NIL NIL NIL NIL NIL "${letter.messageId ?? `<${letter.subject.length}.${letter.at}@${host}>`}")`,
       wanted.includes('BODYSTRUCTURE') &&
-        `BODYSTRUCTURE ("TEXT" "${kind}" ("CHARSET" "UTF-8") NIL NIL "8BIT" ${text.length} 1)`,
+        `BODYSTRUCTURE ${
+          letter.structure ??
+          `("TEXT" "${kind}" ("CHARSET" "UTF-8") NIL NIL "8BIT" ${text.length} 1)`
+        }`,
       wanted.includes('BODY.PEEK[1]') && `BODY[1]<0> ${quote(text)}`,
     ]
       .filter(Boolean)
@@ -43,6 +51,7 @@ export function fakePost(folders: Record<string, Letter[]>) {
 
   const openMail: Host['openMail'] = async () => {
     state.connections++
+    if (state.isAway) throw new Error('No connection')
     const waiting: ((bytes: Uint8Array) => void)[] = []
     const ready: Uint8Array[] = []
     const say = (text: string) => {

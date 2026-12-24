@@ -2,7 +2,7 @@ import { type Context, type Host, UserError } from '../context.ts'
 import { readValue, saveValue } from '../settings.ts'
 import { type Mailbox, openMailbox } from './imap.ts'
 import type { MailServer } from './servers.ts'
-import { inTime, Lines } from './wire.ts'
+import { inTime, Lines, TooLate, type Wire } from './wire.ts'
 
 /** What it takes to open a mailbox. The key of the setting keeps it on this device, see `isPrivate` in snapshot.ts. */
 export interface Account extends MailServer {
@@ -27,13 +27,33 @@ export const cannotOpen =
 export async function open(host: Host, account: Omit<Account, 'id' | 'address'>): Promise<Mailbox> {
   if (!host.openMail) throw new UserError(cannotOpen)
   const { host: name, port, user, password } = account
-  const wire = await inTime(host.openMail({ host: name, port }), 20_000).catch((error) => {
+  const opening = host.openMail({ host: name, port })
+  const wire = await inTime(opening, 20_000).catch((error) => {
+    closeLater(opening)
     if (error instanceof UserError) throw error
     throw new UserError(reason(String(Object(error).message ?? error), name))
   })
-  return openMailbox(wire, user, password).catch((error) => {
+  return inTime(openMailbox(wire, user, password), 45_000).catch((error) => {
+    wire.close()
     throw error instanceof UserError ? error : new UserError(lost)
   })
+}
+
+const closeLater = (opening: Promise<Wire>) =>
+  void opening.then((wire) => wire.close()).catch(() => {})
+
+/** Opens a mailbox for one piece of work. */
+export async function withMailbox<T>(
+  host: Host,
+  account: Account,
+  work: (mailbox: Mailbox) => Promise<T>,
+): Promise<T> {
+  const mailbox = await open(host, account)
+  try {
+    return await inTime(work(mailbox), 60_000)
+  } finally {
+    mailbox.close()
+  }
 }
 
 /** Whether a mail server says hello there. It hears nothing about the person. */
@@ -47,7 +67,7 @@ export async function isMailServer({ openMail }: Host, server: MailServer): Prom
   } catch {
     return false
   } finally {
-    void opening.then((wire) => wire.close()).catch(() => {})
+    closeLater(opening)
   }
 }
 
@@ -58,6 +78,9 @@ const reason = (problem: string, server: string) =>
     ? `${server} cannot prove that it is this server, so it gets no password.`
     : `The mail server ${server} could not be reached.`
 
+/** Even a slow phone is done by then with the first emails of a feed. All others wait for it. */
+const longest = 8 * 60_000
+
 /** Opens each mailbox once for all feeds that are read from it. They take turns, because a mailbox has one open folder. */
 export interface Post {
   use<T>(owner: string, account: Account, work: (mailbox: Mailbox) => Promise<T>): Promise<T>
@@ -65,7 +88,10 @@ export interface Post {
 }
 
 export function openPost(host: Host): Post {
-  const lines = new Map<string, { last: Promise<unknown>; opening?: Promise<Mailbox> }>()
+  const lines = new Map<
+    string,
+    { last: Promise<unknown>; opening?: Promise<Mailbox>; account?: string }
+  >()
   const leave = (opening?: Promise<Mailbox>) =>
     void opening?.then((mailbox) => mailbox.close()).catch(() => {})
   return {
@@ -74,16 +100,24 @@ export function openPost(host: Host): Post {
       const line = lines.get(name) ?? { last: Promise.resolve() }
       lines.set(name, line)
       const mine = line.last.then(async () => {
+        // A refused password is not tried again for every feed. Some providers lock a mailbox after a few times.
+        const same = JSON.stringify(account)
+        if (line.account !== same) {
+          leave(line.opening)
+          line.opening = undefined
+          line.account = same
+        }
         line.opening ??= open(host, account)
         const { opening } = line
-        // A refused password is not tried again for every feed. Some providers lock a mailbox after a few times.
         const mailbox = await opening
         try {
-          return await work(mailbox)
+          return await inTime(work(mailbox), longest)
         } catch (error) {
-          // Nobody knows what this connection still has to say. The next feed gets a new one.
-          line.opening = undefined
           leave(opening)
+          // Nobody knows what this connection still has to say, so the next feed gets a new one. But a server that keeps
+          // everyone waiting is not asked again.
+          line.opening = error instanceof TooLate ? Promise.reject(error) : undefined
+          line.opening?.catch(() => {})
           throw error instanceof UserError ? error : new UserError(lost)
         }
       })

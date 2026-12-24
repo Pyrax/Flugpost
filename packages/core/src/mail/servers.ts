@@ -126,7 +126,7 @@ export async function serversOf(http: Http, domain: string): Promise<MailServer[
       `https://autoconfig.${domain}/mail/config-v1.1.xml`,
       `https://autoconfig.thunderbird.net/v1.1/${domain}`,
     ].map((url) =>
-      http(url, { timeout: 6000, maxBytes: 200_000 }).then(
+      http(url, { timeout: 6000, maxBytes: 50_000 }).then(
         ({ ok, text }) => (ok ? serversIn(text, domain) : []),
         () => [],
       ),
@@ -140,11 +140,13 @@ export async function serversOf(http: Http, domain: string): Promise<MailServer[
 
 /** Only servers that encrypt from the first byte count. */
 export function serversIn(xml: string, domain: string): MailServer[] {
-  return [
-    ...xml.matchAll(/<incomingServer\s[^>]*type="imap"[^>]*>([\s\S]*?)<\/incomingServer>/gi),
-  ].flatMap(([, server = '']) => {
+  // Anyone can own a domain, so none of this may take long for a file that was made to do so.
+  const servers = xml.split(/<incomingServer(?=\s)/i).slice(1, 20)
+  return servers.flatMap((server) => {
+    if (!/^[^<>]{0,300}type="imap"/i.test(server)) return []
     const get = (name: string) =>
-      new RegExp(`<${name}>\\s*([^<\\s]+)\\s*</${name}>`, 'i').exec(server)?.[1] ?? ''
+      new RegExp(`<${name}>\\s{0,99}([^<\\s]{1,300})\\s{0,99}</${name}>`, 'i').exec(server)?.[1] ??
+      ''
     const host = get('hostname').replaceAll('%EMAILDOMAIN%', domain).toLowerCase()
     return get('socketType').toUpperCase() === 'SSL' && /^[a-z0-9.-]+$/.test(host)
       ? [{ host, port: Number(get('port')) || 993 }]

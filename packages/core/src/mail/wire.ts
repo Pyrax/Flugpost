@@ -14,6 +14,10 @@ export type Piece = string | Uint8Array
 
 /** No email part is asked for in a larger piece. A server that sends more is not one. */
 const most = 8_000_000
+/** Outside of these pieces. */
+const longestLine = 4_000_000
+/** Of all answers to one command. Ten long emails are a fourth of it. */
+const mostAtOnce = 60_000_000
 const patience = 30_000
 
 /** One letter for each byte, so that nothing is lost before it is clear how the text was written. */
@@ -28,21 +32,32 @@ export function lettersOf(bytes: Uint8Array): string {
 export class Lines {
   private readonly wire: Wire
   private rest = new Uint8Array(0)
+  private room = mostAtOnce
 
   constructor(wire: Wire) {
     this.wire = wire
   }
 
+  /** The answers to another command follow. */
+  begin(): void {
+    this.room = mostAtOnce
+  }
+
   /** One answer of the server. It goes on after each announced piece. */
   async next(): Promise<Piece[]> {
+    // Even an empty one takes some room.
+    this.room -= 200
     const pieces: Piece[] = []
     let size = 0
     for (;;) {
       const line = await this.line()
       pieces.push(line)
+      this.room -= line.length
+      if (this.room < 0) throw new UserError('The mail server sent more than a mailbox can hold.')
       const length = Number(/\{(\d+)\+?\}$/.exec(line)?.[1] ?? -1)
       if (length < 0) return pieces
       size += length + line.length
+      this.room -= length
       if (size > most) throw new UserError('The mail server sent more than an email can hold.')
       pieces.push(await this.bytes(length))
     }
@@ -58,7 +73,7 @@ export class Lines {
       size += part.length
       this.rest = this.rest.subarray(end < 0 ? this.rest.length : end + 1)
       if (end >= 0) return lettersOf(joined(parts, size)).replace(/\r$/, '')
-      if (size > most)
+      if (size > longestLine)
         throw new UserError('This server does not speak the language of mail servers.')
       this.rest = await this.more()
     }
@@ -95,14 +110,13 @@ function joined(parts: Uint8Array[], size: number): Uint8Array {
   return all
 }
 
+export class TooLate extends UserError {}
+
 /** Nobody waits for ever for a server that says nothing. */
 export async function inTime<T>(work: Promise<T>, time = patience): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const isLate = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new UserError('The mail server took too long to answer.')),
-      time,
-    )
+    timer = setTimeout(() => reject(new TooLate('The mail server took too long to answer.')), time)
   })
   try {
     return await Promise.race([work, isLate])

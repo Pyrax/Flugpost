@@ -113,8 +113,12 @@ export const createMailDoor =
       })
       // It can also break while nobody listens.
       socket.on('error', reject)
+      // A server that answers the call and then says nothing would keep it open for ever.
+      const patience = setTimeout(() => socket.destroy(new Error('No answer.')), 15_000)
+      socket.once('close', () => clearTimeout(patience))
       const parts = socket[Symbol.asyncIterator]()
-      socket.once('secureConnect', () =>
+      socket.once('secureConnect', () => {
+        clearTimeout(patience)
         resolve({
           send: (text) =>
             new Promise((sent, failed) => {
@@ -122,6 +126,6 @@ export const createMailDoor =
             }),
           receive: async () => (await parts.next()).value ?? new Uint8Array(0),
           close: () => socket.destroy(),
-        }),
-      )
+        })
+      })
     })

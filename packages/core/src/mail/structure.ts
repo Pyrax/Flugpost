@@ -11,10 +11,14 @@ export interface Part {
   charset: string
   /** Lines of plain text that were broken on the way and belong together again. */
   isFlowed: boolean
+  /** The space at the end of such a line is not part of the text. */
+  isGlued: boolean
   encoding: string
   size: number
   isFile: boolean
   fileName: string
+  /** For the first text of an email that is inside of another one. */
+  subject?: string
 }
 
 const listOf = (token: Token | undefined): Token[] => (Array.isArray(token) ? token : [])
@@ -37,6 +41,7 @@ export function readStructure(token: Token | undefined, path = ''): Part | undef
   const [kind, subtype, parameters, id, , encoding, size] = token
   const type = `${readHeader(kind)}/${readHeader(subtype)}`.toLowerCase()
   const facts = pairsOf(parameters)
+  if (type === 'message/rfc822') return readInner(token, path || '1')
   // Behind the size stand things that depend on the type. How a part is shown is a list of a word and a list.
   const shown = token.slice(7).find((entry) => Array.isArray(entry) && isWay(entry[0]))
   const [way, more] = listOf(shown)
@@ -48,6 +53,7 @@ export function readStructure(token: Token | undefined, path = ''): Part | undef
     children: [],
     charset: facts.get('charset') ?? '',
     isFlowed: facts.get('format')?.toLowerCase() === 'flowed',
+    isGlued: facts.get('delsp')?.toLowerCase() === 'yes',
     encoding: readHeader(encoding),
     size: Number(readHeader(size)) || 0,
     // A picture with an id is part of the design.
@@ -58,9 +64,24 @@ export function readStructure(token: Token | undefined, path = ''): Part | undef
   }
 }
 
+/** A whole email, such as one in the digest of a mailing list or one that was forwarded as a file. */
+function readInner(token: Token[], path: string): Part {
+  const [envelope, body] = token.slice(7)
+  const isSplit = Array.isArray(listOf(body)[0])
+  const inner = readStructure(body, isSplit ? path : `${path}.1`)
+  return {
+    ...nothing,
+    path,
+    type: 'message/rfc822',
+    children: inner ? [inner] : [],
+    fileName: inLine(readHeader(listOf(envelope)[1])),
+  }
+}
+
 const nothing = {
   charset: '',
   isFlowed: false,
+  isGlued: false,
   encoding: '',
   size: 0,
   isFile: false,
@@ -106,6 +127,12 @@ export function contentsOf(part: Part | undefined): Contents {
   const { type, children, isFile, fileName } = part
   if (type === 'multipart/encrypted' || /pkcs7-mime$/.test(type))
     return { ...empty, isLocked: true }
+  if (type === 'message/rfc822') {
+    const inner = contentsOf(children[0])
+    const [first, ...others] = inner.texts
+    if (!first) return { ...inner, files: [fileName, ...inner.files].filter(Boolean) }
+    return { ...inner, texts: [{ ...first, subject: first.subject ?? fileName }, ...others] }
+  }
   if (!type.startsWith('multipart/')) {
     if (isFile) return { ...empty, files: fileName ? [fileName] : [] }
     return type.startsWith('text/') ? { ...empty, texts: [part] } : empty

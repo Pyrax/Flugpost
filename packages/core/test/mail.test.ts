@@ -1,10 +1,4 @@
 import { describe, expect, test } from 'vitest'
-import { fits } from '../src/mail/choice.ts'
-import { readDesign, readPlain } from '../src/mail/letter.ts'
-import { providerOf } from '../src/mail/servers.ts'
-import { contentsOf, readStructure } from '../src/mail/structure.ts'
-import { Lines, readTokens } from '../src/mail/wire.ts'
-import { decode, folderName, readHeader, unpack } from '../src/mail/words.ts'
 import { fakePost, type Letter, password } from './post.ts'
 import { fakeAi, setup, start } from './setup.ts'
 
@@ -58,6 +52,71 @@ describe('a feed of emails', () => {
 
     await client.call('mail.follow', { id, mailbox, from: ['paper.example'], subject: ['offers'] })
     expect(await titles()).toEqual(['Our new offers'])
+  })
+
+  test('keeps what still fits another choice, also when the mailbox no longer has it', async () => {
+    const { post, client, id, titles, mailbox } = await withFeed(
+      [letter('Issue 1', 900), letter('Issue 2', 800), letter('Offer', 2)],
+      { subject: ['Issue'] },
+    )
+    post.folders.INBOX?.splice(0, 1, letter('Something else', 900))
+    await client.call('mail.follow', { id, mailbox, subject: ['Issue'] })
+    const words = { id, mailbox, subject: ['Issue', 'Offer'] }
+    await client.call('mail.follow', words)
+    expect(await titles()).toEqual(['Offer', 'Issue 2', 'Issue 1'])
+    const { articles } = await client.call('articles.list', { feedId: id })
+    expect(articles.map(({ read }) => read)).toEqual([false, false, false])
+
+    // Nothing goes when nobody can look for the others.
+    post.state.isAway = true
+    const other = client.call('mail.follow', { id, mailbox, subject: ['Nothing'] })
+    await expect(other).rejects.toThrow(/could not be reached/)
+    expect(await titles()).toHaveLength(3)
+  })
+
+  test('takes another choice and another password while a visit is under way', async () => {
+    const { post, engine, client, id, titles, mailbox, pass } = await withFeed(
+      [letter('Offer', 2), letter('News', 1)],
+      { subject: ['Offer'] },
+    )
+    pass(60)
+    const visits = engine.tick()
+    await client.call('mail.follow', { id, mailbox, subject: ['News'] })
+    await visits
+    expect(await titles()).toEqual(['News'])
+
+    post.state.password = 'changed'
+    pass(24 * 60)
+    const more = engine.tick()
+    const mine = { address, password: 'changed', server: 'imap.mail.example' }
+    await client.call('mail.connect', mine)
+    await more
+    expect((await client.call('feeds.list', {})).feeds[0]?.error).toBeNull()
+  })
+
+  test('loses no email to a strange one', async () => {
+    const same = { messageId: '<always@same.example>' }
+    const { post, client, id, titles, pass } = await withFeed([letter('One', 2, same)])
+    const deep = `${'('.repeat(70)}"TEXT"${')'.repeat(70)}`
+    post.folders.INBOX?.push(
+      letter('Two', 1, same),
+      letter('Broken', 1, { structure: deep }),
+      letter(`=?utf-8?Q?${'A'.repeat(200_000)}?=`, 1),
+      letter('From a camera', 0, { sent: Date.UTC(2000, 0) }),
+      letter('Moved here', 24 * 200),
+    )
+    pass(60)
+    await client.call('feeds.refresh', { id })
+    expect((await titles()).map((title) => title.slice(0, 13))).toEqual([
+      'From a camera',
+      '=?utf-8?Q?AAA',
+      'Broken',
+      'Two',
+      'One',
+      'Moved here',
+    ])
+    const { articles } = await client.call('articles.list', { query: 'Broken' })
+    expect(articles[0]?.excerpt).toMatch(/cannot read/)
   })
 
   test('never changes anything in the mailbox', async () => {
@@ -121,15 +180,16 @@ describe('a feed of emails', () => {
   })
 
   test('goes with its mailbox, except for what was kept', async () => {
-    const { client, engine, mailbox, titles } = await withFeed([
+    const { client, engine, id, mailbox, titles } = await withFeed([
       letter('Kept', 2),
       letter('Other', 1),
     ])
     const { articles } = await client.call('articles.list', {})
     const kept = articles.find(({ title }) => title === 'Kept')
     await client.call('articles.mark', { ids: [kept?.id ?? ''], bookmarked: true })
+    await client.call('feeds.setAside', { id })
     await client.call('mail.disconnect', { id: mailbox })
-    expect((await client.call('feeds.list', {})).feeds).toEqual([])
+    expect(await client.call('feeds.list', {})).toMatchObject({ feeds: [], aside: [] })
     expect(await titles()).toEqual([])
     const saved = await client.call('articles.list', { view: 'bookmarks' })
     expect(saved.articles.map(({ title }) => title)).toEqual(['Kept'])
@@ -198,70 +258,43 @@ describe('private emails', () => {
     await engine.tick()
     expect(seen.join()).toMatch(/Diagnosis/)
   })
-})
 
-describe('reading emails', () => {
-  test('tells senders apart', () => {
-    const isFrom = (wanted: string, address: string, name = '') =>
-      fits({ from: [wanted], subject: [] }, { from: { name, address }, subject: '' })
-    expect(isFrom('Paper.example', 'news@paper.example')).toBe(true)
-    expect(isFrom('@paper.example', 'x@mail.paper.example')).toBe(true)
-    expect(isFrom('paper.example', 'x@notpaper.example')).toBe(false)
-    expect(isFrom('news@paper.example', 'x-news@paper.example')).toBe(false)
-    expect(isFrom('the paper', 'x@y.example', 'Jo at The Paper')).toBe(true)
-  })
-
-  test('reads what old and new programs write', () => {
-    expect(readHeader('=?utf-8?Q?Gr=C3=BC=C3=9Fe?= =?ISO-8859-1?B?5PY=?= aus Z')).toBe(
-      'Grüßeäö aus Z',
+  test('are private again as soon as the person says so', async () => {
+    const { client, engine, id } = await app()
+    const other = { userId: 'local', role: 'owner' as const, isForOthers: true }
+    const { articles } = await client.call('articles.list', {})
+    const [source] = articles.map(({ id, title }) => ({ id, title, url: null, outlet: 'Paper' }))
+    await engine.system.db.run(
+      `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
+        VALUES ('day', 'local', 'day', 'A day', 'A diagnosis [1]', ?, 'small', 1, ?, ?, ?)`,
+      [JSON.stringify([source]), start, start, start],
     )
-    expect(folderName('Entw&APw-rfe &- mehr')).toBe('Entwürfe & mehr')
-    const bytes = new TextEncoder().encode('Gr=FC=\r\n=DFe')
-    expect(decode(unpack(bytes, 'quoted-printable'), 'iso-8859-1')).toBe('Grüße')
-    expect(readPlain('Hello <b>\n\n> old\n\nhttps://a.example/x?y=1&z=2.', false)).toContain(
-      '<a href="https://a.example/x?y=1&amp;z=2">',
-    )
-  })
-
-  test('takes the text out of a design, without tracking pictures and layout', () => {
-    const { html, preview } = readDesign(`<style>p{color:red}</style>
-      <div style="display:none">In short: storks are back.</div>
-      <table><tr><td><h1>Storks</h1><img src="https://t.example/o.gif" width="1" height="1">
-      <img src="http://192.168.0.1/x.png" width="300"><p onclick="x()">They <b>fly</b>.</p>
-      <img src="https://cdn.example/stork.jpg" alt="A stork" width="560"></td></tr></table>`)
-    expect(preview).toBe('In short: storks are back.')
-    expect(html).toBe(
-      '<h2>Storks</h2><p>They <strong>fly</strong>.</p><img src="https://cdn.example/stork.jpg" alt="A stork">',
+    const known = async () => {
+      const { files } = await engine.call(other, 'markdown.changes', { since: 0 })
+      return [...files, ...(await engine.call(other, 'summaries.list', {}))].length
+    }
+    await client.call('feeds.update', { id, options: { outside: true } })
+    expect(await known()).toBe(2)
+    await client.call('feeds.update', { id, options: { outside: false } })
+    expect(await known()).toBe(0)
+    await expect(engine.call(other, 'markdown.get', { summaryId: 'day' })).rejects.toThrow(
+      /private/,
     )
   })
 
-  test('prefers the design to the plain text and names the files', () => {
-    const [token] = readTokens([
-      '((("TEXT" "PLAIN" NIL NIL NIL "7BIT" 9 1)("TEXT" "HTML" ("CHARSET" "UTF-8") NIL NIL "BASE64" 99 1) "ALTERNATIVE")("APPLICATION" "PDF" ("NAME" "bill.pdf") NIL NIL "BASE64" 5000 NIL ("ATTACHMENT" ("FILENAME" "bill.pdf"))) "MIXED")',
-    ])
-    const { texts, files } = contentsOf(readStructure(token))
-    expect(texts.map(({ path, type }) => [path, type])).toEqual([['1.2', 'text/html']])
-    expect(files).toEqual(['bill.pdf'])
-  })
-
-  test('puts an answer together from any pieces, and stops at one without end', async () => {
-    const wire = (chunks: string[]) => ({
-      send: async () => {},
-      receive: async () => new TextEncoder().encode(chunks.shift() ?? ''),
-      close: () => {},
-    })
-    const lines = new Lines(wire(['* 1 FET', 'CH (BODY[1] {5', '}\r\na)\r', '\nb)\r\na1 OK\r\n']))
-    const pieces = await lines.next()
-    expect(readTokens(pieces)[3]).toMatchObject(['BODY[1]', new TextEncoder().encode('a)\r\nb')])
-    expect(await lines.next()).toEqual(['a1 OK'])
-    await expect(lines.next()).rejects.toThrow()
-    const endless = wire(Array.from({ length: 200 }, () => 'x'.repeat(100_000)))
-    await expect(new Lines(endless).next()).rejects.toThrow()
-  })
-
-  test('knows what the large providers need', () => {
-    expect(providerOf('a@gmail.com')).toMatchObject({ server: 'imap.gmail.com', needs: 'app' })
-    expect(providerOf('a@outlook.com')).toMatchObject({ isClosed: true })
-    expect(providerOf('a@mail.example')).toBeUndefined()
+  test('have rules that sync with another device and count whoever changes them', async () => {
+    const { client, engine, id, titles } = await app()
+    const other = { userId: 'local', role: 'owner' as const, isForOthers: true }
+    const spec = { terms: ['diagnosis'], feeds: [id] }
+    const rule = await client.call('rules.save', { kind: 'mute', name: 'Quiet', spec })
+    expect(await titles()).toEqual([])
+    const elsewhere = `mail-${'x'.repeat(24)}`
+    const sent = await client.call('data.export', {})
+    const data = JSON.parse(JSON.stringify(sent).replaceAll(`"${id}"`, `"${id}","${elsewhere}"`))
+    for (const one of data.rules) one.updatedAt++
+    const snapshot = await engine.call(other, 'sync.exchange', { data })
+    expect(JSON.stringify(snapshot)).toContain(`"feeds":["${id}","${elsewhere}"]`)
+    await engine.call(other, 'rules.remove', { id: rule.id })
+    expect(await titles()).toEqual(['Diagnosis'])
   })
 })

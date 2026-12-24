@@ -14,14 +14,14 @@ const mostTags = 100_000
 /** Texts that are in the email but that no mail program shows, such as the preview line and spare versions. */
 const isHidden = (element: Element) =>
   element.hasAttribute('hidden') ||
-  /display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all|max-height\s*:\s*0(px)?\s*(!important\s*)?(;|$)|opacity\s*:\s*0\s*(!important\s*)?(;|$)/i.test(
+  /display\s*:\s*none|visibility\s*:\s*hidden|max-height\s*:\s*0(px)?\s*(!important\s*)?(;|$)|opacity\s*:\s*0\s*(!important\s*)?(;|$)/i.test(
     element.getAttribute('style') ?? '',
   )
 
 /** In the attribute or in the style, in pixels. */
 function sizeOf(element: Element, side: 'width' | 'height'): number | undefined {
   const text =
-    new RegExp(`(?:^|[;\\s])${side}\\s*:\\s*([\\d.]+)px`, 'i').exec(
+    new RegExp(`(?:^|[;\\s])${side}\\s*:\\s*([\\d.]+)(?:px)?\\s*(?:!|;|$)`, 'i').exec(
       element.getAttribute('style') ?? '',
     )?.[1] ?? /^\s*([\d.]+)(px)?\s*$/.exec(element.getAttribute(side) ?? '')?.[1]
   return text === undefined ? undefined : Number(text)
@@ -34,7 +34,10 @@ const isTiny = (image: Element) =>
 const isIcon = (image: Element) =>
   (sizeOf(image, 'width') ?? 100) <= 48 && (sizeOf(image, 'height') ?? 100) <= 48
 
-const dropped = new Set(['head', 'style', 'script', 'title', 'meta', 'link', 'template'])
+const dropped = new Set(
+  // No mail program plays anything, and loading it would tell the sender as much as a picture does.
+  'head style script title meta link template iframe video audio object embed'.split(' '),
+)
 const tableParts = new Set(['table', 'tbody', 'thead', 'tfoot', 'tr', 'td', 'th'])
 /** Only what an article needs of each. */
 const keep = (element: Element) =>
@@ -53,8 +56,12 @@ interface Reading {
 
 /** Emails are built from tables. Only those that hold a table stay one, such as the items of an order. */
 export function readDesign(source: string): Reading {
-  if (!isSensible(source, deepest, mostTags)) return { html: safe(source), preview: '' }
-  const { document } = parseHTML(/<html[\s>]/i.test(source) ? source : `<html>${source}</html>`)
+  if (!isSensible(source, deepest, mostTags))
+    return { html: readPlain(htmlToText(source)), preview: '' }
+  // Mail servers and programs put things before and behind the page, and a page has only one beginning.
+  const { document } = parseHTML(
+    `<html>${source.replace(/<!doctype[^<>]*>|<\/?html(\s[^<>]*)?>/gi, '')}</html>`,
+  )
   let preview = ''
   let html = ''
   const inside = (element: Element) => {
@@ -117,12 +124,34 @@ const safe = (html: string) => toHtml(parseContent(html, undefined, (url) => !is
 
 const address = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]}'*_]/g
 
+/**
+ * Some programs break long lines with a space at the end, which means that the text goes on, as long as the next line is
+ * quoted as deeply.
+ */
+export function unfold(text: string, isGlued: boolean): string {
+  const lines: { quote: string; text: string; isOpen: boolean }[] = []
+  for (const line of text.split(/\r?\n/)) {
+    const [, quote = '', rest = ''] = /^(>*) ?(.*)$/.exec(line) ?? []
+    // Two dashes and a space stand before the signature.
+    const isOpen = rest.endsWith(' ') && rest !== '-- '
+    const piece = isOpen && isGlued ? rest.slice(0, -1) : rest
+    const last = lines.at(-1)
+    if (last?.isOpen && last.quote === quote && rest !== '-- ') {
+      last.text += piece
+      last.isOpen = isOpen
+    } else lines.push({ quote, text: piece, isOpen })
+  }
+  return lines.map(({ quote, text }) => `${quote}${quote && ' '}${text}`).join('\n')
+}
+
+/** Only at the end, because a digest has many emails with a signature each. */
+const signature = /\n-- \n(?:(?![-_=*]{5})[^\n]*\n){0,10}[^\n]*$/
+
 /** Plain text with links that work and paragraphs. */
-export function readPlain(text: string, isFlowed = false): string {
-  const whole = isFlowed ? text.replace(/ \r?\n(?!-- )/g, ' ') : text
-  return whole
+export function readPlain(text: string): string {
+  return text
     .replace(/\r\n?/g, '\n')
-    .replace(/\n-- \n[\s\S]*$/, '')
+    .replace(signature, '')
     .split(/\n[ \t]*(?:\n[ \t]*)+/)
     .map((part) => part.trim())
     .filter((part) => part && !/^[-=_*~#\s]+$/.test(part))

@@ -116,6 +116,8 @@ function targetOf({ content, tags, newTitle, newExcerpt, ...row }: Candidate): R
 /** Makes the mute rules count for articles that are already here. Returns how many more or fewer are hidden now. */
 export async function applyMutes(context: Context): Promise<{ hidden: number; back: number }> {
   const { db, userId, changed } = context
+  // Whoever changed the rule, it counts for private emails too. Nobody gets to see any of them here.
+  const everything = { ...context, isForOthers: false }
   const rules = await db.all<{ spec: string }>(
     "SELECT spec FROM rules WHERE user_id = ? AND kind = 'mute' AND enabled = 1 AND deleted = 0",
     [userId],
@@ -129,12 +131,12 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
   }
   const seen = new Set<string>()
   if (specs.length > 0)
-    for await (const article of recent(context, always, roughly(specs))) {
+    for await (const article of recent(everything, always, roughly(specs))) {
       seen.add(article.id)
       check(article)
     }
   // Without its rule, even something that was hidden long ago comes back.
-  for await (const article of recent(context, always, isHidden))
+  for await (const article of recent(everything, always, isHidden))
     if (!seen.has(article.id)) check(article)
   await runAll(
     db,

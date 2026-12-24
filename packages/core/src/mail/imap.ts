@@ -36,10 +36,11 @@ export interface OpenFolder {
 
 export interface Head {
   uid: number
-  /** The same in every folder, where the sender gave it one. */
-  messageId: string
+  /** What tells it apart from all others and is the same in every folder. The first line is the address of the sender. */
+  sign: string
   subject: string
   from: { name: string; address: string }
+  sentAt: number
   arrivedAt: number
 }
 
@@ -62,7 +63,9 @@ export async function openMailbox(wire: Wire, user: string, password: string): P
         const [flags, , id] = name === 'LIST' ? tokens() : []
         if (!Array.isArray(flags) || flags.some((flag) => useless.test(String(flag)))) return []
         const own = id instanceof Uint8Array ? lettersOf(id) : id
-        return typeof own === 'string' && own ? [{ id: own, name: folderName(own) }] : []
+        return typeof own === 'string' && own && own.length < 500
+          ? [{ id: own, name: folderName(own) }]
+          : []
       })
     },
     async open(folder) {
@@ -88,7 +91,7 @@ export async function openMailbox(wire: Wire, user: string, password: string): P
       return numbersIn(await run(`UID SEARCH ${isPlain ? '' : 'CHARSET UTF-8 '}`, ...pieces))
     },
     async heads(emails) {
-      const wanted = '(UID INTERNALDATE ENVELOPE)'
+      const wanted = '(UID INTERNALDATE RFC822.SIZE ENVELOPE)'
       if ('uids' in emails) {
         if (emails.uids.length === 0) return []
         return headsIn(await run(`UID FETCH ${rangesOf(emails.uids)} ${wanted}`))
@@ -152,6 +155,7 @@ function talkOver(wire: Wire): Run {
   async function ask(command: (string | { long: string })[]): Promise<Answer[]> {
     const tag = `a${++count}`
     const answers: Answer[] = []
+    lines.begin()
     /** Reads until the server is done or waits for more. */
     const listen = async (isWaiting: boolean) => {
       for (;;) {
@@ -159,8 +163,8 @@ function talkOver(wire: Wire): Run {
         const line = String(pieces[0])
         if (line.startsWith('+') && isWaiting) return
         if (line.startsWith(`${tag} `)) {
-          const [, state = '', text = ''] = /^\S+ (\S+) ?(.*)$/.exec(line) ?? []
-          if (state.toUpperCase() !== 'OK') throw new Refusal(text)
+          const [, state = '', ...text] = line.split(' ', 500)
+          if (state.toUpperCase() !== 'OK') throw new Refusal(text.join(' ').slice(0, 2000))
           return
         }
         if (/^\* BYE\b/i.test(line) && command[0] !== 'LOGOUT')
@@ -230,7 +234,15 @@ function explain(answer: string, password: string): UserError {
       'This mailbox needs a password that is made only for Flugpost. Create an app password in the settings of your mail account and enter it here.',
     )
   if (/basic ?auth|oauth|xoauth2|authenticat\w+ (method|mechanism)/i.test(answer)) return noPassword
-  const words = inLine(answer.replace(/^\[[^\]]*\]\s*/, '').replaceAll(password, '…'))
+  // Some servers repeat what they were told, in the form in which it went over the wire.
+  const forms = [lettersOf(new TextEncoder().encode(password)), password]
+  const secrets = forms.flatMap((form) => [form.replace(/["\\]/g, '\\$&'), form])
+  const words = inLine(
+    secrets.reduce(
+      (text, secret) => text.replaceAll(secret, '…'),
+      answer.replace(/^\[[^\]]*\]\s*/, ''),
+    ),
+  )
     .replace(/\.$/, '')
     .slice(0, 160)
   return new UserError(
@@ -265,7 +277,7 @@ export function rangesOf(uids: number[]): string {
 /** What the server says about each email, by the names of the facts. */
 const factsIn = (answers: Answer[]): Map<string, Token>[] =>
   answers.flatMap(({ name, tokens }) => {
-    const [list] = name === 'FETCH' ? tokens() : []
+    const [list] = name === 'FETCH' ? valuesOf(tokens) : []
     if (!Array.isArray(list)) return []
     const facts = new Map<string, Token>()
     for (let at = 0; at + 1 < list.length; at += 2)
@@ -273,6 +285,15 @@ const factsIn = (answers: Answer[]): Map<string, Token>[] =>
     // The server may also tell in between what someone else does in the mailbox.
     return Number(facts.get('UID')) > 0 ? [facts] : []
   })
+
+/** An email that is built in a strange way must not keep all others away. */
+function valuesOf(tokens: Answer['tokens']): Token[] {
+  try {
+    return tokens()
+  } catch {
+    return []
+  }
+}
 
 const headsIn = (answers: Answer[]): Head[] =>
   factsIn(answers).flatMap((facts) => {
@@ -282,16 +303,20 @@ const headsIn = (answers: Answer[]): Head[] =>
     const [date, subject, from, sender, , , , , , messageId] = envelope
     const [first] = [from, sender].flatMap((list) => (Array.isArray(list) ? [list[0]] : []))
     const [name, , mailbox, host] = Array.isArray(first) ? first : []
+    const address = inLine([readHeader(mailbox), readHeader(host)].filter(Boolean).join('@'))
+    const came = readHeader(facts.get('INTERNALDATE')).trim()
+    const sent = inLine(readHeader(date))
+    const title = inLine(readHeader(subject)).slice(0, 1000)
+    // Some programs give all of their emails the same id, and some give none.
+    const id = inLine(readHeader(messageId)) || inLine(readHeader(facts.get('RFC822.SIZE')))
+    const arrivedAt = Date.parse(came.replace(/^(\d+)-(\w+)-(\d+)/, '$1 $2 $3'))
     return [
       {
         uid,
-        messageId: inLine(readHeader(messageId)),
-        subject: inLine(readHeader(subject)),
-        from: {
-          name: inLine(readHeader(name)),
-          address: [readHeader(mailbox), readHeader(host)].filter(Boolean).join('@').toLowerCase(),
-        },
-        arrivedAt: arrival(readHeader(facts.get('INTERNALDATE')), readHeader(date)),
+        sign: [address.toLowerCase(), id, sent || came, title].join('\n'),
+        subject: title,
+        from: { name: inLine(readHeader(name)), address: address.toLowerCase() },
+        ...timesOf(arrivedAt, Date.parse(sent.replace(/\([^()]*\)\s*$/, ''))),
       },
     ]
   })
@@ -299,12 +324,10 @@ const headsIn = (answers: Answer[]): Head[] =>
 const longAgo = Date.UTC(1995, 0)
 
 /**
- * When the sender sent it. When a mailbox moved to another server, all of its emails came there on the same day. But a
- * sender can write any date, so one after the arrival or before there were such emails counts as a mistake.
+ * When a mailbox moved to another server, all of its emails came there on the same day, so the time of the sender is the
+ * better one. But a sender can write any date. One after the arrival or before there were such emails is a mistake.
  */
-function arrival(internal: string, sent: string): number {
-  const came = Date.parse(internal.trim().replace(/^(\d+)-(\w+)-(\d+)/, '$1 $2 $3'))
-  const written = Date.parse(sent.replace(/\([^()]*\)\s*$/, ''))
-  if (Number.isNaN(came)) return written || 0
-  return written > longAgo && written < came ? written : came
+function timesOf(came: number, sent: number): Pick<Head, 'sentAt' | 'arrivedAt'> {
+  if (Number.isNaN(came)) return { sentAt: sent || 0, arrivedAt: sent || 0 }
+  return { sentAt: sent > longAgo && sent < came ? sent : came, arrivedAt: came }
 }

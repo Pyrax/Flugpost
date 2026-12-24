@@ -145,6 +145,8 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
     error: folders.error ?? error,
     /** What is shown belongs to an earlier choice. */
     isLooking: !isSettled || isPlaceholderData || (!found && !error),
+    /** A feed that is here already gets other emails than before. */
+    isChanged: Boolean(feed?.mail) && JSON.stringify(whole) !== JSON.stringify(feed?.mail),
     usualName: nameOf(whole, found?.senders ?? [], folder?.name),
     /** Who sent something to this folder and is not chosen yet. */
     senders: (found?.senders ?? []).filter(

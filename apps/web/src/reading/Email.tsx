@@ -1,8 +1,9 @@
 import { useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
+import { usePictures } from '@flugpost/app/pictures'
 import type { Article } from '@flugpost/core'
 import { ImageDown, Lock } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type MouseEvent, type ReactNode, useState } from 'react'
 import { Button } from '../ui/index.tsx'
 import { AllPictures } from './Picture.tsx'
 
@@ -12,24 +13,34 @@ import { AllPictures } from './Picture.tsx'
  */
 export function EmailPictures({ article, children }: { article: Article; children: ReactNode }) {
   const run = useRun()
+  const usual = usePictures()
   const [isWanted, setWanted] = useState(false)
   const { feedId, mail, content } = article
   if (!mail) return children
   const waits = !isWanted && !mail.pictures
+  const show = ({ currentTarget }: MouseEvent<HTMLElement>) => {
+    // The button goes away, and whoever uses a keyboard reads on.
+    currentTarget.closest<HTMLElement>('.reader')?.focus({ preventScroll: true })
+    setWanted(true)
+  }
   return (
-    <AllPictures value={waits ? 'none' : isWanted ? 'now' : undefined}>
+    // What was chosen for this feed counts more than the settings, except that the pictures still wait for Wi-Fi.
+    <AllPictures value={waits ? 'none' : isWanted || usual === 'never' ? 'now' : undefined}>
       {waits && content.includes('<img') && (
         <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.9375rem] text-muted">
           <p className="basis-full">
             {t('The pictures would tell the sender that you opened this email.')}
           </p>
-          <Button small onClick={() => setWanted(true)}>
+          <Button small onClick={show}>
             <ImageDown className="size-4" /> {t('Show pictures')}
           </Button>
           <Button
             small
             look="quiet"
-            onClick={() => void run('feeds.update', { id: feedId, options: { pictures: true } })}
+            onClick={(event) => {
+              show(event)
+              void run('feeds.update', { id: feedId, options: { pictures: true } })
+            }}
           >
             {t('Always in this feed')}
           </Button>

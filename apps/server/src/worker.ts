@@ -42,7 +42,8 @@ const visitsAtOnce = 15
 /** Cloudflare itself keeps connections out of private networks. */
 const openMail: Host['openMail'] = async ({ host: hostname, port }) => {
   const socket = connect({ hostname, port }, { secureTransport: 'on' })
-  await socket.opened
+  const patience = setTimeout(() => void socket.close().catch(() => {}), 15_000)
+  await socket.opened.finally(() => clearTimeout(patience))
   const reader = socket.readable.getReader()
   const writer = socket.writable.getWriter()
   return {

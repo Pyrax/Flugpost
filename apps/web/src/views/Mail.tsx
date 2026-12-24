@@ -7,13 +7,23 @@ import type { Feed } from '@flugpost/core'
 import { hostOf } from '@flugpost/core'
 import { CircleAlert, ExternalLink, Eye, X } from 'lucide-react'
 import { type ReactNode, useId } from 'react'
-import { Button, cx, Dialog, Field, Loading, Select, Spinner, WebLink } from '../ui/index.tsx'
+import {
+  Button,
+  cx,
+  Dialog,
+  Field,
+  Loading,
+  Problem,
+  Select,
+  Spinner,
+  WebLink,
+} from '../ui/index.tsx'
 import { openFeed } from './Sources.tsx'
 
 /** Connects a mailbox, and then asks which of its emails to follow. */
 export function MailWindow() {
   const now = mailWindow.use()
-  const { data } = useData('mail.list')
+  const { data, error, refetch } = useData('mail.list')
   if (!now) return null
   const { feed, address } = now
   const close = () => mailWindow.set(undefined)
@@ -25,7 +35,9 @@ export function MailWindow() {
     : (feed?.title ?? t('Follow emails'))
   return (
     <Dialog title={title} open onClose={close}>
-      {!data ? (
+      {error && !data ? (
+        <Problem error={error} retry={() => void refetch()} />
+      ) : !data ? (
         <Loading />
       ) : !data.isPossible ? (
         <p className="leading-relaxed">
@@ -39,9 +51,10 @@ export function MailWindow() {
           known={now.mailbox ? mailbox : { address }}
           isOnServer={data.isOnServer}
           onDone={(id) => {
-            if (!now.mailbox) return mailWindow.set({ feed, mailbox: id })
-            close()
-            toast(t('The new password works'))
+            // A mail server can take its time, and meanwhile the person may have closed the window.
+            const isOpen = mailWindow.get() === now
+            if (isOpen) mailWindow.set(now.mailbox ? undefined : { feed, mailbox: id })
+            if (now.mailbox) toast(t('The new password works'))
           }}
         />
       ) : (
@@ -182,11 +195,17 @@ function Choose({
       className="grid grid-cols-[minmax(0,1fr)] gap-5"
       onSubmit={async (event) => {
         event.preventDefault()
+        const opened = mailWindow.get()
         const id = await form.follow()
         if (!id) return
-        onDone()
+        const isOpen = mailWindow.get() === opened
+        if (isOpen) onDone()
         if (feed) toast(t('Saved'))
-        else openFeed(id)
+        else if (isOpen) openFeed(id)
+        else
+          toast(t('{name} is ready', { name: form.name.trim() || form.usualName }), {
+            action: { label: t('Open'), run: () => openFeed(id) },
+          })
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -262,6 +281,11 @@ function Choose({
           value={form.name}
           onChange={(event) => form.setName(event.target.value)}
         />
+      )}
+      {form.isChanged && (
+        <p className="text-[0.9375rem] text-muted">
+          {t('Emails that no longer fit leave the feed, except those with a bookmark or note.')}
+        </p>
       )}
       {form.problem && <Mistake>{form.problem}</Mistake>}
       <Button
@@ -398,13 +422,13 @@ function Preview({
       </p>
       {found && found.emails.length > 0 && (
         <ul className={cx('grid gap-1.5 transition-opacity', isLooking && 'opacity-50')}>
-          {found.emails.map(({ subject, from, arrivedAt }) => (
-            <li key={`${arrivedAt} ${subject}`} className="min-w-0 text-[0.9375rem]">
+          {found.emails.map(({ subject, from, sentAt }) => (
+            <li key={`${sentAt} ${subject}`} className="min-w-0 text-[0.9375rem]">
               <span className="block truncate font-medium" dir="auto">
                 {subject || t('Without a subject')}
               </span>
               <span className="block truncate text-muted text-sm">
-                {from} · {shortTime(arrivedAt)}
+                {from} · {shortTime(sentAt)}
               </span>
             </li>
           ))}

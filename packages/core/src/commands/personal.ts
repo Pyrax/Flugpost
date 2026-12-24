@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { newId } from '../id.ts'
+import { mayAnnounce, saysOutside } from '../mail/privacy.ts'
 import { applyMutes, tryRule } from '../muting.ts'
 import { bringIn } from '../places.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
@@ -251,8 +252,8 @@ const listNotices = command({
   }),
   run: ({ db, userId, isForOthers }, { status, limit }) =>
     db.all<Notice>(
-      `SELECT id, kind, title, ${isForOthers ? 'coalesce(outside, body) AS body' : 'body'}, article_id AS articleId, summary_id AS summaryId, status, created_at AS createdAt FROM notices
-        WHERE user_id = ? AND status IN (${status === 'new' ? "'new'" : "'new', 'seen', 'held', 'unsure'"}) ORDER BY created_at DESC LIMIT ?`,
+      `SELECT id, kind, title, ${isForOthers ? `${saysOutside('n', 'n.user_id')} AS body` : 'body'}, article_id AS articleId, summary_id AS summaryId, status, created_at AS createdAt FROM notices n
+        WHERE ${isForOthers ? `${mayAnnounce('n', 'n.user_id')} AND ` : ''}user_id = ? AND status IN (${status === 'new' ? "'new'" : "'new', 'seen', 'held', 'unsure'"}) ORDER BY created_at DESC LIMIT ?`,
       [userId, limit],
     ),
 })

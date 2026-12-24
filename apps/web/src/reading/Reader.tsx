@@ -49,7 +49,7 @@ import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
 import { ArticleText, compare, TitleChange, useIsComparing, useIsOriginal } from './Change.tsx'
 import { AiText, Content } from './Content.tsx'
-import { EmailPictures } from './Email.tsx'
+import { EmailPictures, isPrivate } from './Email.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { Rewrite } from './Rewrite.tsx'
 import { sendTo } from './SendTo.tsx'
@@ -166,7 +166,9 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
             </EmailPictures>
           </ArticleText>
         </div>
-        {whole.state !== 'loading' && !isGrowing && <ArticlePanels id={article.id} />}
+        {whole.state !== 'loading' && !isGrowing && !isPrivate(article) && (
+          <ArticlePanels id={article.id} />
+        )}
         <Note article={article} />
         {!isGrowing && (
           <footer className="reader-end flex flex-wrap items-center gap-x-6 border-line border-t pt-2 text-[0.9375rem] text-muted">

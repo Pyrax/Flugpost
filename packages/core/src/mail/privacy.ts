@@ -20,10 +20,28 @@ export const newMailId = (): string =>
 /** SQL for ids that have nothing to do with a mailbox. */
 export const isNoMail = (column: string) => `${column} NOT LIKE '${mark}%'`
 
+/** SQL that tells whether the person has opened up the feed of this email, by the id of either. */
+const isOpened = (id: string, user: string) =>
+  `EXISTS (SELECT 1 FROM subscriptions o WHERE o.user_id = ${user}
+    AND o.feed_id = substr(${id}, 1, ${mark.length + 24}) AND o.options ->> 'outside')`
+const isFree = (id: string, user: string) => `(${isNoMail(id)} OR ${isOpened(id, user)})`
+
 /** SQL for articles that may leave: all but the emails of feeds that the person has not opened up. */
-export const mayLeave = (article: string, user: string) =>
-  `(${isNoMail(`${article}.feed_id`)} OR EXISTS (SELECT 1 FROM subscriptions o WHERE o.user_id = ${user}
-    AND o.feed_id = ${article}.feed_id AND o.options ->> 'outside'))`
+export const mayLeave = (article: string, user: string) => isFree(`${article}.feed_id`, user)
+
+/** The same for summaries. One that was made from such emails tells what is in them. */
+export const mayTell = (summary: string, user: string) =>
+  `NOT EXISTS (SELECT 1 FROM json_each(${summary}.sources) j WHERE NOT ${isFree("(j.value ->> 'id')", user)})`
+
+/** The same for messages, also when what they are about is no longer here. */
+export const mayAnnounce = (notice: string, user: string) =>
+  `(${notice}.article_id IS NULL OR ${isFree(`${notice}.article_id`, user)}) AND NOT EXISTS
+    (SELECT 1 FROM summaries y WHERE y.user_id = ${user} AND y.id = ${notice}.summary_id AND NOT (${mayTell('y', user)}))`
+
+/** What a message about news says to others. It names emails only while all feeds they come from are opened up. */
+export const saysOutside = (notice: string, user: string) =>
+  `CASE WHEN EXISTS (SELECT 1 FROM json_each(${notice}.mails) j WHERE NOT ${isOpened('j.value', user)})
+    THEN ${notice}.outside ELSE ${notice}.body END`
 
 /** What a person allowed for the emails of a feed. Both are off until then. */
 export function allowedBy(options: string | null): { outside: boolean; pictures: boolean } {
@@ -56,6 +74,20 @@ export async function assertOpen(context: Context, id: string): Promise<void> {
   if (isMail(id) && (await hiddenIds(context))?.(id)) throw closed()
 }
 
+/** Takes emails that are private by now out of what commands said earlier in a chat. */
+export async function withoutHidden<T extends { role: string; text: string }>(
+  context: Context,
+  messages: T[],
+): Promise<T[]> {
+  const isHidden = await hiddenIds(context)
+  if (!isHidden) return messages
+  return messages.map((message) =>
+    message.role === 'tool' && message.text.match(/mail-[a-z0-9]{24}/g)?.some(isHidden)
+      ? { ...message, text: closed().message }
+      : message,
+  )
+}
+
 /** The same for whatever an AI, a plugin or a script sends with a command. */
 export async function assertAllOpen(context: Context, input: unknown): Promise<void> {
   if (!JSON.stringify(input ?? null).includes(mark)) return
@@ -86,9 +118,13 @@ export async function runForOthers(
     isHidden(value) ||
     (isRecord(value) &&
       (['id', 'articleId', 'feedId'].some((field) => isHidden(value[field])) ||
-        isClosed(value.source)))
+        isClosed(value.source) ||
+        // A summary tells what is in the emails that it was made from.
+        (Array.isArray(value.sources) && value.sources.some(isClosed))))
   const open = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.filter((entry) => !isClosed(entry)).map(open)
+    // An id alone tells nothing. Without it, a rule for this feed would look like one for every feed.
+    if (Array.isArray(value))
+      return value.filter((entry) => typeof entry === 'string' || !isClosed(entry)).map(open)
     if (!isRecord(value)) return value
     return Object.fromEntries(
       Object.entries(value).map(([field, inner]) => [field, isClosed(inner) ? null : open(inner)]),

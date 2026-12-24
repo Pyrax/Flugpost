@@ -9,7 +9,7 @@ export const bytesOf = (raw: string | Uint8Array): Uint8Array =>
 
 /** Without a word about the letters, new emails have UTF-8, and old ones what Windows used. */
 export function decode(bytes: Uint8Array, charset = ''): string {
-  const name = charset.trim().replace(/\*.*$/, '')
+  const name = (charset.split('*')[0] as string).trim()
   if (name && !/^(us-)?ascii$/i.test(name))
     try {
       return new TextDecoder(name).decode(bytes)
@@ -41,17 +41,20 @@ export function unpack(bytes: Uint8Array, encoding: string): Uint8Array {
   return way === 'base64' ? fromBase64(text) : bytesOf(fromHex(text.replace(/=[ \t]*\r?\n/g, '')))
 }
 
+/** Nobody writes a longer header, but some try what happens then. */
+const longest = 10_000
+
 /** Reads a header such as =?utf-8?Q?Gr=C3=BC=C3=9Fe?=. Words next to each other can share a letter. */
 export function readHeader(token: Token | undefined): string {
   if (token === null || token === undefined || Array.isArray(token)) return ''
-  const raw = typeof token === 'string' ? token : lettersOf(token)
+  const raw = (typeof token === 'string' ? token : lettersOf(token)).slice(0, longest)
   if (!raw.includes('=?')) return decode(bytesOf(raw))
   let text = ''
-  let bytes: number[] = []
+  let letters = ''
   let charset = ''
   const flush = () => {
-    if (bytes.length > 0) text += decode(Uint8Array.from(bytes), charset)
-    bytes = []
+    if (letters) text += decode(bytesOf(letters), charset)
+    letters = ''
   }
   let at = 0
   for (const word of raw.matchAll(/=\?([^?]+)\?([bq])\?([^?]*)\?=/gi)) {
@@ -63,11 +66,8 @@ export function readHeader(token: Token | undefined): string {
     }
     if (name.toLowerCase() !== charset.toLowerCase()) flush()
     charset = name
-    bytes.push(
-      ...(way.toLowerCase() === 'b'
-        ? fromBase64(packed)
-        : bytesOf(fromHex(packed.replace(/_/g, ' ')))),
-    )
+    letters +=
+      way.toLowerCase() === 'b' ? lettersOf(fromBase64(packed)) : fromHex(packed.replace(/_/g, ' '))
     at = word.index + whole.length
   }
   flush()
@@ -83,7 +83,7 @@ export const inLine = (text: string) =>
 
 /** Folders have names in a way of writing of their own: "Entw&APw-rfe" is "Entwürfe". */
 export const folderName = (name: string): string =>
-  name.replace(/&([^-]*)-/g, (whole, packed: string) => {
+  name.replace(/&([^&-]*)-/g, (whole, packed: string) => {
     if (!packed) return '&'
     try {
       return new TextDecoder('utf-16be').decode(fromBase64(packed.replace(/,/g, '/')))

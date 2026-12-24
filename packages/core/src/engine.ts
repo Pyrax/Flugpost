@@ -110,7 +110,8 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
       throw new UserError('Only an administrator can do this.', 403)
     const wanted = readInput(definition, input)
     const context = forUser(system, who.userId, who.role, who.id)
-    return (await (who.isForOthers
+    // What syncs goes to another device of the same person, and the snapshot leaves out emails on its own.
+    return (await (who.isForOthers && name !== 'sync.exchange'
       ? runForOthers(context, definition, wanted)
       : definition.run(context, wanted))) as Output<Name>
   }

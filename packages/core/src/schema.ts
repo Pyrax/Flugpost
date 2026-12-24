@@ -171,7 +171,8 @@ export const migrations: string[][] = [
   [
     // Which emails a feed is made of, see mail/choice.ts. Only feeds from a mailbox have it.
     'ALTER TABLE feeds ADD COLUMN mail TEXT',
-    // What services and AI may read of a message in place of its body, when it names private emails.
+    // For a message that names emails: the feeds they come from, and what it says to AI and services in place of its body.
+    'ALTER TABLE notices ADD COLUMN mails TEXT',
     'ALTER TABLE notices ADD COLUMN outside TEXT',
   ],
 ]

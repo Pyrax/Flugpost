@@ -1,6 +1,6 @@
 import { sideBySide } from './breathe.ts'
 import type { System } from './context.ts'
-import { chunk, type Db, marks, type Statement } from './db.ts'
+import { chunk, type Db, first, marks, type Statement } from './db.ts'
 import { explain, noAnswer, noWebsite, statusText } from './feed/health.ts'
 import { isPage, readCalmly } from './feed/page.ts'
 import { type ParsedFeed, shortTitle } from './feed/parse.ts'
@@ -9,6 +9,7 @@ import { sourceOf } from './feed/sources.ts'
 import { type HttpResponse, isAtHome, isOpenRss, mayOpen, userAgent, wantsFeed } from './http.ts'
 import { hashId } from './id.ts'
 import { openPost, type Post } from './mail/post.ts'
+import { isMail } from './mail/privacy.ts'
 import { visitMail } from './mail/visit.ts'
 import { longestKeep } from './prune.ts'
 import { sentDays } from './snapshot.ts'
@@ -145,6 +146,28 @@ export async function refreshDue(
 export const refreshFeed = (system: System, feed: FeedRow): Promise<number> =>
   atDesk(system, (desk) => visitOf(system, desk, feed)())
 
+/**
+ * Changes something about a feed while nothing visits it. When that returns true, the feed is visited afterwards, and
+ * nobody else can come first.
+ */
+export const changeFeed = (
+  system: System,
+  id: string,
+  change: () => Promise<boolean>,
+): Promise<number> =>
+  atDesk(system, async (desk) => {
+    for (let known = desk.visits.get(id); known; known = desk.visits.get(id)) await known()
+    const work = async () => {
+      const feed = (await change()) && (await rowOf(system.db, id))
+      return feed ? visitNow(system, desk, feed) : 0
+    }
+    const mine = work().finally(() => desk.visits.delete(id))
+    desk.visits.set(id, () => mine.catch(() => 0))
+    return mine
+  })
+
+const rowOf = (db: Db, id: string) => first<FeedRow>(db, 'SELECT * FROM feeds WHERE id = ?', [id])
+
 /** The visit that waits or runs already, or a new one. */
 function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<number> {
   const known = desk.visits.get(feed.id)
@@ -176,7 +199,7 @@ function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promi
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const { db, http, now } = system
   try {
-    if (feed.mail) return await takeMail(system, desk, feed)
+    if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
     const headers = wantsFeed(feed.fetch_url)
     if (feed.etag) headers['If-None-Match'] = feed.etag
     if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
@@ -221,7 +244,10 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
 type Answer = Pick<HttpResponse, 'status' | 'movedTo' | 'headers'>
 
 /** A mailbox knows nothing of all this, but how far it was read is the same as the mark of a file. */
-async function takeMail(system: System, desk: Desk, feed: FeedRow): Promise<number> {
+async function takeMail(system: System, desk: Desk, id: string): Promise<number> {
+  // While this visit waited, the person may have chosen other emails or disconnected the mailbox.
+  const feed = await rowOf(system.db, id)
+  if (!feed?.mail) return 0
   const { parsed, position } = await visitMail(system, desk.post, feed)
   const answer = { status: 200, headers: new Headers({ etag: position }) }
   return take(system, desk, feed, answer, parsed)

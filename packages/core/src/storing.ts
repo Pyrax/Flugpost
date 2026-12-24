@@ -127,16 +127,20 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
   const rows = lists.flat()
   const known = new Map(rows.filter(({ isGone }) => !isGone).map((row) => [row.id, row]))
   const gone = new Set(rows.filter(({ isGone }) => isGone).map(({ id }) => id))
-  if (feed.fetched_at) round.keepDays ??= longestKeep(db)
-  const cutoff = round.keepDays && feed.fetched_at ? now - (await round.keepDays) * day : 0
+  // A file may still have what was removed here. An email comes only once, also when someone moves an old one.
+  const isAgain = feed.fetched_at && !isMail(feed.id)
+  if (isAgain) round.keepDays ??= longestKeep(db)
+  const cutoff = round.keepDays && isAgain ? now - (await round.keepDays) * day : 0
   return {
     fresh: incoming.filter(
       ({ id, publishedAt }) => !known.has(id) && !gone.has(id) && publishedAt >= cutoff,
     ),
     edited: incoming.filter((article) => {
       const old = known.get(article.id)
+      // Nobody can change an email that was sent.
       return (
         old &&
+        !isMail(feed.id) &&
         (old.title !== article.title ||
           old.content !== article.content.slice(0, maxContent) ||
           old.feedId !== feed.id)
