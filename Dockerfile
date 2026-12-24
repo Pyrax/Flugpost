@@ -1,10 +1,11 @@
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /src
-RUN corepack enable
+# Any version of pnpm will do. It fetches the one that package.json names.
+RUN npm install --global pnpm@12
 COPY . .
 RUN pnpm install --frozen-lockfile --filter @flugpost/server... --filter @flugpost/web... && pnpm build
 
-FROM node:24-alpine
+FROM node:26-alpine
 WORKDIR /app
 COPY --from=build /src/apps/server/dist ./server
 COPY --from=build /src/apps/web/dist ./web
