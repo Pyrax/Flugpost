@@ -1,4 +1,4 @@
-import type { Settings, Summary, SummaryKind } from '@flugpost/core'
+import type { Settings, Source, Summary, SummaryKind } from '@flugpost/core'
 import { useState } from 'react'
 import { useRun } from './data.ts'
 import { play } from './feedback.ts'
@@ -38,17 +38,31 @@ function period({ kind, startsAt, endsAt }: Summary): string {
     : t('{from} to {to}', { from: shortDate(startsAt), to: shortDate(endsAt - 60_000) })
 }
 
-/** What a summary is about, when, and how much went into it. The title of a day or a week is its date already. */
+/** What kind a summary is, when, and how much went into it. The title of a day or a week is its date already. */
 export function factsOf(summary: Summary): string[] {
   const when = period(summary)
   const plain = (text: string) => text.replace(/,/g, '')
   return [
-    summary.topic ?? t(summaryNames[summary.kind]),
+    t(summaryNames[summary.kind]),
     ...(summary.kind === 'week' || plain(summary.title) === plain(when) ? [] : [when]),
     ...(summary.kind === 'day' ? [clock(summary.createdAt)] : []),
     plural(summary.articles, '{n} article', '{n} articles'),
   ]
 }
+
+/** The sources that the text refers to, and the others. An AI gets more articles than it needs. */
+export function sourcesOf({ content, sources }: Pick<Summary, 'content' | 'sources'>) {
+  const cites = [...content.matchAll(/\[([\d\s,]+)\]/g)]
+  const named = new Set(cites.flatMap(([, list = '']) => list.split(',').map(Number)))
+  const isNamed = (source: Source) => named.has(sources.indexOf(source) + 1)
+  return { named: sources.filter(isNamed), others: sources.filter((it) => !isNamed(it)) }
+}
+
+/** What goes to somebody else: only the words, without the marks of Markdown and the numbers of the sources. */
+export const toShare = ({ title, content }: Pick<Summary, 'title' | 'content'>) => ({
+  title,
+  text: content.replace(/\s*\[[\d\s,]+\]/g, '').replace(/^#+ |\*\*/gm, ''),
+})
 
 /** Whether a summary of this kind comes on a day. */
 const isDue = ({ daily, weekly, monthly, topics }: Settings['digests'], day: Date) => ({

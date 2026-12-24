@@ -9,7 +9,7 @@ export type { Feed, Folder } from './commands/feeds.ts'
 export type { Notice, Rule } from './commands/personal.ts'
 export type { Sends } from './connectors/types.ts'
 export { type Change, diffWords, splitWords } from './content/diff.ts'
-export { fromMarkdown, toMarkdown } from './content/markdown.ts'
+export { firstLine, fromMarkdown, toMarkdown } from './content/markdown.ts'
 export { type Element, type Node, parseContent } from './content/nodes.ts'
 export { countWords, toText } from './content/text.ts'
 export {

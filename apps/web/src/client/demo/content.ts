@@ -508,14 +508,14 @@ The developers plan a list of devices on which the setting stays on. It should b
 export const demoSummary = `Night trains and a serious security flaw dominated the day. Most outlets agree on the facts, but not on whether the trains are good value.
 
 ## Transport
-- Sleeper trains will link eleven European cities from March, with beds from 49 euros. {{Hafenpost:Night trains}} calls it a return, while {{Meridian:Sleeper trains}} found that a flight was cheaper on 31 of 40 dates, unless you count the hotel night.
+- Sleeper trains will link eleven European cities from March, with beds from 49 euros. Hafenpost calls it a return, while Meridian found that a flight was cheaper on 31 of 40 dates, unless you count the hotel night. {{Hafenpost:Night trains}} {{Meridian:Sleeper trains}}
 - New York lets subway trains drive without drivers, at night and without passengers. The union accepts the test, not the goal. {{Hafenpost:New York}}
 
 ## Security
-- A prepared picture is enough to run code on servers that create thumbnails. Updates are out: 4.8.2 and 5.1.1. {{Patchwork:Flaw}} {{Night Desk:Image library}} counts 2,300 attacked servers since Monday.
+- A prepared picture is enough to run code on servers that create thumbnails. Updates are out: 4.8.2 and 5.1.1. Night Desk counts 2,300 attacked servers since Monday. {{Patchwork:Flaw}} {{Night Desk:Image library}}
 
 ## Cities
-- Frankfurt turns eleven empty office towers into 1,900 flats. {{Tagwerk:Frankfurt}} describes the missing daylight as the hard part, {{Ledger & Loom:Eleven office}} looks at the tax break that pays for it.
+- Frankfurt turns eleven empty office towers into 1,900 flats. Tagwerk describes the missing daylight as the hard part, Ledger & Loom looks at the tax break that pays for it. {{Tagwerk:Frankfurt}} {{Ledger & Loom:Eleven office}}
 - Kyoto limits visitors at five temples to 800 an hour. {{Nikko Daily:Kyoto}}
 - Europe’s cities are 14 percent darker at night than five years ago. {{Orbit Report:Night images}} {{Meridian:Europe}}
 
