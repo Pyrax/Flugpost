@@ -1,0 +1,64 @@
+Thu Dec 24 13:44:28 UTC 2026
+h0 13:44:31 ok 1
+h1 13:44:34 ok 1
+h2 13:44:36 ok 1
+h3 13:44:49 ok 1
+h4 13:45:11 ok 1
+h5 13:45:17 ok 1
+h6 13:45:20 ok 1
+h7 13:45:27 ok 1
+h8 13:45:33 ok 1
+h9 13:45:41 ok 1
+i1 13:45:54 ok 1
+i2 13:46:00 ok 1
+i3 13:46:04 ok 1
+i4 13:46:06 ok 1
+i5 13:46:10 ok 1
+e1 13:46:10
+e2 13:46:27 ok 1
+f1 13:46:28
+f2 13:46:45 ok 1
+f3 13:46:51 ok 1
+d1 13:46:52
+d2 13:47:11 ok 1
+a1 13:47:11
+a2 13:47:30 ok 1
+a3 13:47:37 ok 1
+a4 13:47:39 ok 1
+a5 13:47:44 ok 1
+b1 13:47:51 ok 1
+b2 13:47:53 ok 1
+b5 13:47:57 ok 1
+c1 13:47:58
+c2 13:48:15 ok 1
+c3 13:48:17 ok 1
+c7 13:48:22 ok 1
+c8 13:48:29 ok 1
+c9 13:48:36 ok 1
+c4 13:48:42 ok 1
+c5 13:48:46 ok 1
+c6 13:48:50 ok 1
+g1 13:48:54 ok 1
+MemTotal:        4014392 kB
+MemFree:          429668 kB
+MemAvailable:    2124824 kB
+Buffers:           37520 kB
+Cached:          2102712 kB
+               total        used        free      shared  buff/cache   available
+Mem:           15983        8719         245          51        7413        7263
+Swap:           3071           0        3071
+[   11.170231] audit: type=1400 audit(1798119546.615:188): apparmor="DENIED" operation="capable" class="cap" profile="systemd-detect-virt" pid=1118 comm="systemd-detect-" capability=38  capname="perfmon"
+[   11.170303] audit: type=1400 audit(1798119546.615:189): apparmor="DENIED" operation="sendmsg" class="file" profile="systemd-detect-virt" name="/att/systemd-detect-virt/run/systemd/notify" pid=1118 comm="systemd-detect-" requested_mask="w" denied_mask="w" fsuid=0 ouid=0
+[   11.342115] block nvme0n1: No UUID available providing old NGUID
+[   11.387346] NET: Registered PF_QIPCRTR protocol family
+[   11.462076] loop0: detected capacity change from 0 to 8
+[   11.581520] audit: type=1400 audit(1798119547.026:190): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="/usr/lib/snapd/snap-confine" pid=1291 comm="apparmor_parser"
+[   11.838970] audit: type=1400 audit(1798119547.283:191): apparmor="STATUS" operation="profile_load" profile="unconfined" name="docker-default" pid=1378 comm="apparmor_parser"
+[   11.999961] Initializing XFRM netlink socket
+[   12.012361] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+[   12.163866] systemd-fstab-generator[1638]: 'ephemeral0' is not a device path, ignoring x-systemd.device-timeout= option.
+[   15.201714] systemd-fstab-generator[1849]: 'ephemeral0' is not a device path, ignoring x-systemd.device-timeout= option.
+[   15.394646] Adding 3145724k swap on /swapfile.  Priority:-1 extents:17 across:154894336k SS
+[   49.109363] hv_balloon: Max. dynamic memory size: 16384 MB
+[  121.058737] /proc/cgroups lists only v1 controllers, use cgroup.controllers of root cgroup for v2 info
+[  271.947878] kvm: kvm [3426]: vcpu0, guest rIP: 0xffffffffa3409cbd Unhandled WRMSR(0xc0010007) = 0xffff

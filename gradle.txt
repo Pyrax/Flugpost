@@ -1,0 +1,72 @@
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:buildKotlinToolingMetadata
+> Task :app:mergeReleaseNativeLibs
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:checkReleaseAarMetadata
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libgifimage.so, libimagepipeline.so, liblynx.so, liblynx_service_api.so, liblynx_v8_bridge.so, liblynxbase.so, liblynxgfx.so, liblynxtrace.so, libnapi.so, libnapi_adapter.so, libnapi_v8.so, libnative-filters.so, libnative-imagetranscoder.so, libquick.so, libserval_svg.so, libsqliteJni.so, libstatic-webp.so, libwasm.so. Run with --info option to learn more.
+
+> Task :app:processReleaseNavigationResources FROM-CACHE
+> Task :app:extractReleaseNativeSymbolTables FROM-CACHE
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:compileReleaseNavigationResources FROM-CACHE
+> Task :app:generateReleaseResValues FROM-CACHE
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources FROM-CACHE
+> Task :app:mergeReleaseResources FROM-CACHE
+> Task :app:packageReleaseResources FROM-CACHE
+> Task :app:parseReleaseLocalResources FROM-CACHE
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease FROM-CACHE
+> Task :app:processReleaseMainManifest FROM-CACHE
+> Task :app:processReleaseManifest FROM-CACHE
+> Task :app:processReleaseManifestForPackage FROM-CACHE
+> Task :app:processReleaseResources FROM-CACHE
+> Task :app:javaPreCompileRelease FROM-CACHE
+> Task :app:mergeReleaseArtProfile
+> Task :app:extractProguardFiles
+> Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:collectReleaseDependencies
+> Task :app:compressReleaseAssets
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/Flugpost/Flugpost/apps/phone/android/app/src/main/kotlin/io/github/pyrax/flugpost/Page.kt:62:67 Cannot access 'SmartRefreshLayout' which is a supertype of 'LynxUIRefresh' or one of its arguments. This may be forbidden soon. Check the module classpath for missing or conflicting dependencies.
+w: file:///home/runner/work/Flugpost/Flugpost/apps/phone/android/app/src/main/kotlin/io/github/pyrax/flugpost/Page.kt:66:67 Cannot access 'RefreshHeader' which is a supertype of 'LynxUIRefreshHeader' or one of its arguments. This may be forbidden soon. Check the module classpath for missing or conflicting dependencies.
+
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:processReleaseJavaRes
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:mergeReleaseJavaResource
+WARNING: R8: Field `java.util.Map com.lynx.xelement.refresh.LynxUIRefresh$createView$1._$_findViewCache` has multiple definitions
+WARNING: R8: Ignoring an implementation of the method `void com.lynx.xelement.refresh.LynxUIRefresh$createView$1._$_clearFindViewByIdCache()` because it has multiple definitions
+WARNING: R8: Ignoring an implementation of the method `android.view.View com.lynx.xelement.refresh.LynxUIRefresh$createView$1._$_findCachedViewById(int)` because it has multiple definitions
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:minifyReleaseWithR8
+> Task :app:convertShrunkResourcesToBinaryRelease FROM-CACHE
+> Task :app:optimizeReleaseResources FROM-CACHE
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798119651511.json
+
+BUILD SUCCESSFUL in 1m 8s
+49 actionable tasks: 33 executed, 16 from cache
