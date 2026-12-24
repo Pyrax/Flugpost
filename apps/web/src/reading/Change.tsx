@@ -1,13 +1,13 @@
 import { guessLanguage, langOf, lengthChange } from '@flugpost/app/content'
 import { useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
+import { preferOriginal, useIsOriginal } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
-import { preferOriginal, useIsOriginal } from '@flugpost/app/versions'
 import { type Article, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
-import { type ReactNode, startTransition, useMemo, useState } from 'react'
+import { type ReactNode, startTransition, useEffect, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { LineComparison, TextComparison } from '../app/parts.tsx'
+import { LineComparison, TextComparison, Versions } from '../app/parts.tsx'
 import { cx, Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
 
@@ -166,7 +166,10 @@ function switchTo(show: () => void) {
 /** Shows the original below each paragraph, or takes it away again. */
 export async function compare(id: string, isWanted: boolean): Promise<void> {
   await TextComparison.prepare()?.catch(() => {})
-  switchTo(() => comparing.set(isWanted ? id : undefined))
+  switchTo(() => {
+    comparing.set(isWanted ? id : undefined)
+    if (isWanted) hideEdits(id)
+  })
 }
 
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
@@ -207,7 +210,10 @@ export function ArticleText({
         {end}
       </div>
     )
-  const facts = change?.content ? `${change.contentModel}, ${length}` : undefined
+  const isOld = (change?.createdAt ?? 0) < (article.editedAt ?? 0)
+  const facts = change?.content
+    ? [isOld && t('From before the edit'), change.contentModel, length].filter(Boolean).join(', ')
+    : undefined
   const choose = (next: Version) => {
     if (next === 'compare') return void compare(id, true)
     const isOriginal = next === 'original'
@@ -253,3 +259,36 @@ export function ArticleText({
     </>
   )
 }
+
+/** The article whose edits are on the screen in place of its text. */
+const showingEdits = store<string | undefined>(undefined)
+export const hideEdits = (id: string) => showingEdits.set((now) => (now === id ? undefined : now))
+
+/** Says that the website has changed the text, and leads to what was changed. */
+export function Edited({ article: { id, editedAt, editedSinceRead } }: { article: Article }) {
+  const isOpen = showingEdits.use() === id
+  // It stays while the article is open, although reading it again already counts.
+  const [isNews, setNews] = useState(editedSinceRead)
+  if (editedSinceRead && !isNews) setNews(true)
+  useEffect(() => () => hideEdits(id), [id])
+  if (!editedAt) return null
+  return (
+    <button
+      type="button"
+      className="link"
+      aria-expanded={isOpen}
+      onClick={async () => {
+        await Versions.prepare()?.catch(() => {})
+        // It takes the place of the comparison, so the buttons for that must not look as if it was still on.
+        if (!isOpen) comparing.set(undefined)
+        showingEdits.set(isOpen ? undefined : id)
+      }}
+    >
+      {isNews ? t('Edited since you read it') : t('Edited')}
+    </button>
+  )
+}
+
+/** The text of an article, or on demand what its website has changed in it. */
+export const WithEdits = ({ article, children }: { article: Article; children: ReactNode }) =>
+  showingEdits.use() === article.id ? <Versions article={article}>{children}</Versions> : children

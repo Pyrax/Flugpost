@@ -1,6 +1,7 @@
 import type { Article, ArticleRow } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { guessLanguage, langOf } from '../src/content.ts'
+import { preferOriginal } from '../src/original.ts'
 import {
   listen,
   listenToArticle,
@@ -11,7 +12,6 @@ import {
   split,
   stopListening,
 } from '../src/speech.ts'
-import { preferOriginal } from '../src/versions.ts'
 
 test('A text is read out in portions of whole sentences', () => {
   const long = 'This is a sentence. '.repeat(30)

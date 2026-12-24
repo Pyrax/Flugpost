@@ -1,10 +1,10 @@
 import { type Article, fromMarkdown, parseContent, toText } from '@flugpost/core'
 import { guessLanguage, langOf } from './content.ts'
 import { t } from './language.ts'
+import { inVersion, isOriginal } from './original.ts'
 import type { Route } from './route.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
-import { inVersion, isOriginal } from './versions.ts'
 
 /** What turns text into speech: the browser on the web, Android on a phone. */
 export interface Voice {

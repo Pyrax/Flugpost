@@ -155,6 +155,9 @@
   color: var(--alert);
   font-weight: 600;
 }
+.meta .edited {
+  color: var(--accent);
+}
 .row .photo {
   width: 5.75rem;
   height: 4.1rem;

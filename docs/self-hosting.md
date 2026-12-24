@@ -1,6 +1,6 @@
 # Self-hosting
 
-You need a computer that is always on, with Docker or Node 22.13 or newer. Flugpost keeps everything in one SQLite file and is content with 150 MB of memory.
+You need a computer that is always on, with Docker or Node 22.19 or newer. Flugpost keeps everything in one SQLite file and is content with 150 MB of memory.
 
 ## With Docker
 

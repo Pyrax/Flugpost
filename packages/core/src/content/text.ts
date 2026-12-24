@@ -1,6 +1,7 @@
 import { type Node, parseContent } from './nodes.ts'
 
-const breaking = new Set([
+/** What ends a line of text. */
+export const breaking = new Set<string>([
   'p',
   'h2',
   'h3',
