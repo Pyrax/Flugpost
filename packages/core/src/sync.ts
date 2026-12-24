@@ -16,7 +16,7 @@ import {
   noteWeight,
   type Snapshot,
 } from './snapshot.ts'
-import { versionStatements } from './versions.ts'
+import { rememberKnown, versionStatements } from './versions.ts'
 
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
@@ -46,7 +46,7 @@ export async function mergeSnapshot(
     // Late, because a rule that is here already is not applied again when the app was closed in between.
     ...ruleStatements(userId, news.rules, restores),
     ...(await bookmarkStatements(db, userId, news, isShared)),
-    ...(await versionStatements(db, userId, news.versions)),
+    ...(await versionStatements(db, userId, news.versions ?? [], now)),
     ...(await aiTextStatements(db, userId, news.aiTexts)),
     ...summaryStatements(userId, news.summaries),
   ])
@@ -185,6 +185,7 @@ function markStatements(userId: string, all: Snapshot['marks'], restores: boolea
     read = CASE WHEN excluded.updated_at > marks.updated_at THEN excluded.read ELSE marks.read END,
     bookmarked_at = ${bookmark}, note = ${noteText},
     opened_at = coalesce(marks.opened_at, excluded.opened_at), seconds = max(marks.seconds, excluded.seconds),
+    ${rememberKnown}, text_at = CASE WHEN excluded.updated_at > marks.updated_at THEN NULL ELSE marks.text_at END,
     saved_at = CASE WHEN marks.bookmarked_at IS ${bookmark} AND marks.note IS ${noteText} THEN marks.saved_at
       WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN NULL ELSE ? END,
     muted = CASE WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN marks.muted ELSE 0 END,
@@ -451,7 +452,7 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
       .filter(([id]) => !isForeign(id))
       .map(([id, ...rest]) => [idHere(id), ...rest]),
     bookmarks: translate(snapshot.bookmarks),
-    versions: translate(snapshot.versions),
+    versions: translate(snapshot.versions ?? []),
     aiTexts: translate(snapshot.aiTexts),
   }
 }
@@ -469,7 +470,7 @@ async function newest(db: Db, userId: string): Promise<string> {
     marks: 'updated_at + bookmark_changed_at + note_changed_at',
     summaries: 'created_at',
     ai_texts: 'created_at',
-    versions: 'at',
+    versions: 'at + ifnull(back_at, 0)',
   }
   const [row] = await db.all<{ state: string }>(
     `SELECT ${Object.entries(tables)

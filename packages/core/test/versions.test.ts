@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { createUser } from '../src/accounts.ts'
 import { createWebdav } from './services.ts'
-import { type Item, rss, setup } from './setup.ts'
+import { type Item, rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const hour = 60
@@ -54,9 +54,9 @@ test('keeps every version of an article that its feed edits', async () => {
   await visit([{ ...story(second), title: 'Heavy storm' }])
   expect(await versionsOf(one, id)).toEqual([first, second, second])
   expect(await versionsOf(one, id, 'title')).toEqual(['Storm', 'Storm', 'Heavy storm'])
-  const { versions, openedAt } = await client.call('articles.versions', { id })
+  const { versions, knownAt } = await client.call('articles.versions', { id })
   expect(versions.map(({ at }) => at)).toEqual([engine.system.now(), editedAt, begin])
-  expect(openedAt).toBe(begin)
+  expect(knownAt).toBe(begin)
 
   // Whoever has read it again knows about it.
   pass(1)
@@ -104,7 +104,7 @@ test('dates, counters, links and small signs are no edit', async () => {
 const link = 'https://site.example/storm'
 const sentence = 'The water stands high in the streets, and the harbour is closed until tomorrow. '
 const page = (text: string, repeat = 9) =>
-  `<html><body><article>${`<p>${text} ${sentence.repeat(3)}</p>`.repeat(repeat)}</article></body></html>`
+  `<html><body><article>${`<p>${text} ${sentence.repeat(3)}</p>`.repeat(Math.floor(repeat))}${repeat % 1 ? `<p>${text}</p>` : ''}</article></body></html>`
 
 test('asks the website again after an edit, and keeps the whole text from before', async () => {
   const one = await follow([story(first)])
@@ -124,6 +124,7 @@ test('asks the website again after an edit, and keeps the whole text from before
   expect(await client.call('articles.get', { id })).toMatchObject({ full: true, stale: false })
 
   // Without a sign from the feed, only someone who asks for it goes there again.
+  one.pass(hour)
   pages[link] = page('Sixteen people were injured.')
   expect((await load()).content).toContain('Fifteen')
   expect((await load(true)).content).toContain('Sixteen')
@@ -131,7 +132,7 @@ test('asks the website again after an edit, and keeps the whole text from before
   // The same page again is no new version, and one that now asks for money takes nothing away.
   await load(true)
   pages[link] = page('Subscribe to read on.', 2)
-  expect(await load(true)).toMatchObject({ full: true })
+  expect(await load(true)).toMatchObject({ full: true, isLess: true })
   expect((await client.call('articles.get', { id })).content).toContain('Sixteen')
   expect(await last()).toHaveLength(3)
 
@@ -144,6 +145,34 @@ test('asks the website again after an edit, and keeps the whole text from before
     'Sixteen people were injured',
     undefined,
   ])
+})
+
+test('a website that shows less than before takes nothing away', async () => {
+  const one = await follow([story(first)])
+  const { client, pages } = one
+  const id = await idOf(one)
+  const load = async (repeat: number, end = '') => {
+    pages[link] = page('Twelve people were injured.', repeat).replace(
+      '</p></article>',
+      `${end}</p></article>`,
+    )
+    return client.call('articles.loadFull', { id, again: true })
+  }
+  const { content } = await load(4)
+  // It asks for money after the beginning.
+  expect(await load(2, '…')).toMatchObject({ content, isLess: true, editedAt: null })
+  // Someone has removed the end.
+  expect((await load(2.5)).editedAt).toBe(start)
+  const { versions } = await client.call('articles.versions', { id })
+  expect(versions.map(({ whole }) => whole === content)).toContain(true)
+})
+
+test('a feed that gives all titles another form has edited nothing', async () => {
+  const titles = (extra: string) =>
+    Array.from({ length: 8 }, (_, index) => ({ title: `${extra}Part ${index}`, guid: `${index}` }))
+  const one = await follow(titles(''))
+  await one.visit(titles('News: '))
+  expect(await versionsOf(one, await idOf(one, 'News: Part 3'))).toHaveLength(1)
 })
 
 const place = {
@@ -226,38 +255,169 @@ test('a bookmark from another device is no edit once the feed brings it here', a
   await laptop.visit([story(second)])
   for (const one of [laptop, phone]) await one.sync()
   expect(await versionsOf(phone, id)).toEqual([first, second])
+
+  // From now on, the phone notices edits by itself.
+  const third = second.replace('15', '19')
+  await phone.visit([story(third)])
+  expect(await versionsOf(phone, id)).toEqual([first, second, third])
 })
 
-test('versions from the device of one person stay out of sight for others on a server', async () => {
-  const { laptop, storage } = await shared([story(first)])
+const edited = async ({ client }: Engine, id: string) =>
+  (await client.call('articles.get', { id })).editedSinceRead
+
+test('an edit counts from when the first device saw it, and as read on all of them', async () => {
+  const { laptop, phone } = await shared([story(first)])
   const id = await idOf(laptop)
-  await laptop.client.call('articles.track', { id, seconds: 5 })
+  await phone.sync()
+  await phone.engine.tick()
+  await laptop.client.call('articles.track', { id })
   await laptop.visit([story(second)])
+  expect(await edited(laptop, id)).toBe(true)
+  laptop.pass(hour)
+  await laptop.client.call('articles.track', { id })
   await laptop.sync()
 
-  const server = await setup({ [alpha]: rss('Alpha', [story(second)]) }, {}, storage.http)
-  const [ada = '', grace = ''] = await Promise.all(
-    ['Ada', 'Grace'].map((name) =>
-      createUser(server.engine.system, {
-        name,
-        password: 'a long password',
-        role: name === 'Ada' ? 'member' : 'owner',
-      }),
+  // The phone was off, and gets the edit long after someone has read it.
+  phone.pass(day)
+  await phone.sync()
+  await phone.visit([story(second)])
+  expect(await edited(phone, id)).toBe(false)
+  expect((await phone.client.call('articles.get', { id })).editedAt).toBe(start + day * 60_000)
+  expect(await versionsOf(phone, id)).toEqual([first, second])
+
+  // The website takes its edit back. Both devices know in which order that was.
+  await laptop.visit([story(second)])
+  await laptop.visit([story(first)])
+  await laptop.sync()
+  await phone.sync()
+  for (const one of [laptop, phone]) {
+    expect(await versionsOf(one, id)).toEqual([first, second, first])
+    expect(await edited(one, id)).toBe(true)
+  }
+  expect((await phone.client.call('articles.versions', { id })).isBehind).toBe(true)
+  await phone.visit([story(first)])
+  expect((await phone.client.call('articles.versions', { id })).isBehind).toBe(false)
+
+  // What both devices have is stored once.
+  await laptop.sync()
+  const rows = await laptop.engine.system.db.all('SELECT * FROM versions WHERE content IS NOT NULL')
+  expect(rows).toHaveLength(2)
+})
+
+test('reading an old text without a connection leaves the edit unread', async () => {
+  const one = await follow([story(first)])
+  const id = await idOf(one)
+  await one.visit([story(second)])
+  await one.client.call('articles.track', { id, editedAt: null })
+  expect(await edited(one, id)).toBe(true)
+  await one.client.call('articles.track', { id })
+  expect(await edited(one, id)).toBe(false)
+  const { versions, knownAt } = await one.client.call('articles.versions', { id })
+  expect(knownAt).toBe(versions[1]?.at)
+})
+
+test('a device with only a bookmark knows its whole text among the versions', async () => {
+  const { laptop, phone } = await shared([story(first)])
+  const id = await idOf(laptop)
+  const load = () => laptop.client.call('articles.loadFull', { id })
+  laptop.pages[link] = page('Twelve people were injured.')
+  await load()
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await laptop.visit([story(second)])
+  laptop.pages[link] = page('Fifteen people were injured.')
+  await load()
+  await laptop.sync()
+  phone.pages[alpha] = rss('Alpha', [])
+  phone.pass(2 * day)
+  await phone.sync()
+  const texts = async (one: Engine) => (await one.client.call('articles.versions', { id })).versions
+  expect(await texts(phone)).toEqual(await texts(laptop))
+  expect(await texts(phone)).toHaveLength(2)
+})
+
+test('a very long article leaves room for the versions of others', async () => {
+  const blog = (count: number): Item => ({
+    title: 'Blog',
+    text: `<p>Now ${count} ships are on their way to the harbour in the north.</p>${`<p>${sentence}</p>`.repeat(1000)}`,
+  })
+  const { laptop, phone } = await shared([blog(1), story(first)])
+  const [id, long] = [await idOf(laptop), await idOf(laptop, 'Blog')]
+  for (const opened of [id, long]) await laptop.client.call('articles.track', { id: opened })
+  for (let count = 2; count < 10; count++) await laptop.visit([blog(count), story(second)])
+  await laptop.sync()
+  phone.pass(20 * day)
+  await phone.sync()
+  await phone.visit([blog(9), story(second)])
+  expect(await versionsOf(phone, id)).toEqual([first, second])
+  const texts = await versionsOf(phone, long)
+  expect(texts.map((text) => text?.slice(0, 5))).toEqual(['Now 1', 'Now 9'])
+})
+
+test('a server and a device tell each other every version only once', async () => {
+  const server = await setup()
+  const counts: number[][] = []
+  const pages = { [alpha]: rss('Alpha', [story(first)]) }
+  const phone = await setup(pages, { kind: 'phone' }, (url, options) => {
+    if (!url.endsWith('/sync.exchange')) return undefined
+    const input = JSON.parse(options?.body ?? '{}')
+    return server.client.call('sync.exchange', input).then((answer) => {
+      counts.push([input.data, answer].map(({ versions }) => versions?.length ?? 0))
+      const text = JSON.stringify(answer)
+      return { ok: true, status: 200, url, text, headers: new Headers() }
+    })
+  })
+  await phone.client.call('feeds.add', { url: alpha })
+  const id = await idOf(phone)
+  await phone.client.call('articles.track', { id })
+  const place = {
+    kind: 'server',
+    url: 'https://news.example',
+    token: 'the key of this phone',
+  } as const
+  await phone.client.call('sync.connect', place)
+  const visit = async (text: string) => {
+    phone.pages[alpha] = rss('Alpha', [story(text)])
+    for (const one of [phone, server]) one.pass(day)
+    await phone.engine.tick()
+    for (let round = 0; round < 3; round++) await phone.client.call('sync.now', {})
+  }
+  for (const text of [second, first]) {
+    counts.length = 0
+    await visit(text)
+    expect(counts.length).toBeGreaterThan(2)
+    expect(counts.filter((count) => count.join() !== '0,0')).toEqual([[2, 2]])
+  }
+})
+
+test('what someone brought with a bookmark never becomes a version for others', async () => {
+  const { laptop } = await shared([story(first)])
+  const id = await idOf(laptop)
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
+  const file = await laptop.client.call('data.export', {})
+  const bookmark = file.bookmarks[0]
+  if (bookmark) bookmark.title = 'Eve was here'
+
+  const server = await setup({ [link]: page('Only for Eve.') })
+  const [eve = '', grace = ''] = await Promise.all(
+    ['Eve', 'Grace'].map((name) =>
+      createUser(server.engine.system, { name, password: 'a long password', role: 'member' }),
     ),
   )
-  const seen = async (person: string) => {
-    const client = server.engine.client(person, 'member')
-    const { versions } = await client.call('articles.versions', { id })
-    const { articles } = await client.call('articles.list', {})
-    return { count: versions.length, edited: articles[0]?.editedSinceRead }
-  }
-  for (const person of [ada, grace])
-    await server.engine.client(person, 'member').call('feeds.add', { url: alpha })
-  await server.engine.client(ada, 'member').call('sync.connect', place)
-  expect(await seen(ada)).toEqual({ count: 2, edited: true })
-  expect(await seen(grace)).toEqual({ count: 1, edited: false })
+  const [forEve, forGrace] = [eve, grace].map((person) => server.engine.client(person, 'member'))
+  await forEve?.call('data.import', { data: file })
+  const copy = (await forEve?.call('articles.list', { view: 'bookmarks' }))?.articles[0]?.id ?? ''
+  await forEve?.call('articles.loadFull', { id: copy })
+  server.pages[link] = page('Another text for Eve.')
+  server.pass(hour)
+  expect(
+    (await forEve?.call('articles.loadFull', { id: copy, again: true }))?.editedAt,
+  ).toBeTruthy()
 
-  await server.client.call('accounts.remove', { id: ada })
-  const left = await server.engine.system.db.all('SELECT * FROM versions')
-  expect(left).toEqual([])
+  server.pages[alpha] = rss('Alpha', [story(first)])
+  await forGrace?.call('feeds.add', { url: alpha })
+  server.pages[alpha] = rss('Alpha', [story(second)])
+  server.pass(day)
+  await server.engine.tick()
+  const seen = await forGrace?.call('articles.versions', { id })
+  expect(seen?.versions.map(({ title }) => title)).toEqual(['Storm', 'Storm'])
 })

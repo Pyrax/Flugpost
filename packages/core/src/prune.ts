@@ -91,6 +91,17 @@ export async function prune(system: System): Promise<void> {
         (SELECT 1 FROM articles a WHERE a.id = versions.article_id)`,
       params: [now() - 30 * day],
     },
+    // From a clock that was wrong for a moment. Otherwise these articles would count as edited since they were read.
+    ...[
+      ['articles', 'edited_at'],
+      ['marks', 'edited_at'],
+      ['marks', 'text_at'],
+      ['versions', 'at'],
+      ['versions', 'back_at'],
+    ].map(([table, column]) => ({
+      sql: `UPDATE ${table} SET ${column} = ? WHERE ${column} > ?`,
+      params: [time, time],
+    })),
     {
       sql: "DELETE FROM summaries WHERE created_at < CASE WHEN kind = 'visit' THEN ? WHEN deleted = 1 THEN ? END",
       params: [now() - 30 * day, now() - traceDays * day],

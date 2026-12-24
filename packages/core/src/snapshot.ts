@@ -91,18 +91,22 @@ const snapshotSchema = z.object({
       publishedAt: stamp,
     }),
   ),
-  /** Texts that articles had before and after an edit, see versions.ts. Older files have none. */
+  /**
+   * Texts that articles had before and after an edit, see versions.ts. Older files have none, and a server leaves them
+   * out when the device has them already.
+   */
   versions: z
     .array(
       z.object({
         id: z.string(),
         at: stamp,
+        backAt: stamp.nullable(),
         title: z.string(),
         content: z.string(),
         whole: z.string().nullable(),
       }),
     )
-    .default([]),
+    .optional(),
   /** What an AI wrote, so that a phone shows the work of a computer or server. */
   aiTexts: z.array(
     z.object({

@@ -11,7 +11,7 @@ import { longestKeep } from './prune.ts'
 import { type Rule, ruleStatements, rulesFor } from './rulings.ts'
 import { indexStatement } from './search.ts'
 import { readTerms, Stories, type StoryItem, termsOf, writeTerms } from './stories.ts'
-import { keepVersions } from './versions.ts'
+import { keepVersions, settleEdits } from './versions.ts'
 
 const day = 86_400_000
 const maxContent = 400_000
@@ -34,9 +34,11 @@ type Incoming = ParsedArticle & { id: string; publishedAt: number }
 interface Changed {
   article: Incoming
   /** Someone changed the words of the title or of the text. Else it is only another date, counter or link. */
-  edit?: 'title' | 'text'
+  isEdit: boolean
   /** The whole text that was loaded from the website belongs to the text before. */
   isOutdated: boolean
+  /** From now on the feed sends only the beginning, and what is here takes the place of the whole text. */
+  isCut: boolean
 }
 
 /** What a visit brought, next to what is here already. */
@@ -110,7 +112,9 @@ export async function storeArticles(
   const store = async () => {
     await runAll(db, statements)
     // On a device, nobody else can have brought one.
-    if (fresh.length > 0 && host.kind === 'server') await adoptCopies(db, feed)
+    const adopted = fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed) : []
+    const edited = changed.flatMap(({ article, isEdit }) => (isEdit ? [article.id] : []))
+    await settleEdits(db, [...edited, ...adopted])
     if (versions.length + redated.length > 0) emit({ type: 'changed', topics: ['articles'] })
     return fresh.length
   }
@@ -163,7 +167,7 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
   if (feed.fetched_at) round.keepDays ??= longestKeep(db)
   const cutoff = round.keepDays && feed.fetched_at ? now - (await round.keepDays) * day : 0
   const changed = await changesOf(feed, incoming, known)
-  const edited = changed.flatMap(({ article, edit }) => (edit ? [article.id] : []))
+  const edited = changed.flatMap(({ article, isEdit }) => (isEdit ? [article.id] : []))
   return {
     fresh: incoming.filter(
       ({ id, publishedAt }) => !known.has(id) && !gone.has(id) && publishedAt >= cutoff,
@@ -185,33 +189,33 @@ async function changesOf(
   incoming: Incoming[],
   known: Map<string, Known>,
 ): Promise<Changed[]> {
-  const changed: Changed[] = []
+  const found: (Changed & { isTitle: boolean; isText: boolean })[] = []
   for (const article of incoming) {
     const old = known.get(article.id)
     const isMoved = old?.feedId !== feed.id
-    const isSame =
-      old?.title === article.title && old.content === article.content.slice(0, maxContent)
-    if (!old || (isSame && !isMoved)) continue
+    const content = article.content.slice(0, maxContent)
+    const isSame = old?.title === article.title && old.content === content
+    if (!old || (isSame && !isMoved && !old.isCopy)) continue
     await breathe()
-    const edit = isMoved || old.isCopy ? undefined : editOf(old, article)
-    // From now on the feed sends only the beginning, and what is here takes the place of the whole text.
-    const isCut = !old.hasWhole && old.words >= teaserWords && article.words < teaserWords
-    changed.push({ article, edit, isOutdated: isMoved || Boolean(old.isCopy) || isCut })
+    const isOwn = !isMoved && !old.isCopy
+    const read = (html: string) => parseContent(html, article.url)
+    const isTitle = isOwn && isOtherTitle(old.title, article.title)
+    const isText = isOwn && isOtherText(read(old.content), read(content))
+    const isShort = !old.hasWhole && old.words >= teaserWords && article.words < teaserWords
+    const isOutdated = isMoved || (old.isCopy === 1 && !isSame) || isShort
+    found.push({ article, isTitle, isText, isEdit: false, isOutdated, isCut: isShort })
   }
-  const texts = changed.filter(({ edit }) => edit === 'text').length
-  const isOtherFeed = texts >= manyEdits && texts > known.size / 2
-  return changed.map(({ article, edit, isOutdated }) =>
-    edit && !(isOtherFeed && edit === 'text')
-      ? { article, edit, isOutdated: true }
-      : { article, isOutdated },
+  const isRare = (part: 'isTitle' | 'isText') => {
+    const count = found.filter((change) => change[part]).length
+    return count < manyEdits || count <= known.size / 2
+  }
+  const counts = { isTitle: isRare('isTitle'), isText: isRare('isText') }
+  return found.map(({ isTitle, isText, ...change }) =>
+    (isTitle && counts.isTitle) || (isText && counts.isText)
+      ? // The text from before is among the versions now, and may say what the website took back.
+        { ...change, isEdit: true, isOutdated: true, isCut: false }
+      : change,
   )
-}
-
-function editOf(old: Known, { title, content, url }: Incoming): Changed['edit'] {
-  if (isOtherTitle(old.title, title)) return 'title'
-  return isOtherText(parseContent(old.content, url), parseContent(content, url))
-    ? 'text'
-    : undefined
 }
 
 /** Finds out which new articles tell a story that another feed has too. */
@@ -278,7 +282,7 @@ function insertion(
 }
 
 function correction(
-  { article, edit, isOutdated }: Changed,
+  { article, isEdit, isOutdated, isCut }: Changed,
   feedId: string,
   now: number,
 ): Statement[] {
@@ -288,11 +292,10 @@ function correction(
       sql: `UPDATE articles SET url = ?, title = ?, excerpt = ?, content = ?, tags = ?,
         author = CASE WHEN feed_id = ? THEN coalesce(?, author) ELSE ? END,
         image_url = CASE WHEN feed_id = ? THEN coalesce(?, image_url) ELSE ? END,
-        full_content = CASE WHEN feed_id = ? THEN
-          coalesce(full_content, CASE WHEN words >= ${teaserWords} AND ? < ${teaserWords} THEN content END) END,
+        full_content = CASE WHEN feed_id = ? THEN coalesce(full_content, CASE WHEN ? THEN content END) END,
         words = CASE WHEN ? OR full_content IS NULL OR full_outdated = 1 THEN ? ELSE words END,
         full_outdated = CASE WHEN ? THEN 1 ELSE full_outdated END, is_whole = CASE WHEN ? THEN 0 ELSE is_whole END,
-        edited_at = CASE WHEN ? THEN ? ELSE edited_at END,
+        edited_at = CASE WHEN ? THEN ? ELSE edited_at END, terms = CASE WHEN terms = '' THEN ? ELSE terms END,
         published_at = CASE WHEN feed_id = ? THEN published_at ELSE ? END, feed_id = ? WHERE id = ?`,
       params: [
         article.url ?? null,
@@ -306,13 +309,14 @@ function correction(
           value ?? null,
         ]),
         feedId,
-        article.words,
+        Number(isCut),
         Number(isOutdated),
         article.words,
         Number(isOutdated),
         Number(isOutdated),
-        Number(Boolean(edit)),
+        Number(isEdit),
         now,
+        writeTerms(termsOf(article.title, article.excerpt)),
         feedId,
         article.publishedAt,
         feedId,
@@ -325,9 +329,9 @@ function correction(
 
 /**
  * People may have bookmarked an article before its feed came to this server, see sync.ts. Now their copies give way to
- * the article itself.
+ * the article itself. Returns which articles that were.
  */
-async function adoptCopies(db: Db, feed: Target): Promise<void> {
+async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
   const copies = await db.all<{ id: string; isLonger: number }>(
     `SELECT a.id, a.words >= ${teaserWords} AND b.words < ${teaserWords} AND b.full_content IS NULL AS isLonger
       FROM feeds f JOIN articles a ON a.feed_id = f.id JOIN articles b ON b.id = substr(a.id, 1, instr(a.id, '~') - 1)
@@ -335,7 +339,7 @@ async function adoptCopies(db: Db, feed: Target): Promise<void> {
     // Every address of the form "feed#only-person".
     [`${feed.url}#only-`, `${feed.url}#only.`, feed.id],
   )
-  if (copies.length === 0) return
+  if (copies.length === 0) return []
   const [people] = await db.all<{ count: number }>('SELECT count(*) AS count FROM users')
   const isAlone = (people?.count ?? 0) < 2
   for (const { id, isLonger } of copies) {
@@ -378,4 +382,5 @@ async function adoptCopies(db: Db, feed: Target): Promise<void> {
       { sql: 'DELETE FROM articles WHERE id = ?', params: [id] },
     ])
   }
+  return [...new Set(copies.map(({ id }) => realId(id)))]
 }

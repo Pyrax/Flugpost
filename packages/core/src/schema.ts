@@ -171,14 +171,20 @@ export const migrations: string[][] = [
   ['ALTER TABLE feeds ADD COLUMN print TEXT', 'ALTER TABLE feeds ADD COLUMN ttl INTEGER'],
   [
     // Older texts of articles that were edited. Without a user, a feed or website brought it here. Else it came from
-    // another device of this person.
+    // another device of this person, and has no text when the same one is here without a user. `back_at` is when the
+    // text came back after another one.
     `CREATE TABLE versions (
-      article_id TEXT NOT NULL, user_id TEXT NOT NULL, print TEXT NOT NULL, at INTEGER NOT NULL, title TEXT NOT NULL,
-      content TEXT NOT NULL, full_content TEXT, PRIMARY KEY (article_id, user_id, print))`,
+      article_id TEXT NOT NULL, user_id TEXT NOT NULL, print TEXT NOT NULL, at INTEGER NOT NULL, back_at INTEGER,
+      title TEXT, content TEXT, full_content TEXT, PRIMARY KEY (article_id, user_id, print))`,
     'CREATE INDEX versions_by_user ON versions (user_id, at, article_id)',
     // When the text that is here now replaced another one, and when the whole text was loaded.
     'ALTER TABLE articles ADD COLUMN edited_at INTEGER',
     'ALTER TABLE articles ADD COLUMN full_at INTEGER',
+    // The same for one person, as soon as another device of theirs knows more about it.
+    'ALTER TABLE marks ADD COLUMN edited_at INTEGER',
+    // Since when the text is known that this person has read here last, and the one that they had read before it.
+    'ALTER TABLE marks ADD COLUMN text_at INTEGER',
+    'ALTER TABLE marks ADD COLUMN known_at INTEGER',
     'CREATE INDEX articles_edited ON articles (edited_at) WHERE edited_at IS NOT NULL',
   ],
 ]

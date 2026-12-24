@@ -9,7 +9,7 @@ import { type Db, first, type Put, parameters } from '../db.ts'
 import { mayShow } from '../http.ts'
 import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings, type Settings } from '../settings.ts'
-import { editedAt } from '../versions.ts'
+import { editedAt, readTextAt, rememberKnown } from '../versions.ts'
 
 export interface ArticleRow {
   id: string
@@ -33,7 +33,7 @@ export interface ArticleRow {
   ai: { title: boolean; excerpt: boolean }
   /** When the words of its title or text last changed here. The older ones are kept, see `articles.versions`. */
   editedAt: number | null
-  /** That was after this person had last read it. */
+  /** This person has last read an older text of it. */
   editedSinceRead: boolean
   /** The same story from other feeds, newest first. */
   others: { id: string; feedId: string; title: string; publishedAt: number }[]
@@ -80,7 +80,7 @@ const columns = `a.id, a.feed_id AS feedId, a.url, coalesce(t.title, a.title) AS
   a.author, a.image_url AS imageUrl, a.lang, a.words, a.published_at AS publishedAt, a.fetched_at AS fetchedAt,
   a.story_id AS storyId, ifnull(m.read, 0) AS read, m.bookmarked_at IS NOT NULL AS bookmarked, m.note IS NOT NULL AS note,
   t.title IS NOT NULL AS aiTitle, t.excerpt IS NOT NULL AS aiExcerpt,
-  ${editedAt('a', 'm')} AS editedAt, CASE WHEN m.opened_at IS NOT NULL THEN m.updated_at END AS readAt,
+  ${editedAt('a', 'm')} AS editedAt, CASE WHEN m.opened_at IS NOT NULL THEN ${readTextAt('m')} END AS readAt,
   CASE WHEN a.words >= ${teaserWords} OR a.full_content IS NOT NULL OR a.is_whole = 1 THEN a.words ELSE a.whole_words END AS wholeWords`
 
 const aiJoin = (user: string) =>
@@ -100,7 +100,7 @@ type RawRow = Omit<
   note: number
   aiTitle: number
   aiExcerpt: number
-  /** Only for an article that was opened. */
+  /** Since when the text is known that this person has read last. Only for an article that was opened. */
   readAt: number | null
 }
 
@@ -544,15 +544,36 @@ const track = command({
   summary:
     'Remember that an article was opened and how long it was read. Used only for your own statistics.',
   effect: 'write',
-  input: z.object({ id: z.string(), seconds: z.number().min(0).max(3600).default(0) }),
-  async run(context, { id, seconds }) {
+  input: z.object({
+    id: z.string(),
+    seconds: z.number().min(0).max(3600).default(0),
+    editedAt: z
+      .number()
+      .int()
+      .nullish()
+      .describe('The one of the text that was read, where that may be an older one by now'),
+  }),
+  async run(context, { id, seconds, editedAt }) {
     await assertKnown(context, id)
     const { db, userId, now } = context
+    const text =
+      editedAt === undefined
+        ? 'coalesce(m.edited_at, a.edited_at, a.fetched_at)'
+        : 'ifnull(?, a.fetched_at)'
     await db.run(
-      `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at, text_at)
+        SELECT ?, a.id, ?, ?, ?, ${text} FROM articles a LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id WHERE a.id = ?
         ON CONFLICT (user_id, article_id) DO UPDATE SET opened_at = coalesce(marks.opened_at, excluded.opened_at),
-        seconds = marks.seconds + excluded.seconds, updated_at = excluded.updated_at`,
-      [userId, id, now(), Math.round(seconds), now()],
+        seconds = marks.seconds + excluded.seconds, ${rememberKnown}, updated_at = excluded.updated_at, text_at = excluded.text_at`,
+      [
+        userId,
+        now(),
+        Math.round(seconds),
+        now(),
+        ...(editedAt === undefined ? [] : [editedAt]),
+        userId,
+        id,
+      ],
     )
   },
 })

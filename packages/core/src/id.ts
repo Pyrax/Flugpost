@@ -19,6 +19,7 @@ function round(input: string, seed: number): string {
 /** On a server, bookmarks of articles that no feed brought there are copies for one person: "article~person". */
 export const copyId = (id: string, userId: string) => `${id}~${userId}`
 export const realId = (id: string) => id.split('~')[0] as string
+export const personOf = (id: string) => id.split('~')[1] ?? ''
 
 let counter = 0
 
