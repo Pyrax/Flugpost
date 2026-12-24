@@ -10,7 +10,6 @@ import '@fontsource/barlow-condensed/latin-ext-500.css'
 import '@fontsource/barlow-condensed/latin-ext-600.css'
 import './style.css'
 import { type HomeModel, places } from '@flugpost/app/home'
-import { t } from '@flugpost/app/language'
 import dayFar from '@flugpost/themes/pictures/airship/day-far.webp'
 import dayFarNarrow from '@flugpost/themes/pictures/airship/day-far-narrow.webp'
 import dayMiddle from '@flugpost/themes/pictures/airship/day-middle.webp'
@@ -30,8 +29,7 @@ import shipNightSmall from '@flugpost/themes/pictures/airship/ship-night-small.w
 import { useLayoutEffect, useRef } from 'react'
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
-import { Briefing, Latest, Story, storyPath } from '../parts.tsx'
-import { Sections } from '../Sections.tsx'
+import { Hold, Story, storyPath } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 import { height, showOnBoard, width } from './board.ts'
 
@@ -122,15 +120,7 @@ function Home({ home }: { home: HomeModel }) {
           ))}
         </div>
       </div>
-      <div className="hold">
-        <Sections home={home} sections={folders} />
-        {home.briefing !== null && (
-          <div className="hold-side">
-            <Briefing home={home} />
-          </div>
-        )}
-        <Latest home={home} articles={rest()} title={t('Latest')} />
-      </div>
+      <Hold home={home} sections={folders} articles={rest()} />
     </div>
   )
 }

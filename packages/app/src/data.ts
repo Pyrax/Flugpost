@@ -88,8 +88,12 @@ export function patchSettings(settings: Settings, patch: Input<'settings.update'
   return next as unknown as Settings
 }
 
-async function read<Name extends CommandName>(client: Client, name: Name, input: Input<Name>) {
-  const answer = await client.call(name, input)
+async function read<Name extends CommandName>(
+  client: Client,
+  name: Name,
+  input: Input<Name>,
+): Promise<Output<Name>> {
+  const answer: Output<Name> = await client.call(name, input)
   if (name !== 'settings.get') return answer
   return [...unsaved].reduce(patchSettings, answer as Settings) as Output<Name>
 }
@@ -113,6 +117,16 @@ export async function changeSettings(
   return saved !== false
 }
 
+/** How a command is asked and where its answer is kept. */
+export const queryOf = <Name extends CommandName>(
+  client: Client,
+  name: Name,
+  input: Input<Name>,
+) => ({
+  queryKey: [name, input] as const,
+  queryFn: () => read(client, name, input),
+})
+
 /** These change without telling, such as with every article that was read, so their pages load them each time they open. */
 const changing = new Set<CommandName>(['ai.state', 'ai.device', 'accounts.list', 'stats.reading'])
 
@@ -132,8 +146,7 @@ export function useData<Name extends CommandName>(
 ): UseQueryResult<Output<Name>, Error> {
   const client = useClient()
   return useQuery<Output<Name>, Error>({
-    queryKey: [name, input],
-    queryFn: () => read(client, name, input),
+    ...queryOf(client, name, input),
     enabled,
     refetchInterval:
       typeof every === 'function'
@@ -189,9 +202,10 @@ export function prepareData<Name extends CommandName>(
   name: Name,
   input: Input<Name> = {} as Input<Name>,
 ): Promise<unknown> | undefined {
-  const queryKey = [name, input]
-  if (queries.getQueryData(queryKey) !== undefined) return undefined
-  return queries.prefetchQuery({ queryKey, queryFn: () => read(client, name, input) })
+  const query = queryOf(client, name, input)
+  return queries.getQueryData(query.queryKey) === undefined
+    ? queries.prefetchQuery(query)
+    : undefined
 }
 
 /** Runs a command and says what went wrong. `wait` tells what is going on, where no button shows that it takes a while. */

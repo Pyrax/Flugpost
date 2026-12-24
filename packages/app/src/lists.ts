@@ -94,9 +94,8 @@ export function useRefresh(showBroken?: () => void) {
 
 /** What a list holds. What arrived after it was loaded does not count, because the person has not seen it. */
 function seenIn(input: ListInput) {
-  const { limit: _, cursor: __, since: ___, ...scope } = input
   const list = queries.getQueryData<InfiniteData<Output<'articles.list'>>>(['articles.list', input])
-  return { ...scope, before: list?.pages[0]?.loadedAt }
+  return { ...input, before: list?.pages[0]?.loadedAt }
 }
 
 /** With `olderThan`, what was published in the last days stays unread. */

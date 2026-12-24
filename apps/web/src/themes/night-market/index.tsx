@@ -6,14 +6,12 @@ import '@fontsource/chakra-petch/latin-ext-500.css'
 import '@fontsource/chakra-petch/latin-ext-600.css'
 import './style.css'
 import { type HomeModel, places } from '@flugpost/app/home'
-import { t } from '@flugpost/app/language'
 import street from '@flugpost/themes/pictures/night-market/street.webp'
 import streetLight from '@flugpost/themes/pictures/night-market/street-light.webp'
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Photo } from '../../ui/index.tsx'
-import { Briefing, Latest, Story } from '../parts.tsx'
-import { Sections } from '../Sections.tsx'
+import { Briefing, Latest, Sections, Story } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 const Scene = () => (
@@ -61,7 +59,7 @@ function Home({ home }: { home: HomeModel }) {
           </section>
         )}
         <div className="cut">
-          <Latest home={home} articles={rest()} title={t('Latest')} />
+          <Latest home={home} articles={rest()} />
         </div>
       </div>
     </div>

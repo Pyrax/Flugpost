@@ -1,7 +1,7 @@
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
-import type { HomeModel } from '@flugpost/app/home'
+import type { HomeModel, PlacedSection } from '@flugpost/app/home'
 import { dayName, t } from '@flugpost/app/language'
 import { plainRow } from '@flugpost/app/settings'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
@@ -26,7 +26,6 @@ export function Story({
   window: isWindow,
   excerpt,
   time,
-  children,
 }: {
   article: ArticleRow
   home: HomeModel
@@ -36,7 +35,6 @@ export function Story({
   window?: boolean
   excerpt?: boolean
   time?: boolean
-  children?: ReactNode
 }) {
   const { data: settings } = useData('settings.get')
   return (
@@ -70,7 +68,6 @@ export function Story({
           time={time}
           minutes={settings?.list.minutes ?? plainRow.minutes}
         />
-        {children}
       </span>
     </a>
   )
@@ -86,8 +83,7 @@ export function useCompare() {
 }
 
 /** What happened since the last visit, in a few lines. Without AI it is a list of the biggest stories. */
-export function Briefing({ home, className }: { home: HomeModel; className?: string }) {
-  const { briefing } = home
+export function Briefing({ home: { briefing } }: { home: HomeModel }) {
   const box = useRef<HTMLElement>(null)
   const isHere = Boolean(briefing?.content)
   const wasHere = useRef(isHere)
@@ -103,7 +99,7 @@ export function Briefing({ home, className }: { home: HomeModel; className?: str
   }, [isHere])
   if (!briefing?.content) return null
   return (
-    <section ref={box} className={cx('briefing', className)} aria-label={t('Briefing')}>
+    <section ref={box} className="briefing" aria-label={t('Briefing')}>
       <AiText text={briefing.content} sources={briefing.sources} small />
       <p className="briefing-by flex gap-3">
         {briefing.model && <span>{t('Written by AI')}</span>}
@@ -125,15 +121,7 @@ const homeList = { view: 'home' } as const
 const homeRow = { ...plainRow, image: true }
 
 /** Everything else, newest first. More arrives while someone scrolls. */
-export function Latest({
-  home,
-  articles,
-  title,
-}: {
-  home: HomeModel
-  articles: ArticleRow[]
-  title?: string
-}) {
+export function Latest({ home, articles }: { home: HomeModel; articles: ArticleRow[] }) {
   const { data: settings } = useData('settings.get')
   const end = useRef<HTMLDivElement>(null)
   const { hasMore, loadMore } = home
@@ -151,15 +139,13 @@ export function Latest({
     return () => observer.disconnect()
   }, [hasMore])
   if (articles.length === 0) return null
-  let day = title ? dayName(Date.now()) : ''
+  let day = dayName(Date.now())
   return (
     <section className="latest">
-      {title && (
-        <div className="latest-title">
-          <h2 className="head">{title}</h2>
-          <FoldersHere />
-        </div>
-      )}
+      <div className="latest-title">
+        <h2 className="head">{t('Latest')}</h2>
+        <FoldersHere />
+      </div>
       <SwipeHint />
       {articles.map((article) => {
         const name = dayName(article.publishedAt)
@@ -184,3 +170,71 @@ export function Latest({
     </section>
   )
 }
+
+/** The folders that someone gave a place on the front page, each with its first unread stories. */
+export function Sections({
+  home,
+  sections,
+  panel,
+}: {
+  home: HomeModel
+  sections: PlacedSection[]
+  /** The class of the panel that a theme puts around each of them. */
+  panel?: string
+}) {
+  if (sections.length === 0) return null
+  return (
+    <div className="sections">
+      {sections.map(({ id, name, articles, isAbove }) => {
+        const path = pathOf({ view: 'folder', id })
+        return (
+          <section key={id} className={cx('section', panel)} aria-label={name}>
+            <div className="section-head">
+              <h2 className="head section-title">
+                <a href={path}>{name}</a>
+              </h2>
+              {articles.length > 0 ? (
+                <a href={path} className="section-more">
+                  {t('Show all')}
+                </a>
+              ) : (
+                <span className="section-more">{t(isAbove ? 'See above' : 'All read')}</span>
+              )}
+            </div>
+            {articles.length > 0 && (
+              <div className="section-stories">
+                {articles.map((article) => (
+                  <Story key={article.id} article={article} home={home} look="brief" />
+                ))}
+              </div>
+            )}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+/** What comes after the first screen: the folders, and below them the briefing with the children above it, and the list. */
+export const Hold = ({
+  home,
+  sections,
+  articles,
+  children,
+}: {
+  home: HomeModel
+  sections: PlacedSection[]
+  articles: ArticleRow[]
+  children?: ReactNode
+}) => (
+  <div className="hold">
+    <Sections home={home} sections={sections} />
+    {(children || home.briefing !== null) && (
+      <div className="hold-side">
+        {children}
+        <Briefing home={home} />
+      </div>
+    )}
+    <Latest home={home} articles={articles} />
+  </div>
+)

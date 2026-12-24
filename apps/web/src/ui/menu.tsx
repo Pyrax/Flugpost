@@ -1,11 +1,12 @@
 import { t } from '@flugpost/app/language'
 import { Check, Minus, Plus } from 'lucide-react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { isNarrow } from '../app/platform.ts'
 import { useLayer } from '../app/router.ts'
 import { cx } from './index.tsx'
 import { usePull } from './pull.ts'
 
-export interface MenuItem {
+interface MenuItem {
   label: string
   hint?: string
   icon?: ReactNode
@@ -30,7 +31,6 @@ export type MenuEntry = MenuItem | MenuSteps | 'line' | { heading: string } | fa
 type Place = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
 
 const buttons = 'button:not(:disabled)'
-const isNarrow = () => matchMedia('(max-width: 820px)').matches
 
 function put(menu: HTMLElement, from: Place, align: 'start' | 'end'): void {
   const { offsetWidth: width, offsetHeight: height } = menu
@@ -57,7 +57,7 @@ export function ActionList({
 }: {
   label: string
   title?: string
-  items: () => MenuEntry[]
+  items: MenuEntry[]
   open: boolean
   place: () => Place | undefined
   align?: 'start' | 'end'
@@ -66,7 +66,7 @@ export function ActionList({
   const menu = useRef<HTMLDialogElement>(null)
   // While the menu leaves, it still shows what it had.
   const entries = useRef<MenuEntry[]>([])
-  if (open) entries.current = items()
+  if (open) entries.current = items
   const latest = useRef(place)
   latest.current = place
 
@@ -196,15 +196,13 @@ const Steps = ({ steps, icon, value, less, more }: MenuSteps) => (
 export function Menu({
   label,
   trigger,
-  className,
+  className = 'icon-button',
   items,
-  align,
 }: {
   label: string
   trigger: ReactNode
   className?: string
-  items: MenuEntry[] | (() => MenuEntry[])
-  align?: 'start' | 'end'
+  items: MenuEntry[]
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -217,17 +215,16 @@ export function Menu({
         aria-expanded={open}
         aria-label={label}
         title={label}
-        className={className ?? 'icon-button'}
+        className={className}
         onClick={() => setOpen(true)}
       >
         {trigger}
       </button>
       <ActionList
         label={label}
-        items={() => (typeof items === 'function' ? items() : items)}
+        items={items}
         open={open}
         place={() => button.current?.getBoundingClientRect()}
-        align={align}
         onClose={() => setOpen(false)}
       />
     </>

@@ -5,11 +5,11 @@ import { store } from '@flugpost/app/store'
 import { type AiChange, type Article, type Change, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
-import { cx, Segments } from '../ui/index.tsx'
+import { Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
 
 /** Shows what was added and removed. Two texts without common ground are shown one after the other instead. */
-export function Diff({ before, after }: { before: string; after: string }) {
+function Diff({ before, after }: { before: string; after: string }) {
   const { changes, kept } = useMemo(() => compare(before, after), [before, after])
   if (kept < 0.3)
     return (
@@ -185,5 +185,5 @@ function Comparison({ before, after }: { before: string; after: string }) {
         </section>
       </div>
     )
-  return <div className={cx('prose whitespace-pre-line')}>{changes.map(renderChange)}</div>
+  return <div className="prose whitespace-pre-line">{changes.map(renderChange)}</div>
 }

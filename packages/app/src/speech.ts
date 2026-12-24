@@ -1,5 +1,4 @@
-import type { Article } from '@flugpost/core'
-import { fromMarkdown, parseContent, toText } from '@flugpost/core'
+import { type Article, fromMarkdown, parseContent, toText } from '@flugpost/core'
 import { guessLanguage, langOf } from './content.ts'
 import { t } from './language.ts'
 import { store } from './store.ts'

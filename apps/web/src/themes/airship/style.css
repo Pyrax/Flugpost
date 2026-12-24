@@ -9,6 +9,7 @@
   --row-size: 1.2188rem;
   --radius: 2px;
   --top: 74px;
+  --fly: 620ms;
 
   .scene {
     container-type: size;
@@ -41,9 +42,6 @@
    * the sky. In the pictures themselves, it would double their size.
    */
   .app > .scene::after {
-    content: "";
-    position: absolute;
-    inset: 0;
     background:
       url("@flugpost/themes/pictures/airship/grain.webp"),
       linear-gradient(
@@ -101,7 +99,8 @@
     will-change: transform;
     animation: float 16s ease-in-out infinite alternate;
   }
-  .ship > img {
+  .ship > img,
+  .ship-board canvas {
     position: absolute;
     width: 100%;
     height: 100%;
@@ -131,11 +130,6 @@
     font:
       600 calc(74 * var(--unit)) "Barlow Condensed",
       sans-serif;
-  }
-  .ship-board canvas {
-    position: absolute;
-    width: 100%;
-    height: 100%;
   }
   /* The light of the board around it. So few pixels become soft by themselves when they grow. */
   .ship-glow {
@@ -242,20 +236,7 @@
     line-height: 1.06;
   }
   .hold {
-    display: grid;
-    grid-template-columns: minmax(270px, 1fr) minmax(0, 2.1fr);
-    gap: 3rem;
-    align-items: start;
-    padding: 3rem var(--gutter) 5rem;
-    background: var(--panel);
-  }
-  /* Without a briefing there is nothing beside the list. */
-  .hold:not(:has(.hold-side)) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .hold-side {
-    position: sticky;
-    top: 3rem;
+    --latest: 2.1fr;
   }
   .hold .latest {
     margin-inline: -1.25rem;
@@ -274,17 +255,8 @@
   &[data-mode="light"] .tree {
     font-weight: 500;
   }
-  .reading .list,
-  .reading .article,
-  .split > .pane,
-  .page-fill {
-    background: var(--panel);
-  }
-  .reading .list,
-  .split > .list {
-    border-inline-end: 1px solid var(--line);
-  }
-  .app[data-kind="article"] .article {
+  .list,
+  .article {
     background: var(--panel);
   }
   .airship-hero {
@@ -338,7 +310,6 @@
         );
     }
     .airship {
-      top: 16px;
       right: 0;
       width: 100vw;
     }
@@ -385,12 +356,8 @@
       --x: 0.78;
     }
   }
-}
 
-/* The airship flies closer until its billboard fills the page. How the photo on it changes, says board.ts. */
-:root[data-theme="airship"] {
-  --fly: 620ms;
-
+  /* The airship flies closer until its billboard fills the page. How the photo on it changes, says board.ts. */
   &::view-transition-old(ship),
   &::view-transition-new(ship) {
     object-position: 50% 80%;

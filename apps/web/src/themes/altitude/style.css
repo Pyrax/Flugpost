@@ -17,7 +17,7 @@
     width: 100%;
     height: 110%;
     object-fit: cover;
-    object-position: 38% 40%;
+    object-position: 50% 12%;
   }
   .sky-far {
     --deep: 1.5%;
@@ -39,9 +39,6 @@
     animation-timing-function: cubic-bezier(0.2, 0.4, 0.5, 1);
   }
   .scene::after {
-    content: "";
-    position: absolute;
-    inset: 0;
     background: linear-gradient(
       to bottom,
       color-mix(in oklab, var(--scrim) 88%, transparent),
@@ -53,16 +50,6 @@
     font-weight: 700;
     font-size: 1.25rem;
   }
-  /* What is on its left is as wide as the page needs it. So it starts from the right, and stays where it is. */
-  @media (min-width: 821px) {
-    .nav {
-      margin-inline-start: auto;
-    }
-    .tools {
-      margin-inline-start: 0;
-    }
-  }
-
   @media (min-width: 820.02px) and (max-width: 940px) {
     .brand {
       display: none;
@@ -73,9 +60,6 @@
   .scene {
     bottom: auto;
     height: calc(var(--top) + var(--inset-top));
-  }
-  .scene img {
-    object-position: 50% 12%;
   }
   .app:is([data-view="feeds"], [data-view="welcome"]) > .scene {
     height: max(300px, 38vh);
@@ -104,9 +88,6 @@
         width: calc(var(--tree) - var(--gutter) - 0.55rem);
         color: var(--on-scene);
       }
-      .tree-row .count {
-        opacity: 1;
-      }
       .tree {
         text-shadow: 0 0 10px var(--scrim);
         color: var(--on-scene);
@@ -118,9 +99,6 @@
         border-top: 1px solid var(--line);
       }
     }
-  }
-  .list {
-    border-inline-end: 1px solid var(--line);
   }
 
   /* Home: the sky takes the left third */
@@ -181,11 +159,11 @@
   .sky-news span {
     display: block;
   }
-  .briefing .prose {
-    line-height: 1.5;
-  }
   .briefing {
     --cite: var(--on-scene-muted);
+  }
+  .briefing .prose {
+    line-height: 1.5;
   }
   .ground {
     display: grid;
@@ -193,7 +171,8 @@
     max-width: 74rem;
     padding: 0.6rem var(--gutter) 4rem;
   }
-  .ground-main {
+  .ground-main,
+  .ground-more {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2rem clamp(1.2rem, 2.2vw, 2rem);
@@ -210,9 +189,7 @@
     color: var(--muted);
   }
   .ground-more {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 clamp(1.2rem, 2.2vw, 2rem);
+    row-gap: 0;
   }
   .story-small {
     display: flex;
@@ -273,7 +250,6 @@
     .sky {
       position: static;
       height: auto;
-      min-height: 0;
       padding-block: 1rem 1.6rem;
       overflow: visible;
     }

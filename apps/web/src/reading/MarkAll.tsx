@@ -41,12 +41,10 @@ export function MarkAll({ input, disabled }: { input: Input; disabled: boolean }
       <ActionList
         label={t('Mark as read')}
         title={t('Mark as read')}
-        items={() =>
-          (asked?.choices ?? []).map(({ olderThan, ...item }) => ({
-            ...item,
-            run: () => void (asked && markAll(asked.input, olderThan)),
-          }))
-        }
+        items={(asked?.choices ?? []).map(({ olderThan, ...item }) => ({
+          ...item,
+          run: () => void (asked && markAll(asked.input, olderThan)),
+        }))}
         open={Boolean(asked)}
         place={() => button.current?.firstElementChild?.getBoundingClientRect()}
         onClose={() => setAsked(undefined)}

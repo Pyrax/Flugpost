@@ -1,19 +1,19 @@
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { glide, settle, veil } from './glide.ts'
+import { isNarrow } from './platform.ts'
 import { cameBack, isHome, pathOf, type Route, setMover } from './router.ts'
 
-const isPhone = () => matchMedia('(max-width: 820px)').matches
 /** Its WebView needs movements of its own, see glide.ts. */
 const isAndroid = () => document.documentElement.dataset.shell === 'android'
 
 /** Lists and articles share the screen when there is room, and then nothing has to move. */
 const isAlone = ({ view }: Route) =>
-  view === 'home' || isPhone() || !document.querySelector('.reading')
+  view === 'home' || isNarrow() || !document.querySelector('.reading')
 
 /** On a phone, the front page and the lists are one page that shows something else, see Filters.tsx. */
 const isSwitch = (before: Route, after: Route) =>
-  isPhone() &&
+  isNarrow() &&
   [before, after].every(({ view, article }) => !article && isHome(view)) &&
   before.view !== after.view
 
@@ -118,7 +118,7 @@ async function move(
     if (turn !== latest) return
   }
   if (isSwitch(before, after)) return softly(show)
-  if (!isPair || isStill() || !isAlone(after) || (isAndroid() && !isPhone())) return show()
+  if (!isPair || isStill() || !isAlone(after) || (isAndroid() && !isNarrow())) return show()
   if (isAndroid())
     return glide(
       isOpening,

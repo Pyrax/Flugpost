@@ -5,6 +5,7 @@ import {
   type Language,
   languageFrom,
   type Source,
+  type useAddFeed,
   useSource,
   useSources,
 } from '@flugpost/app/feeds'
@@ -137,12 +138,7 @@ export function Found({
   finder: { found, problem, adding, add },
   onAdded,
 }: {
-  finder: {
-    found: FeedCandidate[] | undefined
-    problem: string
-    adding: string | undefined
-    add(feed: FeedCandidate): Promise<boolean>
-  }
+  finder: ReturnType<typeof useAddFeed>
   onAdded?: () => void
 }) {
   // The answer may come up below the edge of the screen, or behind the button of the first start.

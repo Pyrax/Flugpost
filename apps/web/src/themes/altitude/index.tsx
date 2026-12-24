@@ -1,7 +1,6 @@
 import '@fontsource-variable/figtree'
 import './style.css'
 import { type HomeModel, places } from '@flugpost/app/home'
-import { t } from '@flugpost/app/language'
 import day from '@flugpost/themes/pictures/altitude/day.webp'
 import clouds from '@flugpost/themes/pictures/altitude/day-near.webp'
 import night from '@flugpost/themes/pictures/altitude/night.webp'
@@ -9,8 +8,7 @@ import mountains from '@flugpost/themes/pictures/altitude/night-near.webp'
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { PlainHero } from '../../reading/Reader.tsx'
-import { Briefing, Latest, Story } from '../parts.tsx'
-import { Sections } from '../Sections.tsx'
+import { Briefing, Latest, Sections, Story } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 /** The sky, and in front of it the clouds or the mountains out of the same photo. */
@@ -52,7 +50,7 @@ function Home({ home }: { home: HomeModel }) {
           ))}
         </div>
         <Sections home={home} sections={folders} />
-        <Latest home={home} articles={rest()} title={t('Latest')} />
+        <Latest home={home} articles={rest()} />
       </div>
     </div>
   )

@@ -11,14 +11,18 @@ type Folder = FileSystemDirectoryHandle & {
 const picker = (window as { showDirectoryPicker?: (options: object) => Promise<Folder> })
   .showDirectoryPicker
 
-/** Folder handles cannot be written as text, so they live in IndexedDB, next to a list of the files written there. */
-const open = () =>
-  new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('flugpost-folder', 1)
-    request.onupgradeneeded = () => request.result.createObjectStore('values')
+const resultOf = <T>(request: IDBRequest<T>) =>
+  new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
+
+/** Folder handles cannot be written as text, so they live in IndexedDB, next to a list of the files written there. */
+function open(): Promise<IDBDatabase> {
+  const request = indexedDB.open('flugpost-folder', 1)
+  request.onupgradeneeded = () => request.result.createObjectStore('values')
+  return resultOf(request)
+}
 let database: Promise<IDBDatabase> | undefined
 async function values<T>(
   mode: IDBTransactionMode,
@@ -26,11 +30,7 @@ async function values<T>(
 ): Promise<T> {
   database ??= open()
   const db = await database
-  return new Promise((resolve, reject) => {
-    const request = use(db.transaction('values', mode).objectStore('values'))
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
+  return resultOf(use(db.transaction('values', mode).objectStore('values')))
 }
 const chosen = (): Promise<Folder | undefined> => values('readonly', (store) => store.get('folder'))
 

@@ -1,7 +1,15 @@
 import type { ArticleRow, Client, Output, Settings, Summary } from '@flugpost/core'
 import { hashKey, type InfiniteData, type Query } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
-import { prepareArticles, prepareData, queries, useArticles, useClient, useData } from './data.ts'
+import {
+  prepareArticles,
+  prepareData,
+  queries,
+  queryOf,
+  useArticles,
+  useClient,
+  useData,
+} from './data.ts'
 import { plural, since, t } from './language.ts'
 import { useNewer } from './lists.ts'
 import { store } from './store.ts'
@@ -138,10 +146,7 @@ export async function renewHome(client: Client): Promise<void> {
 }
 
 const prepareSections = (client: Client) =>
-  queries.prefetchQuery({
-    queryKey: sectionsKey,
-    queryFn: () => client.call('articles.sections', sectionsInput),
-  })
+  queries.prefetchQuery(queryOf(client, 'articles.sections', sectionsInput))
 
 /** Loads the front page before it is shown, so that it does not change in front of someone. */
 export function prepareHome(client: Client, isReturn: boolean): Promise<unknown> | undefined {
@@ -232,8 +237,6 @@ export function isOnHome({ queryKey }: Query): boolean {
 const isGrowing = store(true)
 export const keepStill = () => isGrowing.set(false)
 
-const idsOf = (articles: ArticleRow[]) => articles.map(({ id }) => id).join()
-
 /** `isReturn` tells whether the person came back to Home, for example from an article. */
 export function useHome(
   isReturn = () => false,
@@ -269,7 +272,7 @@ export function useHome(
   )
   const best = useMemo(() => {
     const byId = new Map([...(top ?? []), ...latest].map((article) => [article.id, article]))
-    const key = idsOf([...(top ?? []), ...latest.slice(0, 60)])
+    const key = [...(top ?? []), ...latest.slice(0, 60)].map(({ id }) => id).join()
     if (chosen.key !== key) {
       chosen = {
         key,

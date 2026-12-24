@@ -61,6 +61,8 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input ?? {}),
     })
+    // What stands in front of the server answers like that while the server starts again.
+    if ([502, 503, 504].includes(response.status)) throw new TypeError(response.statusText)
     const text = await response.text()
     const answer = text ? JSON.parse(text) : undefined
     if (response.status === 401) {
@@ -158,7 +160,8 @@ const cacheName = 'flugpost-answers'
 const cacheUrl = (key: string) => `https://answers.invalid/${encodeURIComponent(key)}`
 
 async function remember(key: string, answer: unknown): Promise<void> {
-  if (!('caches' in window)) return
+  // Browsers have it only over https and on this computer itself.
+  if (!window.caches) return
   try {
     const cache = await caches.open(cacheName)
     await cache.put(cacheUrl(key), Response.json(answer ?? null))
@@ -172,14 +175,11 @@ async function remember(key: string, answer: unknown): Promise<void> {
 }
 
 async function recall(key: string): Promise<unknown> {
-  if (!('caches' in window)) return undefined
-  const found = await (await caches.open(cacheName)).match(cacheUrl(key))
-  return found?.json()
+  const cache = await window.caches?.open(cacheName)
+  return (await cache?.match(cacheUrl(key)))?.json()
 }
 
-const forgetReading = async () => {
-  if ('caches' in window) await caches.delete(cacheName)
-}
+const forgetReading = async () => window.caches?.delete(cacheName)
 
 /** Leaves nothing of the person who was signed in on this browser: answers, waiting marks, their folder and push. */
 export const forgetPerson = async () => {

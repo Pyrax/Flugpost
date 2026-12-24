@@ -9,7 +9,7 @@ import {
 import { continueTeaser, teaserWords } from '@flugpost/core/content/whole'
 import { useEffect, useMemo } from 'react'
 import { withoutImage } from './content.ts'
-import { messageOf, patchArticles, queries, useClient, useData, useMarks } from './data.ts'
+import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMarks } from './data.ts'
 import { t } from './language.ts'
 import { listenToArticle } from './speech.ts'
 import { store } from './store.ts'
@@ -22,10 +22,7 @@ export function useReadOnOpen(id: string) {
   useEffect(() => {
     if (!id) return
     queries
-      .ensureQueryData({
-        queryKey: ['articles.get', { id }],
-        queryFn: () => client.call('articles.get', { id }),
-      })
+      .ensureQueryData(queryOf(client, 'articles.get', { id }))
       .then((article) => {
         if (!article.read) void marks.readStory(article)
       })
