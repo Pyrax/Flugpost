@@ -1,6 +1,6 @@
 //! The app on Android. It has the window, the database and the network from here, and the rest from Phone.kt.
 
-use crate::{WINDOW, db, is_own, names, start_clock};
+use crate::{WINDOW, db, is_own, names, network, start_clock};
 use std::fs;
 use tauri::{
     Builder, Context, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, Wry,
@@ -29,9 +29,10 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(android())
         .invoke_handler(tauri::generate_handler![
-            db::db_all,
+            db::db_read,
             db::db_batch,
             names::has_address,
+            network::load_page,
         ])
         .setup(|app| {
             // Where Android keeps databases.

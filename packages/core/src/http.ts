@@ -92,6 +92,9 @@ export function decodeBody(bytes: Uint8Array, contentType?: string | null): stri
   }
 }
 
+/** What an app needs to know when it loads a whole page before it hands it over. */
+export type Limits = Required<Pick<HttpOptions, 'maxBytes' | 'onlyStart' | 'timeout'>>
+
 const redirects = new Set([301, 302, 303, 307, 308])
 /** Headers that may follow a redirect to another website. Any other could be a key. */
 const harmless = new Set([
@@ -109,7 +112,7 @@ const harmless = new Set([
  */
 export const httpOver =
   (
-    send: (url: string, init: RequestInit) => Promise<Response>,
+    send: (url: string, init: RequestInit & Limits) => Promise<Response>,
     check?: (url: URL, own: boolean) => void | Promise<void>,
   ): Http =>
   async (address, options = {}) => {
@@ -125,7 +128,11 @@ export const httpOver =
       if (url.protocol !== 'https:' && url.protocol !== 'http:')
         throw new UserError('Only web addresses work here.')
       await check?.(url, own)
-      const response = await send(url.href, { method, headers, body, redirect: 'manual', signal })
+      const limits = { maxBytes, onlyStart, timeout }
+      const response = await send(url.href, {
+        ...{ method, headers, body, redirect: 'manual', signal },
+        ...limits,
+      })
       const location = redirects.has(response.status) ? response.headers.get('location') : null
       if (!location) {
         const text = decodeBody(

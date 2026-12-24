@@ -84,9 +84,13 @@ fn to_json(value: ValueRef<'_>) -> Value {
     }
 }
 
+/// Answers several queries together. One that is wrong, such as a search with a mistake, leaves the others alone.
 #[tauri::command(async)]
-pub fn db_all(db: State<'_, Db>, sql: &str, params: Vec<Value>) -> Answer<Vec<Map<String, Value>>> {
-    db.all(sql, params).map_err(|error| error.to_string())
+pub fn db_read(db: State<'_, Db>, queries: Vec<Statement>) -> Vec<Answer<Vec<Map<String, Value>>>> {
+    queries
+        .into_iter()
+        .map(|Statement { sql, params }| db.all(&sql, params).map_err(|error| error.to_string()))
+        .collect()
 }
 
 #[tauri::command(async)]

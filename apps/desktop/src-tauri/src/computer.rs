@@ -1,6 +1,6 @@
 //! The desktop app: a window, a tray and what else belongs to a computer.
 
-use crate::{WINDOW, db, files, is_own, names, options::Options, programs, start_clock};
+use crate::{WINDOW, db, files, is_own, names, network, options::Options, programs, start_clock};
 use serde::Serialize;
 use std::{env, fs, thread};
 use tauri::{
@@ -138,13 +138,14 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
         .invoke_handler(tauri::generate_handler![
-            db::db_all,
+            db::db_read,
             db::db_batch,
             files::pick_folder,
             files::file_read,
             files::file_write,
             files::file_list,
             names::has_address,
+            network::load_page,
             programs::run_program,
             programs::has_program,
             computer,

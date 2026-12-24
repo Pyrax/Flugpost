@@ -7,6 +7,7 @@ mod computer;
 #[cfg(desktop)]
 mod files;
 mod names;
+mod network;
 #[cfg(desktop)]
 mod options;
 #[cfg(desktop)]
