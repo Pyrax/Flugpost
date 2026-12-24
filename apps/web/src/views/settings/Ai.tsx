@@ -444,7 +444,7 @@ function Connect({
   state: AiState
   open: Provider | 'choose' | undefined
   canShare: boolean
-  onChoose: (provider: Provider | 'choose') => void
+  onChoose: (next: Provider | 'choose') => void
   onClose: () => void
 }) {
   const provider = typeof open === 'object' ? open : undefined

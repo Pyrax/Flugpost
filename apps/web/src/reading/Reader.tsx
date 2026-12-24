@@ -350,7 +350,7 @@ function Note({ article }: { article: Article }) {
 }
 
 /** Larger or smaller text, chosen while the article can be seen. */
-function useTextSize() {
+export function useTextSize() {
   const { settings, set } = useSettings()
   const sizes = choices.textSize()
   const size = sizes.findIndex(([value]) => value === settings?.textSize)
@@ -373,6 +373,8 @@ function Compare({ id, isReady }: { id: string; isReady: boolean }) {
   return (
     <IconButton
       label={t('Compare with the original')}
+      shortcut="c"
+      data-compare
       aria-pressed={isOn}
       disabled={!isReady}
       // After a click, the keys still scroll the text.

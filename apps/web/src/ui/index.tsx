@@ -156,20 +156,23 @@ export function Dialog({
    * another app. With another title, such as the name of a new folder, it is saved.
    */
   const typedIn = useRef<string>(undefined)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another title means another step, with fields of its own
   useEffect(() => {
-    typedIn.current = undefined
-    if (open && !dialog.current?.open) {
+    const isNew = open && !dialog.current?.open
+    if (isNew) {
+      typedIn.current = undefined
       dialog.current?.showModal()
-      // The browser would choose the button that closes it. On a phone a field would open the keyboard over the text.
-      if (asks || matchMedia('(pointer: fine)').matches)
-        dialog.current
-          ?.querySelector<HTMLElement>(
-            '[data-first], input:not([type]), input[type="text"], input[type="email"]:enabled, input[type="url"], input[type="password"], input[type="search"], textarea',
-          )
-          ?.focus()
     }
+    // The browser would choose the button that closes it. On a phone a field would open the keyboard over the text.
+    const isLost = isNew || document.activeElement === document.body
+    if (open && isLost && (asks || matchMedia('(pointer: fine)').matches))
+      dialog.current
+        ?.querySelector<HTMLElement>(
+          '[data-first], input:not([type]), input[type="text"], input[type="email"]:enabled, input[type="url"], input[type="password"], input[type="search"], textarea',
+        )
+        ?.focus()
     if (!open && dialog.current?.open) dialog.current.close()
-  }, [open, asks])
+  }, [open, title, asks])
   // When it leaves the page while it is open, closing it first brings the focus back to where it was.
   useLayoutEffect(() => {
     const element = dialog.current

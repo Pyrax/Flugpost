@@ -1,6 +1,7 @@
 import type { ArticleRow, Output } from '@flugpost/core'
 import { type InfiniteData, useQuery } from '@tanstack/react-query'
 import {
+  knownArticle,
   type ListInput,
   patchArticles,
   queries,
@@ -11,6 +12,7 @@ import {
 } from './data.ts'
 import { plural, t } from './language.ts'
 import type { Route } from './route.ts'
+import { shown } from './shown.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
 
@@ -111,6 +113,25 @@ export function useMarkAll() {
     toast(plural(ids.length, '{n} marked as read', '{n} marked as read'), {
       undo: () => void marks.read(ids, false),
     })
+  }
+}
+
+/** Marks what stands above an article, for whoever stops in the middle of a list. */
+export function useMarkAbove() {
+  const { readStories } = useMarks()
+  return (id: string) => {
+    const { ids } = shown.get()
+    const above = ids.slice(0, Math.max(0, ids.indexOf(id))).flatMap((id) => knownArticle(id) ?? [])
+    const unread = above.filter(({ read }) => !read)
+    return {
+      count: unread.length,
+      async run() {
+        await readStories(unread)
+        toast(plural(unread.length, '{n} marked as read', '{n} marked as read'), {
+          undo: () => void readStories(unread, false),
+        })
+      },
+    }
   }
 }
 
