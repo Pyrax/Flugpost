@@ -1,10 +1,4 @@
-import {
-  type CatalogFeed,
-  type FeedCandidate,
-  languages,
-  type Output,
-  topics,
-} from '@flugpost/core'
+import { type FeedCandidate, languages, type Output, topics } from '@flugpost/core'
 import { escapeHtml } from '@flugpost/core/content/text'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -167,7 +161,7 @@ export function useFirstFeeds(start: Language) {
     () =>
       chosen.map((topic) => ({
         topic,
-        feeds: ((all ?? []) as CatalogFeed[]).filter((feed) => feed.topic === topic).slice(0, 5),
+        feeds: (all ?? []).filter((feed) => feed.topic === topic).slice(0, 5),
       })),
     [all, chosen],
   )
