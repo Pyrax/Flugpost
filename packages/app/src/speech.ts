@@ -6,12 +6,17 @@ import { toast } from './toast.ts'
 
 /** What turns text into speech: the browser on the web, Android on a phone. */
 export interface Voice {
-  /** Resolves when the text was spoken or stopped, and with false when this language cannot be spoken. */
-  say(text: string, lang: string | undefined, rate: number): Promise<boolean>
+  /** Reads from the portion `at` on, instead of what it read before, and tells how far it is. */
+  read(reading: Reading, rate: number, tell: (news: Heard) => void): void
+  /** Stays ready to go on. */
+  pause(): void
   stop(): void
 }
 
-interface Reading {
+/** The portion that begins, or the end. A phone can pause by itself, for example when a call comes in. */
+export type Heard = { at: number; isPaused?: boolean } | 'over' | 'silent'
+
+export interface Reading {
   /** The article or summary that is read out. */
   id: string
   title: string
@@ -34,23 +39,48 @@ export const canListen = () => Boolean(voice)
 /** Every start and stop begins a new turn, so that an old one does not go on in the background. */
 let turn = 0
 
-async function speak(): Promise<void> {
+function speak(): void {
+  const now = speech.get()
   const mine = ++turn
-  voice?.stop()
-  while (voice) {
-    const now = speech.get()
-    if (!now || now.isPaused || mine !== turn) return
-    const part = now.parts[now.at]
-    // Stopping also lets other apps go on with their music.
-    if (part === undefined) return stopListening()
-    const spoken = await voice.say(part, now.lang, speed.get()).catch(() => false)
+  if (!now) return
+  voice?.read(now, speed.get(), (news) => {
     if (mine !== turn) return
-    if (!spoken) {
-      stopListening()
+    if (typeof news === 'object')
+      return speech.set((reading) => reading && { ...reading, isPaused: false, ...news })
+    stopListening()
+    if (news === 'silent')
       toast(t('This device has no voice for this language.'), { tone: 'error' })
-      return
-    }
-    speech.set((reading) => reading && { ...reading, at: reading.at + 1 })
+  })
+}
+
+/**
+ * A voice that knows one portion at a time. `say` resolves when the text was spoken or stopped, and with false when
+ * this language cannot be spoken.
+ */
+export function sayInParts(
+  say: (text: string, lang: string | undefined, rate: number) => Promise<boolean>,
+  stop: () => void,
+): Voice {
+  let round = 0
+  const end = () => {
+    round++
+    stop()
+  }
+  return {
+    async read({ parts, lang, at }, rate, tell) {
+      end()
+      const mine = round
+      for (const [index, part] of parts.entries()) {
+        if (index < at) continue
+        tell({ at: index })
+        const isSpoken = await say(part, lang, rate).catch(() => false)
+        if (mine !== round) return
+        if (!isSpoken) return tell('silent')
+      }
+      tell('over')
+    },
+    pause: end,
+    stop: end,
   }
 }
 
@@ -60,7 +90,7 @@ export function listen(
 ) {
   const parts = [title, ...split(text)]
   speech.set({ id, title, lang: guessLanguage(text) ?? lang, parts, at: 0, isPaused: false })
-  void speak()
+  speak()
 }
 
 export function stopListening(): void {
@@ -71,26 +101,37 @@ export function stopListening(): void {
 
 export function pause(isPaused: boolean): void {
   speech.set((now) => now && { ...now, isPaused })
-  if (!isPaused) return void speak()
-  turn++
-  voice?.stop()
+  // Someone may go on from the lock screen of a phone, so the turn stays the same.
+  if (isPaused) voice?.pause()
+  else speak()
 }
 
 export function skip(step: number): void {
   speech.set((now) => now && { ...now, at: Math.max(0, now.at + step), isPaused: false })
-  void speak()
+  speak()
 }
 
 export function setSpeed(rate: number): void {
   speed.set(rate)
-  if (speech.get()?.isPaused === false) void speak()
+  if (speech.get()?.isPaused === false) speak()
 }
+
+/** Android takes no more than 4000 characters at once. Some transcripts have no full stop for much longer. */
+const longest = 1000
+
+/** Cuts at a comma or a space where it can. */
+const cut = (sentence: string) =>
+  sentence.length > longest
+    ? (sentence.match(new RegExp(`.{1,${longest}}(?:[,;:،、，]|\\s|$)|.{1,${longest}}`, 'gu')) ??
+      [])
+    : [sentence]
 
 /** Sentences, joined to portions of a few lines. Browsers stop in the middle of longer ones. */
 export function split(text: string, size = 220): string[] {
   return text.split('\n').flatMap((line) => {
     const parts: string[] = []
-    for (const sentence of line.match(/[^.!?…。！？]+(?:[.!?…。！？]+["”“»’)]*\s*|$)/g) ?? [line]) {
+    const sentences = line.match(/[^.!?…。！？।۔؟]+(?:[.!?…。！？।۔؟]+["”“»’)]*\s*|$)/g) ?? [line]
+    for (const sentence of sentences.flatMap(cut)) {
       const last = parts.at(-1)
       if (last !== undefined && last.length + sentence.length <= size)
         parts[parts.length - 1] += sentence

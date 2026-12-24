@@ -17,6 +17,7 @@ import org.json.JSONObject
 object Notes {
     private const val ALERTS = "alerts"
     private const val NEWS = "news"
+    const val READING = "reading"
 
     fun prepare(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -26,6 +27,7 @@ object Notes {
                     .apply { description = context.getString(R.string.alerts_about) },
                 NotificationChannel(NEWS, context.getString(R.string.news), NotificationManager.IMPORTANCE_DEFAULT)
                     .apply { description = context.getString(R.string.news_about) },
+                NotificationChannel(READING, context.getString(R.string.reading), NotificationManager.IMPORTANCE_LOW),
             ),
         )
     }

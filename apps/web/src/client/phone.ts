@@ -1,4 +1,6 @@
-import { setVoice } from '@flugpost/app/speech'
+import { t } from '@flugpost/app/language'
+import { type Heard, setVoice, type Voice } from '@flugpost/app/speech'
+import { toast } from '@flugpost/app/toast'
 import { type Platform, setPlatform } from '../app/platform.ts'
 import { ask } from './phone-native.ts'
 
@@ -23,7 +25,10 @@ const phone: Platform = {
     save,
     pick: (several) => ask('pick_files', { several }),
   },
-  openLink: (address) => void ask('open_link', { address }).catch(report),
+  openLink: (address) =>
+    void ask<boolean>('open_link', { address }).then((isOpen) => {
+      if (!isOpen) toast(t('No app on this phone can open this.'), { tone: 'error' })
+    }, report),
   notify: ({ id = 'test', title, body, kind }, path = '') =>
     void ask('note', { id, title, body, path, alert: kind === 'alert' }).catch(report),
   noticeState: () => notices,
@@ -37,10 +42,26 @@ const phone: Platform = {
   openNoticeSettings: () => void ask('note_settings').catch(report),
 }
 
-/** The web view has no voices of its own, but Android does. */
-const voice = {
-  say: (text: string, lang = '', rate: number) => ask<boolean>('say', { text, lang, rate }),
+/** Which text Android reads, so that nothing it says about an earlier one counts. */
+let reading = 0
+let hear: ((news: Heard) => void) | undefined
+
+/** The web view has no voices of its own, but Android does. It goes on while the page sleeps, see Voice.kt. */
+const voice: Voice = {
+  read({ title, parts, at, lang = '' }, rate, tell) {
+    const id = ++reading
+    hear = tell
+    ask('read_aloud', { id, title, parts, at, lang, rate }).catch(() => tell('silent'))
+  },
+  pause: () => void ask('rest').catch(report),
   stop: () => void ask('hush').catch(report),
+}
+
+function listenToAndroid({ detail }: CustomEvent<string>) {
+  const { id, at, state } = JSON.parse(detail) as { id: number; at: number; state: string }
+  if (id !== reading) return
+  if (state === 'over' || state === 'silent') hear?.(state)
+  else hear?.({ at, isPaused: state === 'paused' })
 }
 
 /** The way of browsers to pass something on to other apps, which the web view of Android does not have. */
@@ -66,12 +87,7 @@ export function startPhone(isIphone: boolean): void {
   }
   setPlatform(phone)
   setVoice(voice)
+  addEventListener('voice', (event) => listenToAndroid(event as CustomEvent<string>))
   Object.assign(navigator, { share })
   void phone.renewNoticeState?.().catch(report)
 }
-
-/** Android wakes a hidden app now and then to look for news, and waits until it is done, see RefreshJob.kt. */
-export const onWork = (work: () => Promise<unknown>) =>
-  addEventListener('work', () => {
-    void work().finally(() => ask('worked').catch(report))
-  })

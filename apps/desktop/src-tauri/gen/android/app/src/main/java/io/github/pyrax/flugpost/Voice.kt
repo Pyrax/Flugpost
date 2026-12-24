@@ -1,6 +1,9 @@
 package io.github.pyrax.flugpost
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -8,48 +11,159 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import androidx.core.content.ContextCompat
 import java.util.Locale
+import kotlin.time.Duration.Companion.minutes
+import org.json.JSONObject
 
-/** Reads texts aloud with the voices of Android. Everything here runs on the main thread. */
+/** A text that is read aloud, in portions of a few lines. The page knows it by its number. */
+class Reading(val id: Int, val title: String, val parts: List<String>, val lang: String, val rate: Float, var at: Int) {
+    var isPaused = false
+
+    /** Something else needs the sound for a moment, such as a call. */
+    var isInterrupted = false
+}
+
+/**
+ * Reads texts aloud with the voices of Android. The page sleeps soon after someone leaves the app, so everything that
+ * reading needs is here, and the page only hears how far it is. Everything runs on the main thread.
+ */
 object Voice {
     private val main = Handler(Looper.getMainLooper())
     private val sound = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
-    private val waiting = HashMap<String, (Boolean) -> Unit>()
-    private var next = 0
+    private lateinit var app: Context
 
-    /** What was asked last. Android needs a moment to get its voices, and by then it may be something else. */
+    var reading: Reading? = null
+        private set
+
+    /** The number of the portion that is spoken. An answer about an earlier one says nothing any more. */
     private var turn = 0
     private val starting = ArrayList<(TextToSpeech?) -> Unit>()
     private var voice: TextToSpeech? = null
     private var focus: AudioFocusRequest? = null
 
-    /** Answers with true when the text was spoken or stopped, and with false when there is no voice for it. */
-    fun say(app: Context, text: String, lang: String, rate: Float, done: (Boolean) -> Unit) = main.post {
+    fun read(context: Context, next: Reading) = main.post {
+        app = context
+        reading = next
+        brokenAt = -1
+        begin(next)
+    }
+
+    fun goOn() = main.post {
+        val now = reading ?: return@post
+        // Someone wants to hear it although the sound belongs to a call, so it has to be asked for anew.
+        if (now.isInterrupted) leaveOthers()
+        begin(now)
+    }
+
+    /** Stays ready to go on. After some minutes it is over for Android, but the page still knows the place. */
+    fun rest() = main.post { pause() }
+
+    fun skip(step: Int) = main.post {
+        val now = reading ?: return@post
+        now.at = (now.at + step).coerceAtLeast(0)
+        if (now.isPaused) tell(now, "paused") else speak()
+    }
+
+    fun stop() = main.post { end() }
+
+    /** The page keeps the place, in case it was a mistake. */
+    fun leave() = main.post {
+        reading?.let { tell(it, "paused") }
+        end()
+    }
+
+    private fun begin(now: Reading) {
+        main.removeCallbacks(forgotten)
+        if (!listenToOthers()) return pause()
+        now.isPaused = false
+        now.isInterrupted = false
+        speak()
+        ReadingService.show(app)
+    }
+
+    private fun pause(isInterrupted: Boolean = false) {
+        val now = reading ?: return
+        now.isPaused = true
+        now.isInterrupted = isInterrupted
+        turn++
+        voice?.stop()
+        // Whoever interrupts for a moment gives the sound back, and only then it goes on.
+        if (!isInterrupted) leaveOthers()
+        main.removeCallbacks(forgotten)
+        main.postDelayed(forgotten, 10.minutes.inWholeMilliseconds)
+        ReadingService.show(app)
+        tell(now, "paused")
+    }
+
+    private val forgotten = Runnable { end() }
+
+    private fun end() {
+        reading = null
+        turn++
+        voice?.stop()
+        main.removeCallbacks(forgotten)
+        main.removeCallbacks(look)
+        leaveOthers()
+        ReadingService.end()
+    }
+
+    /** Speaks the portion whose turn it is, and the next one after it. */
+    private fun speak() {
+        val now = reading ?: return
+        val text = now.parts.getOrNull(now.at)
+        if (text == null) {
+            tell(now, "over")
+            return end()
+        }
         val mine = ++turn
-        start(app) { voice ->
-            if (mine != turn) return@start done(true)
-            val locale = if (lang.isEmpty()) Locale.getDefault() else Locale.forLanguageTag(lang)
-            if (voice == null || voice.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) return@start done(false)
-            quiet(app)
-            voice.setSpeechRate(rate)
-            val id = "${next++}"
-            waiting[id] = done
-            if (voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) finish(id, false)
+        start { voice ->
+            if (mine != turn) return@start
+            val locale = if (now.lang.isEmpty()) Locale.getDefault() else Locale.forLanguageTag(now.lang.replace('_', '-'))
+            val isSpoken = voice != null && voice.setLanguage(locale) >= TextToSpeech.LANG_AVAILABLE &&
+                voice.setSpeechRate(now.rate) == TextToSpeech.SUCCESS &&
+                voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "$mine") == TextToSpeech.SUCCESS
+            if (isSpoken) {
+                tell(now, "reading")
+                silences = 0
+                main.removeCallbacks(look)
+                main.postDelayed(look, PATIENCE)
+            } else tryAgain()
         }
     }
 
-    fun stop(app: Context) = main.post {
-        turn++
-        voice?.stop()
-        for (id in waiting.keys.toList()) finish(id, true)
-        focus?.let { app.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
-        focus = null
+    /**
+     * An update of the voices, or another choice in the settings of Android, leaves the old ones without a sound. So the
+     * same portion gets one more try with new ones.
+     */
+    private fun tryAgain() {
+        val now = reading ?: return
+        voice?.shutdown()
+        voice = null
+        if (now.at == brokenAt) {
+            tell(now, "silent")
+            return end()
+        }
+        brokenAt = now.at
+        speak()
     }
 
-    private fun start(app: Context, run: (TextToSpeech?) -> Unit) {
+    private var brokenAt = -1
+
+    /** Voices that broke down in the middle of a sentence never say that they are done. */
+    private val look = object : Runnable {
+        override fun run() {
+            if (reading?.isPaused != false) return
+            silences = if (voice?.isSpeaking == true) 0 else silences + 1
+            if (silences < 2) main.postDelayed(this, PATIENCE) else tryAgain()
+        }
+    }
+    private var silences = 0
+
+    private fun start(run: (TextToSpeech?) -> Unit) {
         voice?.let { return run(it) }
         starting += run
         if (starting.size > 1) return
@@ -71,32 +185,68 @@ object Voice {
         main.postDelayed({ end(null) }, 10_000)
     }
 
-    /** Asks other apps to pause their music. */
-    private fun quiet(app: Context) {
-        if (focus != null) return
+    /** Asks other apps to pause their music, and hears when they need the sound themselves. */
+    private fun listenToOthers(): Boolean {
+        if (focus != null) return true
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(sound)
+            .setOnAudioFocusChangeListener({ onOthers(it) }, main)
             .build()
-        app.getSystemService(AudioManager::class.java).requestAudioFocus(request)
+        if (app.getSystemService(AudioManager::class.java).requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+            return false
         focus = request
+        ContextCompat.registerReceiver(
+            app,
+            headphones,
+            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        return true
     }
 
-    private fun finish(id: String, spoken: Boolean) {
-        waiting.remove(id)?.invoke(spoken)
+    private fun leaveOthers() {
+        val request = focus ?: return
+        focus = null
+        app.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(request)
+        app.unregisterReceiver(headphones)
+    }
+
+    private fun onOthers(change: Int) {
+        val now = reading ?: return
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS -> pause()
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (!now.isPaused) pause(isInterrupted = true)
+            AudioManager.AUDIOFOCUS_GAIN -> if (now.isInterrupted) begin(now)
+        }
+    }
+
+    /** They were pulled out, and nobody wants to hear the rest from the loudspeaker. */
+    private val headphones = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = pause()
+    }
+
+    private fun tell(now: Reading, state: String) {
+        val news = JSONObject().put("id", now.id).put("at", now.at).put("state", state)
+        MainActivity.current?.get()?.tell("voice", news.toString())
     }
 
     private object Progress : UtteranceProgressListener() {
         override fun onStart(id: String) = Unit
 
         override fun onDone(id: String) {
-            main.post { finish(id, true) }
+            main.post {
+                val now = reading
+                if (id != "$turn" || now == null) return@post
+                now.at++
+                speak()
+            }
         }
-
-        override fun onStop(id: String, interrupted: Boolean) = onDone(id)
 
         @Deprecated("Android still calls it on some devices.")
         override fun onError(id: String) {
-            main.post { finish(id, false) }
+            main.post { if (id == "$turn") tryAgain() }
         }
     }
+
+    private const val PATIENCE = 5_000L
 }
