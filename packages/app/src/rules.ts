@@ -49,14 +49,18 @@ export const ruleKinds: Record<
 
 /** The folders and feeds that a rule can be limited to. */
 function usePlaces() {
-  const { data } = useData('feeds.list')
-  return [
-    ...(data?.folders.map(({ id, name }) => ({ id, name, isFolder: true })) ?? []),
-    ...(data?.feeds.map(({ id, title }) => ({ id, name: title, isFolder: false })) ?? []),
+  const { folders = [], feeds = [], aside = [] } = useData('feeds.list').data ?? {}
+  const places = [
+    ...folders.map(({ id, name }) => ({ id, name, isFolder: true })),
+    ...feeds.map(({ id, title }) => ({ id, name: title, isFolder: false })),
   ]
+  // A rule for a feed that is set aside counts again as soon as the feed is back.
+  const names = new Map(places.map(({ id, name }) => [id, name]))
+  for (const { id, title } of aside) names.set(id, title)
+  return { places, names }
 }
 
-type Place = ReturnType<typeof usePlaces>[number]
+type Place = ReturnType<typeof usePlaces>['places'][number]
 const namesOf = (places: Place[], ids: string[]) =>
   places.filter(({ id }) => ids.includes(id)).map(({ name }) => name)
 
@@ -67,9 +71,17 @@ export const usualNameOf = (words: string[], places: Place[], where: string[]) =
 /** The rules of one kind, each with a line that says what it does. */
 export function useRules(kind: RuleKind) {
   const { data: rules } = useData('rules.list')
-  const places = usePlaces()
+  const { names } = usePlaces()
+  const placesOf = ({ feeds, folders }: Rule['spec']) => {
+    const ids = [...feeds, ...folders]
+    const known = ids.flatMap((id) => names.get(id) ?? [])
+    // It finds nothing any more, and must not look like a rule for every feed.
+    return ids.length > 0 && known.length === 0 && names.size > 0
+      ? t('Only in feeds that are gone')
+      : known.join(', ')
+  }
   const describe = ({ name, spec, enabled }: Rule) => {
-    const where = namesOf(places, [...spec.feeds, ...spec.folders]).join(', ')
+    const where = placesOf(spec)
     const parts = [
       !enabled && t('Paused'),
       // Most rules are named after their words. Saying them twice helps nobody.
@@ -97,7 +109,7 @@ export const splitTerms = (text: string) =>
 export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Article) {
   const run = useRun()
   const { remove } = useRuleActions()
-  const places = usePlaces()
+  const { places, names } = usePlaces()
   const { data: ai } = useData('ai.state')
   const [form, setForm] = useState(() => {
     const { terms = [], folders = [], feeds = [] } = rule?.spec ?? {}
@@ -154,7 +166,17 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     problem,
     busy,
     canAsk: kind === 'alert' && Boolean(ai?.ready.decisions || ai?.ready.texts),
-    places,
+    places: [
+      // First, so that nobody overlooks what is gone, and it can be taken out.
+      ...form.where
+        .filter((id) => !places.some((place) => place.id === id))
+        .map((id) => ({
+          id,
+          name: names.get(id) ?? t('No longer in your list'),
+          isFolder: false,
+        })),
+      ...places,
+    ],
     async save() {
       if (words.length === 0 && form.where.length === 0) {
         setProblem(t('Enter at least one word, or choose feeds below.'))

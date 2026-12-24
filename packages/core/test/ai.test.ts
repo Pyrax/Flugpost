@@ -573,16 +573,21 @@ test('does not wait for hours with the daily summary for an AI that is too slow'
 
 test('writes the first summary on the same day when its time is still to come', async () => {
   const { client, engine, pass } = await setup({
-    [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]),
+    [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }, { title: '国会で予算案が可決' }]),
   })
   await client.call('feeds.add', { url: feed })
-  await client.call('settings.update', { digests: { at: '20:00', topics: ['Budget', 'Rockets'] } })
+  const topics = ['Budget', 'Rockets', '予算案']
+  await client.call('settings.update', { digests: { at: '20:00', topics } })
   await engine.tick()
   expect(await client.call('summaries.list', {})).toEqual([])
   pass(9 * 60)
   await engine.tick()
   const written = await client.call('summaries.list', {})
-  expect(written.map(({ title }) => title).sort()).toEqual(['Budget', 'Wednesday 23 December'])
+  expect(written.map(({ title }) => title).sort()).toEqual([
+    'Budget',
+    'Wednesday 23 December',
+    '予算案',
+  ])
 })
 
 test('reads the answers of all three kinds of decision models', () => {

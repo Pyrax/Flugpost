@@ -1,4 +1,5 @@
 import type { ArticleRow, Output } from '@flugpost/core'
+import { dayOf } from '@flugpost/core/search'
 import { type InfiniteData, useQuery } from '@tanstack/react-query'
 import {
   knownArticle,
@@ -238,11 +239,7 @@ export function useEmptyReason({ view, id }: Route): {
 export function useSearchHint(search = ''): string | undefined {
   const { data } = useData('feeds.list')
   const [, date] = /(?:^|\s)-?(?:after|before):(\S+)/i.exec(search) ?? []
-  if (
-    date &&
-    !/^(?:today|yesterday|week|month|year)$/i.test(date) &&
-    Number.isNaN(Date.parse(date))
-  )
+  if (date && Number.isNaN(dayOf(date)))
     return t('Write a date such as 2026-12-01, or yesterday, week or month.')
   const [, phrase, word] = /(?:^|\s)folder:(?:"([^"]+)"|(\S+))/i.exec(search) ?? []
   const name = phrase ?? word

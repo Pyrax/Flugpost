@@ -479,11 +479,17 @@ test('keeps plugins on the device where they were installed', async () => {
 test('signs people in and forgets old sessions with a new password', async () => {
   const { engine } = await setup()
   const { system } = engine
-  const id = await createUser(system, { name: 'Ada', password: 'correct horse', role: 'owner' })
-  expect(await login(system, 'ada', 'correct horse')).toBe(id)
-  expect(await login(system, 'ada', 'wrong horse')).toBeUndefined()
+  const id = await createUser(system, { name: 'Ömer', password: 'correct horse', role: 'owner' })
+  expect(await login(system, 'ömer', 'correct horse')).toBe(id)
+  expect(await login(system, 'ömer', 'wrong horse')).toBeUndefined()
   const token = await createSession(system, id, 'web', 'Browser')
-  expect(await readSession(system, token)).toMatchObject({ userId: id, name: 'Ada', role: 'owner' })
+  expect(await readSession(system, token)).toMatchObject({
+    userId: id,
+    name: 'Ömer',
+    role: 'owner',
+  })
+  const again = { name: 'ömer', role: 'member' } as const
+  await expect(createUser(system, again)).rejects.toThrow('This name is taken.')
   await setPassword(system, id, 'another horse')
   expect(await readSession(system, token)).toBeUndefined()
 })

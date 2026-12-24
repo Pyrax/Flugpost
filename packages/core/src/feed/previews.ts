@@ -1,10 +1,12 @@
 import { sideBySide } from '../breathe.ts'
 import { safeUrl } from '../content/nodes.ts'
-import { excerpt, toLine } from '../content/text.ts'
+import { excerpt, htmlToText, toLine } from '../content/text.ts'
 import type { System } from '../context.ts'
 import type { Statement } from '../db.ts'
 import { type Http, mayOpen } from '../http.ts'
 import { hostIn, isOnline } from '../online.ts'
+import { judgeRewritten } from '../rulings.ts'
+import { indexAgainStatement } from '../search.ts'
 
 export interface Preview {
   imageUrl?: string
@@ -79,6 +81,7 @@ interface Row {
   url: string
   feed_url: string
   excerpt: string
+  content: string
   image_url: string | null
   image_small: number
 }
@@ -91,7 +94,7 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
   const { db, http, host, now } = system
   const begin = now()
   const rows = await db.all<Row>(
-    `SELECT a.id, a.feed_id, a.url, f.url AS feed_url, a.excerpt, a.image_url, a.image_small
+    `SELECT a.id, a.feed_id, a.url, f.url AS feed_url, a.excerpt, coalesce(a.full_content, a.content) AS content, a.image_url, a.image_small
       FROM articles a JOIN feeds f ON f.id = a.feed_id
       WHERE a.looked_up = 0 AND a.published_at > ? AND a.url IS NOT NULL AND a.url NOT LIKE 'https://news.google.com/%'
       AND (a.image_url IS NULL OR a.image_small = 1 OR a.excerpt = '')
@@ -107,9 +110,8 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
   const silent = new Set<string | undefined>()
   /** Feeds with a picture on one of these articles. */
   const withPicture = new Set<string>()
+  const teasers: { id: string; title: null; summary: string }[] = []
   const visits = rows.map((row) => async () => {
-    // Nobody has answered so far, so there is probably no network, and this happens every minute until there is one.
-    if (unanswered.length >= 8 && statements.length === 0) return
     let list = statements
     const page = mayOpen(row.url, row.feed_url)
       ? await visit(http, row.url).catch(() => {
@@ -126,8 +128,18 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
       sql: 'UPDATE articles SET looked_up = 1, image_url = ?, excerpt = ?, whole_words = ? WHERE id = ?',
       params: [image, row.excerpt || found.excerpt || '', found.words ?? null, row.id],
     })
+    if (row.excerpt || !found.excerpt) return
+    statements.push(indexAgainStatement(row.id, htmlToText(row.content)))
+    teasers.push({ id: row.id, title: null, summary: found.excerpt })
   })
-  await sideBySide(visits, 8)
+  // When none of eight answers, there is probably no network, and all this comes again every minute until there is one.
+  const isHopeless = () => unanswered.length >= 8 && statements.length === 0
+  await sideBySide(
+    visits.map((visit) => async () => {
+      if (!isHopeless()) await visit()
+    }),
+    8,
+  )
   // Without a network, they are asked again the next time.
   const isOver =
     silent.size > 0 && ((await host.wasAway?.(begin)) || (await isOnline(system, silent)) === false)
@@ -142,7 +154,20 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
           (SELECT image_url FROM latest GROUP BY image_url HAVING count(*) > 2))`,
       params: [id],
     })
+  // Before they are stored, because a rule only counts for what an article did not say until now.
+  await judgeTeasers(system, teasers)
   await db.batch(statements)
-  system.emit({ type: 'changed', topics: ['articles'] })
+  system.emit({
+    type: 'changed',
+    topics: teasers.length > 0 ? ['articles', 'feeds', 'notices'] : ['articles'],
+  })
   return rows.length === limit && !isOver
+}
+
+async function judgeTeasers({ db, now }: System, teasers: Parameters<typeof judgeRewritten>[1]) {
+  if (teasers.length === 0) return
+  const people = await db.all<{ userId: string }>(
+    'SELECT DISTINCT user_id AS userId FROM rules WHERE enabled = 1 AND deleted = 0',
+  )
+  for (const { userId } of people) await judgeRewritten({ db, userId, now }, teasers)
 }

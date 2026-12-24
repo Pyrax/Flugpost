@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { readPackages } from '../src/feed/packages.ts'
-import { setup } from './setup.ts'
+import { rss, setup } from './setup.ts'
 
 const names = (text: string) =>
   readPackages(text)?.packages.map(({ kind, name }) => `${kind} ${name}`)
@@ -133,4 +133,17 @@ test('follows new versions in a folder of their own', async () => {
     '@scope/name https://github.com/scope/repo/releases.atom',
     'django https://pypi.org/rss/project/django/releases.xml',
   ])
+})
+
+test('new versions that others on the server have for long follow the filters of the person', async () => {
+  const release = 'https://github.com/scope/repo/releases.atom'
+  const { client, engine } = await setup({ [release]: rss('Repo', [{ title: 'v2.0.0-beta' }]) })
+  const packages = [{ kind: 'github' as const, name: 'scope/repo' }]
+  await client.call('packages.follow', { packages })
+  await engine.tick()
+  const other = engine.client('ada', 'member')
+  await other.call('rules.save', { kind: 'mute', name: 'Beta', spec: { terms: ['beta'] } })
+  await other.call('packages.follow', { packages })
+  expect((await client.call('articles.list', {})).articles).toHaveLength(1)
+  expect((await other.call('articles.list', {})).articles).toHaveLength(0)
 })

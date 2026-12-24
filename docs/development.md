@@ -41,6 +41,14 @@ apps/desktop      Tauri around the web app, for Linux, Android and the first try
 
 **Themes are layouts.** A theme in `apps/web/src/themes` decides how Home looks, not only its colors. The rest of the app is built from shared parts.
 
+## Online demo
+
+The demo is the web app with the engine and two weeks of [invented news](../apps/web/src/client/demo) in the browser. At the end of its [check](../.github/workflows/check.yml), every push to main puts it on GitHub Pages. For that, "GitHub Actions" has to be chosen once as the source under Settings, Pages of the repository. Until then, nothing goes online.
+
+What visitors change is kept in their own browser, as one file in IndexedDB, and can be reset under Settings, Demo. Between two visits, the time of this file stands still, so its news does not get old. When the invented news or its photos change, a kept demo begins anew and takes only its settings along. After any other change it goes on, and the engine brings an older file up to date like any other database.
+
+`?theme=station` in the address starts with another theme, and `?empty` shows the first start of the app.
+
 ## Linux app
 
 You need [Rust and the libraries for Tauri](https://tauri.app/start/prerequisites/).

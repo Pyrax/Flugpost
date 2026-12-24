@@ -4,6 +4,7 @@ import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
 import { isSmall } from './ai/device.ts'
 import { hasBudget } from './ai/usage.ts'
+import { hasDense } from './content/dense.ts'
 import { firstLine } from './content/markdown.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
@@ -121,10 +122,11 @@ async function collect(
   limit: number,
 ): Promise<{ stories: Story[]; total: number }> {
   const { db, userId, now } = context
-  const words = topic
-    ?.match(/[\p{L}\p{N}]+/gu)
-    ?.map((word) => `"${word}"`)
-    .join(' ')
+  const words = topic?.match(/[\p{L}\p{N}]+/gu) ?? []
+  const hasWord = (word: string) =>
+    hasDense(word)
+      ? "AND a.title || ' ' || a.excerpt || ' ' || a.content LIKE ?"
+      : 'AND a.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)'
   const rows = await db.all<{
     id: string
     storyId: string
@@ -143,9 +145,12 @@ async function collect(
       LEFT JOIN (SELECT b.feed_id, min(1.0, count(*) / 20.0) AS share FROM marks n JOIN articles b ON b.id = n.article_id
         WHERE n.user_id = ? AND n.opened_at > ? GROUP BY b.feed_id) p ON p.feed_id = a.feed_id
       WHERE ifnull(m.muted, 0) = 0 AND ${mayLeave('a', 's.user_id')} AND a.published_at > ? AND a.published_at <= ?
-      ${words ? 'AND a.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)' : ''}
+      ${words.map(hasWord).join(' ')}
       ORDER BY a.published_at DESC LIMIT 1500`,
-    [userId, userId, now() - 30 * day, from, to, ...(words ? [words] : [])],
+    [
+      ...[userId, userId, now() - 30 * day, from, to],
+      ...words.map((word) => (hasDense(word) ? `%${word}%` : `"${word}"`)),
+    ],
   )
   const ranked = [...Map.groupBy(rows, (row) => row.storyId).values()]
     .map((articles, index) => {

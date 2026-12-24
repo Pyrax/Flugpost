@@ -143,21 +143,25 @@ test('a network that ends in the middle of a round breaks no feed', async () => 
 test('a round that Android ends after the network leaves the feeds due', async () => {
   let isOffline = false
   let isFrozen = false
-  const { client, engine, names, states, wait } = await follow(3, {
+  const { client, engine, names, states, wait } = await follow(4, {
     isSilent: () => isOffline,
     isFrozen: (isGlance) => isFrozen && isGlance,
   })
   for (const name of names) await client.call('feeds.add', { url: site(name) })
   await wait(60)
-  await engine.system.db.run('UPDATE feeds SET next_fetch_at = 0')
+  await engine.system.db.run('UPDATE feeds SET next_fetch_at = 0 WHERE url <> ?', [site('paper3')])
   isOffline = isFrozen = true
-  // The question whether the network is still there never gets an answer.
+  // The last website is asked whether the network is still there, and nobody hears the answer.
   void engine.tick()
   await expect
-    .poll(async () =>
-      (await states()).map(({ failures, error, wait }) => [failures, error, wait < 0]),
-    )
-    .toEqual(names.map(() => [0, 'The website could not be reached.', true]))
+    .poll(async () => (await states()).filter(({ error }) => error).length)
+    .toBe(names.length - 1)
+  // Long enough for whatever comes after that.
+  await new Promise((done) => setTimeout(done, 50))
+  for (const { failures, error, wait } of await states()) {
+    expect(failures).toBe(0)
+    if (error) expect(wait).toBeLessThan(0)
+  }
 })
 
 test('newsletters from a mailbox come right after a flight too', async () => {

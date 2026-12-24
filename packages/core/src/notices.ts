@@ -51,11 +51,20 @@ export async function announceNews(context: Context): Promise<void> {
   const { notifications, timeZone } = await readSettings(db, userId)
   const isWanted =
     notifications.enabled || (await readConnections(context)).some(({ sends }) => sends.news)
-  if (!isWanted || isQuiet(notifications, timeZone, now)) return
+  if (!isWanted) {
+    await db.run(
+      "UPDATE settings SET value = 'null' WHERE user_id = ? AND key = 'news-sent' AND value <> 'null'",
+      [userId],
+    )
+    return
+  }
+  const sent = await readValue<number | null>(db, userId, 'news-sent')
+  // They were off until now. What came in the meantime is not told afterwards.
+  if (sent === null) return saveValue(context, 'news-sent', now)
+  if (isQuiet(notifications, timeZone, now)) return
   const pause = notifications.everyMinutes * 60_000
-  const sent = (await readValue<number>(db, userId, 'news-sent')) ?? 0
   // A later time is from a clock that was ahead for a while.
-  const last = sent === 0 || sent > now + pause ? now - pause : sent
+  const last = !sent || sent > now + pause ? now - pause : sent
   if (now - last < pause) return
   const articles = await db.all<{
     title: string
