@@ -41,10 +41,10 @@ function Chat({ page }: { page?: boolean }) {
   const ready = Boolean(ai?.ready.chat)
 
   useEffect(() => {
-    if (!waiting || !ready) return
+    if (!waiting || !ready || isBusy) return
     chatPanel.set((panel) => ({ ...panel, send: undefined }))
     void send(waiting)
-  }, [waiting, ready, send])
+  }, [waiting, ready, isBusy, send])
 
   // A chat opens at its end. A new question moves to the top, and its answer then grows below without moving anything.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only another chat or a new question scrolls

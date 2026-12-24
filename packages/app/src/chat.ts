@@ -25,6 +25,7 @@ export interface Turn {
 
 /** What was asked last and what came back so far. It stays until the stored messages have all of it. */
 export interface Live {
+  key: number
   chatId?: string
   /** A yes or no to the assistant goes on without a new question. */
   question?: string
@@ -34,7 +35,11 @@ export interface Live {
   isBusy: boolean
   hasFailed?: boolean
 }
-const live = store<Live | undefined>(undefined)
+/** Each chat goes on by itself. A new one is without its id at first. */
+const lives = store<Live[]>([])
+const liveOf = (chatId?: string) => lives.get().find((live) => live.chatId === chatId)
+const change = (key: number, next: Partial<Live>) =>
+  lives.set((all) => all.map((live) => (live.key === key ? { ...live, ...next } : live)))
 
 export const openChat = (next: Omit<Panel, 'open'> = {}) =>
   chatPanel.set((panel) => ({
@@ -75,18 +80,17 @@ const readChat = (chatId?: string) =>
 /** The chat that is open. */
 export function useChat() {
   const { chatId, articleId } = chatPanel.use()
-  const now = live.use()
+  const now = lives.use().find((live) => live.chatId === chatId)
   const { data: chat } = useData('chat.get', { id: chatId ?? '' }, { enabled: Boolean(chatId) })
-  const isHere = now?.chatId === chatId
-  const turns = turnsOf((chatId && chat?.messages) || [], isHere ? now : undefined)
+  const turns = turnsOf((chatId && chat?.messages) || [], now)
   const isBusy = Boolean(now?.isBusy)
   // A server that could not be reached does not know the question.
-  const isUnsent = isHere && now?.hasFailed && turns.at(-1)?.answers.length === 0
+  const isUnsent = now?.hasFailed && turns.at(-1)?.answers.length === 0
   return {
     chatId,
     about: chat?.articleId ?? articleId,
     turns,
-    isLoading: Boolean(chatId) && !chat && !isHere,
+    isLoading: Boolean(chatId) && !chat && !now,
     isBusy,
     /** The last question of the chat, when it can be asked again. */
     unanswered: !isBusy && (chat?.isUnanswered || isUnsent) ? turns.at(-1)?.question : undefined,
@@ -95,9 +99,10 @@ export function useChat() {
 
 /** A new chat gets its id with the first sign of an answer. From then on its stored messages can be read. */
 function nameChat(chatId: string) {
-  if (!live.get() || live.get()?.chatId) return
-  live.set((now) => now && { ...now, chatId })
-  chatPanel.set((panel) => ({ ...panel, chatId }))
+  const unnamed = liveOf()
+  if (!unnamed || liveOf(chatId)) return
+  change(unnamed.key, { chatId })
+  chatPanel.set((panel) => (panel.chatId ? panel : { ...panel, chatId }))
 }
 
 export function useChatEvents(): void {
@@ -105,49 +110,56 @@ export function useChatEvents(): void {
   useEffect(
     () =>
       client.subscribe((event) => {
-        if (event.type !== 'chat' || !live.get()?.isBusy) return
+        if (event.type !== 'chat') return
         nameChat(event.chatId)
-        live.set((now) => {
-          if (now?.chatId !== event.chatId) return now
-          const { messageId: id, text } = event
-          const last = now.answers.at(-1)
-          return {
-            ...now,
-            answers:
-              last?.id === id
-                ? now.answers.with(-1, { id, text: last.text + text })
-                : [...now.answers, { id, text }],
-          }
+        const now = liveOf(event.chatId)
+        if (!now?.isBusy) return
+        const { messageId: id, text } = event
+        const last = now.answers.at(-1)
+        change(now.key, {
+          answers:
+            last?.id === id
+              ? now.answers.with(-1, { id, text: last.text + text })
+              : [...now.answers, { id, text }],
         })
       }),
     [client],
   )
 }
 
-/** Shows what comes back while the assistant works. After a failure, the question stays in its chat, if it got one. */
-async function follow<T>(start: Pick<Live, 'chatId' | 'question'>, work: () => Promise<T | false>) {
-  const { messages = [], isUnanswered } = readChat(start.chatId) ?? {}
+let lastKey = 0
+
+/** Shows what comes back while the assistant works. Holds false when a question did not get into a chat. */
+async function follow(
+  { chatId, question }: Pick<Live, 'chatId' | 'question'>,
+  work: () => Promise<boolean>,
+) {
+  const { messages = [], isUnanswered } = readChat(chatId) ?? {}
   const turns = turnsOf(messages)
   // A question that is asked again stands there already.
-  const isAgain = isUnanswered && turns.at(-1)?.question === start.question
-  live.set({ ...start, before: turns.length - Number(isAgain), answers: [], isBusy: true })
-  const result = await work()
-  live.set((now) => {
-    if (result !== false) return now && { ...now, isBusy: false }
-    return now?.chatId ? { ...now, answers: [], isBusy: false, hasFailed: true } : undefined
-  })
-  return result
+  const before = turns.length - Number(isUnanswered && turns.at(-1)?.question === question)
+  const key = ++lastKey
+  lives.set((all) => [
+    ...all.filter((live) => live.chatId !== chatId),
+    { key, chatId, question, before, answers: [], isBusy: true },
+  ])
+  const isDone = await work()
+  change(key, isDone ? { isBusy: false } : { isBusy: false, hasFailed: true, answers: [] })
+  const isLost = lives.get().some((live) => live.key === key && !live.chatId)
+  if (isLost) lives.set((all) => all.filter((live) => live.key !== key))
+  return !isLost
 }
 
-/** Holds false when the question did not get into a chat. */
 export function useSend() {
   const run = useRun()
-  return async (text: string) => {
+  return (text: string) => {
     const { chatId, articleId } = chatPanel.get()
     const input = { chatId, articleId: chatId ? undefined : articleId, text }
-    const result = await follow({ chatId, question: text }, () => run('chat.send', input))
-    if (result) nameChat(result.chatId)
-    return Boolean(live.get())
+    return follow({ chatId, question: text }, async () => {
+      const sent = await run('chat.send', input)
+      if (sent) nameChat(sent.chatId)
+      return sent !== false
+    })
   }
 }
 
@@ -172,7 +184,7 @@ export const starters = (hasArticle: boolean) =>
 export function useAnswer() {
   const run = useRun()
   return (chatId: string, callIds: string[]) =>
-    follow({ chatId }, () => run('chat.confirm', { chatId, callIds }))
+    follow({ chatId }, async () => (await run('chat.confirm', { chatId, callIds })) !== false)
 }
 
 /** What the assistant did, for someone who does not know the commands behind it. */
