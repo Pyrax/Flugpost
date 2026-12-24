@@ -56,7 +56,7 @@ export function Notifications() {
             <Choice
               label={t('At most')}
               value={notifications.everyMinutes}
-              options={choices.often()}
+              options={choices.often(notifications.everyMinutes)}
               onChange={(everyMinutes) => change({ everyMinutes })}
             />
             <Choice

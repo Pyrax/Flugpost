@@ -104,7 +104,7 @@ export function Ai() {
                   n: number(ai.used),
                 })}
                 value={settings.ai.monthlyTokens}
-                options={choices.tokens()}
+                options={choices.tokens(settings.ai.monthlyTokens)}
                 onChange={(monthlyTokens) => void set({ ai: { monthlyTokens } })}
               />
               <Usage rows={ai.usage} />
@@ -134,7 +134,7 @@ export function Ai() {
               label={t('Limit for each person')}
               hint={t('For each month. Someone who reached it can connect an AI of their own.')}
               value={ai.shared.monthlyTokens}
-              options={choices.tokens()}
+              options={choices.tokens(ai.shared.monthlyTokens)}
               onChange={(monthlyTokens) => void run('ai.limitShared', { monthlyTokens })}
             />
           )}
