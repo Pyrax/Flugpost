@@ -439,9 +439,12 @@ export const soft = (address: string, eager?: boolean) =>
     src: address,
     loading: eager || known.has(address) ? 'eager' : 'lazy',
     decoding: known.has(address) ? 'sync' : 'async',
+    // It can be drawn before `onLoad`, so it is pale from the beginning and does not turn pale then.
+    style: known.has(address) ? undefined : { opacity: 0.3 },
     onLoad({ currentTarget }: { currentTarget: HTMLImageElement }) {
       if (!known.has(address)) currentTarget.animate({ opacity: [0.3, 1] }, 200)
       known.add(address)
+      currentTarget.style.opacity = ''
     },
   }) as const
 
