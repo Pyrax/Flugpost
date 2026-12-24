@@ -83,7 +83,6 @@ export function Notifications() {
         {has('app') && <Permission />}
         {me.can.push && <Push on={has('push')} onChange={(on) => channel('push', on)} />}
       </Section>
-      <Messengers />
       <Background />
       <Section
         title={t('Quiet hours')}
@@ -120,6 +119,7 @@ export function Notifications() {
         )}
       </Section>
       <Recent />
+      <Messengers />
     </>
   )
 }

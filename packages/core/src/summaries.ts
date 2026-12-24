@@ -296,7 +296,7 @@ export function outline(stories: Story[]): string {
     const cites = articles.map(() => `[${++number}]`).join('')
     return {
       outlets,
-      text: `- **${articles[0]?.title.replace(/[*_[\]]/g, '')}** ${cites}`,
+      text: `- ${articles[0]?.title.replace(/[*_[\]]/g, '')} ${cites}`,
     }
   })
   const shared = lines.filter((line) => line.outlets > 1)

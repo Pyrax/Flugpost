@@ -1,4 +1,5 @@
 import { useData } from '@flugpost/app/data'
+import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { onlyUnread, searchExamples, useEmptyReason, useSearchHint } from '@flugpost/app/lists'
 import { isTouch } from '../app/platform.ts'
@@ -8,7 +9,7 @@ import { Broken, Fetching } from './trouble.tsx'
 
 /** Says why a list is empty, and what to do about it. */
 export function NothingHere({ route }: { route: Route }) {
-  const { isWaiting, broken } = useEmptyReason(route)
+  const { isWaiting, isEmptyFolder, broken } = useEmptyReason(route)
   const hint = useSearchHint(route.view === 'search' ? route.id : undefined)
   const isFiltered = onlyUnread.use()
   const { data } = useData('feeds.list')
@@ -24,6 +25,17 @@ export function NothingHere({ route }: { route: Route }) {
       >
         {t('Follow a few websites, and their new articles appear here.')}
       </Empty>
+    )
+  if (isEmptyFolder)
+    return (
+      <Empty
+        title={t('This folder is empty')}
+        action={
+          <Button look="solid" onClick={() => editedFolder.set({ id: route.id })}>
+            {t('Choose feeds')}
+          </Button>
+        }
+      />
     )
   if (isIncoming(route.view) && route.view !== 'alerts') {
     if (isWaiting) return <Fetching />
@@ -91,6 +103,8 @@ export function NothingHere({ route }: { route: Route }) {
       ) : (
         <SearchHelp />
       )
+    case 'folder':
+      return <Empty title={t('No articles yet')}>{t('Its feeds have not sent any.')}</Empty>
     default:
       return <Empty title={t('No articles yet')}>{t('This feed has not sent any.')}</Empty>
   }
@@ -99,7 +113,9 @@ export function NothingHere({ route }: { route: Route }) {
 const SearchHelp = () => (
   <div className="px-5 py-6">
     <h2 className="head text-lg">{t('Search titles, texts and outlets')}</h2>
-    <dl className="mt-3 grid gap-2.5 text-[0.9375rem]">
+    <p className="mt-1">{t('Type one or more words, such as night trains.')}</p>
+    <h3 className="mt-6 font-semibold text-[0.9375rem]">{t('To search more exactly')}</h3>
+    <dl className="mt-2 grid gap-2.5 text-[0.9375rem]">
       {searchExamples.map(([example, meaning]) => (
         <div key={example}>
           <dt>

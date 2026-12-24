@@ -61,7 +61,7 @@ export function ListHead({
         )}
       </header>
       {view === 'bookmarks' && (
-        <div className="flex-none px-4 pt-3 pb-1">
+        <div className="flex-none px-5 pt-3 pb-1">
           <Segments
             label={title}
             value={id ?? 'all'}

@@ -45,6 +45,27 @@ export function modelOf(state: AiState, role: AiRole, shared: boolean): string {
   return now.model ? `${name}: ${now.model}` : name
 }
 
+/** The AI of a phone has a place of its own in the settings, and nothing to count. */
+const isService = ({ isDevice }: { isDevice: boolean }) => !isDevice
+export const hasService = ({ own, shared }: AiState) =>
+  [...own.connections, ...shared.connections].some(isService)
+export const hasOwnService = ({ own }: AiState) => own.connections.some(isService)
+
+/** Whether AI is on, and what the person can do about it. */
+export function aboutAi(state: AiState, isServer: boolean): string {
+  const isOn = Boolean(state.ready.texts || state.ready.chat)
+  const about = hasOwnService(state)
+    ? isOn
+      ? 'You decide below what AI changes and which model does what.'
+      : 'AI is off, because no model is chosen below.'
+    : !isOn
+      ? 'AI is off until you connect one. You can use a free service, a program on your computer or your own API key.'
+      : hasService(state)
+        ? 'You can use what your administrator shares, or connect an AI of your own.'
+        : 'The assistant and the big summaries need a larger AI: a free service, a program on your computer or your own API key.'
+  return `${t(about)} ${t(isServer ? 'Keys stay on this server.' : 'Keys stay on this device.')}`
+}
+
 /** Chooses the connection and the model for a role. */
 export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
   const run = useRun()
@@ -60,6 +81,9 @@ export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
     { id: connection, shared },
     { enabled: Boolean(connection) && !isDevice },
   )
+  const models = [
+    ...new Set([...(role === 'decisions' ? (data?.decisions ?? []) : []), ...(data?.models ?? [])]),
+  ]
   const assign = async (next?: string) =>
     (await run('ai.assign', { role, connection: next, model, shared })) !== false
   return {
@@ -72,8 +96,10 @@ export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
     model,
     setModel,
     hasModels: !isDevice,
-    models: [...(role === 'decisions' ? (data?.decisions ?? []) : []), ...(data?.models ?? [])],
+    models,
     problem: error ? messageOf(error) : undefined,
+    /** Some services do not list everything they have, so another name can still be right. */
+    isUnknown: Boolean(model) && models.length > 0 && !models.includes(model),
     loading: isFetching,
     isOn: Boolean(roles[role]),
     save: () => assign(connection),
@@ -81,44 +107,79 @@ export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
   }
 }
 
+/** What to do outside of the app before a service can be connected. */
+function stepsOf(provider: Provider, host?: Output<'accounts.me'>['host']): string | undefined {
+  const { id, name, keyUrl, keySteps, downloadUrl, privacy, kind } = provider
+  if (keyUrl)
+    return t(
+      keySteps ??
+        'A key is a password that {name} makes for this app. Sign in there, create one and copy it here.',
+      { name },
+    )
+  if (host === 'server' && (privacy === 'local' || kind === 'program'))
+    return t('It has to run on the server Flugpost runs on, not on the computer in front of you.')
+  if (!downloadUrl) return undefined
+  const steps = t(
+    id === 'lm-studio'
+      ? 'Install it and load a model with a context length of 16000 or more. Then open Developer in it and switch on “Start server”. If you do not see Developer, switch on the developer mode in its settings.'
+      : 'Install it, load a model in it and leave it running.',
+  )
+  if (host !== 'phone') return steps
+  return [
+    t('It runs on your computer. Phone and computer have to be in the same Wi-Fi.'),
+    steps,
+    t('Also switch on “{name}” in its settings, and enter the address of the computer here.', {
+      name: id === 'ollama' ? 'Expose Ollama to the network' : 'Serve on Local Network',
+    }),
+  ].join(' ')
+}
+
+/** Gives all jobs to one connection. */
+function useForEverything({ id, name, decisions }: Provider) {
+  const run = useRun()
+  return async (connection: string, shared: boolean) => {
+    // As in ai.connect: without a decision model that costs nothing more, the one for titles decides.
+    const decider = decisions && id !== 'openrouter' ? connection : undefined
+    for (const { role } of aiRoles) {
+      const to = role === 'decisions' ? decider : connection
+      if ((await run('ai.assign', { role, connection: to, shared })) === false) return
+    }
+    toast(t('{name} does everything now', { name }))
+  }
+}
+
 /** Connects a service after it has answered once. */
 export function useConnect(provider: Provider) {
   const client = useClient()
+  const giveAll = useForEverything(provider)
+  const { data: ai } = useData('ai.state')
+  const { data: me } = useData('accounts.me')
+  const isLocal = provider.privacy === 'local'
+  // There, localhost is the phone itself.
+  const isElsewhere = isLocal && me?.host === 'phone'
   const [form, setForm] = useState({
     key: '',
-    baseUrl: provider.baseUrl ?? '',
+    baseUrl: isElsewhere ? '' : (provider.baseUrl ?? ''),
     account: '',
     shared: false,
   })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  const { data: me } = useData('accounts.me')
-  const isHere = provider.privacy === 'local' || provider.kind === 'program'
-  const needsUrl = provider.id === 'custom' || provider.privacy === 'local'
+  const needsUrl = provider.id === 'custom' || isLocal
   const needsAccount = Boolean(provider.baseUrl?.includes('ACCOUNT_ID'))
   return {
     ...form,
     change: (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch })),
     needsUrl,
+    /** The others have a usual address. */
+    hasToTypeUrl: provider.id === 'custom' || isElsewhere,
+    urlExample: isElsewhere
+      ? (provider.baseUrl ?? '').replace('localhost', '192.168.1.20').replace('/v1', '')
+      : 'https://',
     needsAccount,
     // LM Studio asks for a key only when its owner switched that on, so the field may stay empty.
     takesKey: Boolean(provider.keyUrl) || ['custom', 'lm-studio'].includes(provider.id),
-    /** What to do outside of the app first. */
-    before: provider.keyUrl
-      ? t(
-          provider.keySteps ??
-            'A key is a password that {name} makes for this app. Sign in there, create one and copy it here.',
-          { name: provider.name },
-        )
-      : isHere && me?.host === 'server'
-        ? t('It has to run on the server Flugpost runs on, not on the computer in front of you.')
-        : provider.id === 'lm-studio'
-          ? t(
-              'Install it and load a model with a context length of 16000 or more. Then open Developer in it and switch on “Start server”. If you do not see Developer, switch on the developer mode in its settings.',
-            )
-          : provider.downloadUrl
-            ? t('Install it, load a model in it and leave it running.')
-            : undefined,
+    before: stepsOf(provider, me?.host),
     link: provider.keyUrl
       ? { url: provider.keyUrl, label: t('Get a key from {name}', { name: provider.name }) }
       : provider.downloadUrl
@@ -130,8 +191,9 @@ export function useConnect(provider: Provider) {
       setBusy(true)
       setProblem('')
       const { key, baseUrl, account, shared } = form
+      const taken = ai?.[shared ? 'shared' : 'own'].roles
       try {
-        await client.call('ai.connect', {
+        const { id } = await client.call('ai.connect', {
           provider: provider.id,
           key: key.trim() || undefined,
           baseUrl: needsUrl && baseUrl.trim() ? baseUrl.trim() : undefined,
@@ -139,7 +201,12 @@ export function useConnect(provider: Provider) {
           shared,
         })
         play('save')
-        toast(t('{name} is connected', { name: provider.name }))
+        const { name } = provider
+        if (taken?.texts && taken.chat)
+          toast(t('{name} is connected. Use it for everything?', { name }), {
+            action: { label: t('Use it'), run: () => void giveAll(id, shared) },
+          })
+        else toast(t('{name} is connected', { name }))
         return true
       } catch (error) {
         setProblem(messageOf(error))
@@ -180,9 +247,27 @@ export const fromAnswer = (value: string) => (value === '' ? null : value === 'y
 /** Work in the background fails without anyone watching, so it is told where people look for its results. */
 export function useAiTrouble(): string | undefined {
   const { data: ai } = useData('ai.state')
+  const { data: settings } = useData('settings.get')
+  if (!ai) return undefined
   return (
-    ai?.trouble && t('The AI could not finish its last task: {problem}', { problem: ai.trouble })
+    limitReached(ai, settings?.ai.monthlyTokens) ??
+    (ai.trouble && t('The AI could not finish its last task: {problem}', { problem: ai.trouble }))
   )
+}
+
+/** Which limit stops the AI until the next month: the own one, or the one of the administrator for shared AI. */
+export function limitReached(ai: AiState, own = 0): string | undefined {
+  if (own > 0 && ai.used >= own && hasService(ai))
+    return t(
+      'Your AI limit for this month is reached. AI goes on next month, or as soon as you raise the limit in the settings.',
+    )
+  const { roles, monthlyTokens } = ai.shared
+  const usesShared = (['texts', 'chat'] as const).some((role) => roles[role] && !ai.own.roles[role])
+  if (usesShared && monthlyTokens > 0 && ai.usedShared >= monthlyTokens)
+    return t(
+      'Your share of the AI for this month is used up. Connect an AI of your own to go on now.',
+    )
+  return undefined
 }
 
 /** How much of the AI of the server this person used, once they have used it or it has a limit. */
@@ -190,11 +275,7 @@ export function sharedUse({ shared, usedShared }: AiState): string | undefined {
   const limit = shared.monthlyTokens
   if (shared.connections.length === 0 || (!limit && !usedShared)) return
   const values = { n: number(usedShared), limit: number(limit) }
-  if (!limit) return t('You used {n} tokens of it this month.', values)
-  return usedShared < limit
+  return limit
     ? t('You used {n} of your {limit} tokens this month.', values)
-    : t(
-        'Your {limit} tokens for this month are used up. Connect an AI of your own to go on now.',
-        values,
-      )
+    : t('You used {n} tokens of it this month.', values)
 }

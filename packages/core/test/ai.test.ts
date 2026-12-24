@@ -177,6 +177,10 @@ test('says why an AI service cannot be connected', async () => {
   for (const provider of ['mistral', 'cloudflare'])
     await expect(connect(provider)).rejects.toThrow('could not be reached. Check your connection.')
   await expect(connect('custom', 'https://ai.exmaple/v1')).rejects.toThrow('Check the address.')
+  await expect(connect('ollama', '192.168.1.20:11434')).rejects.toThrow('both in the same Wi-Fi')
+  // On a phone, what needs a computer comes last.
+  const { providers } = await client.call('ai.state', {})
+  expect(providers.slice(-2).map(({ id }) => id)).toEqual(['ollama', 'lm-studio'])
 })
 
 test('asks the models of Cloudflare each in their own way', async () => {
@@ -424,6 +428,26 @@ test('has no way around the question', async () => {
   expect(messages.at(-1)?.pending).toHaveLength(1)
 })
 
+test('briefs on what is new, and at the limit Home gets no list of titles instead', async () => {
+  const { client, pages, pass } = await withAi(() => '- Trains return [1].')
+  const comeBack = async (hour: number) => {
+    await client.call('home.visit', {})
+    pass(60)
+    const items = [1, 2, 3, 4, 5].map((n) => ({ title: `${n} at ${hour}`, age: 0.5 - hour }))
+    pages[feed] = rss('Alpha', items)
+    await client.call('feeds.refresh', {})
+    return client.call('summaries.visit', {})
+  }
+  await client.call('settings.update', { ai: { monthlyTokens: 1 } })
+  const briefing = await comeBack(1)
+  expect(briefing).toMatchObject({ content: '- Trains return [1].', model: 'small' })
+  // The one that is there stays for this visit.
+  expect(await client.call('summaries.visit', {})).toEqual(briefing)
+  expect(await comeBack(2)).toBeNull()
+  await client.call('settings.update', { ai: { monthlyTokens: 0 } })
+  expect(await client.call('summaries.visit', {})).toMatchObject({ model: 'small' })
+})
+
 test('writes a daily summary with and without an AI', async () => {
   const free = await setup({ [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]) })
   await free.client.call('feeds.add', { url: feed })
@@ -436,7 +460,7 @@ test('writes a daily summary with and without an AI', async () => {
   expect(outline).toMatchObject({
     title: 'Thursday 24 December',
     model: null,
-    content: '## New\n\n- **Parliament passes budget** [1]',
+    content: '## New\n\n- Parliament passes budget [1]',
   })
 
   const { client, engine, pass } = await withAi(() => 'The budget dominated [1].')
@@ -494,6 +518,8 @@ test('shares an AI with everyone up to a limit for each person', async () => {
   const ask = () => member.call('chat.send', { text: 'Hello' })
   await ask()
   await expect(ask()).rejects.toThrow('monthly share')
+  // By this number, the apps know that the settings help.
+  await expect(ask()).rejects.toMatchObject({ status: 402 })
   await expect(member.call('ai.limitShared', { monthlyTokens: 0 })).rejects.toThrow()
   await client.call('ai.limitShared', { monthlyTokens: 0 })
   await ask()

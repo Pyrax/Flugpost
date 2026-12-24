@@ -22,17 +22,22 @@ function start(): AudioContext | undefined {
   noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate)
   const samples = noise.getChannelData(0)
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
-  // The echo of a large room is noise that fades out.
+  room = audio.createConvolver()
+  room.connect(audio.destination)
+  // This takes longer than all the rest, so the first sound goes without an echo and nobody has to wait.
+  setTimeout(addEcho, 700, audio, room)
+  return audio
+}
+
+/** The echo of a large room is noise that fades out. */
+function addEcho(audio: AudioContext, room: ConvolverNode): void {
   const echo = audio.createBuffer(2, audio.sampleRate * 1.6, audio.sampleRate)
   for (const channel of [0, 1]) {
     const data = echo.getChannelData(channel)
     for (let i = 0; i < data.length; i++)
       data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3.2
   }
-  room = audio.createConvolver()
   room.buffer = echo
-  room.connect(audio.destination)
-  return audio
 }
 
 function perform({ tones, room: wet = 0 }: Recipe, volume: number): void {

@@ -46,14 +46,14 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
       command: 'rules.save',
       input: {
         kind: 'alert',
-        name: 'Linux security',
-        spec: { terms: ['Linux', 'CVE', 'kernel'], maxPerDay: 2 },
+        name: 'Night trains',
+        spec: { terms: ['night train', 'sleeper train'] },
       },
     },
     text: (result) =>
       result.includes('said no')
         ? 'All right, no alert was set up.'
-        : 'Done. You get an alert when an article mentions Linux, CVE or kernel, at most twice a day. You can change it under Settings, Notifications and alerts.',
+        : 'Done. You get an alert when an article mentions night trains or a sleeper train. You can change it under Settings, Notifications and alerts.',
   },
   {
     about: /folder|group/,
@@ -81,6 +81,14 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
       result.includes('said no')
         ? 'All right, nothing was changed.'
         : 'Done, the appearance is changed.',
+  },
+  {
+    about: /text (bigger|larger)|(bigger|larger) text/,
+    run: { command: 'settings.update', input: { textSize: 'large' } },
+    text: (result) =>
+      result.includes('said no')
+        ? 'All right, the text stays as it is.'
+        : 'Done, the text is larger now. You can change it at any time under Settings, Appearance.',
   },
   {
     about: /hardly|drop|unsubscribe/,
@@ -111,7 +119,7 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
   },
   {
     about: /^/,
-    text: 'This demo answers only a few questions, because no real AI is connected. Try "What happened today that I should know?" or "Alert me about security flaws in Linux, at most twice a day." In the full app you connect the AI of your choice.',
+    text: 'This demo answers only a few questions, because no real AI is connected. Try "What happened today that I should know?" or "Alert me about night trains." In the full app you connect the AI of your choice.',
   },
 ]
 
@@ -151,11 +159,11 @@ export const demoAi: Host['fetch'] = async (url, init) => {
     text = JSON.stringify({ text: rewriteOf(system, user) })
   else if (/main points/.test(system))
     text = JSON.stringify({
-      text: 'The demo has no real AI, so this text is always the same.\n\n- In the full app, the main points of the article appear here.\n- The original stays one click away.\n- "Compare" shows what was changed.',
+      text: 'The demo has no real AI, so this text is always the same.\n\n- In the full app, the main points of the article appear here.\n- You can always see the original.\n- "Compare" shows what was changed.',
     })
   else
     text = JSON.stringify({
-      text: 'The demo has no real AI, so this text is always the same. In the full app, your version of the article appears here: shorter, simpler or in another language. The original stays one click away, and "Compare" shows what was changed.',
+      text: 'The demo has no real AI, so this text is always the same. In the full app, your version of the article appears here: shorter, simpler or in another language. You can always see the original, and "Compare" shows what was changed.',
     })
   await wait(run ? 500 : 900)
   const usage = {

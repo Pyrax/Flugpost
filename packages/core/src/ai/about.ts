@@ -45,7 +45,7 @@ const mainPages: Page[] = [
   [
     'feeds',
     'Feeds',
-    '**Your feeds**: add a website or feed by its address, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications), those of a folder also **Show on the front page**, and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**.',
+    '**Your feeds**: add a website or feed by its address, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications), those of a folder also **Show on Home**, and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**.',
   ],
   [
     'feeds/discover',
@@ -72,7 +72,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (they load by themselves unless **Load whole articles on demand** is on), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. The title picture always loads, and a tap loads one that waits. Only Android knows whether it is on Wi-Fi, so other devices then always load them), how often to **Check feeds** (**Automatically**: when each feed usually has news, at most every 30 minutes in an app, 5 on a server) and how long read articles stay. With **Open articles on their website**, a click on an article opens the website, and its menu still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves** is on from the start. Without it, a button in the article loads the rest, which saves mobile data), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. The title picture always loads, and a tap loads one that waits. Only Android knows whether it is on Wi-Fi, so other devices then always load them), how often to **Check feeds** (**Automatically** fits each feed) and how long read articles stay. With **Open articles on their website**, a click on an article opens the website, and its menu still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
   ],
   [
     'notifications',
@@ -92,12 +92,12 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'ai',
     'AI',
-    '**Connect an AI**. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** is set from the start, **Always** rewrites every title, **Never** leaves them as they are), **Briefing on Home**, short summaries, other languages (titles and summaries of articles in another one are translated, and with **Translate whole articles**, off at the start, also the whole text as soon as someone opens the article), **Your instructions** and a limit for each month.',
+    '**Connect an AI**. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** is set from the start, **Always** rewrites every title, **Never** leaves them as they are), **Briefing on Home**, short summaries, other languages (**Translate titles and summaries into**, and with **Translate whole articles too**, off at the start, also the whole text as soon as someone opens the article), **Your instructions** and a limit for each month.',
   ],
   [
     'connections',
     'Connections',
-    `**Mailboxes** whose emails are read as feeds. Below them, send bookmarks, notes, summaries and alerts to services such as Notion, Readwise, Todoist, Slack, Telegram${kind === 'server' ? ', e-mail (if the administrator has given this server a mail server)' : ''} or a webhook, and own links for the menu of an article.`,
+    `**Mailboxes** whose emails are read as feeds. Below them, send bookmarks, notes, summaries and alerts to services such as Notion, Readwise, Todoist, Slack, Telegram${kind === 'server' ? ', email (if the administrator has given this server a mail server)' : ''} or a webhook, and own links for the menu of an article.`,
   ],
   [
     'markdown',
@@ -144,7 +144,7 @@ const places: Record<Host['kind'], string> = {
   phone:
     'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes.',
   server:
-    'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It always looks for news. If it has a public address, some websites, such as YouTube, tell it at once.',
+    'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It always looks for news, in busy feeds every 5 minutes.',
   browser: 'This is the demo with invented news. It forgets everything when the page is reloaded.',
 }
 const placeOnIphone =
@@ -179,7 +179,7 @@ ${pagesOf(surroundings)
 
 On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts, and ends with **New folder**. The icons at the top right are the search, you (speech bubble) and the settings (gear). At the top of this chat, the clock opens **Earlier chats**.
 Above a list are **Mark all as read** (when much of it is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is at the top right, and on a phone it is pulling the page down. A dot in lists and a line in **Latest** mark what is new since the last visit. Read articles are paler with a small check.
-An open article comes without the menus, comments and ads of its website, so nobody needs an ad blocker here. It has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article** (or **Look for a newer version**, once it is there), **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and **Use the original title**. Above a text that AI rewrote or translated are **AI version**, **Original** and **Compare**, which shows the original small below or beside each paragraph. **Compare with the original** at the top of the article does the same from anywhere in the text. When a website has changed the words of an article after Flugpost fetched it, **Edited** or **Edited since you read it** stands below the title and leads to **Current**, **Older** and **Changes**. In lists, **Edited** marks articles that were changed after the person had read them.
+An open article comes without the menus, comments and ads of its website, so nobody needs an ad blocker here. It has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article** (or **Look for a newer version**, once it is there), **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and, unless the text was changed too, **Use the original title**. Above a text that AI rewrote or translated are **AI version** and **Original**, which also change the title, and **Compare**, which shows the original small below or beside each paragraph. **Compare with the original** at the top of the article does the same from anywhere in the text. When a website has changed the words of an article after Flugpost fetched it, **Edited** or **Edited since you read it** stands below the title and leads to **Current**, **Older** and **Changes**. In lists, **Edited** marks articles that were changed after the person had read them.
 With a finger, on Home and in lists, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu. With a mouse, buttons for all that show at the article below it.${surroundings.host.kind === 'desktop' ? ' The right button opens the same menu, and the middle one the website.' : ''} On a keyboard, ? shows all keys, such as j and k for the next and the previous article.
 
 Emails
