@@ -70,10 +70,11 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
   }, [hasNextPage, fetchNextPage])
 
   // On a phone, the open article hides the list, whose end so never comes into sight. "Next article" goes on anyway.
-  const isNearEnd = articles.slice(-5).some(({ id }) => id === route.article)
+  // Each of the last articles asks again, for when the connection was gone.
+  const nearEnd = articles.slice(-5).find(({ id }) => id === route.article)?.id
   useEffect(() => {
-    if (hasNextPage && isNearEnd) void fetchNextPage()
-  }, [hasNextPage, isNearEnd, fetchNextPage])
+    if (hasNextPage && nearEnd) void fetchNextPage()
+  }, [hasNextPage, nearEnd, fetchNextPage])
 
   useReadOnScroll(
     scroller,
