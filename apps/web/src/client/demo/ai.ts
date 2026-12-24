@@ -11,15 +11,20 @@ type Message = {
 
 /** Stands in for an AI service, so the demo can show those parts without sending anything anywhere. */
 export function demoAi(now: () => number): Host['fetch'] {
+  /** Puts the numbers of the sources in. A sentence without its source is left out, as a real AI is told to. */
   const cite = (template: string, listing: string) =>
-    template.replace(/\s*\{\{(.+?):(.+?)\}\}/g, (_, outlet: string, start: string) => {
-      const number = listing.match(
-        new RegExp(
-          `\\[(\\d+)\\] ${outlet.replace(/[&]/g, '\\$&')}: ${start.replace(/[()]/g, '\\$&')}`,
-        ),
-      )?.[1]
-      return number ? ` [${number}]` : ` ${outlet}`
-    })
+    template
+      .split('\n')
+      .flatMap((line) => {
+        let isKnown = true
+        const text = line.replace(/\s*\{\{(.+?):(.+?)\}\}/g, (_, outlet: string, start: string) => {
+          const at = listing.indexOf(`] ${outlet}: ${start}`)
+          isKnown &&= at > 0
+          return ` ${listing.slice(listing.lastIndexOf('[', at), at + 1)}`
+        })
+        return isKnown ? [text] : []
+      })
+      .join('\n')
 
   const talk = (
     messages: Message[],

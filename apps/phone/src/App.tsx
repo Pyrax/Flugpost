@@ -8,6 +8,7 @@ import { isHeld, type Plugin } from '@flugpost/core'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { around, isDark, look, lookOf, rootSize, useColors, useMode } from './look.ts'
 import { bridge, listen } from './native.ts'
+import { offerServer, serverOffer } from './offer.ts'
 import { surroundings } from './phone.ts'
 import { ArticleList } from './reading/List.tsx'
 import { Reader } from './reading/Reader.tsx'
@@ -78,6 +79,7 @@ export function Main() {
   const { data: feeds, error } = useData('feeds.list')
   // Someone without feeds sees the welcome screen until they are done there, also after they added the first one.
   const [welcoming, setWelcoming] = useState<boolean>()
+  const offer = serverOffer.use()
   useEffect(() => {
     if (feeds && welcoming === undefined) setWelcoming(feeds.feeds.length === 0)
   }, [feeds, welcoming])
@@ -87,7 +89,10 @@ export function Main() {
   }, [isReady])
   useEffect(() => {
     if (welcoming === false) openStartPath()
-  }, [welcoming])
+    // Someone who comes from their server has feeds already.
+    else if (welcoming && (offer || surroundings().path.startsWith('flugpost:')))
+      setWelcoming(false)
+  }, [welcoming, offer])
 
   if (error && !feeds)
     return (
@@ -317,8 +322,9 @@ function openStartPath() {
   if (path) open(path)
 }
 
-/** A path inside the app, or "add:" and the address of a website that was shared with it. */
+/** A path inside the app, "add:" and the address of a website that was shared with it, or a server to connect. */
 function open(path: string) {
+  if (offerServer(path)) return navigate({ view: 'settings', id: 'sync server' })
   if (path.startsWith('add:')) navigate({ view: 'feeds', id: `discover ${path.slice(4)}` })
   else openPath(path)
 }

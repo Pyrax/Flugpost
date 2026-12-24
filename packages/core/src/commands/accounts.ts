@@ -4,6 +4,7 @@ import {
   checkPassword,
   createSession,
   createUser,
+  hashToken,
   removeUser,
   saveGroup,
   setPassword,
@@ -67,7 +68,7 @@ const devices = command({
       createdAt: number
     }>(
       `SELECT id, kind, name, used_at AS usedAt, created_at AS createdAt FROM sessions WHERE user_id = ? AND kind <> 'invite'
-        AND (expires_at IS NULL OR expires_at > ?) ORDER BY used_at DESC`,
+        AND (expires_at IS NULL OR expires_at > ?) ORDER BY max(used_at, created_at) DESC`,
       [userId, now()],
     )
     return rows.map((row) => ({ ...row, isHere: row.id === here }))
@@ -81,7 +82,8 @@ const addDevice = command({
   input: z.object({ name }),
   async run(context, { name }) {
     if (context.host.kind !== 'server') throw new UserError('Only a server can do this.')
-    return { key: await createSession(context, context.userId, 'device', name) }
+    const key = await createSession(context, context.userId, 'device', name)
+    return { id: await hashToken(key), key }
   },
 })
 

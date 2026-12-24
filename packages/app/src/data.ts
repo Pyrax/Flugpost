@@ -62,13 +62,18 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
 export function useData<Name extends CommandName>(
   name: Name,
   input: Input<Name> = {} as Input<Name>,
-  { enabled = true, keep = false }: { enabled?: boolean; keep?: boolean } = {},
+  {
+    enabled = true,
+    keep = false,
+    every,
+  }: { enabled?: boolean; keep?: boolean; every?: number } = {},
 ): UseQueryResult<Output<Name>, Error> {
   const client = useClient()
   return useQuery<Output<Name>, Error>({
     queryKey: [name, input],
     queryFn: () => client.call(name, input),
     enabled,
+    refetchInterval: every,
     ...(keep ? { placeholderData: keepPreviousData } : {}),
   } as Parameters<typeof useQuery<Output<Name>, Error>>[0])
 }

@@ -37,6 +37,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="feed" />
             </intent-filter>
+            <!-- The code that a server shows for its phones leads here. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="flugpost" android:host="connect" />
+            </intent-filter>
         </activity>
     </application>
 

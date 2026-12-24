@@ -2,8 +2,9 @@ import { useData, useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
 import { placeNames, syncPlaces, useDriveCode } from '@flugpost/app/sync'
 import { RefreshCw } from 'lucide'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { folderName, pickFolder } from '../../files.ts'
+import { serverOffer } from '../../offer.ts'
 import { copy, openLink } from '../../reading/actions.ts'
 import { goBack, navigate } from '../../router.ts'
 import { Page } from '../../ui/form.tsx'
@@ -79,12 +80,20 @@ export function ConnectSync({ kind }: { kind: 'server' | 'webdav' | 'drive' }) {
 
 function Place({ kind }: { kind: 'server' | 'webdav' }) {
   const run = useRun()
+  const offer = serverOffer.use()
   const [{ url, token, user, password }, setForm] = useState({
     url: '',
     token: '',
     user: '',
     password: '',
   })
+  const [isOffered, setOffered] = useState(false)
+  useEffect(() => {
+    if (kind !== 'server' || !offer) return
+    setOffered(true)
+    setForm((form) => ({ ...form, ...offer }))
+    serverOffer.set(undefined)
+  }, [kind, offer])
   const [busy, setBusy] = useState(false)
   const field = (name: 'url' | 'token' | 'user' | 'password', value: string) => ({
     value,
@@ -98,7 +107,11 @@ function Place({ kind }: { kind: 'server' | 'webdav' }) {
         <Field
           label={t('Device key')}
           type="password"
-          hint={t('Create one in the browser on your server, under Settings, Devices.')}
+          hint={t(
+            isOffered
+              ? 'Is this your server? Your feeds, bookmarks and notes go there.'
+              : 'Easier: open Flugpost in the browser of a computer, then Settings, Devices and account, Connect a phone.',
+          )}
           {...field('token', token)}
         />
       ) : (

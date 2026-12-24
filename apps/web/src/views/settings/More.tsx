@@ -3,8 +3,9 @@ import { longTime, shortTime, t } from '@flugpost/app/language'
 import { about } from '@flugpost/app/settings'
 import { type PlaceKind, placeNames, syncPlaces, useDriveCode } from '@flugpost/app/sync'
 import { toast } from '@flugpost/app/toast'
-import { Copy, FolderOpen, Plus, RefreshCw, X } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { Copy, FolderOpen, Plus, RefreshCw, Smartphone, X } from 'lucide-react'
+import { type ReactNode, useEffect, useState } from 'react'
+import { renderSVG } from 'uqr'
 import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
 import { platform } from '../../app/platform.ts'
 import {
@@ -387,7 +388,9 @@ function ConnectPlace({ kind, onClose }: { kind: PlaceKind; onClose: () => void 
             label={t('Device key')}
             type="password"
             autoComplete="off"
-            hint={t('Create one in the browser on your server, under Settings, Devices.')}
+            hint={t(
+              'Create one in the browser on your server, under Settings, Devices and account.',
+            )}
             {...field('token')}
           />
         )}
@@ -431,6 +434,87 @@ function ConnectDrive({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** The page that `ForPhone` shows. What stands behind the # never reaches the server or its log. */
+const connectAddress = (address: string, key: string) => `${address}#/connect/${key}`
+
+/** A key for a phone, as a picture that its camera reads. */
+function ConnectPhone({ address }: { address: string }) {
+  const run = useRun()
+  const [device, setDevice] = useState<{ id: string; key: string }>()
+  const client = useClient()
+  const isOnlyHere = /^(localhost|127\.|\[::1\])/.test(new URL(address).host)
+  const { data: devices } = useData('accounts.devices', {}, { every: device ? 2000 : undefined })
+  const isUsed = devices?.some(({ id, usedAt }) => id === device?.id && usedAt > 0)
+  useEffect(() => {
+    if (!isUsed) return
+    toast(t('Your phone is connected'))
+    setDevice(undefined)
+  }, [isUsed])
+  return (
+    <Section
+      title={t('Phone')}
+      about={t('Scan a code with the camera of your phone, and both show the same.')}
+    >
+      <div className="grid justify-items-start gap-3 py-3">
+        {isOnlyHere && (
+          <p className="text-muted leading-relaxed">
+            {t(
+              'You opened Flugpost as {host}, which only this computer knows. Open it by the address of the server first.',
+              { host: new URL(address).host },
+            )}
+          </p>
+        )}
+        <Button
+          disabled={isOnlyHere}
+          look="solid"
+          onClick={async () =>
+            setDevice((await run('accounts.addDevice', { name: 'Phone' })) || undefined)
+          }
+        >
+          <Smartphone className="size-4" /> {t('Connect a phone')}
+        </Button>
+      </div>
+      <Dialog
+        title={t('Connect a phone')}
+        open={Boolean(device)}
+        onClose={async () => {
+          setDevice(undefined)
+          const list = await client.call('accounts.devices', {}).catch(() => [])
+          // Nobody used this key, so nobody will.
+          if (list.some(({ id, usedAt }) => id === device?.id && usedAt === 0))
+            await run('accounts.removeDevice', { id: device?.id ?? '' })
+        }}
+      >
+        {device && (
+          <>
+            <p className="text-muted leading-relaxed">
+              {t(
+                'Point the camera of your phone at this code. It works until you close this window.',
+              )}
+            </p>
+            <img
+              className="mx-auto w-64 rounded-ui bg-white"
+              alt={t('Code for the camera')}
+              src={`data:image/svg+xml,${encodeURIComponent(renderSVG(connectAddress(address, device.key), { border: 3 }))}`}
+            />
+            <details>
+              <summary className="cursor-pointer text-muted">{t('Without a camera')}</summary>
+              <p className="mt-2 leading-relaxed">
+                {t('In the app, open Settings, Sync, Flugpost server and enter:')}
+              </p>
+              <p className="mt-2 break-all font-mono text-sm">
+                {address}
+                <br />
+                {device.key}
+              </p>
+            </details>
+          </>
+        )}
+      </Dialog>
+    </Section>
+  )
+}
+
 function Devices() {
   const run = useRun()
   const { data: me } = useData('accounts.me')
@@ -441,6 +525,7 @@ function Devices() {
   const address = new URL('./', location.href).href.replace(/#.*$/, '')
   return (
     <>
+      <ConnectPhone address={address} />
       <Section
         title={t('Apps, scripts and MCP')}
         about={t(
@@ -461,7 +546,7 @@ function Devices() {
           <Field
             className="flex-1"
             label={t('Name')}
-            placeholder={t('For example Phone')}
+            placeholder={t('For example Backup script')}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
@@ -483,7 +568,9 @@ function Devices() {
               <div className="text-muted text-sm">
                 {device.isHere
                   ? t('This browser')
-                  : t('Last used: {time}', { time: shortTime(device.usedAt) })}
+                  : device.usedAt === 0
+                    ? t('Not used yet')
+                    : t('Last used: {time}', { time: shortTime(device.usedAt) })}
               </div>
             </div>
             <Button

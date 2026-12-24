@@ -125,12 +125,13 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    /** Where to go: a notification names its place, a website shared from a browser is a feed to add. */
+    /** Where to go: a notification names its place, a server its address, a website is a feed to add. */
     private fun pathOf(intent: Intent): String {
         intent.getStringExtra(PATH)?.let { return it }
         val shared = when (intent.action) {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { ADDRESS.find(it)?.value }
-            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_VIEW ->
+                if (intent.data?.scheme == "flugpost") return intent.dataString.orEmpty() else intent.dataString
             else -> null
         }
         return shared?.let { "add:$it" }.orEmpty()

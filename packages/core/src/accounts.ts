@@ -52,7 +52,7 @@ export async function checkPassword(password: string, stored: string): Promise<b
 }
 
 /** Only the hash of a token is stored, so a stolen database opens no account. */
-const hashToken = async (token: string) =>
+export const hashToken = async (token: string) =>
   toBase64(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token))))
 
 const lifetimes: Record<SessionKind, number | null> = {
@@ -72,7 +72,16 @@ export async function createSession(
   const life = lifetimes[kind]
   await system.db.run(
     'INSERT INTO sessions (id, user_id, kind, name, used_at, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [await hashToken(token), userId, kind, name.slice(0, 80), time, time, life && time + life],
+    [
+      await hashToken(token),
+      userId,
+      kind,
+      name.slice(0, 80),
+      // A key was not used by anyone when it is made.
+      kind === 'device' ? 0 : time,
+      time,
+      life && time + life,
+    ],
   )
   return token
 }
