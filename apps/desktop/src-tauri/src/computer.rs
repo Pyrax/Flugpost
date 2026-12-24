@@ -259,6 +259,8 @@ pub fn run() {
                 .title("Flugpost")
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(360.0, 480.0)
+                // Feeds are dragged inside the page, which this would keep from it.
+                .disable_drag_drop_handler()
                 .visible(false)
                 .on_navigation(is_own)
                 .on_new_window(move |url, _| {

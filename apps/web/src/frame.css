@@ -86,6 +86,18 @@
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
+/* With a mouse it is on every page. A finger pulls the page down, or uses the one above a list. */
+.check-all {
+  display: none;
+}
+@media (any-hover: hover) and (min-width: 820.02px) {
+  .check-all {
+    display: inline-grid;
+  }
+  .pane-head > .check {
+    display: none;
+  }
+}
 /* With large letters or in a narrow window it scrolls, so that the buttons beside it always stay. */
 .nav {
   display: flex;

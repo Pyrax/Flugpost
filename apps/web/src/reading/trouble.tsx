@@ -1,11 +1,27 @@
 import { plural, t } from '@flugpost/app/language'
 import { refreshing, useRefresh } from '@flugpost/app/lists'
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, RefreshCw } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { navigate } from '../app/router.ts'
-import { Button, Empty, Spinner } from '../ui/index.tsx'
+import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
 
 export const openFeeds = () => navigate({ view: 'feeds' })
+
+export function CheckNow({ feed, className }: { feed?: string; className?: string }) {
+  const busy = refreshing.use()
+  const refresh = useRefresh(openFeeds)
+  return (
+    <IconButton
+      label={t('Check for new articles')}
+      shortcut="r"
+      className={className}
+      disabled={Boolean(busy)}
+      onClick={() => void refresh(feed)}
+    >
+      <RefreshCw className={cx('size-[1.1rem]', busy && 'animate-spin')} />
+    </IconButton>
+  )
+}
 
 /** Shows quietly how many feeds have been checked. Nobody has to wait for it. */
 export function Checking() {
