@@ -7,7 +7,7 @@
   --head-leading: 1.13;
   --row-weight: 530;
   --radius: 3px;
-  --tree: 264px;
+  --tree: clamp(264px, 22vw, 16.5rem);
   --sky: clamp(320px, 31.5vw, max(500px, 18vw));
 
   /* Both layers are a little higher than the scene, so that there is something to come up. */
