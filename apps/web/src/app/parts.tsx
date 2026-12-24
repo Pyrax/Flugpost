@@ -57,7 +57,13 @@ export class Careful extends Component<
     const { error } = this.state
     if (!error) return this.props.children
     const shown = isMissing(error)
-      ? new Error(t('This page is not on this device yet, and there is no connection.'))
+      ? new Error(
+          t(
+            navigator.onLine
+              ? 'A part of the app is missing on the server.'
+              : 'This page is not on this device yet, and there is no connection.',
+          ),
+        )
       : error
     return (
       <div className="page grid place-items-center">

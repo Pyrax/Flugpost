@@ -11,6 +11,7 @@ import {
   useRefresh,
   useSearchHint,
 } from '@flugpost/app/lists'
+import { ruleAbout } from '@flugpost/app/rules'
 import { canListen, listenToArticle, pause, speech } from '@flugpost/app/speech'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import { isHeld, type Notice, type Plugin } from '@flugpost/core'
@@ -152,6 +153,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useFolderSaving()
   useMoveSound(route)
   useReturnToPlace(route)
+  const isRule = Boolean(ruleAbout.use())
   useEffect(() => {
     const timer = setTimeout(loadParts, 3000)
     return () => clearTimeout(timer)
@@ -211,11 +213,13 @@ function Main({ theme }: { theme: ThemeModule }) {
       <SpeechBar />
       <ChatPanel />
       <SendTo />
-      <Careful place="rule">
-        <Suspense>
-          <RuleAboutArticle />
-        </Suspense>
-      </Careful>
+      {isRule && (
+        <Careful place="rule">
+          <Suspense>
+            <RuleAboutArticle />
+          </Suspense>
+        </Careful>
+      )}
       <Dialog title={t('Keyboard')} open={help} onClose={() => setHelp(false)} wide>
         <Careful place="keyboard">
           <Suspense fallback={<Loading />}>
