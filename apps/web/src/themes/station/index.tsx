@@ -91,8 +91,14 @@ const Ring = ({
             className="dial-dot"
             data-read={article.read}
             data-active={article.id === active || undefined}
-            onPointerEnter={() => onPoint(article)}
-            onPointerLeave={() => onPoint(undefined)}
+            onPointerEnter={({ pointerType }) => pointerType === 'mouse' && onPoint(article)}
+            onPointerLeave={({ pointerType }) => pointerType === 'mouse' && onPoint(undefined)}
+            onClick={(event) => {
+              // The dots are small for a finger, so it first sees which story it has hit.
+              if (article.id === active || matchMedia('(hover: hover)').matches) return
+              event.preventDefault()
+              onPoint(article)
+            }}
           >
             <circle className="dial-hit" cx={x} cy={y} r="20" />
             <circle className="dial-mark" cx={x} cy={y} r={article.id === active ? 11 : 7} />
@@ -157,6 +163,7 @@ function Home({ home }: { home: HomeModel }) {
     now,
   )
   const seen = pointed?.imageUrl ? pointed : lead
+  const chosen = pointed ?? lead
   const photos = useTrail(seen)
   const outlets = lead ? outletCount(lead) : 0
   const compare = useCompare()
@@ -173,7 +180,7 @@ function Home({ home }: { home: HomeModel }) {
           {/* biome-ignore lint/a11y/useAnchorContent: the headline beside it is the same link */}
           <a
             className="window-glass window-frame"
-            href={seen ? storyPath(seen) : undefined}
+            href={chosen ? storyPath(chosen) : undefined}
             tabIndex={-1}
             aria-hidden="true"
           >
@@ -199,14 +206,14 @@ function Home({ home }: { home: HomeModel }) {
             now={now}
             since={home.counts?.since}
             articles={today}
-            active={(pointed ?? lead)?.id}
+            active={chosen?.id}
             onPoint={setPointed}
           />
         </div>
         <div className="orbit">
-          <p className="deck-news">
+          <h1 className="deck-news">
             {home.news.count} {home.news.since}
-          </p>
+          </h1>
           {lead && (
             <>
               <Story article={lead} home={home} look="lead" photo={false} excerpt />
@@ -229,8 +236,10 @@ function Home({ home }: { home: HomeModel }) {
           {orbit.map((article) => (
             <div
               key={article.id}
-              onPointerEnter={() => article.imageUrl && setPointed(article)}
-              onPointerLeave={() => setPointed(undefined)}
+              onPointerEnter={({ pointerType }) =>
+                pointerType === 'mouse' && article.imageUrl && setPointed(article)
+              }
+              onPointerLeave={({ pointerType }) => pointerType === 'mouse' && setPointed(undefined)}
             >
               <Story article={article} home={home} look="small" />
             </div>

@@ -211,14 +211,19 @@ export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
   const changed = new Set(ids)
   const apply = <Row extends { id: string }>(row: Row): Row =>
     changed.has(row.id) ? { ...row, ...patch } : row
-  queries.setQueriesData<InfiniteData<ListPage>>(
-    { queryKey: ['articles.list'] },
-    (data) =>
-      data && {
-        ...data,
-        pages: data.pages.map((page) => ({ ...page, articles: page.articles.map(apply) })),
-      },
-  )
+  for (const { queryKey, state } of queries
+    .getQueryCache()
+    .findAll({ queryKey: ['articles.list'] }))
+    queries.setQueryData<InfiniteData<ListPage>>(
+      queryKey,
+      (data) =>
+        data && {
+          ...data,
+          pages: data.pages.map((page) => ({ ...page, articles: page.articles.map(apply) })),
+        },
+      // The list is as old as before. Otherwise one that is opened now would not be loaded again.
+      { updatedAt: state.dataUpdatedAt },
+    )
   queries.setQueryData<ArticleRow[]>(['articles.top', {}], (top) => top?.map(apply))
   for (const id of ids) {
     queries.setQueryData<Output<'articles.get'>>(

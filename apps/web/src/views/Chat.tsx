@@ -19,7 +19,7 @@ import type { Pending } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, ShieldQuestion, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { softly } from '../app/moves.ts'
-import { navigate, pathOf, useLayer } from '../app/router.ts'
+import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
@@ -280,7 +280,11 @@ function ChatTools({ page }: { page?: boolean }) {
   const show = (next: Partial<Panel>) => chatPanel.set(({ open }) => ({ open, ...next }))
   return (
     <>
-      <IconButton label={t('New chat')} onClick={() => show({})}>
+      <IconButton
+        label={t('New chat')}
+        // Inside an article, the next question is most likely about it as well.
+        onClick={() => show({ articleId: page ? undefined : readRoute().article })}
+      >
         <Plus className="size-5" />
       </IconButton>
       <Menu

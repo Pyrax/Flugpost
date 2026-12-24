@@ -34,7 +34,7 @@ const mainPages: Page[] = [
   [
     'summaries',
     'Summaries',
-    'of a day, week, month or topic, with links to the articles. **New** writes one now.',
+    'of a day, week, month or topic, with links to the articles. **New** writes one now. At the top it says when the next one comes by itself.',
   ],
   [
     'feeds',
@@ -54,20 +54,20 @@ const mainPages: Page[] = [
 ]
 
 const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
-  ['appearance', 'Appearance', 'theme, light or dark, text size and sounds.'],
+  ['appearance', 'Appearance', 'light or dark, text size, theme and sounds.'],
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (they load by themselves unless **Load whole articles on demand** is on), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never to read only text and save data. The title picture always loads, and a tap loads any that waits. Only phones with Android know whether they are on Wi-Fi, so on other devices that choice loads them always), how often to **Check feeds** and how long read articles stay. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (they load by themselves unless **Load whole articles on demand** is on), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never to read only text and save data. The title picture always loads, and a tap loads any that waits. Only phones with Android know whether they are on Wi-Fi, so on other devices that choice loads them always), how often to **Check feeds** and how long read articles stay. With **Open articles on their website**, a tap opens the website, and holding an article opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
   ],
   [
     'notifications',
-    'Notifications',
+    'Notifications and alerts',
     'alerts for words or feeds, with an AI also narrowed down by a question, messages about new articles, how often and where they arrive, messengers and quiet hours. A new alert leaves all other messages on.',
   ],
   [
     'filters',
-    'Filters',
+    'Muting and filters',
     '**Muted** hides articles with certain words, **Bookmarked automatically** keeps them.',
   ],
   [
@@ -149,7 +149,7 @@ ${pagesOf(surroundings)
 
 On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts. The icons at the top right are the search, you (speech bubble) and the settings (gear). At the top of this chat, the clock opens **Earlier chats**.
 Above a list are **Mark all as read** and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is there too, on a phone by pulling the page down.
-An open article has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article**, **Save as Markdown file** and more. Below a title that AI changed are the original, **Show the changes** and **Use the original title**.
+An open article has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article**, **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and **Use the original title**.
 With a finger, on Home and in lists, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu.${surroundings.host.kind === 'desktop' ? ' The right mouse button opens the same menu.' : ''} On a keyboard, ? shows all keys, such as j and k for the next and the previous article.
 
 Files and formats

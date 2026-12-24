@@ -53,7 +53,7 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
     text: (result) =>
       result.includes('said no')
         ? 'All right, no alert was set up.'
-        : 'Done. You get an alert when an article mentions Linux, CVE or kernel, at most twice a day. You can change it under Settings, Notifications.',
+        : 'Done. You get an alert when an article mentions Linux, CVE or kernel, at most twice a day. You can change it under Settings, Notifications and alerts.',
   },
   {
     about: /dark|light mode|theme/,

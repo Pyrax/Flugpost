@@ -46,11 +46,14 @@ export function useAlerts() {
   useEffect(() => {
     if (route.view !== 'alerts' || !notices?.length) return
     // A phone keeps the page and looks for news while nobody sees it.
-    const see = () => !document.hidden && void client.call('notices.see', {}).catch(() => {})
+    // A notification leads to one article. The others stay new until someone sees the list.
+    const see = () =>
+      !document.hidden &&
+      void client.call('notices.see', { articleId: route.article }).catch(() => {})
     see()
     document.addEventListener('visibilitychange', see)
     return () => document.removeEventListener('visibilitychange', see)
-  }, [route.view, notices, client])
+  }, [route.view, route.article, notices, client])
 }
 
 async function isPushedHere(): Promise<boolean> {

@@ -104,9 +104,9 @@ function Home({ home }: { home: HomeModel }) {
       <div className="deck">
         <Airship photo={lead?.imageUrl ?? null} className="airship" />
         <div className="deck-lead">
-          <p className="deck-news">
+          <h1 className="deck-news">
             {home.news.count} {home.news.since}
-          </p>
+          </h1>
           {lead && <Story article={lead} home={home} look="lead" photo={false} excerpt />}
         </div>
         {/* The board is a picture, so it needs its own way into the article. */}

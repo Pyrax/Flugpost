@@ -439,12 +439,21 @@
       min-height: min(68vw, 30rem);
     }
   }
-  @media (max-width: 820px) {
-    --gutter: 14px;
+  /* The sign is enough where the links need the room. */
+  @media (max-width: 1000px) {
     .brand {
       gap: 0;
       font-size: 0;
     }
+  }
+  /* A phone on its side is low, and the headline is at the lower edge of the picture. */
+  @media (min-width: 820.02px) and (max-height: 500px) {
+    .story-lead {
+      min-height: calc(100dvh - var(--top) - 2.5rem);
+    }
+  }
+  @media (max-width: 820px) {
+    --gutter: 14px;
     .brand::before {
       font-size: min(1rem, 4vw);
     }

@@ -45,7 +45,6 @@
   --tree: 250px;
   --list: clamp(320px, 30vw, 430px);
   --top: 76px;
-  --speed: 260ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   /* What the bars of a phone cover. The Android app sets them itself, see app/shell.ts. */
   --inset-top: env(safe-area-inset-top);
@@ -255,6 +254,13 @@
   }
   .menu-item:disabled {
     opacity: 0.5;
+  }
+  .menu-steps {
+    padding-block: 0.1rem;
+    padding-inline-end: 0.25rem;
+  }
+  .menu-steps > [aria-disabled="true"] {
+    opacity: 0.35;
   }
   .menu-icon {
     display: grid;
@@ -544,10 +550,14 @@
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
+  /* With large letters or in a narrow window it scrolls, so that the buttons beside it always stay. */
   .nav {
     display: flex;
     align-items: center;
     gap: 1.6rem;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
     font-size: 0.9688rem;
     font-weight: 500;
     white-space: nowrap;
@@ -581,6 +591,7 @@
   }
   .tools {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 0.15rem;
     margin-inline-start: auto;
@@ -749,6 +760,10 @@
   .row .minutes {
     margin-inline-start: auto;
   }
+  .meta > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .meta .ai {
     color: var(--ai);
   }
@@ -903,6 +918,10 @@
 
 /* What someone asks about stays visible beside the assistant. The feeds step aside, see App.tsx, and then the list. */
 @media (min-width: 1000px) {
+  /* The front page keeps its size, but its buttons can be reached. */
+  body:has(.chat-panel) .app[data-kind="home"] > .top {
+    padding-inline-end: 28rem;
+  }
   body:has(.chat-panel) .app:is([data-kind="reading"], [data-kind="article"], [data-kind="page"]) {
     width: calc(100% - 27rem);
     @media (max-width: 1240px) {
@@ -949,6 +968,13 @@
         width: 2.25rem;
       }
     }
+  }
+}
+
+@media (min-width: 820.02px) and (max-width: 1080px) {
+  .top,
+  .nav {
+    gap: 1rem;
   }
 }
 
@@ -1020,19 +1046,32 @@
   .speech {
     inset-inline: 1rem;
   }
-  .app[data-article="true"] > .tabs,
-  .app[data-article="true"] > .top,
+  .app[data-alone="text"] > .tabs,
+  .app[data-alone] > .top,
   /* The keyboard covers the tabs instead of pushing them up. */
   :root[data-keyboard] .tabs {
     display: none;
   }
   /* Nothing is above and below an article, so it keeps away from the bars of the phone itself. */
-  .app[data-article="true"] .reader-tools {
+  .app[data-alone] .reader-tools {
     min-height: calc(3.5rem + var(--inset-top));
     padding-top: var(--inset-top);
   }
   .reader-body {
     padding-bottom: calc(4rem + var(--inset-bottom));
+  }
+  .app[data-alone="text"] > .speech {
+    inset-block-end: calc(0.75rem + var(--inset-bottom));
+  }
+  /* What stands at the end of an article can be reached above the bar of the voice. */
+  .app:has(> .speech) .reader-body {
+    padding-bottom: calc(5rem + var(--inset-bottom));
+  }
+}
+
+@media (min-width: 820.02px) {
+  .app:has(> .speech) .reader-body {
+    padding-bottom: 6rem;
   }
 }
 

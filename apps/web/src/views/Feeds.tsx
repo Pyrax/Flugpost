@@ -48,7 +48,7 @@ import { Menu } from '../ui/menu.tsx'
 import { Discover } from './Discover.tsx'
 import { AsideFeeds, BrokenFeeds, lastArticle, NewAddress } from './Leaving.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
-import { Found, openFeed } from './Sources.tsx'
+import { Found, openFeed, ServicesFor } from './Sources.tsx'
 import { Statistics } from './Statistics.tsx'
 
 type Tab = 'yours' | 'discover' | 'statistics'
@@ -108,7 +108,7 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
         <input
           className="input"
           aria-label={t('Website or feed')}
-          placeholder={t('Website or r/community')}
+          placeholder={t('Name or address of a website')}
           autoCapitalize="none"
           spellCheck={false}
           // biome-ignore lint/a11y/noAutofocus: someone who came here to add a website types it straight away
@@ -123,6 +123,7 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
         </Button>
       </form>
       <Found finder={finder} />
+      {!finder.found && <ServicesFor text={text} open={stay ? undefined : openFeed} />}
     </div>
   )
 }
@@ -177,6 +178,7 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           <SearchField
             className="min-w-40"
             label={t('Filter your feeds')}
+            placeholder={t('Filter')}
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
           />
@@ -282,10 +284,74 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   )
 }
 
-function FeedRow({ feed, onEdit, onLook }: { feed: Feed; onEdit: () => void; onLook: () => void }) {
+interface FeedActions {
+  feed: Feed
+  onEdit: () => void
+  onLook: () => void
+  /** After it was removed or set aside. */
+  onGone?: () => void
+}
+
+function FeedMenu({ feed, onEdit, onLook, onGone }: FeedActions) {
   const refresh = useRefresh()
   const remove = useUnsubscribe()
   const setAside = useSetAside()
+  return (
+    <Menu
+      label={t('Options for {name}', { name: feed.title })}
+      trigger={<Ellipsis className="size-5" />}
+      items={[
+        { label: t('Edit'), icon: <Pencil />, run: onEdit },
+        { label: t('Check now'), icon: <RefreshCw />, run: () => void refresh(feed.id) },
+        Boolean(feed.error && !feed.groupId) && {
+          label: t('Look for a new address'),
+          icon: <Search />,
+          run: onLook,
+        },
+        'line',
+        {
+          label: t('Set aside'),
+          hint: t('Not checked until you bring it back'),
+          icon: <Archive />,
+          disabled: Boolean(feed.groupId),
+          run: () => void setAside(feed).then((isGone) => isGone && onGone?.()),
+        },
+        {
+          label: t('Unsubscribe'),
+          icon: <Trash2 />,
+          danger: true,
+          disabled: Boolean(feed.groupId),
+          hint: feed.groupId ? t('Assigned by your administrator') : undefined,
+          run: () => void remove(feed).then((isGone) => isGone && onGone?.()),
+        },
+      ]}
+    />
+  )
+}
+
+/** The same menu on the page of a feed, because there someone notices that they no longer want it. */
+export function FeedTools({ id }: { id: string }) {
+  const { data } = useData('feeds.list')
+  const [open, setOpen] = useState<'edit' | 'look'>()
+  const feed = data?.feeds.find((feed) => feed.id === id)
+  if (!data || !feed) return null
+  const close = () => setOpen(undefined)
+  return (
+    <>
+      <FeedMenu
+        feed={feed}
+        onEdit={() => setOpen('edit')}
+        onLook={() => setOpen('look')}
+        onGone={() => navigate({ view: 'home' }, { replace: true })}
+      />
+      {open === 'edit' && <EditFeed feed={feed} folders={data.folders} onClose={close} />}
+      {open === 'look' && <NewAddress feed={feed} onClose={close} />}
+    </>
+  )
+}
+
+function FeedRow(props: FeedActions) {
+  const { feed } = props
   return (
     <div className="feed-row">
       <FeedIcon feed={feed} className="!size-5" />
@@ -301,35 +367,7 @@ function FeedRow({ feed, onEdit, onLook }: { feed: Feed; onEdit: () => void; onL
         </div>
       </div>
       <span className="text-muted text-sm tabular-nums">{feed.unread > 0 && feed.unread}</span>
-      <Menu
-        label={t('Options for {name}', { name: feed.title })}
-        trigger={<Ellipsis className="size-5" />}
-        items={[
-          { label: t('Edit'), icon: <Pencil />, run: onEdit },
-          { label: t('Check now'), icon: <RefreshCw />, run: () => void refresh(feed.id) },
-          Boolean(feed.error && !feed.groupId) && {
-            label: t('Look for a new address'),
-            icon: <Search />,
-            run: onLook,
-          },
-          'line',
-          {
-            label: t('Set aside'),
-            hint: t('Not checked until you bring it back'),
-            icon: <Archive />,
-            disabled: Boolean(feed.groupId),
-            run: () => void setAside(feed),
-          },
-          {
-            label: t('Unsubscribe'),
-            icon: <Trash2 />,
-            danger: true,
-            disabled: Boolean(feed.groupId),
-            hint: feed.groupId ? t('Assigned by your administrator') : undefined,
-            run: () => void remove(feed),
-          },
-        ]}
-      />
+      <FeedMenu {...props} />
     </div>
   )
 }

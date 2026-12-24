@@ -17,10 +17,12 @@ export function openNeighbor(step: 1 | -1): boolean {
   if (!id) return false
   const { article, ...list } = readRoute()
   navigate({ ...list, article: id }, { replace: Boolean(article) })
-  requestAnimationFrame(() =>
-    document
-      .querySelector(`.row[data-id="${CSS.escape(id)}"]`)
-      ?.scrollIntoView({ block: 'nearest' }),
-  )
+  requestAnimationFrame(() => {
+    const rows = [...document.querySelectorAll('.list .row')]
+    const at = rows.findIndex((row) => row instanceof HTMLElement && row.dataset.id === id)
+    if (at < 0) return
+    // What comes after it stays in sight too.
+    for (const row of [rows[at + step], rows[at]]) row?.scrollIntoView({ block: 'nearest' })
+  })
   return true
 }

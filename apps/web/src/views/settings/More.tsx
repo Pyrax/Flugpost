@@ -20,7 +20,9 @@ import {
   WebLink,
 } from '../../ui/index.tsx'
 import { useOpmlFiles } from '../Feeds.tsx'
+import { Permission } from './Notifications.tsx'
 import { Section } from './parts.tsx'
+import { askToNotify } from './Rules.tsx'
 
 /** A list of short words, such as topics or tags. Enter or a comma adds one. */
 function Words({
@@ -87,7 +89,8 @@ function Words({
 export function SummarySettings() {
   const { settings, set } = useSettings()
   if (!settings) return null
-  const { digests } = settings
+  const { digests, notifications } = settings
+  const tellsHere = notifications.channels.includes('app')
   return (
     <Section
       title={t('Written on a schedule')}
@@ -127,8 +130,12 @@ export function SummarySettings() {
       <Switch
         label={t('Tell me when one is ready')}
         checked={digests.notify}
-        onChange={(notify) => void set({ digests: { notify } })}
+        onChange={(notify) => {
+          void set({ digests: { notify } })
+          if (notify && tellsHere) void askToNotify()
+        }}
       />
+      {digests.notify && tellsHere && platform().noticeState() !== 'yes' && <Permission />}
       <Words
         label={t('Topics')}
         hint={t('Each topic gets its own daily summary when something about it arrived.')}
@@ -411,11 +418,13 @@ export function About() {
           <WebLink href={about.source}>{t('Source code and help')}</WebLink>
         </p>
       </Section>
-      <Section title={t('Keyboard')}>
-        <div className="py-3">
-          <Shortcuts />
-        </div>
-      </Section>
+      {matchMedia('(any-pointer: fine)').matches && (
+        <Section title={t('Keyboard')}>
+          <div className="py-3">
+            <Shortcuts />
+          </div>
+        </Section>
+      )}
       <Section title={t('Photos')}>
         <ul className="grid gap-1.5 py-3 text-[0.9375rem]">
           {about.photos.map(({ where, who, license, link }) => (

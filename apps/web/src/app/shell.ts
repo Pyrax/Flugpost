@@ -76,8 +76,7 @@ export function useShell(isReady: boolean): void {
     // Waits for the styles of a new screen or theme.
     let frame = requestAnimationFrame(() => {
       const above =
-        document.querySelector('.app[data-article="true"] .reader-tools') ??
-        document.querySelector('.top')
+        document.querySelector('.app[data-alone] .reader-tools') ?? document.querySelector('.top')
       const ground = getComputedStyle(document.documentElement).getPropertyValue('--bg')
       shell.bars(writesDark(above), writesDark(document.body), ground)
       // The start picture goes when there is something to read, and not when the page still fetches it.

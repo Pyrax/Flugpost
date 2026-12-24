@@ -1,4 +1,5 @@
-import { Check } from 'lucide-react'
+import { t } from '@flugpost/app/language'
+import { Check, Minus, Plus } from 'lucide-react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLayer } from '../app/router.ts'
 import { cx } from './index.tsx'
@@ -11,9 +12,19 @@ export interface MenuItem {
   checked?: boolean
   danger?: boolean
   disabled?: boolean
+  /** The menu stays open, for whoever changes more than one thing. */
+  stays?: boolean
   run: () => void
 }
-export type MenuEntry = MenuItem | 'line' | { heading: string } | false | undefined
+/** Something with a few sizes. The page behind the menu shows each of them at once. */
+interface MenuSteps {
+  steps: string
+  icon?: ReactNode
+  value: string
+  less?: () => void
+  more?: () => void
+}
+export type MenuEntry = MenuItem | MenuSteps | 'line' | { heading: string } | false | undefined
 
 /** What a menu belongs to: a button, or the point where something was held. */
 type Place = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
@@ -121,6 +132,7 @@ export function ActionList({
                 {item.heading}
               </div>
             )
+          if ('steps' in item) return <Steps key={item.steps} {...item} />
           return (
             <button
               key={item.label}
@@ -132,7 +144,7 @@ export function ActionList({
               className={cx('menu-item', item.danger && 'text-alert')}
               onClick={() => {
                 // The focus goes back to where it was before the action moves it.
-                menu.current?.close()
+                if (!item.stays) menu.current?.close()
                 item.run()
               }}
             >
@@ -149,6 +161,36 @@ export function ActionList({
     </dialog>
   )
 }
+
+const Steps = ({ steps, icon, value, less, more }: MenuSteps) => (
+  // biome-ignore lint/a11y/useSemanticElements: a fieldset cannot be a part of a menu
+  <div role="group" aria-label={`${steps}: ${value}`} className="menu-item menu-steps">
+    {icon !== undefined && <span className="menu-icon">{icon}</span>}
+    <span className="min-w-0 flex-1">
+      {steps}
+      <span className="block text-muted text-xs">{value}</span>
+    </span>
+    {(
+      [
+        [less, t('Smaller'), Minus],
+        [more, t('Larger'), Plus],
+      ] as const
+    ).map(([change, label, Icon]) => (
+      <button
+        key={label}
+        type="button"
+        role="menuitem"
+        aria-label={label}
+        className="icon-button"
+        // Without the focus, the arrow keys would no longer move through the menu.
+        aria-disabled={!change}
+        onClick={change}
+      >
+        <Icon className="size-[1.1rem]" />
+      </button>
+    ))}
+  </div>
+)
 
 /** A button with a list of actions. */
 export function Menu({

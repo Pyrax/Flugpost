@@ -184,9 +184,28 @@ function TimeBar({
   )
 }
 
-function Home({ home }: { home: HomeModel }) {
-  // Where the time bar stands. At 0 the page shows the top story, further back the story of that time.
+/** Where the time bar stands. At 0 the page shows the top story, further back the story of that time. */
+function useTravel() {
   const [at, setAt] = useState(0)
+  const [isNew, setNew] = useState(false)
+  const [tall, setTall] = useState(0)
+  const front = useRef<HTMLDivElement>(null)
+  const last = useRef(0)
+  const move = (next: number) => {
+    if (next === at) return
+    // Whoever drags the bar sees one story after another. A fade that starts again each time would flicker.
+    setNew(Date.now() - last.current > 400)
+    last.current = Date.now()
+    // Below a story the bar stays under the finger, also when the next one is shorter.
+    setTall(Math.max(tall, front.current?.offsetHeight ?? 0))
+    setAt(next)
+  }
+  // For whoever comes back to Home the story is there already, so it arrives only once.
+  return { at, move, front, isNew, settle: () => setNew(false), tall }
+}
+
+function Home({ home }: { home: HomeModel }) {
+  const { at, move, front: place, isNew, settle, tall } = useTravel()
   const { latest, lead: top } = home
   const { take, rest } = places(home)
   const photos = useMemo(
@@ -208,7 +227,7 @@ function Home({ home }: { home: HomeModel }) {
     <div className="home">
       <HomeTools />
       <div className="deck">
-        <div className="front">
+        <div ref={place} className="front" style={{ '--tall': `${tall}px` } as React.CSSProperties}>
           {front && (
             <a
               key={front.id}
@@ -216,6 +235,8 @@ function Home({ home }: { home: HomeModel }) {
               className="story story-lead"
               data-read={front.read}
               data-plain={!front.imageUrl}
+              data-new={isNew}
+              onAnimationEnd={settle}
             >
               {front.imageUrl && (
                 <span className="front-photo">
@@ -251,7 +272,7 @@ function Home({ home }: { home: HomeModel }) {
             </div>
           ))}
         </section>
-        <TimeBar home={home} at={at} onMove={setAt} />
+        <TimeBar home={home} at={at} onMove={move} />
       </div>
       <div className="hold">
         <div className="hold-side">

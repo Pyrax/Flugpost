@@ -58,22 +58,30 @@ export function LayoutMenu({
         {
           label: t('Title'),
           checked: list.title,
+          stays: true,
           disabled: list.title && !list.summary,
           run: () => set({ title: !list.title }),
         },
         {
           label: t('Summary'),
           checked: list.summary,
+          stays: true,
           disabled: list.summary && !list.title,
           run: () => set({ summary: !list.summary }),
         },
-        { label: t('Time'), checked: list.date, run: () => set({ date: !list.date }) },
+        { label: t('Time'), checked: list.date, stays: true, run: () => set({ date: !list.date }) },
         {
           label: t('Reading time'),
           checked: list.minutes,
+          stays: true,
           run: () => set({ minutes: !list.minutes }),
         },
-        { label: t('Photo'), checked: list.image, run: () => set({ image: !list.image }) },
+        {
+          label: t('Photo'),
+          checked: list.image,
+          stays: true,
+          run: () => set({ image: !list.image }),
+        },
         'line',
         {
           label: t('Newest first'),
@@ -89,6 +97,7 @@ export function LayoutMenu({
         {
           label: t('Group the same story'),
           checked: settings.mergeStories,
+          stays: true,
           run: () => void run('settings.update', { mergeStories: !settings.mergeStories }),
         },
       ]}
@@ -100,12 +109,14 @@ export function ArticleList({
   route,
   title,
   heading,
+  tools,
   empty,
 }: {
   route: Route
   title: string
   /** Takes the place of the title, for the search field. */
   heading?: ReactNode
+  tools?: ReactNode
   empty: ReactNode
 }) {
   const unread = onlyUnread.use()
@@ -144,7 +155,8 @@ export function ArticleList({
     shown.set({
       list: here,
       ids: articles.map(({ id }) => id),
-      times: articles.map(({ publishedAt }) => publishedAt),
+      // Bookmarks stand in the order in which they were saved.
+      times: here.view === 'bookmarks' ? undefined : articles.map(({ publishedAt }) => publishedAt),
     })
   }, [articles, here])
 
@@ -185,7 +197,8 @@ export function ArticleList({
         >
           <PanelLeft className="size-[1.15rem]" />
         </IconButton>
-        {heading ?? <h1 className="head min-w-0 flex-1 truncate text-lg">{title}</h1>}
+        <h1 className={heading ? 'sr-only' : 'head min-w-0 flex-1 truncate text-lg'}>{title}</h1>
+        {heading}
         {!heading && route.view !== 'bookmarks' && <Filters route={here} />}
         {busy && busy.total > 4 && (
           <span className="text-muted text-sm tabular-nums" role="status">
@@ -215,6 +228,7 @@ export function ArticleList({
           canFilter={route.view === 'feed' || route.view === 'folder'}
           onRefresh={() => void check()}
         />
+        {tools}
       </header>
       {route.view === 'bookmarks' && (
         <div className="flex-none px-4 pt-3 pb-1">

@@ -1,6 +1,7 @@
 import { compare, lengthChange } from '@flugpost/app/changes'
 import { useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import { type AiChange, type Article, type Change, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
@@ -106,6 +107,14 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
 
 type Version = 'ai' | 'original' | 'compare'
 
+/** The rewritten articles whose original someone liked better, on this device. */
+const originals = store<string[]>([], 'originals')
+export const preferOriginal = (id: string, isPreferred: boolean) =>
+  originals.set((ids) => [
+    ...ids.filter((entry) => entry !== id).slice(-300),
+    ...(isPreferred ? [id] : []),
+  ])
+
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
 export function ArticleText({
   article,
@@ -115,7 +124,9 @@ export function ArticleText({
   /** The original. */
   children: ReactNode
 }) {
-  const [version, setVersion] = useState<Version>('ai')
+  const [isComparing, setComparing] = useState(false)
+  const isOriginal = originals.use().includes(article.id)
+  const version: Version = isComparing ? 'compare' : isOriginal ? 'original' : 'ai'
   const { change } = article
   const original = useMemo(
     () => (change?.content ? toText(parseContent(article.content, article.url)) : ''),
@@ -133,7 +144,10 @@ export function ArticleText({
             ['original', t('Original')],
             ['compare', t('Changes')],
           ]}
-          onChange={setVersion}
+          onChange={(next) => {
+            setComparing(next === 'compare')
+            if (next !== 'compare') preferOriginal(article.id, next === 'original')
+          }}
         />
         <span className="text-ai text-sm">
           {change.contentModel}, {lengthChange(original, change.content)}

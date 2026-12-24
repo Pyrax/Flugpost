@@ -41,8 +41,9 @@ export function useRules(kind: RuleKind) {
     ...(feeds?.feeds.map(({ id, title }): [string, string] => [id, title]) ?? []),
     ...(feeds?.folders.map(({ id, name }): [string, string] => [id, name]) ?? []),
   ])
-  const describe = ({ name, spec }: Rule) =>
+  const describe = ({ name, spec, enabled }: Rule) =>
     [
+      !enabled && t('Paused'),
       // Most rules are named after their words. Saying them twice helps nobody.
       spec.terms.join(', ') !== name &&
         spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', '),
@@ -150,8 +151,10 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
         },
       })
       setBusy(false)
-      if (result) tellMuted(result)
-      return Boolean(result)
+      if (!result) return false
+      if (result.hidden + result.back > 0) tellMuted(result)
+      else toast(t('Saved'))
+      return true
     },
   }
 }
@@ -199,7 +202,7 @@ function useTry(spec: Spec): string {
         !found
           ? ''
           : !first
-            ? t('No match in the last 7 days.')
+            ? t('No match in the last 7 days. Only whole words count.')
             : plural(
                 found.count,
                 'Matches 1 article of the last 7 days: {title}',
