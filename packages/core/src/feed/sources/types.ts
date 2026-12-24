@@ -46,6 +46,8 @@ export interface FeedSource {
   inside?: [pattern: RegExp, address: string]
   /** For services that need a search to find the address. It is asked when no rule fits. */
   search?(text: string, http: Http, language?: string): Promise<SourceHit[]>
+  /** The service switched its feeds off. It is no longer offered, and links to it get this answer. */
+  gone?: string
   /** What the answer 403 means here, when it does not mean that this server is blocked. */
   refused?: string
   /** What a person should know before. */

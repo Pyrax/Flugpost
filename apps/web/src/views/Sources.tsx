@@ -16,7 +16,7 @@ import { PackagesDialog, usePackageFile } from './Packages.tsx'
 
 const openFeed = (id: string) => navigate({ view: 'feed', id })
 
-/** Services such as YouTube, Reddit or GitHub, where a name is enough to follow something. */
+/** Services such as YouTube, Bluesky or GitHub, where a name is enough to follow something. */
 export function Sources({ query, language }: { query: string; language: Language }) {
   const sources = useSources(query)
   const [all, setAll] = useState(false)

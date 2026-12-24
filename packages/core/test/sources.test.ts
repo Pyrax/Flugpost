@@ -80,11 +80,6 @@ const cases: Record<string, Record<string, string | undefined>> = {
     'https://zh-yue.wikipedia.org/zh-hk/A':
       'https://zh-yue.wikipedia.org/w/index.php?title=A&action=history&feed=atom&limit=50',
   },
-  reddit: {
-    'r/linux': 'https://www.reddit.com/r/linux/.rss',
-    'night trains': 'https://www.reddit.com/search.rss?q=night%20trains&sort=new',
-    'https://www.reddit.com/r/linux/top/?t=week': 'https://www.reddit.com/r/linux/top/.rss?t=week',
-  },
   mastodon: {
     '#Zürich': 'https://mastodon.social/tags/Zürich.rss',
     'https://mastodon.social/tags/Z%C3%BCrich': 'https://mastodon.social/tags/Z%C3%BCrich.rss',
@@ -252,6 +247,13 @@ test('does not offer the feed of a whole service for a link without a feed', asy
 })
 
 test('says who refuses to answer, and why', async () => {
+  for (const status of [403, 404])
+    await expect(
+      discover(
+        'https://www.reddit.com/r/linux/',
+        web({ 'https://www.reddit.com/r/linux/': status }).http,
+      ),
+    ).rejects.toThrow('Reddit switched off all its feeds')
   const at = (id: string, text: string, status: number) => {
     const source = sourceOf(id)
     return findAt(source, text, web({ [addressAt(source, text) ?? '']: status }).http)

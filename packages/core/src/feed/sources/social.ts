@@ -6,24 +6,13 @@ export const social: FeedSource[] = [
   {
     id: 'reddit',
     name: 'Reddit',
-    isPopular: true,
     group: 'Social',
     about: 'A community, a person or a search',
     label: 'r/community, u/person or search words',
     example: 'r/linux',
     host: /(^|\.)reddit\.com$/,
     short: /^\/?[ru]\/[\w+-]+$/,
-    rules: [
-      [/(?:^|\/)r\/([\w+]+)\/?(?:[?#].*)?$/, 'https://www.reddit.com/r/$1/.rss'],
-      [
-        /(?:^|\/)r\/([\w+]+)\/top\/?(?:\?(?:.*&)?t=(\w+).*)?$/,
-        'https://www.reddit.com/r/$1/top/.rss?t=$2',
-      ],
-      [/(?:^|\/)r\/([\w+]+)\/(new|rising|hot)\/?/, 'https://www.reddit.com/r/$1/$2/.rss'],
-      [/(?:^|\/)r\/([\w+]+)\/(?:comments|wiki|about)/, 'https://www.reddit.com/r/$1/.rss'],
-      [/(?:^|\/)(?:u|user)\/([\w-]+)/, 'https://www.reddit.com/user/$1/.rss'],
-      [/^([^/]+)$/, 'https://www.reddit.com/search.rss?q=$1&sort=new'],
-    ],
+    gone: 'Reddit switched off all its feeds in November 2026, so it cannot be followed any more.',
   },
   {
     id: 'mastodon',

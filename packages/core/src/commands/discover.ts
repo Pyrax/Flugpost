@@ -36,20 +36,22 @@ const browse = command({
 
 const sourceList = command({
   summary:
-    'List the services that can be followed by a name instead of an address, such as YouTube, Reddit, GitHub, podcasts or a Google News search',
+    'List the services that can be followed by a name instead of an address, such as YouTube, Bluesky, GitHub, podcasts or a Google News search',
   effect: 'read',
   input: z.object({}),
   run: async () =>
-    sources.map(({ id, name, group, about, label, example, note, isPopular }) => ({
-      id,
-      name,
-      group,
-      about,
-      label,
-      example,
-      note,
-      isPopular,
-    })),
+    sources
+      .filter(({ gone }) => !gone)
+      .map(({ id, name, group, about, label, example, note, isPopular }) => ({
+        id,
+        name,
+        group,
+        about,
+        label,
+        example,
+        note,
+        isPopular,
+      })),
 })
 
 const findInSource = command({

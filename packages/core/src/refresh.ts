@@ -5,6 +5,7 @@ import { chunk, type Db, first, marks, type Statement } from './db.ts'
 import { isPage, readFeed } from './feed/page.ts'
 import { articleId, type ParsedFeed, shortTitle } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
+import { sourceOf } from './feed/sources.ts'
 import { type HttpResponse, mayOpen, mayShow } from './http.ts'
 import { realId } from './id.ts'
 import { noticeStatement } from './notices.ts'
@@ -71,7 +72,7 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
       await saveVisit(db, feed, response, undefined, now())
       return 0
     }
-    if (!response.ok) throw new Error(statusText(response.status))
+    if (!response.ok) throw new Error(sourceOf(feed.url)?.gone ?? statusText(response.status))
     const parsed = readFeed(response.text, isPage(feed.url) ? feed.url : feed.fetch_url, now())
     const added = await storeArticles(system, feed, parsed)
     // Pages often have no dates, so only the top of the list counts as new there.

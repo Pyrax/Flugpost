@@ -99,13 +99,13 @@ function useFinder(
   }
 }
 
-/** An address, also of a computer at home such as nas:8080, or a short form such as r/linux and @name@server. */
+/** An address, also of a computer at home such as nas:8080, or a short form such as @name@server. */
 export const isAddress = (text: string) =>
   /^(https?:\/\/)?[^\s/.]+\.[^\s]{2,}$|^https?:\/\/\S+$|^[\w-]+:\d{2,5}(\/\S*)?$|^\/?[ru]\/\w+\/?$/i.test(
     text.trim(),
   )
 
-/** Adds a feed by the address of a website, or by a name such as r/linux. */
+/** Adds a feed by the address of a website, or by a name such as @name@server. */
 export function useAddFeed(open?: (id: string) => void) {
   const client = useClient()
   return useFinder(open, async (url) => (await client.call('feeds.find', { url })).feeds)
@@ -124,7 +124,7 @@ export const imported = ({ feeds, bookmarks }: Output<'data.import'>) =>
 
 export type Source = Output<'discover.sources'>[number]
 
-/** Services such as YouTube or Reddit, where a name is enough. */
+/** Services such as YouTube or Bluesky, where a name is enough. */
 export function useSources(query = ''): Source[] {
   const { data } = useData('discover.sources')
   const words = query.toLowerCase().split(/\s+/)

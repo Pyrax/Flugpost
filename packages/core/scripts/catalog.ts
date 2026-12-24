@@ -2,7 +2,7 @@ import { catalog } from '../src/feed/catalog.ts'
 import { discover, findAt } from '../src/feed/discover.ts'
 import { readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
-import { sources } from '../src/feed/sources.ts'
+import { sources as known } from '../src/feed/sources.ts'
 import { httpOver } from '../src/http.ts'
 
 /**
@@ -44,6 +44,7 @@ const problems = await Promise.all(
   }),
 )
 
+const sources = known.filter(({ gone }) => !gone)
 const failures = await Promise.all(
   (addresses.length > 0 ? [] : sources).map(async (source) => {
     try {

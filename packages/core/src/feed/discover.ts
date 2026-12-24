@@ -146,6 +146,7 @@ export async function findAt(
   http: Http,
   language?: string,
 ): Promise<FeedCandidate[]> {
+  if (source.gone) throw new UserError(source.gone)
   const known = addressAt(source, text, language)
   if (source.search && !known)
     return (await source.search(text, http, language)).map(({ url, title, about }) => ({
