@@ -1,6 +1,7 @@
 import '@fontsource-variable/jura'
 import '@fontsource/michroma/latin-400.css'
 import './style.css'
+import { langOf } from '@flugpost/app/content'
 import { type HomeModel, outletCount, places, useTrail } from '@flugpost/app/home'
 import { clock, plural, t } from '@flugpost/app/language'
 import type { ArticleRow } from '@flugpost/core'
@@ -195,7 +196,9 @@ function Home({ home }: { home: HomeModel }) {
                 )}
             {pointed && (
               <span className="window-title">
-                <span className="line-clamp-4">{pointed.title}</span>
+                <span className="outside line-clamp-4" lang={langOf(pointed, 'title')} dir="auto">
+                  {pointed.title}
+                </span>
                 <small>
                   {home.outletOf(pointed)}, {clock(pointed.publishedAt)}
                 </small>

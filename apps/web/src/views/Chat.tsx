@@ -10,6 +10,7 @@ import {
   useChat,
   useSend,
 } from '@flugpost/app/chat'
+import { langOf } from '@flugpost/app/content'
 import { useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
@@ -95,7 +96,13 @@ function Chat({ page }: { page?: boolean }) {
             className="mb-5 block rounded-ui border border-line px-4 py-3 text-sm leading-snug hover:bg-raised"
           >
             <span className="block text-muted">{t('About')}</span>
-            <span className="font-semibold">{article.title}</span>
+            <span
+              className="outside block font-semibold"
+              lang={langOf(article, 'title')}
+              dir="auto"
+            >
+              {article.title}
+            </span>
           </a>
         )}
         {turns.length === 0 && !isLoading && (

@@ -1,4 +1,5 @@
 import { useAiTrouble } from '@flugpost/app/ai'
+import { guessLanguage } from '@flugpost/app/content'
 import { useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
@@ -105,7 +106,9 @@ export function Summaries({ id }: { id?: string }) {
                 aria-current={summary.id === (isAlone ? id : shown) || undefined}
               >
                 <span className="min-w-0">
-                  <span className="row-title">{summary.title}</span>
+                  <span className="row-title" lang={guessLanguage(summary.content)}>
+                    {summary.title}
+                  </span>
                   <span className="meta">
                     {factsOf(summary).map((fact) => (
                       <span key={fact}>{fact}</span>
@@ -200,7 +203,9 @@ function SummaryView({ id }: { id: string }) {
       <div className="pane-scroll reader">
         <article className="reader-body">
           <div className="reader-text">
-            <h1 className="reader-title head">{summary.title}</h1>
+            <h1 className="reader-title head" lang={guessLanguage(summary.content)}>
+              {summary.title}
+            </h1>
             <div className="mt-3 flex flex-wrap gap-x-2.5 text-[0.9375rem] text-muted">
               {factsOf(summary).map((fact) => (
                 <span key={fact}>{fact}</span>
@@ -217,7 +222,7 @@ function SummaryView({ id }: { id: string }) {
                 </summary>
                 <ol className="mt-3 grid gap-2.5 text-[0.9375rem]">
                   {summary.sources.map((source) => (
-                    <li key={source.id}>
+                    <li key={source.id} className="outside" lang={guessLanguage(source.title)}>
                       <a
                         className="hover:underline"
                         href={pathOf({ view: 'summaries', id, article: source.id })}

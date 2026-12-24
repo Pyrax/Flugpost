@@ -250,11 +250,11 @@ function Home({ home }: { home: HomeModel }) {
                   <Photo src={front.imageUrl} eager />
                 </span>
               )}
-              <span className="story-title" lang={langOf(front, 'title')}>
+              <span className="story-title" lang={langOf(front, 'title')} dir="auto">
                 {front.title}
               </span>
               {front.excerpt && (
-                <span className="story-excerpt" lang={langOf(front, 'excerpt')}>
+                <span className="story-excerpt" lang={langOf(front, 'excerpt')} dir="auto">
                   {front.excerpt}
                 </span>
               )}

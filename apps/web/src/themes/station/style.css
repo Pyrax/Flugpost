@@ -119,6 +119,7 @@
     font-weight: 600;
     line-height: 1.25;
     text-align: center;
+    text-align-last: center;
     z-index: 1;
   }
   .window-title small {

@@ -6,6 +6,7 @@
 @import "./controls.css" layer(components);
 @import "./frame.css" layer(components);
 @import "./reading.css" layer(components);
+@import "./justify.css" layer(components);
 @import "./filters.css";
 @import "./touch.css";
 @import "./widths.css";

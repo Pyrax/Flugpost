@@ -217,7 +217,7 @@
     backdrop-filter: blur(14px);
   }
   .story-lead .story-title {
-    max-width: 22ch;
+    max-width: var(--lead-width, 22ch);
     font-size: clamp(1.75rem, 0.8rem + 2.05vw, 3rem);
   }
   .story-lead .story-excerpt {
