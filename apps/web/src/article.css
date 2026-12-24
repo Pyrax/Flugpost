@@ -125,6 +125,10 @@
   overflow-x: auto;
   font-size: 0.9em;
 }
+/* A long formula does not break into lines. */
+.prose :has(> math) {
+  overflow-x: auto;
+}
 .prose :is(td, th) {
   padding: 0.45em 0.8em;
   border: 1px solid var(--line);

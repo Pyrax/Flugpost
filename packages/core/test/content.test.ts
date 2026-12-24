@@ -176,6 +176,18 @@ test('keeps the numbers of a list that goes on after a picture', () => {
   expect(fromMarkdown('2. Close\n3. Go')).toMatchObject([{ tag: 'ol', start: 2 }])
 })
 
+test('shows a formula once and as a formula', () => {
+  const half = '<math><mfrac><mn>1</mn><mrow><mn>2</mn><mi>a</mi></mrow></mfrac></math>'
+  const source = '<annotation encoding="application/x-tex">\\frac{1}{2a}</annotation>'
+  const katex = half
+    .replace('<math>', '<span class="katex-mathml"><math display="block"><semantics>')
+    .replace('</math>', `${source}</semantics></math></span><span class="katex-html">2a1</span>`)
+  expect(toHtml(parseContent(`<p>Take ${half}.</p>`))).toBe(`<p>Take ${half}.</p>`)
+  expect(toHtml(parseContent(`<p>Take ${katex}.</p>`))).toBe(
+    `<p>Take ${half.replace('<math>', '<math><mrow>').replace('</math>', '</mrow></math>')}.</p>`,
+  )
+})
+
 test('goes on where a teaser stopped, or keeps a summary above the article', () => {
   const read = (html: string) => parseContent(html, 'https://a.example/')
   const whole = read(

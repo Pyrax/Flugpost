@@ -52,6 +52,25 @@ const tags = [
   'video',
   'audio',
   'embed',
+  // Formulas, which every browser can draw.
+  'math',
+  'mrow',
+  'mi',
+  'mn',
+  'mo',
+  'mtext',
+  'mfrac',
+  'msqrt',
+  'mroot',
+  'msup',
+  'msub',
+  'msubsup',
+  'mover',
+  'munder',
+  'munderover',
+  'mtable',
+  'mtr',
+  'mtd',
 ] as const
 export type Tag = (typeof tags)[number]
 
@@ -71,6 +90,12 @@ const rename = new Map<string, Tag>([
   ['dt', 'li'],
   ['dd', 'li'],
   ['iframe', 'embed'],
+  // The number of parts decides what a fraction or a power looks like, so none may dissolve into several.
+  ['semantics', 'mrow'],
+  ['mstyle', 'mrow'],
+  ['mpadded', 'mrow'],
+  ['menclose', 'mrow'],
+  ['mfenced', 'mrow'],
 ])
 const blocks = new Set<string>([
   'p',
@@ -109,7 +134,9 @@ const dropped = new Set([
   'noscript',
   'template',
   'svg',
-  'math',
+  // The source code of a formula.
+  'annotation',
+  'annotation-xml',
   'form',
   'button',
   'input',
@@ -123,6 +150,9 @@ const dropped = new Set([
   'dialog',
   'nav',
 ])
+/** The same formula once more, drawn with letters or as a picture for old browsers. */
+const isCopyOfFormula = ({ class: name = '' }: Record<string, string>) =>
+  /\b(katex-html|mwe-math-fallback-image)/.test(name)
 /** No article nests this far. Every step down costs room on the stack of the functions that walk the tree. */
 const deepest = 60
 const voids = new Set<string>(['br', 'hr', 'img', 'embed'])
@@ -152,7 +182,7 @@ export function parseContent(
 
   const parser = new Parser({
     onopentag(name, attributes) {
-      if (skipping > 0 || dropped.has(name)) {
+      if (skipping > 0 || dropped.has(name) || isCopyOfFormula(attributes)) {
         skipping++
         return
       }
