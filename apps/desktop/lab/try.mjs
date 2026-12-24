@@ -108,8 +108,16 @@ await step('add a website over the network, with the keyboard', async () => {
     }),
   )
   await snap('a2-field')
-  shell('input text http://10.0.2.2:8082/')
-  await sleep(1000)
+  const website = 'http://10.0.2.2:8082/'
+  shell(`input text ${website}`)
+  // A slow emulator loses letters.
+  await sleep(2500)
+  if ((await ask(() => document.activeElement.value)) !== website) {
+    log('typed again', await ask(() => document.activeElement.value))
+    await ask(() => document.activeElement.select())
+    shell(`input text ${website}`)
+    await sleep(4000)
+  }
   const { height, field } = await ask(() => ({
     height: innerHeight,
     field: document.activeElement.getBoundingClientRect().bottom,
