@@ -140,6 +140,10 @@
   .filter::after {
     inset: -0.5rem -0.2rem;
   }
+  /* Words need the room more, and a finger can pull the list down. */
+  .pane-head:has(#search) > .check {
+    display: none;
+  }
   .row,
   .story,
   .whole-line,

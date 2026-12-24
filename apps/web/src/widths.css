@@ -81,7 +81,11 @@
 @media (min-width: 820.02px) and (max-width: 1080px) {
   .top,
   .nav {
-    gap: 1rem;
+    gap: min(1rem, 16px);
+  }
+  /* With very large text, the last name would be cut off. */
+  .nav {
+    font-size: min(0.9688rem, 18px);
   }
 }
 
