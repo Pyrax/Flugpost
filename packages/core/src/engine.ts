@@ -146,17 +146,16 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     return added
   }
 
+  const sendTo = (userId: string) => once(`send ${userId}`, () => sendFor(forUser(system, userId)))
+
   /** Messages go first and people do not wait for each other, because an AI can take minutes to answer. */
   async function workFor(userId: string): Promise<void> {
-    const context = forUser(system, userId)
-    const send = () => once(`send ${userId}`, () => sendFor(context))
-    await send()
-    const wrote = await once(`think ${userId}`, () => thinkFor(context))
-    if (wrote) await send()
+    await sendTo(userId)
+    const wrote = await once(`think ${userId}`, () => thinkFor(forUser(system, userId)))
+    if (wrote) await sendTo(userId)
   }
 
-  async function work(): Promise<number> {
-    const added = await once('fetch', fetchNews)
+  async function forEveryone(run: (userId: string) => Promise<unknown>): Promise<void> {
     // Whoever used the shared AI least goes first. What they pay for, the others get for free.
     const users = await db.all<{ user_id: string }>(
       `SELECT user_id FROM (SELECT user_id FROM subscriptions WHERE deleted = 0
@@ -164,7 +163,15 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
         (SELECT sum(input + output) FROM ai_usage u WHERE u.user_id = s.user_id AND u.month = ? AND u.shared = 1)`,
       [monthOf(system.now())],
     )
-    await Promise.all(users.map(({ user_id: userId }) => workFor(userId)))
+    await Promise.all(users.map(({ user_id: userId }) => run(userId)))
+  }
+
+  async function work(): Promise<number> {
+    const fetching = once('fetch', fetchNews)
+    // A phone ends all this after some minutes, so what is there by then does not wait for the slowest websites.
+    if (host.wakesRarely && !(await isDoneIn(fetching, 3 * 60_000))) await forEveryone(sendTo)
+    const added = await fetching
+    await forEveryone(workFor)
     return added
   }
 
@@ -183,6 +190,19 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
         }),
     }),
   }
+}
+
+/** A failure counts as done, and whoever waits for the work itself hears of it. */
+async function isDoneIn(work: Promise<unknown>, time: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const isLate = new Promise<false>((done) => {
+    timer = setTimeout(done, time, false)
+  })
+  const isDone = work.then(
+    () => true,
+    () => true,
+  )
+  return Promise.race([isDone, isLate]).finally(() => clearTimeout(timer))
 }
 
 async function sendFor(context: Context): Promise<void> {

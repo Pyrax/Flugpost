@@ -353,6 +353,8 @@ interface DigestState {
   date: string
   /** How often writing failed on this day. */
   failures: number
+  /** Since when the AI could not be reached. */
+  since?: number
   isDone: boolean
 }
 
@@ -408,7 +410,11 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
       context.changed('notices')
     }
   } catch (error) {
-    await keep({ ...state, failures: state.failures + 1 })
+    const { failures, since = now() } = state
+    // Someone may only be offline for a while, or Android ended the connection when the app was left.
+    const isPatient =
+      error instanceof UserError && error.status === 503 && now() - since < 3 * 3600_000
+    await keep({ ...state, since, failures: isPatient ? failures : failures + 1 })
     throw error
   }
   await keep({ ...state, isDone: true })

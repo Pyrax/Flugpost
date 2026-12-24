@@ -12,6 +12,8 @@ import { hashId } from './id.ts'
 import { openPost, type Post } from './mail/post.ts'
 import { isMail } from './mail/privacy.ts'
 import { visitMail } from './mail/visit.ts'
+import { NoServer } from './mail/wire.ts'
+import { hostIn, isOnline } from './online.ts'
 import { longestKeep } from './prune.ts'
 import { sentDays } from './snapshot.ts'
 import { compareArticles, type Round, storeArticles } from './storing.ts'
@@ -55,7 +57,7 @@ interface Desk {
   isOnline: boolean
   missing: string[]
   /** Feeds that got no answer at all, with their websites, see `forgive`. */
-  unanswered: Map<string, string>
+  unanswered: Map<string, string | undefined>
   /** Feeds that were asked for since nothing was under way, and those of them that were visited. */
   total: number
   done: number
@@ -83,8 +85,8 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
   desk.users++
   try {
     const result = await work(desk)
-    await tellMissing(system, desk)
     if (desk.unanswered.size > 0) await forgive(system, desk)
+    await tellMissing(system, desk)
     await sideBySide(desk.icons, parallel)
     return result
   } finally {
@@ -95,7 +97,7 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
   }
 }
 
-/** Someone who is offline finds no website at all. One that is missing while another one answers is really not there. */
+/** Someone who is offline finds no website at all. One that is missing while others answer is really not there. */
 async function tellMissing({ db, emit }: System, desk: Desk): Promise<void> {
   if (!desk.isOnline || desk.missing.length === 0) return
   for (const ids of chunk(desk.missing.splice(0)))
@@ -108,17 +110,22 @@ async function tellMissing({ db, emit }: System, desk: Desk): Promise<void> {
 }
 
 /**
- * When several websites are asked and none of them answers, this device was offline. That is no fault of the feeds, so
- * they do not have to wait for hours once the network is back. A website that fails alone may really be gone.
+ * A device without a network is no fault of the feeds, so they do not have to wait for hours once it is back. The
+ * network can also end in the middle of a round, for example because someone left the app on Android.
  */
-async function forgive({ db, now }: System, desk: Desk): Promise<void> {
+async function forgive(system: System, desk: Desk): Promise<void> {
   const unanswered = [...desk.unanswered]
   desk.unanswered.clear()
-  if (desk.isOnline || new Set(unanswered.map(([, host]) => host)).size < 2) return
+  const answers = await isOnline(system, new Set(unanswered.map(([, host]) => host)))
+  desk.isOnline = answers ?? desk.isOnline
+  if (desk.isOnline) return
+  const isOffline = answers === false
+  if (isOffline) desk.missing.length = 0
   for (const ids of chunk(unanswered.map(([id]) => id)))
-    await db.run(
-      `UPDATE feeds SET failures = max(failures - 1, 0), next_fetch_at = ? WHERE id IN (${marks(ids.length)})`,
-      [now() + 5 * minute, ...ids],
+    await system.db.run(
+      `UPDATE feeds SET failures = max(failures - ?, 0), next_fetch_at = min(next_fetch_at, ?)
+        WHERE id IN (${marks(ids.length)})`,
+      [isOffline ? 1 : 0, system.now() + (isOffline ? 5 : 30) * minute, ...ids],
     )
 }
 
@@ -256,8 +263,8 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     const problem = explain(error)
     const isUnsure = problem === noWebsite && feed.error !== noWebsite
     if (isUnsure) desk.missing.push(feed.id)
-    if (!hasAnswer && !feed.mail && !isAtHome(feed.url))
-      desk.unanswered.set(feed.id, new URL(feed.fetch_url).host)
+    const isSilent = feed.mail ? error instanceof NoServer : !hasAnswer && !isAtHome(feed.url)
+    if (isSilent) desk.unanswered.set(feed.id, hostIn(feed.fetch_url))
     const failures = feed.failures + 1
     const wait = Math.min(day, 15 * minute * 2 ** Math.min(failures, 7))
     // The visit does not count, so that the next one is still the first where none worked yet.
