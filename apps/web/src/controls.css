@@ -294,6 +294,24 @@ textarea.input {
   left: calc(100% - 1rem - 3px);
   background: var(--on-accent);
 }
+/* Rows to choose from, such as the feeds of a folder. */
+.choices {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 14rem;
+  padding: 0.75rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+/* As many of them are visible when each is high enough for a finger. Half of the next one shows that more follow. */
+@media (pointer: coarse) {
+  .choices {
+    gap: 0;
+    max-height: 21rem;
+    padding-block: 0.25rem;
+  }
+}
 .segments {
   display: inline-flex;
   flex-wrap: wrap;

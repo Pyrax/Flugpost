@@ -441,7 +441,7 @@ function EditFeed({
           {!feed.mail && (
             <Switch
               label={t('Always load whole articles')}
-              hint={t('Not only when the feed sends a teaser')}
+              hint={t('Otherwise only when the feed sends just the beginning')}
               checked={feed.options.fullText ?? false}
               onChange={(fullText) => set({ fullText })}
             />

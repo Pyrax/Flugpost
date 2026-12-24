@@ -18,6 +18,16 @@ import { SyncPlace } from './Sync.tsx'
 
 type Page = [id: string, title: string, Body: ComponentType]
 
+/** Where the word alone does not say what is there. */
+const hints: Record<string, string> = {
+  Sync: 'The same feeds on all your devices',
+  Connections: 'Notion, Todoist, Telegram and others',
+  'Markdown and Obsidian': 'Bookmarks and notes as files',
+  Plugins: 'Extras to add',
+}
+/** Pages that begin a new group in the list: what is read, where it is kept and what it works with. */
+const groups = new Set(['sync', 'connections'])
+
 const Filters = () => (
   <>
     <Rules kind="mute" />
@@ -41,14 +51,14 @@ export function SettingsView({ id }: { id?: string }) {
     ['filters', 'Muting and filters', Filters],
     ['summaries', 'Summaries', SummarySettings],
     ['ai', 'AI', Ai],
-    ['connections', 'Connections', Connections],
-    ['markdown', 'Markdown and Obsidian', MarkdownSettings],
     ['sync', onServer ? 'Devices and account' : 'Sync', Sync],
     ...(onServer && me.role === 'owner'
       ? [['people', 'People and groups', People] satisfies Page]
       : []),
-    ['plugins', 'Plugins', Plugins],
     ['data', 'Import and export', Data],
+    ['connections', 'Connections', Connections],
+    ['markdown', 'Markdown and Obsidian', MarkdownSettings],
+    ['plugins', 'Plugins', Plugins],
     ['about', 'About', About],
   ]
   const open = sections.find(([name]) => name === id)
@@ -65,9 +75,21 @@ export function SettingsView({ id }: { id?: string }) {
               key={name}
               href={pathOf({ view: 'settings', id: name })}
               aria-current={name === current ? 'page' : undefined}
-              className={cx('tree-row !min-h-11 px-2.5', !open && 'settings-first')}
+              className={cx(
+                'tree-row !min-h-11 px-2.5 max-md:py-1.5',
+                !open && 'settings-first',
+                groups.has(name) &&
+                  'relative mt-4 before:absolute before:inset-x-2.5 before:-top-2 before:border-line before:border-t',
+              )}
             >
-              {t(label)}
+              <span>
+                {t(label)}
+                {hints[label] && (
+                  <span className="block font-normal text-muted text-sm md:hidden">
+                    {t(hints[label])}
+                  </span>
+                )}
+              </span>
               <ChevronRight className="ms-auto size-4 opacity-50 md:hidden" />
             </a>
           ))}

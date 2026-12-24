@@ -10,25 +10,39 @@ export type RuleKind = Rule['kind']
 
 export const ruleKinds: Record<
   RuleKind,
-  { title: string; about: string; add: string; example: string }
+  {
+    title: string
+    about: string
+    add: string
+    example: string
+    /** The question before one is deleted, and what happens to its articles then. */
+    remove: string
+    removed: string
+  }
 > = {
   alert: {
     title: 'Alerts',
     about: 'You are told at once when an article matches, up to a limit for each day.',
     add: 'New alert',
-    example: 'CVE, Linux kernel',
+    example: 'your town, night trains',
+    remove: 'Delete the alert {name}?',
+    removed: 'What it found stays under Alerts.',
   },
   mute: {
     title: 'Muted',
     about: 'Matching articles are hidden, also those that are already here.',
     add: 'Mute something',
     example: 'horoscope, transfer rumours',
+    remove: 'Delete the rule {name}?',
+    removed: 'The articles it hid come back.',
   },
   save: {
     title: 'Bookmarked automatically',
     about: 'Matching articles become bookmarks, and Markdown files if you save those.',
     add: 'New rule',
     example: 'SQLite',
+    remove: 'Delete the rule {name}?',
+    removed: 'The bookmarks it made stay.',
   },
 }
 

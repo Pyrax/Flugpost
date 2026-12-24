@@ -183,7 +183,7 @@ const fieldNames: Record<string, string> = {
   mergeStories: 'Group the same story',
   readOnScroll: 'Mark as read while scrolling',
   openOriginal: 'Open articles on their website',
-  wholeArticles: 'Load whole articles on demand',
+  wholeArticles: 'Load whole articles by themselves',
   pictures: 'Load pictures in articles',
   previews: 'Look up missing pictures',
   refreshMinutes: 'Check feeds',
@@ -204,8 +204,8 @@ const fieldNames: Record<string, string> = {
   alertsAnytime: 'Let alerts through',
   'ai.titles': 'Rewrite titles',
   'ai.summaries': 'Write a short summary for each article',
-  'ai.language': 'Rewrite other languages into',
-  'ai.articles': 'Translate whole articles',
+  'ai.language': 'Translate titles and summaries into',
+  'ai.articles': 'Translate whole articles too',
   'ai.instructions': 'Your instructions',
   briefing: 'Briefing on Home',
   monthlyTokens: 'Stop for the month after',
@@ -276,11 +276,6 @@ const valueNames: Record<string, () => [value: unknown, label: string][]> = {
     ['day', t('The last day')],
     ['week', t('The last week')],
     ['month', t('The last month')],
-  ],
-  // The switch on the screen says it the other way round.
-  wholeArticles: () => [
-    [true, t('off')],
-    [false, t('on')],
   ],
   fields: () => [
     ['title', t('Title')],

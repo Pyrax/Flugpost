@@ -177,6 +177,10 @@ test('says why an AI service cannot be connected', async () => {
   for (const provider of ['mistral', 'cloudflare'])
     await expect(connect(provider)).rejects.toThrow('could not be reached. Check your connection.')
   await expect(connect('custom', 'https://ai.exmaple/v1')).rejects.toThrow('Check the address.')
+  await expect(connect('ollama', '192.168.1.20:11434')).rejects.toThrow('both in the same Wi-Fi')
+  // On a phone, what needs a computer comes last.
+  const { providers } = await client.call('ai.state', {})
+  expect(providers.slice(-2).map(({ id }) => id)).toEqual(['ollama', 'lm-studio'])
 })
 
 test('asks the models of Cloudflare each in their own way', async () => {
@@ -514,6 +518,8 @@ test('shares an AI with everyone up to a limit for each person', async () => {
   const ask = () => member.call('chat.send', { text: 'Hello' })
   await ask()
   await expect(ask()).rejects.toThrow('monthly share')
+  // By this number, the apps know that the settings help.
+  await expect(ask()).rejects.toMatchObject({ status: 402 })
   await expect(member.call('ai.limitShared', { monthlyTokens: 0 })).rejects.toThrow()
   await client.call('ai.limitShared', { monthlyTokens: 0 })
   await ask()

@@ -73,7 +73,8 @@ export function Rules({ kind }: { kind: RuleKind }) {
                 run: async () => {
                   if (
                     await confirm({
-                      title: t('Delete {name}?', { name: rule.name }),
+                      title: t(text.remove, { name: rule.name }),
+                      text: t(text.removed),
                       action: t('Delete'),
                     })
                   )
@@ -184,7 +185,7 @@ function EditRule({
             hint={t(
               'The alert is sent only when the AI answers yes. It only reads articles with one of the words above.',
             )}
-            placeholder={t('For example: Does this affect servers that run Debian?')}
+            placeholder={t('For example: Is this about trains in Europe?')}
             value={form.question}
             onChange={(event) => change({ question: event.target.value })}
           />
@@ -205,7 +206,7 @@ function EditRule({
             <summary className="cursor-pointer font-semibold text-[0.9375rem]">
               {where.length === 0 ? t('In every feed') : t('Only in chosen feeds')}
             </summary>
-            <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
+            <div className="choices mt-2">
               {form.places.map(({ id, name, isFolder }) => (
                 <Checkbox
                   key={id}

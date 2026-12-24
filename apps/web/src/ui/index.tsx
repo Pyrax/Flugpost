@@ -1,7 +1,7 @@
 import { messageOf } from '@flugpost/app/data'
 import { number, t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
-import { ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import {
   type ComponentProps,
   type ReactNode,
@@ -130,6 +130,7 @@ export function Dialog({
   title,
   open,
   onClose,
+  onBack,
   wide,
   stays,
   children,
@@ -137,6 +138,8 @@ export function Dialog({
   title: string
   open: boolean
   onClose: () => void
+  /** Leads to the step before, also with the back button of a phone. */
+  onBack?: () => void
   wide?: boolean
   /** For something that is never shown again. A click beside it does not close it. */
   stays?: boolean
@@ -145,11 +148,14 @@ export function Dialog({
   const dialog = useRef<HTMLDialogElement>(null)
   /** Selecting text may start inside and end beside the dialog. */
   const isBeside = useRef(false)
-  /** What someone has typed would be lost with a click beside it. */
-  const hasWords = useRef(false)
+  /**
+   * The title under which someone has typed. A tap beside the dialog must not throw that away, such as a key from
+   * another app. With another title, such as the name of a new folder, it is saved.
+   */
+  const typedIn = useRef<string>(undefined)
   useEffect(() => {
+    typedIn.current = undefined
     if (open && !dialog.current?.open) {
-      hasWords.current = false
       dialog.current?.showModal()
       // The browser would choose the button that closes it. On a phone a field would open the keyboard over the text.
       if (matchMedia('(pointer: fine)').matches)
@@ -167,6 +173,7 @@ export function Dialog({
     return () => element?.close()
   }, [])
   useLayer(open, onClose)
+  useLayer(open && Boolean(onBack), onBack ?? onClose)
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a dialog by itself
     <dialog
@@ -175,11 +182,12 @@ export function Dialog({
       className={cx('dialog', wide && 'dialog-wide')}
       // A question inside of it tells this one when it closes too.
       onClose={(event) => event.target === event.currentTarget && onClose()}
-      onInput={() => {
-        hasWords.current = true
+      onInput={({ target }) => {
+        if ((target as Element).matches('form :is(textarea, input):not([type="checkbox"])'))
+          typedIn.current = title
       }}
       onPointerDown={(event) => {
-        const canClose = !stays && !hasWords.current
+        const canClose = !stays && typedIn.current !== title
         isBeside.current = canClose && event.target === event.currentTarget
       }}
       // Closing it earlier would let the tap go through to what lies below.
@@ -190,7 +198,12 @@ export function Dialog({
       {open && (
         <div className="dialog-body">
           <header className="flex items-start justify-between gap-4">
-            <h2 className="head hyphens-auto wrap-anywhere min-w-0 text-2xl">{title}</h2>
+            {onBack && (
+              <IconButton label={t('Back')} className="-ms-2.5 -me-2 flex-none" onClick={onBack}>
+                <ArrowLeft className="size-5" />
+              </IconButton>
+            )}
+            <h2 className="head hyphens-auto wrap-anywhere min-w-0 flex-1 text-2xl">{title}</h2>
             <IconButton label={t('Close')} className="flex-none" onClick={onClose}>
               <X className="size-5" />
             </IconButton>
@@ -366,10 +379,10 @@ export function Checkbox({
   children: ReactNode
 }) {
   return (
-    <label className={cx('flex items-center text-[0.9375rem]', className)}>
+    <label className={cx('flex items-center text-[0.9375rem] pointer-coarse:min-h-11', className)}>
       <input
         type="checkbox"
-        className="size-4 accent-accent"
+        className="size-4 flex-none accent-accent pointer-coarse:size-5"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />

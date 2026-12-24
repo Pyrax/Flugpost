@@ -45,6 +45,7 @@ test('says from what to what a setting changes, in the words of the settings', (
     theme: 'altitude',
     keepDays: 90,
     refreshMinutes: 45,
+    wholeArticles: true,
     digests: { topics: ['Space'], at: '07:00' },
     ai: { language: '' },
   }
@@ -53,6 +54,7 @@ test('says from what to what a setting changes, in the words of the settings', (
     theme: 'night-market',
     keepDays: 30,
     refreshMinutes: 60,
+    wholeArticles: false,
     digests: { topics: [], at: '07:00' },
     ai: { language: 'German' },
   }
@@ -62,9 +64,10 @@ test('says from what to what a setting changes, in the words of the settings', (
     'Theme: Altitude → Night market',
     'Keep read articles: 3 months → 1 month',
     'Check feeds: 45 minutes → Every hour',
+    'Load whole articles by themselves: on → off',
     // Nobody should lose something that the question did not name. The time stays the same.
     'Summaries, Topics: Space → none',
-    'AI, Rewrite other languages into: Never → German',
+    'AI, Translate titles and summaries into: Never → German',
   ])
 })
 
@@ -133,7 +136,7 @@ test('says what is lost, also when that is long', () => {
   const off = { options: { ai: { language: '' } } }
   const before = { options: { ai: { language: null } } }
   expect(askLines(asked('feeds.update', off, { before }))).toEqual([
-    ['AI, Rewrite other languages into', 'as everywhere → Never'],
+    ['AI, Translate titles and summaries into', 'as everywhere → Never'],
   ])
 })
 

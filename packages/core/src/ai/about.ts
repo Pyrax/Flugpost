@@ -72,7 +72,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (they load by themselves unless **Load whole articles on demand** is on), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. The title picture always loads, and a tap loads one that waits. Only Android knows whether it is on Wi-Fi, so other devices then always load them), how often to **Check feeds** and how long read articles stay. With **Open articles on their website**, a click on an article opens the website, and its menu still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves** is on from the start. Without it, a button in the article loads the rest, which saves mobile data), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. The title picture always loads, and a tap loads one that waits. Only Android knows whether it is on Wi-Fi, so other devices then always load them), how often to **Check feeds** and how long read articles stay. With **Open articles on their website**, a click on an article opens the website, and its menu still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
   ],
   [
     'notifications',
@@ -92,12 +92,12 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'ai',
     'AI',
-    '**Connect an AI**. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** is set from the start, **Always** rewrites every title, **Never** leaves them as they are), **Briefing on Home**, short summaries, other languages (titles and summaries of articles in another one are translated, and with **Translate whole articles**, off at the start, also the whole text as soon as someone opens the article), **Your instructions** and a limit for each month.',
+    '**Connect an AI**. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** is set from the start, **Always** rewrites every title, **Never** leaves them as they are), **Briefing on Home**, short summaries, other languages (**Translate titles and summaries into**, and with **Translate whole articles too**, off at the start, also the whole text as soon as someone opens the article), **Your instructions** and a limit for each month.',
   ],
   [
     'connections',
     'Connections',
-    `**Mailboxes** whose emails are read as feeds. Below them, send bookmarks, notes, summaries and alerts to services such as Notion, Readwise, Todoist, Slack, Telegram${kind === 'server' ? ', e-mail (if the administrator has given this server a mail server)' : ''} or a webhook, and own links for the menu of an article.`,
+    `**Mailboxes** whose emails are read as feeds. Below them, send bookmarks, notes, summaries and alerts to services such as Notion, Readwise, Todoist, Slack, Telegram${kind === 'server' ? ', email (if the administrator has given this server a mail server)' : ''} or a webhook, and own links for the menu of an article.`,
   ],
   [
     'markdown',

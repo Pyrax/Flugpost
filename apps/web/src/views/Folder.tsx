@@ -55,12 +55,12 @@ export function AiOptions({
       />
       <Field
         className="mt-3"
-        label={t('Rewrite other languages into')}
+        label={t('Translate titles and summaries into')}
         placeholder={options.language || t('Never')}
         {...language}
       />
       <Choice<string>
-        label={t('Translate whole articles')}
+        label={t('Translate whole articles too')}
         hint={problemWith(value.language || folder?.language || options.language)}
         value={answerOf(value.articles)}
         options={options.articles}
@@ -215,7 +215,7 @@ function EditFolder({
         {folder && data && (
           <fieldset className="min-w-0">
             <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
-            <div className="grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
+            <div className="choices">
               {data.feeds.map((feed) => (
                 <Checkbox
                   key={feed.id}
