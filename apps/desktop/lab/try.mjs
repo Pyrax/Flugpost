@@ -170,6 +170,19 @@ for (const [theme, mode] of [
           width: innerWidth * devicePixelRatio,
           height: innerHeight * devicePixelRatio,
         }))
+        // A tap has no movement. Whether Android sent one tells if an article opened for a reason.
+        await ask(() => {
+          window.touches_ = []
+          for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click'])
+            document.addEventListener(
+              type,
+              ({ timeStamp, clientY }) =>
+                window.touches_.push(
+                  `${type.slice(-4)} ${Math.round(timeStamp)} ${Math.round(clientY)}`,
+                ),
+              true,
+            )
+        })
         const swipe = (from, to, time) =>
           shell(
             `input swipe ${Math.round(width / 2)} ${Math.round(height * from)} ${Math.round(width / 2)} ${Math.round(height * to)} ${time}`,
@@ -177,12 +190,16 @@ for (const [theme, mode] of [
         swipe(0.7, 0.45, 450)
         await sleep(300)
         const top = await ask(() => document.querySelector('.home').scrollTop)
+        const touches = () => ask(() => window.touches_.splice(0).join(', ').slice(0, 900))
+        log('touches', await touches())
         await snap(`p-${name}`, 500)
         swipe(0.7, 0.3, 350)
         await sleep(900)
+        log('touches', await touches())
         const far = await ask(() => document.querySelector('.home').scrollTop)
         swipe(0.3, 0.8, 350)
         await sleep(1500)
+        log('touches', await touches())
         log('Home at', top, far, await ask(() => document.querySelector('.home').scrollTop))
         check(top > 50 && far > top, 'Home did not scroll')
       })
