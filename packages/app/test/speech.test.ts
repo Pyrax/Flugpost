@@ -13,6 +13,7 @@ import {
   speech,
   split,
   stopListening,
+  waitToListen,
 } from '../src/speech.ts'
 
 test('A text is read out in portions of whole sentences', () => {
@@ -84,6 +85,19 @@ test('Pausing keeps the place, and nothing is spoken twice at once', async () =>
   expect(spoken).toEqual(['Title', 'One.', 'One.', 'Two.', 'Three.'])
   await next()
   expect(speech.get()).toBeUndefined()
+})
+
+test('Whoever waits for a text no longer hears it after a stop, or after they chose something else', () => {
+  setVoice({ read() {}, pause() {}, stop() {} })
+  const first = waitToListen()
+  expect(first.signal.aborted).toBe(false)
+  const second = waitToListen()
+  expect(first.signal.aborted).toBe(true)
+  listen({ place: { view: 'home' }, title: 'Briefing', text: 'Something else.' })
+  expect(second.signal.aborted).toBe(true)
+  const third = waitToListen()
+  stopListening()
+  expect(third.signal.aborted).toBe(true)
 })
 
 test('A phone can pause by itself and go on, and what it says about an earlier text does not count', () => {
