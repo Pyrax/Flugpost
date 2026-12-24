@@ -9,6 +9,7 @@ Everything runs in an account that belongs to you. The free plan is enough for a
 From the command line it is the same:
 
 ```sh
+npm install --global pnpm@12
 pnpm install && pnpm build
 pnpm run deploy
 ```

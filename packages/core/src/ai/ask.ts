@@ -35,7 +35,7 @@ export function ask(system: System, target: Model, question: Question): Promise<
     wait = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        reject(new UserError('The AI did not answer within five minutes.'))
+        reject(new UserError('The AI did not answer within five minutes.', 503))
         // A model on the own computer would go on with an answer that nobody waits for.
         ending.abort()
       }, patience)

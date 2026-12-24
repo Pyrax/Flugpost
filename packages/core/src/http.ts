@@ -14,7 +14,7 @@ export interface HttpResponse {
 }
 
 export interface HttpOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'PROPFIND' | 'MKCOL'
+  method?: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'PROPFIND' | 'MKCOL'
   headers?: Record<string, string>
   body?: string
   maxBytes?: number

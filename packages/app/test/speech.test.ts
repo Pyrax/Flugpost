@@ -3,9 +3,11 @@ import { expect, test } from 'vitest'
 import { guessLanguage, langOf } from '../src/content.ts'
 import { preferOriginal } from '../src/original.ts'
 import {
+  type Heard,
   listen,
   listenToArticle,
   pause,
+  sayInParts,
   setVoice,
   skip,
   speech,
@@ -18,6 +20,18 @@ test('A text is read out in portions of whole sentences', () => {
   const parts = split(`${long}\n***\nVersion 2.4 is out!`, 100)
   expect(parts.every((part) => part.length <= 100 && /[.!]$/.test(part))).toBe(true)
   expect(parts.join(' ')).toBe(`${long.trim()} Version 2.4 is out!`)
+})
+
+test('A text without a full stop is cut, because Android refuses long ones', () => {
+  const words = 'and then they said something else '.repeat(200)
+  const hindi = `${'यह एक वाक्य है। '.repeat(300)}`
+  const letters = '東'.repeat(2500)
+  for (const text of [words, hindi, letters]) {
+    const parts = split(text)
+    expect(Math.max(...parts.map((part) => part.length))).toBeLessThanOrEqual(1001)
+    expect(parts.join('').replace(/\s/g, '')).toBe(text.replace(/\s/g, ''))
+  }
+  expect(split(hindi)[0]?.length).toBeLessThanOrEqual(220)
 })
 
 test('The voice follows the language of the text, not the settings', () => {
@@ -46,15 +60,13 @@ test('A text says more about its language than the feed does', () => {
 test('Pausing keeps the place, and nothing is spoken twice at once', async () => {
   const spoken: string[] = []
   let done: (() => void) | undefined
-  setVoice({
-    say: (text) => {
-      spoken.push(text)
-      return new Promise((resolve) => {
-        done = () => resolve(true)
-      })
-    },
-    stop: () => done?.(),
-  })
+  const say = (text: string) => {
+    spoken.push(text)
+    return new Promise<boolean>((resolve) => {
+      done = () => resolve(true)
+    })
+  }
+  setVoice(sayInParts(say, () => done?.()))
   const next = async () => {
     done?.()
     await new Promise((resolve) => setTimeout(resolve))
@@ -71,6 +83,39 @@ test('Pausing keeps the place, and nothing is spoken twice at once', async () =>
   await next()
   expect(spoken).toEqual(['Title', 'One.', 'One.', 'Two.', 'Three.'])
   await next()
+  expect(speech.get()).toBeUndefined()
+})
+
+test('A phone can pause by itself and go on, and what it says about an earlier text does not count', () => {
+  const said: string[] = []
+  let tell: (news: Heard) => void = () => {}
+  setVoice({
+    read({ title, at }, _rate, next) {
+      said.push(`${title} ${at}`)
+      tell = next
+    },
+    pause: () => said.push('pause'),
+    stop: () => said.push('stop'),
+  })
+  listen({ place: { article: 'a' }, title: 'First', text: 'One.\nTwo.' })
+  tell({ at: 1 })
+  // A call comes in.
+  tell({ at: 1, isPaused: true })
+  expect(speech.get()).toMatchObject({ at: 1, isPaused: true })
+  tell({ at: 1, isPaused: false })
+  expect(speech.get()?.isPaused).toBe(false)
+  pause(true)
+  pause(false)
+  expect(said).toEqual(['First 0', 'pause', 'First 1'])
+  // Someone goes on from the lock screen.
+  pause(true)
+  tell({ at: 2, isPaused: false })
+  expect(speech.get()).toMatchObject({ at: 2, isPaused: false })
+  const old = tell
+  listen({ place: { article: 'b' }, title: 'Second', text: 'One.' })
+  old({ at: 2 })
+  expect(speech.get()).toMatchObject({ title: 'Second', at: 0 })
+  tell('over')
   expect(speech.get()).toBeUndefined()
 })
 

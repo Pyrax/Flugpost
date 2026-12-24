@@ -1,3 +1,4 @@
+import { beginning } from './content/text.ts'
 import type { Put, Statement } from './db.ts'
 
 /** Shown to people and to AIs, so both know what a search can do. */
@@ -171,7 +172,7 @@ export const indexStatement = (
 ): Statement => ({
   sql: `INSERT OR REPLACE INTO articles_fts (rowid, title, excerpt, content)
     VALUES (ifnull((SELECT n FROM articles WHERE id = ?), 0), ?, ?, ?)`,
-  params: [id, title, excerpt, text.slice(0, 50_000)],
+  params: [id, title, excerpt, beginning(text, 50_000)],
 })
 
 /** The same for one that may not be there, or that has another text there. */
@@ -183,5 +184,5 @@ export const indexMissingStatement = (
 ): Statement => ({
   sql: `INSERT INTO articles_fts (rowid, title, excerpt, content)
     SELECT rowid, ?, ?, ? FROM articles WHERE id = ? AND rowid NOT IN (SELECT rowid FROM articles_fts WHERE rowid = articles.rowid)`,
-  params: [title, excerpt, text.slice(0, 50_000), id],
+  params: [title, excerpt, beginning(text, 50_000), id],
 })

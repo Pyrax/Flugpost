@@ -1,12 +1,14 @@
+import { chatPanel } from '@flugpost/app/chat'
 import { useEffect } from 'react'
 import { finishMoves } from './moves.ts'
+import { isNarrow } from './platform.ts'
 import { useRoute } from './router.ts'
 import { mode } from './theme.ts'
 import { wait } from './wait.ts'
 
 /** The Android app around this page, see MainActivity.kt in apps/desktop. A browser and the desktop app have none. */
 interface Shell {
-  /** What the bars of Android cover: top, right, bottom and left. */
+  /** What the bars of Android cover: top, right, bottom and left. Then the height of the keyboard. */
   insets(): string
   /** Where the page has to go at the start. Later an event "arrival" brings it along. */
   takePath(): string
@@ -24,28 +26,36 @@ if (shell) {
   root.dataset.shell = 'android'
   const fit = () => {
     const sizes = shell.insets().split(' ')
-    for (const [index, size] of sizes.entries())
-      root.style.setProperty(`--inset-${sides[index]}`, `${size}px`)
+    for (const [index, side] of sides.entries())
+      root.style.setProperty(`--inset-${side}`, `${sizes[index]}px`)
     // The thin line for gestures has half the height of the three buttons.
     root.toggleAttribute('data-buttons', Number(sizes[2]) > 40)
+    root.toggleAttribute('data-keyboard', Number(sizes[4]) > 0)
   }
   fit()
   addEventListener('insets', fit)
   // The keyboard makes the page smaller. The field that it writes in stays in sight.
   addEventListener('resize', () => {
     const field = document.activeElement
-    const isWriting = Boolean(field?.matches('input, textarea'))
-    root.toggleAttribute('data-keyboard', isWriting && innerHeight < screen.height * 0.75)
-    if (isWriting) field?.scrollIntoView({ block: 'nearest' })
+    if (field?.matches('input, textarea')) field.scrollIntoView({ block: 'nearest' })
   })
+}
+
+let brush: CanvasRenderingContext2D | null | undefined
+
+/** Red, green and blue of any color of CSS. The theme of a plugin may write it as "oklch(…)". */
+function mix(color: string): number[] {
+  brush ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  if (!brush) return []
+  brush.clearRect(0, 0, 1, 1)
+  brush.fillStyle = color.trim()
+  brush.fillRect(0, 0, 1, 1)
+  return [...brush.getImageData(0, 0, 1, 1).data.slice(0, 3)]
 }
 
 /** Whether an element writes in a color that is closer to black than to white. */
 function writesDark(element: Element | null): boolean {
-  const [red = 0, green = 0, blue = 0] =
-    getComputedStyle(element ?? document.body)
-      .color.match(/[\d.]+/g)
-      ?.map(Number) ?? []
+  const [red = 0, green = 0, blue = 0] = mix(getComputedStyle(element ?? document.body).color)
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 140
 }
 
@@ -72,16 +82,20 @@ export function showBars(): void {
   if (!shell) return
   const above =
     document.querySelector('.large[open]') ??
+    (isNarrow() ? document.querySelector('.chat-panel') : undefined) ??
     document.querySelector('.app[data-alone] .reader-tools') ??
     document.querySelector('.top')
-  const ground = getComputedStyle(document.documentElement).getPropertyValue('--bg')
-  shell.bars(writesDark(above), writesDark(document.body), ground)
+  const ground = mix(getComputedStyle(document.documentElement).getPropertyValue('--bg'))
+  const code = `#${ground.map((part) => part.toString(16).padStart(2, '0')).join('')}`
+  shell.bars(writesDark(above), writesDark(document.body), code)
 }
 
 export function useShell(isReady: boolean): void {
-  // Both change the colors on the page.
+  // These change the colors on the page.
   useRoute()
   mode.use()
+  // On a phone the assistant covers the whole page.
+  chatPanel.use()
   useEffect(() => {
     if (!shell || !isReady) return
     // Waits for the styles of a new screen or theme.

@@ -63,6 +63,9 @@ export function excerpt(text: string, max = 280): string {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 40)).replace(/[\s,;:.–\ud800-\udbff-]+$/, '')}…`
 }
 
+/** The beginning of a text. Half an emoji at the end would be no letter at all, and some parts of the app refuse it. */
+export const beginning = (text: string, most: number) => text.slice(0, most).toWellFormed()
+
 /** Counts words. Chinese, Japanese and Thai have no spaces, so there about two characters make a word. */
 export function countWords(text: string): number {
   const dense = text.match(/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/g)?.length ?? 0

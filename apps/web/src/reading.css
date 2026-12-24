@@ -194,7 +194,7 @@
 .speech {
   position: fixed;
   z-index: 40;
-  inset: auto 1.25rem calc(1.25rem + var(--inset-bottom)) auto;
+  inset: auto calc(1.25rem + var(--inset-right)) calc(1.25rem + var(--inset-bottom)) auto;
   display: flex;
   /* Where nothing would be left of the title beside the buttons, it stands above them. */
   flex-wrap: wrap;

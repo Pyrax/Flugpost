@@ -94,7 +94,7 @@ export class Lines {
 
   private async more(): Promise<Uint8Array<ArrayBuffer>> {
     const part = await inTime(this.wire.receive())
-    if (part.length === 0) throw new UserError('The mail server ended the connection.')
+    if (part.length === 0) throw new NoServer('The mail server ended the connection.')
     return new Uint8Array(part)
   }
 }
@@ -110,7 +110,10 @@ function joined(parts: Uint8Array[], size: number): Uint8Array {
   return all
 }
 
-export class TooLate extends UserError {}
+/** It gave no answer at all, which can also mean that this device is offline. */
+export class NoServer extends UserError {}
+
+export class TooLate extends NoServer {}
 
 /** Nobody waits for ever for a server that says nothing. */
 export async function inTime<T>(work: Promise<T>, time = patience): Promise<T> {

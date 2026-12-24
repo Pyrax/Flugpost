@@ -16,7 +16,7 @@ import { useWriting } from '@flugpost/app/writing'
 import { ArrowUp, Check, History, Maximize2, Plus, Trash2, X } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Confirm } from '../app/parts.tsx'
-import { isNarrow, isTouch } from '../app/platform.ts'
+import { isTouch, useNarrow } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
 import { drawn } from '../app/wait.ts'
 import { AiText } from '../reading/Content.tsx'
@@ -293,7 +293,7 @@ function ChatTools({ page }: { page?: boolean }) {
 /** The assistant next to the article, so both stay visible. */
 export function ChatPanel() {
   // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone.
-  const coversAll = isNarrow()
+  const coversAll = useNarrow()
   useLayer(coversAll, closeChat)
   // Before the field in it takes the focus.
   useLayoutEffect(() => {

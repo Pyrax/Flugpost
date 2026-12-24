@@ -1,7 +1,6 @@
 import { chatPanel, closeChat, openChat } from '@flugpost/app/chat'
 import { queries, queryOf, useClient } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { useRefresh } from '@flugpost/app/lists'
 import { canListen, pause, speech } from '@flugpost/app/speech'
 import { rememberUndo, toast, undoLast } from '@flugpost/app/toast'
 import { useEffect, useRef } from 'react'
@@ -10,7 +9,7 @@ import { useArticleActions } from '../reading/actions.ts'
 import { noteEditor, sendTo, useTextSize } from '../reading/open.tsx'
 import { focused, openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder } from '../reading/Tree.tsx'
-import { openFeeds } from '../reading/trouble.tsx'
+import { useCheck } from '../reading/trouble.tsx'
 import { platform } from './platform.ts'
 import { goBack, isList, navigate, pageBox, type Route, useRoute } from './router.ts'
 
@@ -119,7 +118,7 @@ export function useShortcuts(help: () => void) {
   const route = useRoute()
   const client = useClient()
   const actions = useArticleActions()
-  const refresh = useRefresh(openFeeds)
+  const check = useCheck()
   const textSize = useTextSize()
   /** The open article, or the one that has the focus in a list. */
   const here = () => route.article ?? focused()
@@ -154,7 +153,7 @@ export function useShortcuts(help: () => void) {
     field()?.select()
   }
   useKeys({
-    ...windowKeys(() => void refresh(), search),
+    ...windowKeys(check, search),
     j: () => openNext(1),
     k: () => openNext(-1),
     ArrowDown: (event) => focusRow(event, 1),
@@ -210,10 +209,11 @@ export function useShortcuts(help: () => void) {
       openChat({ articleId: here() })
     },
     c: () => press('[data-compare]'),
+    e: () => press('[data-edits]'),
     '+': () => textSize.more?.(),
     '-': () => textSize.less?.(),
     A: () => press('[data-mark-all]'),
-    r: () => void refresh(),
+    r: check,
     z: () => {
       if (!undoLast()) toast(t('Nothing to undo'))
     },
