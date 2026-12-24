@@ -1,6 +1,9 @@
 import { type Client, createEngine, type Db, forUser, type Http, type Input } from '@flugpost/core'
 import { escapeHtml } from '@flugpost/core/content/text'
-import { demoAi } from './ai.ts'
+import type { Context } from '@flugpost/core/context'
+import { writeOpml } from '@flugpost/core/opml'
+import { saveValue } from '@flugpost/core/settings'
+import { demoAi, wait } from './ai.ts'
 import { type DemoItem, feeds as today } from './content.ts'
 import { interest, pastItems } from './past.ts'
 
@@ -46,10 +49,8 @@ function rss(
       .join('')}</channel></rss>`
 }
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
 /** The demo has an AI from the start, so that nobody has to connect one. */
-async function connectAi(db: Db, now: number): Promise<void> {
+async function connectAi(context: Context): Promise<void> {
   const connection = {
     id: 'demo',
     provider: 'custom',
@@ -57,16 +58,8 @@ async function connectAi(db: Db, now: number): Promise<void> {
     baseUrl: 'https://ai.demo.example/v1',
   }
   const role = (model: string) => ({ connection: 'demo', model })
-  await db.run(
-    "INSERT OR REPLACE INTO settings (user_id, key, value, updated_at) VALUES ('local', 'secret:ai', ?, ?)",
-    [
-      JSON.stringify({
-        connections: [connection],
-        roles: { texts: role('demo-small'), chat: role('demo-large') },
-      }),
-      now,
-    ],
-  )
+  const roles = { texts: role('demo-small'), chat: role('demo-large') }
+  await saveValue(context, 'secret:ai', { connections: [connection], roles })
 }
 
 /** What the AI made of an article. */
@@ -157,16 +150,12 @@ export async function startEngine({
     now,
   })
   const client = engine.client()
+  const context = forUser(engine.system, 'local', 'owner')
   await client.call('settings.update', settings)
   if (empty) return client
 
-  const outlines = [...Map.groupBy(feeds, ({ folder }) => folder)]
-    .map(
-      ([folder, list]) =>
-        `<outline text="${folder}">${list.map(({ title, host }) => `<outline type="rss" text="${escapeHtml(title)}" xmlUrl="${feedUrl(host)}"/>`).join('')}</outline>`,
-    )
-    .join('')
-  await client.call('feeds.import', { opml: `<opml version="2.0"><body>${outlines}</body></opml>` })
+  const list = feeds.map(({ title, host, folder }) => ({ title, url: feedUrl(host), folder }))
+  await client.call('feeds.import', { opml: writeOpml(list, new Date(started)) })
   await client.call('rules.save', {
     kind: 'alert',
     name: 'Security flaws',
@@ -183,7 +172,7 @@ export async function startEngine({
 
   const { articles } = await client.call('articles.list', { limit: 200 })
   const find = (title: string) => articles.find((article) => article.title === title)?.id
-  await connectAi(db, now())
+  await connectAi(context)
   await client.call('settings.update', { ai: { language: 'English' }, list: { image: true } })
   await readBefore(client, db, find, now())
   await db.run('UPDATE subscriptions SET added_at = ?', [now() - 40 * 24 * hour])
@@ -200,18 +189,9 @@ export async function startEngine({
   await client.call('summaries.create', { period: 'day' })
   // The summary of today is there already, so the schedule begins tomorrow.
   const { timeZone } = await client.call('settings.get', {})
-  await db.run(
-    "INSERT OR REPLACE INTO settings (user_id, key, value, updated_at) VALUES ('local', 'device:digests', ?, ?)",
-    [
-      JSON.stringify({
-        date: new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' }).format(now()),
-        failures: 0,
-        isDone: true,
-      }),
-      now(),
-    ],
-  )
-  forUser(engine.system, 'local', 'owner').changed('articles', 'feeds', 'settings', 'ai')
+  const date = new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' }).format(now())
+  await saveValue(context, 'device:digests', { date, failures: 0, isDone: true })
+  context.changed('articles', 'feeds', 'settings', 'ai')
   setInterval(() => void engine.tick().catch(() => {}), 60_000)
   void engine.tick()
   return client

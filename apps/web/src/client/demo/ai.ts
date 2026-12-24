@@ -1,7 +1,7 @@
 import type { Host } from '@flugpost/core'
 import { demoBriefing, demoComparisons, demoSummary } from './content.ts'
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 type Message = {
   role: string
