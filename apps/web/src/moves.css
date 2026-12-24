@@ -47,6 +47,7 @@
   }
   .main .article {
     position: fixed !important;
+    z-index: 10;
     inset: 0;
   }
 }

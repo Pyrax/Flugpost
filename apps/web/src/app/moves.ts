@@ -68,7 +68,7 @@ function cutOf(element: HTMLElement | undefined): string {
 }
 
 /** Milliseconds that a tap may take until the next page is there. A slow page shows itself how far it is. */
-const patience = 250
+const patience = 400
 let latest = 0
 
 /** What moves in by itself is in its place at once. The depth of the pictures follows the page and not the clock. */
