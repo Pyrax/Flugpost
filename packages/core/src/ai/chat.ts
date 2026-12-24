@@ -152,21 +152,34 @@ function stepOf(
 }
 
 /** The chats that are being answered right now. */
-const answering = new Set<string>()
+const answering = new Map<string, AbortController>()
+const keyOf = ({ userId }: Context, chatId: string) => `${userId} ${chatId}`
 
-async function answerIn(context: Context, chatId: string, work: () => Promise<unknown>) {
-  answering.add(chatId)
+/** Works on an answer until it is finished or nobody wants it any more. */
+async function answerIn(
+  context: Context,
+  chatId: string,
+  work: (signal: AbortSignal) => Promise<unknown>,
+): Promise<void> {
+  const key = keyOf(context, chatId)
+  const ending = new AbortController()
+  answering.set(key, ending)
   try {
-    await work()
+    await work(ending.signal)
+  } catch (error) {
+    if (!ending.signal.aborted) throw error
   } finally {
-    answering.delete(chatId)
+    if (answering.get(key) === ending) answering.delete(key)
     context.changed('chats')
   }
 }
 
+export const stopAnswer = (context: Context, chatId: string) =>
+  answering.get(keyOf(context, chatId))?.abort()
+
 /** Whether a chat ends without an answer and none is on its way: it failed, or the app was closed too early. */
-const isUnanswered = (chatId: string, stored: Stored[]) =>
-  !answering.has(chatId) && stored.length > 0 && stored.at(-1)?.role !== 'assistant'
+const isUnanswered = (context: Context, chatId: string, stored: Stored[]) =>
+  !answering.has(keyOf(context, chatId)) && stored.length > 0 && stored.at(-1)?.role !== 'assistant'
 
 /** In the order in which it happened, so that nothing new ever appears above what a person reads already. */
 export async function readChat(
@@ -197,7 +210,7 @@ export async function readChat(
     messages: shown.filter(
       ({ text, steps, pending }) => text.trim() || steps.length > 0 || pending,
     ),
-    isUnanswered: isUnanswered(chatId, stored),
+    isUnanswered: isUnanswered(context, chatId, stored),
   }
 }
 
@@ -224,13 +237,14 @@ export async function send(
   const stored = await readStored(context, chatId)
   // Who asks the same once more after a failure wants an answer, and not the question twice.
   const isAgain =
-    isUnanswered(chatId, stored) && text === stored.findLast(({ role }) => role === 'user')?.text
-  await answerIn(context, chatId, async () => {
+    isUnanswered(context, chatId, stored) &&
+    text === stored.findLast(({ role }) => role === 'user')?.text
+  await answerIn(context, chatId, async (signal) => {
     // A new message instead of an answer to a question means no.
     await settle(context, registry, chatId, [])
     if (!isAgain) await append(context, chatId, { role: 'user', text })
     context.changed('chats')
-    await think(context, registry, chatId)
+    await think(context, registry, chatId, signal)
   })
   return { chatId }
 }
@@ -242,8 +256,9 @@ export async function confirm(
   chatId: string,
   callIds: string[],
 ): Promise<void> {
-  await answerIn(context, chatId, async () => {
-    if (await settle(context, registry, chatId, callIds)) await think(context, registry, chatId)
+  await answerIn(context, chatId, async (signal) => {
+    if (await settle(context, registry, chatId, callIds))
+      await think(context, registry, chatId, signal)
   })
 }
 
@@ -275,7 +290,12 @@ async function settle(
   return true
 }
 
-async function think(context: Context, registry: Registry, chatId: string): Promise<void> {
+async function think(
+  context: Context,
+  registry: Registry,
+  chatId: string,
+  signal: AbortSignal,
+): Promise<void> {
   const settings = await readSettings(context.db, context.userId)
   const chat = await first<{ articleId: string | null }>(
     context.db,
@@ -289,8 +309,11 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
     const messages = trim(await withoutHidden(context, await readStored(context, chatId)))
     const typed = typedIn(messages)
     const messageId = newId(context.now())
-    const say = (text: string) =>
+    let written = ''
+    const say = (text: string) => {
+      written += text
       context.emit({ type: 'chat', chatId, messageId, text, userId: context.userId })
+    }
     say('')
     const answer = await askFor(context, context.userId, 'chat', 'chat', {
       system,
@@ -298,6 +321,12 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
       tools,
       maxTokens: 4000,
       onText: say,
+      signal,
+    }).catch(async (error) => {
+      // Someone who stops an answer has read its beginning.
+      if (signal.aborted && written.trim())
+        await append(context, chatId, { role: 'assistant', text: written }, messageId)
+      throw error
     })
     const pending = await questionsIn(context, registry, answer.calls, typed)
     const message: Stored = {

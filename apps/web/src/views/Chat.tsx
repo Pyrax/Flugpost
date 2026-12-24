@@ -13,8 +13,8 @@ import { useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
-import { ArrowUp, Check, History, Maximize2, Plus, Trash2, X } from 'lucide-react'
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowUp, Check, History, Maximize2, Plus, Square, Trash2, X } from 'lucide-react'
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { softly } from '../app/moves.ts'
 import { Confirm } from '../app/parts.tsx'
 import { isNarrow, isTouch } from '../app/platform.ts'
@@ -35,6 +35,7 @@ function Chat({ page }: { page?: boolean }) {
     { enabled: Boolean(about) },
   )
   const send = useSend()
+  const run = useRun()
   const [text, setText] = useState('')
   const talk = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -68,28 +69,7 @@ function Chat({ page }: { page?: boolean }) {
     if (!(await send(value.trim()))) setText((now) => now || value)
   }
 
-  if (ai && !ready)
-    return (
-      <div className="grid gap-4 p-6">
-        <p className="head text-xl">{t('Connect an AI to use the assistant')}</p>
-        <p className="text-muted leading-relaxed">
-          {t(
-            'It answers questions about your articles, compares outlets, and can set up feeds, folders, alerts and settings for you. It asks before every change. There are free ways to connect one.',
-          )}
-        </p>
-        <Button
-          look="solid"
-          className="justify-self-start"
-          onClick={() => {
-            chatPanel.set({ open: false })
-            navigate({ view: 'settings', id: 'ai' })
-          }}
-        >
-          {t('Connect an AI')}
-        </Button>
-      </div>
-    )
-
+  if (ai && !ready) return <WithoutAi />
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col', page && 'mx-auto w-full max-w-3xl')}>
       <div
@@ -132,20 +112,21 @@ function Chat({ page }: { page?: boolean }) {
         )}
         {turns.map((turn, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: turns are only ever added
-          <TurnView key={index} turn={turn} />
+          <TurnView key={index} turn={turn}>
+            {unanswered && index === turns.length - 1 && (
+              <p className="text-[0.9375rem] text-muted" role="status">
+                {t('This question has no answer.')}{' '}
+                <button
+                  type="button"
+                  className="ms-1 text-accent underline-offset-4 hover:underline"
+                  onClick={() => void submit(unanswered)}
+                >
+                  {t('Ask again')}
+                </button>
+              </p>
+            )}
+          </TurnView>
         ))}
-        {unanswered && (
-          <p className="mt-5 text-[0.9375rem] text-muted" role="status">
-            {t('This question has no answer.')}{' '}
-            <button
-              type="button"
-              className="ms-1 text-accent underline-offset-4 hover:underline"
-              onClick={() => void submit(unanswered)}
-            >
-              {t('Ask again')}
-            </button>
-          </p>
-        )}
       </div>
       <form
         className="flex-none border-line border-t p-3"
@@ -170,22 +151,60 @@ function Chat({ page }: { page?: boolean }) {
               }
             }}
           />
-          <Button
-            look="solid"
-            type="submit"
-            aria-label={t('Send')}
-            disabled={!text.trim() || isBusy}
-            className="!px-2.5"
-          >
-            <ArrowUp className="size-5" />
-          </Button>
+          {isBusy && chatId ? (
+            <Button
+              look="solid"
+              aria-label={t('Stop')}
+              className="!px-2.5"
+              onClick={() => void run('chat.stop', { chatId })}
+            >
+              <Square className="size-5 fill-current" />
+            </Button>
+          ) : (
+            <Button
+              look="solid"
+              type="submit"
+              aria-label={t('Send')}
+              disabled={!text.trim() || isBusy}
+              className="!px-2.5"
+            >
+              <ArrowUp className="size-5" />
+            </Button>
+          )}
         </div>
       </form>
     </div>
   )
 }
 
-const TurnView = ({ turn: { question, answers } }: { turn: Turn }) => (
+const WithoutAi = () => (
+  <div className="grid gap-4 p-6">
+    <p className="head text-xl">{t('Connect an AI to use the assistant')}</p>
+    <p className="text-muted leading-relaxed">
+      {t(
+        'It answers questions about your articles, compares outlets, and can set up feeds, folders, alerts and settings for you. It asks before every change. There are free ways to connect one.',
+      )}
+    </p>
+    <Button
+      look="solid"
+      className="justify-self-start"
+      onClick={() => {
+        chatPanel.set({ open: false })
+        navigate({ view: 'settings', id: 'ai' })
+      }}
+    >
+      {t('Connect an AI')}
+    </Button>
+  </div>
+)
+
+const TurnView = ({
+  turn: { question, answers },
+  children,
+}: {
+  turn: Turn
+  children?: ReactNode
+}) => (
   <section className="turn">
     <p className="max-w-[85%] justify-self-end whitespace-pre-wrap rounded-ui bg-raised px-4 py-2.5 leading-relaxed">
       {question}
@@ -193,6 +212,7 @@ const TurnView = ({ turn: { question, answers } }: { turn: Turn }) => (
     {answers.map((answer) => (
       <Answer key={answer.id} {...answer} />
     ))}
+    {children}
   </section>
 )
 

@@ -1,6 +1,6 @@
 import { type System, UserError } from '../context.ts'
 import { inShort } from './about.ts'
-import { type Answer, estimate, noAi, type Question } from './answer.ts'
+import { type Answer, estimate, noAi, type Question, stopped } from './answer.ts'
 import { askClaude } from './anthropic.ts'
 import { type AiRole, type Model, modelFor } from './connections.ts'
 import { askDevice, isSmall, problemOfDevice } from './device.ts'
@@ -22,10 +22,17 @@ export function ask(system: System, target: Model, question: Question): Promise<
     openai: askOpenAi,
     ollama: askOllama,
   }
+  if (question.signal?.aborted) return Promise.reject(stopped())
   const ending = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   let wait = () => {}
-  const tooLong = new Promise<never>((_, reject) => {
+  const over = new Promise<never>((_, reject) => {
+    // A model on the own computer would go on with an answer that nobody waits for, and others cost more.
+    const end = (reason: UserError) => {
+      reject(reason)
+      ending.abort()
+    }
+    question.signal?.addEventListener('abort', () => end(stopped()))
     if (isSmall(target)) {
       // The phone has held the app still in the meantime.
       timer = setTimeout(() => reject(problemOfDevice('asleep')), patienceWithPhone)
@@ -34,11 +41,10 @@ export function ask(system: System, target: Model, question: Question): Promise<
     // Slow computers write longer than that, but they do not stay silent.
     wait = () => {
       clearTimeout(timer)
-      timer = setTimeout(() => {
-        reject(new UserError('The AI did not answer within five minutes.'))
-        // A model on the own computer would go on with an answer that nobody waits for.
-        ending.abort()
-      }, patience)
+      timer = setTimeout(
+        () => end(new UserError('The AI did not answer within five minutes.')),
+        patience,
+      )
     }
     wait()
   })
@@ -51,7 +57,7 @@ export function ask(system: System, target: Model, question: Question): Promise<
     onSign: () => ending.signal.aborted || wait(),
     signal: ending.signal,
   }
-  return Promise.race([askOne[target.provider.kind](system, target, asked), tooLong]).finally(() =>
+  return Promise.race([askOne[target.provider.kind](system, target, asked), over]).finally(() =>
     clearTimeout(timer),
   )
 }

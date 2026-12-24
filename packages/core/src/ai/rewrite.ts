@@ -1,6 +1,6 @@
 import { countWords } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
-import { noAi, noUse, type Question, readJson } from './answer.ts'
+import { noAi, noUse, type Question, readJson, stopped } from './answer.ts'
 import { askFor } from './ask.ts'
 import { modelFor } from './connections.ts'
 import { isAboutText, isSmall, problemOfDevice } from './device.ts'
@@ -39,12 +39,9 @@ interface Follower {
   onTitle(title: Omit<Rewritten, 'content'>): Promise<unknown>
   /** All paragraphs that are finished. */
   onText(text: string): void
-  /** Asked before each part of a long text. The answer may take a while when something else comes first. */
+  /** Asked before each part of a long text. What is there of it stays for the next time. The answer may take a while when something else comes first. */
   isWanted(): Promise<boolean>
 }
-
-/** Nobody waits for this text right now. What is there of it stays for the next time. */
-const stopped = () => new UserError('Flugpost stopped writing this text.', 409)
 
 export interface Rewritten {
   /** Only a translation has a new one. */

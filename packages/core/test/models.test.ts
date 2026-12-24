@@ -177,6 +177,35 @@ test('keeps a question that got no answer, and asks it again without a copy', as
   })
 })
 
+test('keeps what was read when somebody stops an answer, and says nothing about a deleted chat', async () => {
+  const part = JSON.stringify({ choices: [{ delta: { content: 'Some words' } }] })
+  const start = new TextEncoder().encode(`data: ${part}\n\n`)
+  const headers = { 'Content-Type': 'text/event-stream' }
+  // It never ends by itself.
+  const reply = () =>
+    new Response(new ReadableStream({ start: (parts) => parts.enqueue(start) }), { headers })
+  const { client } = await connected('mistral', { reply })
+  const sendUntil = async (hasRead: boolean, end: (chatId: string) => Promise<unknown>) => {
+    const stop = client.subscribe((event) => {
+      if (event.type === 'chat' && Boolean(event.text) === hasRead) void end(event.chatId)
+    })
+    const { chatId } = await client.call('chat.send', { text: 'Hi' })
+    stop()
+    return client.call('chat.get', { id: chatId })
+  }
+  const stop = (chatId: string) => client.call('chat.stop', { chatId })
+  expect(await sendUntil(true, stop)).toMatchObject({
+    messages: [{ text: 'Hi' }, { text: 'Some words' }],
+    isUnanswered: false,
+  })
+  expect(await sendUntil(false, stop)).toMatchObject({
+    messages: [{ text: 'Hi' }],
+    isUnanswered: true,
+  })
+  const remove = (id: string) => client.call('chat.remove', { id })
+  await expect(sendUntil(true, remove)).rejects.toThrow('no longer exists')
+})
+
 test('sends each service the history of a chat as it wants it', async () => {
   const call = (thoughts?: string) => ({
     choices: [

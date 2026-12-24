@@ -102,6 +102,9 @@ const meanings: [status: number[], words: RegExp, text: string][] = [
 const ofConnection = (text: string) => new UserError(text, 503)
 export const brokenOff = () => ofConnection('The AI service broke off its answer. Try again.')
 
+/** Nobody waits for this text right now. */
+export const stopped = () => new UserError('Flugpost stopped writing this text.', 409)
+
 /** Sends a question to a service, and tells in words when it does not get there. */
 export async function send({ host }: System, url: string, init: RequestInit): Promise<Response> {
   try {
