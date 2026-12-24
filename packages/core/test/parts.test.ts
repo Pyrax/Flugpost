@@ -12,6 +12,8 @@ const pages = {
     ['One', 'Two', 'Three', 'Four'].map((title, index) => ({ title, age: index + 1 })),
   ),
 }
+/** The feed is short, so a server that comes later never sees the other articles. */
+const later = { [feed]: rss('Alpha', [{ title: 'One' }]) }
 const day = 24 * 60
 type Device = Awaited<ReturnType<typeof setup>>
 
@@ -20,6 +22,8 @@ const idOf = async ({ client }: Device, name: string) =>
     ?.id as string
 const unread = async ({ client }: Device) =>
   (await client.call('articles.list', { view: 'unread' })).articles.map(({ title }) => title)
+const bookmarks = async ({ client }: Device) =>
+  (await client.call('articles.list', { view: 'bookmarks' })).articles.map(({ title }) => title)
 const read = async (device: Device, name: string) =>
   device.client.call('articles.mark', { ids: [await idOf(device, name)], read: true })
 const sync = async ({ client }: Device) =>
@@ -179,8 +183,7 @@ test('what a rule bookmarks reaches a device that comes too late for the article
     laptop.pages[feed] = rss('Alpha', [{ title: 'A new harbour' }])
     await laptop.client.call('feeds.refresh', {})
     for (const one of [laptop, phone]) await sync(one)
-    const { articles } = await phone.client.call('articles.list', { view: 'bookmarks' })
-    expect(articles.map(({ title }) => title)).toEqual(['A new harbour'])
+    expect(await bookmarks(phone)).toEqual(['A new harbour'])
   }
 })
 
@@ -188,10 +191,13 @@ test('what a rule bookmarks reaches a device that comes too late for the article
 async function withServer(older = false, serverPages = pages) {
   const server = await setup(serverPages)
   const requests: { data: Snapshot; seen?: string[]; answer: Snapshot }[] = []
+  /** What happens on a device while it waits for an answer. */
+  const meanwhile: (() => Promise<unknown>)[] = []
   const service: Http = async (url, { body = '' } = {}) => {
     const { data, seen } = JSON.parse(body)
     const answer = await server.client.call('sync.exchange', older ? { data } : { data, seen })
     requests.push({ data, seen, answer })
+    await meanwhile.pop()?.()
     return { ok: true, status: 200, url, text: JSON.stringify(answer), headers: new Headers() }
   }
   const device = async () => {
@@ -218,7 +224,7 @@ async function withServer(older = false, serverPages = pages) {
   const pass = (minutes: number) => {
     for (const one of [server, laptop, phone]) one.pass(minutes)
   }
-  return { server, laptop, phone, pass, traffic }
+  return { server, laptop, phone, pass, traffic, meanwhile }
 }
 
 test('exchanges only what changed with a server', async () => {
@@ -265,8 +271,6 @@ const writeAbout = (device: Device, id: string, days = 0) =>
   )
 
 test('an AI text on a server goes along with a bookmark that comes later', async () => {
-  // The article is no longer in the feed when the server looks.
-  const later = { [feed]: rss('Alpha', [{ title: 'One' }]) }
   const { server, phone, pass } = await withServer(false, later)
   const id = await idOf(phone, 'Four')
   await writeAbout(phone, id)
@@ -274,8 +278,7 @@ test('an AI text on a server goes along with a bookmark that comes later', async
   pass(5)
   await phone.client.call('articles.mark', { ids: [id], bookmarked: true })
   await sync(phone)
-  const { articles } = await server.client.call('articles.list', { view: 'bookmarks' })
-  expect(articles.map(({ title }) => title)).toEqual(['Better'])
+  expect(await bookmarks(server)).toEqual(['Better'])
 })
 
 test('what is added to an older AI text reaches the others at once', async () => {
@@ -327,4 +330,55 @@ test('puts no more into one value than Cloudflare takes, however much someone ha
   ])
   const answer = await server.client.call('sync.exchange', { data: { ...empty, marks } })
   expect(answer.marks).toHaveLength(30_000)
+})
+
+test('a server that went back to a backup gets a bookmark again', async () => {
+  const { server, phone, pass } = await withServer(false, later)
+  const id = await idOf(phone, 'Four')
+  await phone.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await sync(phone)
+  const { db } = server.engine.system
+  await db.batch([
+    { sql: 'DELETE FROM marks' },
+    { sql: "DELETE FROM articles WHERE id LIKE '%~%'" },
+  ])
+  // This brings the mark alone, because the phone knows that the server had the rest.
+  pass(5)
+  await read(phone, 'Four')
+  await sync(phone)
+  pass(day)
+  await sync(phone)
+  expect(await bookmarks(server)).toEqual(['Four'])
+})
+
+test('finishes a bookmark that is not in the search index because the app was closed', async () => {
+  const { laptop, phone, pass } = await withServer()
+  await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
+  for (const one of [laptop, phone]) await sync(one)
+  const { db } = phone.engine.system
+  await db.run(
+    "DELETE FROM articles_fts WHERE rowid = (SELECT n FROM articles WHERE title = 'Two')",
+  )
+  const found = async () =>
+    (await phone.client.call('articles.list', { query: 'Two' })).articles.length
+  expect(await found()).toBe(0)
+  pass(day)
+  await sync(phone)
+  expect(await found()).toBe(1)
+})
+
+test('a backup that is restored during a round reaches the others with the next one', async () => {
+  const { server, phone, pass, meanwhile } = await withServer()
+  await read(phone, 'Two')
+  const data = await phone.client.call('data.export', {})
+  // The other devices have heard of this long ago.
+  for (const { engine } of [server, phone]) await engine.system.db.run('DELETE FROM marks')
+  pass(3 * day)
+  for (let round = 0; round < 2; round++) await sync(phone)
+  pass(5)
+  meanwhile.push(() => phone.client.call('data.import', { data }))
+  await sync(phone)
+  expect(await unread(server)).toContain('Two')
+  await sync(phone)
+  expect(await unread(server)).not.toContain('Two')
 })

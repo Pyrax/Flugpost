@@ -261,11 +261,13 @@ function readAll(db: Db, userId: string, now: number, span: Span) {
   ])
 }
 
+/** `idOf` names an article. Other devices know nothing of the copies that a server makes for one person. */
 export async function takeSnapshot(
   db: Db,
   userId: string,
   now: number,
   span: Span = { days: sentDays },
+  idOf = realId,
 ): Promise<Snapshot> {
   const [folders, feeds, settings, rules, states, bookmarks, texts, summaries, versions] =
     await readAll(db, userId, now, span)
@@ -313,9 +315,9 @@ export async function takeSnapshot(
     })),
     marks: states
       .flatMap(({ marks }) => JSON.parse(marks) as Snapshot['marks'])
-      .map(([id, ...mark]) => [realId(id), ...mark]),
+      .map(([id, ...mark]) => [idOf(id), ...mark]),
     bookmarks: bookmarks.map((row) => ({
-      id: realId(row.id),
+      id: idOf(row.id),
       feedUrl: row.feed_url.replace(/#only-[^#]*$/, ''),
       guid: row.guid,
       url: row.url,
@@ -327,12 +329,12 @@ export async function takeSnapshot(
       words: row.words,
       publishedAt: row.published_at,
     })),
-    versions: versions.map((version) => ({ ...version, id: realId(version.id) })),
+    versions: versions.map((version) => ({ ...version, id: idOf(version.id) })),
     readTexts: states
       .flatMap(({ texts }) => JSON.parse(texts) as [string, number][])
-      .map(([id, at]) => [realId(id), at]),
+      .map(([id, at]) => [idOf(id), at]),
     aiTexts: texts.map((row) => ({
-      id: realId(row.article_id),
+      id: idOf(row.article_id),
       title: row.title,
       excerpt: row.excerpt,
       reason: row.reason,

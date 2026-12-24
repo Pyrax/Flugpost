@@ -162,8 +162,8 @@ export async function syncNow(context: Context): Promise<SyncState> {
     if (!place || place.id !== id) return
     const before = (await readProgress(context)) ?? { at: 0 }
     const isWanted = () => isCurrent(context, place)
-    const progress = await exchange({ context, place, before, isWanted })
-    await keep(context, place, stateKey, progress)
+    const round = { context, place, before, isWanted }
+    await keepProgress(round, await exchange(round))
     context.changed('settings')
   })
   return syncState(context)
@@ -187,6 +187,12 @@ interface Round<Kind extends Place = Place> {
   isWanted: () => Promise<boolean>
 }
 type Result = Omit<Progress, 'at'>
+
+/** When a backup was restored during the round, bringIn has removed `told`, and it stays so. */
+async function keepProgress({ context, place, before }: Round, progress: Progress) {
+  const isRestored = before.told && !(await readProgress(context))?.told
+  await keep(context, place, stateKey, isRestored ? { ...progress, told: undefined } : progress)
+}
 
 /**
  * Gives what is new here and takes what is new elsewhere. Returns what the next time has to know. What went wrong is a
@@ -328,7 +334,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
     const [held = '', ...others] = state.prints[name] ?? []
     if ((old && print === held) || !(await isWanted())) return
     state.prints[name] = [held, print, ...others.slice(0, 2)]
-    await keep(context, place, stateKey, { at: now, ...state })
+    await keepProgress(round, { at: now, ...state })
     await folder.write(name, JSON.stringify(data), old)
     state.prints[name] = [print, held, ...others.slice(0, 2)]
     const written = (await folder.list()).find((file) => file.name === name)
@@ -453,14 +459,10 @@ async function ownFiles(context: Context, anew = false) {
 /** Takes over what changed elsewhere. New mute rules then also count for the articles that are here. */
 export async function bringIn(
   context: Context,
-  arrived: Snapshot,
+  snapshot: Snapshot,
   restores = false,
 ): Promise<void> {
   const { db, userId, changed } = context
-  // Most of a large one is here already, and finding that out takes less than merging it.
-  const snapshot = arrived.isPart
-    ? arrived
-    : without(arrived, namesOf(await takeSnapshot(db, userId, context.now())))
   if (isEmpty(snapshot)) return
   const visited = async () =>
     (
