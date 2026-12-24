@@ -1,6 +1,7 @@
 import type { ChatMessage } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { type Live, type Turn, turnsOf } from '../src/chat.ts'
+import { linkCitations, readLink } from '../src/content.ts'
 
 const message = (id: string, role: ChatMessage['role'], text: string): ChatMessage => ({
   id,
@@ -31,4 +32,9 @@ test('a chat never shows anything twice or not at all while an answer gets store
         ['Hello', '2Hi'],
         ['Hello', '4Hi again'],
       ])
+})
+
+test('a link that cannot be read breaks nothing', () => {
+  expect(readLink('https://article.invalid/100%', [])).toEqual({ article: '100%' })
+  expect(linkCitations('[x](article:\ud83d)', [])).toContain('https://article.invalid/')
 })

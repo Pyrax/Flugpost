@@ -16,7 +16,7 @@ import { useWriting } from '@flugpost/app/writing'
 import { ArrowUp, Check, History, Maximize2, Plus, Square, Trash2, X } from 'lucide-react'
 import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { softly } from '../app/moves.ts'
-import { Confirm } from '../app/parts.tsx'
+import { Careful, Confirm } from '../app/parts.tsx'
 import { isNarrow, isTouch } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
 import { drawn } from '../app/wait.ts'
@@ -28,7 +28,14 @@ import { Menu } from '../ui/menu.tsx'
 /** What was typed waits here until it is sent, also while the assistant is closed. */
 const draft = store('')
 
-function Chat({ page }: { page?: boolean }) {
+/** A mistake in one chat leaves the others and the rest of the app alone. */
+const Chat = ({ page }: { page?: boolean }) => (
+  <Careful place={`chat ${chatPanel.use().chatId}`}>
+    <Talk page={page} />
+  </Careful>
+)
+
+function Talk({ page }: { page?: boolean }) {
   const { send: waiting } = chatPanel.use()
   const { chatId, about, turns, isLoading, isBusy, unanswered } = useChat()
   const { data: ai } = useData('ai.state')
