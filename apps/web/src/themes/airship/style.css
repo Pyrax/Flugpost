@@ -59,9 +59,8 @@
     letter-spacing: -0.02em;
   }
   .nav > a[aria-current] {
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 7px;
+    background:
+      linear-gradient(currentColor, currentColor) 0 calc(100% - 0.3rem) / 100% 2px no-repeat;
   }
   .row-title,
   .story-title {
