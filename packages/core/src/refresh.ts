@@ -40,6 +40,9 @@ const day = 86_400_000
 /** How many websites are asked at the same time. */
 const parallel = 6
 
+/** Someone who was offline may be back at any moment. */
+const offlineRest = 5 * minute
+
 /** What is under way in one database. */
 interface Desk {
   /** Feeds that wait for their visit or are visited now. */
@@ -92,8 +95,18 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
 }
 
 /** Someone who is offline finds no website at all. One that is missing while another one answers is really not there. */
-async function tellMissing({ db, emit }: System, desk: Desk): Promise<void> {
-  if (!desk.isOnline || desk.missing.length === 0) return
+async function tellMissing({ db, emit, now }: System, desk: Desk): Promise<void> {
+  if (desk.missing.length === 0) return
+  if (!desk.isOnline) {
+    // Others may still hear from a website. If not, these visits do not count, and the feeds do not wait for hours.
+    if (desk.users > 1) return
+    for (const ids of chunk(desk.missing.splice(0)))
+      await db.run(
+        `UPDATE feeds SET failures = failures - 1, next_fetch_at = ? WHERE id IN (${marks(ids.length)})`,
+        [now() + offlineRest, ...ids],
+      )
+    return
+  }
   for (const ids of chunk(desk.missing.splice(0)))
     await db.run(`UPDATE feeds SET error = ? WHERE error = ? AND id IN (${marks(ids.length)})`, [
       noWebsite,
@@ -109,7 +122,7 @@ async function tellMissing({ db, emit }: System, desk: Desk): Promise<void> {
  */
 export async function refreshDue(
   system: System,
-  limit = 40,
+  limit: number,
   onVisit?: (done: number, total: number) => void,
 ): Promise<number> {
   // No pause is longer than a day. A later time is from a clock that was ahead for a while.

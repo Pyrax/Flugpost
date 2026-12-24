@@ -55,6 +55,46 @@ test('tells feeds that are gone from those that are only down', async () => {
   expect((await state()).toSorted()[0]).toEqual(['alpha', noAnswer, false])
 })
 
+test('looks for news soon after the device was offline, however long that was', async () => {
+  const net = { isOnline: true }
+  const { client, engine, pass } = await setup(
+    { [alpha]: rss('Alpha', [{ title: 'One' }]), [beta]: rss('Beta', [{ title: 'Two' }]) },
+    { kind: 'phone' },
+    web(net),
+  )
+  await client.call('feeds.import', { opml: opml(alpha, beta) })
+  await client.call('feeds.refresh', {})
+  net.isOnline = false
+  for (let hour = 0; hour < 12; hour++) {
+    pass(60)
+    await engine.tick()
+  }
+  net.isOnline = true
+  pass(6)
+  await engine.tick()
+  expect((await client.call('feeds.list', {})).feeds.map(({ error }) => error)).toEqual([
+    null,
+    null,
+  ])
+})
+
+test('visits all feeds of a person at once on a phone, and a part of them on a server', async () => {
+  const urls = Array.from({ length: 50 }, (_, at) => `https://paper${at}.example/feed`)
+  const pages = Object.fromEntries(urls.map((url) => [url, rss('Paper', [{ title: url }])]))
+  for (const [kind, visits] of [
+    ['phone', 50],
+    ['server', 40],
+  ] as const) {
+    const { client, engine, requests, pass } = await setup(pages, { kind })
+    await client.call('feeds.import', { opml: opml(...urls) })
+    await client.call('feeds.refresh', {})
+    pass(24 * 60)
+    requests.length = 0
+    await engine.tick()
+    expect(requests.filter(({ url }) => url.endsWith('/feed'))).toHaveLength(visits)
+  }
+})
+
 test('gives up on a feed when it is silent for a month while others work', () => {
   const day = 86_400_000
   const feed = { url: alpha, error: 'The website answered with error 500.', addedAt: start }

@@ -139,7 +139,8 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 
   async function fetchNews(): Promise<number> {
-    const added = await refreshDue(system, host.visitsAtOnce)
+    // A server spreads the feeds of all its people over the next minutes. On a device, one person waits for all of theirs.
+    const added = await refreshDue(system, host.visitsAtOnce ?? (host.kind === 'server' ? 40 : 500))
     await lookUp()
     return added
   }

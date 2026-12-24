@@ -74,7 +74,7 @@ const findInSource = command({
       if (error instanceof UserError) throw error
       throw new UserError(
         source.id === 'wordpress'
-          ? 'This website could not be reached. Check the address and try again.'
+          ? 'This website could not be reached. Check the address and your connection.'
           : `${source.name} could not be reached. Try again later.`,
       )
     })

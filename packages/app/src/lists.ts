@@ -60,7 +60,8 @@ export function useVisit() {
 
 /**
  * Checks one feed or all of them, and says what came of it. Some feeds are always down for a while, so among many only
- * their own page tells about it. It is worth an error when nothing could be loaded at all.
+ * their own page tells about it. It is worth an error when most of them failed, such as without a connection. Those that
+ * were checked a moment ago were not asked again.
  */
 export function useRefresh(showBroken?: () => void) {
   const visit = useVisit()
@@ -78,14 +79,20 @@ export function useRefresh(showBroken?: () => void) {
       ? 1
       : queries.getQueryData<Output<'feeds.list'>>(['feeds.list', {}])?.feeds.length
     const [first] = broken
-    if (!first || broken.length !== count)
+    if (!first || !count || added > 0 || broken.length * 2 <= count)
       return toast(
         added > 0 ? plural(added, '{n} new article', '{n} new articles') : t('Nothing new'),
       )
     toast(
       count === 1
         ? t('{name} could not be loaded: {problem}', { name: first.title, problem: first.error })
-        : t('None of your feeds could be loaded.'),
+        : broken.length === count
+          ? t('None of your feeds could be loaded.')
+          : plural(
+              broken.length,
+              '{n} feed could not be loaded.',
+              '{n} feeds could not be loaded.',
+            ),
       {
         tone: 'error',
         action: showBroken && !id ? { label: t('Show'), run: showBroken } : undefined,
