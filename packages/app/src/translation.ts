@@ -55,7 +55,8 @@ const articleOf = (id: string) => queries.getQueryData<Article>(['articles.get',
 function afterBreak(error: unknown, wasHidden: boolean, tries: number): Partial<Coming> {
   const status = error instanceof UserError ? error.status : 500
   if (status === 409) return { isPaused: true }
-  if (status === 503 && (wasHidden || (tries > 0 && tries < mostTries)))
+  const isCutOff = status === 503 || (status === 504 && wasHidden)
+  if (isCutOff && (wasHidden || (tries > 0 && tries < mostTries)))
     return { isPaused: true, tries: wasHidden ? 1 : tries + 1 }
   return { problem: messageOf(error) }
 }

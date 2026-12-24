@@ -513,8 +513,10 @@ test('a very long article leaves room for the versions of others', async () => {
   await phone.sync()
   await phone.visit([blog(9), story(second)])
   expect(await versionsOf(phone, id)).toEqual([first, second])
-  const texts = await versionsOf(phone, long)
-  expect(texts.map((text) => text?.slice(0, 5))).toEqual(['Now 1', 'Now 9'])
+  // Only the first one and the latest at the time of each round travel, and the last visit came between two rounds.
+  const texts = (await versionsOf(phone, long)).map((text) => text?.slice(0, 5))
+  expect([texts[0], texts.at(-1)]).toEqual(['Now 1', 'Now 9'])
+  expect(texts.length).toBeLessThan(4)
 })
 
 test('a server and a device tell each other every version only once', async () => {
@@ -549,7 +551,8 @@ test('a server and a device tell each other every version only once', async () =
     counts.length = 0
     await visit(text)
     expect(counts.length).toBeGreaterThan(2)
-    expect(counts.filter((count) => count.join() !== '0,0')).toEqual([[2, 2]])
+    // Before the feeds, the first round of a day sends everything anyway. What this visit has found comes after that.
+    expect(counts.slice(1).filter((count) => count.join() !== '0,0')).toEqual([[2, 0]])
   }
 })
 

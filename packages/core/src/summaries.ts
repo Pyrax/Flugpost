@@ -287,6 +287,8 @@ Where several outlets report the same story and their view, emphasis or facts di
       },
     ],
     maxTokens: period.kind === 'visit' ? 700 : 3000,
+    // Without it, a slow model says nothing until it is done, and is given up after five minutes, see ai/ask.ts.
+    onText: () => {},
   })
   const content = answer.text.trim()
   // The briefing on Home is asked for again and again, so an empty one is kept and not shown.
@@ -368,7 +370,8 @@ interface DigestState {
  * When the AI fails three times, the summary is put together without it, because a plain one is better than none.
  */
 export async function writeDueSummaries(context: Context): Promise<boolean> {
-  const { db, userId, now } = context
+  const { db, userId, now, host } = context
+  const begin = now()
   const { digests, timeZone } = await readSettings(db, userId)
   const { date, time, weekday } = localTime(now(), timeZone)
   const keep = (state: DigestState) => saveValue(context, 'device:digests', state)
@@ -416,9 +419,11 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
     }
   } catch (error) {
     const { failures, since = now() } = state
-    // Someone may only be offline for a while, or Android ended the connection when the app was left.
-    const isPatient =
-      error instanceof UserError && error.status === 503 && now() - since < 3 * 3600_000
+    const status = error instanceof UserError ? error.status : 500
+    // Someone may only be offline for a while, or Android ended the connection when the app was left. An AI that is
+    // silent for minutes otherwise (504) is too slow, and would be the next time too.
+    const isCutOff = status === 503 || (status === 504 && (await host.wasAway?.(begin)))
+    const isPatient = isCutOff && now() - since < 3 * 3600_000
     await keep({ ...state, since, failures: isPatient ? failures : failures + 1 })
     throw error
   }

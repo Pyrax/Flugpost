@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { pairPrefix } from '../src/accounts.ts'
 import { writeCarefully } from '../src/careful.ts'
 import { fakePost, password } from './post.ts'
 import { rss, setup, start } from './setup.ts'
@@ -38,12 +39,16 @@ test('an hour without a network does not keep the news away afterwards', async (
 })
 
 /** Feeds of so many websites. `net` says which of them give no answer. */
-async function follow(count: number, net: { isSilent: (host: string) => boolean }) {
+async function follow(
+  count: number,
+  net: { isSilent: (host: string) => boolean; isFrozen?: (isGlance: boolean) => boolean },
+) {
   const names = Array.from({ length: count }, (_, index) => `paper${index}`)
   const pages = Object.fromEntries(
     names.map((name) => [site(name), rss(name, [{ title: `News of ${name}` }])]),
   )
-  const app = await setup(pages, {}, (url) => {
+  const app = await setup(pages, {}, (url, options) => {
+    if (net.isFrozen?.(options?.method === 'HEAD')) return new Promise(() => {})
     if (net.isSilent(new URL(url).host)) throw new Error('ENOTFOUND')
     return undefined
   })
@@ -135,6 +140,30 @@ test('a network that ends in the middle of a round breaks no feed', async () => 
   expect((await states()).filter(({ error }) => error)).toEqual([])
 })
 
+test('a round that Android ends after the network leaves the feeds due', async () => {
+  let isOffline = false
+  let isFrozen = false
+  const { client, engine, names, states, wait } = await follow(4, {
+    isSilent: () => isOffline,
+    isFrozen: (isGlance) => isFrozen && isGlance,
+  })
+  for (const name of names) await client.call('feeds.add', { url: site(name) })
+  await wait(60)
+  await engine.system.db.run('UPDATE feeds SET next_fetch_at = 0 WHERE url <> ?', [site('paper3')])
+  isOffline = isFrozen = true
+  // The last website is asked whether the network is still there, and nobody hears the answer.
+  void engine.tick()
+  await expect
+    .poll(async () => (await states()).filter(({ error }) => error).length)
+    .toBe(names.length - 1)
+  // Long enough for whatever comes after that.
+  await new Promise((done) => setTimeout(done, 50))
+  for (const { failures, error, wait } of await states()) {
+    expect(failures).toBe(0)
+    if (error) expect(wait).toBeLessThan(0)
+  }
+})
+
 test('newsletters from a mailbox come right after a flight too', async () => {
   const letters = [
     { from: 'news@paper.example', name: 'The Paper', subject: 'Issue 1', text: 'One.', at: start },
@@ -182,10 +211,15 @@ test('newsletters from a mailbox come right after a flight too', async () => {
 
 test('a page that could not be asked for a picture is asked again', async () => {
   let isOffline = false
-  const { client, engine, pass } = await setup(
+  const titles = Array.from({ length: 30 }, (_, index) => `Story${index}`)
+  const { client, engine, pass, requests } = await setup(
     {
-      [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
-      'https://site.example/One': '<meta property="og:image" content="https://site.example/a.jpg">',
+      [site('alpha')]: rss(
+        'Alpha',
+        titles.map((title) => ({ title })),
+      ),
+      'https://site.example/Story7':
+        '<meta property="og:image" content="https://site.example/a.jpg">',
     },
     {},
     () => {
@@ -194,13 +228,27 @@ test('a page that could not be asked for a picture is asked again', async () => 
     },
   )
   await client.call('feeds.add', { url: site('alpha') })
+  // The icon comes a moment later.
+  await new Promise((done) => setTimeout(done))
   isOffline = true
-  await engine.tick()
+  requests.length = 0
+  let changes = 0
+  client.subscribe(({ type }) => {
+    if (type === 'changed') changes++
+  })
+  for (let minute = 0; minute < 3; minute++) {
+    await engine.tick()
+    pass(1)
+  }
+  // This happens every minute, so a few pages have to be enough to see that there is no network.
+  expect(requests.length).toBeLessThan(30)
+  expect(changes).toBe(0)
   isOffline = false
-  pass(1)
   await engine.tick()
   const { articles } = await client.call('articles.list', {})
-  expect(articles[0]?.imageUrl).toBe('https://site.example/a.jpg')
+  expect(articles.find(({ title }) => title === 'Story7')?.imageUrl).toBe(
+    'https://site.example/a.jpg',
+  )
 })
 
 test('articles of a clock that was ahead are marked as read with all others', async () => {
@@ -335,4 +383,35 @@ test('the code of a server still works when the network fails right after it', a
   await expect(client.call('sync.connect', input)).rejects.toThrow('does not accept the key')
   await expect(client.call('sync.connect', input)).rejects.toThrow()
   expect(pairs()).toBe(2)
+})
+
+test('says when an own server has a certificate that nobody knows', async () => {
+  const problem = 'error sending request: invalid peer certificate: UnknownIssuer'
+  const { client } = await setup({}, { kind: 'phone' }, () => Promise.reject(problem))
+  const connect = (place: Parameters<typeof client.call<'sync.connect'>>[1]) =>
+    client.call('sync.connect', place)
+  const expected = 'news.home has a certificate that Flugpost does not trust'
+  const url = 'https://news.home'
+  await expect(connect({ kind: 'server', url, token: `${pairPrefix}only-once` })).rejects.toThrow(
+    expected,
+  )
+  await expect(connect({ kind: 'server', url, token: 'the key of this phone' })).rejects.toThrow(
+    expected,
+  )
+  await expect(
+    connect({ kind: 'webdav', url, user: 'ada', password: 'app password' }),
+  ).rejects.toThrow(expected)
+})
+
+test('a phone does not look for the programs of a computer in itself', async () => {
+  const joplin = async (kind: 'phone' | 'desktop') => {
+    const { client } = await setup({}, { kind })
+    const { connectors } = await client.call('connections.catalog', {})
+    const found = connectors.find(({ id }) => id === 'joplin')
+    const { value, placeholder } =
+      found?.fields.find((field) => /41184/.test(JSON.stringify(field))) ?? {}
+    return [found?.isNearby, value, placeholder]
+  }
+  expect(await joplin('desktop')).toEqual([false, 'http://127.0.0.1:41184', undefined])
+  expect(await joplin('phone')).toEqual([true, undefined, 'http://192.168.1.20:41184'])
 })

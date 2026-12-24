@@ -132,11 +132,19 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
     statements.push(indexAgainStatement(row.id, htmlToText(row.content)))
     teasers.push({ id: row.id, title: null, summary: found.excerpt })
   })
-  await sideBySide(visits, 8)
+  // When none of eight answers, there is probably no network, and all this comes again every minute until there is one.
+  const isHopeless = () => unanswered.length >= 8 && statements.length === 0
+  await sideBySide(
+    visits.map((visit) => async () => {
+      if (!isHopeless()) await visit()
+    }),
+    8,
+  )
   // Without a network, they are asked again the next time.
   const isOver =
     silent.size > 0 && ((await host.wasAway?.(begin)) || (await isOnline(system, silent)) === false)
   if (!isOver) statements.push(...unanswered)
+  if (statements.length === 0) return false
   // The same picture on several articles is the logo of the site. A server pays for each row that
   // it reads, so only the latest articles are compared.
   for (const id of withPicture)
