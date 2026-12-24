@@ -28,7 +28,7 @@
   }
   .versions .segment {
     min-height: 2.5rem;
-    padding-inline: 0.7rem;
+    padding-inline: min(0.7rem, 3vw);
   }
   /* Large enough for a thumb, while the lines stay as close as they are. */
   .change .link {

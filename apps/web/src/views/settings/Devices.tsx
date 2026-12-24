@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { renderSVG } from 'uqr'
 import { platform } from '../../app/platform.ts'
 import { Button, Dialog, Field, Switch, useConfirm } from '../../ui/index.tsx'
-import { isLocal, Section, ToCopy } from './parts.tsx'
+import { isLocal, once, Section, ToCopy } from './parts.tsx'
 import { SyncPlace } from './Sync.tsx'
 
 /** The page that `ForPhone` shows. What stands behind the # never reaches the server or its log. */
@@ -111,14 +111,13 @@ export function Devices() {
       >
         <form
           className="flex items-end gap-2 py-3"
-          onSubmit={async (event) => {
-            event.preventDefault()
+          onSubmit={once(async () => {
             const result = await run('accounts.addDevice', { name })
             if (!result) return
             setKey(result.key)
             setName('')
             void refetch()
-          }}
+          })}
         >
           <Field
             className="flex-1"
@@ -187,15 +186,14 @@ function Password({ name }: { name: string }) {
     <Section title={t('Account')} about={t('Signed in as {name}', { name })}>
       <form
         className="grid max-w-md gap-3 py-3"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           if ((await run('accounts.changePassword', { current, next, devices })) === false) return
           setCurrent('')
           setNext('')
           // Other browsers were signed out by this.
           void queries.invalidateQueries({ queryKey: ['accounts.devices'] })
           toast(t('Password changed'))
-        }}
+        })}
       >
         <Field
           label={t('Current password')}

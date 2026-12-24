@@ -29,9 +29,11 @@ const marking = ({ read, bookmarked }: Fields) =>
 
 const newRules: Record<string, string> = {
   alert: 'Add the alert “{name}”',
-  mute: 'Hide articles with the rule “{name}”',
-  save: 'Bookmark articles with the rule “{name}”',
+  mute: 'Hide articles with the filter “{name}”',
+  save: 'Bookmark articles with the filter “{name}”',
 }
+/** The pages know alerts and filters, but no rules. */
+const isAlert = ({ before }: Asked) => fieldsOf(before).kind === 'alert'
 
 /**
  * One sentence for each change. `what` names the feeds, articles and so on it is about. Fields that a sentence tells are
@@ -105,12 +107,19 @@ const sentences: Record<
   'folders.sort': [(_, what) => t('Put the folders in this order: {what}', { what })],
   'folders.update': [(_, what) => t('Change {folder}', { folder: inFolder(what) })],
   'packages.follow': [() => t('Follow the new versions of these packages')],
-  'rules.remove': [(_, what) => t('Delete the rule “{name}”', { name: what })],
+  'rules.remove': [
+    (_, what, asked) =>
+      t(isAlert(asked) ? 'Delete the alert “{name}”' : 'Delete the filter “{name}”', {
+        name: what,
+      }),
+  ],
   'rules.save': [
-    ({ id, kind, name }, what) =>
+    ({ id, kind, name }, what, asked) =>
       id
-        ? t('Change the rule “{name}”', { name: what })
-        : t(newRules[`${kind}`] ?? 'Add the rule “{name}”', { name: `${name}` }),
+        ? t(isAlert(asked) ? 'Change the alert “{name}”' : 'Change the filter “{name}”', {
+            name: what,
+          })
+        : t(newRules[`${kind}`] ?? 'Add the filter “{name}”', { name: `${name}` }),
     'kind',
     'name',
   ],

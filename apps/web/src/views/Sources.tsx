@@ -44,12 +44,14 @@ export function Sources({ query, language }: { query: string; language: Language
         language={language}
         open={openFeed}
       />
-      <p className="packages text-muted text-sm">
-        {t('Building something? Follow the new versions of all its packages.')}{' '}
-        <button type="button" className="link" onClick={() => void packages.load()}>
-          {t('Choose its package.json, SBOM or requirements.txt')}
-        </button>
-      </p>
+      {(!query || sources.some(({ group }) => group === 'Development')) && (
+        <p className="packages text-muted text-sm">
+          {t('Building something? Follow the new versions of all its packages.')}{' '}
+          <button type="button" className="link text-start" onClick={() => void packages.load()}>
+            {t('Choose its package.json, SBOM or requirements.txt')}
+          </button>
+        </p>
+      )}
       <PackagesDialog packages={packages} />
     </section>
   )
@@ -85,7 +87,9 @@ export function NewsAbout({ finder, ...where }: Where & { finder: ReturnType<typ
   return (
     <>
       <Button className="max-w-full justify-self-start" onClick={() => setOpen(true)}>
-        <span className="truncate">{t('Follow “{name}” on Google News', { name })}</span>
+        <span className="wrap-anywhere min-w-0 whitespace-normal">
+          {t('Follow “{name}” on Google News', { name })}
+        </span>
       </Button>
       {isOpen && (
         <Dialog title={source.name} open onClose={() => setOpen(false)}>
@@ -152,7 +156,7 @@ function SourceForm({
 }: Where & { source: Source; start?: string; onDone: () => void }) {
   const finder = useSource(source, language, open, start)
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <p className="text-muted leading-relaxed">{t(source.about)}</p>
       <form
         className="flex flex-wrap items-end gap-2"
@@ -162,7 +166,7 @@ function SourceForm({
         }}
       >
         <Field
-          className="min-w-52 flex-1"
+          className="min-w-[min(13rem,100%)] flex-1"
           label={t(source.label)}
           placeholder={source.example}
           value={finder.text}

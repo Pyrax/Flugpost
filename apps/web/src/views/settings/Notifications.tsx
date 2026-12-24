@@ -56,7 +56,7 @@ export function Notifications() {
             <Choice
               label={t('At most')}
               value={notifications.everyMinutes}
-              options={choices.often()}
+              options={choices.often(notifications.everyMinutes)}
               onChange={(everyMinutes) => change({ everyMinutes })}
             />
             <Choice
@@ -96,7 +96,7 @@ export function Notifications() {
         {notifications.quiet && (
           <div className="setting">
             <span className="font-semibold text-[0.9375rem]">{t('From and to')}</span>
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
               {(['quietFrom', 'quietTo'] as const).map((name) => (
                 <input
                   key={name}

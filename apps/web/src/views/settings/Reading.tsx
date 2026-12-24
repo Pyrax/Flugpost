@@ -102,14 +102,14 @@ export function Reading() {
           label={t('Check feeds')}
           hint={hintFor(settings.refreshMinutes, me?.host === 'server')}
           value={settings.refreshMinutes}
-          options={choices.refresh()}
+          options={choices.refresh(settings.refreshMinutes)}
           onChange={(refreshMinutes) => void set({ refreshMinutes })}
         />
         <Choice
           label={t('Keep read articles')}
           hint={t('Unread articles stay for a year, bookmarks and notes always.')}
           value={settings.keepDays}
-          options={choices.keep()}
+          options={choices.keep(settings.keepDays)}
           onChange={(keepDays) => void set({ keepDays })}
         />
       </Section>

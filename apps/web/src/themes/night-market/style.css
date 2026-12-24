@@ -277,7 +277,7 @@
   }
   .story-stall:has(.photo) {
     display: grid;
-    grid-template-columns: 8.5rem minmax(0, 1fr);
+    grid-template-columns: min(8.5rem, 34vw) minmax(0, 1fr);
     align-items: center;
   }
   .story-stall .photo {
@@ -402,7 +402,7 @@
     }
   }
   @media (max-width: 820px) {
-    --gutter: 14px;
+    --gutter: 0.875rem;
     .brand {
       gap: 0;
       font-size: 0;

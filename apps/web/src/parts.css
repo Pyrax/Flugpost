@@ -105,6 +105,14 @@
   background: var(--raised);
   border-radius: var(--radius);
 }
+/* The keyboard of a phone leaves the button below the field in sight. */
+.reader:has(.note textarea) {
+  scroll-padding-bottom: 4.5rem;
+}
+/* Someone writes below a translation that is still growing, and it must not push the field away. */
+.reader-text:has(.note textarea) > :not(.note) {
+  overflow-anchor: none;
+}
 /* What comes later than the rest of its page. */
 .appear {
   animation: appear 300ms;
@@ -242,8 +250,8 @@
 }
 .segments-small .segment {
   min-height: 1.8rem;
-  padding: 0 0.65rem;
-  font-size: 0.875rem;
+  padding: 0 min(0.65rem, 3vw);
+  font-size: min(0.875rem, 4.4vw);
 }
 .stats-table {
   --sent: color-mix(in oklab, var(--ink) 22%, transparent);
@@ -308,7 +316,7 @@
   height: 100%;
 }
 /* Messages would lie on the field for the next question. */
-body:has(.chat-panel) .toasts {
+body:has(.chat-panel, [data-view="chat"]) .toasts {
   inset-block-end: calc(7rem + var(--inset-bottom));
 }
 .chat-panel {
@@ -357,6 +365,7 @@ body:has(.chat-panel) .toasts {
   }
   .panel.page-panel {
     margin-inline: calc(var(--gutter) * -1);
+    padding-inline: max(1.25rem, 3vw);
     border-radius: 0;
   }
   .page:has(> .page-panel) {
@@ -369,6 +378,10 @@ body:has(.chat-panel) .toasts {
   }
   .reader-text {
     padding-top: 1.35rem;
+  }
+  /* The arrow stands where the text below it begins, whatever size the letters have. */
+  .reader-tools {
+    padding-inline-start: calc(clamp(20px, 4vw, 48px) - 0.5rem);
   }
 }
 
@@ -402,6 +415,11 @@ body:has(.chat-panel) .toasts {
 .story {
   display: block;
   position: relative;
+}
+/* A long name of an outlet is cut off, and does not make the page wider than the screen. */
+.story,
+.story-text {
+  min-width: 0;
 }
 /* Only words such as Rentenversicherungsleistungsverbesserungsgesetz are divided. */
 .story-title,
@@ -478,9 +496,10 @@ body:has(.chat-panel) .toasts {
 }
 .latest-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0 1rem;
   font-size: 1.5rem;
   padding: 0 1.25rem 0.5rem;
 }

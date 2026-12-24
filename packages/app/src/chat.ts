@@ -34,6 +34,10 @@ export interface Live {
   isBusy: boolean
 }
 const live = store<Live | undefined>(undefined)
+/** How often someone asked. An older question may still get its answer after the next one. */
+let asked = 0
+/** The chats that wrote here. What comes in for one of them does not belong to a new chat. */
+const named = new Set<string>()
 
 export const openChat = (next: Omit<Panel, 'open'> = {}) =>
   chatPanel.set((panel) => ({
@@ -91,7 +95,8 @@ export function useChat() {
 
 /** A new chat gets its id with the first sign of an answer. From then on its stored messages can be read. */
 function nameChat(chatId: string) {
-  if (!live.get() || live.get()?.chatId) return
+  if (!live.get() || live.get()?.chatId || named.has(chatId)) return
+  named.add(chatId)
   live.set((now) => now && { ...now, chatId })
   chatPanel.set((panel) => ({ ...panel, chatId }))
 }
@@ -123,9 +128,16 @@ export function useChatEvents(): void {
 /** Shows what comes back while the assistant works. Holds false when that failed. */
 async function follow<T>(start: Pick<Live, 'chatId' | 'question'>, work: () => Promise<T | false>) {
   const before = turnsOf(readChat(start.chatId)).length
+  const turn = ++asked
+  if (start.chatId) named.add(start.chatId)
   live.set({ ...start, before, answers: [], isBusy: true })
   const result = await work()
+  if (turn !== asked) return result
+  const { chatId } = live.get() ?? start
   live.set((now) => (result === false ? undefined : now && { ...now, isBusy: false }))
+  // The question is back in its field then, so a new chat starts anew. Whoever went on to another chat stays there.
+  if (result === false)
+    chatPanel.set((panel) => (panel.chatId === chatId ? { ...panel, chatId: start.chatId } : panel))
   return result
 }
 
@@ -136,8 +148,6 @@ export function useSend() {
     const input = { chatId, articleId: chatId ? undefined : articleId, text }
     const result = await follow({ chatId, question: text }, () => run('chat.send', input))
     if (result) nameChat(result.chatId)
-    // The question is back in its field then, so a new chat starts anew as well.
-    else chatPanel.set((panel) => ({ ...panel, chatId }))
     return Boolean(result)
   }
 }

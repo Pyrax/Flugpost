@@ -11,9 +11,11 @@ import { useEffect, useMemo } from 'react'
 import { withoutImage } from './content.ts'
 import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMarks } from './data.ts'
 import { t } from './language.ts'
+import { isOriginal } from './original.ts'
 import { listenToArticle } from './speech.ts'
 import { store } from './store.ts'
 import { during, toast } from './toast.ts'
+import { translated } from './translation.ts'
 
 /** Opening an article marks it as read, also when someone moves on before it is on the screen. */
 export function useReadOnOpen(id: string) {
@@ -117,7 +119,8 @@ const isBare = (nodes: Node[]) => countWords(toText(nodes)) < 4
 /** What the feed sent, or the summary in its place when that is only a title. */
 function teaserOf(article: Article): Node[] {
   const nodes = read(article.teaser ?? article.content, article)
-  if (!isBare(nodes) || !article.excerpt) return nodes
+  // The summary may be made from those few words.
+  if (!isBare(nodes) || toText(nodes).includes(article.excerpt)) return nodes
   return [...nodes, { tag: 'p', children: [article.excerpt] }]
 }
 
@@ -137,11 +140,12 @@ export function useParts(article: Article): { start: Node[]; rest: Node[]; goesO
 const isTeaser = ({ words, full, url }: Article) =>
   words < teaserWords && !full && Boolean(url) && !isMedia(url ?? '')
 
-/** Reads the whole article aloud, also when only its teaser is open. */
+/** Reads the whole article aloud, also when only its teaser is open, or when its translation is not there yet. */
 export async function readAloud(client: Client, article: Article): Promise<void> {
-  const isMore = isTeaser(article) && article.more !== 'no'
-  const whole = isMore ? await loadWhole(client, article.id) : undefined
-  await listenToArticle(whole ?? article)
+  const { id, more } = article
+  const work = isTeaser(article) && more !== 'no' ? loadWhole(client, id) : undefined
+  const whole = (work && (await during(t('Loading the whole article'), work))) ?? article
+  await listenToArticle(isOriginal(id) ? whole : await translated(client, whole))
 }
 
 /** Whether someone wants whole articles from this feed, if they chose that for it. */

@@ -4,7 +4,7 @@ import { preferOriginal } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
 import type { Article, Input } from '@flugpost/core'
 import { WandSparkles } from 'lucide-react'
-import { navigate } from '../app/router.ts'
+import { navigate, readRoute } from '../app/router.ts'
 import { Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { hideEdits } from './Change.tsx'
@@ -33,6 +33,11 @@ export function Rewrite({ article }: { article: Article }) {
       queries.setQueryData(['articles.get', { id }], done)
       preferOriginal(id, false)
       hideEdits(id)
+      // Whoever was far down in the article would be at the end of the shorter one.
+      if (style !== 'translate' && readRoute().article === id)
+        requestAnimationFrame(() =>
+          document.querySelector('.versions')?.scrollIntoView({ block: 'nearest' }),
+        )
     }
     rewriting.set((now) => (now === id ? undefined : now))
   }
