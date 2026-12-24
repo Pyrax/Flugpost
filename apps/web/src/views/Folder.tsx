@@ -3,9 +3,10 @@ import { useData, useRun } from '@flugpost/app/data'
 import { editedFolder, wantedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { problemWith } from '@flugpost/app/languages'
+import { useMarkAll } from '@flugpost/app/lists'
 import { toast } from '@flugpost/app/toast'
 import type { AiChoices, Feed, Folder } from '@flugpost/core'
-import { Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
+import { CheckCheck, Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { leavePage, navigate } from '../app/router.ts'
 import {
@@ -88,6 +89,7 @@ export function FolderMenu({
 }) {
   const run = useRun()
   const { data } = useData('feeds.list')
+  const markAll = useMarkAll()
   const [dialog, confirm] = useConfirm()
   const show = async () => {
     const home = !options.home
@@ -121,6 +123,12 @@ export function FolderMenu({
         trigger={<Ellipsis className="size-5" />}
         items={[
           { label: t('Edit'), icon: <Pencil />, run: () => editedFolder.set({ id }) },
+          {
+            label: t('Mark all as read'),
+            icon: <CheckCheck />,
+            disabled: !data?.feeds.some(({ folderId, unread }) => folderId === id && unread > 0),
+            run: () => void markAll({ folderId: id }),
+          },
           {
             label: t('Show on Home'),
             hint: t('A section with what is unread in it'),

@@ -10,7 +10,7 @@ import {
 } from '@flugpost/app/feeds'
 import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
-import { useRefresh } from '@flugpost/app/lists'
+import { useMarkAll, useRefresh } from '@flugpost/app/lists'
 import { aboutChoice, mailWindow } from '@flugpost/app/mail'
 import { toast } from '@flugpost/app/toast'
 import type { Feed, Folder } from '@flugpost/core'
@@ -18,6 +18,7 @@ import {
   Archive,
   ArrowDown,
   ArrowUp,
+  CheckCheck,
   Download,
   Ellipsis,
   FolderPlus,
@@ -316,12 +317,19 @@ function FeedMenu({ feed, onEdit, onLook, onGone }: FeedActions) {
   const refresh = useRefresh()
   const remove = useUnsubscribe()
   const setAside = useSetAside()
+  const markAll = useMarkAll()
   return (
     <Menu
       label={t('Options for {name}', { name: feed.title })}
       trigger={<Ellipsis className="size-5" />}
       items={[
         { label: t('Edit'), icon: <Pencil />, run: onEdit },
+        {
+          label: t('Mark all as read'),
+          icon: <CheckCheck />,
+          disabled: feed.unread === 0,
+          run: () => void markAll({ feedId: feed.id }),
+        },
         { label: t('Check now'), icon: <RefreshCw />, run: () => void refresh(feed.id) },
         Boolean(feed.error && !feed.groupId && !feed.mail) && {
           label: t('Look for a new address'),

@@ -1,16 +1,17 @@
 import { chatPanel, closeChat, openChat } from '@flugpost/app/chat'
-import { queries, queryOf, useClient } from '@flugpost/app/data'
+import { knownArticle, queries, queryOf, useClient } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { canListen, pause, speech } from '@flugpost/app/speech'
 import { rememberUndo, toast, undoLast } from '@flugpost/app/toast'
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
+import { held } from '../reading/ArticleMenu.tsx'
 import { useArticleActions } from '../reading/actions.ts'
 import { noteEditor, sendTo, useTextSize } from '../reading/open.tsx'
 import { focused, openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder } from '../reading/Tree.tsx'
 import { useCheck } from '../reading/trouble.tsx'
-import { platform } from './platform.ts'
+import { platform, smooth } from './platform.ts'
 import { goBack, isList, navigate, pageBox, type Route, useRoute } from './router.ts'
 
 /** Whether a field takes this key itself. A switch only takes those that change it. */
@@ -44,8 +45,16 @@ function focusRow(event: KeyboardEvent, step: 1 | -1): void {
   const rows = [...document.querySelectorAll<HTMLElement>('.list .row')]
   const at = rows.indexOf(document.activeElement as HTMLElement)
   if (at < 0 && document.querySelector('.reader')) return
-  const isInSight = (row: HTMLElement) => row.getBoundingClientRect().bottom > 160
-  const next = at < 0 ? rows.find(isInSight) : rows[at + step]
+  const isInSight = (row: HTMLElement | undefined) => {
+    const { top = 0, bottom = 0 } = row?.getBoundingClientRect() ?? {}
+    return bottom > 160 && top < innerHeight
+  }
+  // After Page Down, the row with the focus is far away, and nobody wants to go back there.
+  const next = isInSight(rows[at])
+    ? rows[at + step]
+    : step > 0
+      ? rows.find(isInSight)
+      : rows.findLast(isInSight)
   if (!next) return
   event.preventDefault()
   next.focus({ preventScroll: true })
@@ -111,7 +120,52 @@ function windowKeys(refresh: () => void, search: () => void): Record<string, () 
   }
 }
 
-const press = (button: string) => document.querySelector<HTMLButtonElement>(button)?.click()
+const press = (button: string) => {
+  const found = document.querySelector<HTMLButtonElement>(`${button}:enabled`)
+  found?.click()
+  return Boolean(found)
+}
+
+/** For whoever does not see the change. */
+function say(text: string): void {
+  const place = document.querySelector('#said')
+  if (place) place.textContent = text
+}
+
+/** One page down in the article, and at its end the next one. With Shift it goes up. */
+function turnPage(event: KeyboardEvent, openNext: () => void): void {
+  const box = document.querySelector('.reader')
+  if (!box || (event.target as HTMLElement).closest('button, a, summary')) return
+  event.preventDefault()
+  const page = box.clientHeight * 0.85
+  const isEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4
+  const more = box.querySelector<HTMLButtonElement>('[data-whole]')
+  if (event.shiftKey) box.scrollBy({ top: -page, behavior: smooth() })
+  else if (isEnd && more) more.click()
+  else if (isEnd) openNext()
+  else box.scrollBy({ top: page, behavior: smooth() })
+}
+
+/** What the mouse has behind three dots, for the article with the focus or the open one. */
+function openMenu(): void {
+  const row = document.activeElement?.closest<HTMLElement>(':is(.row, .story)[data-id]')
+  const article = knownArticle(row?.dataset.id ?? '')
+  if (!row || !article) {
+    const menus = document.querySelectorAll<HTMLElement>('.reader-tools [aria-haspopup]')
+    menus[menus.length - 1]?.click()
+    return
+  }
+  const { left, bottom } = row.getBoundingClientRect()
+  held.set({ article, x: left + 24, y: Math.min(bottom - 12, innerHeight) })
+}
+
+/** The next feed with something to read, in the order of the feed list. */
+function feedAround(route: Route, data: Parameters<typeof feedsInOrder>[0], step: 1 | -1) {
+  const all = feedsInOrder(data)
+  const at = all.findIndex(({ id }) => route.view === 'feed' && id === route.id)
+  const rest = step > 0 ? all.slice(at + 1) : all.slice(0, Math.max(at, 0)).reverse()
+  return rest.find(({ unread }) => unread > 0)
+}
 
 /** What each key does. The list of them is in views/settings/More.tsx. */
 export function useShortcuts(help: () => void) {
@@ -131,16 +185,20 @@ export function useShortcuts(help: () => void) {
   const openNext = (step: 1 | -1) => {
     if (route.article || route.view === 'home' || isList(route.view)) openNeighbor(step)
   }
-  const go = (view: Route['view']) => () => navigate({ view })
-  /** The next feed with something to read, in the order of the feed list. */
+  /** The next key belongs to the page that opens, and not to what had the focus on the one before. */
+  const goTo = (next: Route) => {
+    document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
+    navigate(next)
+  }
+  const go = (view: Route['view']) => () => goTo({ view })
   const openFeedAround = async (step: 1 | -1) => {
-    const data = await queries.ensureQueryData(queryOf(client, 'feeds.list', {}))
-    const all = feedsInOrder(data)
-    const at = all.findIndex(({ id }) => route.view === 'feed' && id === route.id)
-    const rest = step > 0 ? all.slice(at + 1) : all.slice(0, Math.max(at, 0)).reverse()
-    const next = rest.find(({ unread }) => unread > 0)
+    const next = feedAround(
+      route,
+      await queries.ensureQueryData(queryOf(client, 'feeds.list', {})),
+      step,
+    )
     if (!next) return
-    navigate({ view: 'feed', id: next.id })
+    goTo({ view: 'feed', id: next.id })
     // After the list has changed, so that the feed is in sight.
     requestAnimationFrame(() =>
       document.querySelector('.tree [aria-current="page"]')?.scrollIntoView({ block: 'nearest' }),
@@ -164,18 +222,7 @@ export function useShortcuts(help: () => void) {
       if (chatPanel.get().open) closeChat()
       else if (route.article) goBack({ view: route.view, id: route.id })
     },
-    Space: (event) => {
-      const box = document.querySelector('.reader')
-      if (!box || (event.target as HTMLElement).closest('button, a, summary')) return
-      event.preventDefault()
-      const page = box.clientHeight * 0.85
-      if (event.shiftKey) return box.scrollBy({ top: -page, behavior: 'smooth' })
-      const isEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4
-      const more = box.querySelector<HTMLButtonElement>('[data-whole]')
-      if (isEnd && more) more.click()
-      else if (isEnd) openNext(1)
-      else box.scrollBy({ top: page, behavior: 'smooth' })
-    },
+    Space: (event) => turnPage(event, () => openNext(1)),
     n: (event) => {
       event.preventDefault()
       if (route.article) noteEditor.set(route.article)
@@ -186,10 +233,13 @@ export function useShortcuts(help: () => void) {
       if (!now) return
       await actions.readStory(now, !now.read)
       rememberUndo(() => void actions.readStory(now, now.read))
+      say(t(now.read ? 'Marked as unread' : 'Marked as read'))
     },
     s: async () => {
       const now = await article()
-      if (now) await actions.bookmark(now.id, !now.bookmarked)
+      if (!now) return
+      await actions.bookmark(now.id, !now.bookmarked)
+      say(t(now.bookmarked ? 'Bookmark removed' : 'Bookmarked'))
     },
     l: async () => {
       const reading = speech.get()
@@ -208,8 +258,13 @@ export function useShortcuts(help: () => void) {
       event.preventDefault()
       openChat({ articleId: here() })
     },
-    c: () => press('[data-compare]'),
-    e: () => press('[data-edits]'),
+    c: () => {
+      if (!press('[data-compare]') && route.article) toast(t('There is no other version of this'))
+    },
+    e: () => {
+      if (!press('[data-edits]') && route.article) toast(t('The website has not changed this'))
+    },
+    '.': openMenu,
     '+': () => textSize.more?.(),
     '-': () => textSize.less?.(),
     A: () => press('[data-mark-all]'),

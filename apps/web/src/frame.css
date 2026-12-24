@@ -98,6 +98,11 @@
     display: none;
   }
 }
+@media (hover: hover) and (pointer: fine) {
+  .app[data-kind="home"] .check-all {
+    display: inline-grid;
+  }
+}
 /* With large letters or in a narrow window it scrolls, so that the buttons beside it always stay. */
 .nav {
   display: flex;

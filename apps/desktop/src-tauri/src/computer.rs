@@ -4,7 +4,7 @@ use crate::{
     WINDOW, db, files, is_own, mail, names, network, options::Options, programs, start_clock, voice,
 };
 use serde::Serialize;
-use std::{env, fs, thread};
+use std::{env, fs, thread, time::Duration};
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, Theme, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -24,6 +24,18 @@ fn show(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+/// The page saves what someone is writing as soon as nobody sees it. So the window goes first, and the rest soon after.
+fn leave(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.hide();
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(500));
+        app.exit(0);
+    });
 }
 
 /// Without a tray the app would be hard to find again, so it only stays in the background together with one.
@@ -52,7 +64,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "refresh" => {
                 let _ = app.emit("refresh", ());
             }
-            "quit" => app.exit(0),
+            "quit" => leave(app),
             _ => {}
         });
     if let Some(icon) = app.default_window_icon() {
@@ -111,7 +123,7 @@ fn window(window: WebviewWindow, options: State<'_, Options>, wish: &str) -> tau
     match wish {
         "close" => window.close(),
         "quit" => {
-            window.app_handle().exit(0);
+            leave(window.app_handle());
             Ok(())
         }
         "full" => window.set_fullscreen(!window.is_fullscreen()?),
@@ -296,11 +308,13 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && window.state::<Options>().read().background
-            {
+            if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = window.hide();
+                if window.state::<Options>().read().background {
+                    let _ = window.hide();
+                } else {
+                    leave(window.app_handle());
+                }
             }
         })
         .build(tauri::generate_context!())

@@ -77,6 +77,10 @@ function screen(media: string) {
   }
   return { is, use: () => useSyncExternalStore(onChange, is) }
 }
+/** For a page that scrolls by itself. Whoever wants less motion is there at once. */
+export const smooth = (): ScrollBehavior =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+
 const narrow = screen('(max-width: 820px)')
 const single = screen('(max-width: 820px), (max-height: 500px) and (pointer: coarse)')
 /** A phone, or a window as narrow as one. The styles change at the same width. */

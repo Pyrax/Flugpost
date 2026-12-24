@@ -1,6 +1,6 @@
 import { t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 
 /** How many pixels wide someone made the list here, or 0 for the usual width. */
 const listWidth = store(0, 'list-width')
@@ -14,9 +14,12 @@ listWidth.subscribe(show)
 const widthOf = (edge: HTMLElement) =>
   edge.parentElement?.querySelector<HTMLElement>('.list')?.offsetWidth ?? 0
 
-/** The edge between the list and the article. The mouse or the arrow keys move it, a double click puts it back. */
+/** The edge between the list and the article. The mouse or the arrow keys move it, a double click or Enter puts it back. */
 export function ListEdge() {
   const start = useRef(0)
+  /** How much of the window the list takes, in percent, for whoever hears it. */
+  const [part, setPart] = useState(0)
+  const measure = (edge: HTMLElement) => setPart(Math.round((100 * widthOf(edge)) / innerWidth))
   return (
     // biome-ignore lint/a11y/useSemanticElements: a line cannot be moved
     <div
@@ -24,7 +27,7 @@ export function ListEdge() {
       tabIndex={0}
       aria-orientation="vertical"
       aria-label={t('Width of the list')}
-      aria-valuenow={listWidth.use()}
+      aria-valuenow={part}
       className="list-edge"
       // The text beside it is not selected, and the keys still belong to the list.
       onMouseDown={(event) => event.preventDefault()}
@@ -36,12 +39,15 @@ export function ListEdge() {
         if (currentTarget.hasPointerCapture(pointerId)) listWidth.set(start.current + clientX)
       }}
       onDoubleClick={() => listWidth.set(0)}
+      onFocus={({ currentTarget }) => measure(currentTarget)}
       onKeyDown={(event) => {
-        const step = { ArrowLeft: -20, ArrowRight: 20 }[event.key]
-        if (!step) return
-        // Everywhere else these keys open the next article.
+        const { key, currentTarget } = event
+        const step = { ArrowLeft: -20, ArrowRight: 20 }[key]
+        if (!step && key !== 'Enter') return
+        // Everywhere else the arrows open the next article.
         event.preventDefault()
-        listWidth.set(widthOf(event.currentTarget) + step)
+        listWidth.set(step ? widthOf(currentTarget) + step : 0)
+        requestAnimationFrame(() => measure(currentTarget))
       }}
     />
   )

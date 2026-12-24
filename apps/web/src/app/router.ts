@@ -1,5 +1,6 @@
 import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { smooth } from './platform.ts'
 
 export { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 
@@ -107,7 +108,7 @@ addEventListener('click', (event) => {
     if (box.contains(link) || !box.checkVisibility()) continue
     // From far below, only the end of the way is a movement, or it would take more than a second.
     if (box.scrollTop > 2 * box.clientHeight) box.scrollTop = box.clientHeight
-    box.scrollTo({ top: 0, behavior: 'smooth' })
+    box.scrollTo({ top: 0, behavior: smooth() })
   }
 })
 

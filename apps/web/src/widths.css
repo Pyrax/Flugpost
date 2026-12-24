@@ -91,9 +91,9 @@
     }
   }
   @container top (max-width: 46rem) {
-    /* The menu above each list checks for new articles too. */
+    /* The menu above each list checks for new articles too, but Home has none. */
     :root .app > .top > .brand,
-    .tools > .check-all {
+    .app:not([data-kind="home"]) .tools > .check-all {
       display: none;
     }
     .nav {

@@ -275,6 +275,13 @@ function PickModel({
                   autoCapitalize="none"
                   hint={hint}
                   onChange={(event) => choice.type(event.target.value)}
+                  onKeyDown={(event) => {
+                    const [first] = choice.rows.filter(Boolean)
+                    if (event.key !== 'Enter' || !isUnknown || !first) return
+                    // It was typed to find one, and is no model itself.
+                    event.preventDefault()
+                    choice.setModel(first)
+                  }}
                 />
                 {rows.length > 0 && (
                   <div className="choices !p-1">

@@ -17,7 +17,7 @@ import { useWriting } from '@flugpost/app/writing'
 import { ArrowUp, Check, History, Maximize2, Plus, Trash2, X } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Confirm } from '../app/parts.tsx'
-import { isTouch, useNarrow } from '../app/platform.ts'
+import { isTouch, smooth, useNarrow } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
 import { drawn } from '../app/wait.ts'
 import { AiText } from '../reading/Content.tsx'
@@ -54,7 +54,7 @@ function Chat({ page }: { page?: boolean }) {
   useLayoutEffect(() => {
     const isNew = isBusy && turns.length > 1
     const top = turns.length && talk.current?.scrollHeight
-    talk.current?.scrollTo({ top, behavior: isNew ? 'smooth' : 'instant' })
+    talk.current?.scrollTo({ top, behavior: isNew ? smooth() : 'instant' })
   }, [chatId, turns.length])
 
   // Whoever has a keyboard writes on, also after a button took the focus with it.
@@ -192,12 +192,13 @@ function Answer({ text, steps, pending, isWriting = false }: Turn['answers'][num
   const shown = useWriting(text, isWriting)
   const isWhole = shown === text
   return (
-    <div className="grid grid-cols-1 gap-3">
+    // Read aloud once when all of it is there, and not again with every word.
+    <div className="grid grid-cols-1 gap-3" aria-busy={isWriting || !isWhole}>
       {shown ? (
         <AiText text={shown} small />
       ) : (
         isWriting && (
-          <span role="status" className="flex items-center gap-2 text-muted">
+          <span className="flex items-center gap-2 text-muted">
             <Spinner /> {t('Thinking')}
           </span>
         )

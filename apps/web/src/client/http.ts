@@ -98,10 +98,13 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
   }
 
   const post = async (name: string, input: unknown) => {
+    const body = JSON.stringify(input ?? {})
     const response = await fetch(`${base}/call/${name}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input ?? {}),
+      body,
+      // What someone was writing when they closed the page. Browsers allow only little of it.
+      keepalive: document.hidden && body.length < 60_000,
     })
     // What stands in front of the server answers like that while the server starts again. The server itself sends JSON.
     const isOurs = response.headers.get('Content-Type')?.includes('json')

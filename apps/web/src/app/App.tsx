@@ -157,6 +157,7 @@ export function App() {
             setSyncing(true)
           }}
         />
+        <AtWindow />
         <Toasts />
       </Suspense>
     )
@@ -324,6 +325,7 @@ function Main({ theme }: { theme: ThemeModule }) {
         </Careful>
       </Dialog>
       <Toasts />
+      <p id="said" role="status" className="sr-only" />
     </div>
   )
 }
