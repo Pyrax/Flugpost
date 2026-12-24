@@ -6,7 +6,7 @@ import { about, useSettings } from '@flugpost/app/settings'
 import { canListen } from '@flugpost/app/speech'
 import { during, toast } from '@flugpost/app/toast'
 import { FolderOpen, X } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
 import { askToNotify } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
@@ -38,16 +38,25 @@ function Words({
   hint?: ReactNode
   value: string[]
   placeholder?: string
-  onChange: (next: string[]) => void
+  /** Resolves with false when it could not be saved. */
+  onChange: (next: string[]) => Promise<boolean>
 }) {
   const [text, setText] = useState('')
+  // A tap on an X first leaves the field, which adds what was typed there, and both have to count.
+  const latest = useRef(value)
+  useEffect(() => {
+    latest.current = value
+  }, [value])
+  const change = async (next: string[]) => {
+    latest.current = next
+    const isSaved = await onChange(next)
+    if (!isSaved) latest.current = value
+  }
   const add = () => {
-    const words = text
-      .split(',')
-      .map((word) => word.trim())
-      .filter((word) => word && !value.includes(word))
-    if (words.length > 0) onChange([...value, ...words])
+    const words = text.split(',').flatMap((word) => word.trim() || [])
+    const next = [...new Set([...latest.current, ...words])]
     setText('')
+    if (next.length > latest.current.length) void change(next)
   }
   return (
     <div className="field py-3">
@@ -63,7 +72,7 @@ function Words({
               type="button"
               aria-label={t('Remove {name}', { name: word })}
               className="grid size-8 place-items-center"
-              onClick={() => onChange(value.filter((entry) => entry !== word))}
+              onClick={() => void change(latest.current.filter((entry) => entry !== word))}
             >
               <X className="size-3.5" />
             </button>
@@ -149,7 +158,7 @@ export function SummarySettings() {
         hint={t('Each topic gets its own daily summary when something about it arrived.')}
         placeholder={t('Add a topic')}
         value={digests.topics}
-        onChange={(topics) => void set({ digests: { topics } })}
+        onChange={(topics) => set({ digests: { topics } })}
       />
     </Section>
   )
@@ -240,7 +249,7 @@ export function MarkdownSettings() {
           label={t('Tags')}
           placeholder={t('Add a tag')}
           value={markdown.tags}
-          onChange={(tags) => void set({ markdown: { tags } })}
+          onChange={(tags) => set({ markdown: { tags } })}
         />
       </Section>
       <Section title="Obsidian">
