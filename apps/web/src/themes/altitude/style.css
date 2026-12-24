@@ -153,6 +153,11 @@
   .briefing {
     --cite: var(--on-scene-muted);
   }
+  .teaser {
+    --ai: var(--on-scene);
+    --line: color-mix(in oklab, var(--on-scene) 32%, transparent);
+    --read: var(--on-scene-muted);
+  }
   .briefing .prose {
     line-height: 1.5;
   }

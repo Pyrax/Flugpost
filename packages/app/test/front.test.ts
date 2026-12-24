@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { ArticleRow, Client, Output } from '../../core/src/index.ts'
+import { openNodeDb } from '../../core/src/sqlite-node.ts'
 import { rss, setup, start } from '../../core/test/setup.ts'
 import { patchArticles, queries } from '../src/data.ts'
 import { earlyClient, packFront, unpackFront } from '../src/front.ts'
@@ -12,6 +13,7 @@ import {
   places,
   prepareHome,
   renewHome,
+  seeSummaries,
 } from '../src/home.ts'
 
 const feed = 'https://alpha.example/feed'
@@ -27,8 +29,9 @@ beforeEach(() => {
   return () => vi.useRealTimers()
 })
 
-async function visited() {
-  const all = await setup({ [feed]: rss('Alpha', [{ title: 'One' }, { title: 'Two', age: 2 }]) })
+async function visited(db = openNodeDb(':memory:')) {
+  const pages = { [feed]: rss('Alpha', [{ title: 'One' }, { title: 'Two', age: 2 }]) }
+  const all = await setup(pages, {}, undefined, db)
   await all.client.call('feeds.add', { url: feed })
   await all.client.call('home.visit', {})
   return all
@@ -129,6 +132,26 @@ test('Home takes over what was read elsewhere, but never undoes a tap that came 
   await check
   expect(read()?.toSorted()).toEqual([one, two].toSorted())
   expect(titles()).toEqual(['One', 'Two'])
+})
+
+test('the newest summary is there from the start, and once it was seen it leaves with the next visit', async () => {
+  const db = openNodeDb(':memory:')
+  const { client } = await visited(db)
+  await db.run(
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
+      VALUES ('today', 'local', 'day', 'Thursday', '**Trains** led the day. [1]', '[]', 'large', 1, ?1, ?1, ?1)`,
+    [start],
+  )
+  const teaser = () => queries.getQueryData<HomeModel['teaser']>(['summaries.teaser', {}])
+  unpackFront((await packFront(client)).text)
+  expect(teaser()).toMatchObject({ id: 'today', text: 'Trains led the day.' })
+
+  await seeSummaries(client)
+  expect(teaser()).toMatchObject({ id: 'today', read: true })
+  await checkHome(client)
+  expect(teaser()).toMatchObject({ id: 'today', read: true })
+  await renewHome(client)
+  expect(teaser()).toBeNull()
 })
 
 const loadFeeds = async (client: Client) =>

@@ -145,6 +145,7 @@ const kept = new Set([
   'summaries.list',
   'summaries.get',
   'summaries.visit',
+  'summaries.teaser',
   'plugins.list',
   'accounts.me',
   'ai.state',
@@ -156,6 +157,7 @@ const later = new Set([
   'articles.track',
   'home.visit',
   'notices.see',
+  'summaries.see',
 ])
 
 const cacheName = 'flugpost-answers'

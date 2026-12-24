@@ -345,8 +345,19 @@
     margin-top: clamp(14px, 1.7vw, 26px);
   }
   /* Without a briefing there is nothing beside the list. */
-  .market-rest:not(:has(.machine)) {
+  .market-rest:not(:has(.market-told)) {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .market-told {
+    display: grid;
+    gap: inherit;
+  }
+  .teaser {
+    border-color: transparent;
+    padding: 1.1rem 1.35rem 1.5rem;
+  }
+  .teaser:focus-visible {
+    outline-offset: -7px;
   }
   .machine:empty {
     visibility: hidden;

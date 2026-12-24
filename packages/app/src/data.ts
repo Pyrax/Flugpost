@@ -59,6 +59,7 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'notices.list': ['notices'],
   'summaries.list': ['summaries'],
   'summaries.get': ['summaries'],
+  'summaries.teaser': ['summaries'],
   'summaries.visit': ['ai', 'settings', 'summaries'],
   'chat.list': ['chats'],
   'chat.get': ['chats'],
@@ -119,7 +120,12 @@ export async function changeSettings(
 
 /** Whoever comes back from a long article finds Home and the lists as they were. The rest is kept for five minutes. */
 const gcTime = 30 * 60_000
-const longer = new Set<CommandName>(['articles.top', 'articles.sections', 'home.get'])
+const longer = new Set<CommandName>([
+  'articles.top',
+  'articles.sections',
+  'home.get',
+  'summaries.teaser',
+])
 
 /** How a command is asked and where its answer is kept. */
 export const queryOf = <Name extends CommandName>(

@@ -1,6 +1,7 @@
 import { useAiTrouble } from '@flugpost/app/ai'
 import { guessLanguage } from '@flugpost/app/content'
-import { useData, useRun } from '@flugpost/app/data'
+import { useClient, useData, useRun } from '@flugpost/app/data'
+import { seeSummaries } from '@flugpost/app/home'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import {
@@ -53,6 +54,10 @@ export function Summaries({ id }: { id?: string }) {
   // Beside the list there is always one open. On a phone there is only the list.
   const shown = id ?? data?.[0]?.id
   const isAlone = isNarrow()
+  const client = useClient()
+  // Each time another one is open, because it may have been written in the meantime.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  useEffect(() => void seeSummaries(client), [client, shown])
 
   return (
     <div className="split" data-open={Boolean(id)}>

@@ -1,12 +1,13 @@
 import { compareQuestion, openChat } from '@flugpost/app/chat'
-import { langOf } from '@flugpost/app/content'
+import { guessLanguage, langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import type { HomeModel, PlacedSection } from '@flugpost/app/home'
 import { dayName, plural, since, t } from '@flugpost/app/language'
 import { plainRow } from '@flugpost/app/settings'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
+import { teaserName } from '@flugpost/app/summaries'
 import type { ArticleRow } from '@flugpost/core'
-import { ArrowUp, Volume2 } from 'lucide-react'
+import { ArrowUp, ScrollText, Volume2 } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
 import { navigate, pathOf } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
@@ -83,12 +84,10 @@ export function useCompare() {
   }
 }
 
-/** What happened since the last visit, in a few lines. Without AI it is a list of the biggest stories. */
-export function Briefing({ home: { briefing } }: { home: HomeModel }) {
-  const box = useRef<HTMLElement>(null)
-  const isHere = Boolean(briefing?.content)
+/** An AI may take a while to write something. Then it makes its room softly instead of pushing the page down. */
+function useSoftRoom<Element extends HTMLElement>(isHere: boolean) {
+  const box = useRef<Element>(null)
   const wasHere = useRef(isHere)
-  // An AI may take a while to write it. Then it makes its room softly instead of pushing the page down.
   useLayoutEffect(() => {
     if (!isHere || wasHere.current) return
     wasHere.current = true
@@ -98,6 +97,12 @@ export function Briefing({ home: { briefing } }: { home: HomeModel }) {
       { duration: 480, easing: 'cubic-bezier(0.3, 0, 0.1, 1)' },
     )
   }, [isHere])
+  return box
+}
+
+/** What happened since the last visit, in a few lines. Without AI it is a list of the biggest stories. */
+export function Briefing({ home: { briefing } }: { home: HomeModel }) {
+  const box = useSoftRoom<HTMLElement>(Boolean(briefing?.content))
   if (!briefing?.content) return null
   return (
     <section ref={box} className="briefing" aria-label={t('Briefing')}>
@@ -115,6 +120,27 @@ export function Briefing({ home: { briefing } }: { home: HomeModel }) {
         )}
       </p>
     </section>
+  )
+}
+
+/** The newest summary. A tap opens all of it. It looks like something to open, and not like the text of the briefing. */
+export function SummaryTeaser({ home: { teaser } }: { home: HomeModel }) {
+  const box = useSoftRoom<HTMLAnchorElement>(teaser !== null)
+  if (!teaser) return null
+  const { id, kind, title, text, read } = teaser
+  return (
+    <a ref={box} href={pathOf({ view: 'summaries', id })} className="teaser" data-read={read}>
+      <span className="teaser-kind">
+        <ScrollText aria-hidden="true" /> {teaserName(kind)}
+      </span>
+      <span className="story-title" lang={guessLanguage(text)}>
+        {title}
+      </span>
+      {read && <span className="sr-only">{t('Already read')}</span>}
+      <span className="teaser-text" dir="auto" lang={guessLanguage(text)}>
+        {text}
+      </span>
+    </a>
   )
 }
 
@@ -240,9 +266,10 @@ export const Hold = ({
 }) => (
   <div className="hold">
     <Sections home={home} sections={sections} />
-    {home.briefing !== null && (
+    {(home.briefing !== null || home.teaser) && (
       <div className="hold-side">
         <Briefing home={home} />
+        <SummaryTeaser home={home} />
       </div>
     )}
     <Latest home={home} articles={articles} />
