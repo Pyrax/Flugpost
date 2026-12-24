@@ -61,5 +61,6 @@ It is the web app in a window of its own, with the engine and a database on the 
 - `MainActivity.kt` is the window. It tells the page how much the bars of Android cover, and shows the start picture until there is something to read.
 - `Phone.kt` answers the page: notifications, voices, folders and files, and passing something on to other apps. The other side of it is [`phone.ts`](../apps/web/src/client/phone.ts). A new command also needs its name in [`build.rs`](../apps/desktop/src-tauri/build.rs).
 - `Arrival.kt` reads where someone wants to go who comes from a notification, a link or another app.
+- `RefreshWorker.kt` looks for news about every 30 minutes while nobody uses the app. When Android has closed the app, `BackgroundPage.kt` runs [`background.ts`](../apps/web/src/client/background.ts) in a web view without a window. Tauri needs a window, so [`background.rs`](../apps/desktop/src-tauri/src/background.rs) gives this page its database and its network.
 
 The folder is called `gen`, but only `buildSrc` and the settings of Gradle come from Tauri. The rest is written by hand.

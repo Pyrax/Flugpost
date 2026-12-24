@@ -8,6 +8,7 @@ on:
     paths:
       [
         apps/desktop/src-tauri/gen/android/**,
+        apps/desktop/src-tauri/src/background.rs,
         apps/desktop/src-tauri/src/phone.rs,
         apps/desktop/src-tauri/Cargo.lock,
         .github/workflows/android.yml,
