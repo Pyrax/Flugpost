@@ -23,10 +23,7 @@ export interface HomeModel {
   features: ArticleRow[]
   /** Everything, newest first. */
   latest: ArticleRow[]
-  /**
-   * The same for reading from top to bottom: first everything that came since the last visit, then the rest. Whoever
-   * wants the oldest first gets them in that order.
-   */
+  /** The same for reading from top to bottom: first everything that came since the last visit, then the rest. */
   list: ArticleRow[]
   /** The folders that someone gave a place of their own here, each with its first unread stories. */
   sections: HomeSection[]
@@ -56,7 +53,8 @@ export interface HomeSection {
   articles: ArticleRow[]
 }
 
-export const homeInput = { view: 'all', limit: 60 } as const
+/** The front page tells what is new, also to someone who reads their lists from the oldest article on. */
+export const homeInput = { view: 'all', order: 'newest', limit: 60 } as const
 const listKey = ['articles.list', homeInput] as const
 const topKey = ['articles.top', {}] as const
 /** A few more than a section shows, because others of them may stand further up already. */
@@ -348,11 +346,7 @@ export function useHome(
     () => list.data?.pages.flatMap(({ articles }) => articles) ?? [],
     [list.data],
   )
-  const isOldestFirst = settings?.order === 'oldest'
-  const inOrder = useMemo(
-    () => (isOldestFirst ? latest : newFirst(list.data?.pages ?? [], isNew)),
-    [list.data, latest, isNew, isOldestFirst],
-  )
+  const inOrder = useMemo(() => newFirst(list.data?.pages ?? [], isNew), [list.data, isNew])
   const best = useMemo(() => {
     const byId = new Map([...(top ?? []), ...latest].map((article) => [article.id, article]))
     const key = [...(top ?? []), ...latest.slice(0, 60)].map(({ id }) => id).join()
@@ -366,7 +360,7 @@ export function useHome(
     return chosen.ids.flatMap((id) => byId.get(id) ?? [])
   }, [latest, top])
 
-  const newer = useNewer(homeInput, latest[0], !isOldestFirst, latest)
+  const newer = useNewer(homeInput, latest[0], true, latest)
 
   const outlets = useMemo(() => new Map(feeds?.feeds.map(({ id, title }) => [id, title])), [feeds])
   const alertIds = useMemo(

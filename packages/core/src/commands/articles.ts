@@ -175,6 +175,7 @@ const joins = (input: Scope, userId: string, put: Put, a = 'a', m = 'm') =>
 
 const listInput = scope.extend({
   ids: z.array(z.string()).max(200).optional().describe('Only these articles'),
+  order: z.enum(['newest', 'oldest']).optional().describe('Leave out for the one of the settings'),
   limit: z.number().int().min(1).max(200).default(50),
   cursor: z.string().optional().describe('The cursor of the previous page'),
   since: z
@@ -209,13 +210,15 @@ const list = command({
     wishes.set(db, known)
     // Settings rarely change, so the list is asked for together with them. If they did, it is asked for again.
     const guess = known.get(userId) ?? { order: 'newest', mergeStories: true }
+    const page = (wish: Wishes) =>
+      readPage(db, userId, input, { ...wish, order: input.order ?? wish.order })
     const [{ order, mergeStories }, early] = await Promise.all([
       readSettings(db, userId),
-      readPage(db, userId, input, guess),
+      page(guess),
     ])
     known.set(userId, { order, mergeStories })
     const isRight = guess.order === order && guess.mergeStories === mergeStories
-    const rows = isRight ? early : await readPage(db, userId, input, { order, mergeStories })
+    const rows = isRight ? early : await page({ order, mergeStories })
     const last = rows.length > input.limit ? rows[input.limit - 1] : undefined
     return {
       articles: rows.slice(0, input.limit).map(toRow),

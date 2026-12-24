@@ -124,8 +124,8 @@ test('Home and the lists behind another page hold what the person chose there', 
   await client.call('articles.mark', { ids: [first?.id ?? ''], read: false })
   await client.call('settings.update', { order: 'oldest' })
   await vi.waitFor(() => expect(titles(unread)).toEqual(['Two', 'One']))
-  await client.call('settings.update', { order: 'newest' })
-  await vi.waitFor(() => expect(titles(unread)).toEqual(['One', 'Two']))
+  // The front page is about what is new.
+  expect(titles()).toEqual(['One', 'Two'])
 
   const { id } = await client.call('rules.save', {
     kind: 'mute',
@@ -137,7 +137,7 @@ test('Home and the lists behind another page hold what the person chose there', 
   await vi.waitFor(() =>
     expect(lists()).toEqual([
       ['One', 'Two'],
-      ['One', 'Two'],
+      ['Two', 'One'],
       ['One', 'Two'],
     ]),
   )
