@@ -113,6 +113,16 @@ const stories = Array.from({ length: 12 }, (_, index) => ({
   age: 1 + index * 48,
 }))
 
+test('opening an article that was old when its feed was added counts on all devices', async () => {
+  const { laptop, phone, rounds, passAll } = await pair(stories)
+  const id = await laptop.idOf('Story 9')
+  passAll(5)
+  await laptop.client.call('articles.track', { id, seconds: 40 })
+  await rounds()
+  const { daily } = await phone.client.call('stats.reading', {})
+  expect(daily).toMatchObject([{ opened: 1, seconds: 40 }])
+})
+
 test('a device that follows the same feed already takes nothing away', async () => {
   const { device } = shared(stories)
   const [laptop, phone] = [await device('desktop'), await device()]

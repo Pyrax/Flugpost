@@ -161,11 +161,13 @@ const track = command({
   async run(context, { id, seconds }) {
     await assertKnown(context, id)
     const { db, userId, now } = context
-    // The time of the mark stays. It tells when someone last chose read or unread, and another device may be later.
+    // The time of the mark stays. It tells when someone last chose read or unread, and another device may be later. A
+    // mark that nobody made, such as that of an old article, has none and would not reach the other devices.
     await db.run(
       `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (user_id, article_id) DO UPDATE SET opened_at = coalesce(marks.opened_at, excluded.opened_at),
-        seconds = marks.seconds + excluded.seconds`,
+        seconds = marks.seconds + excluded.seconds,
+        updated_at = iif(marks.updated_at = 0, excluded.updated_at, marks.updated_at)`,
       [userId, id, now(), Math.round(seconds), now()],
     )
   },
