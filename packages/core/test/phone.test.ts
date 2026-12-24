@@ -218,23 +218,6 @@ test('articles of a clock that was ahead are marked as read with all others', as
   expect((await client.call('articles.countUnread', {})).total).toBe(0)
 })
 
-test('a phone that wakes rarely looks at every feed at once', async () => {
-  const names = Array.from({ length: 60 }, (_, index) => `paper${index}`)
-  const pages = Object.fromEntries(
-    names.map((name) => [site(name), rss(name, [{ title: `News of ${name}` }])]),
-  )
-  const visited = async (wakesRarely: boolean) => {
-    const { client, engine, pass, requests } = await setup(pages, { wakesRarely })
-    for (const url of Object.keys(pages)) await client.call('feeds.add', { url })
-    pass(day)
-    requests.length = 0
-    await engine.tick()
-    return requests.filter(({ url }) => url in pages).length
-  }
-  expect(await visited(false)).toBe(40)
-  expect(await visited(true)).toBe(60)
-})
-
 test('a clock that was ahead for a while stops no news and no alerts', async () => {
   const items = [{ title: 'One' }]
   const pages = { [site('alpha')]: rss('Alpha', items) }

@@ -48,7 +48,7 @@
 .prose :is(li + li, li > :is(ul, ol)) {
   margin-top: 0.4em;
 }
-.prose :is(li, blockquote) > * + p {
+.prose :is(li, blockquote) > * + :is(p, pre, figure, table) {
   margin-top: 0.7em;
 }
 .prose blockquote {

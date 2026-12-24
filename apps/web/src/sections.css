@@ -57,6 +57,7 @@
   aspect-ratio: 10 / 7;
 }
 .story-brief .story-text {
+  flex: 1;
   min-width: 0;
 }
 .story-brief .story-title {

@@ -209,8 +209,8 @@ export function Dialog({
                 <ArrowLeft className="size-5" />
               </IconButton>
             )}
-            <h2 className="head hyphens-auto wrap-anywhere min-w-0 flex-1 text-2xl">{title}</h2>
-            <IconButton label={t('Close')} className="flex-none" onClick={onClose}>
+            <h2 className="head hyphens-auto wrap-anywhere min-w-0 flex-1">{title}</h2>
+            <IconButton label={t('Close')} className="-me-2.5 flex-none" onClick={onClose}>
               <X className="size-5" />
             </IconButton>
           </header>
@@ -274,9 +274,9 @@ export function Switch({
   const id = useId()
   return (
     <div className="setting">
-      <div className="min-w-0 flex-1">
+      <div className="max-w-full flex-1">
         <label htmlFor={id}>{label}</label>
-        {hint && <div className="hint">{hint}</div>}
+        {hint && <div className="hint wrap-anywhere">{hint}</div>}
       </div>
       <input
         id={id}
@@ -307,9 +307,10 @@ export function Choice<Value extends string | number>({
   const id = useId()
   return (
     <div className="setting">
-      <div className="min-w-0 flex-1">
+      {/* Where little would be left for these words, the choice goes below them. */}
+      <div className={cx('min-w-0 max-w-full flex-1', hint ? 'basis-40' : 'basis-28')}>
         <label htmlFor={id}>{label}</label>
-        {hint && <div className="hint">{hint}</div>}
+        {hint && <div className="hint wrap-anywhere">{hint}</div>}
       </div>
       <Select
         id={id}
@@ -442,7 +443,7 @@ export const SearchField = ({
 )
 
 /** The back button takes a field away while someone is still in it. What they typed is not lost. */
-export function useOnLeave(finish: () => void) {
+function useOnLeave(finish: () => void) {
   const latest = useRef(finish)
   latest.current = finish
   useEffect(() => () => latest.current(), [])
@@ -502,6 +503,8 @@ export function Photo({
   eager?: boolean
 }) {
   const [broken, setBroken] = useState<string>()
+  // It may only have been the connection. Home stays as it is behind other pages, so it tries again when someone leaves it.
+  useEffect(() => () => void (navigator.onLine && setBroken(undefined)), [])
   if (!src || broken === src || missing.has(src)) return null
   return (
     <img

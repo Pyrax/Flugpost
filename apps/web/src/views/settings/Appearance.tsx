@@ -123,6 +123,7 @@ export function Appearance() {
             value={settings.mode}
             options={choices.mode()}
             onChange={(mode) => void set({ mode })}
+            className="segments-tabs"
           />
         </div>
         <Choice
@@ -158,9 +159,11 @@ export function Appearance() {
               step={0.05}
               defaultValue={settings.volume}
               className="w-52 max-w-full accent-accent"
-              onChange={(event) => {
-                const volume = Number(event.target.value)
-                void set({ volume }).then(() => preview(look.get().theme))
+              // With `onChange` every step on the way would be saved and heard, all sounds at once.
+              ref={(slider) => {
+                if (!slider) return
+                slider.onchange = () =>
+                  void set({ volume: Number(slider.value) }).then(() => preview(look.get().theme))
               }}
             />
           </div>

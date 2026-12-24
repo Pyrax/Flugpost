@@ -21,7 +21,7 @@ pnpm dev      # the web app with a real server
 ## How it is built
 
 ```
-packages/core     the engine: feeds, search, rules, summaries, AI, sync, Markdown
+packages/core     the engine: feeds, search, alerts and filters, summaries, AI, sync, Markdown
 packages/app      the logic of the screens: data, language, lists, reading aloud
 packages/themes   colors, sounds and pictures of the five themes
 apps/web          React and Tailwind

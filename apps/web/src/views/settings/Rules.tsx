@@ -114,6 +114,8 @@ function EditRule({
 }) {
   const form = useRuleForm(kind, rule, about)
   const { words, where, change } = form
+  /** Taking away the last feed must not close the list under the finger. */
+  const [hadPlaces] = useState(where.length > 0)
   const { settings } = useSettings()
   const channels = settings?.notifications.channels
   // From an article, it is called like the button that opened it.
@@ -202,7 +204,7 @@ function EditRule({
             className="justify-self-start"
           />
         ) : (
-          <details open={where.length > 0}>
+          <details open={hadPlaces}>
             <summary className="cursor-pointer font-semibold text-[0.9375rem]">
               {where.length === 0 ? t('In every feed') : t('Only in chosen feeds')}
             </summary>
@@ -226,7 +228,7 @@ function EditRule({
             label={t('At most each day')}
             hint={t('More matches wait under Alerts.')}
             value={form.perDay}
-            options={perDayChoices}
+            options={perDayChoices(form.perDay)}
             onChange={(perDay) => change({ perDay })}
           />
         )}

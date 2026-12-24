@@ -2,7 +2,7 @@ import type { AiRole, Output } from '@flugpost/core'
 import { useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
-import { number, t } from './language.ts'
+import { number, plural, t } from './language.ts'
 import { choices } from './settings.ts'
 import { toast } from './toast.ts'
 
@@ -61,7 +61,7 @@ export function aboutAi(state: AiState, isServer: boolean): string {
     : !isOn
       ? 'AI is off until you connect one. You can use a free service, a program on your computer or your own API key.'
       : hasService(state)
-        ? 'You can use what your administrator shares, or connect an AI of your own.'
+        ? 'You can use what is shared with everyone on this server, or connect an AI of your own.'
         : 'The assistant and the big summaries need a larger AI: a free service, a program on your computer or your own API key.'
   return `${t(about)} ${t(isServer ? 'Keys stay on this server.' : 'Keys stay on this device.')}`
 }
@@ -76,6 +76,8 @@ export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
   const [model, setModel] = useState(roles[role]?.model ?? '')
   /** It has only one. */
   const isDevice = connections.find(({ id }) => id === connection)?.isDevice
+  /** What was typed narrows the list down. Choosing from it leaves the list as it is. */
+  const [query, setQuery] = useState('')
   const { data, error, isFetching } = useData(
     'ai.models',
     { id: connection, shared },
@@ -84,6 +86,26 @@ export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
   const models = [
     ...new Set([...(role === 'decisions' ? (data?.decisions ?? []) : []), ...(data?.models ?? [])]),
   ]
+  const wanted = query.trim().toLowerCase()
+  const fits = models.filter((name) => name.toLowerCase().includes(wanted))
+  /** Some services do not list everything they have, so another name can still be right. */
+  const isUnknown = Boolean(model) && models.length > 0 && !models.includes(model)
+  const chosen = connections.find(({ id }) => id === connection)
+  /** There is no usual one. A program without a list, such as Codex, knows itself which one it uses. */
+  const needsName = Boolean(data && chosen?.baseUrl) && models.length === 0
+  const aboutModels = () => {
+    if (error) return messageOf(error)
+    if (!data) return undefined
+    const name = chosen?.name ?? ''
+    if (needsName)
+      return t('{name} does not say which models it has. Type the name of one.', { name })
+    if (models.length === 0) return undefined
+    if (!isUnknown)
+      return plural(models.length, '{n} model to choose from', '{n} models to choose from')
+    return wanted && fits.length > 0
+      ? plural(fits.length, '{n} model fits. Tap it below.', '{n} models fit. Tap one below.')
+      : t('{name} does not list this model.', { name })
+  }
   const assign = async (next?: string) =>
     (await run('ai.assign', { role, connection: next, model, shared })) !== false
   return {
@@ -92,16 +114,23 @@ export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
     setConnection(next: string) {
       setConnection(next)
       setModel('')
+      setQuery('')
     },
     model,
     setModel,
+    type(next: string) {
+      setModel(next)
+      setQuery(next)
+    },
     hasModels: !isDevice,
-    models,
-    problem: error ? messageOf(error) : undefined,
-    /** Some services do not list everything they have, so another name can still be right. */
-    isUnknown: Boolean(model) && models.length > 0 && !models.includes(model),
-    loading: isFetching,
+    /** The models to tap. The empty one at the top leaves the choice to Flugpost. */
+    rows: wanted || models.length === 0 ? fits : ['', ...models],
+    hint: aboutModels(),
+    placeholder: isFetching ? t('Loading the models') : needsName ? undefined : t('The usual one'),
+    isUnknown,
     isOn: Boolean(roles[role]),
+    /** Without a model of its own, this job still gets done, see modelOf. */
+    hasStandIn: role === 'decisions' && Boolean(roles.texts),
     save: () => assign(connection),
     switchOff: () => assign(),
   }
@@ -134,10 +163,18 @@ function stepsOf(provider: Provider, host?: Output<'accounts.me'>['host']): stri
   ].join(' ')
 }
 
-/** Gives all jobs to one connection. */
-function useForEverything({ id, name, decisions }: Provider) {
+interface Taker {
+  provider: Provider
+  /** The id of the connection, and what it is called. */
+  connection: string
+  name: string
+  shared: boolean
+}
+
+/** Asks in a message whether one connection should get all jobs. */
+function useOffer() {
   const run = useRun()
-  return async (connection: string, shared: boolean) => {
+  const giveAll = async ({ provider: { id, decisions }, connection, name, shared }: Taker) => {
     // As in ai.connect: without a decision model that costs nothing more, the one for titles decides.
     const decider = decisions && id !== 'openrouter' ? connection : undefined
     for (const { role } of aiRoles) {
@@ -146,12 +183,33 @@ function useForEverything({ id, name, decisions }: Provider) {
     }
     toast(t('{name} does everything now', { name }))
   }
+  return (question: string, taker: Taker) =>
+    toast(question, { action: { label: t('Use it'), run: () => void giveAll(taker) } })
+}
+
+/** Forgets a connection. When it had a job, another one can take over. */
+export function useDisconnect({ providers, own, shared: common }: AiState, shared: boolean) {
+  const run = useRun()
+  const offer = useOffer()
+  const { connections, roles } = shared ? common : own
+  return async ({ id, name }: AiState['own']['connections'][number]) => {
+    if ((await run('ai.disconnect', { id, shared })) === false) return
+    const other = connections.find((entry) => entry.id !== id && isService(entry))
+    const provider = providers.find((entry) => entry.id === other?.provider)
+    if (!other || !provider || !Object.values(roles).some((role) => role?.connection === id)) return
+    offer(t('{name} is disconnected. Use {other} for everything?', { name, other: other.name }), {
+      provider,
+      connection: other.id,
+      name: other.name,
+      shared,
+    })
+  }
 }
 
 /** Connects a service after it has answered once. */
 export function useConnect(provider: Provider) {
   const client = useClient()
-  const giveAll = useForEverything(provider)
+  const offer = useOffer()
   const { data: ai } = useData('ai.state')
   const { data: me } = useData('accounts.me')
   const isLocal = provider.privacy === 'local'
@@ -193,7 +251,7 @@ export function useConnect(provider: Provider) {
       const { key, baseUrl, account, shared } = form
       const taken = ai?.[shared ? 'shared' : 'own'].roles
       try {
-        const { id } = await client.call('ai.connect', {
+        const { id, name } = await client.call('ai.connect', {
           provider: provider.id,
           key: key.trim() || undefined,
           baseUrl: needsUrl && baseUrl.trim() ? baseUrl.trim() : undefined,
@@ -201,10 +259,12 @@ export function useConnect(provider: Provider) {
           shared,
         })
         play('save')
-        const { name } = provider
         if (taken?.texts && taken.chat)
-          toast(t('{name} is connected. Use it for everything?', { name }), {
-            action: { label: t('Use it'), run: () => void giveAll(id, shared) },
+          offer(t('{name} is connected. Use it for everything?', { name }), {
+            provider,
+            connection: id,
+            name,
+            shared,
           })
         else toast(t('{name} is connected', { name }))
         return true

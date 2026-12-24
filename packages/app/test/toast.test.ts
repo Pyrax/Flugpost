@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { during, toast, toasts, undoLast } from '../src/toast.ts'
+import { during, settle, toast, toasts, undoLast } from '../src/toast.ts'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -45,4 +45,13 @@ it('takes back the last change also after its message has left, but only once an
   await vi.advanceTimersByTimeAsync(6 * 60_000)
   expect(undoLast()).toBe(false)
   expect(undo).toHaveBeenCalledTimes(1)
+})
+
+it('drops the message about a command that failed as soon as it works', () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('document', { hidden: false })
+  toast('Wrong password', { tone: 'error', of: 'sync.connect' })
+  toast('No connection', { tone: 'error', of: 'feeds.add' })
+  settle('sync.connect')
+  expect(texts()).toEqual(['No connection'])
 })

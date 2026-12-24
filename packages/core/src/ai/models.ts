@@ -8,9 +8,11 @@ import type { Provider } from './providers.ts'
 /** The models of a service that can write. This also shows whether the address and the key are right. */
 export async function listModels(
   context: Context,
-  provider: Provider,
+  known: Provider,
   connection: Connection,
 ): Promise<string[]> {
+  // In a list it is “Another service”, but not when something is said about it.
+  const provider = known.id === 'custom' ? { ...known, name: 'The service' } : known
   if (provider.id === 'claude-code') return ['haiku', 'sonnet', 'opus']
   if (provider.kind === 'program' || provider.kind === 'device') return []
   const target = { provider, connection }

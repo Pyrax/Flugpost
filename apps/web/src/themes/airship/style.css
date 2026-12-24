@@ -154,7 +154,7 @@
     position: relative;
     overflow-x: clip;
     display: grid;
-    grid-template-rows: 1fr auto;
+    grid-template: 1fr auto / minmax(0, 1fr);
     gap: 2rem;
     min-height: max(calc(100dvh - var(--top)), 36rem);
     padding: clamp(1.4rem, 4.4vh, 3.2rem) var(--gutter) clamp(1.4rem, 3.4vh, 2.4rem);
@@ -234,7 +234,7 @@
     --latest: 2.1fr;
   }
   .hold .latest {
-    margin-inline: -1.25rem;
+    margin-inline: max(-1.25rem, var(--gutter) * -1);
   }
   /* The briefing below has no heading, and would seem to belong to the last folder. */
   .hold > .sections {
@@ -337,7 +337,9 @@
     .story-lead .story-excerpt {
       font-size: 1.0625rem;
     }
+    /* Two beside each other only as long as the letters leave room for whole titles. */
     .deck-cards {
+      grid-template-columns: repeat(auto-fit, minmax(max(8.2rem, 34%), 1fr));
       gap: 12px;
     }
     .story-card .story-text {
