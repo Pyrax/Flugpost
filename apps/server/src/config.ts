@@ -36,7 +36,6 @@ export const readConfig = (env: NodeJS.ProcessEnv = process.env) => {
     outsidePort: Number(env.OUTSIDE_PORT) || port,
     // Beside the server and not where the command was typed, so that a backup finds the same place.
     data: resolve(env.FLUGPOST_DATA ?? fileURLToPath(new URL('../data', import.meta.url))),
-    web: env.FLUGPOST_WEB && resolve(env.FLUGPOST_WEB),
     /** The address people open, such as https://news.example.org. Used in e-mails and for push. */
     url: env.FLUGPOST_URL?.replace(/\/+$/, ''),
     /** The first account needs this code, so nobody else can take over a new server. */

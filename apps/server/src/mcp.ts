@@ -5,7 +5,7 @@ interface Request_ {
   jsonrpc: '2.0'
   id?: string | number | null
   method: string
-  params?: Record<string, unknown>
+  params?: Record<string, unknown> | null
 }
 
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26']
@@ -34,23 +34,38 @@ const describeTools = () =>
 const tools = () => (described ??= describeTools())
 let described: ReturnType<typeof describeTools> | undefined
 
-const refuse = (id: Request_['id'], code: number, message: string, status = 200) =>
-  Response.json({ jsonrpc: '2.0', id, error: { code, message } }, { status })
+const refuse = (id: Request_['id'], code: number, message: string) => ({
+  jsonrpc: '2.0',
+  id,
+  error: { code, message },
+})
 
 /** The Model Context Protocol over plain HTTP. Each request stands alone, so no state is kept. */
 export async function answerMcp(request: Request, call: Call): Promise<Response> {
   if (request.method !== 'POST')
     return new Response(null, { status: 405, headers: { Allow: 'POST' } })
-  let message: Request_
-  try {
-    message = await request.json()
-  } catch {
-    return refuse(null, -32700, 'This is not JSON.', 400)
+  // Nothing in JSON is undefined.
+  const body: Request_ | Request_[] | null | undefined = await request.json().catch(() => undefined)
+  if (body === undefined)
+    return Response.json(refuse(null, -32700, 'This is not JSON.'), { status: 400 })
+  if (!Array.isArray(body)) {
+    const answer = await answerOne(body, call)
+    return answer ? Response.json(answer) : new Response(null, { status: 202 })
   }
+  // Version 2025-03-26 may ask for several things at once.
+  const answers = []
+  for (const message of body) answers.push(await answerOne(message, call))
+  const wanted = answers.filter(Boolean)
+  return wanted.length > 0 ? Response.json(wanted) : new Response(null, { status: 202 })
+}
+
+async function answerOne(message: Request_ | null, call: Call) {
+  if (typeof message !== 'object' || !message) return refuse(null, -32600, 'This asks for nothing.')
   // A message without an id expects no answer.
-  if (message.id === undefined || message.id === null) return new Response(null, { status: 202 })
-  const { id, method, params = {} } = message
-  const answer = (result: unknown) => Response.json({ jsonrpc: '2.0', id, result })
+  if (message.id === undefined || message.id === null) return undefined
+  const { id, method } = message
+  const params = message.params ?? {}
+  const answer = (result: unknown) => ({ jsonrpc: '2.0', id, result })
   switch (method) {
     case 'initialize': {
       const wanted = String(params.protocolVersion)

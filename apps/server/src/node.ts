@@ -93,11 +93,9 @@ const app = createApp({
     'unknown',
 })
 
-const web =
-  config.web ??
-  ['../../web/dist', '../web']
-    .map((path) => fileURLToPath(new URL(path, import.meta.url)))
-    .find((path) => existsSync(join(path, 'index.html')))
+const web = ['../../web/dist', '../web']
+  .map((path) => fileURLToPath(new URL(path, import.meta.url)))
+  .find((path) => existsSync(join(path, 'index.html')))
 if (web) {
   const root = relative(process.cwd(), web) || '.'
   app.use(

@@ -7,6 +7,5 @@ docs
 **/target
 **/data
 apps/desktop
-apps/site
 .env
 .env.*
