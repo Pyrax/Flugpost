@@ -22,7 +22,7 @@ export const textOf = ({ content, full, isOutdated, words }: Texts): string =>
 
 /** The same choice within a statement. */
 export const isFullText = (a: string) =>
-  `(${a}.full_content IS NOT NULL AND (${a}.full_outdated = 0 OR ${a}.words < ${teaserWords}))`
+  `(${a}.full_content IS NOT NULL AND (${a}.full_outdated <> 1 OR ${a}.words < ${teaserWords}))`
 
 /** Only letters and digits count, so other quotation marks or a link in between make no difference. */
 const lettersOf = (nodes: Node[]) =>
@@ -41,9 +41,15 @@ const isSilent = (node: Node) => typeof node !== 'string' && silent.has(node.tag
 export function continueTeaser(
   teaser: Node[],
   whole: Node[],
-): { start: Node[]; rest: Node[]; goesOn: boolean } {
+): {
+  start: Node[]
+  rest: Node[]
+  goesOn: boolean
+  /** The feed cut off the last paragraph of the start. */
+  isCut: boolean
+} {
   const known = lettersOf(teaser)
-  if (!known) return { start: [], rest: whole, goesOn: true }
+  if (!known) return { start: [], rest: whole, goesOn: true, isCut: false }
   // Pictures above the first line would push it down. They follow after it.
   const first = whole.findIndex((node) => !isSilent(node))
   const above = first > 0 ? whole.slice(0, first) : []
@@ -51,6 +57,7 @@ export function continueTeaser(
 
   let same = 0
   let count = 0
+  let isCut = false
   for (const node of text) {
     const letters = isSilent(node) ? '' : lettersOf([node])
     const from = same
@@ -60,12 +67,13 @@ export function continueTeaser(
     }
     if (same === from && letters) break
     count++
-    if (same - from < letters.length) break
+    isCut = same - from < letters.length
+    if (isCut) break
   }
   // Behind the last line, many feeds add a link such as "Read more".
   const isStart =
     same >= Math.min(12, known.length) && known.length - same <= Math.max(90, known.length * 0.35)
   return isStart
-    ? { start: text.slice(0, count), rest: [...above, ...text.slice(count)], goesOn: true }
-    : { start: teaser, rest: whole, goesOn: false }
+    ? { start: text.slice(0, count), rest: [...above, ...text.slice(count)], goesOn: true, isCut }
+    : { start: teaser, rest: whole, goesOn: false, isCut: false }
 }

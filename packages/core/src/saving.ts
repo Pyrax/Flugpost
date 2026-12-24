@@ -1,5 +1,6 @@
 import type { MarkdownFile } from './careful.ts'
-import { type Article, articleCommands, wholeArticle } from './commands/articles.ts'
+import { type Article, articleCommands } from './commands/articles.ts'
+import { wholeArticle } from './commands/whole.ts'
 import { paragraphs } from './connectors/texts.ts'
 import type { Item } from './connectors/types.ts'
 import { escapeText, firstLine, toMarkdown } from './content/markdown.ts'

@@ -4,9 +4,9 @@ import { t } from '@flugpost/app/language'
 import { useTranslation } from '@flugpost/app/translation'
 import type { Article } from '@flugpost/core'
 import { ChevronsDown } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Button, cx, Spinner } from '../ui/index.tsx'
-import { ArticleText, useIsOriginal } from './Change.tsx'
+import { ArticleText, preferOriginal, useIsOriginal, WithEdits } from './Change.tsx'
 import { Content } from './Content.tsx'
 import { EmailPictures } from './Email.tsx'
 import { Translating } from './Translating.tsx'
@@ -23,7 +23,8 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
   const isGrowing = whole.isComing || Boolean(translation && !translation.problem && !isOriginal)
   const [before] = useState(article)
   const { start } = useParts(before)
-  // Its language was in doubt until the whole article came. By then, someone is reading what was there.
+  const { change } = article
+  // Its language was in doubt until the whole article came. By then, someone is reading what was there, so that stays.
   const until = !before.translateInto && (
     <EmailPictures article={before}>
       <Content nodes={start} lang={langOf(before)} />
@@ -36,19 +37,44 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
     head,
     isGrowing,
     text: (
-      <ArticleText
-        article={article}
-        coming={translation && !hasFailed ? { text: translation.text, until } : undefined}
-        end={note ?? (article.change?.isTranslation && <More article={article} whole={whole} />)}
-      >
-        {hasFailed && note}
-        <EmailPictures article={article}>
-          <Text article={article} whole={whole} showsMinutes={showsMinutes} />
-        </EmailPictures>
-      </ArticleText>
+      <WithEdits article={article}>
+        <ArticleText
+          article={article}
+          coming={translation && !hasFailed ? { text: translation.text, until } : undefined}
+          end={
+            note ??
+            (change?.lacksRest ? (
+              <RestInOriginal id={article.id} />
+            ) : (
+              change?.isTranslation && <More article={article} whole={whole} />
+            ))
+          }
+        >
+          {hasFailed && !until && note}
+          <EmailPictures article={article}>
+            <Text article={article} whole={whole} showsMinutes={showsMinutes}>
+              {hasFailed && until && note}
+            </Text>
+          </EmailPictures>
+        </ArticleText>
+      </WithEdits>
     ),
   }
 }
+
+/** Only the beginning is translated, and nothing translates the rest, for instance because that was switched off. */
+const RestInOriginal = ({ id }: { id: string }) => (
+  <p className="text-[0.9375rem] text-muted">
+    {t('Only the beginning is translated.')}{' '}
+    <button
+      type="button"
+      className="ms-1 text-accent underline-offset-4 hover:underline"
+      onClick={() => preferOriginal(id, true)}
+    >
+      {t('Read the original')}
+    </button>
+  </p>
+)
 
 /** The article with the title that it had before AI wrote one. */
 const withTitleOf = (before: Article, article: Article): Article => ({
@@ -62,21 +88,27 @@ function Text({
   article,
   whole,
   showsMinutes,
+  children,
 }: {
   article: Article
-  whole: ReturnType<typeof useWholeArticle>
+  whole: Whole
+  /** What follows below the lines that someone is reading. */
+  children?: ReactNode
   /** The facts at the top do not tell how long the whole article is. */
   showsMinutes: boolean
 }) {
   const { start, rest, goesOn } = useParts(article)
   const lang = langOf(article)
+  // The feed has edited what it sends, and the rest was loaded before that.
+  const isOld = !article.full && article.teaser !== undefined && article.editedAt !== null
   const [wasWhole] = useState(whole.state === 'here')
   return (
     <div className="grid grid-cols-1 gap-5">
       <Content nodes={start} lang={lang} />
-      {!whole.isComing && rest.length > 0 && !goesOn && (
+      {children}
+      {!whole.isComing && rest.length > 0 && (!goesOn || isOld) && (
         <p className="rest">
-          {t('The whole article')}
+          {t(isOld ? 'The whole article, from before the edit' : 'The whole article')}
           {showsMinutes && article.minutes && <span>{t('{n} min', { n: article.minutes })}</span>}
         </p>
       )}
@@ -96,7 +128,7 @@ function More({
   whole: { state, isComing, note, load },
 }: {
   article: Article
-  whole: ReturnType<typeof useWholeArticle>
+  whole: Whole
 }) {
   if (isComing)
     return (

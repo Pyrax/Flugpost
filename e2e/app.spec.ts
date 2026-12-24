@@ -149,6 +149,21 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
 test.describe('with a finger', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 915 } })
 
+  test('the article is there again when the assistant closes', async ({ page }) => {
+    await page.goto('/#/home')
+    // What the Android app hides behind the assistant.
+    await page.evaluate(() => document.documentElement.setAttribute('data-shell', 'android'))
+    await page
+      .getByRole('link', { name: /Night trains return/ })
+      .first()
+      .tap()
+    await page.getByRole('button', { name: 'Ask the assistant' }).tap()
+    await expect(page.locator('.main')).toHaveCSS('content-visibility', 'hidden')
+    await page.goBack()
+    await expect(page.locator('.chat-panel')).toBeHidden()
+    await expect(page.locator('.main')).toHaveCSS('content-visibility', 'visible')
+  })
+
   /** A finger on the middle of something, which can move from there. */
   const fingerOn = async (page: Page, place: Locator) => {
     await place.scrollIntoViewIfNeeded()
@@ -305,6 +320,17 @@ test.describe('with a finger', () => {
     await button.tap()
     await expect(original).toBeHidden()
     expect(await place()).toBe(before)
+  })
+
+  test('shows what a website has changed in an article since it was read', async ({ page }) => {
+    await page.goto('/#/all')
+    await page.getByRole('link', { name: /Fake updates.*Edited/ }).tap()
+    await page.getByRole('button', { name: 'Edited since you read it' }).tap()
+    await expect(page.locator('.reader mark')).toHaveText(['were', 'for nine hours', 'are still'])
+    await page.getByText('Older', { exact: true }).tap()
+    await expect(page.getByText('It is not known yet')).toBeVisible()
+    await page.getByText('Current', { exact: true }).tap()
+    await expect(page.getByText('It is not known yet')).toBeHidden()
   })
 
   test('keeps an article as wide as the screen', async ({ page }) => {

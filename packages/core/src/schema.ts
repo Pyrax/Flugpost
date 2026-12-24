@@ -102,7 +102,8 @@ export const migrations: string[][] = [
     'CREATE INDEX articles_by_date ON articles (published_at DESC, id, feed_id)',
     'UPDATE marks SET muted = 0 WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL',
   ],
-  // The feed changed an article after its whole text was loaded.
+  // 1: the feed changed the article after its whole text was loaded. 2: it only gave it a new date, so the website may
+  // have changed it.
   ['ALTER TABLE articles ADD COLUMN full_outdated INTEGER NOT NULL DEFAULT 0'],
   // How long the article on the website is, as far as the website says so.
   ['ALTER TABLE articles ADD COLUMN whole_words INTEGER'],
@@ -180,6 +181,28 @@ export const migrations: string[][] = [
   [
     `CREATE INDEX articles_with_gaps ON articles (published_at)
       WHERE looked_up = 0 AND (image_url IS NULL OR image_small = 1 OR excerpt = '')`,
+  ],
+  // AI had only what the feed sent when it wrote the content. The website may have more by now.
+  ['ALTER TABLE ai_texts ADD COLUMN content_is_start INTEGER NOT NULL DEFAULT 0'],
+  [
+    // Older texts of articles that were edited. Without a user, a feed or website brought it here. Else it came from
+    // another device of this person, and has no text when the same one is here without a user. `back_at` is when the
+    // text came back after another one.
+    `CREATE TABLE versions (
+      article_id TEXT NOT NULL, user_id TEXT NOT NULL, print TEXT NOT NULL, at INTEGER NOT NULL, back_at INTEGER,
+      title TEXT, content TEXT, full_content TEXT, PRIMARY KEY (article_id, user_id, print))`,
+    'CREATE INDEX versions_by_user ON versions (user_id, at, article_id)',
+    // When the text that is here now replaced another one, and when the whole text was loaded.
+    'ALTER TABLE articles ADD COLUMN edited_at INTEGER',
+    'ALTER TABLE articles ADD COLUMN full_at INTEGER',
+    // The same for one person, as soon as another device of theirs knows more about it, and since when the text is
+    // known that is here. That is earlier when the other device has a newer one.
+    'ALTER TABLE marks ADD COLUMN edited_at INTEGER',
+    'ALTER TABLE marks ADD COLUMN here_at INTEGER',
+    // Since when the text is known that this person has read here last, and the one that they had read before it.
+    'ALTER TABLE marks ADD COLUMN text_at INTEGER',
+    'ALTER TABLE marks ADD COLUMN known_at INTEGER',
+    'CREATE INDEX articles_edited ON articles (edited_at) WHERE edited_at IS NOT NULL',
   ],
 ]
 

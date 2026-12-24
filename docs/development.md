@@ -1,6 +1,6 @@
 # Development
 
-You need Node 22.13 or newer and pnpm.
+You need Node 22.19 or newer and pnpm.
 
 ```sh
 pnpm install

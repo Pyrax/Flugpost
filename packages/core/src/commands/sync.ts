@@ -97,7 +97,7 @@ export const syncCommands = {
     summary: 'Give a snapshot and get the merged one back. Used by other Flugpost apps.',
     effect: 'write',
     access: 'person',
-    input: z.object({ data: z.unknown() }),
-    run: (context, { data }) => receive(context, data),
+    input: z.object({ data: z.unknown(), known: z.string().optional() }),
+    run: (context, { data, known }) => receive(context, data, known),
   }),
 }

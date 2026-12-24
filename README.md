@@ -11,6 +11,7 @@
 - **Summaries** of a day, week, month or topic compare what the outlets say and link to every article.
 - **AI you choose**: a free model, a program on your computer, the AI that some phones bring along or your own API key. It can replace clickbait titles, rewrite foreign articles and answer questions. Everything it writes is marked, and the original is one click away.
 - **An assistant** that finds feeds, sorts them into folders, changes settings and asks before every change.
+- **Edited articles** keep their older versions. You see what a website has changed since you read it, on all your devices.
 - **Markdown**: bookmarks, notes and summaries become files in your Obsidian vault or go to any other program.
 - **More than websites**: 41 services to follow by name, from YouTube and Bluesky to Telegram channels, status pages and new CVE numbers. A `package.json`, SBOM or `requirements.txt` follows the releases of a whole project.
 - **Emails, too**: connect a mailbox and choose which emails become a feed, by folder, sender and words in the subject. Flugpost only reads them, and [no AI gets them](docs/privacy.md#emails) until you allow it.
