@@ -138,7 +138,7 @@ export async function compare(id: string, isWanted: boolean): Promise<void> {
   await TextComparison.prepare()?.catch(() => {})
   const change = () => {
     comparing.set(isWanted ? id : undefined)
-    if (isWanted) hideEdits()
+    if (isWanted) hideEdits(id)
   }
   const box = document.querySelector('.reader')
   const body = document.querySelector<HTMLElement>('.reader-body')
@@ -191,7 +191,10 @@ export function ArticleText({
   }, [change?.content, article.content, article.url])
   const text = coming?.text || (change?.content ?? coming?.text)
   if (text === undefined) return content
-  const facts = change?.content ? `${change.contentModel}, ${length}` : undefined
+  const isOld = (change?.createdAt ?? 0) < (article.editedAt ?? 0)
+  const facts = change?.content
+    ? [isOld && t('From before the edit'), change.contentModel, length].filter(Boolean).join(', ')
+    : undefined
   return (
     <>
       <div className="versions mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -232,7 +235,7 @@ export function ArticleText({
 
 /** The article whose edits are on the screen in place of its text. */
 const showingEdits = store<string | undefined>(undefined)
-export const hideEdits = () => showingEdits.set(undefined)
+export const hideEdits = (id: string) => showingEdits.set((now) => (now === id ? undefined : now))
 
 /** Says that the website has changed the text, and leads to what was changed. */
 export function Edited({ article: { id, editedAt, editedSinceRead } }: { article: Article }) {
@@ -240,7 +243,7 @@ export function Edited({ article: { id, editedAt, editedSinceRead } }: { article
   // It stays while the article is open, although reading it again already counts.
   const [isNews, setNews] = useState(editedSinceRead)
   if (editedSinceRead && !isNews) setNews(true)
-  useEffect(() => hideEdits, [])
+  useEffect(() => () => hideEdits(id), [id])
   if (!editedAt) return null
   return (
     <button
@@ -249,6 +252,8 @@ export function Edited({ article: { id, editedAt, editedSinceRead } }: { article
       aria-expanded={isOpen}
       onClick={async () => {
         await Versions.prepare()?.catch(() => {})
+        // It takes the place of the comparison, so the buttons for that must not look as if it was still on.
+        if (!isOpen) comparing.set(undefined)
         showingEdits.set(isOpen ? undefined : id)
       }}
     >

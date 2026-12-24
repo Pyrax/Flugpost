@@ -1,12 +1,13 @@
 import { breathe } from './breathe.ts'
 import { isOtherText, isOtherTitle } from './content/edits.ts'
-import { parseContent } from './content/nodes.ts'
+import { type Node, parseContent } from './content/nodes.ts'
 import { teaserWords } from './content/whole.ts'
 import type { System } from './context.ts'
-import { chunk, type Db, marks, runAll, type Statement } from './db.ts'
+import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
-import { realId } from './id.ts'
+import { hashId, realId } from './id.ts'
+import { isMail, isNoMail } from './mail/privacy.ts'
 import { longestKeep } from './prune.ts'
 import { type Rule, ruleStatements, rulesFor } from './rulings.ts'
 import { indexStatement } from './search.ts'
@@ -37,8 +38,10 @@ interface Changed {
   isEdit: boolean
   /** The whole text that was loaded from the website belongs to the text before. */
   isOutdated: boolean
-  /** From now on the feed sends only the beginning, and what is here takes the place of the whole text. */
+  /** From now on the feed sends only the beginning, and what is here becomes the whole text. */
   isCut: boolean
+  /** Here was a bookmark from another device with an older or newer text. */
+  isNew: boolean
 }
 
 /** What a visit brought, next to what is here already. */
@@ -69,7 +72,9 @@ export async function compareArticles(
         article.imageUrl && mayShow(article.imageUrl, feed.url, system.host)
           ? article.imageUrl
           : undefined,
-      id: articleId(feed.url, article.guid),
+      id: isMail(feed.id)
+        ? `${feed.id}-${hashId(article.guid)}`
+        : articleId(feed.url, article.guid),
       publishedAt: article.publishedAt ?? now - index * 1000,
     }),
   )
@@ -113,8 +118,11 @@ export async function storeArticles(
     await runAll(db, statements)
     // On a device, nobody else can have brought one.
     const adopted = fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed) : []
-    const edited = changed.flatMap(({ article, isEdit }) => (isEdit ? [article.id] : []))
-    await settleEdits(db, [...edited, ...adopted])
+    // The versions of a new article or bookmark may have come from another device before.
+    await settleEdits(db, [
+      ...[...fresh, ...changed.map(({ article }) => article)].map(({ id }) => id),
+      ...adopted,
+    ])
     if (versions.length + redated.length > 0) emit({ type: 'changed', topics: ['articles'] })
     return fresh.length
   }
@@ -164,9 +172,11 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
   const rows = lists.flat()
   const known = new Map(rows.filter(({ isGone }) => !isGone).map((row) => [row.id, row]))
   const gone = new Set(rows.filter(({ isGone }) => isGone).map(({ id }) => id))
-  if (feed.fetched_at) round.keepDays ??= longestKeep(db)
-  const cutoff = round.keepDays && feed.fetched_at ? now - (await round.keepDays) * day : 0
-  const changed = await changesOf(feed, incoming, known)
+  // A file may still have what was removed here. An email comes only once, also when someone moves an old one.
+  const isAgain = feed.fetched_at && !isMail(feed.id)
+  if (isAgain) round.keepDays ??= longestKeep(db)
+  const cutoff = round.keepDays && isAgain ? now - (await round.keepDays) * day : 0
+  const changed = await changesOf(db, feed, incoming, known)
   const edited = changed.flatMap(({ article, isEdit }) => (isEdit ? [article.id] : []))
   return {
     fresh: incoming.filter(
@@ -184,11 +194,27 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
 /** Nobody edits so many articles at once. Then the feed itself is another one, such as with new advertisements. */
 const manyEdits = 5
 
+/** A text that had to be cut may end somewhere else on the next visit. */
+const textOf = (html: string) =>
+  parseContent(html.length < maxContent ? html : html.slice(0, html.lastIndexOf('</p>')))
+
+async function isWhole(db: Db, id: string, text: Node[]): Promise<boolean> {
+  const whole = await first<{ html: string }>(
+    db,
+    'SELECT full_content AS html FROM articles WHERE id = ? AND full_outdated <> 1',
+    [id],
+  )
+  return whole !== undefined && !isOtherText(parseContent(whole.html), text)
+}
+
 async function changesOf(
+  db: Db,
   feed: Target,
   incoming: Incoming[],
   known: Map<string, Known>,
 ): Promise<Changed[]> {
+  // Nobody can change an email that was sent.
+  if (isMail(feed.id)) return []
   const found: (Changed & { isTitle: boolean; isText: boolean })[] = []
   for (const article of incoming) {
     const old = known.get(article.id)
@@ -198,12 +224,22 @@ async function changesOf(
     if (!old || (isSame && !isMoved && !old.isCopy)) continue
     await breathe()
     const isOwn = !isMoved && !old.isCopy
-    const read = (html: string) => parseContent(html, article.url)
-    const isTitle = isOwn && isOtherTitle(old.title, article.title)
-    const isText = isOwn && isOtherText(read(old.content), read(content))
+    const isTitle = isOtherTitle(old.title, article.title)
+    const isText =
+      isOtherText(textOf(old.content), textOf(content)) &&
+      // The feed may only have begun to send what the website already brought.
+      !(old.hasWhole && (await isWhole(db, article.id, textOf(content))))
     const isShort = !old.hasWhole && old.words >= teaserWords && article.words < teaserWords
-    const isOutdated = isMoved || (old.isCopy === 1 && !isSame) || isShort
-    found.push({ article, isTitle, isText, isEdit: false, isOutdated, isCut: isShort })
+    const isOutdated = isMoved || (old.isCopy === 1 && !isSame && !isShort)
+    found.push({
+      article,
+      isTitle: isOwn && isTitle,
+      isText: isOwn && isText,
+      isEdit: false,
+      isOutdated,
+      isCut: isShort,
+      isNew: !isOwn && (isTitle || isText),
+    })
   }
   const isRare = (part: 'isTitle' | 'isText') => {
     const count = found.filter((change) => change[part]).length
@@ -231,7 +267,10 @@ async function toItems(
     items.push({ id, feedId: feed.id, storyId: id, terms: termsOf(title, excerpt), publishedAt })
     await breathe()
   }
-  const recent = items.filter(({ publishedAt }) => publishedAt > now - 3 * day)
+  // A private email is no report on what happened, even when it has the same words.
+  const recent = isMail(feed.id)
+    ? []
+    : items.filter(({ publishedAt }) => publishedAt > now - 3 * day)
   if (recent.length > 0) {
     round.stories ??= await Stories.of(await recentItems(db, now))
     await round.stories.assign(recent)
@@ -242,7 +281,7 @@ async function toItems(
 async function recentItems(db: Db, now: number): Promise<StoryItem[]> {
   const rows = await db.all<Omit<StoryItem, 'terms'> & { terms: string }>(
     `SELECT id, feed_id AS feedId, story_id AS storyId, terms, published_at AS publishedAt FROM articles
-      WHERE published_at > ? ORDER BY published_at DESC LIMIT 2000`,
+      WHERE published_at > ? AND ${isNoMail('feed_id')} ORDER BY published_at DESC LIMIT 2000`,
     [now - 3 * day],
   )
   return rows.map((row) => ({ ...row, terms: readTerms(row.terms) }))
@@ -282,7 +321,7 @@ function insertion(
 }
 
 function correction(
-  { article, isEdit, isOutdated, isCut }: Changed,
+  { article, isEdit, isOutdated, isCut, isNew }: Changed,
   feedId: string,
   now: number,
 ): Statement[] {
@@ -293,8 +332,10 @@ function correction(
         author = CASE WHEN feed_id = ? THEN coalesce(?, author) ELSE ? END,
         image_url = CASE WHEN feed_id = ? THEN coalesce(?, image_url) ELSE ? END,
         full_content = CASE WHEN feed_id = ? THEN coalesce(full_content, CASE WHEN ? THEN content END) END,
-        words = CASE WHEN ? OR full_content IS NULL OR full_outdated = 1 THEN ? ELSE words END,
-        full_outdated = CASE WHEN ? THEN 1 ELSE full_outdated END, is_whole = CASE WHEN ? THEN 0 ELSE is_whole END,
+        words = CASE WHEN ? OR (? AND (full_content IS NULL OR full_outdated = 1)) THEN ? ELSE words END,
+        full_outdated = CASE WHEN ? THEN 1 WHEN ? THEN 2 ELSE full_outdated END,
+        full_at = CASE WHEN ? THEN fetched_at ELSE full_at END, fetched_at = CASE WHEN ? THEN ? ELSE fetched_at END,
+        is_whole = CASE WHEN ? OR words > ? THEN 0 ELSE is_whole END,
         edited_at = CASE WHEN ? THEN ? ELSE edited_at END, terms = CASE WHEN terms = '' THEN ? ELSE terms END,
         published_at = CASE WHEN feed_id = ? THEN published_at ELSE ? END, feed_id = ? WHERE id = ?`,
       params: [
@@ -311,9 +352,15 @@ function correction(
         feedId,
         Number(isCut),
         Number(isOutdated),
+        Number(!isCut),
         article.words,
         Number(isOutdated),
+        Number(isCut),
+        Number(isCut),
+        Number(isNew),
+        now,
         Number(isOutdated),
+        article.words,
         Number(isEdit),
         now,
         writeTerms(termsOf(article.title, article.excerpt)),
@@ -350,7 +397,7 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
       ...(isLonger
         ? [
             {
-              sql: 'UPDATE articles SET full_content = (SELECT content FROM articles WHERE id = ?), full_outdated = 1 WHERE id = ?',
+              sql: 'UPDATE articles SET full_content = (SELECT content FROM articles WHERE id = ?), full_outdated = 2 WHERE id = ?',
               params: [id, article],
             },
           ]

@@ -2,6 +2,7 @@ import { readConnections } from './connectors/connections.ts'
 import { type Context, type PushSubscription, UserError } from './context.ts'
 import { first, type Statement } from './db.ts'
 import { newId } from './id.ts'
+import { isMail } from './mail/privacy.ts'
 import { isQuiet } from './quiet.ts'
 import { readSettings, readValue, saveValue, writeValue } from './settings.ts'
 
@@ -13,6 +14,9 @@ interface NoticeInput {
   kind: 'news' | 'alert' | 'summary'
   title: string
   body: string
+  /** The feeds of the emails that it names, and what it says without them, see `saysOutside`. */
+  mails?: string[]
+  outside?: string
   articleId?: string
   summaryId?: string
   ruleId?: string
@@ -21,14 +25,16 @@ interface NoticeInput {
 }
 
 export const noticeStatement = (notice: NoticeInput): Statement => ({
-  sql: `INSERT INTO notices (id, user_id, kind, title, body, article_id, summary_id, rule_id, status, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  sql: `INSERT INTO notices (id, user_id, kind, title, body, mails, outside, article_id, summary_id, rule_id, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   params: [
     newId(notice.now),
     notice.userId,
     notice.kind,
     notice.title,
     notice.body,
+    notice.mails?.length ? JSON.stringify(notice.mails) : null,
+    notice.outside ?? null,
     notice.articleId ?? null,
     notice.summaryId ?? null,
     notice.ruleId ?? null,
@@ -53,10 +59,11 @@ export async function announceNews(context: Context): Promise<void> {
     excerpt: string
     outlet: string
     isAi: number
+    feedId: string
     count: number
   }>(
     `SELECT coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
-      coalesce(s.title, f.title) AS outlet, t.title IS NOT NULL AS isAi, count(*) OVER () AS count
+      coalesce(s.title, f.title) AS outlet, t.title IS NOT NULL AS isAi, a.feed_id AS feedId, count(*) OVER () AS count
       FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
       JOIN subscriptions s ON s.feed_id = a.feed_id AND s.user_id = ? AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
@@ -67,21 +74,30 @@ export async function announceNews(context: Context): Promise<void> {
   )
   const count = articles[0]?.count ?? 0
   if (count === 0) return
-  const lines = articles.map(({ title, excerpt, outlet, isAi }) =>
-    [
-      `${title} (${outlet}${isAi ? ', AI title' : ''})`,
-      notifications.detail === 'summaries' && excerpt.slice(0, 140),
-    ]
-      .filter(Boolean)
-      .join('\n'),
-  )
-  if (count > lines.length) lines.push(`and ${count - lines.length} more`)
+  const tell = (isOutside: boolean) => {
+    if (notifications.detail === 'count') return ''
+    const lines = articles.map(({ title, excerpt, outlet, isAi, feedId }) =>
+      isOutside && isMail(feedId)
+        ? 'A private email'
+        : [
+            `${title} (${outlet}${isAi ? ', AI title' : ''})`,
+            notifications.detail === 'summaries' && excerpt.slice(0, 140),
+          ]
+            .filter(Boolean)
+            .join('\n'),
+    )
+    if (count > lines.length) lines.push(`and ${count - lines.length} more`)
+    return lines.join('\n')
+  }
+  const mails = [...new Set(articles.map(({ feedId }) => feedId).filter(isMail))]
   await db.batch([
     noticeStatement({
       userId,
       kind: 'news',
       title: count === 1 ? '1 new article' : `${count} new articles`,
-      body: notifications.detail === 'count' ? '' : lines.join('\n'),
+      body: tell(false),
+      mails,
+      outside: mails.length > 0 ? tell(true) : undefined,
       status: 'new',
       now,
     }),

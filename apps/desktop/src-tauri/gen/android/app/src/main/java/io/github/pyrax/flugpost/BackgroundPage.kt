@@ -49,10 +49,8 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
     private fun answer(command: String, args: JSONObject): String = when (command) {
         "db_read" -> Engine.read(args.getJSONArray("queries").toString())
         "db_batch" -> Engine.batch(args.getJSONArray("statements").toString()).let { "null" }
-        "load_page" -> {
-            val page = Engine.load(args.getJSONObject("request").toString())
-            JSONObject.quote(Base64.encodeToString(page, Base64.NO_WRAP))
-        }
+        "load_page" -> quote(Engine.load(args.getJSONObject("request").toString()))
+        "mail" -> quote(Engine.mail(args.getJSONObject("wish").toString()))
         "has_address" -> runCatching { InetAddress.getByName(args.getString("host")) }.isSuccess.toString()
         "plugin:phone|read_file" ->
             Folders.read(context, args.getString("folder"), args.getString("path"))?.let(JSONObject::quote) ?: "null"
@@ -62,6 +60,8 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
         "plugin:phone|note" -> Notes.show(context, args).let { "null" }
         else -> error("The background has no $command.")
     }
+
+    private fun quote(bytes: ByteArray) = JSONObject.quote(Base64.encodeToString(bytes, Base64.NO_WRAP))
 
     /** The page is our own and has no frames, so nobody else can call this. */
     private inner class Native {
@@ -105,6 +105,6 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
         val types = mapOf("html" to "text/html", "js" to "text/javascript", "css" to "text/css")
 
         /** What waits for other computers and must not hold up the database. */
-        val slow = setOf("load_page", "has_address")
+        val slow = setOf("load_page", "mail", "has_address")
     }
 }

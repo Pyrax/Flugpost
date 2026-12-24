@@ -1,7 +1,7 @@
 //! Android wakes the app without a window to look for news. Engine.kt calls this then, in place of the commands that
 //! Tauri would answer.
 
-use crate::{db, network, phone::context};
+use crate::{db, mail, network, phone::context};
 use jni::{
     JNIEnv,
     objects::{JByteArray, JClass, JString},
@@ -97,5 +97,20 @@ extern "system" fn Java_io_github_pyrax_flugpost_Engine_load<'a>(
         Ok(env.byte_array_from_slice(&page)?)
     };
     let answer = load();
+    hand_over(&mut env, answer).unwrap_or_default()
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_io_github_pyrax_flugpost_Engine_mail<'a>(
+    mut env: JNIEnv<'a>,
+    _: JClass<'a>,
+    wish: JString<'a>,
+) -> JByteArray<'a> {
+    let mut ask = || -> Answer<JByteArray<'a>> {
+        let wish: String = env.get_string(&wish)?.into();
+        let bytes = block_on(mail::answer(serde_json::from_str(&wish)?))?;
+        Ok(env.byte_array_from_slice(&bytes)?)
+    };
+    let answer = ask();
     hand_over(&mut env, answer).unwrap_or_default()
 }

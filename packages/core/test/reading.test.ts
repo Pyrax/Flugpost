@@ -713,9 +713,9 @@ test('learns which feeds send whole articles already', async () => {
   expect(await more('Four')).toBe('likely')
 })
 
-test('Home tells about the newest summary until somebody has looked at the summaries or it is old', async () => {
+test('Home has the newest summary, and knows whether it was read', async () => {
   const db = openNodeDb(':memory:')
-  const { client, pass } = await setup({}, {}, undefined, db)
+  const { client } = await setup({}, {}, undefined, db)
   const hour = 3_600_000
   const write = (id: string, kind: string, hours: number, model: string | null = 'large') =>
     db.run(
@@ -732,32 +732,28 @@ test('Home tells about the newest summary until somebody has looked at the summa
         start + hours * hour,
       ],
     )
-  const shown = async () => (await client.call('summaries.teaser', {}))?.id
-  expect(await client.call('summaries.teaser', {})).toBeNull()
+  const teaser = () => client.call('summaries.teaser', {})
+  expect(await teaser()).toBeNull()
 
   await write('briefing', 'visit', 0)
   await write('without an AI', 'day', 0, null)
-  expect(await shown()).toBeUndefined()
+  expect(await teaser()).toBeNull()
 
+  // In the morning, the ones about a topic come after the one about everything.
   await write('week', 'week', 0)
   await write('day', 'day', 0.1)
   await write('trains', 'topic', 0.2)
-  pass(60)
-  const teaser = await client.call('summaries.teaser', {})
-  expect(teaser).toMatchObject({ id: 'day', text: 'Trains led the day.', articles: 9 })
-  expect(teaser).not.toHaveProperty('content')
-  pass(24 * 60)
-  expect(await shown()).toBe('week')
-  pass(3 * 24 * 60)
-  expect(await shown()).toBeUndefined()
+  const day = await teaser()
+  expect(day).toMatchObject({ id: 'day', text: 'Trains led the day.', articles: 9, read: false })
+  expect(day).not.toHaveProperty('content')
 
-  // Two devices: what was on one of them does not count as seen when only the other one had it.
-  await write('next', 'day', 24 * 4)
-  await write('later', 'day', 24 * 4 + 0.1)
-  await client.call('summaries.see', { upTo: start + 24 * 4 * hour })
-  expect(await shown()).toBe('later')
-  await client.call('summaries.see', { upTo: start + (24 * 4 + 0.1) * hour })
-  expect(await shown()).toBeUndefined()
-  await client.call('summaries.see', { upTo: start })
-  expect(await shown()).toBeUndefined()
+  await client.call('summaries.mark', { id: 'week' })
+  expect(await teaser()).toEqual(day)
+  await client.call('summaries.mark', { id: 'day' })
+  expect(await teaser()).toEqual({ ...day, read: true })
+
+  await write('coffee', 'topic', 20)
+  expect(await teaser()).toMatchObject({ id: 'coffee', read: false })
+  await write('next', 'day', 24)
+  expect(await teaser()).toMatchObject({ id: 'next', read: false })
 })

@@ -9,11 +9,11 @@ import {
   type HomeModel,
   homeInput,
   isOnHome,
+  markSummary,
   newFirst,
   places,
   prepareHome,
   renewHome,
-  seeSummaries,
 } from '../src/home.ts'
 
 const feed = 'https://alpha.example/feed'
@@ -139,32 +139,34 @@ test('Home takes over what was read elsewhere, but never undoes a tap that came 
   expect(titles()).toEqual(['One', 'Two'])
 })
 
-test('the newest summary is there from the start, and once it was seen it leaves with the next visit', async () => {
+test('the newest summary is there from the start, and stays until there is another one', async () => {
   const db = openNodeDb(':memory:')
   const { client } = await visited(db)
-  await db.run(
-    `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
-      VALUES ('today', 'local', 'day', 'Thursday', '**Trains** led the day. [1]', '[]', 'large', 1, ?1, ?1, ?1)`,
-    [start],
-  )
+  const write = (id: string, at: number) =>
+    db.run(
+      `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
+        VALUES (?1, 'local', 'day', 'Thursday', '**Trains** led the day. [1]', '[]', 'large', 1, ?2, ?2, ?2)`,
+      [id, at],
+    )
+  await write('today', start)
   const teaser = () => queries.getQueryData<HomeModel['teaser']>(['summaries.teaser', {}])
-  const { text } = await packFront(client)
-  unpackFront(text)
-  expect(teaser()).toMatchObject({ id: 'today', text: 'Trains led the day.' })
+  unpackFront((await packFront(client)).text)
+  expect(teaser()).toMatchObject({ id: 'today', text: 'Trains led the day.', read: false })
 
-  await seeSummaries(client, await client.call('summaries.list', {}))
-  expect(teaser()).toMatchObject({ id: 'today', read: true })
-  // Something else arrives while the page is open. Nothing moves up under the finger.
-  await checkHome(client)
+  // It was opened while the page asked how things are.
+  const check = checkHome(client)
+  await markSummary(client, 'today')
+  await check
   expect(teaser()).toMatchObject({ id: 'today', read: true })
   await renewHome(client)
-  expect(teaser()).toBeNull()
+  expect(teaser()).toMatchObject({ id: 'today', read: true })
 
-  // What was kept for the next start may be too old by then.
-  queries.clear()
-  vi.setSystemTime(start + 25 * 3_600_000)
-  unpackFront(text)
-  expect(teaser()).toBeNull()
+  await write('next', start + 24 * 3_600_000)
+  await renewHome(client)
+  expect(teaser()).toMatchObject({ id: 'next', read: false })
+  await client.call('summaries.remove', { id: 'next' })
+  await checkHome(client)
+  expect(teaser()).toMatchObject({ id: 'today', read: true })
 })
 
 const loadFeeds = async (client: Client) =>

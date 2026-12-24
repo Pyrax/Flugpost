@@ -170,6 +170,13 @@ export const migrations: string[][] = [
   // Fingerprint of the file that the last visit brought, and the minutes until the next one that the file asks for.
   ['ALTER TABLE feeds ADD COLUMN print TEXT', 'ALTER TABLE feeds ADD COLUMN ttl INTEGER'],
   [
+    // Which emails a feed is made of, see mail/choice.ts. Only feeds from a mailbox have it.
+    'ALTER TABLE feeds ADD COLUMN mail TEXT',
+    // For a message that names emails: the feeds they come from, and what it says to AI and services in place of its body.
+    'ALTER TABLE notices ADD COLUMN mails TEXT',
+    'ALTER TABLE notices ADD COLUMN outside TEXT',
+  ],
+  [
     // Older texts of articles that were edited. Without a user, a feed or website brought it here. Else it came from
     // another device of this person, and has no text when the same one is here without a user. `back_at` is when the
     // text came back after another one.
@@ -180,8 +187,10 @@ export const migrations: string[][] = [
     // When the text that is here now replaced another one, and when the whole text was loaded.
     'ALTER TABLE articles ADD COLUMN edited_at INTEGER',
     'ALTER TABLE articles ADD COLUMN full_at INTEGER',
-    // The same for one person, as soon as another device of theirs knows more about it.
+    // The same for one person, as soon as another device of theirs knows more about it, and since when the text is
+    // known that is here. That is earlier when the other device has a newer one.
     'ALTER TABLE marks ADD COLUMN edited_at INTEGER',
+    'ALTER TABLE marks ADD COLUMN here_at INTEGER',
     // Since when the text is known that this person has read here last, and the one that they had read before it.
     'ALTER TABLE marks ADD COLUMN text_at INTEGER',
     'ALTER TABLE marks ADD COLUMN known_at INTEGER',

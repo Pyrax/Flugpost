@@ -33,12 +33,22 @@ interface Known {
   backAt: number | null
   /** The article has it right now, on this device. */
   isHere: boolean
-  /** It was here before the text that is here now. */
+  /** It was on this device before the text that is here now. */
   isOwn: boolean
+  /** Another device has just sent it. */
+  isSent?: boolean
   /** Null when the same text is here from the feed or website. */
   title: string | null
   content: string | null
   whole: string | null
+}
+
+type Text = Known & {
+  /**
+   * What the feed sent is from before an edit, and the whole article from after it. A device has that when it loads an
+   * article before it visits the feed again.
+   */
+  isMixed: boolean
 }
 
 const prints = new Map<string, string>()
@@ -71,9 +81,26 @@ function isSame(a: string, b: string): boolean {
   return (!whole && text === otherWhole) || (!otherWhole && otherText === whole)
 }
 
+/** Takes apart what comes from the feed and what comes from the website. */
+const halvesOf = ({ print }: Known) => print.split(/ (?=\S*$)/) as [string, string]
+
+function isMixed(one: Known, all: Known[]): boolean {
+  const [feed, whole] = halvesOf(one)
+  if (!whole) return false
+  const others = all.map(halvesOf)
+  return (
+    others.some((other) => other[0] === feed && other[1] && other[1] !== whole) &&
+    others.some((other) => other[0] !== feed && other[1] === whole)
+  )
+}
+
+/** SQL for since when an article has the text that is here, for its alias `a`. */
+const hereSince = (a: string) => `coalesce(${a}.edited_at, max(${a}.fetched_at,
+  CASE WHEN ${a}.full_content IS NULL OR ${a}.full_outdated = 1 THEN 0 ELSE ifnull(${a}.full_at, 0) END))`
+
 /** The text that counts now, for the article alias `a`. A whole text from before the last edit belongs to the older version. */
-const present =
-  'a.id, a.title, a.content, CASE WHEN a.full_outdated = 1 THEN NULL ELSE a.full_content END AS whole'
+const present = `a.id, a.title, a.content, CASE WHEN a.full_outdated = 1 THEN NULL ELSE a.full_content END AS whole,
+  ${hereSince('a')} AS at`
 
 /** All that this person's devices know of these articles. `isBrief` leaves out the texts themselves. */
 async function knownOf(db: Db, userId: string, ids: string[], isBrief = false): Promise<Known[]> {
@@ -85,27 +112,17 @@ async function knownOf(db: Db, userId: string, ids: string[], isBrief = false): 
         FROM versions WHERE article_id IN (SELECT value FROM json_each(?)) AND user_id IN ('', ?)`,
       [list, userId],
     ),
-    db.all<Version & { id: string; editedAt: number | null; fullAt: number | null }>(
-      `SELECT ${present}, a.fetched_at AS at, a.edited_at AS editedAt, a.full_at AS fullAt FROM articles a
-        WHERE a.id IN (SELECT value FROM json_each(?))`,
+    db.all<Version & { id: string }>(
+      `SELECT ${present} FROM articles a WHERE a.id IN (SELECT value FROM json_each(?))`,
       [list],
     ),
   ])
   const known = older.map(
     ({ userId, ...version }): Known => ({ ...version, isHere: false, isOwn: !userId }),
   )
-  for (const { editedAt, fullAt, at, ...text } of now) {
+  for (const text of now) {
     await breathe()
-    const print = printOf(text)
-    const wasHere = known.some((one) => one.id === text.id && one.isOwn && isSame(one.print, print))
-    known.push({
-      ...text,
-      print,
-      at: editedAt ?? (text.whole === null ? at : Math.max(at, fullAt ?? 0)),
-      backAt: wasHere ? editedAt : null,
-      isHere: true,
-      isOwn: false,
-    })
+    known.push({ ...text, print: printOf(text), backAt: null, isHere: true, isOwn: false })
   }
   return known
 }
@@ -113,24 +130,82 @@ async function knownOf(db: Db, userId: string, ids: string[], isBrief = false): 
 /** Besides the first one, only so many of the newest ones stay. A live blog changes a hundred times a day. */
 const newest = 11
 
+/** Puts the same texts together. */
+function textsOf(known: Known[]): Text[][] {
+  const texts: Text[][] = []
+  // Those with the whole article come first. One without it may be the same as several, and then it is the oldest.
+  const rank = ({ print, isMixed }: Text) => (print.endsWith(' ') ? 2 : Number(isMixed))
+  const sorted = known
+    .map((one): Text => ({ ...one, isMixed: isMixed(one, known) }))
+    .sort((a, b) => rank(a) - rank(b) || a.at - b.at)
+  for (const one of sorted) {
+    const same = texts.find(
+      ([first]) =>
+        first &&
+        (isSame(first.print, one.print) ||
+          (one.isMixed && halvesOf(first)[1] === halvesOf(one)[1])),
+    )
+    if (same) same.push(one)
+    else texts.push([one])
+  }
+  return texts
+}
+
+const firstOf = (texts: Text[]) => Math.min(...texts.map(({ at }) => at))
+
+/** When each text came back after another one, as far as the devices noticed. */
+function returnsOf(all: Text[][]): Map<Text[], number[]> {
+  const isMine = ({ isOwn, isHere }: Text) => isOwn || isHere
+  const returns = new Map(
+    all.map((texts) => [
+      texts,
+      texts.flatMap((text) => (text.backAt && !isMine(text) ? [text.backAt] : [])),
+    ]),
+  )
+  // A device knows the order of what it saw itself, even when another one had the later text before.
+  for (const isSeen of [isMine, ({ isSent }: Text) => isSent === true]) {
+    const seen = all
+      .flatMap((texts) =>
+        texts
+          .filter(isSeen)
+          .flatMap(({ at, backAt }) => [at, ...(backAt ? [backAt] : [])])
+          .map((at) => ({ at, texts })),
+      )
+      .sort((a, b) => a.at - b.at)
+    let last: { at: number; texts: Text[] } | undefined
+    for (const { at, texts } of seen) {
+      if (last?.texts === texts) continue
+      const isBack = last && firstOf(texts) <= last.at
+      if (isBack) returns.get(texts)?.push(at)
+      last = { at: isBack ? at : firstOf(texts), texts }
+    }
+  }
+  return returns
+}
+
 /**
  * What an article said one after the other, the oldest first. What several devices fetched is one text, and counts from
  * when the first of them had it.
  */
-function historyOf(known: Known[]): { at: number; texts: Known[] }[] {
-  const texts: Known[][] = []
-  // Those with the whole article come first. One without it may be the same as several, and then it is the oldest.
-  const isBeginning = ({ print }: Known) => Number(print.endsWith(' '))
-  for (const one of known.toSorted((a, b) => isBeginning(a) - isBeginning(b) || a.at - b.at)) {
-    const same = texts.find(([first]) => first && isSame(first.print, one.print))
-    if (same) same.push(one)
-    else texts.push([one])
+function historyOf(known: Known[]): { at: number; texts: Text[] }[] {
+  const all = textsOf(known)
+  const returns = returnsOf(all)
+  const timesOf = (texts: Text[]) => [firstOf(texts), ...(returns.get(texts) ?? [])]
+  // Several devices notice the same return one after the other. The first of them counts, unless there was another text
+  // in between.
+  const backOf = (texts: Text[]) => {
+    const others = all.filter((other) => other !== texts).flatMap(timesOf)
+    const [last = 0, ...earlier] = (returns.get(texts) ?? []).sort((a, b) => b - a)
+    return earlier.reduce(
+      (back, time) => (others.some((other) => time < other && other < last) ? back : time),
+      last,
+    )
   }
-  const history = texts
+  const history = all
     .filter((same) => same.some(({ title }) => title !== null))
     .flatMap((texts) => {
-      const at = Math.min(...texts.map((text) => text.at))
-      const backAt = Math.max(...texts.map(({ backAt }) => backAt ?? 0))
+      const at = firstOf(texts)
+      const backAt = backOf(texts)
       return [{ at, texts }, ...(backAt > at ? [{ at: backAt, texts }] : [])]
     })
     .sort((a, b) => a.at - b.at || ((a.texts[0]?.print ?? '') < (b.texts[0]?.print ?? '') ? -1 : 1))
@@ -141,20 +216,21 @@ function historyOf(known: Known[]): { at: number; texts: Known[] }[] {
 }
 
 /** Of the same texts, the one that says the most. */
-const bestOf = (texts: Known[]): Known | undefined =>
+const bestOf = (texts: Text[]): Text | undefined =>
   texts
     .filter(({ title }) => title !== null)
     .toSorted(
       (a, b) =>
-        Number(b.whole !== null) - Number(a.whole !== null) || Number(b.isHere) - Number(a.isHere),
+        Number(b.whole !== null) - Number(a.whole !== null) ||
+        Number(a.isMixed) - Number(b.isMixed) ||
+        Number(b.isHere) - Number(a.isHere),
     )[0]
 
 /** Keeps the texts of these articles, which are about to be replaced. */
 export async function keepVersions(db: Db, ids: string[]): Promise<Statement[]> {
   if (ids.length === 0) return []
   const rows = await db.all<Version & { id: string }>(
-    `SELECT ${present}, coalesce(a.edited_at, a.fetched_at) AS at FROM articles a
-      WHERE a.id IN (SELECT value FROM json_each(?))`,
+    `SELECT ${present} FROM articles a WHERE a.id IN (SELECT value FROM json_each(?))`,
     [JSON.stringify(ids)],
   )
   return rows.flatMap(({ id, at, title, content, whole }) => {
@@ -187,8 +263,14 @@ export async function keepVersions(db: Db, ids: string[]): Promise<Statement[]> 
 /** SQL for when an article was edited, for its alias `a` and that of its marks. */
 export const editedAt = (a: string, m: string) => `coalesce(${m}.edited_at, ${a}.edited_at)`
 
+/** SQL for since when the text is known that is here. It is earlier than the edit while only another device has the new one. */
+export const hereAt = (a: string, m: string) => `coalesce(${m}.here_at, ${hereSince(a)})`
+
 /** SQL for since when the text is known that this person has read last. Without that, the time of the reading. */
 export const readTextAt = (m: string) => `coalesce(${m}.text_at, ${m}.updated_at)`
+
+/** The same as a new value for an entry that changes in another way. Null when the article was never opened. */
+export const sameTextAt = `CASE WHEN marks.opened_at IS NOT NULL THEN ${readTextAt('marks')} END`
 
 /** SQL that remembers which text someone knew when they read a newer one. */
 export const rememberKnown = `known_at = CASE WHEN marks.opened_at IS NOT NULL AND ${readTextAt('marks')} <
@@ -197,9 +279,11 @@ export const rememberKnown = `known_at = CASE WHEN marks.opened_at IS NOT NULL A
 
 const editStatement = (userId: string, id: string, known: Known[]): Statement => {
   const history = historyOf(known)
+  const here = history.findLast(({ texts }) => texts.some(({ isHere }) => isHere))
+  const times = history.length > 1 ? [history.at(-1)?.at ?? null, here?.at ?? null] : [null, null]
   return {
-    sql: 'UPDATE marks SET edited_at = ? WHERE user_id = ? AND article_id = ?',
-    params: [history.length > 1 ? (history.at(-1)?.at ?? null) : null, userId, id],
+    sql: 'UPDATE marks SET edited_at = ?, here_at = ? WHERE user_id = ? AND article_id = ?',
+    params: [...times, userId, id],
   }
 }
 
@@ -341,25 +425,28 @@ export async function versionStatements(
     const news: Known[] = []
     for (const version of list) {
       await breathe()
-      const print = printOf(version)
-      const same = known.filter((one) => one.print === print)
       // A clock that was wrong for a moment must not make it the newest one for years.
       const at = Math.min(version.at, now)
       const backAt = version.backAt && Math.min(version.backAt, now)
-      const isEarlier = at < Math.min(...same.map((one) => one.at))
-      if (!isEarlier && (backAt ?? 0) <= Math.max(...same.map((one) => one.backAt ?? 0))) continue
+      const print = printOf(version)
       // Then only the time is new.
-      const isOwn = same.some((one) => one.isOwn)
-      const { title, content, whole } = isOwn
-        ? { title: null, content: null, whole: null }
-        : version
-      news.push({ id, print, at, backAt, title, content, whole, isHere: false, isOwn: false })
+      const isOwn = known.some((one) => one.isOwn && one.print === print)
+      const text = isOwn ? { title: null, content: null, whole: null } : version
+      news.push({ ...text, id, print, at, backAt, isHere: false, isOwn: false, isSent: true })
     }
-    if (news.length === 0) continue
     const all = [...known, ...news]
-    const kept = new Set(historyOf(all).flatMap(({ texts }) => texts.map(({ print }) => print)))
+    const history = historyOf(all)
+    if (outlineOf(history) === outlineOf(historyOf(known))) continue
+    // What is stored for a text is what all devices together know about it.
+    const backAt = ({ print }: Known) => {
+      const times = history.filter(({ texts }) => texts.some((text) => text.print === print))
+      return times.length > 1 ? (times.at(-1)?.at ?? null) : null
+    }
+    const kept = new Set(history.flatMap(({ texts }) => texts.map(({ print }) => print)))
     statements.push(
-      ...news.filter(({ print }) => kept.has(print)).map((version) => insertion(userId, version)),
+      ...news
+        .filter(({ print }) => kept.has(print))
+        .map((version) => insertion(userId, { ...version, backAt: backAt(version) })),
       {
         sql: `DELETE FROM versions WHERE article_id = ? AND user_id = ? AND print NOT IN (SELECT value FROM json_each(?))`,
         params: [id, userId, JSON.stringify([...kept])],
@@ -370,10 +457,16 @@ export async function versionStatements(
   return statements
 }
 
+/** Two histories with the same one say the same. */
+const outlineOf = (history: ReturnType<typeof historyOf>) =>
+  history
+    .map(({ at, texts }) => `${at} ${[...new Set(texts.map(({ print }) => print))].sort()}`)
+    .join('\n')
+
 const insertion = (userId: string, version: Known): Statement => ({
   sql: `INSERT INTO versions (article_id, user_id, print, at, back_at, title, content, full_content) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (article_id, user_id, print) DO UPDATE SET at = min(versions.at, excluded.at),
-    back_at = nullif(max(ifnull(versions.back_at, 0), ifnull(excluded.back_at, 0)), 0),
+    back_at = excluded.back_at,
     title = coalesce(versions.title, excluded.title), content = coalesce(versions.content, excluded.content),
     full_content = CASE WHEN versions.title IS NULL THEN excluded.full_content ELSE versions.full_content END`,
   params: [

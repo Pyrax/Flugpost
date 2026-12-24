@@ -21,4 +21,7 @@ object Engine {
 
     @JvmStatic
     external fun load(request: String): ByteArray
+
+    @JvmStatic
+    external fun mail(wish: String): ByteArray
 }

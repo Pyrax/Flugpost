@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { Button, cx, Spinner } from '../ui/index.tsx'
 import { ArticleText, useIsOriginal, WithEdits } from './Change.tsx'
 import { Content } from './Content.tsx'
+import { EmailPictures } from './Email.tsx'
 import { Translating } from './Translating.tsx'
 
 type Whole = ReturnType<typeof useWholeArticle>
@@ -23,7 +24,11 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
   const [before] = useState(article)
   const { start } = useParts(before)
   // Its language was in doubt until the whole article came. By then, someone is reading what was there.
-  const until = !before.translateInto && <Content nodes={start} lang={langOf(before)} />
+  const until = !before.translateInto && (
+    <EmailPictures article={before}>
+      <Content nodes={start} lang={langOf(before)} />
+    </EmailPictures>
+  )
   // A title that is translated together with the text would move the original while someone reads it.
   const head = isOriginal && !before.change?.title ? withTitleOf(before, article) : article
   return {
@@ -38,7 +43,9 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
           end={note ?? (article.change?.isTranslation && <More article={article} whole={whole} />)}
         >
           {hasFailed && note}
-          <Text article={article} whole={whole} showsMinutes={showsMinutes} />
+          <EmailPictures article={article}>
+            <Text article={article} whole={whole} showsMinutes={showsMinutes} />
+          </EmailPictures>
         </ArticleText>
       </WithEdits>
     ),

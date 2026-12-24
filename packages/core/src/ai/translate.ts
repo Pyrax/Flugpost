@@ -4,6 +4,7 @@ import { htmlToText, toText } from '../content/text.ts'
 import { continueTeaser, isFullText } from '../content/whole.ts'
 import type { Context } from '../context.ts'
 import { first } from '../db.ts'
+import { mayLeave } from '../mail/privacy.ts'
 import { readSettings } from '../settings.ts'
 import { choicesFor } from './choices.ts'
 import { modelFor } from './connections.ts'
@@ -14,7 +15,8 @@ const leastText = 40
 
 /**
  * Into which language an article is translated when someone opens it, and what else they wish for. Nothing when they do
- * not want that, when they can read it already or when another version by AI is there, unless only its rest is missing.
+ * not want that, when they can read it already, when it is a private email, or when another version by AI is there,
+ * unless only its rest is missing.
  */
 export async function translationFor(
   context: Context,
@@ -36,8 +38,9 @@ export async function translationFor(
         coalesce(a.lang, f.lang) AS lang, s.options AS feed, d.options AS folder FROM articles a JOIN feeds f ON f.id = a.feed_id
         LEFT JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
         LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
-        WHERE a.id = ? AND NOT EXISTS (SELECT 1 FROM ai_texts t WHERE t.user_id = ? AND t.article_id = a.id AND t.content IS NOT NULL AND ? = 0)`,
-      [userId, id, userId, isRest ? 1 : 0],
+        WHERE a.id = ? AND ${mayLeave('a', '?')}
+          AND NOT EXISTS (SELECT 1 FROM ai_texts t WHERE t.user_id = ? AND t.article_id = a.id AND t.content IS NOT NULL AND ? = 0)`,
+      [userId, id, userId, userId, isRest ? 1 : 0],
     ),
   ])
   if (!row) return undefined

@@ -80,7 +80,7 @@ export async function loadWhole(
 }
 
 /** Looks whether the website has edited an article since its whole text was loaded. */
-export async function lookForEdits(client: Client, { id, editedAt }: Article): Promise<void> {
+export async function lookForEdits(client: Client, { id }: Article): Promise<void> {
   try {
     const now = await during(
       t('Asking the website'),
@@ -91,9 +91,9 @@ export async function lookForEdits(client: Client, { id, editedAt }: Article): P
     toast(
       now.isLess
         ? t('The website shows less of this article by now. The text you have stays.')
-        : now.editedAt === editedAt
-          ? t('The website has not edited this article.')
-          : t('The website has edited this article.'),
+        : now.isEdited
+          ? t('The website has edited this article.')
+          : t('The website has not edited this article.'),
     )
   } catch (error) {
     toast(messageOf(error), { tone: 'error' })

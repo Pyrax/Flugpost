@@ -343,3 +343,25 @@ textarea.input {
   object-fit: cover;
   background: color-mix(in oklab, var(--ink) 9%, transparent);
 }
+/* Something that was chosen, with a button that takes it away. */
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  max-width: 100%;
+  padding-inline-start: 0.7rem;
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: 0.9375rem;
+}
+.chosen > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--muted);
+}
+.chosen > button:hover {
+  color: var(--ink);
+}

@@ -14,6 +14,7 @@
 - **Edited articles** keep their older versions. You see what a website has changed since you read it, on all your devices.
 - **Markdown**: bookmarks, notes and summaries become files in your Obsidian vault or go to any other program.
 - **More than websites**: 41 services to follow by name, from YouTube and Bluesky to Telegram channels, status pages and new CVE numbers. A `package.json`, SBOM or `requirements.txt` follows the releases of a whole project.
+- **Emails, too**: connect a mailbox and choose which emails become a feed, by folder, sender and words in the subject. Flugpost only reads them, and [no AI gets them](docs/privacy.md#emails) until you allow it.
 - **Connections** to 77 services: Notion, Slack, Matrix, Raindrop, Jira, Home Assistant, n8n, Zapier and [many more](docs/connectors.md).
 - **21 plugins** that take one tap, such as news about the software from your SBOM, or who owns the outlet of an article. [Writing one](docs/plugins.md) takes a small file.
 - **Sync** through Google Drive, Dropbox, OneDrive, Nextcloud, any other storage with WebDAV, a folder or your own server. Import and export with OPML.

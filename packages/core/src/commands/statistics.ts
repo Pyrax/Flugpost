@@ -3,6 +3,8 @@ import { command } from '../context.ts'
 import { readSpec } from '../rules.ts'
 import { isoDay } from '../saving.ts'
 import { readSettings } from '../settings.ts'
+import { hereAt, rememberKnown, sameTextAt } from '../versions.ts'
+import { assertKnown } from './articles.ts'
 
 const day = 86_400_000
 
@@ -152,4 +154,32 @@ const reading = command({
   },
 })
 
-export const statisticsCommands = { 'stats.reading': reading }
+const track = command({
+  summary:
+    'Remember that an article was opened and how long it was read. Used only for your own statistics.',
+  effect: 'write',
+  input: z.object({
+    id: z.string(),
+    seconds: z.number().min(0).max(3600).default(0),
+    textAt: z
+      .number()
+      .int()
+      .optional()
+      .describe('The one of the text that was read, where that may be an older one by now'),
+  }),
+  async run(context, { id, seconds, textAt }) {
+    await assertKnown(context, id)
+    const { db, userId, now } = context
+    await db.run(
+      `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at, text_at)
+        SELECT ?, a.id, ?, ?, ?, ifnull(?, ${hereAt('a', 'm')})
+        FROM articles a LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id WHERE a.id = ?
+        ON CONFLICT (user_id, article_id) DO UPDATE SET opened_at = coalesce(marks.opened_at, excluded.opened_at),
+        seconds = marks.seconds + excluded.seconds, ${rememberKnown}, updated_at = excluded.updated_at,
+        text_at = max(excluded.text_at, ifnull(${sameTextAt}, 0))`,
+      [userId, now(), Math.round(seconds), now(), textAt ?? null, userId, id],
+    )
+  },
+})
+
+export const statisticsCommands = { 'stats.reading': reading, 'articles.track': track }

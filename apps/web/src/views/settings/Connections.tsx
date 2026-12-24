@@ -8,8 +8,9 @@ import {
   useServices,
   wishesOf,
 } from '@flugpost/app/connections'
-import { useData } from '@flugpost/app/data'
+import { useData, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
+import { mailWindow } from '@flugpost/app/mail'
 import { useSettings } from '@flugpost/app/settings'
 import { hostOf, type Sends } from '@flugpost/core'
 import { Ellipsis, ExternalLink, Trash2 } from 'lucide-react'
@@ -90,12 +91,64 @@ export function Connections() {
           })}
         </Section>
       )}
+      <Mailboxes />
       <Services onOpen={(service) => connect({ service })} />
       <OwnLinks />
       <Scripts />
       {connectWindow}
       {dialog}
     </>
+  )
+}
+
+/** The mailboxes whose emails appear among the feeds. */
+function Mailboxes() {
+  const run = useRun()
+  const { data } = useData('mail.list')
+  const [dialog, confirm] = useConfirm()
+  return (
+    <Section
+      title={t('Mailboxes')}
+      about={t('Newsletters and other emails of your choice, among your feeds.')}
+    >
+      {data?.mailboxes.map(({ id, address, server }) => (
+        <div key={id} className="feed-row">
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate font-semibold">{address}</h3>
+            <p className="truncate text-muted text-sm">{server}</p>
+          </div>
+          <Menu
+            label={t('Options for {name}', { name: address })}
+            trigger={<Ellipsis className="size-5" />}
+            items={[
+              { label: t('Follow emails'), run: () => mailWindow.set({ mailbox: id }) },
+              {
+                label: t('Enter a new password'),
+                run: () => mailWindow.set({ mailbox: id, isConnecting: true }),
+              },
+              {
+                label: t('Disconnect'),
+                danger: true,
+                run: async () => {
+                  const isSure = await confirm({
+                    title: t('Disconnect {name}?', { name: address }),
+                    text: t(
+                      'Its feeds and emails disappear from Flugpost, except for bookmarks and notes. In the mailbox, everything stays as it is.',
+                    ),
+                    action: t('Disconnect'),
+                  })
+                  if (isSure) await run('mail.disconnect', { id })
+                },
+              },
+            ]}
+          />
+        </div>
+      ))}
+      <Button className="mt-2" onClick={() => mailWindow.set({ isConnecting: true })}>
+        {t(data?.mailboxes.length ? 'Connect another mailbox' : 'Connect a mailbox')}
+      </Button>
+      {dialog}
+    </Section>
   )
 }
 

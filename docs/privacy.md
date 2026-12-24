@@ -4,15 +4,29 @@ Flugpost is a program that runs on your own device or on a server of your own. T
 
 ## What stays with you
 
-Your feeds, folders, rules, settings, bookmarks, notes, summaries, what you have read and older versions of articles that a website edited are in one database on your device or your server. The statistics in the app are made from it and shown only to you. Keys for AI and other services are in the same database and are never synced.
+Your feeds, folders, rules, settings, bookmarks, notes, summaries, what you have read and older versions of articles that a website edited are in one database on your device or your server. The statistics in the app are made from it and shown only to you. Keys for AI and other services and the passwords of mailboxes are in the same database and are never synced.
 
 ## Who your device talks to
 
 - **The websites you follow** and those you search under Discover. They see your IP address, as with any browser.
+- **Your mail provider**, if you connect a mailbox. To find a server it does not know yet, Flugpost asks the domain of your address and the public list of Thunderbird about that domain, never about the part before the @.
 - **Services you connect yourself**, such as an AI, a notes app or a chat. They get what you send them, and nothing before you connect them. [AI](ai.md) lists what goes to a model.
 - **Google, on an Android phone, once you open Settings, AI**, and after that whenever you use the app while Gemini Nano is switched on. The AI runs on the phone and your articles stay there, but the part from Google that Flugpost needs for it [reports figures about its speed and use](https://developers.google.com/ml-kit/terms) to Google. It never starts on a phone without AICore, the part of Android that Gemini Nano lives in.
 - **Plugins you install** reach only the websites they name, and you see those before installing.
 - **The place where you sync**, if you choose one.
+
+## Emails
+
+Emails that you [read as feeds](connectors.md#emails) are more private than news, so stricter rules hold for them until you change them for a feed.
+
+- **Your mailbox stays as it is.** Flugpost opens it read-only, over an encrypted connection, and marks nothing as read.
+- **Only what you chose is kept.** To show who wrote and which emails fit, Flugpost reads the senders and subjects of the newest emails in a folder. Only the emails that fit are loaded and stored.
+- **No AI, plugin, script or connected service gets them.** Summaries and the briefing on Home leave them out. “Allow AI and connected services” in the settings of a feed changes that for all of its emails. Sending a single email somewhere yourself always works.
+- **Pictures wait.** A sender learns from a loaded picture that you opened the email, when and from where. Invisible ones for only this purpose are removed. The others load after a tap, or always if you choose so for a feed.
+- **Nothing is synced or exported:** not the password, not the choice, not the emails, their bookmarks and notes. They stay on the device where you connected the mailbox.
+- **Messages about news** on your own device name the title as with any article. Messages to connected services only say that there is a private email.
+
+“Disconnect” under Settings, Connections forgets the password and deletes the emails here, except for those with a bookmark or note.
 
 ## Google Drive, Dropbox and OneDrive
 
@@ -26,7 +40,7 @@ If you sync through one of these, Flugpost asks for one permission: a folder of 
 
 ## Someone else's server
 
-If you use Flugpost on a server that another person runs, such as your company, that person can read its database. If you connect a cloud storage there, they could also open the folder of Flugpost in it.
+If you use Flugpost on a server that another person runs, such as your company, that person can read its database, also the password of a mailbox you connect there and the emails you follow. If you connect a cloud storage there, they could also open the folder of Flugpost in it.
 
 ## Questions
 

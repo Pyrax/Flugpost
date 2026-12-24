@@ -20,6 +20,8 @@ import { type Article, articleCommands, assertKnown } from './articles.ts'
 const read = articleCommands['articles.get'].run
 
 interface Loaded extends Article {
+  /** The website has edited the whole text that was here. */
+  isEdited?: boolean
   /** The website shows much less of the article by now, so the text from before stays. */
   isLess?: boolean
 }
@@ -38,19 +40,19 @@ const loadFull = command({
     ])
     const page = await pageOf(context, article.url, feed?.url ?? '')
     const full = extractArticle(page.text, page.url)
-    // Some websites ask for money after a few days, and then show less than before.
-    const least =
-      article.teaser === undefined
-        ? Math.max(60, article.words)
-        : countWords(htmlToText(article.content)) / 2
-    const old = article.full ? parseContent(article.content, article.url) : undefined
+    const least = article.full
+      ? countWords(htmlToText(article.content)) / 2
+      : Math.max(60, article.words)
+    const old =
+      article.teaser === undefined ? undefined : parseContent(article.content, article.url)
     const nodes = parseContent(full?.html ?? '', article.url)
+    // Some websites ask for money after a few days, and then show less than before.
     if (!full || full.words < least || (old && isCut(old, nodes)))
       return withoutMore(context, article)
-    const isEdited = old !== undefined && isOtherText(old, nodes)
+    const isEdited = article.full && old !== undefined && isOtherText(old, nodes)
     await storeFull(context, article, full, isEdited)
     // While the website was asked, a translation may have come.
-    return read(context, { id })
+    return { ...(await read(context, { id })), isEdited }
   },
 })
 
@@ -111,7 +113,7 @@ async function storeFull(
   changed('articles')
 }
 
-interface Versions {
+export interface Versions {
   versions: Version[]
   /** Another device knows a newer text than the article has here. */
   isBehind: boolean

@@ -1,6 +1,7 @@
 import { htmlToText } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
 import { chunk, marks, runAll, type Statement } from '../db.ts'
+import { mayLeave } from '../mail/privacy.ts'
 import { readSpec } from '../rules.ts'
 import { alertsLeft, judgeRewritten } from '../rulings.ts'
 import { readSettings } from '../settings.ts'
@@ -64,7 +65,7 @@ async function answerAlerts(context: Context): Promise<boolean> {
     createdAt: number
   }>(
     `SELECT n.id, n.rule_id AS ruleId, r.spec, a.title, a.excerpt, n.created_at AS createdAt FROM notices n JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id
-      JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' ORDER BY n.created_at LIMIT 60`,
+      JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' AND ${mayLeave('a', 'n.user_id')} ORDER BY n.created_at LIMIT 60`,
     [userId],
   )
   if (waiting.length === 0) return false
@@ -157,7 +158,7 @@ async function improveTexts(context: Context): Promise<void> {
       JOIN feeds f ON f.id = a.feed_id LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id
-      WHERE t.article_id IS NULL AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > ? AND a.published_at > ?
+      WHERE t.article_id IS NULL AND ${mayLeave('a', 's.user_id')} AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > ? AND a.published_at > ?
       ORDER BY a.published_at DESC LIMIT ?`,
     [userId, now() - 2 * day, now() - 3 * day, portion * 4],
   )

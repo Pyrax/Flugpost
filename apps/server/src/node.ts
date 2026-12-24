@@ -24,7 +24,7 @@ import { compress } from 'hono/compress'
 import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
 import { createMailer } from './mail.ts'
-import { createFetch } from './network.ts'
+import { createFetch, createMailDoor } from './network.ts'
 import { isInstalled, programs } from './programs.ts'
 import { createPush } from './push.ts'
 import { resetLink } from './reset.ts'
@@ -76,6 +76,7 @@ const host: Host = {
   files: config.folder ? filesBelow(config.folder) : undefined,
   runProgram: config.programs.length > 0 ? programs(config.programs) : undefined,
   clouds: config.clouds,
+  openMail: createMailDoor(config.allowPrivate),
   sendMail: createMailer(config.mail.url, config.mail.from),
   sendPush: push.send,
 }

@@ -147,6 +147,34 @@ test('asks the website again after an edit, and keeps the whole text from before
   ])
 })
 
+test('a feed that sends only the beginning from now on takes nothing away', async () => {
+  const long = (text: string) => `<p>${text}</p>${`<p>${sentence}</p>`.repeat(12)}`
+  const one = await follow([{ ...story(''), text: long(first) }])
+  const { client, pages, visit } = one
+  const id = await idOf(one)
+  await visit([{ ...story(''), text: long(second) }])
+  await visit([story(second)])
+  const now = await client.call('articles.get', { id })
+  expect(now).toMatchObject({ full: true, stale: true, teaser: `<p>${second}</p>` })
+  expect(now.content).toContain('harbour')
+  // What it says is the same as before, and an edit on the website is noticed.
+  expect((await client.call('articles.versions', { id })).versions).toHaveLength(2)
+  pages[link] = page(second.replace('15', '19'))
+  expect(await client.call('articles.loadFull', { id })).toMatchObject({ isEdited: true })
+  const texts = await versionsOf(one, id, 'whole')
+  expect(texts.at(-1)).toContain('19 people')
+  expect(texts.at(-2)).toContain('15 people')
+})
+
+test('a feed that begins to send whole texts has edited nothing', async () => {
+  const one = await follow([story(first)])
+  const id = await idOf(one)
+  one.pages[link] = page(first)
+  const { content } = await one.client.call('articles.loadFull', { id })
+  await one.visit([{ ...story(''), text: content }])
+  expect((await one.client.call('articles.get', { id })).editedAt).toBeNull()
+})
+
 test('a website that shows less than before takes nothing away', async () => {
   const one = await follow([story(first)])
   const { client, pages } = one
@@ -307,13 +335,120 @@ test('an edit counts from when the first device saw it, and as read on all of th
 test('reading an old text without a connection leaves the edit unread', async () => {
   const one = await follow([story(first)])
   const id = await idOf(one)
+  const { textAt } = await one.client.call('articles.get', { id })
   await one.visit([story(second)])
-  await one.client.call('articles.track', { id, editedAt: null })
+  await one.client.call('articles.track', { id, textAt })
   expect(await edited(one, id)).toBe(true)
   await one.client.call('articles.track', { id })
   expect(await edited(one, id)).toBe(false)
   const { versions, knownAt } = await one.client.call('articles.versions', { id })
   expect(knownAt).toBe(versions[1]?.at)
+})
+
+test('a text that comes back counts from when the first device noticed it', async () => {
+  const { laptop, phone } = await shared([story(first)])
+  const id = await idOf(laptop)
+  const both = [laptop, phone]
+  await phone.sync()
+  await phone.engine.tick()
+  for (const one of both) await one.visit([story(second)])
+  await laptop.visit([story(first)])
+  await laptop.client.call('articles.track', { id })
+  phone.pass(2 * day)
+  await phone.visit([story(first)])
+  for (const one of [...both, ...both]) await one.sync()
+  for (const one of both) {
+    expect(await versionsOf(one, id)).toEqual([first, second, first])
+    expect(await edited(one, id)).toBe(false)
+  }
+})
+
+test('a device notices that a text came back which only another one had before', async () => {
+  const { laptop, phone } = await shared([story(first)])
+  const id = await idOf(laptop)
+  phone.pages[alpha] = rss('Alpha', [story(second)])
+  phone.pass(hour)
+  await phone.sync()
+  await phone.engine.tick()
+  await phone.client.call('articles.track', { id })
+  await phone.visit([story(first)])
+  laptop.pass(2 * day)
+  for (const one of [phone, laptop, phone]) await one.sync()
+  for (const one of [laptop, phone]) {
+    expect(await versionsOf(one, id)).toEqual([first, second, first])
+    expect(await edited(one, id)).toBe(true)
+    expect((await one.client.call('articles.versions', { id })).isBehind).toBe(false)
+  }
+})
+
+test('only who has read the new text knows about the edit', async () => {
+  const { laptop, phone } = await shared([story(first)])
+  const id = await idOf(laptop)
+  await phone.sync()
+  await phone.engine.tick()
+  await laptop.visit([story(second)])
+  // On the phone, the old text is read after the laptop noticed the edit.
+  phone.pass(day + hour)
+  await phone.client.call('articles.track', { id, seconds: 5 })
+  const rounds = async () => {
+    for (const one of [laptop, phone, laptop, phone, laptop, phone]) await one.sync()
+    return [await edited(laptop, id), await edited(phone, id)]
+  }
+  expect(await rounds()).toEqual([true, true])
+  // Whoever marks it in a list has not read it.
+  for (const [one, read] of [[phone, false] as const, [laptop, true] as const]) {
+    one.pass(day)
+    await one.client.call('articles.mark', { ids: [id], read })
+    expect(await rounds()).toEqual([true, true])
+  }
+  // The phone can show the newest text without having it.
+  const { versions, isBehind } = await phone.client.call('articles.versions', { id })
+  expect(isBehind).toBe(true)
+  phone.pass(day)
+  await phone.client.call('articles.track', { id, textAt: versions[0]?.at })
+  expect(await rounds()).toEqual([false, false])
+  const { knownAt } = await laptop.client.call('articles.versions', { id })
+  expect(knownAt).toBe(versions[1]?.at)
+})
+
+test('versions may come before the article itself', async () => {
+  const { laptop, phone } = await shared([story(first)])
+  const id = await idOf(laptop)
+  await laptop.visit([story(second)])
+  await laptop.client.call('articles.track', { id })
+  await laptop.sync()
+  phone.pages[alpha] = rss('Alpha', [story(second.replace('15', '19'))])
+  phone.pass(2 * day)
+  await phone.sync()
+  await phone.engine.tick()
+  expect(await versionsOf(phone, id)).toHaveLength(3)
+  expect(await edited(phone, id)).toBe(true)
+})
+
+test('a page that is loaded before the feed brings the edit makes no version of its own', async () => {
+  const { laptop, phone } = await shared([story(first)])
+  const id = await idOf(laptop)
+  const load = (one: Engine, text: string) => {
+    one.pages[link] = page(text)
+    return one.client.call('articles.loadFull', { id, again: true })
+  }
+  await phone.sync()
+  await phone.engine.tick()
+  await load(laptop, 'Twelve people were injured.')
+  await laptop.client.call('articles.track', { id })
+  await laptop.visit([story(second)])
+  await load(laptop, 'Fifteen people were injured.')
+  await laptop.sync()
+  phone.pass(day + hour)
+  await phone.sync()
+  await load(phone, 'Fifteen people were injured.')
+  await phone.visit([story(second)])
+  for (const one of [phone, laptop, phone]) await one.sync()
+  for (const one of [laptop, phone]) {
+    expect(await versionsOf(one, id)).toEqual([first, second])
+    const [newest] = (await one.client.call('articles.versions', { id })).versions
+    expect(newest?.at).toBe(start + day * 60_000)
+  }
 })
 
 test('a device with only a bookmark knows its whole text among the versions', async () => {

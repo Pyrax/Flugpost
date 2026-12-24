@@ -1,10 +1,10 @@
 import { langOf } from '@flugpost/app/content'
-import { useData } from '@flugpost/app/data'
+import { patchArticles, useClient, useData } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { type Block, editsBetween, knownVersion, textIn, textOf } from '@flugpost/app/versions'
-import type { Article, Version } from '@flugpost/core'
+import type { Article, Output, Version } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { Loading, Problem, Segments, Select } from '../ui/index.tsx'
 import { Comparison } from './Comparison.tsx'
 import { Content, Words } from './Content.tsx'
@@ -24,6 +24,7 @@ export function Versions({
   const [view, setView] = useState<View>('changes')
   // The time of a version, because its place in the list changes when another one arrives.
   const [chosen, setChosen] = useState<number>()
+  useNewest(article, data)
   if (error) return <Problem error={error} retry={() => void refetch()} />
   if (!data) return <Loading />
   const { versions, isBehind } = data
@@ -31,6 +32,8 @@ export function Versions({
   const known = versions[index]
   const [now, before] = [versions[0], versions.find(({ at }) => at === chosen) ?? known]
   if (!now || !before) return current
+  // The one that is on the screen stays there when the website edits the article once more.
+  if (chosen === undefined) setChosen(before.at)
   const nameOf = (version: Version) =>
     version === known && isRead
       ? t('{time}, the one you read', { time: longTime(version.at) })
@@ -80,6 +83,17 @@ export function Versions({
   )
 }
 
+/** Here, someone also reads a text that only another device has. */
+function useNewest({ id }: Article, data?: Output<'articles.versions'>) {
+  const client = useClient()
+  const textAt = data?.isBehind ? data.versions[0]?.at : undefined
+  useEffect(() => {
+    if (textAt === undefined) return
+    patchArticles([id], { editedSinceRead: false })
+    void client.call('articles.track', { id, textAt }).catch(() => {})
+  }, [id, textAt, client])
+}
+
 /** One version, with its title where that was another one. */
 function Whole({ article, version }: { article: Article; version: Version }) {
   const { url, imageUrl } = article
@@ -105,18 +119,24 @@ function Changes({
   before: Version
   after: Version
 }) {
-  const { url, imageUrl } = article
-  const { title, blocks, isBeginning } = useMemo(
-    () => editsBetween(before, after, { url, imageUrl }),
-    [before, after, url, imageUrl],
+  const { url } = article
+  const { title, blocks, isFeed } = useMemo(
+    () => editsBetween(before, after, url),
+    [before, after, url],
   )
   const lang = langOf(article)
   const sides = {
     before: { name: t('Before'), only: t('Only in the older version'), lang },
     after: { only: t('Only in the newer version'), lang },
   }
-  if (!title && !isBeginning && blocks.every(({ isSame }) => isSame))
-    return <p>{t('The website took its edits back. The text is the same again.')}</p>
+  if (!title && !isFeed && blocks.every(({ isSame }) => isSame))
+    return (
+      <p>
+        {before.content === after.content && before.whole === after.whole
+          ? t('The website took its edits back. The text is the same again.')
+          : t('Both versions have the same words.')}
+      </p>
+    )
   return (
     <div className="grid grid-cols-1 gap-7">
       {title && (
@@ -136,9 +156,13 @@ function Changes({
           )}
         </div>
       ))}
-      {isBeginning && (
+      {isFeed && (
         <p className="text-muted text-sm">
-          {t('This is only the text from the feed. The whole article is known for one of the two.')}
+          {isFeed === 'same'
+            ? t('This is only the text from the feed. The rest of the article is the same.')
+            : t(
+                'This is only the text from the feed. The whole article is known for one of the two.',
+              )}
         </p>
       )}
     </div>

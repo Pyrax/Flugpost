@@ -1,0 +1,187 @@
+import { describe, expect, test, vi } from 'vitest'
+import type { Host } from '../src/index.ts'
+import { fits } from '../src/mail/choice.ts'
+import { readDesign, readPlain, unfold } from '../src/mail/letter.ts'
+import { open, openPost } from '../src/mail/post.ts'
+import { providerOf, serversIn } from '../src/mail/servers.ts'
+import { contentsOf, readStructure } from '../src/mail/structure.ts'
+import { Lines, readTokens, type Wire } from '../src/mail/wire.ts'
+import { decode, folderName, readHeader, unpack } from '../src/mail/words.ts'
+
+describe('reading emails', () => {
+  test('tells senders apart', () => {
+    const isFrom = (wanted: string, address: string, name = '') =>
+      fits({ from: [wanted], subject: [] }, { from: { name, address }, subject: '' })
+    expect(isFrom('Paper.example', 'news@paper.example')).toBe(true)
+    expect(isFrom('@paper.example', 'x@mail.paper.example')).toBe(true)
+    expect(isFrom('paper.example', 'x@notpaper.example')).toBe(false)
+    expect(isFrom('news@paper.example', 'x-news@paper.example')).toBe(false)
+    expect(isFrom('the paper', 'x@y.example', 'Jo at The Paper')).toBe(true)
+  })
+
+  test('reads what old and new programs write', () => {
+    expect(readHeader('=?utf-8?Q?Gr=C3=BC=C3=9Fe?= =?ISO-8859-1?B?5PY=?= aus Z')).toBe(
+      'Grüßeäö aus Z',
+    )
+    expect(folderName('Entw&APw-rfe &- mehr')).toBe('Entwürfe & mehr')
+    const bytes = new TextEncoder().encode('Gr=FC=\r\n=DFe')
+    expect(decode(unpack(bytes, 'quoted-printable'), 'iso-8859-1')).toBe('Grüße')
+    expect(readPlain('Hello <b>\n\n> old\n\nhttps://a.example/x?y=1&z=2.')).toContain(
+      '<a href="https://a.example/x?y=1&amp;z=2">',
+    )
+  })
+
+  test('takes the text out of a design, without tracking pictures and layout', () => {
+    const { html, preview } = readDesign(`<style>p{color:red}</style>
+      <div style="display:none">In short: storks are back.</div>
+      <table><tr><td><h1>Storks</h1><img src="https://t.example/o.gif" width="1" height="1">
+      <img src="http://192.168.0.1/x.png" width="300"><p onclick="x()">They <b>fly</b>.</p>
+      <img src="https://cdn.example/stork.jpg" alt="A stork" width="560"></td></tr></table>`)
+    expect(preview).toBe('In short: storks are back.')
+    expect(html).toBe(
+      '<h2>Storks</h2><p>They <strong>fly</strong>.</p><img src="https://cdn.example/stork.jpg" alt="A stork">',
+    )
+  })
+
+  test('prefers the design to the plain text and names the files', () => {
+    const [token] = readTokens([
+      '((("TEXT" "PLAIN" NIL NIL NIL "7BIT" 9 1)("TEXT" "HTML" ("CHARSET" "UTF-8") NIL NIL "BASE64" 99 1) "ALTERNATIVE")("APPLICATION" "PDF" ("NAME" "bill.pdf") NIL NIL "BASE64" 5000 NIL ("ATTACHMENT" ("FILENAME" "bill.pdf"))) "MIXED")',
+    ])
+    const { texts, files } = contentsOf(readStructure(token))
+    expect(texts.map(({ path, type }) => [path, type])).toEqual([['1.2', 'text/html']])
+    expect(files).toEqual(['bill.pdf'])
+  })
+
+  test('puts an answer together from any pieces, and stops at one without end', async () => {
+    const wire = (chunks: string[]) => ({
+      send: async () => {},
+      receive: async () => new TextEncoder().encode(chunks.shift() ?? ''),
+      close: () => {},
+    })
+    const lines = new Lines(wire(['* 1 FET', 'CH (BODY[1] {5', '}\r\na)\r', '\nb)\r\na1 OK\r\n']))
+    const pieces = await lines.next()
+    expect(readTokens(pieces)[3]).toMatchObject(['BODY[1]', new TextEncoder().encode('a)\r\nb')])
+    expect(await lines.next()).toEqual(['a1 OK'])
+    await expect(lines.next()).rejects.toThrow()
+    const endless = wire(Array.from({ length: 200 }, () => 'x'.repeat(100_000)))
+    await expect(new Lines(endless).next()).rejects.toThrow()
+  })
+
+  test('knows what the large providers need', () => {
+    expect(providerOf('a@gmail.com')).toMatchObject({ server: 'imap.gmail.com', needs: 'app' })
+    expect(providerOf('a@outlook.com')).toMatchObject({ isClosed: true })
+    expect(providerOf('a@mail.example')).toBeUndefined()
+  })
+})
+
+describe('strange emails', () => {
+  test('keep their text, whatever stands around it', () => {
+    const page = '<html><body><p>The letter.</p></body></html>'
+    const all = '<p>Beware!</p><p>The letter.</p><p>Leave the list</p>'
+    expect(readDesign(`<p>Beware!</p>${page}<p>Leave the list</p>`).html).toBe(all)
+    expect(readDesign(`<meta charset="utf-8"><style>p{}</style>${page}`).html).toBe(
+      '<p>The letter.</p>',
+    )
+    const button = '<a href="https://a.example/" style="color:red;mso-hide:all">Read</a>'
+    expect(readDesign(button).html).toContain('Read')
+  })
+
+  test('tell nobody that they were opened', () => {
+    const { html } = readDesign(`<img src="https://t.example/a" style="width:0;height:0">
+      <iframe src="https://t.example/b"></iframe><video src="https://t.example/c"></video>Hi`)
+    expect(html).toMatch(/^<p>\s*Hi<\/p>$/)
+    const many = `${'<b></b>'.repeat(60_000)}<img src="https://t.example/d">Hi`
+    expect(readDesign(many).html).toBe('<p>Hi</p>')
+  })
+
+  test('have a signature only at the end, and lines that go on', () => {
+    expect(readPlain('One\n\n-- \nJo\n\n-----\n\nTwo\n\n-- \nAl\nPhone')).toBe(
+      '<p>One</p><p>-- <br>Jo</p><p>Two</p>',
+    )
+    expect(unfold('It goes \r\non.\r\n-- \r\nJo', false)).toBe('It goes on.\n-- \nJo')
+    expect(unfold('> a \n> b\nhttps://a.example/x \ny', true)).toBe('> ab\nhttps://a.example/xy')
+  })
+
+  test('can hold other emails', () => {
+    const inner = (subject: string) =>
+      `("MESSAGE" "RFC822" NIL NIL NIL "7BIT" 99 (NIL "${subject}" NIL NIL NIL NIL NIL NIL NIL NIL) ("TEXT" "PLAIN" NIL NIL NIL "7BIT" 9 1) 5)`
+    const [token] = readTokens([`((${inner('First')}${inner('Second')} "DIGEST") "MIXED")`])
+    const { texts } = contentsOf(readStructure(token))
+    expect(texts.map(({ path, subject }) => [path, subject])).toEqual([
+      ['1.1.1', 'First'],
+      ['1.2.1', 'Second'],
+    ])
+  })
+})
+
+describe('strange servers', () => {
+  const host = (says: (command: string) => string[]) => {
+    const waiting = ['* OK Hello.\r\n']
+    let isClosed = false
+    const openMail: Host['openMail'] = async () => ({
+      send: async (text) => {
+        waiting.push(...says(text.trim()))
+      },
+      receive: async () => {
+        while (waiting.length === 0 && !isClosed)
+          await new Promise((resolve) => setTimeout(resolve, 1000))
+        return new TextEncoder().encode(isClosed ? '' : waiting.shift())
+      },
+      close: () => {
+        isClosed = true
+      },
+    })
+    return { kind: 'server', fetch, openMail } as Host
+  }
+  const account = { id: 'a', address: 'me@x.example', host: 'x.example', port: 993, user: 'me' }
+  const agree = (text: string) => [`${text.split(' ')[0]} OK\r\n`]
+
+  test('never get the password on the screen', async () => {
+    for (const password of ['plain', 'say "hi" \\o/', 'Grüße1']) {
+      const told: string[] = []
+      const world = host((text) => {
+        told.push(text)
+        if (text.includes('CAPABILITY')) return agree(text)
+        if (/\{\d+\}$/.test(text)) return ['+ Go on\r\n']
+        return [`a2 BAD Error in ${told.slice(1).join(' ')}\r\n`]
+      })
+      const { message } = await open(world, { ...account, password }).catch((error) => error)
+      expect(message).toContain('…')
+      expect(message).not.toMatch(/plain|hi|Gr/)
+    }
+  })
+
+  test('cannot keep anyone waiting for ever', async () => {
+    vi.useFakeTimers()
+    const drip = (text: string) =>
+      text.includes('LIST') ? Array(5000).fill('* OK Still searching\r\n') : agree(text)
+    const slow = host(drip)
+    const { openMail } = slow
+    slow.openMail = async (server) => {
+      const wire = (await openMail?.(server)) as Wire
+      const receive = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5000))
+        return wire.receive()
+      }
+      return { ...wire, receive }
+    }
+    const post = openPost(slow)
+    const visit = () => post.use('me', { ...account, password: 'x' }, (box) => box.folders())
+    const both = Promise.allSettled([visit(), visit()])
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    vi.useRealTimers()
+    expect((await both).map(({ status }) => status)).toEqual(['rejected', 'rejected'])
+  })
+
+  test('cannot fill the memory or stop everything else', async () => {
+    const lines = '* OK\r\n'.repeat(400_000)
+    const endless = host((text) => (text.includes('LIST') ? [lines] : agree(text)))
+    const mailbox = await open(endless, { ...account, password: 'x' })
+    await expect(mailbox.folders()).rejects.toThrow(/more than a mailbox/)
+    const begin = performance.now()
+    folderName('&'.repeat(300_000))
+    decode(new Uint8Array(1), `${'*'.repeat(300_000)}\n`)
+    serversIn(`${'<incomingServer '.repeat(9000)}${'type="imap" '.repeat(9000)}`, 'x.example')
+    expect(performance.now() - begin).toBeLessThan(1000)
+  })
+})

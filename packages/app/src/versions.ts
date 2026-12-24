@@ -12,15 +12,19 @@ import { withoutImage } from './content.ts'
 
 /** The position of the version that someone has read, if it is an older one. Else of the one before the last edit. */
 export function knownVersion({ versions, knownAt }: Output<'articles.versions'>) {
-  const known = versions.findIndex(({ at }) => at <= (knownAt ?? 0))
+  if (knownAt === null) return { index: 1, isRead: false }
+  // The oldest one may have got its whole text only after it was read.
+  const known = versions.findIndex(
+    ({ at }, index) => at <= knownAt || index === versions.length - 1,
+  )
   return known > 0 ? { index: known, isRead: true } : { index: 1, isRead: false }
 }
 
-/** What the text of an article needs to know about it. */
-type Source = Pick<Article, 'url' | 'imageUrl'>
-
-/** The whole text where it is known, and else what the feed sent. */
-export function textOf({ whole, content }: Version, { url, imageUrl }: Source): Node[] {
+/** The whole text where it is known, and else what the feed sent. The picture at its top is above it already. */
+export function textOf(
+  { whole, content }: Version,
+  { url, imageUrl }: Pick<Article, 'url' | 'imageUrl'>,
+): Node[] {
   const nodes = parseContent(whole ?? content, url)
   return imageUrl ? withoutImage(nodes, imageUrl) : nodes
 }
@@ -39,23 +43,38 @@ export interface Edits {
   /** Only when it is another one. */
   title?: Part
   blocks: Block[]
-  /** The whole article is known for only one of the two, so this is about the beginning that the feed sent. */
-  isBeginning: boolean
+  /** This is about what the feed sent, because the whole article is known for only one of the two, or the same. */
+  isFeed?: 'unknown' | 'same'
 }
 
-export function editsBetween(before: Version, after: Version, source: Source): Edits {
-  const isBeginning = (before.whole === null) !== (after.whole === null)
-  const read = (version: Version) =>
-    textOf(isBeginning ? { ...version, whole: null } : version, source)
-  const title = compareLines(before.title, after.title)
+export function editsBetween(before: Version, after: Version, url: string | null): Edits {
+  const line = compareLines(before.title, after.title)
+  const title = line.differs === 'not' ? undefined : line
+  const read = (html: string) => parseContent(html, url)
+  const feed = () => blocksOf(read(before.content), read(after.content))
+  if (before.whole === null || after.whole === null)
+    return {
+      title,
+      blocks: feed(),
+      isFeed: before.whole === after.whole ? undefined : 'unknown',
+    }
+  const blocks = blocksOf(read(before.whole), read(after.whole))
+  if (!blocks.every(({ isSame }) => isSame)) return { title, blocks }
+  const edited = feed()
+  return edited.every(({ isSame }) => isSame)
+    ? { title, blocks }
+    : { title, blocks: edited, isFeed: 'same' }
+}
+
+function blocksOf(before: Node[], after: Node[]): Block[] {
   const blocks: Block[] = []
-  for (const part of partsOf(read(before), read(after))) {
+  for (const part of partsOf(before, after)) {
     const isSame = part.differs === 'not'
     const last = blocks.at(-1)
     if (last?.isSame === isSame) last.parts.push(part)
     else blocks.push({ isSame, parts: [part] })
   }
-  return { title: title.differs === 'not' ? undefined : title, blocks, isBeginning }
+  return blocks
 }
 
 /**

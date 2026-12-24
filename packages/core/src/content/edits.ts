@@ -1,5 +1,6 @@
 import type { Node } from './nodes.ts'
 import { breaking, countWords, toText } from './text.ts'
+import { hasNumber, timesIn, wordsOf } from './times.ts'
 import { continueTeaser, teaserWords } from './whole.ts'
 
 interface Line {
@@ -22,47 +23,12 @@ function linesOf(nodes: Node[]): Line[] {
       return
     }
     for (const child of node.children) walk(child, isLink || node.tag === 'a')
+    if (node.tag === 'td' || node.tag === 'th') line.text += ' '
     if (breaking.has(node.tag)) end()
   }
   for (const node of nodes) walk(node, false)
   end()
   return lines
-}
-
-/** Chinese, Japanese and Thai have no spaces, so there a number is a word of its own. */
-const dense =
-  '(?=\\p{L})[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}ー]'
-const word = new RegExp(`(?:${dense})+|(?:(?!${dense})[\\p{L}\\p{N}])+`, 'gu')
-const wordsOf = (text: string) => text.normalize('NFKC').toLowerCase().match(word) ?? []
-
-const hasNumber = (text: string) => /\p{N}/u.test(text)
-
-let known: Set<string> | undefined
-
-/** Months, days of the week, and words such as "yesterday" or "ago", in the languages of most feeds. */
-function isAboutTime(word: string): boolean {
-  known ??= new Set(
-    ['en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'pl', 'ja', 'zh'].flatMap((language) => {
-      const names = (['long', 'short'] as const).flatMap((width) => {
-        const format = new Intl.DateTimeFormat(language, {
-          weekday: width,
-          month: width,
-          timeZone: 'UTC',
-        })
-        // The first twelve days of January have every day of the week.
-        return Array.from({ length: 12 }, (_, index) => [
-          format.format(Date.UTC(2024, 0, index + 1)),
-          format.format(Date.UTC(2024, index, 1)),
-        ]).flat()
-      })
-      const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
-      const spans = (['minute', 'hour', 'day', 'week'] as const).flatMap((unit) =>
-        [-2, -1, 0].map((value) => relative.format(value, unit)),
-      )
-      return wordsOf([...names, ...spans].join(' '))
-    }),
-  )
-  return known.has(word) || hasNumber(word)
 }
 
 /** "Updated: …" and even a sentence such as "This article was last updated on …" only say when. */
@@ -77,11 +43,13 @@ const stamp =
 function gistOfLine({ text, linked }: Line): string {
   const words = wordsOf(text)
   if (linked > text.trim().length / 2 && words.length < 20) return ''
-  const own = words.filter((word) => !isAboutTime(word))
-  const count = countWords(own.join(' '))
   const isStamp = stamp.test(text)
+  const isTime = timesIn(words, isStamp)
+  const own = words.filter((word, index) => !isTime[index] && !hasNumber(word))
+  const count = countWords(own.join(' '))
   // "3 comments" and "Updated: 24 December" may also come and go as a whole.
-  if (own.length < words.length && count < (isStamp ? 5 : 3)) return ''
+  if (words.some(hasNumber) && count < 3) return ''
+  if (isStamp && own.length < words.length && count < 5) return ''
   if (isStamp && !/\p{L}/u.test(text.replace(stamp, ''))) return ''
   return (count < (isStamp ? 12 : 6) ? own : words).join('')
 }
@@ -97,16 +65,8 @@ export const gistOf = (nodes: Node[]) => lettersOf(linesOf(nodes))
  */
 export function gistOfTitle(title: string): string {
   const words = wordsOf(title)
-  const first = words.findIndex((word) => !isAboutTime(word))
-  const last = words.findLastIndex((word) => !isAboutTime(word))
-  if (first < 0) return ''
-  const isTime = (part: string[]) => part.some(hasNumber) && !part.every(hasNumber)
-  const [start, end] = [words.slice(0, first), words.slice(last + 1)]
-  return [
-    ...(isTime(start) ? [] : start),
-    ...words.slice(first, last + 1),
-    ...(isTime(end) ? [] : end),
-  ].join('')
+  const isTime = timesIn(words)
+  return words.slice(isTime.indexOf(false), isTime.lastIndexOf(false) + 1).join('')
 }
 
 export const isOtherTitle = (before: string, after: string) =>

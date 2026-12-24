@@ -21,14 +21,15 @@ export function useTracking(id: string) {
       since = now
       const read = Math.min(seconds, left)
       if (read < (isOpened ? 1 : glance)) return
-      if (!isOpened) patchArticles([id], { editedSinceRead: false })
+      const shown = queries.getQueryData<Article>(['articles.get', { id }])
+      const textAt = shown?.textAt
+      // Another device may have a newer text than the one that was read here.
+      if (!isOpened && (shown?.editedAt ?? 0) <= (textAt ?? 0))
+        patchArticles([id], { editedSinceRead: false })
       isOpened = true
       seconds = 0
       left -= read
-      const shown = queries.getQueryData<Article>(['articles.get', { id }])
-      void client
-        .call('articles.track', { id, seconds: read, editedAt: shown?.editedAt })
-        .catch(() => {})
+      void client.call('articles.track', { id, seconds: read, textAt }).catch(() => {})
     }
     // It counts at once and not only at the end, because a page may be gone before it can tell.
     const wait = () => {
