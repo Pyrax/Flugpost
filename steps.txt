@@ -1,0 +1,64 @@
+Thu Dec 24 13:46:54 UTC 2026
+h0 13:46:56 ok 1
+h1 13:46:59 ok 1
+h2 13:47:02 ok 1
+h3 13:47:17 ok 1
+h4 13:47:40 ok 1
+h5 13:47:51 ok 1
+h6 13:47:54 ok 1
+h7 13:48:04 ok 1
+h8 13:48:13 ok 1
+h9 13:48:24 ok 1
+i1 13:48:46 ok 1
+i2 13:48:54 ok 1
+i3 13:48:58 ok 1
+i4 13:49:01 ok 1
+i5 13:49:06 ok 1
+a1 13:49:07
+a2 13:49:35 ok 1
+a3 13:49:43 ok 1
+a4 13:49:46 ok 1
+a5 13:49:52 ok 1
+b1 13:50:00 ok 1
+b2 13:50:05 ok 1
+b5 13:50:10 ok 1
+c1 13:50:10
+c2 13:50:39 ok 1
+c3 13:50:42 ok 1
+c7 13:50:48 ok 1
+c8 13:50:57 ok 1
+c9 13:51:05 ok 1
+c4 13:51:15 ok 1
+c5 13:51:20 ok 1
+c6 13:51:25 ok 1
+d1 13:51:25
+d2 13:52:01 ok 1
+e1 13:52:01
+e2 13:52:32 ok 1
+f1 13:52:33
+f2 13:53:03 ok 1
+f3 13:53:11 ok 1
+g1 13:53:15 ok 1
+MemTotal:        4024024 kB
+MemFree:          359504 kB
+MemAvailable:    2657280 kB
+Buffers:           59676 kB
+Cached:          2366336 kB
+               total        used        free      shared  buff/cache   available
+Mem:           15983        8959         272          50        7147        7023
+Swap:           3071           0        3071
+[   14.374213] pci a610:00:02.0: BAR 0 [mem 0xfc0000000-0xfc00fffff 64bit pref]: assigned
+[   14.596664] mlx5_core a610:00:02.0: enabling device (0000 -> 0002)
+[   14.599777] mlx5_core a610:00:02.0: firmware version: 14.30.5032
+[   14.735293] mlx5_core a610:00:02.0: Flow counters bulk query buffer size increased, bulk_query_len(8)
+[   14.812449] hv_netvsc 000d3a8e-9144-000d-3a8e-9144000d3a8e eth0: VF registering: eth1
+[   14.812497] mlx5_core a610:00:02.0 eth1: joined to eth0
+[   14.813600] mlx5_core a610:00:02.0: MLX5E: StrdRq(0) RqSz(1024) StrdSz(256) RxCqeCmprss(0 basic)
+[   14.830877] mlx5_core a610:00:02.0 enP42512s1: renamed from eth1
+[   14.861369] MACsec IEEE 802.1AE
+[   14.968423] mlx5_core a610:00:02.0 enP42512s1: Link up
+[   14.998779] hv_netvsc 000d3a8e-9144-000d-3a8e-9144000d3a8e eth0: Data path switched to VF: enP42512s1
+[   14.999035] mlx5_core a610:00:02.0 mlx5_0: Port: 1 Link ACTIVE
+[   48.992876] hv_balloon: Max. dynamic memory size: 16384 MB
+[  375.242111] /proc/cgroups lists only v1 controllers, use cgroup.controllers of root cgroup for v2 info
+[  558.730134] kvm: kvm [3790]: vcpu0, guest rIP: 0xffffffffa438a78f Unhandled WRMSR(0xc0010007) = 0xffff
