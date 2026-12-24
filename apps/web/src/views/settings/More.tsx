@@ -23,6 +23,7 @@ import type { Output } from '@flugpost/core'
 import { Copy, FolderOpen, Plus, RefreshCw, Smartphone, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { renderSVG } from 'uqr'
+import { serverOffer } from '../../app/arrivals.ts'
 import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
 import { platform } from '../../app/platform.ts'
 import {
@@ -40,7 +41,7 @@ import {
   useDraft,
 } from '../../ui/index.tsx'
 import { useOpmlFiles } from '../Feeds.tsx'
-import { isLocal, Section, useSettings } from './parts.tsx'
+import { ChosenFolder, isLocal, Section, useSettings } from './parts.tsx'
 
 /** A list of short words, such as topics or tags. Enter or a comma adds one. */
 function Words({
@@ -174,7 +175,7 @@ export function MarkdownSettings() {
   )
   if (!settings || !me) return <Loading />
   const { markdown } = settings
-  const pick = platform().pickFolder
+  const { kind, nameFolder, pickFolder: pick } = platform()
   return (
     <>
       <Section
@@ -183,7 +184,15 @@ export function MarkdownSettings() {
           'Bookmarks, notes and summaries become plain files with title, source, date and tags at the top. Obsidian and other programs read them directly.',
         )}
       >
-        {me.can.folder && (
+        {me.can.folder && nameFolder && (
+          <ChosenFolder
+            folder={markdown.folder}
+            title={t('Folder for Markdown files')}
+            problem={state?.folderError}
+            onChange={(chosen) => void set({ markdown: { folder: chosen } })}
+          />
+        )}
+        {me.can.folder && !nameFolder && (
           <div className="flex items-end gap-2 py-3">
             <Field
               className="flex-1"
@@ -215,7 +224,7 @@ export function MarkdownSettings() {
             )}
           </div>
         )}
-        {platform().kind !== 'desktop' && <BrowserFolder />}
+        {kind !== 'desktop' && kind !== 'phone' && <BrowserFolder />}
         <Switch
           label={t('Save the whole article')}
           hint={t('Otherwise only its summary and your note')}
@@ -295,9 +304,16 @@ function SyncPlace() {
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<PlaceKind | CloudKind>()
   const [isStopped, setStopped] = useState(false)
+  const offer = serverOffer.use()
+  useEffect(() => {
+    if (offer) setOpen('server')
+  }, [offer])
   if (!state) return <Loading />
-  // The first round may end when another window is open already.
-  const close = (kind: PlaceKind | CloudKind) => setOpen((now) => (now === kind ? undefined : now))
+  const close = (kind: PlaceKind | CloudKind) => {
+    if (kind === 'server') serverOffer.set(undefined)
+    // The first round may end when another window is open already.
+    setOpen((now) => (now === kind ? undefined : now))
+  }
   const missing = missingClouds(state)
   return (
     <Section title={state.can.server ? undefined : t('Cloud storage')} about={aboutSync(state)}>
@@ -393,7 +409,8 @@ function ConnectPlace({
   const run = useRun()
   // Someone who has to sign in again only types the new password.
   const { url = '', user = '' } = state.kind === kind ? state : {}
-  const [fields, setFields] = useState<Record<string, string>>({ url, user })
+  const [offer] = useState(kind === 'server' ? serverOffer.get() : undefined)
+  const [fields, setFields] = useState<Record<string, string>>({ url, user, ...offer })
   const [busy, setBusy] = useState(false)
   const field = (name: string) => ({
     value: fields[name] ?? '',
@@ -474,11 +491,13 @@ function ConnectPlace({
         )}
         {kind === 'server' && (
           <Field
-            label={t('Device key')}
+            label={t(offer ? 'Code' : 'Device key')}
             type="password"
             autoComplete="off"
             hint={t(
-              'Create one in the browser on your server, under Settings, Devices and account.',
+              offer
+                ? 'Is this your server? Your feeds, bookmarks and notes go there.'
+                : 'Create one in the browser on your server, under Settings, Devices and account.',
             )}
             {...field('token')}
           />
@@ -495,7 +514,13 @@ function ConnectPlace({
             />
           </>
         )}
-        <Button look="solid" type="submit" busy={busy} className="justify-self-end">
+        <Button
+          look="solid"
+          type="submit"
+          busy={busy}
+          disabled={kind === 'folder' && !get('folder')}
+          className="justify-self-end"
+        >
           {t(busy ? 'Syncing for the first time' : 'Connect')}
         </Button>
       </form>

@@ -1,0 +1,227 @@
+package io.github.pyrax.flugpost
+
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.widget.FrameLayout
+import android.widget.ImageView
+import androidx.activity.SystemBarStyle
+import androidx.activity.addCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewOutcomeReceiver
+import androidx.webkit.WebViewStartUpConfig
+import androidx.webkit.WebViewStartUpResult
+import androidx.webkit.WebViewStartupException
+import org.json.JSONObject
+import java.lang.ref.WeakReference
+import java.util.concurrent.Executors
+import kotlin.system.exitProcess
+
+/** The window around the web app. What else Android does for the page is in Phone.kt. */
+class MainActivity : TauriActivity() {
+    private var web: WebView? = null
+
+    @Volatile private var insets = "0 0 0 0"
+
+    /** Where the page has to go at the start, see Arrival.kt. Empty means nowhere, and null that it has asked. */
+    @Volatile private var path: String? = ""
+
+    /** The page is at work. */
+    @Volatile private var hasPage = false
+
+    /** Lies over the page until its first screen is there. */
+    private var cover: View? = null
+
+    var isVisible = false
+        private set
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        startWebView()
+        // The first thing that a window draws holds up the web view, so Android's own start picture stays until then.
+        installSplashScreen().setKeepOnScreenCondition { !hasPage }
+        // The same picture lies in here already. By default it would fade out first, and the mark would blink.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
+        // The symbols of Android are light on the start picture. Later the page chooses their color.
+        val light = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(light, light)
+        // The page itself lies below the buttons of Android, so they need no gray ground.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) path = Arrival.of(intent)
+        current = WeakReference(this)
+        RefreshJob.finish()
+        RefreshJob.schedule(this)
+
+        val frame = findViewById<View>(android.R.id.content)
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
+        addCover()
+    }
+
+    /** The web view takes the longest to start, so it begins beside everything else that the app loads. */
+    private fun startWebView() {
+        val config = WebViewStartUpConfig.Builder(Executors.newSingleThreadExecutor()).build()
+        val nobody = object : WebViewOutcomeReceiver<WebViewStartUpResult, WebViewStartupException> {
+            override fun onResult(result: WebViewStartUpResult) = Unit
+            // The page needs the web view anyway, and then the same problem shows up there.
+            override fun onError(error: WebViewStartupException) = Unit
+        }
+        WebViewCompat.startUpWebView(applicationContext, config, nobody)
+    }
+
+    /**
+     * Android takes its start picture away with the first thing that this window draws, and a page has nothing to show
+     * by then. So the same picture goes on in here. The page can work below it, and it never stays for long.
+     */
+    private fun addCover() {
+        // The size in which Android draws the icon of a start picture.
+        val size = (288 * resources.displayMetrics.density).toInt()
+        val mark = ImageView(this).apply { setImageResource(R.drawable.ic_mark) }
+        val picture = FrameLayout(this).apply {
+            setBackgroundColor(getColor(R.color.start))
+            isClickable = true
+            addView(mark, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+        }
+        val everything = ViewGroup.LayoutParams.MATCH_PARENT
+        (window.decorView as ViewGroup).addView(picture, FrameLayout.LayoutParams(everything, everything))
+        picture.postDelayed({
+            hasPage = true
+            removeCover()
+        }, 8_000)
+        cover = picture
+    }
+
+    private fun removeCover() {
+        val picture = cover ?: return
+        cover = null
+        picture.animate().alpha(0f).setDuration(150).withEndAction {
+            (picture.parent as? ViewGroup)?.removeView(picture)
+        }
+    }
+
+    /**
+     * The first screen is left like every other app, which stays ready in the background. Closing the window instead
+     * would leave Tauri without one, and the next start would show nothing.
+     */
+    override val handleBackNavigation = false
+
+    override fun onResume() {
+        super.onResume()
+        isVisible = true
+        RefreshJob.finish()
+    }
+
+    override fun onPause() {
+        isVisible = false
+        super.onPause()
+    }
+
+    /** Whether there is a page that can do it. It says when it is done, see Phone.kt. */
+    fun lookForNews(): Boolean {
+        if (web == null) return false
+        tell("work")
+        return true
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (!isChangingConfigurations) exitProcess(0)
+        // Android makes this window anew, with a page and an engine of its own. That page knows nothing of the voice.
+        Voice.stop(applicationContext)
+        web?.destroy()
+        web = null
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val next = Arrival.of(intent)
+        if (next.isEmpty()) return
+        // Plugins can call the shell too. A script that comes from here only runs in the page itself, so no plugin
+        // sees the key of a server.
+        if (path != null) path = next else tell("arrival", next)
+    }
+
+    private fun tell(event: String, detail: String = "") =
+        web?.evaluateJavascript("dispatchEvent(new CustomEvent('$event', { detail: ${JSONObject.quote(detail)} }))", null)
+
+    override fun onWebViewCreate(webView: WebView) {
+        web = webView
+        onBackPressedDispatcher.addCallback(this) {
+            // The web view itself would skip every place that nobody has touched yet, such as Home behind an article
+            // from a notification. The page counts its steps, see apps/web/src/app/router.ts.
+            webView.evaluateJavascript("window.stepBack?.()") { if (it != "true") moveTaskToBack(true) }
+        }
+        webView.setBackgroundColor(getColor(R.color.start))
+        webView.addJavascriptInterface(Shell(), "FlugpostShell")
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.IS_TEST)
+    }
+
+    /**
+     * Old versions of the WebView tell a page nothing about the bars, and newer ones each in their own way. So the page
+     * asks this app, and the WebView itself hears nothing.
+     */
+    private fun readInsets(view: View, all: WindowInsetsCompat): WindowInsetsCompat {
+        val bars = all.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        val keyboard = all.getInsets(WindowInsetsCompat.Type.ime()).bottom
+        val density = resources.displayMetrics.density
+        view.setPadding(0, 0, 0, keyboard)
+        val next = listOf(bars.top, bars.right, if (keyboard > 0) 0 else bars.bottom, bars.left)
+            .joinToString(" ") { (it / density).toString() }
+        if (next != insets) {
+            insets = next
+            tell("insets")
+        }
+        return WindowInsetsCompat.CONSUMED
+    }
+
+    /**
+     * What the page asks for before it draws anything, see apps/web/src/app/shell.ts. Frames inside the page, such as
+     * plugins, can call it too, so everything with more power belongs into Phone.kt.
+     */
+    private inner class Shell {
+        /** The first thing that the page asks for. */
+        @JavascriptInterface
+        fun insets(): String = insets.also { hasPage = true }
+
+        @JavascriptInterface
+        fun takePath(): String = path.orEmpty().also { path = null }
+
+        @JavascriptInterface
+        fun ready() = runOnUiThread {
+            if (cover == null) return@runOnUiThread
+            // What the page knows is not yet what it shows. Android says when that is drawn.
+            val isDrawn = object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) = removeCover()
+            }
+            web?.postVisualStateCallback(0, isDrawn)
+        }
+
+        /** Dark symbols in the bars of Android where the page is light. */
+        @JavascriptInterface
+        fun bars(isDarkAbove: Boolean, isDarkBelow: Boolean, ground: String) = runOnUiThread {
+            val color = runCatching { Color.parseColor(ground.trim()) }.getOrNull() ?: return@runOnUiThread
+            window.setBackgroundDrawable(ColorDrawable(color))
+            web?.setBackgroundColor(color)
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = isDarkAbove
+                isAppearanceLightNavigationBars = isDarkBelow
+            }
+        }
+    }
+
+    companion object {
+        var current: WeakReference<MainActivity>? = null
+            private set
+    }
+}

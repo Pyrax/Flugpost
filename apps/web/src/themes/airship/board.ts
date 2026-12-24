@@ -1,3 +1,5 @@
+import { keptPhotos, photoFrom } from '../../app/photos.ts'
+
 /** The size of the photo on the board, and how high one line of it is. */
 export const width = 1280
 export const height = 720
@@ -62,7 +64,7 @@ function paper(): [HTMLCanvasElement, CanvasRenderingContext2D | null] {
 async function load(photo: string): Promise<HTMLCanvasElement> {
   const image = new Image()
   image.referrerPolicy = 'no-referrer'
-  image.src = photo
+  image.src = photoFrom(photo)
   await image.decode()
   const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight)
   const size = [image.naturalWidth * scale, image.naturalHeight * scale] as const
@@ -163,6 +165,8 @@ export function showOnBoard(
         if (isOver) return
         const time = performance.now() - start
         change.after = loaded
+        // The app starts with this photo, so it hangs there already.
+        if (!last && keptPhotos.has(photo)) whole = loaded
         change.comes =
           change.before && change.ends === never ? Math.max(time, goes + out.each + beat) : time
         cancelAnimationFrame(frame)

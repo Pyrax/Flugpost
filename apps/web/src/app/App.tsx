@@ -16,7 +16,7 @@ import { ruleAbout } from '@flugpost/app/rules'
 import { canListen, pause, speech } from '@flugpost/app/speech'
 import { useSyncStopped } from '@flugpost/app/sync'
 import { dismiss, toasts } from '@flugpost/app/toast'
-import { isHeld, type Notice, type Plugin } from '@flugpost/core'
+import type { Plugin } from '@flugpost/core'
 import type { Query } from '@tanstack/react-query'
 import {
   Bell,
@@ -48,6 +48,8 @@ import { Button, cx, Dialog, Empty, IconButton, Loading, Problem, Spinner } from
 import { Menu } from '../ui/menu.tsx'
 import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { HomeScreen, rememberOpened } from '../views/Home.tsx'
+import { useAlerts } from './alerts.ts'
+import { serverOffer } from './arrivals.ts'
 import { saveToBrowserFolder } from './folder.ts'
 import { useKeys } from './keys.ts'
 import { useMoves } from './moves.ts'
@@ -61,7 +63,6 @@ import {
   Summaries,
   Welcome,
 } from './parts.tsx'
-import { platform } from './platform.ts'
 import {
   goBack,
   navigate,
@@ -71,6 +72,7 @@ import {
   useReturnToPlace,
   useRoute,
 } from './router.ts'
+import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle } from './title.ts'
@@ -91,13 +93,14 @@ const startedKey = 'flugpost:started'
 
 /** The theme of the settings, once its code and pictures are here. Until then the old one stays. */
 function useTheme(): ThemeModule | undefined {
-  const { data: settings } = useData('settings.get')
+  const { data: settings, isStale } = useData('settings.get')
   const { data: plugins } = useData('plugins.list')
   const now = look.use()
   const [theme, setTheme] = useState(() => loadedTheme(now.theme))
   useEffect(() => {
-    if (settings && plugins) look.set(lookOf(settings, plugins as Plugin[]))
-  }, [settings, plugins])
+    // The look of this device is newer than settings that were kept from the last time.
+    if (settings && plugins && !isStale) look.set(lookOf(settings, plugins as Plugin[]))
+  }, [settings, plugins, isStale])
   useEffect(() => {
     let old = false
     void loadTheme(now.theme).then((next) => {
@@ -134,11 +137,15 @@ export function App() {
   // Whoever only looks at the way to a server comes back to the first screen.
   const [syncing, setSyncing] = useState(false)
   const { view } = useRoute()
+  // The code of a server leads there directly, also before the first feed.
+  const offer = serverOffer.use()
+  if (welcoming && offer && view === 'settings' && !syncing) setSyncing(true)
   if (syncing && view !== 'settings') {
     setSyncing(false)
     if (feeds?.feeds.length) setWelcoming(false)
   }
   useTimeZone()
+  useShell(Boolean(error || (theme && feeds)))
   if (error && !feeds)
     return (
       <div className="grid h-full place-items-center">
@@ -746,55 +753,6 @@ function useShortcuts(help: () => void) {
     'g s': go('summaries'),
     'g f': go('feeds'),
   })
-}
-
-/** Alerts and other news that arrive while the app is open. */
-function useAlerts() {
-  const { data: settings } = useData('settings.get')
-  const { data: notices } = useData('notices.list', { status: 'new' })
-  const seen = useRef<Set<string>>(undefined)
-  const client = useClient()
-  const route = useRoute()
-  useEffect(() => {
-    if (!notices || !settings) return
-    const { notifications, timeZone } = settings
-    const { channels, enabled } = notifications
-    const known = seen.current
-    // What is held at night stays unknown, so it still shows up in the morning.
-    const isDue = ({ id, kind }: Notice) =>
-      !known || known.has(id) || !isHeld(notifications, timeZone, Date.now(), kind)
-    seen.current = new Set(notices.filter(isDue).map(({ id }) => id))
-    if (!known) return
-    // A connection may want to hear about new articles although this screen does not.
-    const fresh = notices.filter(
-      (notice) => !known.has(notice.id) && isDue(notice) && (notice.kind !== 'news' || enabled),
-    )
-    if (fresh.length === 0) return
-    play(fresh.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
-    if (!channels.includes('app')) return
-    void (channels.includes('push') ? isPushedHere() : Promise.resolve(false)).then((isPushed) => {
-      if (isPushed) return // Once is enough.
-      for (const { title, body, articleId, summaryId } of fresh.slice(0, 3))
-        platform().notify(
-          title,
-          body,
-          articleId
-            ? pathOf({ view: 'alerts', article: articleId })
-            : summaryId
-              ? pathOf({ view: 'summaries', id: summaryId })
-              : pathOf({ view: 'unread' }),
-        )
-    })
-  }, [notices, settings])
-  useEffect(() => {
-    if (route.view === 'alerts' && notices?.length)
-      void client.call('notices.see', {}).catch(() => {})
-  }, [route.view, notices, client])
-}
-
-async function isPushedHere(): Promise<boolean> {
-  const worker = await navigator.serviceWorker?.getRegistration()
-  return Boolean(await worker?.pushManager?.getSubscription())
 }
 
 function useFolderSaving() {

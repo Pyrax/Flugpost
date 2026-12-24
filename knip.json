@@ -7,11 +7,7 @@
       "ignoreDependencies": ["jscpd"]
     },
     "apps/web": {
-      "entry": ["public/**/*.js"]
-    },
-    "apps/phone": {
-      "entry": ["src/index.tsx", "lynx.config.ts", "postcss.config.mjs"],
-      "ignoreDependencies": ["react"]
+      "entry": ["public/**/*.js", "src/client/background.ts"]
     },
     "apps/server": {
       "entry": ["src/worker.ts"]

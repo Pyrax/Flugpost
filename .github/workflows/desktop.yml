@@ -5,9 +5,19 @@ name: Desktop
 on:
   push:
     branches: [main]
-    paths: [apps/desktop/src-tauri/**, .github/workflows/desktop.yml]
+    paths:
+      [
+        apps/desktop/src-tauri/**,
+        "!apps/desktop/src-tauri/gen/android/**",
+        .github/workflows/desktop.yml,
+      ]
   pull_request:
-    paths: [apps/desktop/src-tauri/**, .github/workflows/desktop.yml]
+    paths:
+      [
+        apps/desktop/src-tauri/**,
+        "!apps/desktop/src-tauri/gen/android/**",
+        .github/workflows/desktop.yml,
+      ]
   workflow_dispatch:
   workflow_call:
 

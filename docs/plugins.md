@@ -100,8 +100,6 @@ Headings, buttons, links, `.muted`, `.row` and `nav` already look like the app. 
 
 The code runs in a closed frame without access to the app, cookies or storage. It reaches only the commands and hosts it named, and the person sees both before installing. Commands for accounts, settings, sync, the assistant and those that delete something are never available. A plugin that works in the background cannot copy, save or open anything, and any other does so only right after a click on something of its own. Otherwise the person is asked. Frames and WebRTC do not work inside of it.
 
-Pages, panels and actions need a browser, so they are not in the phone app.
-
 ## Themes
 
 A theme takes the layout of a built-in one and changes its colors. It needs no code.
@@ -121,4 +119,4 @@ A theme takes the layout of a built-in one and changes its colors. It needs no c
 }
 ```
 
-`base` is `altitude`, `night-market`, `airship`, `station` or `archive`. `picture: false` puts the color `scrim` in the place of the picture. All names are in [packages/themes/src/index.ts](../packages/themes/src/index.ts). On the phone, such a theme keeps the colors of its base.
+`base` is `altitude`, `night-market`, `airship`, `station` or `archive`. `picture: false` puts the color `scrim` in the place of the picture. All names are in [packages/themes/src/index.ts](../packages/themes/src/index.ts).

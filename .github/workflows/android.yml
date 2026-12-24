@@ -1,11 +1,20 @@
-# Builds the Android app when someone asks for it, and when its libraries change, which are most of its size.
-# The result is attached to the run.
+# Builds the Android app when its native part changes, which is rare, or when someone asks for it.
+# The web app inside is part of every check already, see check.yml. The result is attached to the run.
 name: Android
 
 on:
   push:
     branches: [main]
-    paths: [apps/phone/android/app/build.gradle.kts, .github/workflows/android.yml]
+    paths:
+      [
+        apps/desktop/src-tauri/**,
+        "!apps/desktop/src-tauri/gen/schemas/**",
+        "!apps/desktop/src-tauri/src/computer.rs",
+        "!apps/desktop/src-tauri/src/files.rs",
+        "!apps/desktop/src-tauri/src/options.rs",
+        "!apps/desktop/src-tauri/src/programs.rs",
+        .github/workflows/android.yml,
+      ]
   workflow_dispatch:
   workflow_call:
 
@@ -24,14 +33,10 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
-      - run: pnpm install --frozen-lockfile --filter @flugpost/phone...
-      - run: pnpm --filter @flugpost/phone build
-        # Without these, the app says that these storages are not in this build, see docs/sync.md.
-        env:
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          DROPBOX_CLIENT_ID: ${{ secrets.DROPBOX_CLIENT_ID }}
-          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-linux-android armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/desktop/src-tauri, key: android }
+      - run: pnpm install --frozen-lockfile --filter @flugpost/desktop --filter @flugpost/web...
       # Without a key the app is signed with a throwaway one, and cannot update an app that is already installed.
       - run: |
           [ -z "$KEY" ] && exit 0
@@ -39,12 +44,15 @@ jobs:
           echo "ANDROID_KEY_FILE=$RUNNER_TEMP/flugpost.jks" >> "$GITHUB_ENV"
         env:
           KEY: ${{ secrets.ANDROID_KEY }}
-      - run: ./gradlew assembleRelease --console=plain
-        working-directory: apps/phone/android
+      - run: NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" pnpm --filter @flugpost/desktop android
         env:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Without these, the app says that these storages are not in this build, see docs/sync.md.
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          DROPBOX_CLIENT_ID: ${{ secrets.DROPBOX_CLIENT_ID }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+      - run: mkdir out && cp apps/desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk out/flugpost.apk
       - uses: actions/upload-artifact@v6
-        with:
-          name: flugpost-android
-          path: apps/phone/android/app/build/outputs/apk/release/*.apk
+        with: { name: flugpost-android, path: out }
       - run: node scripts/measure.ts android

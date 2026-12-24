@@ -155,22 +155,6 @@ export function useArticles(input: ListInput, enabled = true, isReturn = () => f
   })
 }
 
-/** Loads what a screen shows before it is opened, so that it arrives complete. */
-export const prepareArticle = (client: Client, id: string) =>
-  queries.ensureQueryData({
-    queryKey: ['articles.get', { id }],
-    queryFn: () => client.call('articles.get', { id }),
-  })
-export const prepareList = (client: Client, input: ListInput) =>
-  queries.fetchInfiniteQuery({
-    queryKey: ['articles.list', input],
-    queryFn: ({ pageParam }) => client.call('articles.list', { ...input, cursor: pageParam }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page: ListPage) => page.cursor,
-    staleTime: 0,
-    gcTime: 30 * 60_000,
-  })
-
 /** Runs a command that changes something. Problems are told to the person; the promise then holds false. */
 /** Runs a command and says what went wrong. `wait` tells what is going on, where no button shows that it takes a while. */
 export function useRun() {

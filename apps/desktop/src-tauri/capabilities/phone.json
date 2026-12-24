@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "phone",
+  "description": "What the window may ask Android for, see Phone.kt.",
+  "platforms": ["android"],
+  "windows": ["main"],
+  "permissions": ["phone:default"]
+}

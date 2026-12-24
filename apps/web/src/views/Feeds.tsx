@@ -20,7 +20,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { siteOffer } from '../app/arrivals.ts'
 import { navigate, pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import {
@@ -87,6 +88,14 @@ const openFeed = (id: string) => navigate({ view: 'feed', id })
 export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
   const finder = useAddFeed(stay ? undefined : openFeed)
   const { text, setText, busy, problem, find } = finder
+  const offer = siteOffer.use()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every shared website is looked for once
+  useEffect(() => {
+    if (!offer) return
+    siteOffer.set(undefined)
+    setText(offer)
+    void find(offer)
+  }, [offer])
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <form

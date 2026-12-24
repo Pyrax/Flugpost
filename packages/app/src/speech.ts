@@ -42,11 +42,12 @@ async function speak(): Promise<void> {
     const now = speech.get()
     if (!now || now.isPaused || mine !== turn) return
     const part = now.parts[now.at]
-    if (part === undefined) return speech.set(undefined)
+    // Stopping also lets other apps go on with their music.
+    if (part === undefined) return stopListening()
     const spoken = await voice.say(part, now.lang, speed.get()).catch(() => false)
     if (mine !== turn) return
     if (!spoken) {
-      speech.set(undefined)
+      stopListening()
       toast(t('This device has no voice for this language.'), { tone: 'error' })
       return
     }

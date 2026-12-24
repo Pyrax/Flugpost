@@ -23,6 +23,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { openProgram } from '../app/platform.ts'
 import { goBack, navigate, pathOf } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import {
@@ -172,7 +173,7 @@ function SummaryView({ id }: { id: string }) {
                     file: path.replace(/\.md$/, ''),
                     content,
                   })
-                  location.href = `obsidian://new?${target.toString().replace(/\+/g, '%20')}`
+                  openProgram(`obsidian://new?${target.toString().replace(/\+/g, '%20')}`)
                 },
               },
               'line',

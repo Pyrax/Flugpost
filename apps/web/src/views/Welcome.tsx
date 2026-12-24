@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { platform } from '../app/platform.ts'
 import { navigate } from '../app/router.ts'
+import { useShell } from '../app/shell.ts'
 import { play } from '../app/sound.ts'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, cx, Segments } from '../ui/index.tsx'
@@ -24,6 +25,7 @@ export function Welcome({
   onSync: () => void
 }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
+  useShell(true)
   const visit = useVisit()
   return (
     <div className="app" data-view="welcome" data-kind="welcome">
@@ -31,7 +33,7 @@ export function Welcome({
       <header className="top">
         <span className="brand">Flugpost</span>
       </header>
-      <main className="main page !pb-0">
+      <main className="main page !pb-0 scroll-pb-28">
         <div className="page-inner panel page-panel mb-10 !max-w-3xl">
           {step === 'feeds' ? (
             <ChooseFeeds
@@ -97,7 +99,7 @@ function Step({
         <p className="mt-2 text-muted leading-relaxed">{about}</p>
       </div>
       {children}
-      <div className="sticky bottom-0 -mx-1 -mb-3 flex justify-end border-line border-t bg-panel px-1 pt-4 pb-3">
+      <div className="sticky bottom-0 -mx-1 -mb-3 flex justify-end border-line border-t bg-panel px-1 pt-4 pb-[calc(0.75rem+var(--inset-bottom))]">
         {back}
         <span className="flex-1" />
         {action}
@@ -197,7 +199,7 @@ function ChooseFeeds({ onNext, onSync }: { onNext: () => void; onSync: () => voi
             {t('Import your feeds')}
           </button>
         </p>
-        {platform().kind === 'desktop' && (
+        {(platform().kind === 'desktop' || platform().kind === 'phone') && (
           <p className="text-muted">
             {t('Already using Flugpost elsewhere?')}{' '}
             <button type="button" className="link" onClick={onSync}>

@@ -529,7 +529,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 disabled: !article.url,
                 run: () => void actions.copyLink(article),
               },
-              canShare && {
+              canShare() && {
                 label: t('Share'),
                 icon: <Share2 />,
                 disabled: !article.url,

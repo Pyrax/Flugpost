@@ -71,9 +71,8 @@ export function Notifications() {
       <Section title={t('Where they arrive')}>
         <Switch
           label={t(
-            platform().kind === 'desktop'
-              ? 'On this computer'
-              : 'In this browser while Flugpost is open',
+            { desktop: 'On this computer', phone: 'On this phone' }[platform().kind as 'phone'] ??
+              'In this browser while Flugpost is open',
           )}
           checked={has('app')}
           onChange={(on) => {
@@ -131,9 +130,20 @@ export function Notifications() {
   )
 }
 
-/** Without the permission of the browser, nothing would ever show up. */
+/** Without the permission of the browser or of Android, nothing would ever show up. */
 function Permission() {
   const [state, setState] = useState(platform().noticeState())
+  const { kind, openNoticeSettings } = platform()
+  const isPhone = kind === 'phone'
+  useEffect(() => {
+    const look = () =>
+      void platform()
+        .renewNoticeState?.()
+        .then(() => setState(platform().noticeState()))
+    look()
+    document.addEventListener('visibilitychange', look)
+    return () => document.removeEventListener('visibilitychange', look)
+  }, [])
   const ask = async () => {
     await askToNotify()
     setState(platform().noticeState())
@@ -143,7 +153,9 @@ function Permission() {
       {state === 'yes' ? (
         <Button
           small
-          onClick={() => platform().notify('Flugpost', t('This is what a message looks like.'))}
+          onClick={() =>
+            platform().notify({ title: 'Flugpost', body: t('This is what a message looks like.') })
+          }
         >
           {t('Send a test')}
         </Button>
@@ -152,8 +164,12 @@ function Permission() {
           <span className="flex-1 basis-56 text-alert">
             {t(
               {
-                ask: 'The browser has not allowed notifications yet.',
-                no: 'The browser blocks notifications for this page. Allow them in its settings, next to the address.',
+                ask: isPhone
+                  ? 'Android has not allowed notifications yet.'
+                  : 'The browser has not allowed notifications yet.',
+                no: isPhone
+                  ? 'Android blocks notifications of this app.'
+                  : 'The browser blocks notifications for this page. Allow them in its settings, next to the address.',
                 never: isSecureContext
                   ? 'This browser has no notifications. On an iPhone, add Flugpost to the Home Screen first.'
                   : 'Browsers only allow notifications for addresses that start with https://. Until then, connect a messenger such as ntfy or Telegram below.',
@@ -163,6 +179,11 @@ function Permission() {
           {state === 'ask' && (
             <Button small onClick={() => void ask()}>
               {t('Allow')}
+            </Button>
+          )}
+          {state === 'no' && openNoticeSettings && (
+            <Button small onClick={openNoticeSettings}>
+              {t('Open the settings')}
             </Button>
           )}
         </>

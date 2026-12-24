@@ -1033,6 +1033,7 @@ dependencies = [
 name = "flugpost"
 version = "0.1.0"
 dependencies = [
+ "jni",
  "notify-rust",
  "rusqlite",
  "serde",

@@ -6,8 +6,8 @@ export { pathOf, type Route } from '@flugpost/app/route'
 /** What the browser keeps with every entry of its history, also when the page is loaded again. */
 interface Entry {
   step: number
-  /** This entry only exists so that the back button closes something on top of the page. */
-  isLayer?: boolean
+  /** Such an entry only exists so that the back button closes something on top of a page. This is the step of that page. */
+  page?: number
 }
 
 const listeners = new Set<() => void>()
@@ -67,7 +67,7 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
     closed = true
   }
   // What was on top is closed already, so nobody would see that something happened.
-  if (from.isLayer && !closed && to.step === from.step - 1 && address === location.hash)
+  if (from.page !== undefined && !closed && to.step === from.step - 1 && address === location.hash)
     return history.back()
   update(hasMoved)
 }
@@ -111,6 +111,19 @@ export function goBack(fallback: Route): void {
 
 const layers: { step: number; close: () => void }[] = []
 
+/** Closes everything that lies on top of the page, for someone who comes from outside and wants to see a page. */
+export function closeLayers(): void {
+  for (const { close } of layers.splice(0)) close()
+}
+
+/** The back button of Android. Says whether there was anything to go back to. */
+export function stepBack(): boolean {
+  // What was closed without this button has left its entries.
+  if (layers.length === 0 && (entry.page ?? entry.step) === 0) return false
+  history.back()
+  return true
+}
+
 /** While something lies on top of the page, the back button closes it and leaves the page as it is. */
 export function useLayer(isOpen: boolean, close: () => void): void {
   const latest = useRef(close)
@@ -118,8 +131,8 @@ export function useLayer(isOpen: boolean, close: () => void): void {
   useEffect(() => {
     if (!isOpen) return
     // What was closed before may have left its entry, and then that one serves again.
-    if (!entry.isLayer || layers.some(({ step }) => step === entry.step)) {
-      entry = { step: entry.step + 1, isLayer: true }
+    if (entry.page === undefined || layers.some(({ step }) => step === entry.step)) {
+      entry = { step: entry.step + 1, page: entry.page ?? entry.step }
       history.pushState(entry, '')
     }
     const layer = { step: entry.step, close: () => latest.current() }

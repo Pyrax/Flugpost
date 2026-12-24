@@ -1,0 +1,93 @@
+import { useEffect } from 'react'
+import { useRoute } from './router.ts'
+import { mode } from './theme.ts'
+
+/** The Android app around this page, see MainActivity.kt in apps/desktop. A browser and the desktop app have none. */
+interface Shell {
+  /** What the bars of Android cover: top, right, bottom and left. */
+  insets(): string
+  /** Where the page has to go at the start. Later an event "arrival" brings it along. */
+  takePath(): string
+  /** Whether the symbols of Android above and below should be dark, and the color behind the page. */
+  bars(isDarkAbove: boolean, isDarkBelow: boolean, ground: string): void
+  /** The first screen is there, so the start picture can go. */
+  ready(): void
+}
+export const shell = (window as { FlugpostShell?: Shell }).FlugpostShell
+
+const sides = ['top', 'right', 'bottom', 'left']
+
+if (shell) {
+  const root = document.documentElement
+  root.dataset.shell = 'android'
+  const fit = () => {
+    for (const [index, size] of shell.insets().split(' ').entries())
+      root.style.setProperty(`--inset-${sides[index]}`, `${size}px`)
+  }
+  fit()
+  addEventListener('insets', fit)
+  // The keyboard makes the page smaller. The field that it writes in stays in sight.
+  addEventListener('resize', () => {
+    const field = document.activeElement
+    if (field?.matches('input, textarea')) field.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+/** Whether an element writes in a color that is closer to black than to white. */
+function writesDark(element: Element | null): boolean {
+  const [red = 0, green = 0, blue = 0] =
+    getComputedStyle(element ?? document.body)
+      .color.match(/[\d.]+/g)
+      ?.map(Number) ?? []
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 140
+}
+
+const isInSight = (element: Element) => {
+  const { top, bottom, left, right } = element.getBoundingClientRect()
+  return right > Math.max(0, left) && left < innerWidth && bottom > 0 && top < innerHeight
+}
+
+let isShown = false
+
+/** The start picture goes when the first screen is complete with its letters and photos. A slow photo comes later. */
+async function show(shell: Shell): Promise<void> {
+  if (isShown) return
+  isShown = true
+  const photos = [...document.images].filter(isInSight).map((photo) => photo.decode())
+  await Promise.race([
+    Promise.allSettled([document.fonts.ready, ...photos]),
+    new Promise((done) => setTimeout(done, 400)),
+  ])
+  // Nobody could see how it all moved in, so it is in its place already.
+  for (const movement of document.getAnimations()) {
+    const isEndless = movement.effect?.getComputedTiming().endTime === Number.POSITIVE_INFINITY
+    // The depth of the pictures follows the page and not the clock.
+    if (movement.timeline === document.timeline && !isEndless) movement.finish()
+  }
+  shell.ready()
+}
+
+/** The symbols of Android have the color of the text beside them. */
+export function useShell(isReady: boolean): void {
+  // Both change the colors on the page.
+  useRoute()
+  mode.use()
+  useEffect(() => {
+    if (!shell || !isReady) return
+    // Waits for the styles of a new screen or theme.
+    let frame = requestAnimationFrame(() => {
+      const above =
+        document.querySelector('.app[data-article="true"] .reader-tools') ??
+        document.querySelector('.top')
+      const ground = getComputedStyle(document.documentElement).getPropertyValue('--bg')
+      shell.bars(writesDark(above), writesDark(document.body), ground)
+      // The start picture goes when there is something to read, and not when the page still fetches it.
+      const wait = () => {
+        if (document.querySelector('.main .loading')) frame = requestAnimationFrame(wait)
+        else void show(shell)
+      }
+      wait()
+    })
+    return () => cancelAnimationFrame(frame)
+  })
+}

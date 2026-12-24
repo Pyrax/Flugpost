@@ -1,7 +1,10 @@
 import { createEngine, type Db, type Host, httpOver, UserError, type Value } from '@flugpost/core'
 import { answerFor, type Question } from '@flugpost/core/apart'
 import { invoke } from '@tauri-apps/api/core'
-import { fetch as send } from '@tauri-apps/plugin-http'
+import { fetch as fetchOverTauri } from '@tauri-apps/plugin-http'
+import type { Place } from './engine.ts'
+import { fetchOver, loadPage } from './page.ts'
+import { files } from './phone-native.ts'
 
 /**
  * The engine of the desktop app, in a worker, so that the window can answer while feeds are read. Only the window can
@@ -27,6 +30,9 @@ Object.assign(globalThis, {
     },
   },
 })
+
+/** The window names its worker after the place where it runs. */
+const place = self.name as Place
 
 type Query = { sql: string; params: Value[] }
 let asked: (Query & { answer: PromiseWithResolvers<unknown[]> })[] = []
@@ -61,9 +67,8 @@ const db: Db = {
   batch: (statements) => invoke('db_batch', { statements }),
 }
 
-const host: Host = {
+const computer: Pick<Host, 'kind' | 'files' | 'runProgram'> = {
   kind: 'desktop',
-  fetch: (url, init) => send(url, init),
   files: {
     read: async (folder, path) =>
       (await invoke<string | null>('file_read', { folder, path })) ?? undefined,
@@ -75,26 +80,21 @@ const host: Host = {
       // Tauri hands over the text alone, and only a UserError is shown to people.
       throw new UserError(String(problem))
     }),
+}
+
+const host: Host = {
+  ...(place === 'desktop' ? computer : { kind: 'phone', files }),
+  fetch: place === 'background' ? fetchOver(invoke) : (url, init) => fetchOverTauri(url, init),
   clouds: __CLOUDS__,
 }
 
-/** A page with one errand, see apps/desktop/src-tauri/src/network.rs. */
-async function load(request: object): Promise<Response> {
-  const page = new Uint8Array(await invoke<ArrayBuffer>('load_page', { request }))
-  const size = new DataView(page.buffer).getUint32(0, true) + 4
-  const head = JSON.parse(new TextDecoder().decode(page.subarray(4, size)))
-  return new Response(size < page.length ? page.subarray(size) : null, head)
-}
-
-const http = httpOver(async (url, { signal, method, body, ...rest }) => {
-  const headers = new Headers(rest.headers)
-  if (body && !headers.has('Content-Type')) headers.set('Content-Type', 'text/plain;charset=UTF-8')
+const http = httpOver(async (url, init) => {
+  const { signal } = init
   const hasEnded = new Promise<never>((_, reject) => {
     signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
   })
   try {
-    const request = { ...rest, url, method, headers: [...headers], body }
-    return await Promise.race([load(request), hasEnded])
+    return await Promise.race([loadPage(invoke, url, init), hasEnded])
   } catch (problem) {
     const host = new URL(url).hostname
     if (signal?.aborted || (await invoke<boolean>('has_address', { host }))) throw problem

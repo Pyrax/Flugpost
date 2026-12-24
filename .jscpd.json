@@ -6,7 +6,7 @@
     "**/dist/**",
     "**/dist-demo/**",
     "**/target/**",
-    "**/gen/**",
+    "**/buildSrc/**",
     "**/test/**"
   ],
   "minTokens": 70,

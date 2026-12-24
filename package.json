@@ -22,7 +22,7 @@
     "docs": "node packages/core/scripts/connectors.ts",
     "test": "vitest run",
     "e2e": "playwright test",
-    "measure": "pnpm --filter @flugpost/web --filter @flugpost/phone build && node scripts/measure.ts web phone"
+    "measure": "pnpm --filter @flugpost/web build && node scripts/measure.ts web"
   },
   "cloudflare": {
     "bindings": {

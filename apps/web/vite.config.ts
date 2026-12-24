@@ -35,12 +35,14 @@ const contentPolicy = (): Plugin => ({
   ],
 })
 
-/** Only the desktop app gets them. The web app is public, and its server has registrations of its own. */
+/** Only the apps for Linux and Android get them. The web app is public, and its server has registrations of its own. */
 const clouds = process.env.TAURI_ENV_PLATFORM ? registrationsFrom(process.env) : {}
+/** Only the app asks for it. The files of the web app keep their names as long as nothing in them changes. */
+const build = process.env.TAURI_ENV_PLATFORM ? Date.now().toString(36) : ''
 
 export default defineConfig({
   base: './',
-  define: { __CLOUDS__: JSON.stringify(clouds) },
+  define: { __CLOUDS__: JSON.stringify(clouds), __BUILD__: JSON.stringify(build) },
   plugins: [react(), tailwind(), contentPolicy()],
   resolve: {
     alias: {
@@ -52,5 +54,16 @@ export default defineConfig({
   worker: { format: 'es' },
   server: { port: 5173, proxy: { '/api': server } },
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
-  build: { target: 'es2023', chunkSizeWarningLimit: 900, assetsInlineLimit: 2048 },
+  build: {
+    target: 'es2023',
+    chunkSizeWarningLimit: 900,
+    assetsInlineLimit: 2048,
+    // Android looks for news with a page of its own, see src/client/background.ts.
+    rollupOptions: {
+      input: [
+        'index.html',
+        ...(process.env.TAURI_ENV_PLATFORM === 'android' ? ['background.html'] : []),
+      ],
+    },
+  },
 })

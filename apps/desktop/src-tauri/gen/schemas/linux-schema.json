@@ -2829,6 +2829,192 @@
           "markdownDescription": "Denies the reveal_item_in_dir command without any pre-configured scope."
         },
         {
+          "description": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-say`\n- `allow-hush`\n- `allow-note`\n- `allow-may-note`\n- `allow-ask-to-note`\n- `allow-note-settings`\n- `allow-worked`\n- `allow-share`\n- `allow-open-link`\n- `allow-pick-folder`\n- `allow-read-file`\n- `allow-write-file`\n- `allow-list-files`\n- `allow-pick-files`\n- `allow-save-file`",
+          "type": "string",
+          "const": "phone:default",
+          "markdownDescription": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-say`\n- `allow-hush`\n- `allow-note`\n- `allow-may-note`\n- `allow-ask-to-note`\n- `allow-note-settings`\n- `allow-worked`\n- `allow-share`\n- `allow-open-link`\n- `allow-pick-folder`\n- `allow-read-file`\n- `allow-write-file`\n- `allow-list-files`\n- `allow-pick-files`\n- `allow-save-file`"
+        },
+        {
+          "description": "Enables the ask_to_note command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-ask-to-note",
+          "markdownDescription": "Enables the ask_to_note command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hush command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-hush",
+          "markdownDescription": "Enables the hush command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-list-files",
+          "markdownDescription": "Enables the list_files command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the may_note command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-may-note",
+          "markdownDescription": "Enables the may_note command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the note command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-note",
+          "markdownDescription": "Enables the note command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the note_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-note-settings",
+          "markdownDescription": "Enables the note_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-open-link",
+          "markdownDescription": "Enables the open_link command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pick_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-pick-files",
+          "markdownDescription": "Enables the pick_files command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pick_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-pick-folder",
+          "markdownDescription": "Enables the pick_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the read_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-read-file",
+          "markdownDescription": "Enables the read_file command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-save-file",
+          "markdownDescription": "Enables the save_file command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the say command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-say",
+          "markdownDescription": "Enables the say command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the share command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-share",
+          "markdownDescription": "Enables the share command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the worked command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-worked",
+          "markdownDescription": "Enables the worked command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the write_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-write-file",
+          "markdownDescription": "Enables the write_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the ask_to_note command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-ask-to-note",
+          "markdownDescription": "Denies the ask_to_note command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hush command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-hush",
+          "markdownDescription": "Denies the hush command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-list-files",
+          "markdownDescription": "Denies the list_files command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the may_note command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-may-note",
+          "markdownDescription": "Denies the may_note command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the note command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-note",
+          "markdownDescription": "Denies the note command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the note_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-note-settings",
+          "markdownDescription": "Denies the note_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-open-link",
+          "markdownDescription": "Denies the open_link command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pick_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-pick-files",
+          "markdownDescription": "Denies the pick_files command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pick_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-pick-folder",
+          "markdownDescription": "Denies the pick_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-read-file",
+          "markdownDescription": "Denies the read_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-save-file",
+          "markdownDescription": "Denies the save_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the say command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-say",
+          "markdownDescription": "Denies the say command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the share command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-share",
+          "markdownDescription": "Denies the share command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the worked command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-worked",
+          "markdownDescription": "Denies the worked command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the write_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-write-file",
+          "markdownDescription": "Denies the write_file command without any pre-configured scope."
+        },
+        {
           "description": "This permission set configures what kind of\noperations are available from the window state plugin.\n\n#### Granted Permissions\n\nAll operations are enabled by default.\n\n\n#### This default permission set includes:\n\n- `allow-filename`\n- `allow-restore-state`\n- `allow-save-window-state`",
           "type": "string",
           "const": "window-state:default",

@@ -352,7 +352,7 @@
 }
 /* Messages would lie on the field for the next question. */
 body:has(.chat-panel) .toasts {
-  inset-block-end: calc(7rem + env(safe-area-inset-bottom));
+  inset-block-end: calc(7rem + var(--inset-bottom));
 }
 .chat-panel {
   position: fixed;
@@ -361,8 +361,8 @@ body:has(.chat-panel) .toasts {
   display: flex;
   flex-direction: column;
   width: min(27rem, 100vw);
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-top: var(--inset-top);
+  padding-bottom: var(--inset-bottom);
   background: var(--panel);
   color: var(--ink);
   border-inline-start: 1px solid var(--line);
@@ -464,10 +464,12 @@ body:has(.chat-panel) .toasts {
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
-.story:hover .story-title {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.16em;
+@media (hover: hover) {
+  .story:hover .story-title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.16em;
+  }
 }
 .story[data-read="true"] .story-title {
   opacity: 0.72;

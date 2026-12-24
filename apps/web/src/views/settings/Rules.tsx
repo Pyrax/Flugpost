@@ -26,14 +26,19 @@ import {
 import { Menu } from '../../ui/menu.tsx'
 import { Section, useSettings } from './parts.tsx'
 
-/** Asks the browser for permission and explains what to do when it says no. */
+/** Asks the browser or Android for permission and explains what to do when it says no. */
 export async function askToNotify(): Promise<boolean> {
   if (await platform().mayNotify()) return true
   // Where they are not possible at all, the settings say what to do instead.
   if (platform().noticeState() !== 'never')
-    toast(t('The browser blocks notifications for this page. Allow them in its settings.'), {
-      tone: 'error',
-    })
+    toast(
+      t(
+        platform().kind === 'phone'
+          ? 'Android blocks notifications of this app. Allow them in its settings.'
+          : 'The browser blocks notifications for this page. Allow them in its settings.',
+      ),
+      { tone: 'error' },
+    )
   return false
 }
 

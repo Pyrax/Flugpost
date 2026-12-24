@@ -1,3 +1,4 @@
+import { messageOf } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import { ChevronDown, LoaderCircle, X } from 'lucide-react'
@@ -13,6 +14,8 @@ import {
   useRef,
   useState,
 } from 'react'
+import { photoFrom } from '../app/photos.ts'
+import { platform } from '../app/platform.ts'
 import { useLayer } from '../app/router.ts'
 
 export const cx = (...names: (string | false | null | undefined)[]) =>
@@ -394,7 +397,7 @@ export function Photo({
   if (!src || broken === src) return null
   return (
     <img
-      src={src}
+      src={photoFrom(src)}
       alt={alt}
       loading={eager ? 'eager' : 'lazy'}
       decoding="async"
@@ -407,6 +410,11 @@ export function Photo({
 }
 
 export function saveFile(name: string, content: string, type = 'text/plain'): void {
+  const { files } = platform()
+  if (files) {
+    files.save(name, content).catch((error) => toast(messageOf(error), { tone: 'error' }))
+    return
+  }
   const url = URL.createObjectURL(new Blob([content], { type: `${type};charset=utf-8` }))
   const link = document.createElement('a')
   link.href = url
@@ -416,23 +424,24 @@ export function saveFile(name: string, content: string, type = 'text/plain'): vo
 }
 
 /** Opens the file picker of the system and returns the text of the chosen file. */
-export const pickFile = (accept: string) =>
-  new Promise<string | undefined>((resolve) => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = accept
-    input.onchange = () => resolve(input.files?.[0]?.text())
-    input.oncancel = () => resolve(undefined)
-    input.click()
-  })
+export const pickFile = async (accept: string): Promise<string | undefined> =>
+  (await choose(accept, false))[0]?.text
 
 /** The same for several files that belong together. */
-export const pickFiles = (accept: string) =>
+export const pickFiles = (accept: string) => choose(accept, true)
+
+const choose = (accept: string, several: boolean) =>
+  platform()
+    .files?.pick(several)
+    .catch((error) => {
+      toast(messageOf(error), { tone: 'error' })
+      return []
+    }) ??
   new Promise<{ name: string; text: string }[]>((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = accept
-    input.multiple = true
+    input.multiple = several
     input.onchange = () =>
       resolve(
         Promise.all(

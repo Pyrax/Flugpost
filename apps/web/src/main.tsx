@@ -7,6 +7,7 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App, Toasts } from './app/App.tsx'
 import { setPlatform, web } from './app/platform.ts'
+import { shell } from './app/shell.ts'
 import { applyLook, look } from './app/theme.ts'
 import { forgetPerson, httpClient } from './client/http.ts'
 import { loadTheme } from './themes/index.ts'
@@ -30,7 +31,10 @@ function Local({ start }: { start: () => Promise<Client> }) {
   const [error, setError] = useState<Error>()
   // biome-ignore lint/correctness/useExhaustiveDependencies: starts once
   useEffect(() => {
-    start().then(setClient, setError)
+    start().then(setClient, (error) => {
+      setError(error)
+      shell?.ready()
+    })
   }, [])
   if (error) return <Problem error={error} />
   return client ? <Ready client={client} /> : <Loading />
