@@ -29,7 +29,7 @@ Each person can save everything of theirs under Settings, Import and export. Tha
 ## Good to know
 
 - One [Durable Object](https://developers.cloudflare.com/durable-objects/) holds the database and checks the feeds every few minutes, also when nobody has the page open.
-- For e-mail, set `SMTP_URL` and `MAIL_FROM` as [secrets](https://developers.cloudflare.com/workers/configuration/secrets/), for example with `pnpm dlx wrangler secret put SMTP_URL`. For your own address, set `FLUGPOST_URL`.
+- For email, set `SMTP_URL` and `MAIL_FROM` as [secrets](https://developers.cloudflare.com/workers/configuration/secrets/), for example with `pnpm dlx wrangler secret put SMTP_URL`. For your own address, set `FLUGPOST_URL`.
 - There is no disk, so Markdown files go to a [connected program](connectors.md) such as Notion or a webhook, or are fetched by a [script](markdown.md#a-script-that-fetches-files), not into a folder.
 - AI programs cannot run here. Use a service with an API key, such as Workers AI or a free model from OpenRouter.
 - Only want to reach it yourself? Put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/) in front.

@@ -33,15 +33,15 @@ export const ruleKinds: Record<
     about: 'Matching articles are hidden, also those that are already here.',
     add: 'Mute something',
     example: 'horoscope, transfer rumours',
-    remove: 'Delete the rule {name}?',
+    remove: 'Delete the filter {name}?',
     removed: 'The articles it hid come back.',
   },
   save: {
     title: 'Bookmarked automatically',
     about: 'Matching articles become bookmarks, and Markdown files if you save those.',
-    add: 'New rule',
+    add: 'New filter',
     example: 'SQLite',
-    remove: 'Delete the rule {name}?',
+    remove: 'Delete the filter {name}?',
     removed: 'The bookmarks it made stay.',
   },
 }
