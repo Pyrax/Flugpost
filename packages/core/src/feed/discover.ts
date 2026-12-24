@@ -3,7 +3,7 @@ import { safeUrl } from '../content/nodes.ts'
 import { UserError } from '../context.ts'
 import { type Http, isAtHome, wantsFeed } from '../http.ts'
 import { catalog } from './catalog.ts'
-import { isPage, pageMark, parsePage, readFeed } from './page.ts'
+import { isPage, pageMark, parsePage, readFeed, siteOf } from './page.ts'
 import { hostOf, type ParsedFeed, parseFeed } from './parse.ts'
 import type { FeedSource } from './sources/types.ts'
 import { addressAt, addressInside, sourceOf } from './sources.ts'
@@ -121,13 +121,6 @@ async function visit(
   return { feeds: [...unique.values()], refused, problem }
 }
 
-/** The part of a host that names the site: news.example.org and www.example.org are both example.org. */
-function siteOf(url: string): string {
-  const parts = new URL(url).hostname.split('.')
-  const isLong = /^(co|com|org|net|ac|gov)$/.test(parts.at(-2) ?? '') && parts.length > 2
-  return parts.slice(isLong ? -3 : -2).join('.')
-}
-
 /** Some pages do not link to their feed but name it, such as a channel on YouTube. */
 function linksOf(page: { text: string; url: string }, source?: FeedSource): string[] {
   const inside = source && addressInside(source, page.text)
@@ -213,21 +206,14 @@ const describe = (url: string, feed: ParsedFeed): FeedCandidate => ({
   latest: feed.articles.slice(0, 3).map(({ title, publishedAt }) => ({ title, publishedAt })),
 })
 
-export function feedLinks(html: string, base: string): string[] {
-  const links: string[] = []
-  const parser = new Parser({
-    onopentag(name, attributes) {
-      if (
-        name !== 'link' ||
-        !/\balternate\b/i.test(attributes.rel ?? '') ||
-        !feedTypes.test(attributes.type ?? '')
-      )
-        return
-      const url = safeUrl(attributes.href, base)
-      if (url && !/\/comments\/feed|oembed|wp-json/.test(url)) links.push(url)
+function feedLinks(html: string, base: string): string[] {
+  const links = new Set<string>()
+  new Parser({
+    onopentag(name, { rel = '', type = '', href }) {
+      if (name !== 'link' || !/\balternate\b/i.test(rel) || !feedTypes.test(type)) return
+      const url = safeUrl(href, base)
+      if (url && !/\/comments\/feed|oembed|wp-json/.test(url)) links.add(url)
     },
-  })
-  parser.write(html)
-  parser.end()
-  return [...new Set(links)]
+  }).end(html)
+  return [...links]
 }

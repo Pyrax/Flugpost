@@ -1,4 +1,4 @@
-import { parsed } from '../connectors/request.ts'
+import { formOf, parsed } from '../connectors/request.ts'
 import { UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { sha256 } from '../sha256.ts'
@@ -30,7 +30,7 @@ export const dropbox: Cloud = {
     // Every host has SQLite, and not every host has another good source of randomness.
     const row = await first<{ key: string }>(db, 'SELECT lower(hex(randomblob(32))) AS key')
     const { key } = row as { key: string }
-    const query = {
+    const query = formOf({
       client_id: id,
       response_type: 'code',
       token_access_type: 'offline',
@@ -38,10 +38,8 @@ export const dropbox: Cloud = {
       scope: 'files.metadata.read files.content.read files.content.write',
       code_challenge: challengeOf(key),
       code_challenge_method: 'S256',
-    }
-    const url = `https://www.dropbox.com/oauth2/authorize?${Object.entries(query)
-      .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
-      .join('&')}`
+    })
+    const url = `https://www.dropbox.com/oauth2/authorize?${query}`
     return { key, url, interval: 0, until: now() + 60 * 60_000 }
   },
   async finish(context, { id }, { key, code }) {

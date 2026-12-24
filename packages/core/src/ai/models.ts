@@ -1,14 +1,9 @@
 import { type Context, UserError } from '../context.ts'
 import { problemOf } from './answer.ts'
 import { connect } from './anthropic.ts'
-import type { AiRole, Connection } from './connections.ts'
+import type { AiRole, Connection, Service } from './connections.ts'
 import { detailOf, headersOf, urlBeside, urlOf } from './openai.ts'
 import type { Provider } from './providers.ts'
-
-interface Target {
-  provider: Provider
-  connection: Connection
-}
 
 /** The models of a service that can write. This also shows whether the address and the key are right. */
 export async function listModels(
@@ -37,32 +32,37 @@ export async function listModels(
 export function usual({ decisions, prefer }: Provider, models: string[], role: AiRole): string {
   if (role === 'decisions' && decisions)
     return decisions.models.find((model) => models.includes(model)) ?? decisions.models[0] ?? ''
-  for (const wish of prefer[role === 'chat' ? 'chat' : 'texts']) {
+  for (const wish of (role === 'chat' && prefer.chat) || prefer.texts) {
     const match = models.find((model) => wish.test(model))
     if (match) return match
   }
   return models[0] ?? ''
 }
 
-async function listClaude(context: Context, target: Target): Promise<string[]> {
+async function listClaude(context: Context, target: Service): Promise<string[]> {
   const client = await connect(context, target)
   const models: string[] = []
   for await (const model of client.models.list({ limit: 100 })) models.push(model.id)
   return models
 }
 
+async function request({ host }: Context, target: Service, url: string): Promise<Response> {
+  const response = await host.fetch(url, { headers: headersOf(target) })
+  if (!response.ok) throw refusal(target.provider, response.status, await detailOf(response))
+  return response
+}
+
 /** What Together calls its models that cannot write. */
 const noText = ['image', 'embedding', 'moderation', 'rerank', 'audio', 'transcribe', 'video']
 
-async function listOpenAi({ host }: Context, target: Target): Promise<string[]> {
+async function listOpenAi(context: Context, target: Service): Promise<string[]> {
   const { provider } = target
-  const headers = headersOf(target)
   if (provider.checkUrl) {
-    const check = await host.fetch(provider.checkUrl, { headers }).catch(() => undefined)
+    const headers = headersOf(target)
+    const check = await context.host.fetch(provider.checkUrl, { headers }).catch(() => undefined)
     if (check?.status === 401 || check?.status === 403) throw refusal(provider, check.status)
   }
-  const response = await host.fetch(urlOf(target, '/models'), { headers })
-  if (!response.ok) throw refusal(provider, response.status, await detailOf(response))
+  const response = await request(context, target, urlOf(target, '/models'))
   const body = (await jsonOf(response, provider)) as
     | { data?: { id: string; type?: string }[]; error?: unknown }
     | { id: string }[]
@@ -90,20 +90,16 @@ const namesIn = (list: { id: string; type?: string }[]): string[] =>
 const noWriter = /\/(clef|clairic|llama-guard)\b/
 
 /** Cloudflare does not list its models in the OpenAI format: /ai/v1/models answers 405. */
-async function listCloudflare({ host }: Context, target: Target): Promise<string[]> {
-  const response = await host.fetch(
-    urlBeside(target, '/models/search?task=Text%20Generation&per_page=100'),
-    { headers: headersOf(target) },
-  )
-  if (!response.ok) throw refusal(target.provider, response.status, await detailOf(response))
+async function listCloudflare(context: Context, target: Service): Promise<string[]> {
+  const url = urlBeside(target, '/models/search?task=Text%20Generation&per_page=100')
+  const response = await request(context, target, url)
   const { result } = (await response.json()) as { result?: { name: string }[] }
   return (result ?? []).map(({ name }) => name).filter((name) => !noWriter.test(name))
 }
 
 /** Only Ollama's own list says what a model can do, and whether it runs at ollama.com instead of here. */
-async function listOllama({ host }: Context, target: Target): Promise<string[]> {
-  const response = await host.fetch(urlBeside(target, '/api/tags'), { headers: headersOf(target) })
-  if (!response.ok) throw refusal(target.provider, response.status, await detailOf(response))
+async function listOllama(context: Context, target: Service): Promise<string[]> {
+  const response = await request(context, target, urlBeside(target, '/api/tags'))
   const { models } = (await jsonOf(response, target.provider)) as {
     models?: { name: string; remote_host?: string; capabilities?: string[] }[] | null
   }
@@ -122,7 +118,7 @@ async function listOllama({ host }: Context, target: Target): Promise<string[]> 
  * In the OpenAI format LM Studio lists all that was ever downloaded. Its own list tells what can write and what is
  * loaded. Nothing for versions before 0.4, which do not have it.
  */
-async function listLmStudio({ host }: Context, target: Target): Promise<string[] | undefined> {
+async function listLmStudio({ host }: Context, target: Service): Promise<string[] | undefined> {
   const response = await host.fetch(urlBeside(target, '/api/v1/models'), {
     headers: headersOf(target),
   })

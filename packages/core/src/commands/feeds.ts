@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isKept } from '../aside.ts'
 import { type Context, command, UserError } from '../context.ts'
-import { chunk, first, runAll, type Statement } from '../db.ts'
+import { chunk, first, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
 import { isGone } from '../feed/health.ts'
@@ -56,7 +56,7 @@ const folderOptions = z.object({
     .optional()
     .describe('What AI does here. Leave a value out to use the general setting.'),
 })
-export type FolderOptions = z.infer<typeof folderOptions>
+type FolderOptions = z.infer<typeof folderOptions>
 
 const options = folderOptions.extend({
   fullText: z
@@ -64,7 +64,7 @@ const options = folderOptions.extend({
     .optional()
     .describe('Load full articles from the website when they are opened'),
 })
-export type FeedOptions = z.infer<typeof options>
+type FeedOptions = z.infer<typeof options>
 
 const list = command({
   summary: 'List all feeds and folders with their unread counts',
@@ -199,15 +199,13 @@ const update = command({
   }),
   async run({ db, userId, now, changed }, { id, title, folderId, options }) {
     const time = now()
-    const sets: string[] = []
-    const params: (string | number | null)[] = []
-    if (title !== undefined)
-      sets.push('title = ?, title_changed_at = ?') && params.push(title || null, time)
-    if (folderId !== undefined)
-      sets.push('folder_id = ?, folder_changed_at = ?') && params.push(folderId, time)
-    if (options !== undefined)
-      sets.push('options = json_patch(options, ?), options_changed_at = ?') &&
-        params.push(JSON.stringify(options), time)
+    const { params, put } = parameters()
+    const sets = [
+      title !== undefined && `title = ${put(title || null)}, title_changed_at = ${put(time)}`,
+      folderId !== undefined && `folder_id = ${put(folderId)}, folder_changed_at = ${put(time)}`,
+      options !== undefined &&
+        `options = json_patch(options, ${put(JSON.stringify(options))}), options_changed_at = ${put(time)}`,
+    ].filter(Boolean)
     if (sets.length === 0) return
     await db.run(
       `UPDATE subscriptions SET ${sets.join(', ')}, updated_at = ? WHERE user_id = ? AND feed_id = ?`,
@@ -462,7 +460,6 @@ const exportOpml = command({
       (
         await context.db.all<{ id: string; address: string }>(
           'SELECT id, fetch_url AS address FROM feeds WHERE fetch_url <> url',
-          [],
         )
       ).map(({ id, address }) => [id, address]),
     )

@@ -79,17 +79,11 @@ export async function storeArticles(
   const { db, host } = system
   const now = system.now()
   const items = await toItems(db, feed, fresh, now, round)
-  const news = fresh.map((article, index) => ({ ...article, item: items[index] as StoryItem }))
+  const news = fresh.map((article, index) => ({ ...article, ...(items[index] as StoryItem) }))
   const statements = [
-    ...news.flatMap((article) => insertion(article, feed.id, lang, now)),
+    ...news.flatMap((article) => insertion(article, lang, now)),
     ...edited.flatMap((article) => correction(article, feed.id)),
-    ...(await ruleStatements(
-      db,
-      feed,
-      rules,
-      news.map(({ item, ...article }) => ({ ...article, storyId: item.storyId })),
-      now,
-    )),
+    ...(await ruleStatements(db, feed, rules, news, now)),
     ...rest,
   ]
   const store = async () => {
@@ -170,28 +164,16 @@ async function toItems(
 }
 
 async function recentItems(db: Db, now: number): Promise<StoryItem[]> {
-  const rows = await db.all<{
-    id: string
-    feed_id: string
-    story_id: string
-    terms: string
-    published_at: number
-  }>(
-    'SELECT id, feed_id, story_id, terms, published_at FROM articles WHERE published_at > ? ORDER BY published_at DESC LIMIT 2000',
+  const rows = await db.all<Omit<StoryItem, 'terms'> & { terms: string }>(
+    `SELECT id, feed_id AS feedId, story_id AS storyId, terms, published_at AS publishedAt FROM articles
+      WHERE published_at > ? ORDER BY published_at DESC LIMIT 2000`,
     [now - 3 * day],
   )
-  return rows.map((row) => ({
-    id: row.id,
-    feedId: row.feed_id,
-    storyId: row.story_id,
-    terms: readTerms(row.terms),
-    publishedAt: row.published_at,
-  }))
+  return rows.map((row) => ({ ...row, terms: readTerms(row.terms) }))
 }
 
 function insertion(
-  article: Incoming & { item: StoryItem },
-  feedId: string,
+  article: Incoming & StoryItem,
   lang: string | undefined,
   now: number,
 ): Statement[] {
@@ -201,7 +183,7 @@ function insertion(
         words, published_at, fetched_at, story_id, terms, image_small) VALUES (${marks(17)})`,
       params: [
         article.id,
-        feedId,
+        article.feedId,
         article.guid,
         article.url ?? null,
         article.title,
@@ -214,8 +196,8 @@ function insertion(
         article.words,
         article.publishedAt,
         now,
-        article.item.storyId,
-        writeTerms(article.item.terms),
+        article.storyId,
+        writeTerms(article.terms),
         Number(article.isImageSmall ?? false),
       ],
     },
@@ -281,8 +263,6 @@ async function adoptCopies(db: Db, feed: Target): Promise<void> {
     // The website may no longer have the whole text. But what one person brought is not for the others to read.
     if (isLonger && !isAlone) continue
     const article = realId(id)
-    const ofCopy = (column: string) =>
-      `(SELECT c.${column} FROM marks c WHERE c.user_id = marks.user_id AND c.article_id = ?)`
     await db.batch([
       ...(isLonger
         ? [
@@ -294,13 +274,13 @@ async function adoptCopies(db: Db, feed: Target): Promise<void> {
         : []),
       // A filter may have made a mark for the article already. It must not cost a bookmark or a note.
       {
-        sql: `UPDATE marks SET bookmarked_at = coalesce(bookmarked_at, ${ofCopy('bookmarked_at')}), note = coalesce(note, ${ofCopy('note')}),
-          saved_at = coalesce(saved_at, ${ofCopy('saved_at')}), opened_at = coalesce(opened_at, ${ofCopy('opened_at')}),
-          read = max(read, ${ofCopy('read')}), seconds = max(seconds, ${ofCopy('seconds')}), updated_at = max(updated_at, ${ofCopy('updated_at')}),
-          bookmark_changed_at = max(bookmark_changed_at, ${ofCopy('bookmark_changed_at')}),
-          note_changed_at = max(note_changed_at, ${ofCopy('note_changed_at')}), muted = 0
-          WHERE article_id = ? AND EXISTS ${ofCopy('user_id')}`,
-        params: [id, id, id, id, id, id, id, id, id, article, id],
+        sql: `UPDATE marks SET bookmarked_at = coalesce(marks.bookmarked_at, c.bookmarked_at), note = coalesce(marks.note, c.note),
+          saved_at = coalesce(marks.saved_at, c.saved_at), opened_at = coalesce(marks.opened_at, c.opened_at),
+          read = max(marks.read, c.read), seconds = max(marks.seconds, c.seconds), updated_at = max(marks.updated_at, c.updated_at),
+          bookmark_changed_at = max(marks.bookmark_changed_at, c.bookmark_changed_at),
+          note_changed_at = max(marks.note_changed_at, c.note_changed_at), muted = 0
+          FROM marks c WHERE c.user_id = marks.user_id AND c.article_id = ? AND marks.article_id = ?`,
+        params: [id, article],
       },
       ...[
         ['marks', 'article_id'],

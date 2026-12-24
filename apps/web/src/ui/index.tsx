@@ -396,6 +396,9 @@ export const soft = (address: string, eager?: boolean) =>
     },
   }) as const
 
+/** Photos that do not exist. They take no room the next time, so nothing has to move up. */
+const missing = new Set<string>()
+
 /** A photo from a feed. When it cannot be loaded it disappears instead of showing a broken picture. */
 export function Photo({
   src,
@@ -409,7 +412,7 @@ export function Photo({
   eager?: boolean
 }) {
   const [broken, setBroken] = useState<string>()
-  if (!src || broken === src) return null
+  if (!src || broken === src || missing.has(src)) return null
   return (
     <img
       {...soft(photoFrom(src), eager)}
@@ -417,7 +420,10 @@ export function Photo({
       referrerPolicy="no-referrer"
       draggable={false}
       className={cx('photo', className)}
-      onError={() => setBroken(src)}
+      onError={() => {
+        if (navigator.onLine) missing.add(src)
+        setBroken(src)
+      }}
     />
   )
 }

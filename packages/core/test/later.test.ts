@@ -46,6 +46,18 @@ test('does not change a bookmark on another linkding', async () => {
   })
 })
 
+test('does not change a link on another Linkwarden', async () => {
+  const { prepare, send } = connect('linkwarden', { '/api/v1/links': { response: { id: 5 } } })
+  await prepare({ url, key: 'k' })
+  expect(await send({})).toMatchObject({ method: 'POST' })
+  expect(await send({ note: 'x' })).toMatchObject({ method: 'PUT', url: `${url}/api/v1/links/5` })
+  await prepare({ url: 'http://links', key: 'k' })
+  expect(await send({ note: 'y' })).toMatchObject({
+    method: 'POST',
+    url: 'http://links/api/v1/links',
+  })
+})
+
 test('believes Pinboard only when it is done, and keeps the address short', async () => {
   const done = connect('pinboard', { pinboard: { result_code: 'done' } })
   await done.prepare({ key: 'ada:1234' })

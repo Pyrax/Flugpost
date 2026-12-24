@@ -1,10 +1,9 @@
 import { type Context, UserError } from '../context.ts'
 import { github, repoOf } from './files.ts'
-import { at, basic, bearer, detailOf, parsed, pick, request } from './request.ts'
+import { answerOf, at, basic, bearer, detailOf, formOf, parsed, pick, request } from './request.ts'
 import { asMarkdown, cut, issueText, linked, plain, said, toHtml } from './texts.ts'
-import type { Connector } from './types.ts'
+import { inGroup, key, type Values } from './types.ts'
 
-const key = { id: 'key', label: 'Key', secret: true }
 const labels = { id: 'labels', label: 'Labels', optional: true, placeholder: 'news, security' }
 
 /** Accepts the address of a project on this server as well as its path. */
@@ -18,15 +17,13 @@ const pathOf = (text: string, url: string) => {
 }
 
 /** Where something should happen with an article. */
-export const work: Connector[] = [
+export const work = inGroup({ group: 'work', suggests: {} }, [
   {
     id: 'todoist',
     name: 'Todoist',
-    group: 'work',
     help: 'Copy the API token from this page. Each item becomes a task in the inbox.',
     link: 'https://app.todoist.com/app/settings/integrations/developer',
     fields: [{ ...key, label: 'API token' }],
-    suggests: {},
     async send(context, { key }, item) {
       await request(context, 'https://api.todoist.com/api/v1/tasks', {
         headers: bearer(key),
@@ -45,7 +42,6 @@ export const work: Connector[] = [
   {
     id: 'github',
     name: 'GitHub issues',
-    group: 'work',
     help: 'For example an issue for every alert about a vulnerability. The token needs access to the repository and the permission Issues: Read and write.',
     link: 'https://github.com/settings/personal-access-tokens/new',
     fields: [
@@ -53,7 +49,6 @@ export const work: Connector[] = [
       { ...key, label: 'Token' },
       labels,
     ],
-    suggests: {},
     async send(context, { repo = '', key, labels = '' }, item) {
       await request(context, `https://api.github.com/repos/${repoOf(repo)}/issues`, {
         headers: github(key),
@@ -64,7 +59,10 @@ export const work: Connector[] = [
             /https:\/\/github\.com\/(?=[\w.-]+\/[\w.-]+\/(issues|pull|discussions)\/\d)/g,
             'https://redirect.github.com/',
           ),
-          labels: wordsOf(labels),
+          labels: labels
+            .split(',')
+            .map((label) => label.trim())
+            .filter(Boolean),
         },
       })
     },
@@ -72,7 +70,6 @@ export const work: Connector[] = [
   {
     id: 'gitlab',
     name: 'GitLab issues',
-    group: 'work',
     help: 'Create a token with the scope api in GitLab under Preferences, Access tokens.',
     fields: [
       { id: 'url', label: 'Address', value: 'https://gitlab.com' },
@@ -80,7 +77,6 @@ export const work: Connector[] = [
       { ...key, label: 'Token' },
       labels,
     ],
-    suggests: {},
     async send(context, { url = '', project = '', key = '', labels = '' }, item) {
       const id = encodeURIComponent(pathOf(project, url))
       await request(context, at(url, `/api/v4/projects/${id}/issues`), {
@@ -92,14 +88,12 @@ export const work: Connector[] = [
   {
     id: 'forgejo',
     name: 'Forgejo or Gitea issues',
-    group: 'work',
     help: 'Also for Codeberg. Create a token in your settings under Applications, with write access to issues.',
     fields: [
       { id: 'url', label: 'Address', value: 'https://codeberg.org' },
       { id: 'repo', label: 'Repository', placeholder: 'name/repository' },
       { ...key, label: 'Token' },
     ],
-    suggests: {},
     async send(context, { url = '', repo = '', key }, item) {
       await request(context, at(url, `/api/v1/repos/${repoOf(pathOf(repo, url))}/issues`), {
         headers: { Authorization: `token ${key}` },
@@ -110,14 +104,12 @@ export const work: Connector[] = [
   {
     id: 'openproject',
     name: 'OpenProject',
-    group: 'work',
     help: 'Create an API token in OpenProject under My account, Access tokens. The project is the last part of its address.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://openproject.example.org' },
       { id: 'project', label: 'Project', placeholder: 'my-project' },
       { ...key, label: 'API token' },
     ],
-    suggests: {},
     async send(context, { url = '', project = '', key }, item) {
       await request(
         context,
@@ -135,25 +127,22 @@ export const work: Connector[] = [
   {
     id: 'youtrack',
     name: 'YouTrack',
-    group: 'work',
     help: 'Create a permanent token in your profile under Account Security.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://example.youtrack.cloud' },
       { id: 'project', label: 'Short name of the project', placeholder: 'NEWS' },
       { ...key, label: 'Token' },
     ],
-    suggests: {},
     async prepare(context, values) {
       // People copy the address of the page they are on.
       const url = (values.url ?? '').replace(
         /(\w)\/(issues?|articles|agiles|projects|dashboard)([/?#].*)?$/,
         '$1',
       )
-      const projects = parsed<{ id: string; shortName: string; name: string }[]>(
-        await request(context, at(url, '/api/admin/projects?fields=id,shortName,name&$top=1000'), {
-          method: 'GET',
-          headers: { ...bearer(values.key), Accept: 'application/json' },
-        }),
+      const projects = await answerOf<{ id: string; shortName: string; name: string }[]>(
+        context,
+        at(url, '/api/admin/projects?fields=id,shortName,name&$top=1000'),
+        { headers: { ...bearer(values.key), Accept: 'application/json' } },
       )
       // Only the whole name counts, because PR is also a part of "Demo project".
       const wanted = values.project?.toLowerCase()
@@ -174,7 +163,6 @@ export const work: Connector[] = [
   {
     id: 'monday',
     name: 'monday.com',
-    group: 'work',
     help: 'Copy your API token in monday.com under Developers, My access tokens. The text arrives as an update of the new item.',
     fields: [
       {
@@ -184,7 +172,6 @@ export const work: Connector[] = [
       },
       { ...key, label: 'API token' },
     ],
-    suggests: {},
     async prepare(_, values) {
       const id = /boards\/(\d+)/.exec(values.board ?? '')?.[1]
       if (!id) throw new UserError('This is not the address of a board in monday.com.')
@@ -215,14 +202,12 @@ export const work: Connector[] = [
   {
     id: 'linear',
     name: 'Linear',
-    group: 'work',
     help: 'Create a personal API key on this page. The team is the name in the sidebar of Linear.',
     link: 'https://linear.app/settings/account/security',
     fields: [
       { ...key, label: 'API key' },
       { id: 'team', label: 'Team' },
     ],
-    suggests: {},
     async prepare(context, values) {
       const { teams } = await linear<{ teams: { nodes: { id: string; name: string }[] } }>(
         context,
@@ -247,7 +232,6 @@ export const work: Connector[] = [
   {
     id: 'trello',
     name: 'Trello',
-    group: 'work',
     help: 'Create a Power-Up on this page, then an API key for it. The link "Token" beside the key gives you the token.',
     link: 'https://trello.com/power-ups/admin',
     fields: [
@@ -256,14 +240,12 @@ export const work: Connector[] = [
       { id: 'board', label: 'Address of the board', placeholder: 'https://trello.com/b/…' },
       { id: 'list', label: 'Name of the list', placeholder: 'To do' },
     ],
-    suggests: {},
     async prepare(context, values) {
       const board = /\/b\/(\w+)/.exec(values.board ?? '')?.[1]
       if (!board) throw new UserError('This is not the address of a Trello board.')
-      const lists = parsed<{ id: string; name: string }[]>(
-        await request(context, `https://api.trello.com/1/boards/${board}/lists?${trello(values)}`, {
-          method: 'GET',
-        }),
+      const lists = await answerOf<{ id: string; name: string }[]>(
+        context,
+        `https://api.trello.com/1/boards/${board}/lists?${trello(values)}`,
       )
       const list = pick(lists, values.list, ({ name }) => name)
       if (!list) throw new UserError('This board has no list with this name.')
@@ -278,18 +260,16 @@ export const work: Connector[] = [
   {
     id: 'asana',
     name: 'Asana',
-    group: 'work',
     help: 'Create a personal access token on this page. Then open the project and copy its address.',
     link: 'https://app.asana.com/0/my-apps',
     fields: [
       { ...key, label: 'Access token' },
       { id: 'project', label: 'Address of the project', placeholder: 'https://app.asana.com/…' },
     ],
-    suggests: {},
     async prepare(_, values) {
-      const id = /\/project\/(\d+)|\/0\/(\d+)/.exec(values.project ?? '')
+      const id = /\/(?:project|0)\/(\d+)/.exec(values.project ?? '')?.[1]
       if (!id) throw new UserError('This is not the address of an Asana project.')
-      return { ...values, projectId: (id[1] ?? id[2]) as string }
+      return { ...values, projectId: id }
     },
     async send(context, { key, projectId }, item) {
       await request(context, 'https://app.asana.com/api/1.0/tasks', {
@@ -301,14 +281,12 @@ export const work: Connector[] = [
   {
     id: 'clickup',
     name: 'ClickUp',
-    group: 'work',
     help: 'Copy the API token from this page. Then open the list in the browser and copy its address.',
     link: 'https://app.clickup.com/settings/apps',
     fields: [
       { ...key, label: 'API token' },
       { id: 'list', label: 'Address of the list', placeholder: 'https://app.clickup.com/…' },
     ],
-    suggests: {},
     async prepare(_, values) {
       // The address ends with the number of the view, which contains the number of the list.
       // With 4, 5 or 7 in front, it is the number of a space, a folder or the whole workspace.
@@ -326,14 +304,12 @@ export const work: Connector[] = [
   {
     id: 'vikunja',
     name: 'Vikunja',
-    group: 'work',
     help: 'Create an API token in Vikunja under Settings, API tokens. It needs Read all for projects and Create for tasks. If one of them is missing, Vikunja calls the token invalid.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://tasks.example.org' },
       { ...key, label: 'API token' },
       { id: 'project', label: 'Name of the project', value: 'Inbox' },
     ],
-    suggests: {},
     async prepare(context, values) {
       const projects: { id: number; title: string }[] = []
       // The server decides how many come at a time, usually 50, and says how many pages there are.
@@ -341,7 +317,7 @@ export const work: Connector[] = [
         const response = await request(
           context,
           at(values.url ?? '', `/api/v1/projects?per_page=250&page=${page}`),
-          { method: 'GET', headers: bearer(values.key) },
+          { headers: bearer(values.key) },
         )
         projects.push(...(parsed<{ id: number; title: string }[] | null>(response) ?? []))
         last = Number(response.headers.get('x-pagination-total-pages'))
@@ -363,7 +339,6 @@ export const work: Connector[] = [
   {
     id: 'redmine',
     name: 'Redmine',
-    group: 'work',
     help: 'Your API access key is in Redmine under My account. An administrator has to switch on the REST API first. If your Redmine uses Textile, enter that as the text formatting.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://redmine.example.org' },
@@ -371,7 +346,6 @@ export const work: Connector[] = [
       { id: 'project', label: 'Identifier of the project', placeholder: 'security' },
       { id: 'format', label: 'Text formatting', value: 'Markdown', optional: true },
     ],
-    suggests: {},
     async send(context, { url = '', key = '', project, format }, item) {
       // Redmine does not say which formatting it uses. Text without any can be read everywhere.
       const isMarkdown = !format || /mark/i.test(format)
@@ -390,7 +364,6 @@ export const work: Connector[] = [
   {
     id: 'jira',
     name: 'Jira',
-    group: 'work',
     help: 'On this page, choose Create API token, not the one with scopes. The project key is the short name in front of every issue number. For Jira on your own server, use a personal access token from your profile and leave the email address empty.',
     link: 'https://id.atlassian.com/manage-profile/security/api-tokens',
     fields: [
@@ -400,7 +373,6 @@ export const work: Connector[] = [
       { id: 'project', label: 'Project key', placeholder: 'SEC' },
       { id: 'type', label: 'Type of issue', value: 'Task' },
     ],
-    suggests: {},
     async prepare(_, values) {
       const { origin, hostname } = new URL(at(values.url ?? '', ''))
       if (!hostname.endsWith('.atlassian.net')) return values
@@ -423,10 +395,9 @@ export const work: Connector[] = [
       })
     },
   },
-]
+])
 
-const trello = ({ key = '', token = '' }: Record<string, string>) =>
-  `key=${encodeURIComponent(key)}&token=${encodeURIComponent(token)}`
+const trello = ({ key = '', token = '' }: Values) => formOf({ key, token })
 
 /** Linear answers with "OK" even when it refuses, and explains it in the text. */
 async function linear<T>(context: Context, key = '', query: string, variables = {}): Promise<T> {
@@ -440,23 +411,16 @@ async function linear<T>(context: Context, key = '', query: string, variables = 
   return data
 }
 
-const wordsOf = (text: string) =>
-  text
-    .split(',')
-    .map((word) => word.trim())
-    .filter(Boolean)
-
 async function monday<Result>(
   context: Context,
   key = '',
   query: string,
   variables: Record<string, unknown>,
 ): Promise<Result> {
-  const { data, errors } = parsed<{ data?: Result; errors?: { message: string }[] }>(
-    await request(context, 'https://api.monday.com/v2', {
-      headers: { Authorization: key },
-      json: { query, variables },
-    }),
+  const { data, errors } = await answerOf<{ data?: Result; errors?: { message: string }[] }>(
+    context,
+    'https://api.monday.com/v2',
+    { headers: { Authorization: key }, json: { query, variables } },
   )
   if (errors?.[0] || !data)
     throw new UserError(`monday.com did not accept this: ${errors?.[0]?.message ?? 'no answer'}`)

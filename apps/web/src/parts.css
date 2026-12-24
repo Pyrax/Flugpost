@@ -114,6 +114,10 @@
   color: var(--muted);
   font-size: 0.875rem;
 }
+/* Most articles are here before anyone could read that they are on their way. */
+.rest[role="status"] {
+  animation: appear 200ms 400ms backwards;
+}
 .rest::before,
 .rest::after {
   content: "";

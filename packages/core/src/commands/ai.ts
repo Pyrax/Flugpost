@@ -21,6 +21,9 @@ import { articleCommands, wholeArticle } from './articles.ts'
 
 const roles = z.enum(['texts', 'chat', 'decisions'])
 
+const configOf = (context: Context, shared: boolean) =>
+  shared ? readShared(context) : readConfig(context, context.userId)
+
 /** Connections as interfaces see them. A key never leaves the engine again. */
 const publicView = (config: AiConfig) => ({
   roles: config.roles,
@@ -44,11 +47,11 @@ const state = command({
   async run(context) {
     const { db, userId } = context
     const [own, shared, used, usedShared, usage, ...troubles] = await Promise.all([
-      readConfig(context, context.userId),
+      readConfig(context, userId),
       readShared(context),
-      tokensThisMonth(context, context.userId),
-      tokensThisMonth(context, context.userId, true),
-      usageThisMonth(context, context.userId),
+      tokensThisMonth(context, userId),
+      tokensThisMonth(context, userId, true),
+      usageThisMonth(context, userId),
       ...['ai', 'summaries'].map((step) => readTrouble(db, userId, step)),
     ])
     return {
@@ -129,7 +132,7 @@ const addConnection = command({
     if (provider.privacy === 'local' && models.length === 0)
       throw new UserError(`${provider.name} has no model yet that can write. Load one in it first.`)
     if (provider.kind === 'program') await tryOut(context, provider, connection)
-    const config = shared ? await readShared(context) : await readConfig(context, context.userId)
+    const config = await configOf(context, shared)
     const pick = (role: AiRole) => ({
       connection: connection.id,
       model: usual(provider, models, role),
@@ -182,7 +185,7 @@ const removeConnection = command({
   access: 'person',
   input: z.object({ id: z.string(), shared: z.boolean().default(false) }),
   async run(context, { id, shared }) {
-    const config = shared ? await readShared(context) : await readConfig(context, context.userId)
+    const config = await configOf(context, shared)
     await writeConfig(
       context,
       {
@@ -204,7 +207,7 @@ const models = command({
   access: 'person',
   input: z.object({ id: z.string(), shared: z.boolean().default(false) }),
   async run(context, { id, shared }) {
-    const config = shared ? await readShared(context) : await readConfig(context, context.userId)
+    const config = await configOf(context, shared)
     const connection = config.connections.find((entry) => entry.id === id)
     const provider = connection && providerOf(connection.provider)
     if (!connection || !provider) throw new UserError('This connection no longer exists.', 404)
@@ -226,17 +229,15 @@ const assign = command({
     shared: z.boolean().default(false),
   }),
   async run(context, { role, connection, model, shared }) {
-    const read = () => (shared ? readShared(context) : readConfig(context, context.userId))
-    const chosen = connection && (await read()).connections.find(({ id }) => id === connection)
+    const { connections } = await configOf(context, shared)
+    const chosen = connections.find(({ id }) => id === connection)
     const provider = chosen && providerOf(chosen.provider)
     const name =
       model || !provider
         ? model
         : usual(provider, await listModels(context, provider, chosen), role)
-    const config = await read()
-    const next: Partial<Record<AiRole, { connection: string; model: string }>> = { ...config.roles }
-    if (connection) next[role] = { connection, model: name }
-    else delete next[role]
+    const config = await configOf(context, shared)
+    const next = { ...config.roles, [role]: connection ? { connection, model: name } : undefined }
     await writeConfig(context, { ...config, roles: next }, shared)
   },
 })

@@ -72,7 +72,8 @@ describe('the door of the server', () => {
     expect(tries.at(-1)).toBe(429)
     // Someone else in the same office can still sign in.
     expect((await post('/api/login', { name: 'Ben', password: 'a wrong one' })).status).toBe(403)
-  })
+    // Sixteen passwords take their time on purpose, on a busy computer more than the usual five seconds.
+  }, 20_000)
 
   it('turns an invitation into an account that manages nobody', async () => {
     const { post, cookieOf } = await open()

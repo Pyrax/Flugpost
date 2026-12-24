@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { parseRoute, pathOf } from '../../app/src/route.ts'
+import { parseRoute, pathOf, views } from '../../app/src/route.ts'
 import { guide, inShort, pagesOf } from '../src/ai/about.ts'
 import { fakeAi, rss, setup } from './setup.ts'
 
@@ -42,15 +42,9 @@ test('knows every page and leads to no other', () => {
   expect(links.filter((link) => !pages.some(([path]) => path === link))).toEqual([])
 
   // Did you add a page or a part of the settings? Then the assistant has to hear of it in src/ai/about.ts.
-  const without = ['feed', 'folder', 'chat', 'settings', 'plugin', 'invite', 'setup']
-  const views = /new Set<string>\(\[([^\]]+)\]/.exec(read('packages/app/src/route.ts'))?.[1]
+  const without = ['feed', 'folder', 'chat', 'plugin', 'invite', 'setup']
   expect(new Set(pages.map(([path]) => path.split('/')[0]))).toEqual(
-    new Set([
-      ...[...(views ?? '').matchAll(/'(\w+)'/g)]
-        .map(([, view]) => view)
-        .filter((view = '') => !without.includes(view)),
-      'settings',
-    ]),
+    new Set(views.filter((view) => !without.includes(view))),
   )
   const sections = [
     ...read('apps/web/src/views/settings/index.tsx').matchAll(

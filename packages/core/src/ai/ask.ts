@@ -39,7 +39,6 @@ export async function askFor(
   if (!target) throw new UserError('Connect an AI in the settings first.')
   await needBudget(system, userId, target)
   const answer = await ask(system, target, question)
-  const { sql, params } = usageStatement(userId, target, purpose, answer.usage, system.now())
-  await system.db.run(sql, params)
+  await system.db.batch([usageStatement(userId, target, purpose, answer.usage, system.now())])
   return { ...answer, model: nameOf(target), shared: Boolean(target.shared) }
 }

@@ -136,17 +136,17 @@ export function useConnectionForm(service: Service, connection?: Connection) {
     ),
     async save(): Promise<boolean> {
       setBusy(true)
+      const known = name.trim() || service.name
       const result = await run('connections.save', {
         id: connection?.id,
         connector: service.id,
-        name: name.trim() || service.name,
+        name: known,
         values,
         sends,
       })
       setBusy(false)
       if (!result) return false
       play('done')
-      const known = name.trim() || service.name
       toast(result.isSent ? tested(result, known) : t('{name} is ready.', { name: known }))
       return true
     },

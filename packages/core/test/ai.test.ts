@@ -82,6 +82,26 @@ test('applies rules to what the AI wrote, once', async () => {
   })
 })
 
+test('counts the alerts for articles that the AI rewrote together', async () => {
+  const { client, engine, pages, pass } = await withAi(({ messages }) => {
+    const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+    return JSON.stringify(list.map(({ id, title }) => ({ id, title: `Quake: ${title}` })))
+  })
+  await engine.tick()
+  const spec = { terms: ['quake'], maxPerDay: 2 }
+  await client.call('rules.save', { kind: 'alert', name: 'Quakes', spec })
+  pass(120)
+  const titles = ['Erdbeben', 'Beben im Norden', 'Terremoto', 'Seismic shock']
+  pages[feed] = rss(
+    'Alpha',
+    titles.map((title) => ({ title, age: -2 })),
+  )
+  await engine.tick()
+  await engine.tick()
+  const alerts = await client.call('notices.list', {})
+  expect(alerts.map(({ status }) => status).sort()).toEqual(['held', 'held', 'new', 'new'])
+})
+
 test('keeps keys inside the engine', async () => {
   const { client } = await withAi(() => '')
   const seen = JSON.stringify([
@@ -216,6 +236,10 @@ test('asks the models of Cloudflare each in their own way', async () => {
   }
   await client.call('ai.assign', { role: 'texts', connection: id })
   expect((await client.call('ai.state', {})).own.roles.texts?.model).toBe(gemma)
+  // Without a connection, nothing does this job, and the others go on.
+  await client.call('ai.assign', { role: 'texts' })
+  const { roles } = (await client.call('ai.state', {})).own
+  expect(Object.keys(roles).sort()).toEqual(['chat', 'decisions'])
 })
 
 test('tells when an AI sends nothing usable, and does not pay for it again', async () => {
@@ -420,6 +444,20 @@ test('writes a daily summary with and without an AI', async () => {
     content: 'The budget dominated [1].',
     model: 'small',
   })
+})
+
+test('writes the first summary on the same day when its time is still to come', async () => {
+  const { client, engine, pass } = await setup({
+    [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]),
+  })
+  await client.call('feeds.add', { url: feed })
+  await client.call('settings.update', { digests: { at: '20:00', topics: ['Budget', 'Rockets'] } })
+  await engine.tick()
+  expect(await client.call('summaries.list', {})).toEqual([])
+  pass(9 * 60)
+  await engine.tick()
+  const written = await client.call('summaries.list', {})
+  expect(written.map(({ title }) => title).sort()).toEqual(['Budget', 'Wednesday 23 December'])
 })
 
 test('reads the answers of all three kinds of decision models', () => {

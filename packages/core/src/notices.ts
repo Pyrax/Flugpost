@@ -3,7 +3,7 @@ import { type Context, type PushSubscription, UserError } from './context.ts'
 import { first, type Statement } from './db.ts'
 import { newId } from './id.ts'
 import { isQuiet } from './quiet.ts'
-import { readSettings, readValue, writeValue } from './settings.ts'
+import { readSettings, readValue, saveValue, writeValue } from './settings.ts'
 
 export type NoticeStatus = 'new' | 'seen' | 'held' | 'asking' | 'rejected'
 
@@ -94,13 +94,8 @@ const pushKey = 'secret:push'
 export const readPushSubscriptions = async (context: Context) =>
   (await readValue<PushSubscription[]>(context.db, context.userId, pushKey)) ?? []
 
-export async function savePushSubscriptions(
-  context: Context,
-  list: PushSubscription[],
-): Promise<void> {
-  const { sql, params } = writeValue(context.userId, pushKey, list, context.now())
-  await context.db.run(sql, params)
-}
+export const savePushSubscriptions = (context: Context, list: PushSubscription[]) =>
+  saveValue(context, pushKey, list)
 
 /** Shows a notice in every browser and phone where the person allowed it, even while Flugpost is closed. */
 export async function pushOut(context: Context, id: string): Promise<void> {
