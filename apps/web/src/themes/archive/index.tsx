@@ -225,7 +225,7 @@ function Home({ home }: { home: HomeModel }) {
   useEffect(() => () => walked.set(0), [])
 
   // The folders do not change while someone goes back in time.
-  const [first] = take([...(top ? [top] : []), ...latest], 1)
+  const [first] = take([top, ...latest], 1)
   const folders = sections()
   const front: ArticleRow | undefined = at === 0 ? first : latest[at]
   const list = at === 0 ? take(latest, 7) : latest.slice(at + 1, at + 8)

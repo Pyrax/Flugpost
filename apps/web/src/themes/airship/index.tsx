@@ -94,7 +94,7 @@ function Airship({ photo, className }: { photo: string | null; className: string
 
 function Home({ home }: { home: HomeModel }) {
   const { take, rest, sections } = places(home)
-  const [lead] = take([...(home.lead ? [home.lead] : []), ...home.latest], 1)
+  const [lead] = take([home.lead, ...home.latest], 1)
   const alerts = take(home.alerts, 1)
   const folders = sections()
   const cards = take([...home.features, ...home.latest], 4 - alerts.length)

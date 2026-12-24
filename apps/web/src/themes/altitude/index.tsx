@@ -25,7 +25,7 @@ const Scene = () => {
 function Home({ home }: { home: HomeModel }) {
   const { take, rest, sections } = places(home)
   const alerts = take(home.alerts, 2)
-  const best = [...(home.lead ? [home.lead] : []), ...home.features, ...home.latest]
+  const best = [home.lead, ...home.features, ...home.latest]
   const main = take(best, 2)
   const folders = sections()
   const more = take(best, 6 - alerts.length)

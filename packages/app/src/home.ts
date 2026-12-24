@@ -366,8 +366,8 @@ export function useHome(
   )
 
   const ids = useMemo(() => {
-    const all = [...(lead ? [lead] : []), ...sections.flatMap(storiesOf), ...latest, ...(top ?? [])]
-    return [...new Set(all.map(({ id }) => id))]
+    const all = [lead, ...sections.flatMap(storiesOf), ...latest, ...(top ?? [])]
+    return [...new Set(all.flatMap((story) => story?.id ?? []))]
   }, [latest, lead, sections, top])
 
   const from = counts?.since
@@ -425,11 +425,11 @@ export type PlacedSection = ReturnType<ReturnType<typeof places>['sections']>[nu
 /** Takes stories for the places of a front page, so none appears twice, also not from another outlet. */
 export function places(home: HomeModel) {
   const used = new Set<string>()
-  const take = (from: ArticleRow[], count: number) => {
+  const take = (from: (ArticleRow | undefined)[], count: number) => {
     const chosen: ArticleRow[] = []
     for (const article of from) {
       if (chosen.length >= count) break
-      if (used.has(article.storyId)) continue
+      if (!article || used.has(article.storyId)) continue
       used.add(article.storyId)
       chosen.push(article)
     }

@@ -154,7 +154,7 @@ function Home({ home }: { home: HomeModel }) {
     return () => clearInterval(timer)
   }, [])
   const { take, rest, sections } = places(home)
-  const [lead] = take([...(home.lead ? [home.lead] : []), ...home.latest], 1)
+  const [lead] = take([home.lead, ...home.latest], 1)
   const folders = sections()
   const orbit = take(home.latest, 4)
   const today = home.latest.filter(({ publishedAt }) => now - publishedAt < day).slice(0, 60)
