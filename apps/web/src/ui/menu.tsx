@@ -42,6 +42,19 @@ function put(menu: HTMLElement, from: Place, align: 'start' | 'end'): void {
   menu.style.top = `max(8px + var(--inset-top, 0px), min(${top}px, 100dvh - var(--inset-bottom, 0px) - ${height + 8}px))`
 }
 
+/** Where a key leads in a menu: an arrow, the first and the last one, or the next that begins with this letter. */
+function nextOf(all: HTMLElement[], key: string): HTMLElement | undefined {
+  const at = all.indexOf(document.activeElement as HTMLElement)
+  if (key === 'Home') return all[0]
+  if (key === 'End') return all.at(-1)
+  if (key === 'ArrowDown') return all[(at + 1) % all.length]
+  if (key === 'ArrowUp') return all.at(Math.max(at, 0) - 1)
+  if (key === ' ' || key.length > 1) return undefined
+  const isIt = ({ textContent }: HTMLElement) =>
+    textContent?.trim().toLowerCase().startsWith(key.toLowerCase())
+  return [...all.slice(at + 1), ...all].find(isIt)
+}
+
 /**
  * A list of actions. It opens beside what it belongs to, and on narrow screens from the bottom edge, where the thumb
  * is. Arrow keys move. Escape, the back button, a tap beside it and pulling it down close it.
@@ -81,8 +94,15 @@ export function ActionList({
     element.showModal()
     const from = latest.current()
     if (!from || isNarrow()) return
-    put(element, from, align)
     element.querySelector<HTMLElement>(buttons)?.focus()
+    // It grows with the size of the text, which can be changed in a menu.
+    const watch = new ResizeObserver(() => {
+      const from = latest.current()
+      if (from) put(element, from, align)
+    })
+    watch.observe(element)
+    put(element, from, align)
+    return () => watch.disconnect()
   }, [open, align])
   useEffect(() => {
     const element = menu.current
@@ -98,12 +118,11 @@ export function ActionList({
   })
 
   const move = (event: React.KeyboardEvent) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-    if (!step) return
-    event.preventDefault()
     const all = [...(menu.current?.querySelectorAll<HTMLElement>(buttons) ?? [])]
-    const at = all.indexOf(document.activeElement as HTMLElement)
-    all[(at + step + all.length) % all.length]?.focus()
+    const next = nextOf(all, event.key)
+    if (!next) return
+    event.preventDefault()
+    next.focus()
   }
 
   return (
@@ -113,6 +132,10 @@ export function ActionList({
       aria-label={label}
       className="menu"
       onClose={onClose}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        if (event.target === event.currentTarget) onClose()
+      }}
       onClick={(event) => {
         // A click that nothing inside has taken happened beside the menu.
         if (event.target === event.currentTarget) onClose()

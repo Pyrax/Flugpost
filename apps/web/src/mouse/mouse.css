@@ -1,0 +1,64 @@
+/* What only a mouse or a keyboard needs. */
+
+/* The buttons at the article below the mouse. */
+.pointed {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  margin: 0.4rem;
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+}
+.pointed[hidden] {
+  display: none;
+}
+.pointed[data-corner="bottom"] {
+  translate: 0 calc(-100% - 0.6rem);
+}
+.pointed button {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.625rem;
+  border-radius: var(--radius);
+}
+.pointed button:hover {
+  background: color-mix(in oklab, currentColor 11%, transparent);
+}
+.pointed svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+/* The menu of the feed or folder below the mouse. It covers the number at the end of the row. */
+.pointed-feed {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0.95rem;
+}
+.pointed-feed > .icon-button {
+  min-width: 2rem;
+  height: 1.85rem;
+  margin-block: 0.2rem;
+  background: var(--raised);
+  color: var(--ink);
+}
+.pointed-feed > .icon-button:hover {
+  background: color-mix(in oklab, var(--raised) 86%, var(--ink));
+}
+
+:root[data-pointer] :is(button, a):focus-visible {
+  outline: none;
+}
+/* The focus goes there for the keys that scroll, see app/keys.ts. */
+:is(.home, .page, .pane-scroll:not(.reader)):focus-visible {
+  outline: none;
+}
+/* The day at the top of a list lies above its rows. */
+.list .row {
+  scroll-margin-block: 2.5rem 1rem;
+}

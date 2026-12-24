@@ -5,6 +5,7 @@ import { FolderPlus } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { useAlertCount } from '../app/alerts.ts'
 import { pathOf, type Route } from '../app/router.ts'
+import { Pointed } from '../mouse/late.tsx'
 import { Count } from '../ui/index.tsx'
 import { Swipes } from './Swipes.tsx'
 
@@ -81,6 +82,7 @@ export function Filters({ route }: { route: Route }) {
 export const HomeTools = () => (
   <>
     <Swipes />
+    <Pointed />
     <Filters route={{ view: 'home' }} />
   </>
 )

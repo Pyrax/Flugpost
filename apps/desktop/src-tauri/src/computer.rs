@@ -1,15 +1,20 @@
 //! The desktop app: a window, a tray and what else belongs to a computer.
 
-use crate::{WINDOW, db, files, is_own, mail, names, network, options::Options, programs, start_clock};
+use crate::{
+    WINDOW, db, files, is_own, mail, names, network, options::Options, programs, start_clock, voice,
+};
 use serde::Serialize;
 use std::{env, fs, thread};
 use tauri::{
-    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, RunEvent, State, Theme, Url, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    webview::PageLoadEvent,
+    webview::{NewWindowResponse, PageLoadEvent},
+    window::Color,
 };
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_opener::OpenerExt;
 
 const TRAY: &str = "tray";
 
@@ -88,6 +93,64 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
     .map_err(|error| error.to_string())
 }
 
+/// The steps of the zoom, as in a browser.
+const SIZES: [f64; 11] = [0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5];
+
+fn next_size(now: f64, wish: &str) -> f64 {
+    let next = match wish {
+        "larger" => SIZES.iter().find(|size| **size > now + 0.01),
+        "smaller" => SIZES.iter().rfind(|size| **size < now - 0.01),
+        _ => Some(&1.0),
+    };
+    *next.unwrap_or(&now)
+}
+
+/// What the keys of a window do. In a browser they do it by themselves.
+#[tauri::command]
+fn window(window: WebviewWindow, options: State<'_, Options>, wish: &str) -> tauri::Result<()> {
+    match wish {
+        "close" => window.close(),
+        "quit" => {
+            window.app_handle().exit(0);
+            Ok(())
+        }
+        "full" => window.set_fullscreen(!window.is_fullscreen()?),
+        _ => {
+            let zoom = next_size(options.read().zoom, wish);
+            options.change(|options| options.zoom = zoom);
+            window.set_zoom(zoom)
+        }
+    }
+}
+
+/// Lists, menus of the system and the frame of the window follow the look of the page. Without a choice of the person,
+/// `is_dark` is empty and the page follows the system.
+#[tauri::command]
+fn set_look(
+    window: WebviewWindow,
+    options: State<'_, Options>,
+    is_dark: Option<bool>,
+    ground: Color,
+) -> tauri::Result<()> {
+    options.change(|options| {
+        options.is_dark = is_dark;
+        options.ground = Some(ground);
+    });
+    window.set_theme(is_dark.map(theme))?;
+    window.set_background_color(Some(ground))
+}
+
+fn theme(is_dark: bool) -> Theme {
+    if is_dark { Theme::Dark } else { Theme::Light }
+}
+
+/// Websites open in the browser.
+fn open_outside(app: &AppHandle, url: &Url) {
+    if matches!(url.scheme(), "http" | "https" | "mailto") {
+        let _ = app.opener().open_url(url.as_str(), None::<&str>);
+    }
+}
+
 /// Shows a notification of the system. A click opens the article.
 #[tauri::command(async)]
 fn notify(app: AppHandle, title: &str, body: &str, path: Option<String>) -> Result<(), String> {
@@ -118,6 +181,22 @@ fn notify(app: AppHandle, title: &str, body: &str, path: Option<String>) -> Resu
     Ok(())
 }
 
+/// WebKit crashes when one page moves into the next while its usual way of drawing is turned off. People often do that
+/// for graphics cards of NVIDIA. The app then changes its pages without a movement.
+fn drawing_script() -> &'static str {
+    let is_off = [
+        "WEBKIT_DISABLE_DMABUF_RENDERER",
+        "WEBKIT_DISABLE_COMPOSITING_MODE",
+    ]
+    .iter()
+    .any(|name| env::var_os(name).is_some_and(|value| value != "0"));
+    if is_off {
+        "delete Document.prototype.startViewTransition"
+    } else {
+        ""
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
@@ -135,12 +214,18 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+        // The page has its own way for links, see desktop.ts. Both together would open everything twice.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_http::init())
         .invoke_handler(tauri::generate_handler![
             db::db_read,
             db::db_batch,
             files::pick_folder,
+            files::save_file,
             files::file_read,
             files::file_write,
             files::file_list,
@@ -152,6 +237,11 @@ pub fn run() {
             computer,
             set_background,
             set_autostart,
+            window,
+            set_look,
+            voice::can_speak,
+            voice::speak,
+            voice::stop_speaking,
             notify,
         ])
         .setup(|app| {
@@ -164,12 +254,23 @@ pub fn run() {
             app.manage(Options::open(data.join("computer.json")));
             update_tray(app.handle());
 
-            WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
+            let handle = app.handle().clone();
+            let mut builder = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
                 .title("Flugpost")
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(360.0, 480.0)
                 .visible(false)
                 .on_navigation(is_own)
+                .on_new_window(move |url, _| {
+                    if is_own(&url) {
+                        let place = url.fragment().map(|path| format!("#{path}"));
+                        let _ = handle.emit("open", place);
+                    } else {
+                        open_outside(&handle, &url);
+                    }
+                    NewWindowResponse::Deny
+                })
+                .initialization_script(drawing_script())
                 .on_page_load(|window, load| {
                     // Started together with the computer, Flugpost stays out of the way.
                     let is_quiet = env::args().any(|arg| arg == "--hidden")
@@ -177,8 +278,17 @@ pub fn run() {
                     if load.event() == PageLoadEvent::Finished && !is_quiet {
                         let _ = window.show();
                     }
-                })
-                .build()?;
+                });
+            let zoom = {
+                let state = app.state::<Options>();
+                let options = state.read();
+                builder = builder.theme(options.is_dark.map(theme));
+                if let Some(ground) = options.ground {
+                    builder = builder.background_color(ground);
+                }
+                options.zoom
+            };
+            builder.build()?.set_zoom(zoom)?;
 
             start_clock(app.handle());
             Ok(())
@@ -191,6 +301,25 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("Flugpost could not start");
+        .build(tauri::generate_context!())
+        .expect("Flugpost could not start")
+        .run(|_, event| {
+            if matches!(event, RunEvent::Exit) {
+                voice::silence();
+            }
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zooms_in_steps() {
+        assert_eq!(next_size(1.0, "larger"), 1.1);
+        assert_eq!(next_size(1.0, "smaller"), 0.9);
+        assert_eq!(next_size(2.5, "larger"), 2.5);
+        assert_eq!(next_size(0.67, "smaller"), 0.67);
+        assert_eq!(next_size(1.75, "normal"), 1.0);
+    }
 }

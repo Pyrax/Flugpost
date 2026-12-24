@@ -33,6 +33,7 @@ export const ToCopy = ({ text, action, done }: { text: string; action: string; d
     <Button
       look="solid"
       className="justify-self-end"
+      data-first
       onClick={async () => {
         if (await toClipboard(text)) toast(done)
       }}

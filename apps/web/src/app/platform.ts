@@ -28,6 +28,8 @@ export interface Platform {
     read(): Promise<{ background: boolean; autostart: boolean }>
     setBackground(on: boolean): Promise<void>
     setAutostart(on: boolean): Promise<void>
+    /** What the keys of a window do. A browser does it by itself. */
+    window(wish: 'close' | 'quit' | 'full' | 'larger' | 'smaller' | 'normal'): void
   }
   /** Signs out of the server. */
   signOut?(): Promise<void>

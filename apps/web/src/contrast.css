@@ -1,0 +1,23 @@
+/* Someone chose the colors of their system. It replaces every background, also those that tell a state. */
+@media (forced-colors: active) {
+  .switch::after {
+    background: ButtonText;
+  }
+  .switch:checked,
+  .segment:has(:checked),
+  :is(.row, .tree-row, .filter)[aria-current] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .switch:checked::after {
+    background: HighlightText;
+  }
+  :is(.row, .tree-row, .filter)[aria-current] * {
+    color: HighlightText;
+  }
+  .menu-item:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

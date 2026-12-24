@@ -28,4 +28,8 @@
       font-size: 0;
     }
   }
+  /* A teaser is cut after some lines, and dots would stand for the rest of a divided word. */
+  :is(.story-excerpt, .row-excerpt) {
+    hyphens: manual;
+  }
 }

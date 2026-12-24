@@ -17,16 +17,19 @@ export function openNodeDb(path: string): Db & { close(): void } {
     }
     return statement
   }
+  // Not with run() of Node, which also reports the last row number. The search index has numbers of its own
+  // that are too large for JavaScript, and Node 26 fails on them.
+  const run = ({ sql, params = [] }: Statement) => prepare(sql).all(...params)
   return {
     all: async <T>(sql: string, params: Value[] = []) => prepare(sql).all(...params) as T[],
     run: async (sql: string, params: Value[] = []) => {
-      prepare(sql).run(...params)
+      run({ sql, params })
     },
     // Without an await inside, no other statement can slip into the transaction.
     batch: async (statements: Statement[]) => {
       db.exec('BEGIN IMMEDIATE')
       try {
-        for (const { sql, params = [] } of statements) prepare(sql).run(...params)
+        for (const statement of statements) run(statement)
         db.exec('COMMIT')
       } catch (error) {
         db.exec('ROLLBACK')
