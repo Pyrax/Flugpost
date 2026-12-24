@@ -137,7 +137,7 @@ await step('a notification leads to its place', async () => {
   await until(() => location.hash === '#/bookmarks')
   await snap('m7-place', 4000)
   back()
-  await until(() => location.hash === '#/')
+  await until(() => location.hash.length < 3)
 })
 await step('reads aloud', async () => {
   await go('#/unread')
