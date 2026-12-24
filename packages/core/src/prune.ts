@@ -87,6 +87,11 @@ export async function prune(system: System): Promise<void> {
       params: [now() - 14 * day],
     },
     {
+      sql: `DELETE FROM versions WHERE at < ? AND NOT EXISTS
+        (SELECT 1 FROM articles a WHERE a.id = versions.article_id)`,
+      params: [now() - 30 * day],
+    },
+    {
       sql: "DELETE FROM summaries WHERE created_at < CASE WHEN kind = 'visit' THEN ? WHEN deleted = 1 THEN ? END",
       params: [now() - 30 * day, now() - traceDays * day],
     },

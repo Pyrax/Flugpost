@@ -5,6 +5,7 @@ import { UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { realId } from './id.ts'
 import { pluginsKey } from './plugins.ts'
+import { sentVersions } from './versions.ts'
 
 const phoneModels = providers.flatMap(({ kind, name }) => (kind === 'device' ? [`'${name}'`] : []))
 /** SQL for articles that the small AI of a phone left alone. A larger one on another device may still improve them. */
@@ -90,6 +91,18 @@ const snapshotSchema = z.object({
       publishedAt: stamp,
     }),
   ),
+  /** Texts that articles had before and after an edit, see versions.ts. Older files have none. */
+  versions: z
+    .array(
+      z.object({
+        id: z.string(),
+        at: stamp,
+        title: z.string(),
+        content: z.string(),
+        whole: z.string().nullable(),
+      }),
+    )
+    .default([]),
   /** What an AI wrote, so that a phone shows the work of a computer or server. */
   aiTexts: z.array(
     z.object({
@@ -203,6 +216,7 @@ function readAll(db: Db, userId: string, now: number, days: number) {
       "SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR deleted = 1)",
       [userId, today - days * 86_400_000],
     ),
+    sentVersions(db, userId, today),
   ])
 }
 
@@ -212,12 +226,8 @@ export async function takeSnapshot(
   now: number,
   days = sentDays,
 ): Promise<Snapshot> {
-  const [folders, feeds, settings, rules, states, bookmarks, texts, summaries] = await readAll(
-    db,
-    userId,
-    now,
-    days,
-  )
+  const [folders, feeds, settings, rules, states, bookmarks, texts, summaries, versions] =
+    await readAll(db, userId, now, days)
   return {
     format: 'flugpost',
     version: 1,
@@ -276,6 +286,7 @@ export async function takeSnapshot(
       words: row.words,
       publishedAt: row.published_at,
     })),
+    versions: versions.map((version) => ({ ...version, id: realId(version.id) })),
     aiTexts: texts.map((row) => ({
       id: realId(row.article_id),
       title: row.title,

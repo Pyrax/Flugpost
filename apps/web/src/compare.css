@@ -49,6 +49,10 @@
   background: color-mix(in oklab, var(--ai) 20%, transparent);
   border-radius: 2px;
 }
+/* Here no AI was at work, but the website itself. */
+.versions .part > .prose mark {
+  background: color-mix(in oklab, var(--accent) 22%, transparent);
+}
 .origin mark {
   background: color-mix(in oklab, var(--ink) 12%, transparent);
 }

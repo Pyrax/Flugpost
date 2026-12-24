@@ -6,7 +6,7 @@ import { type AiChange, type Article, parseContent, toText } from '@flugpost/cor
 import { ChevronDown } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { LineComparison, TextComparison } from '../app/parts.tsx'
+import { LineComparison, TextComparison, Versions } from '../app/parts.tsx'
 import { Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
 
@@ -185,5 +185,33 @@ export function ArticleText({
         </div>
       )}
     </>
+  )
+}
+
+/** Says that the website has changed the text, and leads to what was changed. */
+export function Edited({
+  article: { editedSinceRead },
+  isOpen,
+  onToggle,
+}: {
+  article: Article
+  isOpen: boolean
+  onToggle: () => void
+}) {
+  // It stays while the article is open, although reading it again already counts.
+  const [isNews, setNews] = useState(editedSinceRead)
+  if (editedSinceRead && !isNews) setNews(true)
+  return (
+    <button
+      type="button"
+      className="link"
+      aria-expanded={isOpen}
+      onClick={async () => {
+        await Versions.prepare()?.catch(() => {})
+        onToggle()
+      }}
+    >
+      {isNews ? t('Edited since you read it') : t('Edited')}
+    </button>
   )
 }

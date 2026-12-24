@@ -1,5 +1,6 @@
 import {
   loadWhole,
+  lookForEdits,
   readAloud,
   useParts,
   useReadOnOpen,
@@ -7,7 +8,7 @@ import {
 } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf } from '@flugpost/app/content'
-import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
+import { patchArticles, queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
 import { choices, useSettings } from '@flugpost/app/settings'
@@ -33,6 +34,7 @@ import {
   MessageCircle,
   NotebookPen,
   Puzzle,
+  RefreshCw,
   Send,
   Share2,
   Sparkles,
@@ -40,6 +42,7 @@ import {
   WandSparkles,
 } from 'lucide-react'
 import { type ComponentType, useEffect, useRef, useState } from 'react'
+import { Versions } from '../app/parts.tsx'
 import { goBack, navigate, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
@@ -47,7 +50,14 @@ import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx
 import { Button, cx, IconButton, Loading, Photo, Problem, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
-import { ArticleText, compare, preferOriginal, TitleChange, useIsComparing } from './Change.tsx'
+import {
+  ArticleText,
+  compare,
+  Edited,
+  preferOriginal,
+  TitleChange,
+  useIsComparing,
+} from './Change.tsx'
 import { AiText, Content } from './Content.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { sendTo } from './SendTo.tsx'
@@ -116,6 +126,12 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
   // While the rest of the article is on its way, its reading time has a place already.
   const [isLate] = useState(!article.minutes && whole.isComing)
   const [minutes] = useState(article.minutes)
+  const [isShowingEdits, showEdits] = useState(false)
+  const text = (
+    <ArticleText article={article}>
+      <Text article={article} whole={whole} showsMinutes={!minutes && !isLate} />
+    </ArticleText>
+  )
 
   return (
     <div className="reader-body">
@@ -141,14 +157,19 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
                 {t('{n} min', { n: article.minutes ?? 10 })}
               </span>
             )}
+            {article.editedAt && (
+              <Edited
+                article={article}
+                isOpen={isShowingEdits}
+                onToggle={() => showEdits(!isShowingEdits)}
+              />
+            )}
           </div>
           {article.change && <TitleChange article={article} change={article.change} />}
           <Others article={article} list={list} />
         </header>
         <div className="mt-7">
-          <ArticleText article={article}>
-            <Text article={article} whole={whole} showsMinutes={!minutes && !isLate} />
-          </ArticleText>
+          {isShowingEdits ? <Versions article={article}>{text}</Versions> : text}
         </div>
         {whole.state !== 'loading' && <ArticlePanels id={article.id} />}
         <Note article={article} />
@@ -533,12 +554,18 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 disabled: !article.url,
                 run: () => actions.openOriginal(article),
               },
-              !article.full && {
-                label: t('Load the whole article'),
-                icon: <FileText />,
-                disabled: !article.url,
-                run: () => void loadWhole(client, article.id, true),
-              },
+              article.full
+                ? {
+                    label: t('Look for a newer version'),
+                    icon: <RefreshCw />,
+                    run: () => void lookForEdits(client, article),
+                  }
+                : {
+                    label: t('Load the whole article'),
+                    icon: <FileText />,
+                    disabled: !article.url,
+                    run: () => void loadWhole(client, article.id, true),
+                  },
               canListen() && {
                 label: t('Read aloud'),
                 icon: <Volume2 />,
@@ -637,6 +664,7 @@ function useTracking(id: string) {
       since = now
       const read = Math.min(seconds, left)
       if (read < (isOpened ? 1 : glance)) return
+      if (!isOpened) patchArticles([id], { editedSinceRead: false })
       isOpened = true
       seconds = 0
       left -= read

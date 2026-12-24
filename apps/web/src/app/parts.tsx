@@ -52,6 +52,7 @@ export const LineComparison = part(() =>
 export const TextComparison = part(() =>
   import('../reading/Comparison.tsx').then((m) => m.TextComparison),
 )
+export const Versions = part(() => import('../reading/Versions.tsx').then((m) => m.Versions))
 export const Welcome = lazy(() =>
   import('../views/Welcome.tsx').then((m) => ({ default: m.Welcome })),
 )

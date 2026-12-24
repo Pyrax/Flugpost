@@ -1,14 +1,14 @@
 import { z } from 'zod'
-import { extractArticle } from '../content/extract.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
 import { readingMinutes } from '../content/text.ts'
 import { teaserWords, textOf } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
-import { mayOpen, mayShow } from '../http.ts'
+import { mayShow } from '../http.ts'
 import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings, type Settings } from '../settings.ts'
+import { editedAt } from '../versions.ts'
 
 export interface ArticleRow {
   id: string
@@ -30,6 +30,10 @@ export interface ArticleRow {
   minutes: number | null
   /** Which parts were written by AI. The originals are always kept. */
   ai: { title: boolean; excerpt: boolean }
+  /** When the words of its title or text last changed here. The older ones are kept, see `articles.versions`. */
+  editedAt: number | null
+  /** That was after this person had last read it. */
+  editedSinceRead: boolean
   /** The same story from other feeds, newest first. */
   others: { id: string; feedId: string; title: string; publishedAt: number }[]
 }
@@ -38,6 +42,8 @@ export interface Article extends ArticleRow {
   content: string
   /** True when the content was loaded from the website because the feed only sent a teaser. */
   full: boolean
+  /** The feed gave the article a later date after that, so the website may have changed it. */
+  stale: boolean
   /** Whether the website has more text. It is unlikely when it had none for the last articles of this feed. */
   more: 'likely' | 'unlikely' | 'no'
   /** What the feed sent, when the content is the whole article from the website. */
@@ -71,12 +77,16 @@ const columns = `a.id, a.feed_id AS feedId, a.url, coalesce(t.title, a.title) AS
   a.author, a.image_url AS imageUrl, a.lang, a.words, a.published_at AS publishedAt, a.fetched_at AS fetchedAt,
   a.story_id AS storyId, ifnull(m.read, 0) AS read, m.bookmarked_at IS NOT NULL AS bookmarked, m.note IS NOT NULL AS note,
   t.title IS NOT NULL AS aiTitle, t.excerpt IS NOT NULL AS aiExcerpt,
+  ${editedAt('a', 'm')} AS editedAt, CASE WHEN m.opened_at IS NOT NULL THEN m.updated_at END AS readAt,
   CASE WHEN a.words >= ${teaserWords} OR a.full_content IS NOT NULL OR a.is_whole = 1 THEN a.words ELSE a.whole_words END AS wholeWords`
 
 const aiJoin = (user: string) =>
   `LEFT JOIN ai_texts t ON t.user_id = ${user} AND t.article_id = a.id AND t.hidden = 0`
 
-type RawRow = Omit<ArticleRow, 'read' | 'bookmarked' | 'note' | 'ai' | 'others' | 'minutes'> & {
+type RawRow = Omit<
+  ArticleRow,
+  'read' | 'bookmarked' | 'note' | 'ai' | 'others' | 'minutes' | 'editedSinceRead'
+> & {
   /** What a list is sorted by. */
   place?: number
   /** As JSON, and only where a story is shown once. */
@@ -87,6 +97,8 @@ type RawRow = Omit<ArticleRow, 'read' | 'bookmarked' | 'note' | 'ai' | 'others' 
   note: number
   aiTitle: number
   aiExcerpt: number
+  /** Only for an article that was opened. */
+  readAt: number | null
 }
 
 /**
@@ -267,6 +279,7 @@ const top = command({
 const toRow = ({
   aiTitle,
   aiExcerpt,
+  readAt,
   wholeWords,
   place: _,
   others = '[]',
@@ -278,6 +291,7 @@ const toRow = ({
   bookmarked: Boolean(row.bookmarked),
   note: Boolean(row.note),
   ai: { title: Boolean(aiTitle), excerpt: Boolean(aiExcerpt) },
+  editedSinceRead: readAt !== null && (row.editedAt ?? 0) > readAt,
   // They come in the order of their arrival, and articles of the same time stay in it.
   others: (JSON.parse(others) as ArticleRow['others']).sort(
     (a, b) => b.publishedAt - a.publishedAt,
@@ -342,12 +356,13 @@ const get = command({
     // Plugins and scripts get this too, and may put it into a page.
     const clean = (html: string) =>
       toHtml(parseContent(html, rest.url, (url) => mayShow(url, feedUrl, host)))
-    const isFull = fullContent !== null && isOutdated === 0
+    const isFull = fullContent !== null && isOutdated !== 1
     return {
       ...toRow(rest),
       content: clean(text),
       teaser: text === content ? undefined : clean(content),
       full: isFull,
+      stale: isFull && isOutdated === 2,
       more:
         isFull || isWhole === 1 ? 'no' : withoutMore >= enoughWithoutMore ? 'unlikely' : 'likely',
       tags: JSON.parse(tags),
@@ -386,73 +401,6 @@ const showOriginal = command({
     changed('articles')
   },
 })
-
-const loadFull = command({
-  summary: 'Load the full text of an article from its website, for feeds that only send a teaser',
-  effect: 'write',
-  input: z.object({ id: z.string() }),
-  async run(context, { id }): Promise<Article> {
-    const article = await get.run(context, { id })
-    if (!article.url) throw new UserError('This article has no web address.')
-    if (article.full) return article
-    const feed = await first<{ url: string }>(context.db, 'SELECT url FROM feeds WHERE id = ?', [
-      article.feedId,
-    ])
-    if (!mayOpen(article.url, feed?.url ?? ''))
-      throw new UserError('This article links to an address on your own network.')
-    const { host } = new URL(article.url)
-    // Its links lead to a page that finds the article with a script, often behind a question about cookies.
-    if (host === 'news.google.com')
-      throw new UserError(
-        'Google News only sends the headline. Open the article in the browser to read it.',
-      )
-    const response = await context.http(article.url).catch((error) => {
-      if (error instanceof UserError) throw error
-      throw new UserError(`${host} could not be reached.`)
-    })
-    if (response.status === 404 || response.status === 410)
-      throw new UserError('The website has taken this article down.')
-    if (!response.ok) throw new UserError(`${host} shows this article only in a browser.`)
-    const full = extractArticle(response.text, response.url)
-    if (!full || full.words < Math.max(60, article.words)) {
-      if (article.more !== 'no')
-        await context.db.batch([
-          { sql: 'UPDATE articles SET is_whole = 1 WHERE id = ?', params: [id] },
-          {
-            sql: 'UPDATE feeds SET without_more = without_more + 1 WHERE id = ?',
-            params: [article.feedId],
-          },
-        ])
-      return { ...article, minutes: readingMinutes(article.words), more: 'no' }
-    }
-    await context.db.batch([
-      {
-        sql: 'UPDATE articles SET full_content = ?, full_outdated = 0, words = ? WHERE id = ?',
-        params: [full.html, full.words, id],
-      },
-      { sql: 'UPDATE feeds SET without_more = 0 WHERE id = ?', params: [article.feedId] },
-    ])
-    const html = toHtml(
-      parseContent(full.html, article.url, (url) => mayShow(url, feed?.url ?? '', context.host)),
-    )
-    return {
-      ...article,
-      content: html,
-      teaser: article.teaser ?? article.content,
-      words: full.words,
-      minutes: readingMinutes(full.words),
-      full: true,
-      more: 'no',
-    }
-  },
-})
-
-/** The whole text where a feed sent only a teaser, for what would be of little use with the teaser alone. */
-export async function wholeArticle(context: Context, id: string): Promise<Article> {
-  const article = await get.run(context, { id })
-  if (article.more === 'no' || article.words >= teaserWords || !article.url) return article
-  return loadFull.run(context, { id }).catch(() => article)
-}
 
 /** Someone can only mark what one of their feeds brought, or what they kept. It takes the person twice. */
 const isReachable = `(EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = ? AND s.feed_id = a.feed_id)
@@ -607,7 +555,6 @@ export const articleCommands = {
   'articles.list': list,
   'articles.top': top,
   'articles.get': get,
-  'articles.loadFull': loadFull,
   'articles.mark': mark,
   'articles.countUnread': countUnread,
   'articles.markAllRead': markAllRead,

@@ -102,7 +102,8 @@ export const migrations: string[][] = [
     'CREATE INDEX articles_by_date ON articles (published_at DESC, id, feed_id)',
     'UPDATE marks SET muted = 0 WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL',
   ],
-  // The feed changed an article after its whole text was loaded.
+  // 1: the feed changed the article after its whole text was loaded. 2: it only gave it a new date, so the website may
+  // have changed it.
   ['ALTER TABLE articles ADD COLUMN full_outdated INTEGER NOT NULL DEFAULT 0'],
   // How long the article on the website is, as far as the website says so.
   ['ALTER TABLE articles ADD COLUMN whole_words INTEGER'],
@@ -168,6 +169,18 @@ export const migrations: string[][] = [
   ],
   // Fingerprint of the file that the last visit brought, and the minutes until the next one that the file asks for.
   ['ALTER TABLE feeds ADD COLUMN print TEXT', 'ALTER TABLE feeds ADD COLUMN ttl INTEGER'],
+  [
+    // Older texts of articles that were edited. Without a user, a feed or website brought it here. Else it came from
+    // another device of this person.
+    `CREATE TABLE versions (
+      article_id TEXT NOT NULL, user_id TEXT NOT NULL, print TEXT NOT NULL, at INTEGER NOT NULL, title TEXT NOT NULL,
+      content TEXT NOT NULL, full_content TEXT, PRIMARY KEY (article_id, user_id, print))`,
+    'CREATE INDEX versions_by_user ON versions (user_id, at, article_id)',
+    // When the text that is here now replaced another one, and when the whole text was loaded.
+    'ALTER TABLE articles ADD COLUMN edited_at INTEGER',
+    'ALTER TABLE articles ADD COLUMN full_at INTEGER',
+    'CREATE INDEX articles_edited ON articles (edited_at) WHERE edited_at IS NOT NULL',
+  ],
 ]
 
 export async function migrate(db: Db): Promise<void> {

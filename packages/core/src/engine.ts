@@ -16,6 +16,7 @@ import { savingCommands } from './commands/saving.ts'
 import { statisticsCommands } from './commands/statistics.ts'
 import { summaryCommands } from './commands/summaries.ts'
 import { syncCommands } from './commands/sync.ts'
+import { wholeCommands } from './commands/whole.ts'
 import {
   type Command,
   type Context,
@@ -42,6 +43,7 @@ const registry = (): Record<string, Command> => commands as unknown as Record<st
 
 export const commands = {
   ...articleCommands,
+  ...wholeCommands,
   ...feedCommands,
   ...personalCommands,
   ...statisticsCommands,

@@ -292,6 +292,7 @@ export async function removeUser(context: Context, id: string): Promise<void> {
     'notices',
     'deliveries',
     'ai_texts',
+    'versions',
     'ai_usage',
     'summaries',
     'group_members',

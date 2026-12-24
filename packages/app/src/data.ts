@@ -48,6 +48,7 @@ export const queries = new QueryClient({
 /** What a command reads. When one of these topics changes, its answer is loaded again. */
 const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'articles.get': ['articles', 'settings'],
+  'articles.versions': ['articles'],
   // Not with every article that is read, because Home would then rearrange itself behind the open article.
   'articles.top': ['feeds', 'rules'],
   // Home itself looks for folders that have other feeds, see fillSections.

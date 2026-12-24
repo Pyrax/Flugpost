@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { wholeArticle } from '../commands/articles.ts'
 import { type Feed, type Folder, isSameName } from '../commands/feeds.ts'
+import { wholeArticle } from '../commands/whole.ts'
 import { toMarkdown } from '../content/markdown.ts'
 import { parseContent } from '../content/nodes.ts'
 import { type Command, type Context, UserError } from '../context.ts'
@@ -9,6 +9,7 @@ import { hostOf } from '../feed/parse.ts'
 import { isRecord } from '../fields.ts'
 import { newId } from '../id.ts'
 import { readSettings, type Settings } from '../settings.ts'
+import type { Version } from '../versions.ts'
 import { guide } from './about.ts'
 import { type Message, noUse, parseJson, type Tool, type ToolCall } from './answer.ts'
 import { askFor } from './ask.ts'
@@ -383,6 +384,7 @@ function shorten(name: string, result: unknown): string {
       text: toMarkdown(parseContent(content ?? '', url)).slice(0, 14_000),
     })
   }
+  if (name === 'articles.versions') return versionsText(result as { versions: Version[] })
   const text = JSON.stringify(
     name === 'feeds.list' ? inRows(result as FeedList) : result,
     (key, value) =>
@@ -398,6 +400,17 @@ function shorten(name: string, result: unknown): string {
   // Whoever sorts feeds has to see all of them. Many hundreds fit.
   const room = name === 'feeds.list' || name === 'stats.reading' ? 150_000 : 24_000
   return text.length > room ? `${text.slice(0, room)} (cut, ask for less)` : text
+}
+
+/** The newest ones, each with as much of its text as there is room for. */
+function versionsText({ versions }: { versions: Version[] }): string {
+  const shown = versions.slice(0, 5)
+  const texts = shown.map(({ at, title, content, whole }) => ({
+    fetchedAt: new Date(at).toISOString().slice(0, 16),
+    title,
+    text: toMarkdown(parseContent(whole ?? content)).slice(0, 40_000 / shown.length),
+  }))
+  return JSON.stringify({ count: versions.length, versions: texts })
 }
 
 type FeedList = { feeds: Feed[]; aside: Feed[]; folders: Folder[]; unread: number }

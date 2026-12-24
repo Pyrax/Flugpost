@@ -18,7 +18,8 @@ import { htmlToText } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
 import { readSettings, readTrouble, troubleKey, writeValue } from '../settings.ts'
-import { articleCommands, wholeArticle } from './articles.ts'
+import { articleCommands } from './articles.ts'
+import { wholeArticle } from './whole.ts'
 
 const roles = z.enum(['texts', 'chat', 'decisions'])
 

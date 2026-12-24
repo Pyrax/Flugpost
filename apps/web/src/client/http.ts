@@ -136,6 +136,7 @@ const kept = new Set([
   'articles.top',
   'articles.sections',
   'articles.get',
+  'articles.versions',
   'feeds.list',
   'home.get',
   'settings.get',
