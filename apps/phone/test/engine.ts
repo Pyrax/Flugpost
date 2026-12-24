@@ -59,4 +59,6 @@ remove(globalThis, missingGlobals)
 
 prepare()
 // Not for the app, which never makes such an answer, but for the made-up services of the tests.
-Object.assign(Response, { json: (value: unknown) => new Response(JSON.stringify(value)) })
+Object.assign(Response, {
+  json: (value: unknown, init?: ResponseInit) => new Response(JSON.stringify(value), init),
+})

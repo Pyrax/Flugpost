@@ -239,6 +239,13 @@ function ConnectForm({ provider }: { provider: Provider }) {
           onChange={(baseUrl) => change({ baseUrl })}
         />
       ) : null}
+      {form.needsAccount ? (
+        <Field
+          label={t('Account ID')}
+          value={form.account}
+          onChange={(account) => change({ account })}
+        />
+      ) : null}
       {form.takesKey ? (
         <Field
           label={t('API key')}
@@ -253,7 +260,10 @@ function ConnectForm({ provider }: { provider: Provider }) {
       <Button
         look="solid"
         busy={form.busy}
-        disabled={Boolean(provider.keyUrl) && !form.key.trim()}
+        disabled={
+          (Boolean(provider.keyUrl) && !form.key.trim()) ||
+          (form.needsAccount && !form.account.trim())
+        }
         onTap={async () => {
           if (!(await form.connect())) return
           // Back to the settings, over the list of services.

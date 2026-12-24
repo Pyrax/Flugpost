@@ -92,6 +92,70 @@ test('keeps keys inside the engine', async () => {
   expect(seen).not.toContain('top-secret')
 })
 
+test('connects Cloudflare, which lists its models at a place of its own', async () => {
+  const account = '0123456789abcdef0123456789abcdef'
+  const root = `https://api.cloudflare.com/client/v4/accounts/${account}/ai`
+  const asked: string[] = []
+  const names = [
+    '@cf/cloudflare/clef-flash',
+    '@cf/zai-org/glm-5.3',
+    '@cf/meta/llama-guard-3-8b',
+    '@cf/google/gemma-4-26b-a4b-it',
+  ]
+  const { client } = await setup(
+    {},
+    {
+      fetch: async (url, init) => {
+        asked.push(`${init?.method ?? 'GET'} ${url}`)
+        if (url.startsWith(`${root}/models/search?`))
+          return Response.json({ success: true, result: names.map((name) => ({ id: 'x', name })) })
+        if (url === `${root}/v1/chat/completions`)
+          return Response.json({ choices: [{ message: { content: 'Hello.' } }] })
+        return Response.json({ errors: [{ message: 'Method not allowed' }] }, { status: 405 })
+      },
+    },
+  )
+  const connect = (account?: string) =>
+    client.call('ai.connect', { provider: 'cloudflare', key: 'k', account })
+  await expect(connect()).rejects.toThrow('Enter your account ID')
+  await expect(connect('my account')).rejects.toThrow('Enter your account ID')
+  expect(asked).toEqual([])
+
+  // People copy what they find, also the address of the page they are on.
+  const { models } = await connect(`https://dash.cloudflare.com/${account}/ai/workers-ai`)
+  expect(models).toEqual(['@cf/zai-org/glm-5.3', '@cf/google/gemma-4-26b-a4b-it'])
+  const { own } = await client.call('ai.state', {})
+  const model = '@cf/google/gemma-4-26b-a4b-it'
+  expect(own.roles).toMatchObject({
+    texts: { model },
+    chat: { model },
+    decisions: { model: 'clef-flash' },
+  })
+  await client.call('chat.send', { text: 'Hello' })
+  expect(asked.at(-1)).toBe(`POST ${root}/v1/chat/completions`)
+})
+
+test('says why an AI service cannot be connected', async () => {
+  let answer = () => Promise.resolve(new Response('', { status: 500 }))
+  const { client } = await setup({}, { fetch: () => answer() })
+  const connect = (provider: string) =>
+    client.call('ai.connect', { provider, key: 'k', account: 'a'.repeat(32) })
+  const refuse = (status: number, body: unknown = {}) => {
+    answer = async () => Response.json(body, { status })
+  }
+  await expect(connect('mistral')).rejects.toThrow('has a problem right now')
+  refuse(401)
+  await expect(connect('mistral')).rejects.toThrow('Mistral did not accept the key.')
+  await expect(connect('cloudflare')).rejects.toThrow('this key for this account ID')
+  refuse(400, [{ error: { message: 'API key not valid.' } }])
+  await expect(connect('gemini')).rejects.toThrow('refused the request: API key not valid.')
+  answer = async () => new Response('<html>')
+  await expect(connect('mistral')).rejects.toThrow('not like an AI')
+  answer = () => Promise.reject(new TypeError('fetch failed'))
+  for (const provider of ['mistral', 'cloudflare'])
+    await expect(connect(provider)).rejects.toThrow('could not be reached. Check your connection.')
+})
+
 test('asks an AI before an alert with a question', async () => {
   const world = await withAi((_, url) =>
     url.endsWith('/decisions')

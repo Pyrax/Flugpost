@@ -1,7 +1,7 @@
 import type { System } from '../context.ts'
 import { askFor, problemOf, readJson } from './ask.ts'
 import { type Model, modelFor } from './connections.ts'
-import { detailOf, headersOf, urlOf } from './openai.ts'
+import { detailOf, headersOf, urlBeside, urlOf } from './openai.ts'
 import { hasBudget, usageStatement } from './usage.ts'
 
 export interface Candidate {
@@ -72,9 +72,8 @@ async function askDecisionModel(
           },
         ]
       : [
-          // Cloudflare serves its decision models beside its OpenAI-compatible address.
           style === 'cloudflare'
-            ? urlOf(target, `/run/@cf/cloudflare/${target.model}`).replace('/ai/v1/', '/ai/')
+            ? urlBeside(target, `/run/@cf/cloudflare/${target.model}`)
             : urlOf(target, '/decisions'),
           {
             state,

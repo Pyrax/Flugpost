@@ -23,6 +23,10 @@ export const urlOf = (
   path: string,
 ) => (connection.baseUrl || provider.baseUrl || '').replace(/\/+$/, '') + path
 
+/** Cloudflare has its list of models and its decision models beside the OpenAI-compatible address. */
+export const urlBeside = (target: Pick<Model, 'connection' | 'provider'>, path: string) =>
+  urlOf(target, '').replace(/\/v1$/, '') + path
+
 /** The chat completions format, which OpenRouter, Ollama, LM Studio, Gemini, Mistral and many others share. */
 export async function askOpenAi(
   system: System,
@@ -137,7 +141,9 @@ const parse = (json: string): unknown => {
 
 export async function detailOf(response: Response): Promise<string> {
   const body = await response.text().catch(() => '')
-  const parsed = parse(body) as
+  const answer = parse(body)
+  // Gemini puts its error into a list.
+  const parsed = (Array.isArray(answer) ? answer[0] : answer) as
     | { error?: { message?: string } | string; errors?: { message?: string }[] }
     | undefined
   const error = parsed?.error

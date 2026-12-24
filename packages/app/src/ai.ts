@@ -74,22 +74,29 @@ export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
 /** Connects a service after it has answered once. */
 export function useConnect(provider: Provider) {
   const client = useClient()
-  const [form, setForm] = useState({ key: '', baseUrl: provider.baseUrl ?? '', shared: false })
+  const [form, setForm] = useState({
+    key: '',
+    baseUrl: provider.baseUrl ?? '',
+    account: '',
+    shared: false,
+  })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const { data: me } = useData('accounts.me')
   const isHere = provider.privacy === 'local' || provider.kind === 'program'
-  const needsUrl =
-    provider.id === 'custom' || provider.privacy === 'local' || provider.id === 'cloudflare'
+  const needsUrl = provider.id === 'custom' || provider.privacy === 'local'
+  const needsAccount = Boolean(provider.baseUrl?.includes('ACCOUNT_ID'))
   return {
     ...form,
     change: (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch })),
     needsUrl,
+    needsAccount,
     takesKey: Boolean(provider.keyUrl) || provider.id === 'custom',
     /** What to do outside of the app first. */
     before: provider.keyUrl
       ? t(
-          'A key is a password that {name} makes for this app. Sign in there, create one and copy it here.',
+          provider.keySteps ??
+            'A key is a password that {name} makes for this app. Sign in there, create one and copy it here.',
           { name: provider.name },
         )
       : isHere && me?.host === 'server'
@@ -107,13 +114,14 @@ export function useConnect(provider: Provider) {
     async connect() {
       setBusy(true)
       setProblem('')
-      const { key, baseUrl, shared } = form
+      const { key, baseUrl, account, shared } = form
       let isConnected = false
       try {
         await client.call('ai.connect', {
           provider: provider.id,
           key: key.trim() || undefined,
           baseUrl: needsUrl && baseUrl.trim() ? baseUrl.trim() : undefined,
+          account: needsAccount ? account : undefined,
           shared,
         })
         play('save')

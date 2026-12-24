@@ -3,9 +3,12 @@ export interface Provider {
   id: string
   name: string
   kind: 'openai' | 'anthropic' | 'program'
+  /** With ACCOUNT_ID in it when every account has an address of its own. */
   baseUrl?: string
   /** Where a person gets a key. */
   keyUrl?: string
+  /** What to do there, when making a key is not all. */
+  keySteps?: string
   /** Where a person gets the program that answers on their own computer. */
   downloadUrl?: string
   /** An address that only answers to a valid key, when the list of models is public. */
@@ -139,10 +142,16 @@ export const providers: Provider[] = [
     name: 'Cloudflare Workers AI',
     kind: 'openai',
     baseUrl: 'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1',
-    keyUrl: 'https://dash.cloudflare.com/profile/api-tokens',
+    keyUrl: 'https://dash.cloudflare.com/?to=/:account/ai/workers-ai',
+    keySteps:
+      'Choose “Use REST API” on the page of Workers AI. It makes the key, which is called API token there, and shows your account ID.',
     privacy: 'cloud',
-    hint: 'Open models with a free daily allowance. Put your account ID into the address.',
-    prefer: { texts: [/./], chat: [/./] },
+    hint: 'Open models with a free daily allowance.',
+    // The first ones are cheap enough for the allowance. Some of the others need a paid plan.
+    prefer: {
+      texts: [/\/gemma-4-/, /\/mistral-small-/, /\/llama-3\.3-/],
+      chat: [/\/gemma-4-/, /\/mistral-small-/, /\/llama-3\.3-/],
+    },
     decisions: { style: 'cloudflare', models: ['clef-flash', 'clef'] },
   },
   {

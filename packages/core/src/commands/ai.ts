@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { webAddress } from '../address.ts'
 import { connect } from '../ai/anthropic.ts'
-import { ask, askFor, readJson } from '../ai/ask.ts'
+import { ask, askFor, problemOf, readJson } from '../ai/ask.ts'
 import {
   type AiConfig,
   type AiRole,
@@ -10,7 +10,7 @@ import {
   readShared,
   writeConfig,
 } from '../ai/connections.ts'
-import { headersOf, urlOf } from '../ai/openai.ts'
+import { detailOf, headersOf, urlBeside, urlOf } from '../ai/openai.ts'
 import { type Provider, providerOf, providers } from '../ai/providers.ts'
 import { tokensThisMonth, usageThisMonth } from '../ai/usage.ts'
 import { htmlToText } from '../content/text.ts'
@@ -69,6 +69,33 @@ const state = command({
   },
 })
 
+/** Why a service did not list its models. It did answer, so nobody has to check their connection. */
+function refusal({ id, name }: Provider, status: number, detail = ''): UserError {
+  if (id === 'cloudflare' && [401, 403, 404].includes(status))
+    return new UserError(
+      'Cloudflare did not accept this key for this account ID. Copy both again, and give the key the right to use Workers AI.',
+    )
+  if (status === 401 || status === 403) return new UserError(`${name} did not accept the key.`)
+  return problemOf(status, detail)
+}
+
+/** What Cloudflare counts as text generation, but only judges a text or takes facts out of it. */
+const noWriter = /\/(clef|clairic|llama-guard)\b/
+
+/** Cloudflare does not list its models in the OpenAI format: /ai/v1/models answers 405. */
+async function listCloudflare(
+  { host }: Context,
+  target: { provider: Provider; connection: Connection },
+): Promise<string[]> {
+  const response = await host.fetch(
+    urlBeside(target, '/models/search?task=Text%20Generation&per_page=100'),
+    { headers: headersOf(target) },
+  )
+  if (!response.ok) throw refusal(target.provider, response.status, await detailOf(response))
+  const { result } = (await response.json()) as { result?: { name: string }[] }
+  return (result ?? []).map(({ name }) => name).filter((name) => !noWriter.test(name))
+}
+
 async function listModels(
   context: Context,
   provider: Provider,
@@ -77,6 +104,7 @@ async function listModels(
   if (provider.id === 'claude-code') return ['haiku', 'sonnet', 'opus']
   if (provider.kind === 'program') return []
   try {
+    if (provider.id === 'cloudflare') return await listCloudflare(context, { provider, connection })
     if (provider.kind === 'anthropic') {
       const client = await connect(context, { provider, connection })
       const models: string[] = []
@@ -87,25 +115,26 @@ async function listModels(
       const check = await context.host
         .fetch(provider.checkUrl, { headers: headersOf({ connection }) })
         .catch(() => undefined)
-      if (check?.status === 401 || check?.status === 403) throw check.status
+      if (check?.status === 401 || check?.status === 403) throw refusal(provider, check.status)
     }
     const response = await context.host.fetch(urlOf({ provider, connection }, '/models'), {
       headers: headersOf({ connection }),
     })
-    if (!response.ok) throw response.status
-    const body = (await response.json()) as { data?: { id: string }[] }
+    if (!response.ok) throw refusal(provider, response.status, await detailOf(response))
+    const body = (await response.json().catch(() => {
+      throw new UserError(`${provider.name} answered, but not like an AI. Check the address.`)
+    })) as { data?: { id: string }[] }
     return (body.data ?? []).map(({ id }) => id.replace(/^models\//, ''))
   } catch (error) {
     if (error instanceof UserError) throw error
-    const status = typeof error === 'number' ? error : (error as { status?: number }).status
-    if (status === 401 || status === 403)
-      throw new UserError(`${provider.name} did not accept the key.`)
+    const { status } = error as { status?: number }
+    if (status) throw refusal(provider, status)
     throw new UserError(
       provider.privacy === 'local'
         ? context.host.kind === 'server'
           ? `${provider.name} does not answer. It has to run on this server, or the address has to lead to it.`
           : `${provider.name} does not answer. Is it running on this computer?`
-        : `${provider.name} could not be reached.`,
+        : `${provider.name} could not be reached. Check your connection.`,
     )
   }
 }
@@ -126,21 +155,29 @@ const addConnection = command({
     provider: z.string(),
     name: z.string().trim().max(60).optional(),
     baseUrl: webAddress.optional(),
+    account: z
+      .string()
+      .max(500)
+      .optional()
+      .describe('Cloudflare only: the account ID, or an address of the dashboard that contains it'),
     key: z.string().trim().max(500).optional(),
     shared: z
       .boolean()
       .default(false)
       .describe('Administrators only: everyone on this server may use it'),
   }),
-  async run(context, { shared, ...input }) {
+  async run(context, { shared, account, ...input }) {
     const provider = available(context).find(({ id }) => id === input.provider)
     if (!provider) throw new UserError('This AI is not available here.')
     if (shared && provider.kind === 'program')
       throw new UserError('A program is only for administrators and cannot be shared.')
     if (provider.kind !== 'program' && !(input.baseUrl ?? provider.baseUrl))
       throw new UserError('Enter the address of the service.')
-    if (input.baseUrl?.includes('ACCOUNT_ID'))
-      throw new UserError('Put your account ID into the address.')
+    if ((input.baseUrl ?? provider.baseUrl)?.includes('ACCOUNT_ID')) {
+      const id = /\b[\da-f]{32}\b/i.exec(account ?? '')?.[0]
+      if (!id) throw new UserError('Enter your account ID. It has 32 letters and numbers.')
+      input.baseUrl = provider.baseUrl?.replace('ACCOUNT_ID', id.toLowerCase())
+    }
     if (provider.keyUrl && !input.key) throw new UserError('Enter the API key.')
     const connection: Connection = {
       ...input,

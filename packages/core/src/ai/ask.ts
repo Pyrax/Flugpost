@@ -88,6 +88,8 @@ export const estimate = (question: Question, text: string): Usage => ({
 })
 
 export function problemOf(status: number, detail: string): UserError {
+  if (status === 403 && /\bpaid\b/i.test(detail))
+    return new UserError('This model needs a paid plan at the AI service. Choose another one.')
   if (status === 401 || status === 403)
     return new UserError('The AI service did not accept the key.')
   if (status === 402) return new UserError('There is no credit left at the AI service.')

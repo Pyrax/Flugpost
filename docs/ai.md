@@ -16,6 +16,8 @@ AI is off until you connect one under Settings, AI. Feeds, alerts by words, sear
 
 A label at every connection says the same. Keys stay on the device or server where you typed them and are left out of sync and export.
 
+For Cloudflare, open [Workers AI](https://dash.cloudflare.com/?to=/:account/ai/workers-ai) in the dashboard and choose “Use REST API”. The page makes the key, which it calls API token, and shows your account ID. Some of the models need a paid plan. The one Flugpost suggests does not.
+
 Programs such as Claude Code have to be installed and signed in already. Flugpost gives them the text and reads the answer. It switches off what they could otherwise do on your computer:
 
 - Claude Code gets no tools at all, no MCP servers and none of your settings.

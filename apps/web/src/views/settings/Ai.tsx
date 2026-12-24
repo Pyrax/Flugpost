@@ -449,6 +449,17 @@ function ConnectForm({
           onChange={(event) => change({ baseUrl: event.target.value })}
         />
       )}
+      {form.needsAccount && (
+        <Field
+          label={t('Account ID')}
+          autoComplete="off"
+          autoCapitalize="none"
+          required
+          value={form.account}
+          spellCheck={false}
+          onChange={(event) => change({ account: event.target.value })}
+        />
+      )}
       {form.takesKey && (
         <Field
           label={t('API key')}
