@@ -530,7 +530,7 @@ function ConnectForm({
       )}
       {form.takesKey && (
         <Field
-          label={t('API key')}
+          label={provider.keyUrl ? t('API key') : t('{label} (optional)', { label: t('API key') })}
           type="password"
           autoComplete="off"
           required={Boolean(provider.keyUrl)}

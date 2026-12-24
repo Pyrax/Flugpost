@@ -200,7 +200,9 @@ export function Services({
           </a>
         </p>
       )}
-      {mailHint && <p className="mt-4 text-muted text-sm">{mailHint}</p>}
+      {mailHint && 'e-mail email'.includes(query.trim().toLowerCase()) && (
+        <p className="mt-4 text-muted text-sm">{mailHint}</p>
+      )}
       {groups.map(({ id, name, services }) => (
         <div key={id} className="mt-5">
           <h3 className="mb-2 text-muted text-sm">{t(name)}</h3>
