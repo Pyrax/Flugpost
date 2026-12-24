@@ -36,17 +36,22 @@
   .city-near {
     --deep: calc(var(--w) * 0.075);
   }
-  /* The lit windows of the city must not disturb the text in front of them. */
+  /*
+   * The lit windows of the city must not disturb the text in front of them. The grain hides the steps in the colors of
+   * the sky. In the pictures themselves, it would double their size.
+   */
   .app > .scene::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-      to right,
-      color-mix(in oklab, var(--scrim) var(--calm, 84%), transparent),
-      color-mix(in oklab, var(--scrim) 30%, transparent) 44%,
-      transparent 62%
-    );
+    background:
+      url("@flugpost/themes/pictures/airship/grain.webp"),
+      linear-gradient(
+        to right,
+        color-mix(in oklab, var(--scrim) var(--calm, 84%), transparent),
+        color-mix(in oklab, var(--scrim) 30%, transparent) 44%,
+        transparent 62%
+      );
   }
   &[data-mode="light"] {
     --calm: 45%;
@@ -317,11 +322,13 @@
       --x: 0.78;
     }
     .app > .scene::after {
-      background: linear-gradient(
-        to bottom,
-        transparent 22%,
-        color-mix(in oklab, var(--scrim) var(--calm, 84%), transparent) 44%
-      );
+      background:
+        url("@flugpost/themes/pictures/airship/grain.webp"),
+        linear-gradient(
+          to bottom,
+          transparent 22%,
+          color-mix(in oklab, var(--scrim) var(--calm, 84%), transparent) 44%
+        );
     }
     .airship {
       top: 16px;

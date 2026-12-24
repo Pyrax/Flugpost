@@ -48,7 +48,9 @@ function cutOf(element: HTMLElement | undefined): string {
   const page = element?.closest('.home, .reader')?.getBoundingClientRect()
   if (!element || !page) return 'inset(0)'
   const { top, bottom, height } = element.getBoundingClientRect()
-  const part = (hidden: number) => `${((Math.max(0, hidden) / height) * 100).toFixed(2)}%`
+  // The edge of a page is soft, and 8 pixels are about the middle of it.
+  const part = (hidden: number) =>
+    hidden > 0 ? `${(((hidden + 8) / height) * 100).toFixed(2)}%` : '0%'
   return `inset(${part(page.top - top)} 0 ${part(bottom - page.bottom)})`
 }
 
@@ -85,8 +87,14 @@ async function move(client: Client, before: Route, after: Route, show: () => voi
     flushSync(show)
     to = from && find(story, isOpening)
     to?.element.style.setProperty('view-transition-name', to.name)
-    root.style.setProperty('--cut-to', cutOf(to?.element))
   })
+  const measure = () => root.style.setProperty('--cut-to', cutOf(to?.element))
+  const measureTwice = () => {
+    measure()
+    // What moves with the page gets into its place two frames later.
+    requestAnimationFrame(() => requestAnimationFrame(measure))
+  }
+  transition.ready.then(measureTwice, () => {})
   await transition.finished.catch(() => {})
   to?.element.style.removeProperty('view-transition-name')
 }
