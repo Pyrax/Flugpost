@@ -5,13 +5,15 @@ use serde::Deserialize;
 use std::{
     collections::HashMap,
     error::Error,
+    io,
+    net::SocketAddr,
     sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 use tauri::ipc::Response;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpStream,
+    net::{TcpStream, lookup_host},
     sync::Mutex as Turn,
     time::timeout,
 };
@@ -74,10 +76,26 @@ const MOST: usize = 1 << 20;
 
 type Answer<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
+/// Some networks promise IPv6 and then lose everything that is sent there, so it gets only a moment where there is IPv4.
+async fn reach(host: &str, port: u16) -> io::Result<TcpStream> {
+    let (six, four): (Vec<_>, Vec<_>) = lookup_host((host, port))
+        .await?
+        .partition(SocketAddr::is_ipv6);
+    if four.is_empty() {
+        return TcpStream::connect(&six[..]).await;
+    }
+    if !six.is_empty()
+        && let Ok(Ok(stream)) = timeout(Duration::from_secs(4), TcpStream::connect(&six[..])).await
+    {
+        return Ok(stream);
+    }
+    TcpStream::connect(&four[..]).await
+}
+
 async fn open(host: String, port: u16, trusted: Arc<ClientConfig>) -> Answer<u32> {
     let name = ServerName::try_from(host.clone())?;
     let connect = async {
-        let stream = TcpStream::connect((host.as_str(), port)).await?;
+        let stream = reach(&host, port).await?;
         // Commands are short, and each of them waits for an answer.
         stream.set_nodelay(true)?;
         TlsConnector::from(trusted).connect(name, stream).await

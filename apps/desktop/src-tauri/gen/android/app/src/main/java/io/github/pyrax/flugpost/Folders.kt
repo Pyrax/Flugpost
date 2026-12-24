@@ -1,10 +1,15 @@
 package io.github.pyrax.flugpost
 
 import android.content.Context
+import android.database.ContentObserver
+import android.database.Cursor
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import androidx.documentfile.provider.DocumentFile
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Files in a folder the person chose, such as an Obsidian vault. Android gives access to that folder alone. */
 object Folders {
@@ -20,14 +25,33 @@ object Folders {
     private fun entries(context: Context, place: Uri): List<Entry> {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(place, DocumentsContract.getDocumentId(place))
         val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
-        val rows = context.contentResolver.query(children, columns, null, null, null) ?: error(CLOSED)
-        return rows.use {
-            List(it.count) { index ->
-                it.moveToPosition(index)
-                val uri = DocumentsContract.buildDocumentUriUsingTree(place, it.getString(0))
-                Entry(uri, it.getString(1).orEmpty(), it.getString(2) == Document.MIME_TYPE_DIR)
+        val end = SystemClock.elapsedRealtime() + 20_000
+        while (true) {
+            val rows = context.contentResolver.query(children, columns, null, null, null) ?: error(CLOSED)
+            rows.use {
+                if (!isLoading(it)) return List(it.count) { index ->
+                    it.moveToPosition(index)
+                    val uri = DocumentsContract.buildDocumentUriUsingTree(place, it.getString(0))
+                    Entry(uri, it.getString(1).orEmpty(), it.getString(2) == Document.MIME_TYPE_DIR)
+                }
+                // Without all of them, a file that is there already would be written over.
+                if (SystemClock.elapsedRealtime() > end) error("This folder is still loading.")
+                waitFor(it)
             }
         }
+    }
+
+    /** A cloud answers with what it knows and loads the rest meanwhile, as long as someone holds its answer. */
+    private fun isLoading(rows: Cursor) = rows.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true
+
+    private fun waitFor(rows: Cursor) {
+        val change = CountDownLatch(1)
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) = change.countDown()
+        }
+        rows.registerContentObserver(observer)
+        change.await(4, TimeUnit.SECONDS)
+        rows.unregisterContentObserver(observer)
     }
 
     /** The storage of Android takes "articles" and "Articles" for the same folder. */
