@@ -35,17 +35,21 @@ export const ruleKinds: Record<
 
 /** The folders and feeds that a rule can be limited to. */
 function usePlaces() {
-  const { data } = useData('feeds.list')
-  return [
-    ...(data?.folders.map(({ id, name }) => ({ id, name, isFolder: true })) ?? []),
-    ...(data?.feeds.map(({ id, title }) => ({ id, name: title, isFolder: false })) ?? []),
+  const { folders = [], feeds = [], aside = [] } = useData('feeds.list').data ?? {}
+  const places = [
+    ...folders.map(({ id, name }) => ({ id, name, isFolder: true })),
+    ...feeds.map(({ id, title }) => ({ id, name: title, isFolder: false })),
   ]
+  // A rule for a feed that is set aside counts again as soon as the feed is back.
+  const names = new Map(places.map(({ id, name }) => [id, name]))
+  for (const { id, title } of aside) names.set(id, title)
+  return { places, names }
 }
 
 /** The rules of one kind, each with a line that says what it does. */
 export function useRules(kind: RuleKind) {
   const { data: rules } = useData('rules.list')
-  const names = new Map(usePlaces().map(({ id, name }) => [id, name]))
+  const { names } = usePlaces()
   const placesOf = ({ feeds, folders }: Rule['spec']) => {
     const ids = [...feeds, ...folders]
     const known = ids.flatMap((id) => names.get(id) ?? [])
@@ -84,7 +88,7 @@ export const ruleAbout = store<{ kind: RuleKind; article: Article } | undefined>
 /** Everything one can say about a rule while writing it. An article suggests words. */
 export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Article) {
   const run = useRun()
-  const places = usePlaces()
+  const { places, names } = usePlaces()
   const { data: ai } = useData('ai.state')
   const [form, setForm] = useState({
     name: rule?.name ?? '',
@@ -142,7 +146,11 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
       // First, so that nobody overlooks what is gone, and it can be taken out.
       ...form.where
         .filter((id) => !places.some((place) => place.id === id))
-        .map((id) => ({ id, name: t('No longer in your list'), isFolder: false })),
+        .map((id) => ({
+          id,
+          name: names.get(id) ?? t('No longer in your list'),
+          isFolder: false,
+        })),
       ...places,
     ],
     async save() {
