@@ -465,6 +465,49 @@ test('writes a daily summary with and without an AI', async () => {
   })
 })
 
+test('waits for an AI that cannot be reached, and tells why it wrote no summary', async () => {
+  const web = { [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]) }
+  const ai = fakeAi(() => 'The budget dominated [1].')
+  let isOffline = false
+  const fetch: Host['fetch'] = async (url, init) => {
+    if (isOffline) throw new TypeError('fetch failed')
+    return ai.fetch(url, init)
+  }
+  const { client, engine, pass } = await setup(web, { fetch })
+  await client.call('feeds.add', { url: feed })
+  await client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1' })
+  await client.call('settings.update', { ai: { titles: 'never' } })
+  await engine.tick()
+  /** From some minutes after seven in the morning on. */
+  const goOn = async (minutes: number) => {
+    for (let at = 0; at < minutes; at += 10) {
+      pass(10)
+      await engine.tick()
+    }
+  }
+  const newest = async () => (await client.call('summaries.list', {}))[0]
+  const trouble = async () => (await client.call('ai.state', {})).trouble
+
+  isOffline = true
+  pass(19 * 60)
+  await goOn(60)
+  expect(await newest()).toBeUndefined()
+  isOffline = false
+  await goOn(10)
+  expect(await newest()).toMatchObject({ model: 'small' })
+  expect(await trouble()).toBeUndefined()
+
+  isOffline = true
+  web[feed] = rss('Alpha', [{ title: 'Budget in court', age: -40 }])
+  pass(23 * 60)
+  await goOn(5 * 60)
+  expect(await newest()).toMatchObject({ model: null })
+  expect(await trouble()).toContain('could not be reached')
+  isOffline = false
+  await client.call('summaries.create', {})
+  expect(await trouble()).toBeUndefined()
+})
+
 test('writes the first summary on the same day when its time is still to come', async () => {
   const { client, engine, pass } = await setup({
     [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]),

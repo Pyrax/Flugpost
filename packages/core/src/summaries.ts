@@ -354,11 +354,20 @@ interface DigestState {
   /** How often writing failed on this day. */
   failures: number
   isDone: boolean
+  /** An AI that could not be reached so far has time until then. */
+  waitsUntil?: number
+}
+
+/** Three hours, but not into the next day. */
+function longestWait(time: string): number {
+  const [hour = 0, minute = 0] = time.split(':').map(Number)
+  return Math.min(3, 23.5 - hour - minute / 60) * 3_600_000
 }
 
 /**
  * Writes the summaries that are due today and tells whether there are any. After a day offline, today's is still made once.
- * When the AI fails three times, the summary is put together without it, because a plain one is better than none.
+ * When the AI fails three times, or cannot be reached for hours, the summary is put together without it, because a plain
+ * one is better than none.
  */
 export async function writeDueSummaries(context: Context): Promise<boolean> {
   const { db, userId, now } = context
@@ -378,6 +387,8 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
   if (digests.weekly && weekday === 'Mon') due.push({ kind: 'week' })
   if (digests.monthly && date.endsWith('-01')) due.push({ kind: 'month' })
   for (const topic of digests.topics) due.push({ kind: 'topic', topic })
+  const { failures, waitsUntil = Number.POSITIVE_INFINITY } = state
+  const mayUseAi = failures < 2 && now() < waitsUntil
   let wrote = false
   try {
     for (const { kind, topic } of due) {
@@ -385,12 +396,7 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
       const id = [kind, topic?.toLowerCase(), date].filter(Boolean).join('-')
       const exists = 'SELECT 1 AS yes FROM summaries WHERE user_id = ? AND id = ?'
       if (await first(db, exists, [userId, id])) continue
-      const summary = await makeSummary(
-        context,
-        periodOf(kind, now(), topic),
-        id,
-        state.failures < 2,
-      )
+      const summary = await makeSummary(context, periodOf(kind, now(), topic), id, mayUseAi)
       if (!summary) continue
       wrote = true
       if (!digests.notify) continue
@@ -408,7 +414,13 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
       context.changed('notices')
     }
   } catch (error) {
-    await keep({ ...state, failures: state.failures + 1 })
+    // The connection is no fault of the AI, and is often back soon.
+    const isUnreachable = error instanceof UserError && error.status === 503
+    await keep(
+      isUnreachable
+        ? { ...state, waitsUntil: Math.min(waitsUntil, now() + longestWait(time)) }
+        : { ...state, failures: failures + 1 },
+    )
     throw error
   }
   await keep({ ...state, isDone: true })
