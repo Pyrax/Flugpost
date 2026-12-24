@@ -46,7 +46,11 @@ const parts: Record<string, () => Row[]> = {
     count('Lines, server, Linux and Android', linesIn('apps/server', 'apps/desktop')),
     hidden(),
     duplicated(),
-    count('Packages in pnpm-lock.yaml', matches('pnpm-lock.yaml', /^ {2}\S.*:\n {4}resolution:/gm)),
+    count(
+      'Packages in pnpm-lock.yaml',
+      // From the last "---" on. Before it, pnpm lists itself.
+      matches('pnpm-lock.yaml', /^ {2}\S.*:\n {4}resolution:(?![\s\S]*^---$)/gm),
+    ),
     count(
       'Packages in Cargo.lock',
       matches('apps/desktop/src-tauri/Cargo.lock', /^\[\[package\]\]/gm),
