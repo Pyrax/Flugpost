@@ -7,13 +7,14 @@ import {
 } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { langOf } from '@flugpost/app/content'
-import { queries, useClient, useData, useRun } from '@flugpost/app/data'
+import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
 import { choices, useSettings } from '@flugpost/app/settings'
+import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
-import type { Article } from '@flugpost/core'
+import type { Article, Input } from '@flugpost/core'
 import {
   ALargeSmall,
   ArrowLeft,
@@ -49,26 +50,31 @@ import { ArticleText, preferOriginal, TitleChange } from './Change.tsx'
 import { AiText, Content } from './Content.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { sendTo } from './SendTo.tsx'
-import { neighbor, openNeighbor, rememberPlace, shown } from './shown.ts'
+import { neighbor, openNeighbor } from './shown.ts'
 
 export type Hero = ComponentType<{ article: Article }>
 
 /** The article whose rewrite is being written right now. */
 const rewriting = store<string | undefined>(undefined)
 
-export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone?: boolean }) {
-  const id = route.article ?? ''
-  const {
-    data: article,
-    error,
-    isPending,
-    refetch,
-  } = useData('articles.get', { id }, { enabled: Boolean(id) })
+export function Reader({
+  id,
+  list,
+  hero,
+  alone,
+}: {
+  id: string
+  /** Where the article was opened, and where "Back" leads. */
+  list: Route
+  hero: Hero
+  alone?: boolean
+}) {
+  const { data: article, error, refetch } = useData('articles.get', { id })
   const scroller = useRef<HTMLElement>(null)
   useReadOnOpen(id)
   useEffect(() => {
-    rememberPlace({ view: route.view, id: route.id }, id)
-  }, [route.view, route.id, id])
+    rememberPlace({ view: list.view, id: list.id }, id)
+  }, [list.view, list.id, id])
   usePageTitle(article?.title)
   useTracking(id)
   usePrefetchNext(id)
@@ -80,7 +86,6 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
     scroller.current?.focus({ preventScroll: true })
   }, [id])
 
-  const list: Route = { view: route.view, id: route.id }
   return (
     <article className="pane article">
       <Toolbar article={article} list={list} alone={alone} />
@@ -91,12 +96,12 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
         tabIndex={0}
       >
-        {isPending ? (
-          <Loading />
-        ) : error ? (
+        {error ? (
           <Problem error={error} retry={() => void refetch()} />
+        ) : article ? (
+          <Body key={article.id} article={article} list={list} hero={hero} />
         ) : (
-          article && <Body key={article.id} article={article} list={list} hero={hero} />
+          <Loading />
         )}
       </section>
     </article>
@@ -305,7 +310,14 @@ export const noteEditor = store<string | undefined>(undefined)
 function Note({ article }: { article: Article }) {
   const run = useRun()
   const open = noteEditor.use() === article.id
-  const [text, setText] = useState(article.noteText)
+  const [draft, setDraft] = useState<string>()
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    // Not when it closes, because the text is saved after that.
+    if (open) setDraft(undefined)
+  }
+  const text = draft ?? article.noteText
   const box = useRef<HTMLTextAreaElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -350,7 +362,7 @@ function Note({ article }: { article: Article }) {
             aria-label={t('Your note')}
             placeholder={t('Markdown works here')}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (
                 event.key === 'Escape' ||
@@ -372,10 +384,7 @@ function Note({ article }: { article: Article }) {
             ref={editButton}
             small
             className="mt-3"
-            onClick={() => {
-              setText(article.noteText)
-              noteEditor.set(article.id)
-            }}
+            onClick={() => noteEditor.set(article.id)}
           >
             {t('Edit the note')}
           </Button>
@@ -403,26 +412,30 @@ function useTextSize() {
   }
 }
 
-function Rewrite({ article }: { article: Article }) {
-  const actions = useArticleActions()
+function Rewrite({ article: { id } }: { article: Article }) {
+  const run = useRun()
   const { data: settings } = useData('settings.get')
   const { data: ai } = useData('ai.state')
   const busy = rewriting.use()
-  const rewrite = async (style: 'translate' | 'shorten' | 'simplify' | 'points') => {
+  const rewrite = async (style: Input<'articles.rewrite'>['style']) => {
     if (!ai?.ready.texts) return navigate({ view: 'settings', id: 'ai' })
-    rewriting.set(article.id)
-    const isDone = await actions.rewrite(
-      article.id,
-      style,
-      style === 'translate' ? settings?.ai.language || 'English' : undefined,
+    rewriting.set(id)
+    const language = style === 'translate' ? settings?.ai.language || 'English' : undefined
+    const done = await run(
+      'articles.rewrite',
+      { id, style, language },
+      t('The AI is writing its version'),
     )
-    if (isDone) preferOriginal(article.id, false)
-    rewriting.set(undefined)
+    if (done) {
+      queries.setQueryData(['articles.get', { id }], done)
+      preferOriginal(id, false)
+    }
+    rewriting.set((now) => (now === id ? undefined : now))
   }
   return (
     <Menu
       label={t('Rewrite with AI')}
-      trigger={busy === article.id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />}
+      trigger={busy === id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />}
       items={[
         {
           heading: ai?.ready.texts
@@ -590,7 +603,6 @@ const glance = 3
 function useTracking(id: string) {
   const client = useClient()
   useEffect(() => {
-    if (!id) return
     let since = performance.now()
     let seconds = 0
     // Someone who walked away did not read for hours.
@@ -629,15 +641,11 @@ function useTracking(id: string) {
 
 function usePrefetchNext(id: string) {
   const client = useClient()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another article has another neighbor
   useEffect(() => {
-    if (!id) return
     const timer = setTimeout(() => {
       const next = neighbor(1)
-      if (next)
-        void queries.prefetchQuery({
-          queryKey: ['articles.get', { id: next }],
-          queryFn: () => client.call('articles.get', { id: next }),
-        })
+      if (next) void queries.prefetchQuery(queryOf(client, 'articles.get', { id: next }))
     }, 500)
     return () => clearTimeout(timer)
   }, [client, id])

@@ -27,6 +27,8 @@ export function usePull({ sign, box: find, of, edge, run, weight = 0.5 }: Pull):
   useEffect(() => {
     const box = place.current()
     if (!box || !isOn || !('ontouchstart' in window)) return
+    const listeners = new AbortController()
+    const { signal } = listeners
     let from: Touch | undefined
     let by = 0
 
@@ -65,7 +67,7 @@ export function usePull({ sign, box: find, of, edge, run, weight = 0.5 }: Pull):
     const listen = () => {
       if (isAtEdge() === isListening) return
       isListening = !isListening
-      if (isListening) box.addEventListener('touchmove', onMove, { passive: false })
+      if (isListening) box.addEventListener('touchmove', onMove, { signal, passive: false })
       else box.removeEventListener('touchmove', onMove)
     }
     const onStart = (event: TouchEvent) => {
@@ -73,16 +75,10 @@ export function usePull({ sign, box: find, of, edge, run, weight = 0.5 }: Pull):
       from = event.touches.length === 1 && isAtEdge() ? event.touches[0] : undefined
     }
     listen()
-    box.addEventListener('scroll', listen, { passive: true })
-    box.addEventListener('touchstart', onStart, { passive: true })
-    box.addEventListener('touchend', onEnd)
-    box.addEventListener('touchcancel', onEnd)
-    return () => {
-      box.removeEventListener('scroll', listen)
-      box.removeEventListener('touchstart', onStart)
-      box.removeEventListener('touchmove', onMove)
-      box.removeEventListener('touchend', onEnd)
-      box.removeEventListener('touchcancel', onEnd)
-    }
+    box.addEventListener('scroll', listen, { signal, passive: true })
+    box.addEventListener('touchstart', onStart, { signal, passive: true })
+    box.addEventListener('touchend', onEnd, { signal })
+    box.addEventListener('touchcancel', onEnd, { signal })
+    return () => listeners.abort()
   }, [isOn, of, edge, weight, sign])
 }

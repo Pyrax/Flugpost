@@ -174,8 +174,6 @@ export function isOnHome({ queryKey }: Query): boolean {
 const isGrowing = store(true)
 export const keepStill = () => isGrowing.set(false)
 
-const idsOf = (articles: ArticleRow[]) => articles.map(({ id }) => id).join()
-
 /** `isReturn` tells whether the person came back to Home, for example from an article. */
 export function useHome(
   isReturn = () => false,
@@ -210,7 +208,7 @@ export function useHome(
   )
   const best = useMemo(() => {
     const byId = new Map([...(top ?? []), ...latest].map((article) => [article.id, article]))
-    const key = idsOf([...(top ?? []), ...latest.slice(0, 60)])
+    const key = [...(top ?? []), ...latest.slice(0, 60)].map(({ id }) => id).join()
     if (chosen.key !== key) {
       chosen = {
         key,

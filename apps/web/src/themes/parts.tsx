@@ -25,7 +25,6 @@ export function Story({
   window: isWindow,
   excerpt,
   time,
-  children,
 }: {
   article: ArticleRow
   home: HomeModel
@@ -35,7 +34,6 @@ export function Story({
   window?: boolean
   excerpt?: boolean
   time?: boolean
-  children?: ReactNode
 }) {
   const { data: settings } = useData('settings.get')
   return (
@@ -69,7 +67,6 @@ export function Story({
           time={time}
           minutes={settings?.list.minutes ?? plainRow.minutes}
         />
-        {children}
       </span>
     </a>
   )
@@ -85,8 +82,7 @@ export function useCompare() {
 }
 
 /** What happened since the last visit, in a few lines. Without AI it is a list of the biggest stories. */
-export function Briefing({ home, className }: { home: HomeModel; className?: string }) {
-  const { briefing } = home
+export function Briefing({ home: { briefing } }: { home: HomeModel }) {
   const box = useRef<HTMLElement>(null)
   const isHere = Boolean(briefing?.content)
   const wasHere = useRef(isHere)
@@ -102,7 +98,7 @@ export function Briefing({ home, className }: { home: HomeModel; className?: str
   }, [isHere])
   if (!briefing?.content) return null
   return (
-    <section ref={box} className={cx('briefing', className)} aria-label={t('Briefing')}>
+    <section ref={box} className="briefing" aria-label={t('Briefing')}>
       <AiText text={briefing.content} sources={briefing.sources} small />
       <p className="briefing-by flex gap-3">
         {briefing.model && <span>{t('Written by AI')}</span>}
@@ -124,15 +120,7 @@ const homeList = { view: 'home' } as const
 const homeRow = { ...plainRow, image: true }
 
 /** Everything else, newest first. More arrives while someone scrolls. */
-export function Latest({
-  home,
-  articles,
-  title,
-}: {
-  home: HomeModel
-  articles: ArticleRow[]
-  title?: string
-}) {
+export function Latest({ home, articles }: { home: HomeModel; articles: ArticleRow[] }) {
   const { data: settings } = useData('settings.get')
   const end = useRef<HTMLDivElement>(null)
   const { hasMore, loadMore } = home
@@ -150,10 +138,10 @@ export function Latest({
     return () => observer.disconnect()
   }, [hasMore])
   if (articles.length === 0) return null
-  let day = title ? dayName(Date.now()) : ''
+  let day = dayName(Date.now())
   return (
     <section className="latest">
-      {title && <h2 className="head latest-title">{title}</h2>}
+      <h2 className="head latest-title">{t('Latest')}</h2>
       <SwipeHint />
       {articles.map((article) => {
         const name = dayName(article.publishedAt)
@@ -178,3 +166,24 @@ export function Latest({
     </section>
   )
 }
+
+/** What comes after the first screen. The children stand above the briefing. */
+export const Hold = ({
+  home,
+  articles,
+  children,
+}: {
+  home: HomeModel
+  articles: ArticleRow[]
+  children?: ReactNode
+}) => (
+  <div className="hold">
+    {(children || home.briefing !== null) && (
+      <div className="hold-side">
+        {children}
+        <Briefing home={home} />
+      </div>
+    )}
+    <Latest home={home} articles={articles} />
+  </div>
+)

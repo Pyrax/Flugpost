@@ -13,7 +13,6 @@ export function Meta({
   alert,
   time = true,
   minutes,
-  className,
 }: {
   article: ArticleRow
   outlet: string | undefined
@@ -21,12 +20,11 @@ export function Meta({
   /** Under the heading of a day, the clock is enough. */
   time?: boolean | 'clock'
   minutes?: boolean
-  className?: string
 }) {
   const outlets = new Set(article.others.map(({ feedId }) => feedId))
   outlets.delete(article.feedId)
   return (
-    <div className={cx('meta', className)}>
+    <div className="meta">
       {alert && <span className="alert">{t('Alert')}</span>}
       <span>
         {outlet}

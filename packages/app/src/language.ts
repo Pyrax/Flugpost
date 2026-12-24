@@ -66,7 +66,7 @@ export function shortTime(time: number): string {
   if (days <= 0 || Date.now() - time < halfDay) return clock(time)
   if (days === 1) return t('Yesterday')
   const sameYear = new Date(time).getFullYear() === new Date().getFullYear()
-  return sameYear ? write('day', time) : write('year', time)
+  return write(sameYear ? 'day' : 'year', time)
 }
 
 export function longTime(time: number): string {

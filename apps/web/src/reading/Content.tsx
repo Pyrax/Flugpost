@@ -3,7 +3,7 @@ import { t } from '@flugpost/app/language'
 import { type Element, fromMarkdown, type Node, type Source } from '@flugpost/core'
 import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, memo, type ReactNode, useMemo } from 'react'
-import { pathOf, type Route, readRoute } from '../app/router.ts'
+import { pathOf, readRoute } from '../app/router.ts'
 import { Picture } from './Picture.tsx'
 
 type LinkFor = (href: string) => { href: string; label?: string; title?: string } | undefined
@@ -96,12 +96,6 @@ export const Content = memo(function Content({ nodes, lang }: { nodes: Node[]; l
   )
 })
 
-const openArticle = (article: string) => pathOf({ ...currentList(), article })
-const currentList = (): Route => {
-  const { view, id } = readRoute()
-  return { view, id }
-}
-
 /** Always the same list, so that a text without sources is read only once. */
 const none: Source[] = []
 
@@ -121,7 +115,7 @@ export const AiText = memo(function AiText({
     if (target && 'page' in target) return { href: pathOf(target.page) }
     return (
       target && {
-        href: openArticle(target.article),
+        href: pathOf({ ...readRoute(), article: target.article }),
         label: target.source?.outlet,
         title: target.source?.title,
       }

@@ -54,14 +54,16 @@ const tested = ({ isSent }: { isSent: boolean }, name: string) =>
 /** The choices that make sense for a service. */
 export const wishesOf = ({ takes }: Service) => wishes.filter(([id]) => takes.includes(id))
 
-/** The services that match what someone types, in their groups. */
-export function useServices(query: string) {
+/** The services that match what someone types, in their groups. `only` leaves out others from the start. */
+export function useServices(query: string, only?: (service: Service) => boolean) {
   const { data } = useData('connections.catalog')
   return useMemo(() => {
     const words = query.trim().toLowerCase()
     // The help names more services that work through a connector, such as Zapier or Kindle.
-    const found = (data?.connectors ?? []).filter(({ name, id, help }) =>
-      `${name} ${id} ${help}`.toLowerCase().includes(words),
+    const found = (data?.connectors ?? []).filter(
+      (service) =>
+        (!only || only(service)) &&
+        `${service.name} ${service.id} ${service.help}`.toLowerCase().includes(words),
     )
     return Object.entries(data?.groups ?? {})
       .map(([id, name]) => ({
@@ -72,7 +74,7 @@ export function useServices(query: string) {
           .sort((a, b) => a.name.localeCompare(b.name)),
       }))
       .filter(({ services }) => services.length > 0)
-  }, [data, query])
+  }, [data, query, only])
 }
 
 /** Email needs a mail server. Only those who run the server can change that, so only they read about it. */

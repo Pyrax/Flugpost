@@ -1,0 +1,118 @@
+import { useData } from '@flugpost/app/data'
+import { t } from '@flugpost/app/language'
+import { onlyUnread, searchExamples, useEmptyReason, useSearchHint } from '@flugpost/app/lists'
+import { isTouch } from '../app/platform.ts'
+import { isIncoming, navigate, pathOf, type Route } from '../app/router.ts'
+import { Button, Empty } from '../ui/index.tsx'
+import { Broken, Fetching } from './trouble.tsx'
+
+/** Says why a list is empty, and what to do about it. */
+export function NothingHere({ route }: { route: Route }) {
+  const { isWaiting, broken } = useEmptyReason(route)
+  const hint = useSearchHint(route.view === 'search' ? route.id : undefined)
+  const isFiltered = onlyUnread.use()
+  const { data } = useData('feeds.list')
+  if (data?.feeds.length === 0 && (route.view === 'unread' || route.view === 'all'))
+    return (
+      <Empty
+        title={t('No feeds yet')}
+        action={
+          <Button look="solid" onClick={() => navigate({ view: 'feeds', id: 'discover' })}>
+            {t('Discover feeds')}
+          </Button>
+        }
+      >
+        {t('Follow a few websites, and their new articles appear here.')}
+      </Empty>
+    )
+  if (isIncoming(route.view) && route.view !== 'alerts') {
+    if (isWaiting) return <Fetching />
+    if (broken.length > 0) return <Broken broken={broken} />
+  }
+  if (isFiltered && (route.view === 'feed' || route.view === 'folder'))
+    return (
+      <Empty
+        title={t('All read')}
+        action={
+          <Button onClick={() => onlyUnread.set(false)}>{t('Show read articles too')}</Button>
+        }
+      />
+    )
+  switch (route.view) {
+    case 'unread':
+      return (
+        <Empty
+          title={t('All read')}
+          action={
+            <Button onClick={() => navigate({ view: 'all' })}>{t('Show all articles')}</Button>
+          }
+        >
+          {t('New articles appear here as they arrive.')}
+        </Empty>
+      )
+    case 'bookmarks':
+      if (route.id === 'notes')
+        return (
+          <Empty title={t('No notes yet')}>
+            {t(
+              isTouch()
+                ? 'Open an article, tap the three dots and write down what matters to you.'
+                : 'Press n in an article and write down what matters to you.',
+            )}
+          </Empty>
+        )
+      return (
+        <Empty title={t('No bookmarks yet')}>
+          {t(
+            isTouch()
+              ? 'Swipe an article to the left, or tap the bookmark while you read. Bookmarks stay, even when their feed is gone.'
+              : 'Press s or the bookmark button in an article. Bookmarks stay, even when their feed is gone.',
+          )}
+        </Empty>
+      )
+    case 'alerts':
+      return (
+        <Empty
+          title={t('No alerts')}
+          action={
+            <Button onClick={() => navigate({ view: 'settings', id: 'notifications' })}>
+              {t('Set up an alert')}
+            </Button>
+          }
+        >
+          {t(
+            'Name the words that matter to you, and Flugpost tells you at once when they come up.',
+          )}
+        </Empty>
+      )
+    case 'search':
+      return route.id ? (
+        <Empty title={t('Nothing found')}>{hint ?? t('Try fewer or shorter words.')}</Empty>
+      ) : (
+        <SearchHelp />
+      )
+    default:
+      return <Empty title={t('No articles yet')}>{t('This feed has not sent any.')}</Empty>
+  }
+}
+
+const SearchHelp = () => (
+  <div className="px-5 py-6">
+    <h2 className="head text-lg">{t('Search titles, texts and outlets')}</h2>
+    <dl className="mt-3 grid gap-2.5 text-[0.9375rem]">
+      {searchExamples.map(([example, meaning]) => (
+        <div key={example}>
+          <dt>
+            <a
+              className="font-medium underline decoration-line underline-offset-4 hover:decoration-current"
+              href={pathOf({ view: 'search', id: example })}
+            >
+              {example}
+            </a>
+          </dt>
+          <dd className="text-muted text-sm">{t(meaning)}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+)

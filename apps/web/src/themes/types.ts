@@ -1,5 +1,5 @@
 import type { HomeModel } from '@flugpost/app/home'
-import type { ComponentType, ReactNode } from 'react'
+import type { ComponentType } from 'react'
 import type { Route } from '../app/router.ts'
 import type { Hero } from '../reading/Reader.tsx'
 
@@ -9,6 +9,4 @@ export interface ThemeModule {
   Scene: ComponentType<{ view: Route['view']; reading: boolean }>
   Home: ComponentType<{ home: HomeModel }>
   Hero: Hero
-  /** Shown in the place of the article while none is open. */
-  Blank?: ComponentType<{ children: ReactNode }>
 }

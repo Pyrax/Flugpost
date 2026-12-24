@@ -53,18 +53,18 @@ export const loadParts = () => Promise.allSettled(parts.map((load) => load()))
 
 const reloaded = 'flugpost:reloaded'
 
+interface Attempt {
+  place: string
+  error?: Error
+}
+
 /** Keeps the rest of the app when one part of it fails. Another `place` gets a new chance. */
-export class Careful extends Component<
-  { place: string; children: ReactNode },
-  { error?: Error; place: string }
-> {
-  override state: { error?: Error; place: string } = { place: this.props.place }
+export class Careful extends Component<{ place: string; children: ReactNode }, Attempt> {
+  override state: Attempt = { place: this.props.place }
 
   static getDerivedStateFromError = (error: Error) => ({ error })
-  static getDerivedStateFromProps = (
-    { place }: { place: string },
-    state: { error?: Error; place: string },
-  ) => (place === state.place ? null : { place, error: undefined })
+  static getDerivedStateFromProps = ({ place }: { place: string }, state: Attempt) =>
+    place === state.place ? null : { place, error: undefined }
 
   override componentDidCatch(error: Error) {
     // After an update, the server no longer has the files that an old window asks for.

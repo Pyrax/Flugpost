@@ -18,7 +18,7 @@ import type { ReactNode } from 'react'
 import { canShare, useArticleActions } from './actions.ts'
 import { sendTo } from './SendTo.tsx'
 
-interface Quick {
+export interface Quick {
   label: string
   /** One word, for the sign beside an article that is swiped. */
   short: string

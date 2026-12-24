@@ -3,7 +3,6 @@ import { longTime, t } from '@flugpost/app/language'
 import {
   aboutMissing,
   aboutSync,
-  type CloudKind,
   isCloud,
   missingClouds,
   type PlaceKind,
@@ -16,7 +15,7 @@ import {
   syncPlaces,
   useCloud,
 } from '@flugpost/app/sync'
-import type { Output } from '@flugpost/core'
+import type { CloudKind, Output } from '@flugpost/core'
 import { RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { serverOffer } from '../../app/arrivals.ts'
