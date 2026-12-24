@@ -146,6 +146,10 @@ test('finds the hub of a feed in its file, beside it and at YouTube', () => {
     'javascript:1',
   ])
     expect(hubOf(address, `<${bad}>; rel=hub`)).toBeUndefined()
+  // Nobody on the internet needs to know the address of a feed at home.
+  expect(hubOf('http://192.168.1.20/feed?token=1', '<https://hub.example/>; rel=hub')).toBe(
+    undefined,
+  )
   expect(hubOf('https://www.youtube.com/feeds/videos.xml?channel_id=UC1_a-b', null)?.topic).toBe(
     'https://www.youtube.com/xml/feeds/videos.xml?channel_id=UC1_a-b',
   )
@@ -292,4 +296,23 @@ test('shares the visits fairly when there are more feeds than the host can visit
   requests.length = 0
   await engine.tick()
   expect(requests[0]?.url).toBe(feedAt('f5'))
+})
+
+test('asks a hub only at the second visit where requests are counted', async () => {
+  const asked: string[] = []
+  const askHub = async (_: string, { url }: { url: string }) => void asked.push(url)
+  const page = `<feed xmlns="http://www.w3.org/2005/Atom"><title>A</title><link rel="hub" href="https://hub.example/"/></feed>`
+  for (const visitsAtOnce of [undefined, 15]) {
+    const { client, engine, pass } = await setup(
+      { [feedAt('a')]: page },
+      { askHub, ...(visitsAtOnce && { visitsAtOnce }) },
+    )
+    asked.length = 0
+    await client.call('feeds.add', { url: feedAt('a') })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(asked).toHaveLength(visitsAtOnce ? 0 : 1)
+    pass(24 * 60)
+    await engine.tick()
+    if (visitsAtOnce) expect(asked).toEqual(['https://hub.example/'])
+  }
 })
