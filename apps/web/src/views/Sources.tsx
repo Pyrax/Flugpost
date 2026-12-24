@@ -193,6 +193,17 @@ function SourceForm({
   )
 }
 
+/** Why an address or a name leads nowhere. */
+export const Trouble = ({ text }: { text: string }) => (
+  <p
+    ref={glideTo}
+    role="alert"
+    className="wrap-anywhere flex scroll-mb-28 items-start gap-2 text-[0.9375rem] text-alert"
+  >
+    <CircleAlert className="mt-0.5 size-4 flex-none" /> {text}
+  </p>
+)
+
 /** What a search for feeds found, or why it found nothing. */
 export function Found({
   finder: { found, problem, adding, add },
@@ -201,16 +212,7 @@ export function Found({
   finder: ReturnType<typeof useAddFeed>
   onAdded?: () => void
 }) {
-  if (problem)
-    return (
-      <p
-        ref={glideTo}
-        role="alert"
-        className="wrap-anywhere flex scroll-mb-28 items-start gap-2 text-[0.9375rem] text-alert"
-      >
-        <CircleAlert className="mt-0.5 size-4 flex-none" /> {problem}
-      </p>
-    )
+  if (problem) return <Trouble text={problem} />
   if (!found) return null
   return (
     <div ref={glideTo} className="scroll-mb-28">
