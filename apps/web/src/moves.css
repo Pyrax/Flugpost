@@ -1,0 +1,54 @@
+/* The way from a story into its article: its photo flies there, and everything else changes around it. */
+::view-transition-group(photo),
+::view-transition-group(ship) {
+  animation-duration: var(--fly, 380ms);
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-image-pair(photo),
+::view-transition-image-pair(ship) {
+  overflow: clip;
+  animation: var(--fly, 380ms) cubic-bezier(0.2, 0.8, 0.2, 1) both cut;
+}
+/* What is new appears on the old, which leaves when nobody sees it anymore. */
+::view-transition-old(*) {
+  animation: var(--fly, 380ms) ease both leave;
+}
+::view-transition-new(*) {
+  animation: var(--fly, 380ms) ease both cover;
+}
+::view-transition-old(photo),
+::view-transition-new(photo),
+::view-transition-old(ship),
+::view-transition-new(ship) {
+  height: 100%;
+  object-fit: cover;
+}
+::view-transition-old(photo):only-child {
+  animation: 120ms linear reverse both appear;
+}
+/* A page hides what is scrolled out of it. This keeps it hidden at the start and at the end, see moves.ts. */
+@keyframes cut {
+  from {
+    clip-path: var(--cut-from);
+  }
+  to {
+    clip-path: var(--cut-to);
+  }
+}
+@keyframes cover {
+  from {
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+}
+@keyframes leave {
+  50% {
+    opacity: 1;
+  }
+  70%,
+  to {
+    opacity: 0;
+  }
+}

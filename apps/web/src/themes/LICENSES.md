@@ -7,6 +7,6 @@
 | night-market/street.webp                         | Brain Fox         | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | airship/*.webp                                   | made for Flugpost | the license of this repository                                  |
 
-The photos were scaled down and compressed, nothing else was changed. The pictures in thumbs are screenshots of the themes.
+The photos were scaled down and compressed. The clouds and the mountains of Altitude are also there on their own (altitude/day-near.webp and altitude/night-near.webp, cut out of the same photos and under the same licenses), so that they can move in front of the sky. Nothing else was changed. The pictures in thumbs are screenshots of the themes.
 
 night-market/sign.woff2 holds the seven characters of the sign from Zen Kaku Gothic New by Yoshimichi Ohira, under the [SIL Open Font License 1.1](https://openfontlicense.org).
