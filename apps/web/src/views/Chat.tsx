@@ -66,7 +66,8 @@ function Chat({ page }: { page?: boolean }) {
 
   const submit = async (value: string) => {
     if (!value.trim() || isBusy) return
-    draft.set('')
+    // Whoever takes an example keeps what they have typed.
+    draft.set((now) => (now === value ? '' : now))
     // The keyboard of a phone would cover the answer.
     if (isTouch() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
     if (!(await send(value.trim()))) draft.set((now) => now || value)
