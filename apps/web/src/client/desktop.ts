@@ -1,6 +1,6 @@
 import { messageOf } from '@flugpost/app/data'
 import { earlyClient } from '@flugpost/app/front'
-import { setVoice, type Voice } from '@flugpost/app/speech'
+import { sayInParts, setVoice } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import { type InvokeArgs, type InvokeOptions, invoke } from '@tauri-apps/api/core'
@@ -122,20 +122,18 @@ function startWindow(): void {
   tellLook()
 
   void invoke<boolean>('can_speak').then((canSpeak) => {
-    if (canSpeak) setVoice(voice)
+    if (canSpeak) setVoice(sayInParts(say, hush))
   })
 }
 
 /** Speech-dispatcher calls the usual speed 0. With 60 its voice eSpeak is twice as fast. */
-const voice: Voice = {
-  async say(text, lang = navigator.language, rate) {
-    await silent
-    const steps = Math.round((rate - 1) * (rate > 1 ? 60 : 190))
-    return invoke('speak', { text, lang: lang.split('-')[0], rate: steps })
-  },
-  stop() {
-    silent = invoke('stop_speaking')
-  },
+async function say(text: string, lang = navigator.language, rate: number): Promise<boolean> {
+  await silent
+  const steps = Math.round((rate - 1) * (rate > 1 ? 60 : 190))
+  return invoke('speak', { text, lang: lang.split('-')[0], rate: steps })
+}
+const hush = () => {
+  silent = invoke('stop_speaking')
 }
 /** The next text waits for the end of the last one. Otherwise it could be stopped instead. */
 let silent: Promise<unknown> = Promise.resolve()

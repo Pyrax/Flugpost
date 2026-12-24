@@ -21,8 +21,8 @@ export interface Voice {
 export type Heard = { at: number; isPaused?: boolean } | 'over' | 'silent'
 
 export interface Reading {
-  /** The article or summary that is read out. */
-  id: string
+  /** Where it can be read: a page, or an article, which opens on top of any page. */
+  place: Route | { article: string }
   title: string
   lang?: string
   parts: string[]
@@ -93,7 +93,7 @@ export function listen(
   lang?: string,
 ) {
   const parts = [title, ...split(text)]
-  speech.set({ id, title, lang: guessLanguage(text) ?? lang, parts, at: 0, isPaused: false })
+  speech.set({ place, title, lang: guessLanguage(text) ?? lang, parts, at: 0, isPaused: false })
   speak()
 }
 

@@ -1,4 +1,6 @@
 import { breathe } from './breathe.ts'
+import { isOtherText, isOtherTitle } from './content/edits.ts'
+import { type Node, parseContent } from './content/nodes.ts'
 import { beginning } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
 import type { System } from './context.ts'
@@ -181,17 +183,12 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
     fresh: incoming.filter(
       ({ id, publishedAt }) => !known.has(id) && !gone.has(id) && publishedAt >= cutoff,
     ),
-    edited: incoming.filter((article) => {
-      const old = known.get(article.id)
-      // Nobody can change an email that was sent.
-      return (
-        old &&
-        !isMail(feed.id) &&
-        (old.title !== article.title ||
-          old.content !== beginning(article.content, maxContent) ||
-          old.feedId !== feed.id)
-      )
-    }),
+    changed,
+    redated: incoming
+      .filter(({ id, changedAt = 0 }) => changedAt > (known.get(id)?.wholeAt ?? Infinity))
+      .map(({ id }) => id)
+      .filter((id) => !edited.includes(id)),
+    versions: await keepVersions(db, edited),
   }
 }
 
@@ -223,7 +220,7 @@ async function changesOf(
   for (const article of incoming) {
     const old = known.get(article.id)
     const isMoved = old?.feedId !== feed.id
-    const content = article.content.slice(0, maxContent)
+    const content = beginning(article.content, maxContent)
     const isSame = old?.title === article.title && old.content === content
     if (!old || (isSame && !isMoved && !old.isCopy)) continue
     await breathe()
@@ -347,7 +344,6 @@ function correction(
         article.title,
         article.excerpt,
         beginning(article.content, maxContent),
-        article.words,
         JSON.stringify(article.tags),
         ...[article.author, article.imageUrl].flatMap((value) => [
           feedId,

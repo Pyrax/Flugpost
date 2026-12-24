@@ -1,9 +1,11 @@
 import type { Article, ArticleRow } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { guessLanguage, langOf } from '../src/content.ts'
+import { preferOriginal } from '../src/original.ts'
 import {
   type Heard,
   listen,
+  listenToArticle,
   pause,
   sayInParts,
   setVoice,
@@ -95,7 +97,7 @@ test('A phone can pause by itself and go on, and what it says about an earlier t
     pause: () => said.push('pause'),
     stop: () => said.push('stop'),
   })
-  listen({ id: 'a', title: 'First', text: 'One.\nTwo.' })
+  listen({ place: { article: 'a' }, title: 'First', text: 'One.\nTwo.' })
   tell({ at: 1 })
   // A call comes in.
   tell({ at: 1, isPaused: true })
@@ -110,10 +112,35 @@ test('A phone can pause by itself and go on, and what it says about an earlier t
   tell({ at: 2, isPaused: false })
   expect(speech.get()).toMatchObject({ at: 2, isPaused: false })
   const old = tell
-  listen({ id: 'b', title: 'Second', text: 'One.' })
+  listen({ place: { article: 'b' }, title: 'Second', text: 'One.' })
   old({ at: 2 })
-  expect(speech.get()).toMatchObject({ id: 'b', at: 0 })
+  expect(speech.get()).toMatchObject({ title: 'Second', at: 0 })
   tell('over')
   expect(speech.get()).toBeUndefined()
+})
+
+test('The version that someone chose is read out, with its title', () => {
+  const article = {
+    id: 'kyoto',
+    title: 'Kyoto limits visitors',
+    content: '<p>最初の段落。</p>',
+    ai: { title: true, excerpt: false },
+    change: {
+      title: 'Kyoto limits visitors',
+      excerpt: null,
+      content: 'The first paragraph.',
+      originalTitle: '京都の入場制限',
+      originalExcerpt: '',
+    },
+  } as unknown as Article
+  const parts = () => {
+    listenToArticle(article)
+    return speech.get()?.parts
+  }
+  expect(parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
+  preferOriginal('kyoto', true)
+  expect(parts()).toEqual(['京都の入場制限', '最初の段落。'])
+  preferOriginal('kyoto', false)
+  expect(parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
   stopListening()
 })

@@ -62,6 +62,8 @@ fn lines() -> MutexGuard<'static, Lines> {
 /// The same authorities that browsers trust.
 static TRUSTED: LazyLock<Arc<ClientConfig>> = LazyLock::new(|| {
     let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    // rustls prefers another library by now, but everything else in this app that is encrypted uses ring as well.
+    #[expect(deprecated)]
     let config = ClientConfig::builder()
         .with_root_certificates(roots)
         .with_no_client_auth();
