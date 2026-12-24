@@ -188,6 +188,22 @@ test('bookmarks keep their mark and their whole text on another server', async (
   expect(hasTimes(await next.client.call('data.export', {}))).toBe(true)
 })
 
+test('a bookmark that was marked as unread stays so when its feed arrives on a server', async () => {
+  const [old, next] = [await setup(pages()), await setup(pages())]
+  await old.client.call('feeds.add', { url: feed })
+  const [article] = (await old.client.call('articles.list', { view: 'all' })).articles
+  const ids = [article?.id ?? '']
+  for (const change of [{ read: true }, { read: false, bookmarked: true }]) {
+    old.pass(1)
+    await old.client.call('articles.mark', { ids, ...change })
+    await next.client.call('data.import', { data: await old.client.call('data.export', {}) })
+  }
+  next.pass(5)
+  await next.engine.tick()
+  const { articles } = await next.client.call('articles.list', { view: 'bookmarks' })
+  expect(articles).toMatchObject([{ id: ids[0], read: false }])
+})
+
 test('finds imported bookmarks, and nobody gets at those of others by their id', async () => {
   const old = await setup({ [feed]: rss('Alpha', [{ title: 'Narwhal' }]) })
   await old.client.call('feeds.add', { url: feed })
