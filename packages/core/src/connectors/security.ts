@@ -1,5 +1,5 @@
 import { UserError } from '../context.ts'
-import { at, basic, bearer, parsed, request } from './request.ts'
+import { answerOf, at, basic, bearer, request } from './request.ts'
 import { cut, issueText, withNote } from './texts.ts'
 import { type Item, inGroup, key } from './types.ts'
 
@@ -157,12 +157,10 @@ export const security = inGroup({ group: 'security', suggests: { alerts: true } 
           _name: 'filter',
           _and: [is('source', 'Flugpost'), is('sourceRef', item.id)],
         }
-        const [alert] = await request(context, at(url, '/api/v1/query'), {
+        const [alert] = await answerOf<{ _id: string }[]>(context, at(url, '/api/v1/query'), {
           headers,
           json: { query: [{ _name: 'listAlert' }, filter] },
-        })
-          .then((response) => parsed<{ _id: string }[]>(response))
-          .catch(() => [])
+        }).catch(() => [])
         if (!alert) throw error
         await request(context, `${alerts}/${alert._id}`, {
           method: 'PATCH',

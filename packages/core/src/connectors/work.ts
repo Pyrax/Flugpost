@@ -59,7 +59,10 @@ export const work = inGroup({ group: 'work', suggests: {} }, [
             /https:\/\/github\.com\/(?=[\w.-]+\/[\w.-]+\/(issues|pull|discussions)\/\d)/g,
             'https://redirect.github.com/',
           ),
-          labels: wordsOf(labels),
+          labels: labels
+            .split(',')
+            .map((label) => label.trim())
+            .filter(Boolean),
         },
       })
     },
@@ -264,9 +267,9 @@ export const work = inGroup({ group: 'work', suggests: {} }, [
       { id: 'project', label: 'Address of the project', placeholder: 'https://app.asana.com/…' },
     ],
     async prepare(_, values) {
-      const id = /\/project\/(\d+)|\/0\/(\d+)/.exec(values.project ?? '')
+      const id = /\/(?:project|0)\/(\d+)/.exec(values.project ?? '')?.[1]
       if (!id) throw new UserError('This is not the address of an Asana project.')
-      return { ...values, projectId: (id[1] ?? id[2]) as string }
+      return { ...values, projectId: id }
     },
     async send(context, { key, projectId }, item) {
       await request(context, 'https://app.asana.com/api/1.0/tasks', {
@@ -407,12 +410,6 @@ async function linear<T>(context: Context, key = '', query: string, variables = 
     throw new UserError(`Linear did not accept this${detailOf(response.text)}`)
   return data
 }
-
-const wordsOf = (text: string) =>
-  text
-    .split(',')
-    .map((word) => word.trim())
-    .filter(Boolean)
 
 async function monday<Result>(
   context: Context,
