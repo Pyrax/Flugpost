@@ -183,6 +183,15 @@ export const migrations: string[][] = [
   ],
   // AI had only what the feed sent when it wrote the content. The website may have more by now.
   ['ALTER TABLE ai_texts ADD COLUMN content_is_start INTEGER NOT NULL DEFAULT 0'],
+  // When the name, the place and the options of a folder last changed, each on its own, as for feeds. A new order of all
+  // folders must not undo the name of one, or bring back one that is gone.
+  ['name', 'position', 'options'].flatMap((column) => [
+    `ALTER TABLE folders ADD COLUMN ${column}_changed_at INTEGER NOT NULL DEFAULT 0`,
+    `UPDATE folders SET ${column}_changed_at = updated_at`,
+    `CREATE TRIGGER folders_${column}_forward AFTER UPDATE OF ${column}_changed_at ON folders
+        WHEN NEW.${column}_changed_at < OLD.${column}_changed_at
+      BEGIN UPDATE folders SET ${column}_changed_at = OLD.${column}_changed_at + 1 WHERE rowid = NEW.rowid; END`,
+  ]),
 ]
 
 export async function migrate(db: Db): Promise<void> {

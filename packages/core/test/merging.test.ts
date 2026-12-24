@@ -264,6 +264,37 @@ test('removing a folder leaves alone what another device did with its feeds', as
   }
 })
 
+test('a new order of the folders undoes neither a name nor a removal on another device', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const ids: string[] = []
+  for (const name of ['News', 'Old', 'Tech'])
+    ids.push((await laptop.client.call('folders.add', { name })).id)
+  const [news = '', old = '', tech = ''] = ids
+  await rounds()
+  passAll(5)
+  await phone.client.call('folders.update', { id: news, name: 'World' })
+  await phone.client.call('folders.remove', { id: old })
+  passAll(5)
+  await laptop.client.call('folders.sort', { ids: [tech, old, news] })
+  await rounds()
+  const names = async ({ client }: Device) =>
+    (await client.call('feeds.list', {})).folders.map(({ name }) => name)
+  expect([await names(laptop), await names(phone)]).toEqual([
+    ['Tech', 'World'],
+    ['Tech', 'World'],
+  ])
+  // An older version knows one time for all of it.
+  const data = await laptop.client.call('data.export', {})
+  const time = start + 10 * 60_000
+  expect(data.folders.map(({ updatedAt }) => updatedAt)).toEqual([time, time, time])
+  const folders = data.folders
+    .filter(({ id }) => id === news)
+    .map(({ id, options, deleted }) => ({ id, options, deleted, name: 'Europe', position: -1 }))
+    .map((folder) => ({ ...folder, updatedAt: time + 1 }))
+  await phone.client.call('data.import', { data: { ...data, folders } })
+  expect(await names(phone)).toEqual(['Europe', 'Tech'])
+})
+
 test('a rule does not bookmark again what was removed on another device', async () => {
   const { laptop, phone, passAll } = await pair()
   await laptop.client.call('rules.save', {

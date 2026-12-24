@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isKept } from '../aside.ts'
 import { type Context, command, UserError } from '../context.ts'
-import { first, parameters, runAll, type Statement } from '../db.ts'
+import { first, type Put, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
 import { isGone } from '../feed/health.ts'
@@ -211,6 +211,9 @@ const add = command({
   },
 })
 
+const changeOptions = (options: object, time: number, put: Put) =>
+  `options = json_patch(options, ${put(JSON.stringify(options))}), options_changed_at = ${put(time)}`
+
 const update = command({
   summary:
     'Rename a feed, move it to a folder or change its options, such as the instructions for the AI',
@@ -232,8 +235,7 @@ const update = command({
     const sets = [
       title !== undefined && `title = ${put(title || null)}, title_changed_at = ${put(time)}`,
       folderId !== undefined && `folder_id = ${put(folderId)}, folder_changed_at = ${put(time)}`,
-      options !== undefined &&
-        `options = json_patch(options, ${put(JSON.stringify(options))}), options_changed_at = ${put(time)}`,
+      options !== undefined && changeOptions(options, time, put),
     ].filter(Boolean)
     if (sets.length === 0) return
     await db.run(
@@ -501,9 +503,16 @@ const updateFolder = command({
     options: folderOptions.optional(),
   }),
   async run({ db, userId, now, changed }, { id, name, options }) {
+    const time = now()
+    const { params, put } = parameters()
+    const sets = [
+      name !== undefined && `name = ${put(name)}, name_changed_at = ${put(time)}`,
+      options !== undefined && changeOptions(options, time, put),
+    ].filter(Boolean)
+    if (sets.length === 0) return
     await db.run(
-      `UPDATE folders SET name = coalesce(?, name), options = json_patch(options, ?), updated_at = ? WHERE user_id = ? AND id = ?`,
-      [name ?? null, JSON.stringify(options ?? {}), now(), userId, id],
+      `UPDATE folders SET ${sets.join(', ')}, updated_at = ? WHERE user_id = ? AND id = ?`,
+      [...params, time, userId, id],
     )
     changed('feeds')
   },
@@ -515,7 +524,7 @@ const sortFolders = command({
   input: z.object({ ids: z.array(z.string()).max(500) }),
   async run({ db, userId, now, changed }, { ids }) {
     const statements: Statement[] = ids.map((id, index) => ({
-      sql: 'UPDATE folders SET position = ?, updated_at = ? WHERE user_id = ? AND id = ?',
+      sql: 'UPDATE folders SET position = ?, position_changed_at = ? WHERE user_id = ? AND id = ?',
       params: [index, now(), userId, id],
     }))
     await runAll(db, statements)

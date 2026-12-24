@@ -28,6 +28,12 @@ const snapshotSchema = z.object({
       name: z.string(),
       position: z.number(),
       options: z.record(z.string(), z.unknown()),
+      nameChangedAt: stamp.optional(),
+      positionChangedAt: stamp.optional(),
+      optionsChangedAt: stamp.optional(),
+      /** When it was made, changed or deleted last. Another place among the folders does not count. */
+      deletedChangedAt: stamp.optional(),
+      /** The latest of these times, for versions that take a folder as a whole. */
       updatedAt: stamp,
       deleted: z.boolean(),
     }),
@@ -233,7 +239,11 @@ export async function takeSnapshot(
       name: row.name,
       position: row.position,
       options: JSON.parse(row.options),
-      updatedAt: row.updated_at,
+      nameChangedAt: row.name_changed_at,
+      positionChangedAt: row.position_changed_at,
+      optionsChangedAt: row.options_changed_at,
+      deletedChangedAt: row.updated_at,
+      updatedAt: Math.max(row.updated_at, row.position_changed_at),
       deleted: row.deleted === 1,
     })),
     feeds: feeds.map((row) => ({

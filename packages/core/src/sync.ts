@@ -55,43 +55,67 @@ export async function mergeSnapshot(
 /** SQL for whether an entry of the snapshot beats the one that is here. */
 const isNewer = (table: string, restores: boolean) =>
   `excluded.updated_at > ${table}.updated_at${restores ? ` OR (${table}.deleted = 1 AND excluded.deleted = 0)` : ''}`
-const later = (table: string) => `updated_at = max(excluded.updated_at, ${table}.updated_at + 1)`
+
+/**
+ * SQL that merges an entry whose columns each have a time of their own, because two devices can change it without knowing
+ * of each other. `updated_at` is the time of `deleted`. Where two times are the same, all devices have to take the same
+ * value.
+ */
+function mergeParts(table: string, times: Record<string, string>, restores: boolean, stays = '0') {
+  const isWanted = `(${isNewer(table, restores)}
+    OR (excluded.updated_at = ${table}.updated_at AND excluded.deleted > ${table}.deleted))`
+  const parts = Object.entries(times).map(([column, time]) => {
+    const wins = `(excluded.${time} > ${table}.${time} OR (excluded.${time} = ${table}.${time}
+      AND ifnull(excluded.${column}, '') > ifnull(${table}.${column}, '')))`
+    const set = `${column} = CASE WHEN ${wins} THEN excluded.${column} ELSE ${table}.${column} END,
+      ${time} = max(excluded.${time}, ${table}.${time})`
+    return { wins, set }
+  })
+  return `DO UPDATE SET ${parts.map(({ set }) => set).join(', ')},
+    updated_at = CASE WHEN ${isWanted} THEN max(excluded.updated_at, ${table}.updated_at + 1)
+      ELSE ${table}.updated_at END,
+    deleted = CASE WHEN ${stays} THEN 0 WHEN ${isWanted} THEN excluded.deleted ELSE ${table}.deleted END
+    WHERE ${[isWanted, ...parts.map(({ wins }) => wins)].join(' OR ')}`
+}
 
 function folderStatements(userId: string, folders: Snapshot['folders'], restores: boolean) {
-  const sql = `INSERT INTO folders (id, user_id, name, position, options, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (user_id, id) DO UPDATE SET name = excluded.name, position = excluded.position, options = excluded.options,
-    ${later('folders')}, deleted = excluded.deleted WHERE ${isNewer('folders', restores)}`
-  return folders.map(({ id, name, position, options, updatedAt, deleted }) => ({
+  const times = {
+    name: 'name_changed_at',
+    position: 'position_changed_at',
+    options: 'options_changed_at',
+  }
+  const sql = `INSERT INTO folders (id, user_id, name, name_changed_at, position, position_changed_at, options,
+    options_changed_at, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (user_id, id) ${mergeParts('folders', times, restores)}`
+  return folders.map((folder) => ({
     sql,
-    params: [id, userId, name, position, JSON.stringify(options), updatedAt, Number(deleted)],
+    // A version without these times changes a folder as a whole.
+    params: [
+      folder.id,
+      userId,
+      folder.name,
+      folder.nameChangedAt ?? folder.updatedAt,
+      folder.position,
+      folder.positionChangedAt ?? folder.updatedAt,
+      JSON.stringify(folder.options),
+      folder.optionsChangedAt ?? folder.updatedAt,
+      folder.deletedChangedAt ?? folder.updatedAt,
+      Number(folder.deleted),
+    ],
   }))
 }
 
 function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: boolean): Statement[] {
-  // The folder, the name and the options each have a time of their own, because two devices can follow a feed without
-  // knowing of each other. Where two times are the same, all devices have to take the same one.
-  const winsFeed = `(${isNewer('subscriptions', restores)}
-    OR (excluded.updated_at = subscriptions.updated_at AND excluded.deleted > subscriptions.deleted))`
-  const parts = Object.entries({
+  const times = {
     folder_id: 'folder_changed_at',
     title: 'title_changed_at',
     options: 'options_changed_at',
-  }).map(([column, time]) => {
-    const wins = `(excluded.${time} > subscriptions.${time} OR (excluded.${time} = subscriptions.${time}
-      AND ifnull(excluded.${column}, '') > ifnull(subscriptions.${column}, '')))`
-    const set = `${column} = CASE WHEN ${wins} THEN excluded.${column} ELSE subscriptions.${column} END,
-      ${time} = max(excluded.${time}, subscriptions.${time})`
-    return { wins, set }
-  })
+  }
+  // A feed that a group assigned stays.
+  const stays = 'subscriptions.group_id IS NOT NULL'
   const sql = `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at,
     options, options_changed_at, added_at, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (user_id, feed_id) DO UPDATE SET ${parts.map(({ set }) => set).join(', ')},
-    updated_at = CASE WHEN ${winsFeed} THEN max(excluded.updated_at, subscriptions.updated_at + 1)
-      ELSE subscriptions.updated_at END,
-    -- A feed that a group assigned stays.
-    deleted = CASE WHEN subscriptions.group_id IS NOT NULL THEN 0 WHEN ${winsFeed} THEN excluded.deleted
-      ELSE subscriptions.deleted END
-    WHERE ${[winsFeed, ...parts.map(({ wins }) => wins)].join(' OR ')}`
+    ON CONFLICT (user_id, feed_id) ${mergeParts('subscriptions', times, restores, stays)}`
   const taken = feeds
     .filter(({ url }) => !url.includes('#only-'))
     .flatMap((feed): Statement[] => {
@@ -150,7 +174,8 @@ function settingStatements(userId: string, settings: Snapshot['settings']) {
 function ruleStatements(userId: string, rules: Snapshot['rules'], restores: boolean) {
   const sql = `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,
-    enabled = excluded.enabled, ${later('rules')}, deleted = excluded.deleted WHERE ${isNewer('rules', restores)}`
+    enabled = excluded.enabled, updated_at = max(excluded.updated_at, rules.updated_at + 1), deleted = excluded.deleted
+    WHERE ${isNewer('rules', restores)}`
   return rules.flatMap(({ id, kind, name, spec, enabled, updatedAt, deleted }) => {
     const { success, data } = ruleSpec.safeParse(spec)
     if (!success) return []
@@ -407,8 +432,9 @@ async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
           ? []
           : [
               {
-                sql: "UPDATE folders SET options = ?, updated_at = ? WHERE user_id = ? AND id = ? AND options = '{}' AND ? <> '{}'",
-                params: [options, now, userId, keep.id, options],
+                sql: `UPDATE folders SET options = ?, options_changed_at = ?, updated_at = ?
+                  WHERE user_id = ? AND id = ? AND options = '{}' AND ? <> '{}'`,
+                params: [options, now, now, userId, keep.id, options],
               },
               {
                 sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?',
@@ -461,7 +487,7 @@ const privateFeed = (url: string, userId: string) => `${url}#only-${userId}`
 /** Changes whenever something personal changes, or a bookmarked article arrives after its mark. */
 async function newest(db: Db, userId: string): Promise<string> {
   const tables = {
-    folders: 'updated_at',
+    folders: 'updated_at + name_changed_at + position_changed_at + options_changed_at',
     subscriptions: 'updated_at + folder_changed_at + title_changed_at + options_changed_at',
     settings: 'updated_at',
     rules: 'updated_at',
