@@ -46,6 +46,11 @@ export default defineConfig({
             enforce: 'post',
             use: fileURLToPath(new URL('./build/patterns.mjs', import.meta.url)),
           },
+          {
+            test: /core[\\/]src[\\/]content[\\/]markdown\.ts$/,
+            enforce: 'pre',
+            use: fileURLToPath(new URL('./build/later.mjs', import.meta.url)),
+          },
         ],
       },
     },
