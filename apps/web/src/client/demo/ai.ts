@@ -46,14 +46,14 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
       command: 'rules.save',
       input: {
         kind: 'alert',
-        name: 'Linux security',
-        spec: { terms: ['Linux', 'CVE', 'kernel'], maxPerDay: 2 },
+        name: 'Night trains',
+        spec: { terms: ['night train', 'sleeper train'], maxPerDay: 2 },
       },
     },
     text: (result) =>
       result.includes('said no')
         ? 'All right, no alert was set up.'
-        : 'Done. You get an alert when an article mentions Linux, CVE or kernel, at most twice a day. You can change it under Settings, Notifications and alerts.',
+        : 'Done. You get an alert when an article mentions night trains or sleeper trains, at most twice a day. You can change it under Settings, Notifications and alerts.',
   },
   {
     about: /folder|group/,
@@ -151,11 +151,11 @@ export const demoAi: Host['fetch'] = async (url, init) => {
     text = JSON.stringify({ text: rewriteOf(system, user) })
   else if (/main points/.test(system))
     text = JSON.stringify({
-      text: 'The demo has no real AI, so this text is always the same.\n\n- In the full app, the main points of the article appear here.\n- The original stays one click away.\n- "Compare" shows what was changed.',
+      text: 'The demo has no real AI, so this text is always the same.\n\n- In the full app, the main points of the article appear here.\n- The original stays one tap away.\n- "Compare" shows what was changed.',
     })
   else
     text = JSON.stringify({
-      text: 'The demo has no real AI, so this text is always the same. In the full app, your version of the article appears here: shorter, simpler or in another language. The original stays one click away, and "Compare" shows what was changed.',
+      text: 'The demo has no real AI, so this text is always the same. In the full app, your version of the article appears here: shorter, simpler or in another language. The original stays one tap away, and "Compare" shows what was changed.',
     })
   await wait(run ? 500 : 900)
   const usage = {

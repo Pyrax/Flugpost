@@ -58,16 +58,18 @@ export function Reading() {
           onChange={(readOnScroll) => void set({ readOnScroll })}
         />
         <Switch
-          label={t('Load whole articles on demand')}
-          hint={t('Shows only the summary at first. A button loads the rest. Saves mobile data.')}
-          checked={!settings.wholeArticles}
-          onChange={(isOnDemand) => void set({ wholeArticles: !isOnDemand })}
+          label={t('Load whole articles by themselves')}
+          hint={t('Off saves mobile data. A button in the article then loads the rest.')}
+          checked={settings.wholeArticles}
+          onChange={(wholeArticles) => void set({ wholeArticles })}
         />
         <Choice
           label={t('Load pictures in articles')}
           hint={
             settings.pictures === 'wifi' && cannotTell
-              ? t('This browser does not tell whether it is on Wi-Fi, so they always load.')
+              ? t(
+                  'This browser does not tell whether it is on Wi-Fi, so pictures always load. To save data, choose Never.',
+                )
               : t('The title picture always loads, and a tap loads any that waits.')
           }
           value={settings.pictures}

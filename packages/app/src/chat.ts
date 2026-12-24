@@ -150,7 +150,7 @@ export const starters = (hasArticle: boolean) =>
     : [
         t('What happened today that I should know?'),
         t('Which of my feeds do I hardly read?'),
-        t('Alert me about security flaws in Linux, at most twice a day.'),
+        t('Alert me about night trains, at most twice a day.'),
         t('Sort my feeds into folders by topic.'),
         t('Find and add a good feed about astronomy.'),
         t('How do I save articles to Obsidian?'),

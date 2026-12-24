@@ -259,7 +259,7 @@ function Text({
             onClick={() => void load()}
           >
             {state === 'loading' ? <Spinner /> : <ChevronsDown className="size-[1.1rem]" />}
-            {t(state === 'loading' ? 'Loading the whole article' : 'Read the whole article')}
+            {t(state === 'loading' ? 'Loading the whole article' : 'Load the whole article')}
           </Button>
         )
       )}
