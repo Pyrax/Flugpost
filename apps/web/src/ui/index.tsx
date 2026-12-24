@@ -496,7 +496,7 @@ export const pickFile = async (accept: string): Promise<string | undefined> =>
 /** The same for several files that belong together. */
 export const pickFiles = (accept: string, several = true) =>
   platform()
-    .files?.pick(several)
+    .files?.pick?.(several)
     .catch((error) => {
       toast(messageOf(error), { tone: 'error' })
       return []

@@ -1,7 +1,9 @@
 use tauri_build::{Attributes, DefaultPermissionRule, InlinedPlugin};
 
 fn main() {
-    // The commands of Phone.kt, which answers the page on Android.
+    #[cfg(target_os = "macos")]
+    link_swift();
+    // The commands of Phone.kt, which answers the page on Android. An iPhone knows some of them, see ios/Sources.
     let phone = InlinedPlugin::new()
         .commands(&[
             "say",
@@ -19,8 +21,23 @@ fn main() {
             "list_files",
             "pick_files",
             "save_file",
+            "ai_look",
+            "ai_load",
+            "ai_ask",
+            "stay_awake",
         ])
         .default_permission(DefaultPermissionRule::AllowAllCommands);
     tauri_build::try_build(Attributes::new().plugin("phone", phone))
         .expect("the app could not be prepared");
+}
+
+/// Only a Mac can build the part for iPhones.
+#[cfg(target_os = "macos")]
+fn link_swift() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("ios") {
+        return;
+    }
+    println!("cargo:rerun-if-changed=ios/Package.swift");
+    println!("cargo:rerun-if-changed=ios/Sources");
+    tauri_utils::build::link_apple_library("flugpost-phone", "ios");
 }

@@ -110,7 +110,7 @@ function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string
     view === 'unread' && `ifnull(${m}.read, 0) = 0`,
     view === 'bookmarks' && `${m}.bookmarked_at IS NOT NULL`,
     view === 'alerts' &&
-      `${a}.id IN (SELECT article_id FROM notices WHERE user_id = ${put(userId)} AND kind = 'alert' AND status IN ('new', 'seen', 'held'))`,
+      `${a}.id IN (SELECT article_id FROM notices WHERE user_id = ${put(userId)} AND kind = 'alert' AND status IN ('new', 'seen', 'held', 'unsure'))`,
     feedId && `${a}.feed_id = ${put(feedId)}`,
     folderId &&
       `${a}.feed_id IN (SELECT feed_id FROM subscriptions WHERE user_id = ${put(userId)} AND folder_id = ${put(folderId)} AND deleted = 0)`,

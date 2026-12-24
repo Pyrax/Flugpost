@@ -1,6 +1,6 @@
 import type { Notice } from '@flugpost/core'
 
-/** What the surroundings can do: a browser tab, the window of the desktop app, or the app on Android. */
+/** What the surroundings can do: a browser tab, the window of the desktop app, or the app on a phone. */
 export interface Platform {
   kind: 'web' | 'desktop' | 'phone' | 'demo'
   /** Lets the person choose a folder on this device. */
@@ -10,7 +10,7 @@ export interface Platform {
   /** Where a page can neither save files nor choose them by itself. */
   files?: {
     save(name: string, text: string): Promise<void>
-    pick(several: boolean): Promise<{ name: string; text: string }[]>
+    pick?(several: boolean): Promise<{ name: string; text: string }[]>
   }
   /** Opens an address outside of this window. */
   openLink?(address: string): void

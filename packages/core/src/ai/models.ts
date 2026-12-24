@@ -12,7 +12,7 @@ export async function listModels(
   connection: Connection,
 ): Promise<string[]> {
   if (provider.id === 'claude-code') return ['haiku', 'sonnet', 'opus']
-  if (provider.kind === 'program') return []
+  if (provider.kind === 'program' || provider.kind === 'device') return []
   const target = { provider, connection }
   try {
     if (provider.id === 'cloudflare') return await listCloudflare(context, target)

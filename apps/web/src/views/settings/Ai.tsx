@@ -13,7 +13,7 @@ import { useData, useRun } from '@flugpost/app/data'
 import { number, plural, t } from '@flugpost/app/language'
 import { choices, useSettings } from '@flugpost/app/settings'
 import type { AiRole } from '@flugpost/core'
-import { CloudUpload, Laptop, Plus, ShieldAlert, Trash2, UserRound } from 'lucide-react'
+import { CloudUpload, Laptop, Plus, ShieldAlert, Smartphone, Trash2, UserRound } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import {
   Button,
@@ -28,9 +28,11 @@ import {
   useDraft,
   WebLink,
 } from '../../ui/index.tsx'
+import { DeviceAi } from './DeviceAi.tsx'
 import { Section } from './parts.tsx'
 
 const privacyIcons: Record<Provider['privacy'], ReactNode> = {
+  device: <Smartphone />,
   local: <Laptop />,
   account: <UserRound />,
   cloud: <CloudUpload />,
@@ -55,14 +57,21 @@ export function Ai() {
   if (!ai || !settings) return <Loading />
   const ready = Boolean(ai.ready.texts || ai.ready.chat)
   const isServerOwner = me?.host === 'server' && me.role === 'owner'
+  // The AI of a phone has nothing to count.
+  const isCounted = [...ai.own.connections, ...ai.shared.connections].some(
+    ({ isDevice }) => !isDevice,
+  )
   return (
     <>
+      <DeviceAi />
       <Section
         title={t('Your AI')}
         about={t(
           ai.shared.connections.length > 0
             ? 'You can use what your administrator shares, or connect an AI of your own. Keys stay on this server or device.'
-            : 'AI is off until you connect one. You can use a free service, a program on your computer or your own API key. Keys stay on this server or device.',
+            : ready && !isCounted
+              ? 'The assistant and the big summaries need a larger AI: a free service, a program on your computer or your own API key. Keys stay on this server or device.'
+              : 'AI is off until you connect one. You can use a free service, a program on your computer or your own API key. Keys stay on this server or device.',
         )}
       >
         <Connections state={ai} shared={false} />
@@ -90,19 +99,21 @@ export function Ai() {
               <RolePicker key={entry.role} {...entry} state={ai} shared={false} />
             ))}
           </Section>
-          <Wishes />
-          <Section title={t('Limit')}>
-            <Choice
-              label={t('Stop for the month after')}
-              hint={t('{n} tokens used this month. A long article is a few thousand.', {
-                n: number(ai.used),
-              })}
-              value={settings.ai.monthlyTokens}
-              options={choices.tokens()}
-              onChange={(monthlyTokens) => void set({ ai: { monthlyTokens } })}
-            />
-            <Usage rows={ai.usage} />
-          </Section>
+          <Wishes hasChat={Boolean(ai.ready.chat)} />
+          {isCounted && (
+            <Section title={t('Limit')}>
+              <Choice
+                label={t('Stop for the month after')}
+                hint={t('{n} tokens used this month. A long article is a few thousand.', {
+                  n: number(ai.used),
+                })}
+                value={settings.ai.monthlyTokens}
+                options={choices.tokens()}
+                onChange={(monthlyTokens) => void set({ ai: { monthlyTokens } })}
+              />
+              <Usage rows={ai.usage} />
+            </Section>
+          )}
         </>
       )}
       {isServerOwner && (
@@ -140,7 +151,8 @@ export function Ai() {
 function Connections({ state, shared }: { state: AiState; shared: boolean }) {
   const run = useRun()
   const [dialog, confirm] = useConfirm()
-  const list = shared ? state.shared.connections : state.own.connections
+  // The AI of this phone has a place of its own above.
+  const list = (shared ? state.shared : state.own).connections.filter(({ isDevice }) => !isDevice)
   if (list.length === 0)
     return shared ? <p className="py-2 text-muted">{t('Nothing is shared yet.')}</p> : null
   return (
@@ -244,26 +256,34 @@ function PickModel({
               options={connections.map(({ id, name }) => [id, name])}
               onChange={choice.setConnection}
             />
-            <Field
-              label={t('Model')}
-              list="models"
-              placeholder={choice.loading ? t('Loading the models') : t('The usual one')}
-              value={choice.model}
-              spellCheck={false}
-              autoCapitalize="none"
-              hint={
-                choice.problem ??
-                (models.length > 0
-                  ? plural(models.length, '{n} model to choose from', '{n} models to choose from')
-                  : undefined)
-              }
-              onChange={(event) => choice.setModel(event.target.value)}
-            />
-            <datalist id="models">
-              {models.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
+            {choice.hasModels && (
+              <>
+                <Field
+                  label={t('Model')}
+                  list="models"
+                  placeholder={choice.loading ? t('Loading the models') : t('The usual one')}
+                  value={choice.model}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  hint={
+                    choice.problem ??
+                    (models.length > 0
+                      ? plural(
+                          models.length,
+                          '{n} model to choose from',
+                          '{n} models to choose from',
+                        )
+                      : undefined)
+                  }
+                  onChange={(event) => choice.setModel(event.target.value)}
+                />
+                <datalist id="models">
+                  {models.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+              </>
+            )}
           </>
         )}
         <div className="flex justify-end gap-2">
@@ -281,7 +301,8 @@ function PickModel({
   )
 }
 
-function Wishes() {
+/** Only the AI for the assistant and summaries writes the briefing. */
+function Wishes({ hasChat }: { hasChat: boolean }) {
   const { settings, set } = useSettings()
   const language = useDraft(
     settings?.ai.language ?? '',
@@ -311,12 +332,14 @@ function Wishes() {
         checked={ai.summaries}
         onChange={(summaries) => void set({ ai: { summaries } })}
       />
-      <Switch
-        label={t('Briefing on Home')}
-        hint={t('A few lines about what is new since your last visit')}
-        checked={ai.briefing}
-        onChange={(briefing) => void set({ ai: { briefing } })}
-      />
+      {hasChat && (
+        <Switch
+          label={t('Briefing on Home')}
+          hint={t('A few lines about what is new since your last visit')}
+          checked={ai.briefing}
+          onChange={(briefing) => void set({ ai: { briefing } })}
+        />
+      )}
       <Field
         className="py-3"
         label={t('Rewrite other languages into')}

@@ -59,6 +59,7 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'chat.list': ['chats'],
   'chat.get': ['chats'],
   'ai.state': ['ai'],
+  'ai.device': ['ai'],
   'accounts.list': ['accounts'],
   'groups.list': ['accounts', 'feeds'],
   'sync.state': ['settings'],
@@ -112,7 +113,7 @@ export async function changeSettings(
 }
 
 /** These change without telling, such as with every article that was read, so their pages load them each time they open. */
-const changing = new Set<CommandName>(['ai.state', 'accounts.list', 'stats.reading'])
+const changing = new Set<CommandName>(['ai.state', 'ai.device', 'accounts.list', 'stats.reading'])
 
 export function useData<Name extends CommandName>(
   name: Name,
@@ -121,14 +122,22 @@ export function useData<Name extends CommandName>(
     enabled = true,
     keep = false,
     every,
-  }: { enabled?: boolean; keep?: boolean; every?: number } = {},
+  }: {
+    enabled?: boolean
+    keep?: boolean
+    /** Milliseconds until it is loaded again, 0 for never. It can depend on what is there. */
+    every?: number | ((now: Output<Name> | undefined) => number)
+  } = {},
 ): UseQueryResult<Output<Name>, Error> {
   const client = useClient()
   return useQuery<Output<Name>, Error>({
     queryKey: [name, input],
     queryFn: () => read(client, name, input),
     enabled,
-    refetchInterval: every,
+    refetchInterval:
+      typeof every === 'function'
+        ? ({ state }: Query<Output<Name>>) => every(state.data) || false
+        : every,
     refetchOnMount: changing.has(name) ? 'always' : undefined,
     ...(keep ? { placeholderData: keepPreviousData } : {}),
   } as Parameters<typeof useQuery<Output<Name>, Error>>[0])

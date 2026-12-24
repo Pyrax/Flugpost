@@ -165,9 +165,11 @@ export function Permission() {
                 no: isPhone
                   ? 'Android blocks notifications of this app.'
                   : 'The browser blocks notifications for this page. Allow them in its settings, next to the address.',
-                never: isSecureContext
-                  ? 'This browser has no notifications. On an iPhone, add Flugpost to the Home Screen first.'
-                  : 'Browsers only allow notifications for addresses that start with https://. Until then, connect a messenger such as ntfy or Telegram below.',
+                never: isPhone
+                  ? 'The app for iPhones cannot send notifications yet.'
+                  : isSecureContext
+                    ? 'This browser has no notifications. On an iPhone, add Flugpost to the Home Screen first.'
+                    : 'Browsers only allow notifications for addresses that start with https://. Until then, connect a messenger such as ntfy or Telegram below.',
               }[state],
             )}
           </span>
@@ -353,6 +355,9 @@ function Recent() {
           <span className="text-end text-muted text-sm">
             {shortTime(notice.createdAt)}
             {notice.status === 'held' && <span className="block">{t('Over the daily limit')}</span>}
+            {notice.status === 'unsure' && (
+              <span className="block">{t('The AI was not sure')}</span>
+            )}
           </span>
         </a>
       ))}
