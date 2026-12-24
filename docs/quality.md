@@ -3,11 +3,11 @@
 Flugpost should stay small to download and easy to change. Two commands watch over that. Both run on GitHub with every push.
 
 - `pnpm check` refuses code that is too complex, unused or copied, in about three seconds.
-- `pnpm measure` builds the web and the phone app and compares their sizes with the limits, in about ten seconds.
+- `pnpm measure` builds the web app and compares its size with the limits, in a few seconds.
 
 On GitHub, all numbers are on the page of each [check](https://github.com/Pyrax/Flugpost/actions/workflows/check.yml).
 
-The packages for Android and Linux take minutes to build. GitHub builds and measures them on demand, Android also when its libraries change and Linux when its native part changes.
+The packages for Android and Linux take minutes to build. GitHub builds and measures them on demand and when their native part changes. Inside, both are the web app.
 
 ## Limits
 
@@ -29,7 +29,7 @@ The total of lines and packages has no limit and only shows where the project is
 
 1. **Too complex or too long:** split it where a part has a name of its own. A list of early returns is easier to read than nested conditions.
 2. **Unused:** delete it. What has to wait for its first use gets a comment with the reason and `@public`. What only a config file or a person uses goes into [knip.json](../knip.json), as `ignoreDependencies` or `entry`.
-3. **Copied:** what the web and the phone share belongs in `packages/app`.
+3. **Copied:** give it one place, for the logic of the screens in `packages/app`.
 4. **Too large:** `pnpm --filter @flugpost/web build` lists every file. Load what few people need only when they need it, and look for a smaller package.
 5. **Worth it:** raise the limit in the same commit and say in its message what people get for it. The history of [scripts/measure.ts](../scripts/measure.ts) then tells how the apps grew.
 
@@ -41,7 +41,7 @@ No file should join them, and a `biome-ignore` comment for one of these limits f
 
 ## How it grew
 
-The sizes of web and phone code are compressed. What a browser really loads on the first visit is about 90 kB more: the theme with its font and its picture.
+The size of the web app is compressed. What a browser really loads on the first visit is about 90 kB more: the theme with its font and its picture.
 
 | State                       | Web, to start | Phone, code |      .apk |      .deb | Lines of code | Functions above 25 | Files above 600 lines | Duplicated |
 | --------------------------- | ------------: | ----------: | --------: | --------: | ------------: | -----------------: | --------------------: | ---------: |
@@ -49,5 +49,7 @@ The sizes of web and phone code are compressed. What a browser really loads on t
 | 24 December 2026, `54aaf4d` |        178 kB |      823 kB | not built | not built |        41,443 |                  9 |                     4 |     0.46 % |
 | 24 December 2026, `51defc9` |        216 kB |      873 kB |  29.67 MB |   8.61 MB |        48,721 |                 16 |                     7 |     0.40 % |
 | 24 December 2026, `0b1aeef` |        220 kB |      972 kB |  29.86 MB |   8.62 MB |        52,064 |                 18 |                    10 |     0.35 % |
+
+Until `0b1aeef`, the Android app had screens of its own, written with Lynx. Now it is the web app as well.
 
 Add a row with every release.

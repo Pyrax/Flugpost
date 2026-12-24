@@ -9,10 +9,6 @@
     "apps/web": {
       "entry": ["public/**/*.js"]
     },
-    "apps/phone": {
-      "entry": ["src/index.tsx", "lynx.config.ts", "postcss.config.mjs"],
-      "ignoreDependencies": ["react"]
-    },
     "apps/server": {
       "entry": ["src/worker.ts"]
     },

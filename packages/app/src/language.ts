@@ -25,12 +25,6 @@ export function setWords(code: string, translation: Words): void {
 
 type DateFormat = 'clock' | 'day' | 'year' | 'long' | 'date' | 'weekday'
 
-/** Writes dates and numbers the way this person is used to. */
-export interface Writer {
-  date(format: DateFormat, time: number): string
-  number(value: number): string
-}
-
 const options: Record<DateFormat, Intl.DateTimeFormatOptions> = {
   clock: { hour: '2-digit', minute: '2-digit' },
   day: { day: 'numeric', month: 'short' },
@@ -48,28 +42,21 @@ const locale = () => {
 
 const formats = new Map<string, Intl.DateTimeFormat>()
 
-let writer: Writer = {
-  date(name, time) {
-    const key = `${language}:${name}`
-    const format = formats.get(key) ?? new Intl.DateTimeFormat(locale(), options[name])
-    formats.set(key, format)
-    return format.format(time)
-  },
-  number: (value) => value.toLocaleString(locale()),
+/** Writes a date the way this person is used to. */
+function write(name: DateFormat, time: number): string {
+  const key = `${language}:${name}`
+  const format = formats.get(key) ?? new Intl.DateTimeFormat(locale(), options[name])
+  formats.set(key, format)
+  return format.format(time)
 }
 
-/** For devices without Intl. */
-export const setWriter = (next: Writer) => {
-  writer = next
-}
-
-export const number = (value: number) => writer.number(value)
+export const number = (value: number) => value.toLocaleString(locale())
 
 const startOfDay = (time: number) => new Date(time).setHours(0, 0, 0, 0)
 const daysAgo = (time: number, now: number) =>
   Math.round((startOfDay(now) - startOfDay(time)) / 86_400_000)
 
-export const clock = (time: number) => writer.date('clock', time)
+export const clock = (time: number) => write('clock', time)
 
 const halfDay = 12 * 3_600_000
 
@@ -79,27 +66,27 @@ export function shortTime(time: number, now = Date.now()): string {
   if (days <= 0 || now - time < halfDay) return clock(time)
   if (days === 1) return t('Yesterday')
   const sameYear = new Date(time).getFullYear() === new Date(now).getFullYear()
-  return sameYear ? writer.date('day', time) : writer.date('year', time)
+  return sameYear ? write('day', time) : write('year', time)
 }
 
 export function longTime(time: number, now = Date.now()): string {
   const days = daysAgo(time, now)
   if (days === 0) return clock(time)
   if (days === 1) return t('Yesterday, {time}', { time: clock(time) })
-  return writer.date('long', time)
+  return write('long', time)
 }
 
 /** 12 Dec */
-export const shortDate = (time: number) => writer.date('day', time)
+export const shortDate = (time: number) => write('day', time)
 
-export const fullDate = (time: number) => writer.date('date', time)
+export const fullDate = (time: number) => write('date', time)
 
 /** The heading above a group of rows. */
 export function dayName(time: number, now = Date.now()): string {
   const days = daysAgo(time, now)
   if (days <= 0) return t('Today')
   if (days === 1) return t('Yesterday')
-  if (days < 7) return writer.date('weekday', time)
+  if (days < 7) return write('weekday', time)
   return shortTime(time, now)
 }
 
@@ -108,7 +95,7 @@ export function since(time: number, now = Date.now()): string {
   const days = daysAgo(time, now)
   if (days <= 0) return t('since {time}', { time: clock(time) })
   if (days === 1) return t('since yesterday')
-  if (days < 7) return t('since {time}', { time: writer.date('weekday', time) })
+  if (days < 7) return t('since {time}', { time: write('weekday', time) })
   return t('since {time}', { time: shortTime(time, now) })
 }
 

@@ -1,7 +1,7 @@
 // Measures how complex the code is (part of pnpm check) and how large the apps are (pnpm measure).
 // Whatever is above its limit fails, here and on GitHub. docs/quality.md explains the numbers.
 //
-// node scripts/measure.ts code web phone android linux     only what is named, and the apps have to be built
+// node scripts/measure.ts code web android linux     only what is named, and the apps have to be built
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,8 +12,6 @@ import { gzipSync } from 'node:zlib'
 const sizes = {
   webStart: 250,
   webAll: 5_300,
-  phoneCode: 1_100,
-  phonePictures: 1_250,
   apk: 32_000,
   deb: 9_500,
   appImage: 95_000,
@@ -27,19 +25,19 @@ const known: Known[] = [
   {
     rule: 'complexity/noExcessiveCognitiveComplexity',
     name: 'Functions above complexity 25',
-    limit: 16,
+    limit: 12,
     worst: { name: 'Highest complexity', limit: 50 },
   },
   {
     rule: 'complexity/noExcessiveLinesPerFunction',
     name: 'Functions above 100 lines',
-    limit: 12,
+    limit: 10,
     worst: { name: 'Longest function', limit: 220 },
   },
   {
     rule: 'style/noExcessiveLinesPerFile',
     name: 'Files above 600 lines',
-    limit: 4,
+    limit: 3,
     worst: { name: 'Longest file', limit: 1_100 },
   },
   { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 2 },
@@ -70,17 +68,15 @@ interface Finding {
 }
 
 const web = 'apps/web/dist'
-const phone = 'apps/phone/dist'
-const apk = 'apps/phone/android/app/build/outputs/apk/release'
+const apk = 'apps/desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release'
 const linux = 'apps/desktop/src-tauri/target/release/bundle'
 
 const parts: Record<string, () => Row[]> = {
   code: () => [
     count('Lines, engine', linesIn('packages/core')),
     count('Lines, web app', linesIn('apps/web')),
-    count('Lines, phone app', linesIn('apps/phone')),
-    count('Lines, shared by both', linesIn('packages/app', 'packages/themes')),
-    count('Lines, server and desktop', linesIn('apps/server', 'apps/desktop')),
+    count('Lines, logic of the screens', linesIn('packages/app', 'packages/themes')),
+    count('Lines, server, Linux and Android', linesIn('apps/server', 'apps/desktop')),
     ...exceptions(),
     duplicated(),
     count('Packages in pnpm-lock.yaml', matches('pnpm-lock.yaml', /^ {2}\S.*:\n {4}resolution:/gm)),
@@ -103,10 +99,6 @@ const parts: Record<string, () => Row[]> = {
       size('Web app, all files', bytes(filesIn(web)), sizes.webAll),
     ]
   },
-  phone: () => [
-    size('Phone app, code (compressed)', packed([`${phone}/main.lynx.bundle`]), sizes.phoneCode),
-    size('Phone app, pictures', bytes(filesIn(`${phone}/static`)), sizes.phonePictures),
-  ],
   android: () => [size('Android app, .apk', bytes(filesIn(apk, '.apk')), sizes.apk)],
   linux: () => [
     size('Linux app, .deb', bytes(filesIn(`${linux}/deb`, '.deb')), sizes.deb),
@@ -160,7 +152,7 @@ function sources(...folders: string[]) {
   return run('git', 'ls-files', ...folders)
     .split('\n')
     .filter(
-      (file) => /\.([cm]?[jt]sx?|css|html|rs|kts?)$/.test(file) && !/\/(test|gen)\//.test(file),
+      (file) => /\.([cm]?[jt]sx?|css|html|rs|kts?)$/.test(file) && !/\/(test|buildSrc)\//.test(file),
     )
     .filter((file) => existsSync(file))
 }

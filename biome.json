@@ -86,29 +86,7 @@
       }
     },
     {
-      "includes": ["apps/phone/**"],
-      "linter": {
-        "domains": {
-          "react": "recommended"
-        },
-        "rules": {
-          "suspicious": {
-            "noUnknownAtRules": {
-              "level": "error",
-              "options": {
-                "ignore": ["tailwind"]
-              }
-            }
-          }
-        }
-      }
-    },
-    {
       "includes": [
-        "apps/phone/src/reading/List.tsx",
-        "apps/phone/src/web/dates.ts",
-        "apps/phone/src/web/text.ts",
-        "apps/phone/src/web/url.ts",
         "apps/web/src/client/demo/ai.ts",
         "apps/web/src/client/demo/seed.ts",
         "apps/web/src/plugins/host.tsx",
@@ -132,8 +110,6 @@
     },
     {
       "includes": [
-        "apps/phone/src/reading/List.tsx",
-        "apps/phone/src/reading/Reader.tsx",
         "apps/server/src/app.ts",
         "apps/web/public/plugin.html",
         "apps/web/src/client/demo/ai.ts",
@@ -155,7 +131,6 @@
     },
     {
       "includes": [
-        "apps/phone/src/reading/Reader.tsx",
         "apps/web/src/app/App.tsx",
         "apps/web/src/style.css",
         "apps/web/src/views/settings/More.tsx"

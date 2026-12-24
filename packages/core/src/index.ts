@@ -34,7 +34,7 @@ export {
 export { type CatalogFeed, languages, topics } from './feed/catalog.ts'
 export type { FeedCandidate } from './feed/discover.ts'
 export { hostOf } from './feed/parse.ts'
-export { type Http, type HttpResponse, httpOver } from './http.ts'
+export { type Http, httpOver } from './http.ts'
 export type { Manifest, Plugin } from './plugins.ts'
 export { isHeld } from './quiet.ts'
 export type { AiChoices, Settings } from './settings.ts'

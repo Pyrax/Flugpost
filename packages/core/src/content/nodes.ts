@@ -3,8 +3,7 @@ import { isSensible } from './nesting.ts'
 
 /**
  * Article HTML is never shown as HTML. It is parsed into this small tree, which keeps only known tags and safe
- * attributes. The web app turns it into React elements and the phone app into Lynx elements, so markup from a feed
- * can never run as code.
+ * attributes. The app turns it into React elements, so markup from a feed can never run as code.
  */
 export type Node = string | Element
 

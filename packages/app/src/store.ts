@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-/** Where values survive a restart: localStorage in a browser, the settings of the app on a phone. */
+/** Where values survive a restart. A test has no localStorage. */
 export interface Keep {
   read(key: string): string | null | undefined
   write(key: string, value: string): void
