@@ -18,18 +18,7 @@ import { useSyncStopped } from '@flugpost/app/sync'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import type { Client, Plugin } from '@flugpost/core'
 import type { Query } from '@tanstack/react-query'
-import {
-  Bell,
-  Blocks,
-  Bookmark,
-  Settings as Gear,
-  House,
-  Inbox,
-  MessageCircle,
-  Rss,
-  ScrollText,
-  Search,
-} from 'lucide-react'
+import { Bell, Blocks, Settings as Gear, MessageCircle, Search } from 'lucide-react'
 import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PluginPage, useNewArticleHooks, usePlugins } from '../plugins/host.tsx'
@@ -75,6 +64,7 @@ import {
 } from './router.ts'
 import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
+import { Tabs, useNav } from './Tabs.tsx'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle } from './title.ts'
 import './voice.ts'
@@ -546,34 +536,6 @@ const SearchHelp = () => (
   </div>
 )
 
-function useNav(route: Route) {
-  const { data } = useData('home.get')
-  const inside = (view: Route['view']) => route.view === view
-  return [
-    { label: t('Home'), icon: House, to: { view: 'home' } as Route, on: inside('home') },
-    {
-      label: t('Unread'),
-      icon: Inbox,
-      to: { view: 'unread' } as Route,
-      on: ['unread', 'all', 'feed', 'folder', 'alerts'].includes(route.view),
-      count: data?.unread,
-    },
-    {
-      label: t('Bookmarks'),
-      icon: Bookmark,
-      to: { view: 'bookmarks' } as Route,
-      on: inside('bookmarks'),
-    },
-    {
-      label: t('Summaries'),
-      icon: ScrollText,
-      to: { view: 'summaries' } as Route,
-      on: inside('summaries'),
-    },
-    { label: t('Feeds'), icon: Rss, to: { view: 'feeds' } as Route, on: inside('feeds') },
-  ]
-}
-
 function Top({ route }: { route: Route }) {
   const { data: notices } = useData('notices.list', { status: 'new' })
   const alerts = notices?.filter(({ kind }) => kind === 'alert').length ?? 0
@@ -638,19 +600,6 @@ function Top({ route }: { route: Route }) {
     </header>
   )
 }
-
-const Tabs = ({ route }: { route: Route }) => (
-  <nav className="tabs" aria-label={t('Main')}>
-    {useNav(route)
-      .slice(0, 5)
-      .map(({ label, icon: Icon, to, on }) => (
-        <a key={pathOf(to)} href={pathOf(to)} aria-current={on ? 'page' : undefined}>
-          <Icon aria-hidden />
-          {label}
-        </a>
-      ))}
-  </nav>
-)
 
 export function Toasts() {
   const list = toasts.use()

@@ -1,5 +1,6 @@
 import { t } from '@flugpost/app/language'
 import { choices, rowParts } from '@flugpost/app/settings'
+import { swipeChoices, swipes } from '@flugpost/app/swipes'
 import { Fragment } from 'react'
 import { Choice, Switch } from '../../ui/index.tsx'
 import { Section, useSettings } from './parts.tsx'
@@ -84,6 +85,32 @@ export function Reading() {
           onChange={(keepDays) => void set({ keepDays })}
         />
       </Section>
+      {matchMedia('(any-pointer: coarse)').matches && <Gestures />}
     </>
+  )
+}
+
+function Gestures() {
+  const choice = swipes.use()
+  return (
+    <Section
+      title={t('With a finger')}
+      about={t(
+        'On Home and in every list. Holding an article shows everything you can do with it, and pulling the page down checks for news.',
+      )}
+    >
+      <Choice
+        label={t('Swipe to the right')}
+        value={choice.right}
+        options={swipeChoices()}
+        onChange={(right) => swipes.set((now) => ({ ...now, right }))}
+      />
+      <Choice
+        label={t('Swipe to the left')}
+        value={choice.left}
+        options={swipeChoices()}
+        onChange={(left) => swipes.set((now) => ({ ...now, left }))}
+      />
+    </Section>
   )
 }

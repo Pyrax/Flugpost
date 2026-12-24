@@ -1,7 +1,8 @@
 /* What only a finger needs. */
 
-/* Going sideways belongs to the row, and up and down to the list. */
-.list .row {
+/* Going sideways belongs to the article, and up and down to the page. */
+.list .row,
+.home :is(.row, .story) {
   touch-action: pan-y;
 }
 .swipe {
@@ -37,6 +38,37 @@
 .swipe > svg {
   width: 1.2rem;
   height: 1.2rem;
+}
+
+/* On a front page, stories lie in boxes with a ground of their own, so the sign lies above all of them. */
+.home > .swipe {
+  z-index: 3;
+  background: color-mix(in oklab, var(--accent) 24%, var(--panel));
+  color: var(--ink);
+}
+.home > .swipe[data-ready] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.swipe-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.5rem 1.25rem;
+  padding: 0.35rem 0.35rem 0.35rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.swipe-hint span {
+  display: block;
+}
+.swipe-hint button {
+  flex: none;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
 }
 
 /* Follows the finger, and turns until letting go counts. */

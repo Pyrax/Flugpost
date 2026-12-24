@@ -1,0 +1,81 @@
+import { useData } from '@flugpost/app/data'
+import { number, t } from '@flugpost/app/language'
+import { useLayoutEffect, useRef } from 'react'
+import { pathOf, type Route } from '../app/router.ts'
+import { Swipes } from './Swipes.tsx'
+
+/** How far the line was moved. It is the same line above the front page and above a list. */
+let moved = 0
+
+/**
+ * Home as the front page, or as a list of everything unread or of one folder. It stands above both on a phone, and above
+ * the lists wherever there is no room for the feeds beside them.
+ */
+export function Filters({ route }: { route: Route }) {
+  const { data } = useData('feeds.list')
+  const { data: notices } = useData('notices.list', { status: 'new' })
+  const line = useRef<HTMLElement>(null)
+  const { view, id } = route
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another choice may be out of sight
+  useLayoutEffect(() => {
+    const box = line.current
+    const chosen = box?.querySelector<HTMLElement>('[aria-current]')
+    if (!box || !chosen) return
+    const start = chosen.offsetLeft - 56
+    const end = chosen.offsetLeft + chosen.offsetWidth + 56 - box.clientWidth
+    box.scrollLeft = Math.min(start, Math.max(end, moved))
+  }, [view, id])
+
+  const feed = view === 'feed' ? data?.feeds.find((feed) => feed.id === id) : undefined
+  const ofFeed = feed && {
+    to: { view: 'feed', id: feed.id } as const,
+    label: feed.title,
+    count: feed.unread,
+  }
+  const folders = (data?.folders ?? []).flatMap((folder) => [
+    { to: { view: 'folder', id: folder.id } as const, label: folder.name, count: folder.unread },
+    ...(ofFeed && feed.folderId === folder.id ? [ofFeed] : []),
+  ])
+  const choices: { to: Route; label: string; count?: number }[] = [
+    { to: { view: 'home' }, label: t('Front page') },
+    { to: { view: 'unread' }, label: t('Unread'), count: data?.unread },
+    ...(ofFeed && !feed.folderId ? [ofFeed] : []),
+    ...folders,
+    { to: { view: 'all' }, label: t('All articles') },
+    {
+      to: { view: 'alerts' },
+      label: t('Alerts'),
+      count: notices?.filter(({ kind }) => kind === 'alert').length,
+    },
+  ]
+  return (
+    <nav
+      ref={line}
+      className="filters"
+      aria-label={t('What to show')}
+      onScroll={({ currentTarget }) => {
+        moved = currentTarget.scrollLeft
+      }}
+    >
+      {choices.map(({ to, label, count }) => (
+        <a
+          key={pathOf(to)}
+          href={pathOf(to)}
+          className="filter"
+          aria-current={to.view === view && to.id === id ? 'page' : undefined}
+        >
+          <span className="truncate">{label}</span>
+          {count ? <span className="count">{number(count)}</span> : null}
+        </a>
+      ))}
+    </nav>
+  )
+}
+
+/** What every front page has besides the stories of its theme. */
+export const HomeTools = () => (
+  <>
+    <Swipes />
+    <Filters route={{ view: 'home' }} />
+  </>
+)

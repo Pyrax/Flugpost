@@ -2,6 +2,7 @@
 @import "./parts.css" layer(components);
 @import "./article.css" layer(components);
 @import "./moves.css" layer(components);
+@import "./filters.css";
 @import "./touch.css";
 
 @theme inline {

@@ -16,15 +16,22 @@ import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react'
 import { cameBack, navigate, type Route } from '../app/router.ts'
 import { IconButton, Loading, Problem, Segments, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
+import { Filters } from './Filters.tsx'
 import { PullToRefresh } from './Pulls.tsx'
 import { Row } from './Row.tsx'
-import { Swipes } from './Swipes.tsx'
+import { SwipeHint, Swipes } from './Swipes.tsx'
 import { shown } from './shown.ts'
 import { Newer } from './trouble.tsx'
 
 export const treeOpen = store(true, 'tree')
 /** Which parts of an article a list shows, and in which order. */
-export function LayoutMenu({ canFilter }: { canFilter: boolean }) {
+export function LayoutMenu({
+  canFilter,
+  onRefresh,
+}: {
+  canFilter: boolean
+  onRefresh: () => void
+}) {
   const run = useRun()
   const unread = onlyUnread.use()
   const { data: settings } = useData('settings.get')
@@ -41,7 +48,12 @@ export function LayoutMenu({ canFilter }: { canFilter: boolean }) {
           checked: unread,
           run: () => onlyUnread.set(!unread),
         },
-        canFilter && 'line',
+        // On a phone there is no button for it, only pulling the list down.
+        matchMedia('(max-width: 820px)').matches && {
+          label: t('Check for new articles'),
+          run: onRefresh,
+        },
+        'line',
         { heading: t('Show') },
         {
           label: t('Title'),
@@ -108,6 +120,7 @@ export function ArticleList({
   const isIdle = route.view === 'search' && !route.id
   const list = useArticles(input, !isIdle, cameBack)
   const refresh = useRefresh(() => navigate({ view: 'feeds' }))
+  const check = () => refresh(route.view === 'feed' ? route.id : undefined)
   const markAll = useMarkAll()
   const marks = useMarks()
   const busy = refreshing.use()
@@ -173,6 +186,7 @@ export function ArticleList({
           <PanelLeft className="size-[1.15rem]" />
         </IconButton>
         {heading ?? <h1 className="head min-w-0 flex-1 truncate text-lg">{title}</h1>}
+        {!heading && route.view !== 'bookmarks' && <Filters route={here} />}
         {busy && busy.total > 4 && (
           <span className="text-muted text-sm tabular-nums" role="status">
             {t('{done} of {total} feeds', busy)}
@@ -181,8 +195,9 @@ export function ArticleList({
         <IconButton
           label={t('Check for new articles')}
           shortcut="r"
+          className="check"
           disabled={Boolean(busy)}
-          onClick={() => void refresh(route.view === 'feed' ? route.id : undefined)}
+          onClick={() => void check()}
         >
           <RefreshCw className={`size-[1.1rem] ${busy ? 'animate-spin' : ''}`} />
         </IconButton>
@@ -196,7 +211,10 @@ export function ArticleList({
             <CheckCheck className="size-[1.15rem]" />
           </IconButton>
         )}
-        <LayoutMenu canFilter={route.view === 'feed' || route.view === 'folder'} />
+        <LayoutMenu
+          canFilter={route.view === 'feed' || route.view === 'folder'}
+          onRefresh={() => void check()}
+        />
       </header>
       {route.view === 'bookmarks' && (
         <div className="flex-none px-4 pt-3 pb-1">
@@ -215,7 +233,7 @@ export function ArticleList({
         </div>
       )}
       <div ref={scroller} className="pane-scroll relative">
-        <Swipes articles={articles} />
+        <Swipes />
         <div className="sticky top-2 z-2 grid h-0 justify-items-center">
           <PullToRefresh
             box={() => scroller.current}
@@ -234,30 +252,30 @@ export function ArticleList({
           <Loading />
         ) : list.isError ? (
           <Problem error={list.error} retry={() => void list.refetch()} />
-        ) : articles.length === 0 ? (
-          empty
         ) : (
-          articles.map((article) => {
-            const name = showDays ? dayName(article.publishedAt) : ''
-            const heading = name !== day
-            day = name
-            return (
-              <Fragment key={article.id}>
-                {heading && <h2 className="day">{name}</h2>}
-                <Row
-                  article={article}
-                  list={here}
-                  outlet={route.view === 'feed' ? undefined : outlets.get(article.feedId)}
-                  show={settings?.list ?? plainRow}
-                  open={article.id === route.article}
-                  fresh={Boolean(home?.since && article.fetchedAt > home.since)}
-                  alert={alerts.has(article.id)}
-                  underDay={showDays}
-                />
-              </Fragment>
-            )
-          })
+          articles.length === 0 && empty
         )}
+        {articles.map((article, index) => {
+          const name = showDays ? dayName(article.publishedAt) : ''
+          const heading = name !== day
+          day = name
+          return (
+            <Fragment key={article.id}>
+              {heading && <h2 className="day">{name}</h2>}
+              <Row
+                article={article}
+                list={here}
+                outlet={route.view === 'feed' ? undefined : outlets.get(article.feedId)}
+                show={settings?.list ?? plainRow}
+                open={article.id === route.article}
+                fresh={Boolean(home?.since && article.fetchedAt > home.since)}
+                alert={alerts.has(article.id)}
+                underDay={showDays}
+              />
+              {index === Math.min(1, articles.length - 1) && <SwipeHint />}
+            </Fragment>
+          )
+        })}
         {list.isFetchingNextPage && (
           <div className="grid place-items-center p-5 text-muted">
             <Spinner />
