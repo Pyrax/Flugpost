@@ -1,4 +1,5 @@
 import { breathe } from './breathe.ts'
+import { beginning } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, marks, runAll, type Statement } from './db.ts'
@@ -142,7 +143,7 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
         old &&
         !isMail(feed.id) &&
         (old.title !== article.title ||
-          old.content !== article.content.slice(0, maxContent) ||
+          old.content !== beginning(article.content, maxContent) ||
           old.feedId !== feed.id)
       )
     }),
@@ -198,7 +199,7 @@ function insertion(
         article.url ?? null,
         article.title,
         article.excerpt,
-        article.content.slice(0, maxContent),
+        beginning(article.content, maxContent),
         article.author ?? null,
         article.imageUrl ?? null,
         lang ?? null,
@@ -230,7 +231,7 @@ function correction(article: Incoming, feedId: string): Statement[] {
         article.url ?? null,
         article.title,
         article.excerpt,
-        article.content.slice(0, maxContent),
+        beginning(article.content, maxContent),
         article.words,
         JSON.stringify(article.tags),
         ...[article.author, article.imageUrl].flatMap((value) => [

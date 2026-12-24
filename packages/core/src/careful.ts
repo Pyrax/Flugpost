@@ -21,6 +21,10 @@ export interface Disk {
   write(path: string, content: string): Promise<void>
 }
 
+/** Only the beginning of this very text is there, because the app was ended while it wrote. */
+const isCutOff = (there: string, content: string) =>
+  there !== content && content.startsWith(there.replace(/\ufffd+$/, ''))
+
 /**
  * Writes a file without ever touching the work of a person. A file that was changed, moved or deleted since Flugpost
  * wrote it belongs to them now, and so does a file that was there before. Tells whether something was written.
@@ -38,15 +42,15 @@ export async function writeCarefully(
   const known = await log.find(source.id)
   if (known) {
     const there = await disk.read(known.path)
-    return there !== undefined && hashId(there) === known.hash && there !== content
-      ? write(known.path)
-      : false
+    // Android may have ended the app while it wrote. Then the file is empty.
+    const isOurs = there === '' || (there !== undefined && hashId(there) === known.hash)
+    return isOurs && there !== content ? write(known.path) : false
   }
   // Another device may have written this article into the same vault.
   const mark = /^(source|kind): .+$/m.exec(content)?.[0]
   for (const place of [path, otherPath]) {
     const there = await disk.read(place)
-    if (there === undefined) return write(place)
+    if (there === undefined || isCutOff(there, content)) return write(place)
     if (mark && there.includes(mark)) {
       await log.keep(source.id, place, there === content ? hashId(content) : '')
       return false

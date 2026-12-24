@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
-import { first } from '../db.ts'
+import { first, type Statement } from '../db.ts'
+import { retry } from '../deliver.ts'
 import { newId } from '../id.ts'
 import { mayAnnounce, saysOutside } from '../mail/privacy.ts'
 import { applyMutes, tryRule } from '../muting.ts'
@@ -122,9 +123,12 @@ const updateSettings = command({
   input: settingsPatch,
   async run({ db, userId, now, changed }, input) {
     const time = now()
-    const statements = settingRows(input).map(([key, value]) =>
+    const statements: Statement[] = settingRows(input).map(([key, value]) =>
       writeValue(userId, key, value, time),
     )
+    // Whoever chooses the folder again after a problem waits for the files that are missing.
+    if (input.markdown?.folder)
+      statements.push(retry(userId, `folder:${input.markdown.folder}`, time))
     if (statements.length > 0) await db.batch(statements)
     changed('settings', 'articles')
     return readSettings(db, userId)
