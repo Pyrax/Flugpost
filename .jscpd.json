@@ -1,0 +1,15 @@
+{
+  "path": ["apps", "packages"],
+  "format": ["typescript", "tsx", "javascript", "css", "rust", "kotlin"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/dist-demo/**",
+    "**/target/**",
+    "**/gen/**",
+    "**/test/**"
+  ],
+  "minTokens": 70,
+  "threshold": 0.5,
+  "reporters": ["ai"]
+}

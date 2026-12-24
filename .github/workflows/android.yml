@@ -1,7 +1,11 @@
-# Builds the Android app when someone asks for it. The result is attached to the run.
+# Builds the Android app when someone asks for it, and when its libraries change, which are most of its size.
+# The result is attached to the run.
 name: Android
 
 on:
+  push:
+    branches: [main]
+    paths: [apps/phone/android/app/build.gradle.kts, .github/workflows/android.yml]
   workflow_dispatch:
   workflow_call:
 
@@ -43,3 +47,4 @@ jobs:
         with:
           name: flugpost-android
           path: apps/phone/android/app/build/outputs/apk/release/*.apk
+      - run: node scripts/measure.ts android

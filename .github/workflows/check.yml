@@ -1,4 +1,5 @@
 # Runs on every push and takes about a minute. Pushes that only change texts are skipped.
+# The page of a run shows the sizes of the apps and the complexity of the code, see docs/quality.md.
 name: Check
 
 on:
@@ -30,3 +31,4 @@ jobs:
       - run: pnpm types
       - run: pnpm test
       - run: pnpm e2e
+      - run: pnpm measure

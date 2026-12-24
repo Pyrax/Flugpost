@@ -1,0 +1,27 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": true,
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.ts"],
+      "ignoreDependencies": ["jscpd"]
+    },
+    "apps/web": {
+      "entry": ["public/**/*.js"]
+    },
+    "apps/phone": {
+      "entry": ["src/index.tsx", "lynx.config.ts", "postcss.config.mjs"],
+      "ignoreDependencies": ["react"]
+    },
+    "apps/server": {
+      "entry": ["src/worker.ts"]
+    },
+    "packages/core": {
+      "entry": ["scripts/*.ts"],
+      "includeEntryExports": true
+    },
+    "packages/*": {
+      "includeEntryExports": true
+    }
+  }
+}

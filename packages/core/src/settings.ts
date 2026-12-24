@@ -177,7 +177,6 @@ export const settingsShape = {
 
 export const settingsSchema = z.object(settingsShape)
 export type Settings = z.infer<typeof settingsSchema>
-export type SettingKey = keyof Settings
 
 type DeepPartial<T> = T extends (infer Item)[]
   ? Item[]

@@ -15,13 +15,14 @@
     "build": "pnpm --filter @flugpost/web build && pnpm --filter @flugpost/server build",
     "start": "pnpm --filter @flugpost/server start",
     "deploy": "pnpm dlx wrangler@4.177.0 deploy",
-    "check": "biome check .",
+    "check": "biome check --error-on-warnings . && knip && node scripts/measure.ts code",
     "fix": "biome check --write .",
     "types": "pnpm -r --parallel types",
     "check:catalog": "node packages/core/scripts/catalog.ts",
     "docs": "node packages/core/scripts/connectors.ts",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "measure": "pnpm --filter @flugpost/web --filter @flugpost/phone build && node scripts/measure.ts web phone"
   },
   "cloudflare": {
     "bindings": {
@@ -34,6 +35,8 @@
     "@biomejs/biome": "2.6.12",
     "@playwright/test": "1.66.1",
     "@types/node": "^22.19.0",
+    "jscpd": "5.4.4",
+    "knip": "6.58.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
