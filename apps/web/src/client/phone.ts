@@ -7,6 +7,8 @@ let notices: NoticeState = 'ask'
 
 const report = (error: unknown) => console.error('Flugpost:', error)
 
+const save = (name: string, text: string) => ask<void>('save_file', { name, text })
+
 const phone: Platform = {
   kind: 'phone',
   async pickFolder() {
@@ -18,7 +20,7 @@ const phone: Platform = {
       .split(':')
       .at(-1) || address,
   files: {
-    save: (name, text) => ask('save_file', { name, text }),
+    save,
     pick: (several) => ask('pick_files', { several }),
   },
   openLink: (address) => void ask('open_link', { address }).catch(report),
@@ -45,8 +47,23 @@ const voice = {
 const share: Navigator['share'] = ({ title, url } = {}) =>
   ask('share', { text: [title, url].filter(Boolean).join('\n') })
 
-/** What the page can do in the app on Android. */
-export function startPhone(): void {
+/** An iPhone lends its voices and its share menu to the page itself. */
+const iphone: Platform = {
+  kind: 'phone',
+  files: { save },
+  openLink: phone.openLink,
+  // The app stands still as soon as nobody sees it, so it would never have any.
+  notify() {},
+  noticeState: () => 'never',
+  mayNotify: async () => false,
+}
+
+/** What the page can do in the app on a phone. */
+export function startPhone(isIphone: boolean): void {
+  if (isIphone) {
+    setPlatform(iphone)
+    return
+  }
   setPlatform(phone)
   setVoice(voice)
   Object.assign(navigator, { share })

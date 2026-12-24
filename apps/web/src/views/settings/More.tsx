@@ -159,9 +159,11 @@ export function MarkdownSettings() {
     settings?.markdown.vault ?? '',
     (next) => void set({ markdown: { vault: next } }),
   )
+  const browserFolder = useBrowserFolder()
   if (!settings || !me) return <Loading />
   const { markdown } = settings
   const { kind, nameFolder, pickFolder } = platform()
+  const canSave = me.can.folder || (kind !== 'phone' && browserFolder.supported)
   const choose = async () => {
     const chosen = await pickFolder?.(t('Folder for Markdown files'))
     if (chosen) await set({ markdown: { folder: chosen } })
@@ -171,7 +173,9 @@ export function MarkdownSettings() {
       <Section
         title={t('Save as Markdown files')}
         about={t(
-          'Bookmarks, notes and summaries become plain files with title, source, date and tags at the top. Obsidian and other programs read them directly.',
+          canSave
+            ? 'Bookmarks, notes and summaries become plain files with title, source, date and tags at the top. Obsidian and other programs read them directly.'
+            : 'Flugpost cannot write into a folder here. What you choose counts for single files and for your connections.',
         )}
       >
         {me.can.folder && nameFolder && (
@@ -217,11 +221,13 @@ export function MarkdownSettings() {
           checked={markdown.fullText}
           onChange={(fullText) => void set({ markdown: { fullText } })}
         />
-        <Switch
-          label={t('Save summaries too')}
-          checked={markdown.summaries}
-          onChange={(summaries) => void set({ markdown: { summaries } })}
-        />
+        {canSave && (
+          <Switch
+            label={t('Save summaries too')}
+            checked={markdown.summaries}
+            onChange={(summaries) => void set({ markdown: { summaries } })}
+          />
+        )}
         <Words
           label={t('Tags')}
           placeholder={t('Add a tag')}

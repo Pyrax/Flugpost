@@ -1,9 +1,12 @@
 import { z } from 'zod'
+import { providers } from './ai/providers.ts'
 import { textOf } from './content/whole.ts'
 import { UserError } from './context.ts'
-import type { Db } from './db.ts'
+import { type Db, marks } from './db.ts'
 import { realId } from './id.ts'
 import { pluginsKey } from './plugins.ts'
+
+export const phoneModels = providers.filter(({ kind }) => kind === 'device').map(({ name }) => name)
 
 /**
  * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password or API key.
@@ -182,8 +185,10 @@ function readAll(db: Db, userId: string, now: number, days: number) {
       [userId],
     ),
     db.all<Row>(
-      'SELECT * FROM ai_texts WHERE user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1500',
-      [userId, today - 14 * 86_400_000],
+      // What the small AI of a phone left alone, a larger one on another device may still improve.
+      `SELECT * FROM ai_texts WHERE user_id = ? AND created_at > ? AND NOT (prompt = '' AND content IS NULL AND model IN (${marks(phoneModels.length)}))
+        ORDER BY created_at DESC LIMIT 1500`,
+      [userId, today - 14 * 86_400_000, ...phoneModels],
     ),
     db.all<Row>(
       "SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR deleted = 1)",

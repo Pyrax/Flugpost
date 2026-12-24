@@ -8,7 +8,7 @@ import { copyId, realId } from './id.ts'
 import { ruleSpec } from './rules.ts'
 import { indexStatement } from './search.ts'
 import { settingRows } from './settings.ts'
-import { addedTime, isPrivate, type Snapshot } from './snapshot.ts'
+import { addedTime, isPrivate, phoneModels, type Snapshot } from './snapshot.ts'
 
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
@@ -264,25 +264,33 @@ async function bookmarkStatements(
 }
 
 const aiTextStatements = (userId: string, texts: Snapshot['aiTexts']): Statement[] =>
-  texts.map((text) => ({
-    sql: `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, content, content_model, content_prompt,
+  texts.flatMap((text) => [
+    {
+      // The small AI of this phone left it alone. What another one says about it is better.
+      sql: `DELETE FROM ai_texts WHERE user_id = ? AND article_id = ? AND prompt = '' AND content IS NULL
+        AND model IN (${marks(phoneModels.length)})`,
+      params: [userId, text.id, ...phoneModels],
+    },
+    {
+      sql: `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, content, content_model, content_prompt,
       created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
       content = coalesce(content, excluded.content), content_model = coalesce(content_model, excluded.content_model),
       content_prompt = coalesce(content_prompt, excluded.content_prompt)`,
-    params: [
-      userId,
-      text.id,
-      text.title,
-      text.excerpt,
-      text.reason,
-      text.model,
-      text.prompt,
-      text.content,
-      text.contentModel,
-      text.contentPrompt,
-      text.createdAt,
-    ],
-  }))
+      params: [
+        userId,
+        text.id,
+        text.title,
+        text.excerpt,
+        text.reason,
+        text.model,
+        text.prompt,
+        text.content,
+        text.contentModel,
+        text.contentPrompt,
+        text.createdAt,
+      ],
+    },
+  ])
 
 const summaryStatements = (userId: string, summaries: Snapshot['summaries']): Statement[] =>
   summaries.map((summary) => ({

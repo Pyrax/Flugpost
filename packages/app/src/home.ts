@@ -228,7 +228,7 @@ export function useHome(
     () =>
       new Set(
         notices
-          ?.filter(({ kind, status }) => kind === 'alert' && status !== 'held')
+          ?.filter(({ kind, status }) => kind === 'alert' && ['new', 'seen'].includes(status))
           .map(({ articleId }) => articleId),
       ),
     [notices],

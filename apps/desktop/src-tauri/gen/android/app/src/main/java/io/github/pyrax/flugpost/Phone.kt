@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.core.app.ActivityCompat
@@ -21,6 +22,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.util.concurrent.Executors
+import kotlinx.coroutines.launch
 
 /** What Android does for the page, see apps/web/src/client/phone.ts. */
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notes")])
@@ -179,6 +181,43 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         val uri = result.data?.data
         if (uri != null) activity.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) }
         null
+    }
+
+    @Command
+    fun aiLook(invoke: Invoke) = askAi(invoke) { Ai.look(activity.applicationContext) }
+
+    @Command
+    fun aiLoad(invoke: Invoke) {
+        Ai.load(activity.applicationContext)
+        invoke.resolve()
+    }
+
+    @Command
+    fun aiAsk(invoke: Invoke) {
+        val args = invoke.getArgs()
+        // Older models take no instructions apart from the question.
+        val question = "${args.getString("system")}\n\n<text>\n${args.getString("text")}\n</text>"
+        askAi(invoke) { Ai.ask(activity.applicationContext, question, args.getInt("maxTokens")) }
+    }
+
+    /** While someone waits for the AI, because it stops when the screen goes dark. */
+    @Command
+    fun stayAwake(invoke: Invoke) {
+        val isOn = invoke.getArgs().getBoolean("on")
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        activity.runOnUiThread { if (isOn) activity.window.addFlags(flag) else activity.window.clearFlags(flag) }
+        invoke.resolve()
+    }
+
+    /** The engine waits for every answer, so there always has to be one. */
+    private fun askAi(invoke: Invoke, work: suspend () -> Any) {
+        Ai.scope.launch {
+            try {
+                invoke.resolveObject(work())
+            } catch (error: Throwable) {
+                invoke.reject(error.message ?: "The AI of this phone could not answer.")
+            }
+        }
     }
 
     private fun later(invoke: Invoke, work: () -> Any?) = files.execute {

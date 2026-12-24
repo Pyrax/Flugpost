@@ -2,6 +2,7 @@ import { noUse } from './ai/answer.ts'
 import { askFor } from './ai/ask.ts'
 import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
+import { isSmall } from './ai/device.ts'
 import { hasBudget } from './ai/usage.ts'
 import { firstLine } from './content/markdown.ts'
 import { type Context, UserError } from './context.ts'
@@ -139,8 +140,9 @@ async function mostImportant<T extends Story & { score: number }>(
   stories: T[],
   limit: number,
 ): Promise<T[]> {
-  if (stories.length <= limit || !(await modelFor(context, context.userId, 'decisions')))
-    return stories.slice(0, limit)
+  const judge = await modelFor(context, context.userId, 'decisions')
+  // A phone would take minutes for so many.
+  if (stories.length <= limit || !judge || isSmall(judge)) return stories.slice(0, limit)
   const answers = await decide(
     context,
     context.userId,

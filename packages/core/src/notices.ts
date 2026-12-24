@@ -5,7 +5,8 @@ import { newId } from './id.ts'
 import { isQuiet } from './quiet.ts'
 import { readSettings, readValue, saveValue, writeValue } from './settings.ts'
 
-export type NoticeStatus = 'new' | 'seen' | 'held' | 'asking' | 'rejected'
+/** held: over the maximum of the day. unsure: the AI had no clear answer. Both are listed, and nobody is told. */
+export type NoticeStatus = 'new' | 'seen' | 'held' | 'unsure' | 'asking' | 'rejected'
 
 interface NoticeInput {
   userId: string

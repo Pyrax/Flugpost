@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { DeviceAi } from './ai/device.ts'
 import type { CloudKind, Registration } from './clouds/types.ts'
 import type { Db } from './db.ts'
 import type { Http } from './http.ts'
@@ -19,6 +20,8 @@ export interface Host {
    * Hosts add `programLimits` to the environment.
    */
   runProgram?(program: string, args: string[], input: string): Promise<string>
+  /** The AI that a phone brings along. Without a window there is none, because it only answers while the app is open. */
+  deviceAi?: DeviceAi
   /** Some hosts allow only a few requests each time they wake up. This many feeds and this many pages are visited then. */
   visitsAtOnce?: number
   /** Pictures from here are shown although the address is on this computer. The demo brings its own. */

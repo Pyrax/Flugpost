@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { parseRoute, pathOf, views } from '../../app/src/route.ts'
 import { guide, inShort, pagesOf } from '../src/ai/about.ts'
+import type { Host } from '../src/index.ts'
 import { fakeAi, rss, setup } from './setup.ts'
 
 const root = join(import.meta.dirname, '../../..')
@@ -31,6 +32,13 @@ test('names only what is on the screen', () => {
     // Did you rename or remove something? Then change its line in src/ai/about.ts too.
     expect(names.filter((name) => !onScreen.has(name))).toEqual([])
   }
+})
+
+test('knows what an iPhone cannot do', () => {
+  const deviceAi = { provider: 'apple-intelligence' } as Host['deviceAi']
+  const text = guide({ host: { kind: 'phone', deviceAi }, role: 'owner' })
+  expect(text).toContain('looks for news only while it is open')
+  expect(text).not.toContain('the Android app')
 })
 
 test('knows every page and leads to no other', () => {

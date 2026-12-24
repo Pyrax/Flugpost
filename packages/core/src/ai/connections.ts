@@ -22,6 +22,8 @@ interface Assignment {
 export interface AiConfig {
   connections: Connection[]
   roles: Partial<Record<AiRole, Assignment>>
+  /** Who writes texts again when the AI of the phone is switched off. */
+  textsWithoutPhone?: Assignment
   /** For shared connections: how many tokens each person may use a month. */
   monthlyTokens?: number
 }

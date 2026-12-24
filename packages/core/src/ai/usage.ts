@@ -2,6 +2,7 @@ import { type System, UserError } from '../context.ts'
 import { first, type Statement } from '../db.ts'
 import { readSettings } from '../settings.ts'
 import { type Model, readShared } from './connections.ts'
+import { isSmall } from './device.ts'
 
 export interface Usage {
   input: number
@@ -55,6 +56,7 @@ async function limitReached(
   userId: string,
   target: Model,
 ): Promise<'own' | 'shared' | undefined> {
+  if (isSmall(target)) return undefined
   const { ai } = await readSettings(system.db, userId)
   if (ai.monthlyTokens > 0 && (await tokensThisMonth(system, userId)) >= ai.monthlyTokens)
     return 'own'
@@ -84,6 +86,6 @@ interface UsageRow extends Required<Usage> {
 export const usageThisMonth = (system: System, userId: string) =>
   system.db.all<UsageRow>(
     `SELECT model, purpose, sum(calls) AS calls, sum(input) AS input, sum(output) AS output, sum(cost) AS cost
-      FROM ai_usage WHERE user_id = ? AND month = ? GROUP BY model, purpose ORDER BY sum(input + output) DESC`,
+      FROM ai_usage WHERE user_id = ? AND month = ? GROUP BY model, purpose HAVING sum(input + output) > 0 ORDER BY sum(input + output) DESC`,
     [userId, monthOf(system.now())],
   )

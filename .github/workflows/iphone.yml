@@ -1,0 +1,31 @@
+# Builds the iPhone app when someone asks for it. Only a Mac can do that, and GitHub lends one.
+# Nobody has signed the result, see docs/development.md for how it gets onto an iPhone.
+name: iPhone
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: pnpm }
+      - run: rustup target add aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/desktop/src-tauri, key: iphone }
+      - run: pnpm install --frozen-lockfile --filter @flugpost/desktop --filter @flugpost/web...
+      - run: pnpm --filter @flugpost/desktop iphone
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          DROPBOX_CLIENT_ID: ${{ secrets.DROPBOX_CLIENT_ID }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+      - uses: actions/upload-artifact@v6
+        with: { name: flugpost-iphone, path: apps/desktop/src-tauri/gen/apple/build/arm64/*.ipa }
