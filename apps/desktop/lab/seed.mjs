@@ -15,7 +15,7 @@ registerHooks({
     return { ...loaded, source }
   },
 })
-const { startEngine } = await import('../../web/src/client/demo/seed.ts')
+const { openDemo } = await import('../../web/src/client/demo/seed.ts')
 
 const file = process.argv[2]
 const raw = new DatabaseSync(file)
@@ -30,16 +30,21 @@ const db = {
     raw.exec('COMMIT')
   },
 }
-await startEngine({
-  db,
-  empty: false,
+const demo = await openDemo(db)
+await demo.fill()
+await demo.client.call('settings.update', {
+  theme: 'altitude',
+  mode: 'light',
+  sounds: false,
   // Otherwise nothing is told in the night, and the emulators live in London.
-  settings: { theme: 'altitude', mode: 'light', sounds: false, notifications: { quiet: false } },
+  notifications: { quiet: false },
 })
 // The same with a feed that is due and takes its time, and with nothing else to tell about.
 if (process.argv[3])
   raw.exec(`UPDATE feeds SET fetch_url = 'http://10.0.2.2:8083/feed.xml', next_fetch_at = 0 WHERE title = 'Orbit Report';
     UPDATE notices SET status = 'seen'`)
+const { n } = raw.prepare('SELECT count(*) AS n FROM articles').get()
+if (n < 50) throw new Error(`only ${n} articles`)
 raw.exec('PRAGMA wal_checkpoint(TRUNCATE)')
 raw.close()
 process.exit(0)
