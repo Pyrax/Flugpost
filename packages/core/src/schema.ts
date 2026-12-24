@@ -175,6 +175,12 @@ export const migrations: string[][] = [
     'ALTER TABLE notices ADD COLUMN mails TEXT',
     'ALTER TABLE notices ADD COLUMN outside TEXT',
   ],
+  // The articles whose page is still to be asked for a picture or a teaser. Without it, every minute would go through
+  // all articles of two days, which is most of what a day may read on Cloudflare. The condition is that of `fillGaps`.
+  [
+    `CREATE INDEX articles_with_gaps ON articles (published_at)
+      WHERE looked_up = 0 AND (image_url IS NULL OR image_small = 1 OR excerpt = '')`,
+  ],
   [
     // Every visit plans the next one, and an index would make that two changes. There are only some hundred feeds.
     'DROP INDEX feeds_due',

@@ -61,6 +61,6 @@ export function useFiles(of: 'articleId' | 'summaryId') {
   }
 }
 
-async function copy(text: string, done: string) {
+export async function copy(text: string, done: string) {
   if (await toClipboard(text)) toast(done)
 }

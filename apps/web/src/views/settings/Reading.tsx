@@ -8,8 +8,7 @@ import { isTouch } from '../../app/platform.ts'
 import { Choice, Switch } from '../../ui/index.tsx'
 import { Section } from './parts.tsx'
 
-/** Computers have no need to tell. On a phone it matters. */
-const cannotTell = !tellsNetwork() && isTouch()
+const cannotTell = !tellsNetwork()
 
 const hintFor = (minutes: number, isOnServer: boolean) =>
   minutes > 0
@@ -74,8 +73,8 @@ export function Reading() {
           label={t('Load pictures in articles')}
           hint={
             settings.pictures === 'wifi' && cannotTell
-              ? t('This browser does not tell whether it is on Wi-Fi, so they always load.')
-              : t('The title picture always loads, and a tap loads any that waits.')
+              ? t('This device does not tell whether it is on Wi-Fi, so they always load.')
+              : t('The title picture always loads, and any other as soon as you choose it.')
           }
           value={settings.pictures}
           options={choices.pictures()}
@@ -89,7 +88,11 @@ export function Reading() {
         />
         <Switch
           label={t('Open articles on their website')}
-          hint={t('Hold an article to open it here instead.')}
+          hint={t(
+            isTouch()
+              ? 'Hold an article to open it here instead.'
+              : 'The three dots on an article still open it here.',
+          )}
           checked={settings.openOriginal}
           onChange={(openOriginal) => void set({ openOriginal })}
         />

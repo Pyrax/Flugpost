@@ -26,10 +26,18 @@ use tokio_rustls::{
 #[serde(rename_all = "camelCase")]
 pub enum Wish {
     /// Answers with the number of the line.
-    Open { host: String, port: u16 },
+    Open {
+        host: String,
+        port: u16,
+    },
     /// Says the text, if there is any, and answers with what comes next.
-    Talk { line: u32, text: String },
-    Close { line: u32 },
+    Talk {
+        line: u32,
+        text: String,
+    },
+    Close {
+        line: u32,
+    },
 }
 
 struct Line {

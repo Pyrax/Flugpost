@@ -250,7 +250,7 @@ function Background() {
     <Section title={t('In the background')}>
       <Switch
         label={t('Keep looking for news when the window is closed')}
-        hint={t('Flugpost stays in the tray. Quit it there.')}
+        hint={t('Flugpost stays in the tray. Quit it there or with Ctrl+Q.')}
         checked={state.background}
         onChange={(background) =>
           void change(background ? { background } : { background, autostart: false })
