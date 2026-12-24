@@ -4,16 +4,19 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { type Mode, palettes, themeOf, themes } from '@flugpost/themes'
 import { thumbs } from '@flugpost/themes/thumbs'
 import { Check, Volume2 } from 'lucide-react'
+import { useNarrow } from '../../app/platform.ts'
 import { preview } from '../../app/sound.ts'
 import { colorsOf, look, mode } from '../../app/theme.ts'
 import { Choice, cx, IconButton, Segments, Switch, soft } from '../../ui/index.tsx'
 import { Section } from './parts.tsx'
+import './appearance.css'
 
 /** Small pictures of the themes. Used here and when someone starts. */
 export function ThemePicker() {
   const { settings, set } = useSettings()
   const { data: plugins } = useData('plugins.list')
   const now: Mode = mode.use()
+  const size = useNarrow() ? 'phone' : 'wide'
   if (!settings) return null
   const own = plugins?.filter(({ enabled, theme }) => enabled && theme) ?? []
   const options = [
@@ -40,7 +43,7 @@ export function ThemePicker() {
     }),
   ]
   return (
-    <fieldset className="grid grid-cols-1 gap-4 py-3 sm:grid-cols-2 lg:grid-cols-3">
+    <fieldset className="grid grid-cols-2 gap-3 py-3 min-[560px]:max-[820px]:grid-cols-3 min-[821px]:grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] min-[821px]:gap-4">
       <legend className="sr-only">{t('Theme')}</legend>
       {options.map(({ id, name, about, theme, colors }) => {
         const chosen = settings.theme === id
@@ -55,18 +58,16 @@ export function ThemePicker() {
                 onChange={() => void set({ theme: id })}
               />
               <span className="theme-thumb" style={colorsOf({ ...theme[now], ...colors })}>
-                <img {...soft(thumbs[theme.id][now])} alt="" />
+                <img {...soft(thumbs[theme.id][now][size])} alt="" />
               </span>
-              <span className="flex items-center gap-2 px-4 pt-3 font-semibold">
+              <span className="theme-name">
                 {name} {chosen && <Check aria-hidden className="size-4 text-accent" />}
               </span>
-              <span className="block px-4 pt-0.5 pb-3.5 pe-12 text-muted text-sm leading-snug">
-                {about}
-              </span>
+              <span className="theme-about">{about}</span>
             </label>
             <IconButton
               label={t('Hear {name}', { name })}
-              className="!absolute end-1.5 bottom-1.5 text-muted"
+              className="theme-sound !absolute text-muted"
               onClick={() => preview(theme.id)}
             >
               <Volume2 className="size-[1.15rem]" />
@@ -122,6 +123,7 @@ export function Appearance() {
             value={settings.mode}
             options={choices.mode()}
             onChange={(mode) => void set({ mode })}
+            className="segments-tabs"
           />
         </div>
         <Choice
@@ -157,9 +159,11 @@ export function Appearance() {
               step={0.05}
               defaultValue={settings.volume}
               className="w-52 max-w-full accent-accent"
-              onChange={(event) => {
-                const volume = Number(event.target.value)
-                void set({ volume }).then(() => preview(look.get().theme))
+              // With `onChange` every step on the way would be saved and heard, all sounds at once.
+              ref={(slider) => {
+                if (!slider) return
+                slider.onchange = () =>
+                  void set({ volume: Number(slider.value) }).then(() => preview(look.get().theme))
               }}
             />
           </div>

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { renderSVG } from 'uqr'
 import { platform } from '../../app/platform.ts'
 import { Button, Dialog, Field, Switch, useConfirm } from '../../ui/index.tsx'
+import { once } from '../../ui/once.ts'
 import { isLocal, Section, ToCopy } from './parts.tsx'
 import { SyncPlace } from './Sync.tsx'
 
@@ -24,13 +25,15 @@ function ConnectPhone({ address }: { address: string }) {
   )
   useEffect(() => {
     if (!isUsed) return
-    toast(t('Your phone is connected'))
+    toast(t('The app is connected'))
     setOffer(undefined)
   }, [isUsed])
   return (
     <Section
       title={t('Phone')}
-      about={t('Scan a code with the camera of your phone, and both show the same.')}
+      about={t(
+        'Scan a code with the camera of your phone, and both show the same. The app for Linux connects with the same code.',
+      )}
     >
       <div className="grid justify-items-start gap-3 py-3">
         {isOnlyHere && (
@@ -70,7 +73,9 @@ function ConnectPhone({ address }: { address: string }) {
               src={`data:image/svg+xml,${encodeURIComponent(renderSVG(connectAddress(address, offer.code), { border: 3 }))}`}
             />
             <details>
-              <summary className="cursor-pointer text-muted">{t('Without a camera')}</summary>
+              <summary className="cursor-pointer text-muted">
+                {t('Without a camera, or on a computer')}
+              </summary>
               <p className="mt-2 leading-relaxed">
                 {t('In the app, open Settings, Sync, Flugpost server and enter:')}
               </p>
@@ -107,14 +112,13 @@ export function Devices() {
       >
         <form
           className="flex items-end gap-2 py-3"
-          onSubmit={async (event) => {
-            event.preventDefault()
+          onSubmit={once(async () => {
             const result = await run('accounts.addDevice', { name })
             if (!result) return
             setKey(result.key)
             setName('')
             void refetch()
-          }}
+          })}
         >
           <Field
             className="flex-1"
@@ -183,15 +187,14 @@ function Password({ name }: { name: string }) {
     <Section title={t('Account')} about={t('Signed in as {name}', { name })}>
       <form
         className="grid max-w-md gap-3 py-3"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           if ((await run('accounts.changePassword', { current, next, devices })) === false) return
           setCurrent('')
           setNext('')
           // Other browsers were signed out by this.
           void queries.invalidateQueries({ queryKey: ['accounts.devices'] })
           toast(t('Password changed'))
-        }}
+        })}
       >
         <Field
           label={t('Current password')}

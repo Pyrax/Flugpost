@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { FeedTools, FolderTools } from '../app/parts.tsx'
 import { platform } from '../app/platform.ts'
 import { parseRoute, type Route } from '../app/router.ts'
+import { useDrag } from './drag.ts'
 
 const rowAt = (target: EventTarget | null) =>
   target instanceof Element ? target.closest<HTMLElement>('.tree-row[href]') : null
@@ -10,6 +11,7 @@ const rowAt = (target: EventTarget | null) =>
 export function PointedFeed() {
   const tools = useRef<HTMLDivElement>(null)
   const [now, setNow] = useState<Route & { top: number }>()
+  useDrag(tools)
   useEffect(() => {
     const box = tools.current?.parentElement
     if (!box) return

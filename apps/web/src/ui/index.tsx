@@ -1,7 +1,7 @@
 import { messageOf } from '@flugpost/app/data'
 import { number, t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
-import { ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import {
   type ComponentProps,
   type ReactNode,
@@ -130,46 +130,56 @@ export function Dialog({
   title,
   open,
   onClose,
+  onBack,
   wide,
   stays,
+  asks,
   children,
 }: {
   title: string
   open: boolean
   onClose: () => void
+  /** Leads to the step before, also with the back button of a phone. */
+  onBack?: () => void
   wide?: boolean
   /** For something that is never shown again. A click beside it does not close it. */
   stays?: boolean
+  /** It has nothing but a field, which then takes the focus on a phone too. */
+  asks?: boolean
   children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   /** Selecting text may start inside and end beside the dialog. */
   const isBeside = useRef(false)
-  /** What someone has typed would be lost with a click beside it. */
-  const hasWords = useRef(false)
+  /**
+   * The title under which someone has typed. A tap beside the dialog must not throw that away, such as a key from
+   * another app. With another title, such as the name of a new folder, it is saved.
+   */
+  const typedIn = useRef<string>(undefined)
   // biome-ignore lint/correctness/useExhaustiveDependencies: another title means another step, with fields of its own
   useEffect(() => {
     const isNew = open && !dialog.current?.open
     if (isNew) {
-      hasWords.current = false
+      typedIn.current = undefined
       dialog.current?.showModal()
     }
     // The browser would choose the button that closes it. On a phone a field would open the keyboard over the text.
     const isLost = isNew || document.activeElement === document.body
-    if (open && isLost && matchMedia('(pointer: fine)').matches)
+    if (open && isLost && (asks || matchMedia('(pointer: fine)').matches))
       dialog.current
         ?.querySelector<HTMLElement>(
           '[data-first], input:not([type]), input[type="text"], input[type="email"]:enabled, input[type="url"], input[type="password"], input[type="search"], textarea',
         )
         ?.focus()
     if (!open && dialog.current?.open) dialog.current.close()
-  }, [open, title])
+  }, [open, title, asks])
   // When it leaves the page while it is open, closing it first brings the focus back to where it was.
   useLayoutEffect(() => {
     const element = dialog.current
     return () => element?.close()
   }, [])
   useLayer(open, onClose)
+  useLayer(open && Boolean(onBack), onBack ?? onClose)
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a dialog by itself
     <dialog
@@ -178,11 +188,12 @@ export function Dialog({
       className={cx('dialog', wide && 'dialog-wide')}
       // A question inside of it tells this one when it closes too.
       onClose={(event) => event.target === event.currentTarget && onClose()}
-      onInput={() => {
-        hasWords.current = true
+      onInput={({ target }) => {
+        if ((target as Element).matches('form :is(textarea, input):not([type="checkbox"])'))
+          typedIn.current = title
       }}
       onPointerDown={(event) => {
-        const canClose = !stays && !hasWords.current
+        const canClose = !stays && typedIn.current !== title
         isBeside.current = canClose && event.target === event.currentTarget
       }}
       // Closing it earlier would let the tap go through to what lies below.
@@ -193,8 +204,13 @@ export function Dialog({
       {open && (
         <div className="dialog-body">
           <header className="flex items-start justify-between gap-4">
-            <h2 className="head hyphens-auto wrap-anywhere min-w-0 text-2xl">{title}</h2>
-            <IconButton label={t('Close')} className="flex-none" onClick={onClose}>
+            {onBack && (
+              <IconButton label={t('Back')} className="-ms-2.5 -me-2 flex-none" onClick={onBack}>
+                <ArrowLeft className="size-5" />
+              </IconButton>
+            )}
+            <h2 className="head hyphens-auto wrap-anywhere min-w-0 flex-1">{title}</h2>
+            <IconButton label={t('Close')} className="-me-2.5 flex-none" onClick={onClose}>
               <X className="size-5" />
             </IconButton>
           </header>
@@ -231,7 +247,7 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
       onClose={() => finish(false)}
     >
       {question?.text && <p className="text-muted">{question.text}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={() => finish(false)}>{t('Cancel')}</Button>
         <Button look="danger" onClick={() => finish(true)}>
           {question?.action}
@@ -258,9 +274,9 @@ export function Switch({
   const id = useId()
   return (
     <div className="setting">
-      <div className="min-w-0 flex-1">
+      <div className="max-w-full flex-1">
         <label htmlFor={id}>{label}</label>
-        {hint && <div className="hint">{hint}</div>}
+        {hint && <div className="hint wrap-anywhere">{hint}</div>}
       </div>
       <input
         id={id}
@@ -291,9 +307,10 @@ export function Choice<Value extends string | number>({
   const id = useId()
   return (
     <div className="setting">
-      <div className="min-w-0 flex-1">
+      {/* Where little would be left for these words, the choice goes below them. */}
+      <div className={cx('min-w-0 max-w-full flex-1', hint ? 'basis-40' : 'basis-28')}>
         <label htmlFor={id}>{label}</label>
-        {hint && <div className="hint">{hint}</div>}
+        {hint && <div className="hint wrap-anywhere">{hint}</div>}
       </div>
       <Select
         id={id}
@@ -369,10 +386,15 @@ export function Checkbox({
   children: ReactNode
 }) {
   return (
-    <label className={cx('flex items-center wrap-anywhere text-[0.9375rem]', className)}>
+    <label
+      className={cx(
+        'flex items-center wrap-anywhere text-[0.9375rem] pointer-coarse:min-h-11',
+        className,
+      )}
+    >
       <input
         type="checkbox"
-        className="size-4 flex-none accent-accent"
+        className="size-4 flex-none accent-accent pointer-coarse:size-5"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />
@@ -425,14 +447,29 @@ export const SearchField = ({
   </label>
 )
 
-/** Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. */
-export function useDraft(value: string, save: (value: string) => void) {
+/** The back button takes a field away while someone is still in it. What they typed is not lost. */
+function useOnLeave(finish: () => unknown) {
+  const latest = useRef(finish)
+  latest.current = finish
+  useEffect(() => () => void latest.current(), [])
+}
+
+/**
+ * Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. Where `save` resolves
+ * with false, the text goes back into the field and can be corrected.
+ */
+export function useDraft(value: string, save: (value: string) => unknown) {
   const [draft, setDraft] = useState<string>()
+  const finish = async () => {
+    if (draft === undefined || draft === value) return
+    if ((await save(draft)) === false) setDraft((now) => now ?? draft)
+  }
+  useOnLeave(finish)
   return {
     value: draft ?? value,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
     onBlur: () => {
-      if (draft !== undefined && draft !== value) save(draft)
+      void finish()
       setDraft(undefined)
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
@@ -475,6 +512,8 @@ export function Photo({
   eager?: boolean
 }) {
   const [broken, setBroken] = useState<string>()
+  // It may only have been the connection. Home stays as it is behind other pages, so it tries again when someone leaves it.
+  useEffect(() => () => void (navigator.onLine && setBroken(undefined)), [])
   if (!src || broken === src || missing.has(src)) return null
   return (
     <img
@@ -555,7 +594,7 @@ export async function toClipboard(text: string): Promise<boolean> {
     before?.focus()
     if (done) return true
   } catch {}
-  toast(t('The browser did not allow copying. Select the text and copy it yourself.'), {
+  toast(t('Copying did not work. Select the text and copy it yourself.'), {
     tone: 'error',
   })
   return false

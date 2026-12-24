@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { dense, hasDense } from './content/dense.ts'
 import { compilePattern, type Pattern } from './pattern.ts'
 
 export const ruleSpec = z.object({
@@ -74,17 +75,19 @@ function withPlural(word: string): string {
   return ending && form ? word.replace(ending, form) : word
 }
 
+/** Beside a word, it makes another word: "AI" is not in "said". Where people write without spaces, it says nothing. */
+const letter = `(?![${dense}])[\\p{L}\\p{N}]`
+
 const cache = new Map<string, Pattern>()
 
 function matcher(term: string): Pattern {
   let pattern = cache.get(term)
   if (!pattern) {
     const custom = customPattern(term)
-    // Whole words only, so that "AI" does not match "said".
+    const start = hasDense(term[0] ?? '') ? '' : `(?<!${letter})`
+    const end = hasDense(term.at(-1) ?? '') ? '' : `(?!${letter})`
     const literal = withPlural(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'))
-    pattern =
-      (custom && compilePattern(custom)) ||
-      new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, 'iu')
+    pattern = (custom && compilePattern(custom)) || new RegExp(`${start}${literal}${end}`, 'iu')
     if (cache.size > 500) cache.clear()
     cache.set(term, pattern)
   }

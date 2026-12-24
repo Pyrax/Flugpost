@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.WindowManager
+import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.core.app.ActivityCompat
@@ -33,20 +34,38 @@ class Phone(private val activity: Activity) : Plugin(activity) {
 
     override fun load(webView: WebView) = Notes.prepare(activity)
 
+    /** The page hears how far it is through the event "voice", see Voice.kt. */
     @Command
-    fun say(invoke: Invoke) {
+    fun readAloud(invoke: Invoke) {
         val args = invoke.getArgs()
-        Voice.say(
-            activity.applicationContext,
-            args.getString("text"),
+        val parts = args.getJSONArray("parts")
+        val next = Reading(
+            args.getInt("id"),
+            args.getString("title"),
+            List(parts.length()) { parts.getString(it) },
             args.getString("lang"),
-            args.optDouble("rate", 1.0).toFloat(),
-        ) { invoke.resolveObject(it) }
+            args.getDouble("rate").toFloat(),
+            args.getInt("at"),
+        )
+        Voice.read(activity.applicationContext, next)
+        invoke.resolve()
+    }
+
+    @Command
+    fun rest(invoke: Invoke) {
+        Voice.rest()
+        invoke.resolve()
+    }
+
+    @Command
+    fun pace(invoke: Invoke) {
+        Voice.pace(invoke.getArgs().getDouble("rate").toFloat())
+        invoke.resolve()
     }
 
     @Command
     fun hush(invoke: Invoke) {
-        Voice.stop(activity.applicationContext)
+        Voice.stop()
         invoke.resolve()
     }
 
@@ -83,13 +102,6 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         activity.startActivity(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName),
         )
-        invoke.resolve()
-    }
-
-    /** The page has looked for news in the background. */
-    @Command
-    fun worked(invoke: Invoke) {
-        RefreshJob.finish()
         invoke.resolve()
     }
 
@@ -167,11 +179,12 @@ class Phone(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun saveFile(invoke: Invoke) {
+        val name = invoke.getArgs().getString("name")
         val create = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            // With a known type Android would add an ending of its own to the name.
-            .setType("application/octet-stream")
-            .putExtra(Intent.EXTRA_TITLE, invoke.getArgs().getString("name"))
+            // Without the right type, the second file of that name would end with "(1)" and not with ".json".
+            .setType(MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.')) ?: "application/octet-stream")
+            .putExtra(Intent.EXTRA_TITLE, name)
         startActivityForResult(invoke, create, "onSave")
     }
 
@@ -205,7 +218,11 @@ class Phone(private val activity: Activity) : Plugin(activity) {
     fun stayAwake(invoke: Invoke) {
         val isOn = invoke.getArgs().getBoolean("on")
         val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-        activity.runOnUiThread { if (isOn) activity.window.addFlags(flag) else activity.window.clearFlags(flag) }
+        activity.runOnUiThread {
+            // This plugin keeps the first window, but Android may have made another one since then.
+            val window = (MainActivity.current?.get() ?: activity).window
+            if (isOn) window.addFlags(flag) else window.clearFlags(flag)
+        }
         invoke.resolve()
     }
 

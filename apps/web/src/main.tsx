@@ -6,15 +6,17 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App.tsx'
+import { renewPage } from './app/parts.tsx'
 import { setPlatform, web } from './app/platform.ts'
 import { shell } from './app/shell.ts'
 import { applyLook, look } from './app/theme.ts'
-import { forgetPerson, httpClient } from './client/http.ts'
+import { forgetPerson, httpClient, personKey } from './client/http.ts'
 import { loadTheme } from './themes/index.ts'
 import { Loading, Problem } from './ui/index.tsx'
 import { Toasts } from './ui/Toasts.tsx'
 import { askDoor, Door, type DoorState } from './views/Door.tsx'
 import { ForPhone, takeCode } from './views/ForPhone.tsx'
+import { isTooOld, TooOld } from './views/TooOld.tsx'
 
 applyLook(look.get())
 void loadTheme(look.get().theme)
@@ -34,6 +36,7 @@ function Local({ start }: { start: () => Promise<Client> }) {
   useEffect(() => {
     start().then(setClient, (error) => {
       setError(error)
+      renewPage(error)
       shell?.ready()
     })
   }, [])
@@ -41,8 +44,6 @@ function Local({ start }: { start: () => Promise<Client> }) {
   return client ? <Ready client={client} /> : <Loading />
 }
 
-/** Who is signed in on this browser, for all its windows. */
-const personKey = 'flugpost:person'
 // Someone signed out or in as someone else in another window of this browser.
 addEventListener('storage', ({ key, oldValue }) => {
   if (key === personKey && oldValue !== null) location.reload()
@@ -75,6 +76,24 @@ function Remote() {
       () => setDoor('offline'),
     )
   }, [client])
+  const isShut = typeof door === 'object' && !door.signedIn
+  useEffect(() => {
+    if (!isShut) return
+    // Someone may have signed in again in another tab, or in a window beside this one.
+    const check = () => {
+      if (!document.hidden)
+        void askDoor().then(
+          ({ signedIn }) => signedIn && location.reload(),
+          () => {},
+        )
+    }
+    document.addEventListener('visibilitychange', check)
+    addEventListener('focus', check)
+    return () => {
+      document.removeEventListener('visibilitychange', check)
+      removeEventListener('focus', check)
+    }
+  }, [isShut])
   if (!door) return <Loading />
   if (door === 'offline' || (door.signedIn && !location.hash.startsWith('#/invite')))
     return <Ready client={client} />
@@ -93,6 +112,15 @@ function Remote() {
   )
 }
 
+/** Asks for the page and its files once more. The browser still has them, and the worker in sw.js sees them this time. */
+function askAgain(): void {
+  const files = performance
+    .getEntriesByType('resource')
+    .map(({ name }) => name)
+    .filter((name) => name.includes('/assets/'))
+  for (const file of new Set(['./', ...files])) void fetch(file).catch(() => {})
+}
+
 /** The first half leaves everything for the desktop and Android app out of what a server delivers. */
 const isDesktop = __BUILD__ !== '' && '__TAURI_INTERNALS__' in window
 const isDemo = import.meta.env.MODE === 'demo'
@@ -109,13 +137,19 @@ if (!isDesktop && !isDemo) {
       location.reload()
     },
   })
-  if ('serviceWorker' in navigator && import.meta.env.PROD)
+  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    // On the first visit, the page was here before the worker that keeps it for opening without a connection.
+    if (!navigator.serviceWorker.controller)
+      void navigator.serviceWorker.ready.then(() => setTimeout(askAgain, 2000))
     void navigator.serviceWorker.register('./sw.js').catch(() => {})
+  }
 }
 
 const phoneCode = isDesktop ? undefined : takeCode()
 
-const root = phoneCode ? (
+const root = isTooOld ? (
+  <TooOld />
+) : phoneCode ? (
   <ForPhone code={phoneCode} />
 ) : isDesktop ? (
   <Local start={async () => (await import('./client/desktop.ts')).startDesktop()} />

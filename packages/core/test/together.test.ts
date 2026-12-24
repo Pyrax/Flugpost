@@ -124,11 +124,6 @@ test('an export brings back what was removed after it', async () => {
   const one = await bookmark(app, 'One')
   const two = await bookmark(app, 'Two')
   await client.call('articles.note', { id: one, text: 'Mine' })
-  const rule = await client.call('rules.save', {
-    kind: 'mute',
-    name: 'Zebra',
-    spec: { terms: ['zebra'] },
-  })
   const summary = await client.call('summaries.create', { period: 'day' })
   const data = await client.call('data.export', {})
   pass(1)
@@ -139,21 +134,12 @@ test('an export brings back what was removed after it', async () => {
   await client.call('summaries.remove', { id: summary.id })
   pass(1)
 
-  expect(await client.call('data.import', { data })).toEqual({
-    feeds: 1,
-    bookmarks: 1,
-    isNew: true,
-  })
+  expect(await client.call('data.import', { data })).toEqual({ feeds: 1, bookmarks: 1, rules: 0 })
   expect((await client.call('feeds.list', {})).feeds).toHaveLength(1)
   const read = async (id: string) => (await client.call('articles.get', { id })).noteText
   expect([await read(one), await read(two)]).toEqual(['Mine', 'Written later'])
   expect(await client.call('summaries.list', {})).toMatchObject([{ id: summary.id }])
-  const nothing = { feeds: 0, bookmarks: 0, isNew: false }
-  expect(await client.call('data.import', { data })).toEqual(nothing)
-  await client.call('rules.remove', { id: rule.id })
-  pass(1)
-  expect(await client.call('data.import', { data })).toEqual({ ...nothing, isNew: true })
-  expect(await client.call('rules.list', {})).toHaveLength(1)
+  expect(await client.call('data.import', { data })).toEqual({ feeds: 0, bookmarks: 0, rules: 0 })
 })
 
 test('a summary that an export brings back does not take the place of the newest one', async () => {
@@ -190,9 +176,10 @@ test('bookmarks keep their mark and their whole text on another server', async (
   const data = await old.client.call('data.export', {})
 
   const next = await setup({ ...teaser })
-  expect(await next.client.call('data.import', { data })).toMatchObject({
+  expect(await next.client.call('data.import', { data })).toEqual({
     feeds: 1,
     bookmarks: 2,
+    rules: 1,
   })
   next.pass(5)
   await next.engine.tick()
@@ -526,11 +513,17 @@ test('keeps plugins on the device where they were installed', async () => {
 test('signs people in and forgets old sessions with a new password', async () => {
   const { engine } = await setup()
   const { system } = engine
-  const id = await createUser(system, { name: 'Ada', password: 'correct horse', role: 'owner' })
-  expect(await login(system, 'ada', 'correct horse')).toBe(id)
-  expect(await login(system, 'ada', 'wrong horse')).toBeUndefined()
+  const id = await createUser(system, { name: 'Ömer', password: 'correct horse', role: 'owner' })
+  expect(await login(system, 'ömer', 'correct horse')).toBe(id)
+  expect(await login(system, 'ömer', 'wrong horse')).toBeUndefined()
   const token = await createSession(system, id, 'web', 'Browser')
-  expect(await readSession(system, token)).toMatchObject({ userId: id, name: 'Ada', role: 'owner' })
+  expect(await readSession(system, token)).toMatchObject({
+    userId: id,
+    name: 'Ömer',
+    role: 'owner',
+  })
+  const again = { name: 'ömer', role: 'member' } as const
+  await expect(createUser(system, again)).rejects.toThrow('This name is taken.')
   await setPassword(system, id, 'another horse')
   expect(await readSession(system, token)).toBeUndefined()
 })

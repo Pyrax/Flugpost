@@ -21,7 +21,8 @@ export function Filters({ route }: { route: Route }) {
   const alerts = useAlertCount()
   const line = useRef<HTMLElement>(null)
   const { view, id } = route
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another choice may be out of sight
+  const feed = view === 'feed' ? data?.feeds.find((feed) => feed.id === id) : undefined
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another choice may be out of sight, also one that comes a little later
   useLayoutEffect(() => {
     const box = line.current
     const chosen = box?.querySelector<HTMLElement>('[aria-current]')
@@ -29,9 +30,8 @@ export function Filters({ route }: { route: Route }) {
     const start = chosen.offsetLeft - 56
     const end = chosen.offsetLeft + chosen.offsetWidth + 56 - box.clientWidth
     box.scrollLeft = Math.min(start, Math.max(end, moved))
-  }, [view, id])
+  }, [view, id, !feed])
 
-  const feed = view === 'feed' ? data?.feeds.find((feed) => feed.id === id) : undefined
   const ofFeed = feed && {
     to: { view: 'feed', id: feed.id } as const,
     label: feed.title,
@@ -56,6 +56,10 @@ export function Filters({ route }: { route: Route }) {
       aria-label={t('What to show')}
       onScroll={({ currentTarget }) => {
         moved = currentTarget.scrollLeft
+      }}
+      // A mouse has only one wheel. Above a list nothing else can scroll there.
+      onWheel={({ currentTarget, deltaY }) => {
+        if (view !== 'home') currentTarget.scrollLeft += deltaY
       }}
     >
       {choices.map(({ to, label, count }) => (

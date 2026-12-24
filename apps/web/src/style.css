@@ -42,8 +42,9 @@
   --row-size: 1.0625rem;
   --radius: 4px;
   --gutter: clamp(16px, 3vw, 44px);
-  --tree: 250px;
-  --list: clamp(320px, 30vw, 430px);
+  --tree: clamp(250px, 22vw, 15.625rem);
+  --list: clamp(320px, 30vw, 26.875rem);
+  --chat: clamp(17.5rem, 40vw, 27rem);
   --top: 76px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   /* How long a photo flies from its story into the article, see moves.css. */
@@ -58,7 +59,7 @@
 @media (max-width: 820px) {
   :root {
     --top: 58px;
-    --gutter: 20px;
+    --gutter: 1.25rem;
   }
 }
 :root[data-text="small"] {
@@ -148,6 +149,7 @@
   *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    /* A short duration instead would move every property of every element, and show the old place for a moment. */
+    transition: none !important;
   }
 }

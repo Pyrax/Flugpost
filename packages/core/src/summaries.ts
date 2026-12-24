@@ -4,6 +4,7 @@ import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
 import { isSmall } from './ai/device.ts'
 import { hasBudget } from './ai/usage.ts'
+import { hasDense } from './content/dense.ts'
 import { firstLine } from './content/markdown.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
@@ -122,10 +123,11 @@ async function collect(
   limit: number,
 ): Promise<{ stories: Story[]; total: number }> {
   const { db, userId, now } = context
-  const words = topic
-    ?.match(/[\p{L}\p{N}]+/gu)
-    ?.map((word) => `"${word}"`)
-    .join(' ')
+  const words = topic?.match(/[\p{L}\p{N}]+/gu) ?? []
+  const hasWord = (word: string) =>
+    hasDense(word)
+      ? "AND a.title || ' ' || a.excerpt || ' ' || a.content LIKE ?"
+      : 'AND a.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)'
   const rows = await db.all<{
     id: string
     storyId: string
@@ -144,9 +146,12 @@ async function collect(
       LEFT JOIN (SELECT b.feed_id, min(1.0, count(*) / 20.0) AS share FROM marks n JOIN articles b ON b.id = n.article_id
         WHERE n.user_id = ? AND n.opened_at > ? GROUP BY b.feed_id) p ON p.feed_id = a.feed_id
       WHERE ifnull(m.muted, 0) = 0 AND ${mayLeave('a', 's.user_id')} AND a.published_at > ? AND a.published_at <= ?
-      ${words ? 'AND a.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)' : ''}
+      ${words.map(hasWord).join(' ')}
       ORDER BY a.published_at DESC LIMIT 1500`,
-    [userId, userId, now() - 30 * day, from, to, ...(words ? [words] : [])],
+    [
+      ...[userId, userId, now() - 30 * day, from, to],
+      ...words.map((word) => (hasDense(word) ? `%${word}%` : `"${word}"`)),
+    ],
   )
   const ranked = [...Map.groupBy(rows, (row) => row.storyId).values()]
     .map((articles, index) => {
@@ -283,6 +288,8 @@ Where several outlets report the same story and their view, emphasis or facts di
       },
     ],
     maxTokens: period.kind === 'visit' ? 700 : 3000,
+    // Without it, a slow model says nothing until it is done, and is given up after five minutes, see ai/ask.ts.
+    onText: () => {},
   })
   const content = answer.text.trim()
   // The briefing on Home is asked for again and again, so an empty one is kept and not shown.
@@ -297,7 +304,7 @@ export function outline(stories: Story[]): string {
     const cites = articles.map(() => `[${++number}]`).join('')
     return {
       outlets,
-      text: `- **${articles[0]?.title.replace(/[*_[\]]/g, '')}** ${cites}`,
+      text: `- ${articles[0]?.title.replace(/[*_[\]]/g, '')} ${cites}`,
     }
   })
   const shared = lines.filter((line) => line.outlets > 1)
@@ -354,6 +361,8 @@ interface DigestState {
   date: string
   /** How often writing failed on this day. */
   failures: number
+  /** Since when the AI could not be reached. */
+  since?: number
   isDone: boolean
 }
 
@@ -362,7 +371,8 @@ interface DigestState {
  * When the AI fails three times, the summary is put together without it, because a plain one is better than none.
  */
 export async function writeDueSummaries(context: Context): Promise<boolean> {
-  const { db, userId, now } = context
+  const { db, userId, now, host } = context
+  const begin = now()
   const { digests, timeZone } = await readSettings(db, userId)
   const { date, time, weekday } = localTime(now(), timeZone)
   const keep = (state: DigestState) => saveValue(context, 'device:digests', state)
@@ -409,7 +419,13 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
       context.changed('notices')
     }
   } catch (error) {
-    await keep({ ...state, failures: state.failures + 1 })
+    const { failures, since = now() } = state
+    const status = error instanceof UserError ? error.status : 500
+    // Someone may only be offline for a while, or Android ended the connection when the app was left. An AI that is
+    // silent for minutes otherwise (504) is too slow, and would be the next time too.
+    const isCutOff = status === 503 || (status === 504 && (await host.wasAway?.(begin)))
+    const isPatient = isCutOff && now() - since < 3 * 3600_000
+    await keep({ ...state, since, failures: isPatient ? failures : failures + 1 })
     throw error
   }
   await keep({ ...state, isDone: true })

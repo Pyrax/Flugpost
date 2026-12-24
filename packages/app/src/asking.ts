@@ -29,9 +29,11 @@ const marking = ({ read, bookmarked }: Fields) =>
 
 const newRules: Record<string, string> = {
   alert: 'Add the alert “{name}”',
-  mute: 'Hide articles with the rule “{name}”',
-  save: 'Bookmark articles with the rule “{name}”',
+  mute: 'Hide articles with the filter “{name}”',
+  save: 'Bookmark articles with the filter “{name}”',
 }
+/** The pages know alerts and filters, but no rules. */
+const isAlert = ({ before }: Asked) => fieldsOf(before).kind === 'alert'
 
 /**
  * One sentence for each change. `what` names the feeds, articles and so on it is about. Fields that a sentence tells are
@@ -82,8 +84,7 @@ const sentences: Record<
     'source',
   ],
   'feeds.add': [
-    ({ title }) =>
-      title ? t('Subscribe to {name}', { name: `${title}` }) : t('Subscribe to a feed'),
+    ({ title }) => (title ? t('Add {name}', { name: `${title}` }) : t('Add a feed')),
     'title',
   ],
   'feeds.find': [() => t('Look for feeds at this address')],
@@ -105,13 +106,20 @@ const sentences: Record<
   ],
   'folders.sort': [(_, what) => t('Put the folders in this order: {what}', { what })],
   'folders.update': [(_, what) => t('Change {folder}', { folder: inFolder(what) })],
-  'packages.follow': [() => t('Subscribe to the new versions of these packages')],
-  'rules.remove': [(_, what) => t('Delete the rule “{name}”', { name: what })],
+  'packages.follow': [() => t('Follow the new versions of these packages')],
+  'rules.remove': [
+    (_, what, asked) =>
+      t(isAlert(asked) ? 'Delete the alert “{name}”' : 'Delete the filter “{name}”', {
+        name: what,
+      }),
+  ],
   'rules.save': [
-    ({ id, kind, name }, what) =>
+    ({ id, kind, name }, what, asked) =>
       id
-        ? t('Change the rule “{name}”', { name: what })
-        : t(newRules[`${kind}`] ?? 'Add the rule “{name}”', { name: `${name}` }),
+        ? t(isAlert(asked) ? 'Change the alert “{name}”' : 'Change the filter “{name}”', {
+            name: what,
+          })
+        : t(newRules[`${kind}`] ?? 'Add the filter “{name}”', { name: `${name}` }),
     'kind',
     'name',
   ],
@@ -173,7 +181,7 @@ const fieldNames: Record<string, string> = {
   url: 'Address',
   order: 'Order',
   folderId: 'Folder',
-  home: 'Show on the front page',
+  home: 'Show on Home',
   feedId: 'Feed',
   view: 'List',
   query: 'Search',
@@ -183,7 +191,7 @@ const fieldNames: Record<string, string> = {
   mergeStories: 'Group the same story',
   readOnScroll: 'Mark as read while scrolling',
   openOriginal: 'Open articles on their website',
-  wholeArticles: 'Load whole articles on demand',
+  wholeArticles: 'Load whole articles by themselves',
   pictures: 'Load pictures in articles',
   previews: 'Look up missing pictures',
   refreshMinutes: 'Check feeds',
@@ -204,8 +212,8 @@ const fieldNames: Record<string, string> = {
   alertsAnytime: 'Let alerts through',
   'ai.titles': 'Rewrite titles',
   'ai.summaries': 'Write a short summary for each article',
-  'ai.language': 'Rewrite other languages into',
-  'ai.articles': 'Translate whole articles',
+  'ai.language': 'Translate titles and summaries into',
+  'ai.articles': 'Translate whole articles too',
   'ai.instructions': 'Your instructions',
   briefing: 'Briefing on Home',
   monthlyTokens: 'Stop for the month after',
@@ -276,11 +284,6 @@ const valueNames: Record<string, () => [value: unknown, label: string][]> = {
     ['day', t('The last day')],
     ['week', t('The last week')],
     ['month', t('The last month')],
-  ],
-  // The switch on the screen says it the other way round.
-  wholeArticles: () => [
-    [true, t('off')],
-    [false, t('on')],
   ],
   fields: () => [
     ['title', t('Title')],

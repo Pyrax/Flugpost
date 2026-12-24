@@ -1,7 +1,17 @@
 import { parseFeed as parse } from 'feedsmith'
 import { type Node, parseContent, safeUrl } from '../content/nodes.ts'
-import { countWords, escapeHtml, excerpt, firstImage, toLine, toText } from '../content/text.ts'
+import {
+  countWords,
+  escapeHtml,
+  excerpt,
+  firstImage,
+  titleToLine,
+  toLine,
+  toText,
+  withLinks,
+} from '../content/text.ts'
 import { hashId } from '../id.ts'
+import type { HubLinks } from './hub.ts'
 
 export interface ParsedFeed {
   title: string
@@ -13,6 +23,7 @@ export interface ParsedFeed {
   lang?: string
   /** Minutes the publisher asks readers to wait between visits. */
   ttl?: number
+  links?: HubLinks
   articles: ParsedArticle[]
 }
 
@@ -30,6 +41,8 @@ export interface ParsedArticle {
   tags: string[]
   words: number
   publishedAt?: number
+  /** When the feed says that the article was last changed. Few do, and some name the time of the visit. */
+  changedAt?: number
 }
 
 interface Picture {
@@ -50,6 +63,7 @@ export interface RawItem {
   image?: Picture
   tags?: (string | undefined)[]
   date?: string
+  changed?: string
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: feeds hold anything
@@ -79,15 +93,19 @@ export function openFeed(source: string, feedUrl: string, now = Date.now()): Ope
   const siteUrl = safeUrl(site, feedUrl)
   const raw: RawItem[] = isAtom
     ? (feed.entries ?? []).map(fromAtom)
-    : (feed.items ?? []).map(format === 'json' ? fromJson : fromRss)
+    : (feed.items ?? []).map((item: Loose) =>
+        format === 'json' ? fromJson(item) : fromRss(item, feed.itunes?.image),
+      )
   const title = titleOf(feed, feedUrl) || hostOf(siteUrl ?? feedUrl)
   const product = productOf(feedUrl)
   const above = feed.xml?.base && safeUrl(feed.xml.base, feedUrl)
+  const shared = sharedIds(raw)
   function* articles(): Generator<ParsedArticle> {
     const seen = new Set<string>()
     for (const item of raw) {
       const base = item.base ? safeUrl(item.base, above ?? feedUrl) : above
-      const article = normalize(item, base ?? siteUrl ?? feedUrl, now)
+      const guid = shared.has(item.guid) ? undefined : item.guid
+      const article = normalize({ ...item, guid }, base ?? siteUrl ?? feedUrl, now)
       if (!article || seen.has(article.guid)) continue
       seen.add(article.guid)
       yield { ...article, title: withProduct(article.title, title, product) }
@@ -101,13 +119,33 @@ export function openFeed(source: string, feedUrl: string, now = Date.now()): Ope
     logoUrl: safeUrl(feed.logo ?? feed.image?.url, feedUrl),
     lang: (feed.language ?? feed.xml?.lang ?? feed.dc?.languages?.[0])?.toLowerCase(),
     ttl: feed.ttl,
+    links: hubLinks(feed),
     articles: articles(),
   }
 }
 
+/** Some feeds give several articles the same id, which then says nothing about any of them. */
+function sharedIds(items: RawItem[]): Set<string | undefined> {
+  const first = new Map<string | undefined, RawItem>()
+  const shared = new Set<string | undefined>()
+  for (const item of items) {
+    const other = first.get(item.guid)
+    if (!other) first.set(item.guid, item)
+    else if (other.url !== item.url && other.title !== item.title) shared.add(item.guid)
+  }
+  return shared
+}
+
+function hubLinks({ links, atom, hubs, feed_url }: Loose): HubLinks {
+  // Atom has these itself, RSS borrows them from there, and JSON has words of its own.
+  const all: Loose[] = [atom?.links ?? links ?? []].flat()
+  const find = (rel: string) => all.find((link) => link.rel === rel)?.href
+  return { hub: find('hub') ?? hubs?.[0]?.url, self: find('self') ?? feed_url }
+}
+
 function titleOf({ title }: Loose, feedUrl: string): string {
   // Atom also says whether it is text or HTML.
-  const own = shortTitle(toLine(title?.value ?? title ?? ''))
+  const own = shortTitle(titleToLine(title?.value ?? title ?? ''))
   // GitHub gives the feed of every person the same name.
   const person = /^https:\/\/github\.com\/([\w-]+)\.atom$/.exec(feedUrl)?.[1]
   return person && own === 'GitHub Public Timeline Feed' ? `${person} on GitHub` : own
@@ -161,6 +199,32 @@ const withoutTracking = (url: string) =>
     .replace(/(?<=[?&])(?:utm_\w+|fbclid|gclid|mc_[ce]id)=[^&#]*&?/g, '')
     .replace(/[?&](?=#|$)/, '')
 
+/** Zones that feeds name and `Date.parse` does not know. */
+const zones: Record<string, string> = {
+  BST: '+0100',
+  CET: '+0100',
+  MEZ: '+0100',
+  CEST: '+0200',
+  MESZ: '+0200',
+  EET: '+0200',
+  EEST: '+0300',
+  MSK: '+0300',
+  IST: '+0530',
+  HKT: '+0800',
+  SGT: '+0800',
+  JST: '+0900',
+  KST: '+0900',
+  AEST: '+1000',
+  AEDT: '+1100',
+}
+
+/** When something was published, as far as that can be. Some programs write the year 1 when they do not know. */
+export function readDate(date: string | null | undefined, now: number): number | undefined {
+  const time = Date.parse((date ?? '').replace(/\b[A-Z]{3,4}$/, (name) => zones[name] ?? name))
+  // A date in the future would pin an article to the top for ever.
+  return time > 0 ? Math.min(time, now) : undefined
+}
+
 /** Turns what a feed says about an article into one shape. */
 export function normalize(item: RawItem, base: string, now: number): ParsedArticle | undefined {
   const url = safeUrl(item.url, base)
@@ -171,27 +235,27 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   const text = toText(nodes)
   const teaser =
     (item.summary && item.content ? toText(parseContent(item.summary, url ?? base)) : '') || text
-  const title = toLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
-  const date = item.date ? Date.parse(item.date) : Number.NaN
+  const title = titleToLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
   const width = Number(item.image?.width)
   const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
   return {
     guid,
     url,
-    title,
+    // Scripts that write JSON sometimes cut an emoji in half.
+    title: title.toWellFormed(),
     // Some feeds send only a link that says "Comments".
-    excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser),
-    content: `${item.player ?? ''}${body}`,
-    text,
+    excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser).toWellFormed(),
+    content: `${item.player ?? ''}${body}`.toWellFormed(),
+    text: text.toWellFormed(),
     author: toLine(item.author ?? '') || undefined,
     imageUrl: photo ?? firstImage(nodes),
     isImageSmall: Boolean(photo) && width < 400,
     tags: [
-      ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [toLine(tag)] : []))),
+      ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [titleToLine(tag)] : []))),
     ].slice(0, 12),
     words: countWords(text),
-    // A date in the future would pin an article to the top for ever.
-    publishedAt: Number.isNaN(date) ? undefined : Math.min(date, now),
+    publishedAt: readDate(item.date, now),
+    changedAt: readDate(item.changed, now),
   }
 }
 
@@ -229,31 +293,45 @@ function pickImage(media: Loose[]): Picture | undefined {
   return bySize.find((entry) => width(entry) >= 600) ?? bySize.at(-1)
 }
 
+/** The picture that a feed names beside the text. Some name it only as a file that belongs to the article. */
+const pictureOf = (
+  media: Loose | undefined,
+  enclosures: Loose[] | undefined,
+): Picture | undefined =>
+  pickImage([
+    ...(media?.contents ?? []),
+    ...(media?.groups ?? []).flatMap((group: Loose) => group.contents ?? []),
+  ]) ??
+  media?.groups?.[0]?.thumbnails?.[0] ??
+  media?.thumbnails?.[0] ??
+  enclosures?.find(({ type }) => type?.startsWith('image/'))
+
 /** Bing News leads every link through a page of its own, with a number that is new at every visit. */
 const unwrapped = (url?: string) =>
   url && /^https?:\/\/www\.bing\.com\/news\/apiclick\.aspx\?/i.test(url)
     ? new URL(url).searchParams.get('url') || url
     : url
 
-function fromRss(item: Loose): RawItem {
-  const media = [
-    ...(item.media?.contents ?? []),
-    ...(item.media?.groups ?? []).flatMap((group: Loose) => group.contents ?? []),
-  ]
+/** Some episodes of a podcast describe themselves only for iTunes. `cover` is that of the whole podcast. */
+function fromRss(item: Loose, cover?: string): RawItem {
+  const { itunes } = item
+  // Few feeds say that their ids are no addresses.
+  const isAddress = item.guid?.isPermaLink !== false && /^(https?:\/)?\//i.test(item.guid?.value)
   return {
     guid: item.guid?.value ?? item.rdf?.about,
-    url: unwrapped(item.link) ?? (item.guid?.isPermaLink !== false ? item.guid?.value : undefined),
+    url: unwrapped(item.link) ?? (isAddress ? item.guid.value : undefined),
     title: item.title ?? item.dc?.titles?.[0],
-    summary: item.description,
+    summary: item.description ?? itunes?.summary,
     content: item.content?.encoded,
     player: player(item.enclosures),
-    author: item.authors?.[0]?.name ?? item.dc?.creators?.[0] ?? item.itunes?.author,
+    author: item.authors?.[0]?.name ?? item.dc?.creators?.[0] ?? itunes?.author,
     image:
-      pickImage(media) ??
-      item.media?.thumbnails?.[0] ??
-      item.enclosures?.find((entry: Loose) => entry.type?.startsWith('image/')),
+      pictureOf(item.media, item.enclosures) ??
+      (itunes?.image === cover ? undefined : { url: itunes?.image }),
     tags: item.categories?.map((category: Loose) => category.name),
     date: item.pubDate ?? item.dc?.dates?.[0],
+    // Some, such as the BBC, publish an article again after they have changed it.
+    changed: item.atom?.updated ?? item.dcterms?.modified?.[0] ?? item.pubDate,
   }
 }
 
@@ -264,13 +342,19 @@ const player = (enclosures: Loose[] | undefined) => {
   return file ? `<${tag} src="${escapeHtml(file.url)}"></${tag}>` : ''
 }
 
-const fromPlain = (text: string) => escapeHtml(text).replace(/\n{2,}/g, '<p>')
+/** In Atom, a single end of a line is only a space. arXiv has many in the middle of a sentence. */
+const fromText = (text: string) => withLinks(text.trim()).replace(/(?:\r?\n){2,}/g, '<p>')
+
+const fromPlain = (text: string) => fromText(text).replace(/\r?\n/g, '<br>')
 
 function fromAtom(entry: Loose): RawItem {
-  const group = entry.media?.groups?.[0]
+  const description = entry.media?.groups?.[0]?.description?.value
+  const enclosures = entry.links
+    ?.filter(({ rel }: Loose) => rel === 'enclosure')
+    .map(({ href, type }: Loose) => ({ url: href, type }))
   const text = (value?: Loose) =>
     value && (value.type === undefined || value.type === 'text')
-      ? fromPlain(value.value ?? '')
+      ? fromText(value.value ?? '')
       : value?.value
   return {
     // arXiv gives each revision of a paper an id of its own, such as 2005.14124v2.
@@ -278,14 +362,14 @@ function fromAtom(entry: Loose): RawItem {
     url: pickLink(entry.links),
     base: entry.xml?.base,
     title: text(entry.title),
-    summary:
-      text(entry.summary) ??
-      (group?.description?.value ? fromPlain(group.description.value) : undefined),
+    summary: text(entry.summary) ?? (description && fromPlain(description)),
     content: text(entry.content),
+    player: player(enclosures),
     author: entry.authors?.[0]?.name,
-    image: group?.thumbnails?.[0] ?? entry.media?.thumbnails?.[0],
+    image: pictureOf(entry.media, enclosures),
     tags: entry.categories?.map((category: Loose) => category.label ?? category.term),
     date: entry.published ?? entry.updated,
+    changed: entry.updated,
   }
 }
 
@@ -294,12 +378,14 @@ function fromJson(item: Loose): RawItem {
     guid: item.id,
     url: item.url ?? item.external_url,
     title: item.title,
-    summary: item.summary && escapeHtml(item.summary),
-    content: item.content_html ?? (item.content_text && escapeHtml(item.content_text)),
+    summary: item.summary && fromPlain(item.summary),
+    content: item.content_html ?? (item.content_text && fromPlain(item.content_text)),
+    player: player(item.attachments?.map(({ url, mime_type: type }: Loose) => ({ url, type }))),
     author: item.authors?.[0]?.name,
     image: { url: item.image ?? item.banner_image },
     tags: item.tags,
     date: item.date_published ?? item.date_modified,
+    changed: item.date_modified,
   }
 }
 

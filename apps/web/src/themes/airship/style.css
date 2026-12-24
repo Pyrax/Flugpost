@@ -58,6 +58,7 @@
     font-size: 1.75rem;
     letter-spacing: -0.02em;
   }
+  /* No text decoration, because it would leave out the name, which is a box of its own. */
   .nav > a[aria-current] {
     background:
       linear-gradient(currentColor, currentColor) 0 calc(100% - 0.3rem) / 100% 2px no-repeat;
@@ -76,7 +77,7 @@
     position: absolute;
     z-index: -1;
     /* Beside the headline: as large as the room above the cards allows. It is a little faster than the page. */
-    width: min(56vw, 85vh, 1100px);
+    width: min(56cqw, 85vh, 1100px);
     aspect-ratio: 710 / 460;
     right: calc(var(--gutter) * 0.2);
     top: 16px;
@@ -153,7 +154,7 @@
     position: relative;
     overflow-x: clip;
     display: grid;
-    grid-template-rows: 1fr auto;
+    grid-template: 1fr auto / minmax(0, 1fr);
     gap: 2rem;
     min-height: max(calc(100dvh - var(--top)), 36rem);
     padding: clamp(1.4rem, 4.4vh, 3.2rem) var(--gutter) clamp(1.4rem, 3.4vh, 2.4rem);
@@ -162,10 +163,10 @@
   .deck-lead {
     position: relative;
     z-index: 1;
-    width: min(44vw, 46rem);
+    width: min(44cqw, 46rem);
   }
   .story-lead .story-title {
-    font-size: clamp(2.6rem, 1rem + 4.1vw, 5.4rem);
+    font-size: clamp(2rem, 1rem + 4.1cqw, 5.4rem);
     line-height: 0.96;
     /* Room for the lower ends of letters, which reach out of such narrow lines. */
     padding-bottom: 0.14em;
@@ -233,7 +234,7 @@
     --latest: 2.1fr;
   }
   .hold .latest {
-    margin-inline: -1.25rem;
+    margin-inline: max(-1.25rem, var(--gutter) * -1);
   }
   /* The briefing below has no heading, and would seem to belong to the last folder. */
   .hold > .sections {
@@ -283,9 +284,13 @@
     height: calc(460 * var(--unit));
   }
 
-  @media (max-width: 1100px) {
+  @container (max-width: 1100px) {
     .deck-cards {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    /* The cards begin below the board. */
+    .deck-lead {
+      min-height: min(32cqw, 48vh);
     }
     .hold {
       grid-template-columns: minmax(0, 1fr);
@@ -319,6 +324,7 @@
     }
     .deck-lead {
       width: auto;
+      min-height: 0;
     }
     .deck-board {
       inset: 0 0 auto;
@@ -326,12 +332,14 @@
       height: 60vw;
     }
     .story-lead .story-title {
-      font-size: 2.9rem;
+      font-size: min(2.9rem, 14.5vw);
     }
     .story-lead .story-excerpt {
       font-size: 1.0625rem;
     }
+    /* Two beside each other only as long as the letters leave room for whole titles. */
     .deck-cards {
+      grid-template-columns: repeat(auto-fit, minmax(max(8.2rem, 34%), 1fr));
       gap: 12px;
     }
     .story-card .story-text {

@@ -56,7 +56,8 @@ test('a feed is loaded once to follow it, and nobody waits for its icon', async 
   )
   const { feeds } = await client.call('feeds.find', { url: alpha })
   await client.call('feeds.add', { url: feeds[0]?.url ?? '' })
-  const loaded = () => requests.filter(({ url }) => url === alpha).length
+  // It is also asked whether it is still there, because the other website gives no answer.
+  const loaded = () => requests.filter(({ url, isGlance }) => url === alpha && !isGlance).length
   expect(loaded()).toBe(1)
   expect((await client.call('articles.list', {})).articles).toHaveLength(1)
 

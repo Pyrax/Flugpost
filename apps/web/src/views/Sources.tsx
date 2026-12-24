@@ -44,12 +44,14 @@ export function Sources({ query, language }: { query: string; language: Language
         language={language}
         open={openFeed}
       />
-      <p className="packages text-muted text-sm">
-        {t('Building something? Follow the new versions of all its packages.')}{' '}
-        <button type="button" className="link" onClick={() => void packages.load()}>
-          {t('Choose its package.json, SBOM or requirements.txt')}
-        </button>
-      </p>
+      {(!query || sources.some(({ group }) => group === 'Development')) && (
+        <p className="packages text-muted text-sm">
+          {t('Building something? Follow the new versions of all its packages.')}{' '}
+          <button type="button" className="link text-start" onClick={() => void packages.load()}>
+            {t('Choose its package.json, SBOM or requirements.txt')}
+          </button>
+        </p>
+      )}
       <PackagesDialog packages={packages} />
     </section>
   )
@@ -73,6 +75,28 @@ export function ServicesFor({ text, open }: { text: string; open?: (id: string) 
         open={open}
       />
     </div>
+  )
+}
+
+/** For words that are no outlet: the press writes about everything. */
+export function NewsAbout({ finder, ...where }: Where & { finder: ReturnType<typeof useAddFeed> }) {
+  const source = useSources().find(({ id }) => id === 'google-news')
+  const [isOpen, setOpen] = useState(false)
+  const name = finder.text.trim()
+  if (!source) return null
+  return (
+    <>
+      <Button className="max-w-full justify-self-start" onClick={() => setOpen(true)}>
+        <span className="wrap-anywhere min-w-0 whitespace-normal">
+          {t('Follow “{name}” on Google News', { name })}
+        </span>
+      </Button>
+      {isOpen && (
+        <Dialog title={source.name} open onClose={() => setOpen(false)}>
+          <SourceForm source={source} start={name} {...where} onDone={() => finder.setText('')} />
+        </Dialog>
+      )}
+    </>
   )
 }
 
@@ -127,9 +151,10 @@ function SourceForm({
   source,
   language,
   open,
+  start,
   onDone,
-}: Where & { source: Source; onDone: () => void }) {
-  const finder = useSource(source, language, open)
+}: Where & { source: Source; start?: string; onDone: () => void }) {
+  const finder = useSource(source, language, open, start)
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <p className="text-muted leading-relaxed">{t(source.about)}</p>
@@ -141,7 +166,7 @@ function SourceForm({
         }}
       >
         <Field
-          className="min-w-52 flex-1"
+          className="min-w-[min(13rem,100%)] flex-1"
           label={t(source.label)}
           placeholder={source.example}
           value={finder.text}
@@ -176,7 +201,7 @@ export function Found({
       <p
         ref={answer}
         role="alert"
-        className="flex scroll-mb-28 items-start gap-2 text-[0.9375rem] text-alert"
+        className="wrap-anywhere flex scroll-mb-28 items-start gap-2 text-[0.9375rem] text-alert"
       >
         <CircleAlert className="mt-0.5 size-4 flex-none" /> {problem}
       </p>
@@ -228,7 +253,7 @@ export function FoundFeeds({
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{feed.title}</div>
             <div className={cx('text-muted text-sm', !feed.isPage && 'truncate')}>
-              {foundAbout(feed)}
+              {foundAbout(feed, feeds)}
             </div>
             <Amount feed={feed} />
           </div>

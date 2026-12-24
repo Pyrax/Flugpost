@@ -1,6 +1,6 @@
 import { messageOf } from '@flugpost/app/data'
 import { earlyClient } from '@flugpost/app/front'
-import { setVoice, type Voice } from '@flugpost/app/speech'
+import { sayInParts, setVoice } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import { type InvokeArgs, type InvokeOptions, invoke } from '@tauri-apps/api/core'
@@ -13,8 +13,8 @@ import { shell } from '../app/shell.ts'
 import { look, mode } from '../app/theme.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
-import { onWork, report, startPhone } from './phone.ts'
-import { workAndTell } from './tell.ts'
+import { report, startPhone } from './phone.ts'
+import { inTurn, takeChanges, workAndTell } from './tell.ts'
 
 /** iPads call themselves Macs, but no Mac has a screen to touch. */
 const isIphone = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
@@ -27,22 +27,56 @@ const openLink = (address: string) => {
   else void openUrl(address)
 }
 
+/** When this window was left the last time. */
+let leftAt = 0
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) leftAt = Date.now()
+})
+/** The engine asks for this in its worker, which cannot see it. All other commands go to the app. */
+const wasAway = ({ since }: { since: number }) => document.hidden || leftAt >= since
+
 /** The engine with its clock. The next start of the app begins with what is on Home a moment after each change. */
 async function startEngine(): Promise<Client> {
-  const { client, tick, prune } = await startWorker(
+  const { client, tick, prune, receive } = await startWorker(
     isPhone ? 'phone' : 'desktop',
-    (command, args, options) => invoke(command, args as InvokeArgs, options as InvokeOptions),
+    async (command, args, options) =>
+      command === 'was_away'
+        ? wasAway(args as { since: number })
+        : invoke(command, args as InvokeArgs, options as InvokeOptions),
   )
   const keep = () => keepFront(client, (address) => send(address)).catch(report)
+  /** What the page in the background has stored while this one was there or not, see background.ts. */
+  const hearBackground = () => {
+    const topics = isPhone ? takeChanges() : []
+    if (topics.length > 0) receive({ event: { type: 'changed', topics, userId: 'local' } })
+  }
+  const afterBackground = () => {
+    // It may have stored its last feeds a moment ago, and these are not due any more.
+    hearBackground()
+    return tick()
+  }
   const round = () =>
     // The person may leave or come back in the middle of it.
-    isPhone ? workAndTell(tick, client, platform().notify, () => document.hidden) : tick()
+    isPhone
+      ? workAndTell(
+          () => inTurn(12_000, afterBackground),
+          client,
+          platform().notify,
+          () => document.hidden,
+        )
+      : tick()
   const work = () => round().then(keep, report)
-  if (isPhone) onWork(work)
-  // On a phone that shows something else, Android says when to look for news.
+  // On a phone that shows something else, Android says when to look for news, see background.ts.
   await listen('tick', () => void (isPhone && document.hidden ? undefined : work()))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
-  document.addEventListener('visibilitychange', () => document.hidden && void keep())
+  // What happened before this page was there is in what it loads anyway.
+  takeChanges()
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return void keep()
+    hearBackground()
+    // The clock may need another minute.
+    if (isPhone) setTimeout(work, 1000)
+  })
   let timer: ReturnType<typeof setTimeout>
   client.subscribe(({ type }) => {
     if (type !== 'changed') return
@@ -97,20 +131,18 @@ function startWindow(): void {
   tellLook()
 
   void invoke<boolean>('can_speak').then((canSpeak) => {
-    if (canSpeak) setVoice(voice)
+    if (canSpeak) setVoice(sayInParts(say, hush))
   })
 }
 
 /** Speech-dispatcher calls the usual speed 0. With 60 its voice eSpeak is twice as fast. */
-const voice: Voice = {
-  async say(text, lang = navigator.language, rate) {
-    await silent
-    const steps = Math.round((rate - 1) * (rate > 1 ? 60 : 190))
-    return invoke('speak', { text, lang: lang.split('-')[0], rate: steps })
-  },
-  stop() {
-    silent = invoke('stop_speaking')
-  },
+async function say(text: string, lang = navigator.language, rate: number): Promise<boolean> {
+  await silent
+  const steps = Math.round((rate - 1) * (rate > 1 ? 60 : 190))
+  return invoke('speak', { text, lang: lang.split('-')[0], rate: steps })
+}
+const hush = () => {
+  silent = invoke('stop_speaking')
 }
 /** The next text waits for the end of the last one. Otherwise it could be stopped instead. */
 let silent: Promise<unknown> = Promise.resolve()

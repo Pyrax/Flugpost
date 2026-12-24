@@ -3,6 +3,7 @@ import { command } from '../context.ts'
 import { readSpec } from '../rules.ts'
 import { isoDay } from '../saving.ts'
 import { readSettings } from '../settings.ts'
+import { hereAt, readsEdit, rememberKnown, sameTextAt } from '../versions.ts'
 import { assertKnown } from './articles.ts'
 
 const day = 86_400_000
@@ -98,12 +99,14 @@ const reading = command({
     const span = Math.min(days, keepDays || days)
     const since = time - span * day
     const isShown = 'ifnull(m.muted, 0) = 0'
-    const isRead = `m.opened_at IS NOT NULL OR m.note IS NOT NULL OR a.story_id IN read_stories
+    const isRead = `m.opened_at IS NOT NULL OR m.note IS NOT NULL OR a.n IN read_with_others
       OR (m.bookmarked_at IS NOT NULL AND m.bookmark_changed_at > 1)`
     const [rows, times, rules] = await Promise.all([
       db.all<Row>(
         `WITH read_stories AS (SELECT b.story_id FROM marks n JOIN articles b ON b.id = n.article_id
             WHERE n.user_id = ? AND n.opened_at > ? AND ?),
+          -- Asking each article for its story would read all of them, and not only the index.
+          read_with_others AS (SELECT n FROM articles WHERE story_id IN read_stories),
           alerts AS (SELECT article_id FROM notices WHERE user_id = ? AND kind = 'alert' AND status IN ('new', 'seen', 'held'))
           SELECT s.feed_id AS feedId, s.added_at AS addedAt, s.folder_id AS folderId,
           s.group_id IS NOT NULL AS isAssigned, ifnull(s.options ->> 'keep', 0) AS isKept,
@@ -157,18 +160,30 @@ const track = command({
   summary:
     'Remember that an article was opened and how long it was read. Used only for your own statistics.',
   effect: 'write',
-  input: z.object({ id: z.string(), seconds: z.number().min(0).max(3600).default(0) }),
-  async run(context, { id, seconds }) {
+  input: z.object({
+    id: z.string(),
+    seconds: z.number().min(0).max(3600).default(0),
+    textAt: z
+      .number()
+      .int()
+      .optional()
+      .describe('The one of the text that was read, where that may be an older one by now'),
+  }),
+  async run(context, { id, seconds, textAt }) {
     await assertKnown(context, id)
     const { db, userId, now } = context
-    // The time of the mark stays. It tells when someone last chose read or unread, and another device may be later. A
-    // mark that nobody made, such as that of an old article, has none and would not reach the other devices.
+    // The time of the mark stays. It tells when someone last chose read or unread, and another device may be later. Only
+    // a mark that nobody made, such as that of an old article, gets one, and one of an article that was edited since.
+    // Else the other devices would not hear of it, or a day later.
     await db.run(
-      `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at, text_at)
+        SELECT ?, a.id, ?, ?, ?, ifnull(?, ${hereAt('a', 'm')})
+        FROM articles a LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id WHERE a.id = ?
         ON CONFLICT (user_id, article_id) DO UPDATE SET opened_at = coalesce(marks.opened_at, excluded.opened_at),
-        seconds = marks.seconds + excluded.seconds,
-        updated_at = iif(marks.updated_at = 0, excluded.updated_at, marks.updated_at)`,
-      [userId, id, now(), Math.round(seconds), now()],
+        seconds = marks.seconds + excluded.seconds, ${rememberKnown},
+        updated_at = iif(marks.updated_at = 0 OR ${readsEdit}, excluded.updated_at, marks.updated_at),
+        text_at = max(excluded.text_at, ifnull(${sameTextAt}, 0))`,
+      [userId, now(), Math.round(seconds), now(), textAt ?? null, userId, id],
     )
   },
 })

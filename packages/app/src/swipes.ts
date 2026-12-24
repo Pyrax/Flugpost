@@ -13,7 +13,7 @@ export const swipes = store<Swipes>({ right: 'read', left: 'bookmark' }, 'swipes
 export const knowsSwipes = store(false, 'knows-swipes')
 
 export const swipeChoices = (): [Swipe, string][] => [
-  ['read', t('Read or unread')],
+  ['read', t('Mark as read')],
   ['bookmark', t('Bookmark')],
   ['ask', t('Ask the assistant')],
   ['send', t('Send to')],
@@ -22,13 +22,20 @@ export const swipeChoices = (): [Swipe, string][] => [
   ['nothing', t('Nothing')],
 ]
 
-/** "Swipe an article to the right: Read or unread." for each side that does something. */
+/** "Swipe right to mark as read" for each side that does something. */
 export function swipeHints({ right, left }: Swipes): string[] {
-  const names = new Map(swipeChoices())
-  const name = (swipe: Swipe) => names.get(swipe) ?? ''
+  const aims: Record<Swipe, string> = {
+    read: t('mark as read'),
+    bookmark: t('bookmark'),
+    ask: t('ask the assistant'),
+    send: t('send to another service'),
+    share: t('share'),
+    site: t('open the website'),
+    nothing: '',
+  }
   return [
-    ...(right === 'nothing' ? [] : [t('Swipe to the right: {action}', { action: name(right) })]),
-    ...(left === 'nothing' ? [] : [t('Swipe to the left: {action}', { action: name(left) })]),
-    t('Hold: everything else'),
-  ]
+    aims[right] && t('Swipe right to {action}', { action: aims[right] }),
+    aims[left] && t('Swipe left to {action}', { action: aims[left] }),
+    t('Hold an article for more'),
+  ].filter(Boolean)
 }

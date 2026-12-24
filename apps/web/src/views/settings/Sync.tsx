@@ -22,6 +22,7 @@ import { useEffect, useState } from 'react'
 import { serverOffer } from '../../app/arrivals.ts'
 import { platform } from '../../app/platform.ts'
 import { Button, Dialog, Field, Loading, Select, Spinner, WebLink } from '../../ui/index.tsx'
+import { Waiting } from '../../ui/Waiting.tsx'
 import { Section } from './parts.tsx'
 
 /** Where a device or a server syncs, and the ways to choose such a place. */
@@ -35,7 +36,7 @@ export function SyncPlace() {
   useEffect(() => {
     if (offer) setOpen('server')
   }, [offer])
-  if (!state) return <Loading />
+  if (!state) return <Waiting for={['sync.state']} />
   const close = (kind: PlaceKind | CloudKind) => {
     if (kind === 'server') serverOffer.set(undefined)
     // The first round may end when another window is open already.

@@ -1,6 +1,6 @@
 # Self-hosting
 
-You need a computer that is always on, with Docker or Node 22.13 or newer. Flugpost keeps everything in one SQLite file and is content with 150 MB of memory.
+You need a computer that is always on, with a 64-bit system and Docker or Node 22.19 or newer. Flugpost keeps everything in one SQLite file and is content with 150 MB of memory.
 
 ## With Docker
 
@@ -20,6 +20,7 @@ Add more people under Settings, People and groups. Each of them gets a link to c
 ## Without Docker
 
 ```sh
+npm install --global pnpm@12     # once, also when an older pnpm or Corepack is there and fails
 pnpm install
 pnpm build
 pnpm start
@@ -45,6 +46,12 @@ news.example.org {
 
 Then set `FLUGPOST_URL=https://news.example.org` and `FLUGPOST_TRUST_PROXY=yes` ([where](#settings)). Browsers only allow push notifications and installing the web app over HTTPS.
 
+## How soon new articles arrive
+
+Flugpost learns from the last articles of each feed how often and at what time of day something new comes. It checks busy feeds every five minutes, or every 15 when a website sends the whole file each time, and quiet ones less often, mostly at their usual time. A website that wants to be asked less often gets its wish, up to an hour where it can answer in a few bytes that nothing is new. Settings, Reading, “Check feeds” sets a longer pause for all feeds.
+
+Some websites tell Flugpost about a new article within moments ([WebSub](https://www.w3.org/TR/websub/)): YouTube, Medium, Vimeo and many blogs. That needs a server that the internet can reach, with its address in `FLUGPOST_URL`. On Cloudflare it works by itself and takes up to a minute. With Tailscale, or Cloudflare Access in front, it does not work. Such a message only makes Flugpost look at the feed, and only if it is signed.
+
 ## Settings
 
 All of them are optional environment variables. With Docker, write them into a file named `.env` next to `compose.yaml`, which updates never touch, and run `docker compose up -d` again:
@@ -67,14 +74,14 @@ The folder has to belong to the user of the container: `mkdir -p vault && sudo c
 
 | Name                                                                                   | What it does                                                                                                                                            |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FLUGPOST_URL`                                                                         | The address people open. Used for links in e-mails and invitations.                                                                                     |
+| `FLUGPOST_URL`                                                                         | The address people open. Used for links in emails and invitations, and by websites that tell the server about new articles.                             |
 | `FLUGPOST_SETUP_CODE`                                                                  | The code for the first account. Without it, a new one is shown in the log.                                                                              |
 | `FLUGPOST_TRUST_PROXY`                                                                 | `yes` when a proxy is in front. The limit for wrong passwords then counts the visitor and not the proxy.                                                |
 | `FLUGPOST_DATA`                                                                        | The folder of the database. `/data` in Docker, `apps/server/data` otherwise.                                                                            |
 | `FLUGPOST_FOLDER`                                                                      | A folder on the server for [Markdown files](markdown.md). Members write into `people/<name>` below it.                                                  |
 | `FLUGPOST_PROGRAMS`                                                                    | AI programs that the server may start, such as `claude-code,codex`. See [AI](ai.md).                                                                    |
 | `FLUGPOST_ALLOW_PRIVATE_NETWORK`                                                       | The hosts in your own network that everyone may use, such as `ollama:11434, dtrack.lan`. `yes` opens all of it, and then members can look around in it. |
-| `SMTP_URL`, `MAIL_FROM`                                                                | Notifications by e-mail, for example `smtps://name:password@mail.example.org` and `Flugpost <news@example.org>`.                                        |
+| `SMTP_URL`, `MAIL_FROM`                                                                | Notifications by email, for example `smtps://name:password@mail.example.org` and `Flugpost <news@example.org>`.                                         |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DROPBOX_CLIENT_ID`, `MICROSOFT_CLIENT_ID` | Accounts on this server can also sync through Google Drive, Dropbox or OneDrive, see [Sync](sync.md#registration).                                      |
 | `BIND`, `PORT`                                                                         | Docker: where the computer opens Flugpost. `127.0.0.1` and `4400` by default. `0.0.0.0` opens it to your home network.                                  |
 | `HOST`, `PORT`                                                                         | Without Docker: where the server listens. `0.0.0.0` and `4400` by default. On `127.0.0.1` no setup code is needed.                                      |

@@ -1,3 +1,4 @@
+import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { tellsNetwork } from '@flugpost/app/pictures'
 import { choices, rowParts, useSettings } from '@flugpost/app/settings'
@@ -9,8 +10,14 @@ import { Section } from './parts.tsx'
 
 const cannotTell = !tellsNetwork()
 
+const hintFor = (minutes: number, isOnServer: boolean) =>
+  minutes > 0
+    ? t('Rarely updated feeds are checked less often.')
+    : t('When they usually have news, up to every {n} minutes.', { n: isOnServer ? 5 : 30 })
+
 export function Reading() {
   const { settings, set } = useSettings()
+  const { data: me } = useData('accounts.me')
   if (!settings) return null
   const { list } = settings
   return (
@@ -57,16 +64,18 @@ export function Reading() {
           onChange={(readOnScroll) => void set({ readOnScroll })}
         />
         <Switch
-          label={t('Load whole articles on demand')}
-          hint={t('Shows only the summary at first. A button loads the rest. Saves mobile data.')}
-          checked={!settings.wholeArticles}
-          onChange={(isOnDemand) => void set({ wholeArticles: !isOnDemand })}
+          label={t('Load whole articles by themselves')}
+          hint={t('Off saves mobile data. A button in the article then loads the rest.')}
+          checked={settings.wholeArticles}
+          onChange={(wholeArticles) => void set({ wholeArticles })}
         />
         <Choice
           label={t('Load pictures in articles')}
           hint={
             settings.pictures === 'wifi' && cannotTell
-              ? t('This device does not tell whether it is on Wi-Fi, so they always load.')
+              ? t(
+                  'This device does not tell whether it is on Wi-Fi, so pictures always load. To save data, choose Never.',
+                )
               : t('The title picture always loads, and any other as soon as you choose it.')
           }
           value={settings.pictures}
@@ -91,16 +100,16 @@ export function Reading() {
         />
         <Choice
           label={t('Check feeds')}
-          hint={t('Rarely updated feeds are checked less often.')}
+          hint={hintFor(settings.refreshMinutes, me?.host === 'server')}
           value={settings.refreshMinutes}
-          options={choices.refresh()}
+          options={choices.refresh(settings.refreshMinutes)}
           onChange={(refreshMinutes) => void set({ refreshMinutes })}
         />
         <Choice
           label={t('Keep read articles')}
           hint={t('Unread articles stay for a year, bookmarks and notes always.')}
           value={settings.keepDays}
-          options={choices.keep()}
+          options={choices.keep(settings.keepDays)}
           onChange={(keepDays) => void set({ keepDays })}
         />
       </Section>

@@ -29,7 +29,11 @@ const browse = command({
           `${feed.title} ${feed.about} ${feed.topic}`.toLowerCase().includes(word),
         ),
       )
-      .sort((a, b) => Number(isChosen(b)) - Number(isChosen(a)))
+      .sort(
+        (a, b) =>
+          Number(isChosen(b)) - Number(isChosen(a)) ||
+          topics.indexOf(a.topic) - topics.indexOf(b.topic),
+      )
       .map((feed) => ({ ...feed, subscribed: known.has(feed.url) }))
   },
 })
@@ -70,7 +74,7 @@ const findInSource = command({
       if (error instanceof UserError) throw error
       throw new UserError(
         source.id === 'wordpress'
-          ? 'This website could not be reached. Check the address and try again.'
+          ? 'This website could not be reached. Check the address and your connection.'
           : `${source.name} could not be reached. Try again later.`,
       )
     })

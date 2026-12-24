@@ -49,6 +49,7 @@ export const setMover = (next: Mover | undefined) => {
 
 const update = (hasMoved = false) => {
   if (address === location.hash) return
+  keepRow()
   address = location.hash
   const before = current
   current = parseRoute(address)
@@ -57,6 +58,9 @@ const update = (hasMoved = false) => {
   else show()
 }
 
+/** What to do once a closed layer has given up its entry, see navigate. */
+let afterwards: (() => void) | undefined
+
 /** Called for links and for the buttons of the browser. */
 const arrive = (event: PopStateEvent | HashChangeEvent) => {
   // Some browsers move the page themselves while a finger swipes back.
@@ -64,7 +68,9 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
   const to = readEntry()
   const from = entry
   if (!to) {
-    // Somebody followed a link, so this entry is new.
+    // Somebody followed a link, so this entry is new. It may come from a message above the assistant, which would cover
+    // the page.
+    closeLayers()
     entry = { step: from.step + 1 }
     history.replaceState(entry, '')
     isReturn = false
@@ -72,6 +78,11 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
   }
   if (to.step === from.step) return
   entry = to
+  if (afterwards) {
+    const go = afterwards
+    afterwards = undefined
+    return go()
+  }
   isReturn = true
   let closed = false
   for (let top = layers.at(-1); top && top.step > to.step; top = layers.at(-1)) {
@@ -88,11 +99,17 @@ addEventListener('popstate', arrive)
 addEventListener('hashchange', arrive)
 
 /** A link to the page that is open already leads back to its top. */
-addEventListener('click', ({ target }) => {
+addEventListener('click', (event) => {
+  const { target, ctrlKey, metaKey, shiftKey } = event
   const link = target instanceof Element && target.closest('a')
   if (!link || link.getAttribute('href') !== pathOf(current)) return
-  for (const box of document.querySelectorAll('.home, .page, .pane-scroll'))
-    if (!box.contains(link) && box.checkVisibility()) box.scrollTo({ top: 0, behavior: 'smooth' })
+  if (!ctrlKey && !metaKey && !shiftKey) event.preventDefault()
+  for (const box of document.querySelectorAll('.home, .page, .pane-scroll')) {
+    if (box.contains(link) || !box.checkVisibility()) continue
+    // From far below, only the end of the way is a movement, or it would take more than a second.
+    if (box.scrollTop > 2 * box.clientHeight) box.scrollTop = box.clientHeight
+    box.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 })
 
 /** From one article of a list to the next, the way back still leads to the list. */
@@ -115,14 +132,23 @@ export const useRoute = (): Route => useSyncExternalStore(subscribe, () => seen.
 export const readRoute = () => current
 export const cameBack = () => isReturn
 
-/** After a feed or folder is gone, its page is not the right place any more. */
-export const leavePage = (id: string) => {
-  if (current.id === id) navigate({ view: 'home' }, { replace: true })
+/** After a feed or folder is gone, its page is not the right place any more. A feed that moved is another one, `next`. */
+export const leavePage = (id: string, next?: string) => {
+  if (current.id === id)
+    navigate(next ? { view: 'feed', id: next } : { view: 'home' }, { replace: true })
 }
 
 export function navigate(route: Route, { replace = false } = {}): void {
   const path = pathOf(route)
-  if (path === location.hash) return
+  // Home has two addresses: at the start of the app it has none.
+  if (path === pathOf(current)) return
+  // A menu or a question that was closed has left its entry above the page. That page is the one to replace, or the back
+  // button would lead to a summary that was deleted.
+  if (replace && entry.page !== undefined && layers.length === 0) {
+    afterwards = () => navigate(route, { replace })
+    history.go(entry.page - entry.step)
+    return
+  }
   entry = { step: entry.step + (replace ? 0 : 1) }
   isReturn = false
   if (replace) history.replaceState(entry, '', path)
@@ -132,7 +158,7 @@ export function navigate(route: Route, { replace = false } = {}): void {
 
 /** Goes back when there is something to go back to, and otherwise to the given place. */
 export function goBack(fallback: Route): void {
-  if (entry.step > 0) history.back()
+  if (placeOf(entry) > 0) history.back()
   else navigate(fallback, { replace: true })
 }
 
@@ -185,10 +211,40 @@ export const pageBox = () =>
     isOpen,
   )
 
+/**
+ * The first article in sight of a list, and how far below its top. Articles that were never drawn only guess their
+ * height, so after a hundred of them the number alone leads somewhere else.
+ */
+const rows = new Map<number, { id: string | undefined; top: number }>()
+const topOf = (element: Element) => element.getBoundingClientRect().top
+
+function keepRow(): void {
+  const box = boxOf('list')
+  if (!box) return
+  const start = topOf(box)
+  const row = [...box.querySelectorAll<HTMLElement>('.row')].find((row) => topOf(row) >= start)
+  if (row) rows.set(seen.place, { id: row.dataset.id, top: topOf(row) - start })
+}
+
+/** Scrolls a part to its old place, and says whether it was there already. */
+function bringBack(part: string, top: number): boolean {
+  const box = boxOf(part)
+  if (!box) return false
+  const kept = part === 'list' ? rows.get(seen.place) : undefined
+  const row = kept && box.querySelector(`.row[data-id="${kept.id}"]`)
+  const goal = row ? Math.max(0, box.scrollTop + topOf(row) - topOf(box) - kept.top) : top
+  if (Math.abs(box.scrollTop - goal) < 2) return true
+  box.scrollTop = goal
+  return false
+}
+
 /** A list stays where it is while its articles open one after the other. */
 function startPlaces(before: Route, after: Route): void {
   const isSame = before.view === after.view && before.id === after.id
   places.set(entry.step, new Map(isSame ? places.get(seen.place) : []))
+  const row = rows.get(seen.place)
+  if (isSame && row) rows.set(entry.step, row)
+  else rows.delete(entry.step)
 }
 
 document.addEventListener(
@@ -233,11 +289,8 @@ export function useReturnToPlace(route: Route): void {
     let frame = 0
     const restore = () => {
       for (const [part, top] of wanted) {
-        const box = boxOf(part)
-        const isThere = box && Math.abs(box.scrollTop - top) < 2
-        if (box && !isThere) box.scrollTop = top
         // What comes late can still move the page, so it has to be there for a moment.
-        const times = isThere ? (still.get(part) ?? 0) + 1 : 0
+        const times = bringBack(part, top) ? (still.get(part) ?? 0) + 1 : 0
         if (times < 4) still.set(part, times)
         else wanted.delete(part)
       }

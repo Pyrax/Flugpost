@@ -1,9 +1,8 @@
 import type { CloudKind, Input, Output } from '@flugpost/core'
 import { useEffect, useState } from 'react'
-import { useClient, useData, useRun } from './data.ts'
+import { useClient, useRun } from './data.ts'
 import { t } from './language.ts'
 import { useVisit } from './lists.ts'
-import { toast } from './toast.ts'
 
 export type PlaceKind = Input<'sync.connect'>['kind']
 type SyncState = Output<'sync.state'>
@@ -35,7 +34,7 @@ export function aboutSync({ can }: SyncState): string {
   return [
     t(
       can.server
-        ? 'Feeds, folders, rules, settings, bookmarks, notes and what you have read stay the same on all your devices. AI keys never leave this one.'
+        ? 'Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries and what you have read stay the same on all your devices. AI keys never leave this one.'
         : 'For devices that sync through a cloud and not with this server.',
     ),
     t('Choose the same storage and account on every device.'),
@@ -43,22 +42,6 @@ export function aboutSync({ can }: SyncState): string {
       ? [t('Flugpost sees only its own folder in {names}.', { names: names.join(', ') })]
       : []),
   ].join(' ')
-}
-
-/**
- * Nobody looks into the settings while all seems well. So this tells when only the person can make syncing work again:
- * at the start, and after each try to sign in, which is once a day. Not where that is shown anyway.
- */
-export function useSyncStopped(isShown: boolean, open: () => void) {
-  const { at, error, signedOut, isFull } = useData('sync.state').data ?? {}
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a full storage is tried every few minutes
-  useEffect(() => {
-    if (!(signedOut || isFull) || isShown) return
-    toast(`${t('Syncing has stopped.')} ${error}`, {
-      tone: 'error',
-      action: signedOut ? { label: t('Sign in again'), run: open } : undefined,
-    })
-  }, [signedOut ? at : isFull])
 }
 
 /** Where someone can keep a copy that all their devices use. */
@@ -91,7 +74,7 @@ export interface Storage {
 }
 
 const mailHint =
-  'The user name is your e-mail address. With two-factor sign-in, you need an app password.'
+  'The user name is your email address. With two-factor sign-in, you need an app password.'
 
 const pcloudHint = 'pCloud allows this in paid plans, and only without two-factor sign-in.'
 
@@ -131,7 +114,7 @@ export const storages: Storage[] = [
     id: 'koofr',
     name: 'Koofr',
     address: () => 'https://app.koofr.net/dav/Koofr',
-    hint: 'The user name is your e-mail address. Koofr creates an app password in its settings.',
+    hint: 'The user name is your email address. Koofr creates an app password in its settings.',
   },
   {
     id: 'hidrive',

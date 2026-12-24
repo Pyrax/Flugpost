@@ -131,7 +131,8 @@ const list = command({
 })
 
 const isHere = ({ value }: Field) => Boolean(value?.includes('//127.0.0.1'))
-/** For a server, 127.0.0.1 is the server itself, so there it is no help as an answer. */
+/** For a server or a phone, 127.0.0.1 is that device itself, so there it is no help as an answer. */
+const isElsewhere = ({ host }: Context) => host.kind === 'server' || host.kind === 'phone'
 const elsewhere = (field: Field): Field =>
   isHere(field)
     ? { ...field, value: undefined, placeholder: field.value?.replace('127.0.0.1', '192.168.1.20') }
@@ -146,9 +147,9 @@ const catalog = command({
     connectors: available(context).map(
       ({ send: _, prepare: __, isAvailable: ___, check, ...connector }) => ({
         ...connector,
-        fields: context.host.kind === 'server' ? connector.fields.map(elsewhere) : connector.fields,
-        /** The program runs on the computer of the person, which a server may not reach. */
-        isNearby: context.host.kind === 'server' && connector.fields.some(isHere),
+        fields: isElsewhere(context) ? connector.fields.map(elsewhere) : connector.fields,
+        /** The program runs on the computer of the person, which another device may not reach. */
+        isNearby: isElsewhere(context) && connector.fields.some(isHere),
         takes: takesOf(connector),
         lateNotes: takesLateNotes(connector),
         /** False where a test would be seen by others, so only the key is checked. */

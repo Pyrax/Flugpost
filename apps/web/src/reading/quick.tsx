@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { canShare, useArticleActions } from './actions.ts'
-import { sendTo } from './SendTo.tsx'
+import { sendTo } from './open.tsx'
 
 export interface Quick {
   label: string

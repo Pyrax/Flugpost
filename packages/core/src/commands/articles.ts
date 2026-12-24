@@ -1,21 +1,23 @@
 import { z } from 'zod'
 import { isTranslation } from '../ai/rewrite.ts'
 import { restOf, translationFor } from '../ai/translate.ts'
-import { extractArticle } from '../content/extract.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
 import { readingMinutes } from '../content/text.ts'
 import { teaserWords, textOf } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
-import { mayOpen, mayShow } from '../http.ts'
+import { mayShow } from '../http.ts'
 import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
 import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings, type Settings } from '../settings.ts'
+import { editedAt, hereAt, readTextAt, sameTextAt } from '../versions.ts'
 
 export interface ArticleRow {
   id: string
   feedId: string
+  /** Also of a feed that is gone, because what a person kept stays. */
+  feedTitle: string
   url: string | null
   title: string
   excerpt: string
@@ -33,6 +35,10 @@ export interface ArticleRow {
   minutes: number | null
   /** Which parts were written by AI. The originals are always kept. */
   ai: { title: boolean; excerpt: boolean }
+  /** When the words of its title or text last changed here. The older ones are kept, see `articles.versions`. */
+  editedAt: number | null
+  /** This person has last read an older text of it. */
+  editedSinceRead: boolean
   /** The same story from other feeds, newest first. */
   others: { id: string; feedId: string; title: string; publishedAt: number }[]
 }
@@ -41,12 +47,15 @@ export interface Article extends ArticleRow {
   content: string
   /** True when the content was loaded from the website because the feed only sent a teaser. */
   full: boolean
+  /** The feed gave the article a later date after that, or sends less of it now. The website may have changed it. */
+  stale: boolean
+  /** Since when this text is known. Before `editedAt` when only another device has the newest one. */
+  textAt: number
   /** Whether the website has more text. It is unlikely when it had none for the last articles of this feed. */
   more: 'likely' | 'unlikely' | 'no'
   /** What the feed sent, when the content is the whole article from the website. */
   teaser?: string
   tags: string[]
-  feedTitle: string
   siteUrl: string | null
   noteText: string
   bookmarkedAt: number | null
@@ -74,20 +83,27 @@ export interface AiChange {
   isTranslation: boolean
   /** The whole article came after its beginning was translated. */
   lacksRest: boolean
+  /** The website has edited the article after its content was written. */
+  isOutdated: boolean
   hidden: boolean
   createdAt: number
 }
 
-const columns = `a.id, a.feed_id AS feedId, a.url, coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
+const columnsFor = (user: string) => `a.id, a.feed_id AS feedId, a.url,
+  (SELECT coalesce(x.title, f.title) FROM feeds f LEFT JOIN subscriptions x ON x.feed_id = f.id AND x.user_id = ${user} WHERE f.id = a.feed_id) AS feedTitle, coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
   a.author, a.image_url AS imageUrl, a.lang, a.words, a.published_at AS publishedAt, a.fetched_at AS fetchedAt,
   a.story_id AS storyId, ifnull(m.read, 0) AS read, m.bookmarked_at IS NOT NULL AS bookmarked, m.note IS NOT NULL AS note,
   t.title IS NOT NULL AS aiTitle, t.excerpt IS NOT NULL AS aiExcerpt,
+  ${editedAt('a', 'm')} AS editedAt, CASE WHEN m.opened_at IS NOT NULL THEN ${readTextAt('m')} END AS readAt,
   CASE WHEN a.words >= ${teaserWords} OR a.full_content IS NOT NULL OR a.is_whole = 1 THEN a.words ELSE a.whole_words END AS wholeWords`
 
 const aiJoin = (user: string) =>
   `LEFT JOIN ai_texts t ON t.user_id = ${user} AND t.article_id = a.id AND t.hidden = 0`
 
-type RawRow = Omit<ArticleRow, 'read' | 'bookmarked' | 'note' | 'ai' | 'others' | 'minutes'> & {
+type RawRow = Omit<
+  ArticleRow,
+  'read' | 'bookmarked' | 'note' | 'ai' | 'others' | 'minutes' | 'editedSinceRead'
+> & {
   /** What a list is sorted by. */
   place?: number
   /** As JSON, and only where a story is shown once. */
@@ -98,6 +114,8 @@ type RawRow = Omit<ArticleRow, 'read' | 'bookmarked' | 'note' | 'ai' | 'others' 
   note: number
   aiTitle: number
   aiExcerpt: number
+  /** Since when the text is known that this person has read last. Only for an article that was opened. */
+  readAt: number | null
 }
 
 /**
@@ -235,7 +253,7 @@ function readPage(
   const isMerged = mergeStories && !input.feedId && !input.query && !isKept(input)
   const place = input.view === 'bookmarks' ? 'm.bookmarked_at' : 'a.published_at'
   const page = () => {
-    let sql = `SELECT ${columns}, ${place} AS place FROM articles a ${joins(input, userId, put)} ${aiJoin(put(userId))}
+    let sql = `SELECT ${columnsFor(put(userId))}, ${place} AS place FROM articles a ${joins(input, userId, put)} ${aiJoin(put(userId))}
       WHERE ${where(input, userId, put)}`
     if (input.savedSince)
       sql += ` AND m.saved_at > ${put(input.savedSince)} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
@@ -264,14 +282,15 @@ const top = command({
   input: z.object({ limit: z.number().int().min(1).max(50).default(12) }),
   async run({ db, userId, now }, { limit }) {
     const { params, put } = parameters()
-    const best =
-      () => `SELECT a.id, max(a.published_at) AS newest FROM articles a ${joins({ view: 'all' }, userId, put)}
-      WHERE ifnull(m.muted, 0) = 0 AND ${isNoMail('a.feed_id')}
-      AND a.n IN (SELECT n FROM articles WHERE published_at > ${put(now() - 2 * 86_400_000)}) GROUP BY +a.story_id
+    // From feed to feed, because a server pays for each row, and looking up the feed of each article nearly doubles them.
+    const best = () => `SELECT a.id, max(a.published_at) AS newest FROM subscriptions s
+      CROSS JOIN articles a ON a.feed_id = s.feed_id AND a.published_at > ${put(now() - 2 * 86_400_000)}
+      LEFT JOIN marks m INDEXED BY marks_state ON m.user_id = s.user_id AND m.article_id = a.id
+      WHERE s.user_id = ${put(userId)} AND s.deleted = 0 AND ifnull(m.muted, 0) = 0 AND ${isNoMail('a.feed_id')} GROUP BY +a.story_id
       ORDER BY (1 + 0.55 * (count(DISTINCT a.feed_id) - 1)) * (1 + 0.6 * (count(a.image_url) > 0))
         * (1 - 0.65 * (sum(ifnull(m.read, 0)) = count(*))) / (1 + (${put(now())} - newest) / 36000000.0) DESC, a.story_id LIMIT ${put(limit)}`
     const page =
-      () => `SELECT ${columns} FROM (${best()}) best CROSS JOIN articles a ON a.id = best.id
+      () => `SELECT ${columnsFor(put(userId))} FROM (${best()}) best CROSS JOIN articles a ON a.id = best.id
       LEFT JOIN marks m ON m.user_id = ${put(userId)} AND m.article_id = a.id ${aiJoin(put(userId))} LIMIT -1`
     const rows = await db.all<RawRow>(withOthers(userId, put, page), params)
     return rows.map(toRow)
@@ -281,6 +300,7 @@ const top = command({
 const toRow = ({
   aiTitle,
   aiExcerpt,
+  readAt,
   wholeWords,
   place: _,
   others = '[]',
@@ -292,6 +312,7 @@ const toRow = ({
   bookmarked: Boolean(row.bookmarked),
   note: Boolean(row.note),
   ai: { title: Boolean(aiTitle), excerpt: Boolean(aiExcerpt) },
+  editedSinceRead: readAt !== null && (row.editedAt ?? 0) > readAt,
   // They come in the order of their arrival, and articles of the same time stay in it.
   others: (JSON.parse(others) as ArticleRow['others']).sort(
     (a, b) => b.publishedAt - a.publishedAt,
@@ -309,9 +330,9 @@ const get = command({
     const { db, userId, host } = context
     const { params, put } = parameters()
     const found =
-      () => `SELECT ${columns}, a.content, a.full_content AS fullContent, a.full_outdated AS isOutdated, a.is_whole AS isWhole,
-      f.without_more AS withoutMore, a.tags, coalesce(s.title, f.title) AS feedTitle,
-      f.site_url AS siteUrl, f.url AS feedUrl, s.options, m.note AS noteText, m.bookmarked_at AS bookmarkedAt
+      () => `SELECT ${columnsFor(put(userId))}, a.content, a.full_content AS fullContent, a.full_outdated AS isOutdated, a.is_whole AS isWhole,
+      f.without_more AS withoutMore, a.tags, f.site_url AS siteUrl, f.url AS feedUrl, s.options, m.note AS noteText,
+      m.bookmarked_at AS bookmarkedAt, ${hereAt('a', 'm')} AS textAt
       FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ${put(userId)} AND s.feed_id = f.id
       LEFT JOIN marks m ON m.user_id = ${put(userId)} AND m.article_id = a.id ${aiJoin(put(userId))}
       WHERE a.id = ${put(id)} AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) LIMIT 1`
@@ -324,12 +345,12 @@ const get = command({
           isWhole: number
           withoutMore: number
           tags: string
-          feedTitle: string
           siteUrl: string | null
           noteText: string | null
           bookmarkedAt: number | null
           feedUrl: string
           options: string | null
+          textAt: number
         }
       >(db, withOthers(userId, put, found), params),
       changeOf(db, userId, id),
@@ -343,12 +364,12 @@ const get = command({
       withoutMore,
       content,
       tags,
-      feedTitle,
       siteUrl,
       feedUrl,
       options,
       noteText,
       bookmarkedAt,
+      textAt,
       ...rest
     } = row
     const text = textOf({
@@ -360,16 +381,23 @@ const get = command({
     // Plugins and scripts get this too, and may put it into a page.
     const clean = (html: string) =>
       toHtml(parseContent(html, rest.url, (url) => mayShow(url, feedUrl, host)))
-    const isFull = fullContent !== null && isOutdated === 0
+    const isFull = fullContent !== null && isOutdated !== 1
     const texts = { content: clean(text), teaser: text === content ? undefined : clean(content) }
     const change = made && {
       ...made.change,
       lacksRest: made.isStart && restOf({ ...texts, url: rest.url }) !== '',
+      // When only another device has the newer text, there is nothing better to write it from.
+      isOutdated:
+        made.change.content !== null &&
+        made.change.createdAt < Math.min(rest.editedAt ?? 0, textAt),
     }
+    const isDone = change?.content && !change.lacksRest && !change.isOutdated
     return {
       ...toRow(rest),
       ...texts,
       full: isFull,
+      stale: isFull && isOutdated === 2,
+      textAt,
       more:
         isFull || isWhole === 1 || !rest.url
           ? 'no'
@@ -377,13 +405,12 @@ const get = command({
             ? 'unlikely'
             : 'likely',
       tags: JSON.parse(tags),
-      feedTitle,
       siteUrl,
       noteText: noteText ?? '',
       bookmarkedAt,
       mail: isMail(id) ? allowedBy(options) : undefined,
       change,
-      translateInto: change?.content && !change.lacksRest ? undefined : translation?.language,
+      translateInto: isDone ? undefined : translation?.language,
     }
   },
 })
@@ -393,8 +420,8 @@ async function changeOf(
   db: Db,
   userId: string,
   id: string,
-): Promise<{ change: Omit<AiChange, 'lacksRest'>; isStart: boolean } | undefined> {
-  type Row = Omit<AiChange, 'hidden' | 'isTranslation' | 'lacksRest'> & {
+): Promise<{ change: Omit<AiChange, 'lacksRest' | 'isOutdated'>; isStart: boolean } | undefined> {
+  type Row = Omit<AiChange, 'hidden' | 'isTranslation' | 'lacksRest' | 'isOutdated'> & {
     hidden: number
     isStart: number
   }
@@ -413,63 +440,6 @@ async function changeOf(
     isTranslation: isTranslation(row.contentPrompt),
   }
   return { change, isStart: isStart === 1 && change.isTranslation }
-}
-
-const loadFull = command({
-  summary: 'Load the full text of an article from its website, for feeds that only send a teaser',
-  effect: 'write',
-  input: z.object({ id: z.string() }),
-  async run(context, { id }): Promise<Article> {
-    const article = await get.run(context, { id })
-    if (!article.url) throw new UserError('This article has no web address.')
-    if (article.full) return article
-    const feed = await first<{ url: string }>(context.db, 'SELECT url FROM feeds WHERE id = ?', [
-      article.feedId,
-    ])
-    if (!mayOpen(article.url, feed?.url ?? ''))
-      throw new UserError('This article links to an address on your own network.')
-    const { host } = new URL(article.url)
-    // Its links lead to a page that finds the article with a script, often behind a question about cookies.
-    if (host === 'news.google.com')
-      throw new UserError(
-        'Google News only sends the headline. Open the article in the browser to read it.',
-      )
-    const response = await context.http(article.url).catch((error) => {
-      if (error instanceof UserError) throw error
-      throw new UserError(`${host} could not be reached.`)
-    })
-    if (response.status === 404 || response.status === 410)
-      throw new UserError('The website has taken this article down.')
-    if (!response.ok) throw new UserError(`${host} shows this article only in a browser.`)
-    const full = extractArticle(response.text, response.url)
-    if (!full || full.words < Math.max(60, article.words)) {
-      if (article.more !== 'no')
-        await context.db.batch([
-          { sql: 'UPDATE articles SET is_whole = 1 WHERE id = ?', params: [id] },
-          {
-            sql: 'UPDATE feeds SET without_more = without_more + 1 WHERE id = ?',
-            params: [article.feedId],
-          },
-        ])
-      return { ...(await get.run(context, { id })), more: 'no' }
-    }
-    await context.db.batch([
-      {
-        sql: 'UPDATE articles SET full_content = ?, full_outdated = 0, words = ? WHERE id = ?',
-        params: [full.html, full.words, id],
-      },
-      { sql: 'UPDATE feeds SET without_more = 0 WHERE id = ?', params: [article.feedId] },
-    ])
-    // While the website was asked, a translation may have come.
-    return get.run(context, { id })
-  },
-})
-
-/** The whole text where a feed sent only a teaser, for what would be of little use with the teaser alone. */
-export async function wholeArticle(context: Context, id: string): Promise<Article> {
-  const article = await get.run(context, { id })
-  if (article.more === 'no' || article.words >= teaserWords || !article.url) return article
-  return loadFull.run(context, { id }).catch(() => article)
 }
 
 /** Someone can only mark what one of their feeds brought, or what they kept. It takes the person twice. */
@@ -500,13 +470,18 @@ const mark = command({
       ({ read, bookmarked }) => read !== undefined || bookmarked !== undefined,
       'Set read or bookmarked.',
     ),
-  async run({ db, userId, now, changed }, { ids, read, bookmarked }) {
+  async run({ db, userId, now, emit }, { ids, read, bookmarked }) {
     const time = now()
     const isRead = read !== undefined
     const isKept = bookmarked !== undefined
     if (!isRead && !isKept) return
     const sets: string[] = []
-    if (isRead) sets.push('read = excluded.read', 'updated_at = excluded.updated_at')
+    if (isRead)
+      sets.push(
+        'read = excluded.read',
+        'updated_at = excluded.updated_at',
+        `text_at = ${sameTextAt}`,
+      )
     if (isKept)
       sets.push(
         'bookmarked_at = excluded.bookmarked_at',
@@ -535,14 +510,18 @@ const mark = command({
         ],
       })),
     )
-    changed('articles')
+    const marks = { ids, ...(isRead && { read }), ...(isKept && { bookmarked }) }
+    emit({ type: 'changed', topics: ['articles'], userId, marks })
   },
 })
 
-/** The unread articles of a list, without those that arrived after someone loaded it. */
-const unreadOf = (list: Scope, before: number, userId: string, put: Put) =>
+/**
+ * The unread articles of a list, without those that arrived after someone loaded it. What seems to come from the future
+ * was fetched while the clock was ahead.
+ */
+const unreadOf = (list: Scope, before: number, now: number, userId: string, put: Put) =>
   `FROM articles a ${joins(list, userId, put)} WHERE ${where(list, userId, put)}
-    AND ifnull(m.read, 0) = 0 AND a.fetched_at <= ${put(before)}`
+    AND ifnull(m.read, 0) = 0 AND (a.fetched_at <= ${put(before)} OR a.fetched_at > ${put(now)})`
 
 const before = z.number().int().optional().describe('Only articles fetched up to this time')
 
@@ -562,7 +541,7 @@ const countUnread = command({
       (count) => `count(*) FILTER (WHERE a.published_at > ${put(time - count * 86_400_000)})`,
     )
     const [row] = await db.all<{ total: number; recent: string }>(
-      `SELECT json_array(${recent}) AS recent, count(*) AS total ${unreadOf(list, before ?? time, userId, put)}`,
+      `SELECT json_array(${recent}) AS recent, count(*) AS total ${unreadOf(list, before ?? time, time, userId, put)}`,
       params,
     )
     const counts = JSON.parse(row?.recent ?? '[]') as number[]
@@ -587,21 +566,21 @@ const markAllRead = command({
       .optional()
       .describe('Only articles published more than this many days ago'),
   }),
-  async run({ db, userId, now, changed, isForOthers }, { before, olderThan, ...scope }) {
+  async run({ db, userId, now, emit, isForOthers }, { before, olderThan, ...scope }) {
     const list = { ...scope, isForOthers }
     const time = now()
     const { params, put } = parameters()
-    let sql = `SELECT a.id ${unreadOf(list, before ?? time, userId, put)}`
+    let sql = `SELECT a.id ${unreadOf(list, before ?? time, time, userId, put)}`
     if (olderThan) sql += ` AND a.published_at <= ${put(time - olderThan * 86_400_000)}`
     const rows = await db.all<{ id: string }>(sql, params)
     const ids = rows.map(({ id }) => id)
     if (ids.length === 0) return { ids }
     await db.run(
       `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, 1, ? FROM json_each(?) WHERE true
-        ON CONFLICT (user_id, article_id) DO UPDATE SET read = 1, updated_at = excluded.updated_at`,
+        ON CONFLICT (user_id, article_id) DO UPDATE SET read = 1, updated_at = excluded.updated_at, text_at = ${sameTextAt}`,
       [userId, time, JSON.stringify(ids)],
     )
-    changed('articles')
+    emit({ type: 'changed', topics: ['articles'], userId, marks: { ids, read: true } })
     return { ids }
   },
 })
@@ -610,7 +589,6 @@ export const articleCommands = {
   'articles.list': list,
   'articles.top': top,
   'articles.get': get,
-  'articles.loadFull': loadFull,
   'articles.mark': mark,
   'articles.countUnread': countUnread,
   'articles.markAllRead': markAllRead,

@@ -13,8 +13,9 @@ import { t } from '@flugpost/app/language'
 import { languages, topics } from '@flugpost/core'
 import { Check, Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
-import { Button, cx, Loading, SearchField, Segments, Select } from '../ui/index.tsx'
-import { Amount, Found, openFeed, Sources } from './Sources.tsx'
+import { Button, cx, SearchField, Segments, Select } from '../ui/index.tsx'
+import { Waiting } from '../ui/Waiting.tsx'
+import { Amount, Found, NewsAbout, openFeed, Sources } from './Sources.tsx'
 
 type Choice = Language | 'every'
 
@@ -23,13 +24,15 @@ export function Discover() {
   const [language, setLanguage] = useState<Choice>(() => languageFrom(navigator.languages))
   const finder = useAddFeed(openFeed)
   const query = finder.text
+  const isSearch = query.trim() !== ''
   const words = useDeferredValue(query)
   const isWebsite = isAddress(query)
   const { busy, follow } = useFollow(openFeed)
   const services = useSources(words)
+  const own = language === 'every' ? undefined : language
   const { data } = useData(
     'discover.browse',
-    { topic, language: language === 'every' ? undefined : language, query: words || undefined },
+    { topic, language: own, query: words || undefined },
     { keep: true },
   )
 
@@ -37,19 +40,22 @@ export function Discover() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <div className="flex flex-wrap gap-2">
         <SearchField
-          className="min-w-48"
+          className="min-w-[min(12rem,100%)]"
           label={t('Outlet, service or address')}
           placeholder={t('Name or address')}
           value={query}
-          onChange={(event) => finder.setText(event.target.value)}
+          onChange={(event) => {
+            finder.setText(event.target.value)
+            // A search looks through every topic and language.
+            setTopic(undefined)
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && isWebsite) void finder.find()
           }}
         />
         <Select
           aria-label={t('Language')}
-          // A search looks through every language.
-          value={query.trim() ? 'every' : language}
+          value={isSearch ? 'every' : language}
           onChange={(event) => setLanguage(event.target.value as Choice)}
         >
           <option value="every">{t('Every language')}</option>
@@ -74,27 +80,30 @@ export function Discover() {
           <Found finder={finder} />
         </div>
       )}
-      {!topic && <Sources query={words} language={language === 'every' ? 'en' : language} />}
-      {!isWebsite && (
+      {!topic && <Sources query={words} language={own ?? 'en'} />}
+      {!isSearch && (
         <Segments<string>
           label={t('Topic')}
           value={topic ?? ''}
           options={[['', t('All')], ...topics.map((name): [string, string] => [name, t(name)])]}
           onChange={(next) => setTopic(topics.find((name) => name === next))}
-          className="segments-small"
+          className="segments-small segments-line"
         />
       )}
-      {!data && <Loading />}
+      {!data && <Waiting for={['discover.browse']} />}
       {data?.length === 0 && !isWebsite && !(words && services.length > 0) && (
-        <p className="py-6 text-muted">
-          {t('No feed matches. You can also type the address of any website.')}
-        </p>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 py-6">
+          <p className="text-muted">
+            {t('No feed matches. You can also type the address of any website.')}
+          </p>
+          <NewsAbout finder={finder} language={own ?? 'en'} open={openFeed} />
+        </div>
       )}
       {data && data.length > 0 && (
-        <div className="grid gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">
+        <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">
           {data.map((feed) => (
             <div key={feed.url} className="feed-row">
-              <div className="min-w-0 flex-1">
+              <div className="wrap-anywhere min-w-0 flex-1">
                 <div className="font-medium">{feed.title}</div>
                 <div className="text-muted text-sm leading-snug">
                   {feed.about}

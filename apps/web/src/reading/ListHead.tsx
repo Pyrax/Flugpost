@@ -1,19 +1,19 @@
 import { useData, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { inputOf, onlyUnread, refreshing, useRefresh } from '@flugpost/app/lists'
+import { inputOf, onlyUnread, refreshing } from '@flugpost/app/lists'
 import { choices, rowParts } from '@flugpost/app/settings'
 import type { Input } from '@flugpost/core'
-import { PanelLeft, RefreshCw, Search, SlidersHorizontal } from 'lucide-react'
+import { PanelLeft, Search, SlidersHorizontal } from 'lucide-react'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { FeedTools, FolderTools } from '../app/parts.tsx'
 import { isNarrow } from '../app/platform.ts'
 import { isIncoming, navigate, type Route, readRoute } from '../app/router.ts'
-import { cx, IconButton, Segments } from '../ui/index.tsx'
+import { IconButton, Segments } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { Filters } from './Filters.tsx'
 import { MarkAll } from './MarkAll.tsx'
 import { treeOpen } from './Tree.tsx'
-import { openFeeds } from './trouble.tsx'
+import { CheckNow, useCheck } from './trouble.tsx'
 
 /** What stands above a list: what it shows, and what one can do with all of it. */
 export function ListHead({
@@ -26,13 +26,11 @@ export function ListHead({
   isEmpty: boolean
 }) {
   const { view, id } = route
-  const feed = view === 'feed' ? id : undefined
   const tree = treeOpen.use()
   const busy = refreshing.use()
-  const refresh = useRefresh(openFeeds)
+  const check = useCheck()
   const unread = onlyUnread.use()
   const input = useMemo(() => inputOf({ view, id }, unread), [view, id, unread])
-  const check = () => void refresh(feed)
   return (
     <>
       <header className="pane-head">
@@ -53,15 +51,7 @@ export function ListHead({
             {t('{done} of {total} feeds', busy)}
           </span>
         )}
-        <IconButton
-          label={t('Check for new articles')}
-          shortcut="r"
-          className="check"
-          disabled={Boolean(busy)}
-          onClick={check}
-        >
-          <RefreshCw className={cx('size-[1.1rem]', busy && 'animate-spin')} />
-        </IconButton>
+        <CheckNow className="check" />
         {view !== 'bookmarks' && <MarkAll input={input} disabled={isEmpty} />}
         <LayoutMenu canFilter={view === 'feed' || view === 'folder'} onRefresh={check} />
         {id && (view === 'feed' || view === 'folder') && (
@@ -69,7 +59,7 @@ export function ListHead({
         )}
       </header>
       {view === 'bookmarks' && (
-        <div className="flex-none px-4 pt-3 pb-1">
+        <div className="flex-none px-5 pt-3 pb-1">
           <Segments
             label={title}
             value={id ?? 'all'}

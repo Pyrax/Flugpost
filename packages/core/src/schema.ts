@@ -1,3 +1,4 @@
+import { countingStep } from './counts.ts'
 import type { Db } from './db.ts'
 
 /**
@@ -102,7 +103,8 @@ export const migrations: string[][] = [
     'CREATE INDEX articles_by_date ON articles (published_at DESC, id, feed_id)',
     'UPDATE marks SET muted = 0 WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL',
   ],
-  // The feed changed an article after its whole text was loaded.
+  // 1: the feed changed the article after its whole text was loaded. 2: it only gave it a new date, so the website may
+  // have changed it.
   ['ALTER TABLE articles ADD COLUMN full_outdated INTEGER NOT NULL DEFAULT 0'],
   // How long the article on the website is, as far as the website says so.
   ['ALTER TABLE articles ADD COLUMN whole_words INTEGER'],
@@ -183,6 +185,61 @@ export const migrations: string[][] = [
   ],
   // AI had only what the feed sent when it wrote the content. The website may have more by now.
   ['ALTER TABLE ai_texts ADD COLUMN content_is_start INTEGER NOT NULL DEFAULT 0'],
+  [
+    // Older texts of articles that were edited. Without a user, a feed or website brought it here. Else it came from
+    // another device of this person, and has no text when the same one is here without a user. `back_at` is when the
+    // text came back after another one.
+    `CREATE TABLE versions (
+      article_id TEXT NOT NULL, user_id TEXT NOT NULL, print TEXT NOT NULL, at INTEGER NOT NULL, back_at INTEGER,
+      title TEXT, content TEXT, full_content TEXT, PRIMARY KEY (article_id, user_id, print))`,
+    'CREATE INDEX versions_by_user ON versions (user_id, at, article_id)',
+    // When the text that is here now replaced another one, and when the whole text was loaded.
+    'ALTER TABLE articles ADD COLUMN edited_at INTEGER',
+    'ALTER TABLE articles ADD COLUMN full_at INTEGER',
+    // The same for one person, as soon as another device of theirs knows more about it, and since when the text is
+    // known that is here. That is earlier when the other device has a newer one.
+    'ALTER TABLE marks ADD COLUMN edited_at INTEGER',
+    'ALTER TABLE marks ADD COLUMN here_at INTEGER',
+    // Since when the text is known that this person has read here last, and the one that they had read before it.
+    'ALTER TABLE marks ADD COLUMN text_at INTEGER',
+    'ALTER TABLE marks ADD COLUMN known_at INTEGER',
+    'CREATE INDEX articles_edited ON articles (edited_at) WHERE edited_at IS NOT NULL',
+  ],
+  [
+    // Every visit plans the next one, and an index would make that two changes. There are only some hundred feeds.
+    'DROP INDEX feeds_due',
+    // The hub that tells this server about news, and its name for the feed, see feed/hub.ts.
+    'ALTER TABLE feeds ADD COLUMN hub TEXT',
+    'ALTER TABLE feeds ADD COLUMN hub_topic TEXT',
+    // When the hub was asked, how often in vain since its last yes, and until when it promised to tell.
+    'ALTER TABLE feeds ADD COLUMN hub_asked_at INTEGER',
+    'ALTER TABLE feeds ADD COLUMN hub_tries INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE feeds ADD COLUMN hub_until INTEGER',
+    // When it last told something, and when a visit last found something new.
+    'ALTER TABLE feeds ADD COLUMN told_at INTEGER',
+    'ALTER TABLE feeds ADD COLUMN found_at INTEGER',
+    // Until when nobody but a person should ask for it: the website wants that, or something failed.
+    'ALTER TABLE feeds ADD COLUMN rest_until INTEGER',
+  ],
+  // Most rounds of syncing only ask for what changed lately. These find it without going through all that was ever
+  // read or written by an AI.
+  [
+    `CREATE INDEX marks_kept ON marks (user_id, max(bookmark_changed_at, note_changed_at, ifnull(saved_at, 0)))
+      WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL OR bookmark_changed_at > 0 OR note_changed_at > 0`,
+    'CREATE INDEX ai_texts_by_date ON ai_texts (user_id, created_at DESC)',
+  ],
+  // The number of unread articles is kept instead of counted.
+  countingStep,
+  // An open app asks after every round of new articles how many there are since the last visit.
+  ['CREATE INDEX articles_by_arrival ON articles (fetched_at, feed_id, published_at, id)'],
+  // The articles without a date that the last visit found. One that was cleaned up since is not new while it is still
+  // in the file.
+  [
+    'ALTER TABLE feeds ADD COLUMN listed TEXT',
+    // They count from when they came. Until now, such a feed seemed to have none.
+    `UPDATE feeds SET last_article_at = (SELECT max(published_at) FROM articles WHERE feed_id = feeds.id)
+      WHERE last_article_at IS NULL`,
+  ],
   // When the name, the place and the options of a folder last changed, each on its own, as for feeds. A new order of all
   // folders must not undo the name of one, or bring back one that is gone.
   ['name', 'position', 'options'].flatMap((column) => [

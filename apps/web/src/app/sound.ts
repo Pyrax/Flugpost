@@ -14,25 +14,33 @@ export const tuneSound = (next: typeof settings) => {
   settings = next
 }
 
-/** Browsers allow sound only after a first click or key, so nothing is set up before that. */
+/** Browsers allow sound only after a first click or key. */
+export const canPlay = () => navigator.userActivation?.hasBeenActive ?? true
+
 function start(): AudioContext | undefined {
   if (audio) return audio
-  if (!navigator.userActivation?.hasBeenActive && 'userActivation' in navigator) return undefined
+  // Nothing is set up before it can be heard.
+  if (!canPlay()) return undefined
   audio = new AudioContext()
   noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate)
   const samples = noise.getChannelData(0)
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
-  // The echo of a large room is noise that fades out.
+  room = audio.createConvolver()
+  room.connect(audio.destination)
+  // This takes longer than all the rest, so the first sound goes without an echo and nobody has to wait.
+  setTimeout(addEcho, 700, audio, room)
+  return audio
+}
+
+/** The echo of a large room is noise that fades out. */
+function addEcho(audio: AudioContext, room: ConvolverNode): void {
   const echo = audio.createBuffer(2, audio.sampleRate * 1.6, audio.sampleRate)
   for (const channel of [0, 1]) {
     const data = echo.getChannelData(channel)
     for (let i = 0; i < data.length; i++)
       data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3.2
   }
-  room = audio.createConvolver()
   room.buffer = echo
-  room.connect(audio.destination)
-  return audio
 }
 
 function perform({ tones, room: wet = 0 }: Recipe, volume: number): void {
