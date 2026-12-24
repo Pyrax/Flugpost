@@ -37,7 +37,7 @@ function Local({ start }: { start: () => Promise<Client> }) {
       shell?.ready()
     })
   }, [])
-  if (error) return <Problem error={error} />
+  if (error) return <Problem error={error} retry={() => location.reload()} />
   return client ? <Ready client={client} /> : <Loading />
 }
 
