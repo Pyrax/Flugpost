@@ -186,11 +186,13 @@
     padding-block: 1rem;
   }
   .story-lead .story-title {
-    font-size: clamp(1.9rem, 0.9rem + 2.15cqw, 3.1rem);
+    font-size: clamp(1.9rem, 0.9rem + 2.13cqw, 3.1rem);
     text-decoration-thickness: 1px !important;
   }
   .story-lead .story-excerpt {
-    max-width: 40rem;
+    @media (min-width: 820.02px) {
+      max-width: 40rem;
+    }
     margin-top: 0.8rem;
     color: var(--muted);
     font-size: 1.0625rem;
