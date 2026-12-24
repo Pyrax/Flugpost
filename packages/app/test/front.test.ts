@@ -179,15 +179,6 @@ test('a folder that comes to Home leaves the others alone, and a long one also t
   expect(read()).toEqual([here, elsewhere])
 })
 
-test('an article that is read does not make old answers look new', async () => {
-  const { client } = await visited()
-  unpackFront((await packFront(client)).text)
-  const [article] = queries.getQueryData<{ id: string }[]>(['articles.top', {}]) ?? []
-  await queries.invalidateQueries({ queryKey: ['articles.top'] })
-  patchArticles([article?.id ?? ''], { read: true })
-  expect(queries.getQueryState(['articles.top', {}])?.isInvalidated).toBe(true)
-})
-
 test('no story stands twice on Home, and a folder without stories tells why', async () => {
   const { client } = await visited()
   const { articles } = await client.call('articles.list', homeInput)

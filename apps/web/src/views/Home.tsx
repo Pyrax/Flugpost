@@ -79,14 +79,14 @@ export function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
     // Whoever went on from one article to the next comes back to the last one.
     if (opened && hasGoneOn) returnTo('page', storyOf(opened))
   }, [])
+  const folder = wantedFolder.use()
   useLayoutEffect(() => {
-    const folder = wantedFolder.get()
     if (isPending || !folder) return
     wantedFolder.set(undefined)
     homePage()
       ?.querySelector(`[data-folder="${CSS.escape(folder)}"]`)
       ?.scrollIntoView()
-  }, [isPending])
+  }, [isPending, folder])
   useEffect(() => {
     if (isPending || !cameBack() || !opened) return
     const story = storyOf(opened)

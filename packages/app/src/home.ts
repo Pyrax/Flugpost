@@ -143,6 +143,8 @@ export async function renewHome(client: Client): Promise<void> {
   renewedAt = Date.now()
   const { page, top, sections } = await readStories(client)
   queries.setQueryData(sectionsKey, sections)
+  // A folder may have come to the page while these answers were on their way.
+  void fillSections(client)?.catch(() => {})
   // Whoever has scrolled far down keeps the place as long as there is nothing new above it.
   if (old.pages.length > 1 && old.pages[0]?.articles[0]?.id === page.articles[0]?.id) return
   queries.setQueryData<Pages>(listKey, { pages: [page], pageParams: [undefined] })
@@ -209,13 +211,12 @@ function dimmed(
   const left = new Set(
     now?.articles.flatMap(({ id, others }) => [id, ...others.map(({ id }) => id)]),
   )
-  // A long folder goes on after the last story of the answer, and nothing is known about those.
+  // A long folder goes on after the last story of the answer, and nothing is known about those. With the oldest first,
+  // a story can also move there, when another outlet reports it later.
   const isCovered = ({ publishedAt }: ArticleRow) => {
     if (!now) return false
     if (!first || !last || now.articles.length < sectionsInput.limit) return true
-    return first.publishedAt < last.publishedAt
-      ? publishedAt < last.publishedAt
-      : publishedAt > last.publishedAt
+    return first.publishedAt > last.publishedAt && publishedAt > last.publishedAt
   }
   return section.articles.map((article) =>
     isKnown(article) && isCovered(article) && !left.has(article.id)

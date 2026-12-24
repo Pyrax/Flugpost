@@ -243,12 +243,11 @@ export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
   const apply = <Row extends { id: string }>(row: Row): Row =>
     changed.has(row.id) ? { ...row, ...patch } : row
   const change = <Data>(queryKey: QueryKey, changed: (data: Data) => Data) => {
-    for (const query of queries.getQueryCache().findAll({ queryKey })) {
-      const { dataUpdatedAt: updatedAt, isInvalidated } = query.state
-      // It is as old as before. Otherwise a list that is opened now would not be loaded again.
-      queries.setQueryData<Data>(query.queryKey, (data) => data && changed(data), { updatedAt })
-      if (isInvalidated) query.invalidate()
-    }
+    // It is as old as before. Otherwise a list that is opened now would not be loaded again.
+    for (const { queryKey: key, state } of queries.getQueryCache().findAll({ queryKey }))
+      queries.setQueryData<Data>(key, (data) => data && changed(data), {
+        updatedAt: state.dataUpdatedAt,
+      })
   }
   const inside = <Part extends { articles: ArticleRow[] }>(part: Part): Part => ({
     ...part,
