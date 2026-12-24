@@ -19,10 +19,11 @@ import shipDay from '@flugpost/themes/pictures/airship/ship-day.webp'
 import shipDaySmall from '@flugpost/themes/pictures/airship/ship-day-small.webp'
 import shipNight from '@flugpost/themes/pictures/airship/ship-night.webp'
 import shipNightSmall from '@flugpost/themes/pictures/airship/ship-night-small.webp'
-import { useId, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { mode } from '../../app/theme.ts'
 import { Briefing, Counts, Latest, Story, storyPath } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
+import { height, showOnBoard, width } from './board.ts'
 
 const Scene = () => {
   const night = mode.use() === 'dark'
@@ -34,74 +35,33 @@ const Scene = () => {
   )
 }
 
-/**
- * The airship with a photo on the billboard below it. The numbers are the corners of the board in the picture,
- * which shows it at a slight angle.
- */
-function Airship({
-  photo: wanted,
-  view,
-  className,
-}: {
-  photo: string | null
-  view: string
-  className: string
-}) {
+/** The airship with a photo on the billboard below it. The board stands at a slight angle, see style.css. */
+function Airship({ photo, className }: { photo: string | null; className: string }) {
   const night = mode.use() === 'dark'
-  const [broken, setBroken] = useState<string>()
-  const photo = wanted === broken ? null : wanted
-  const id = useId()
-  const [large, small] = night ? [shipNight, shipNightSmall] : [shipDay, shipDaySmall]
-  const image = (
-    <g transform="matrix(0.3153 -0.0189 0.0112 0.2538 815.2 329.3)">
-      <svg width="1280" height="720" aria-hidden="true">
-        <image
-          href={photo ?? undefined}
-          width="1280"
-          height="720"
-          preserveAspectRatio="xMidYMid slice"
-          onError={() => setBroken(photo ?? undefined)}
-        />
-      </svg>
-    </g>
+  const board = useRef<HTMLCanvasElement>(null)
+  const glow = useRef<HTMLCanvasElement>(null)
+  // Before the screen is drawn, so that the photo of the last board is there from the start.
+  useLayoutEffect(
+    () =>
+      board.current && glow.current
+        ? showOnBoard(board.current, glow.current, photo, className)
+        : undefined,
+    [photo, className],
   )
+  const [large, small] = night ? [shipNight, shipNightSmall] : [shipDay, shipDaySmall]
   return (
-    <svg
-      className={className}
-      viewBox={view}
-      preserveAspectRatio="xMidYMid slice"
-      aria-hidden="true"
-    >
-      <clipPath id={id}>
-        <path d="M815.4 329.5 1215 305.6 1224.9 486.8 823.1 504.4z" />
-      </clipPath>
-      {photo && night && <g className="board-light">{image}</g>}
-      <image
-        href={innerWidth * devicePixelRatio > 1100 ? large : small}
-        x="690"
-        y="70"
-        width="710"
-        height="460"
-      />
-      <g clipPath={`url(#${id})`}>
-        <path className="board" d="M800 290h440v230H800z" />
-        <text
-          x="1020"
-          y="424"
-          textAnchor="middle"
-          className="board-name"
-          transform="rotate(-3 1020 410)"
-        >
-          Flugpost
-        </text>
-        {photo && image}
-        {/* When the photo changes, fine lines run over the board like on an old television. */}
-        <pattern id={`${id}-lines`} width="8" height="3" patternUnits="userSpaceOnUse">
-          <path d="M0 .75h8" stroke="#000" strokeWidth="1.5" />
-        </pattern>
-        <path className="board-lines" fill={`url(#${id}-lines)`} d="M800 287h440v236H800z" />
-      </g>
-    </svg>
+    <div className={className} aria-hidden="true">
+      <div className="ship">
+        <div className="ship-board ship-glow">
+          <canvas ref={glow} width="24" height="17" />
+        </div>
+        <img src={innerWidth * devicePixelRatio > 1100 ? large : small} alt="" />
+        <div className="ship-board">
+          <span className="ship-name">Flugpost</span>
+          <canvas ref={board} width={width} height={height} />
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -112,7 +72,7 @@ function Home({ home }: { home: HomeModel }) {
   const cards = take([...home.features, ...home.latest], 4 - alerts.length)
   return (
     <>
-      <Airship photo={lead?.imageUrl ?? null} view="690 70 710 460" className="airship" />
+      <Airship photo={lead?.imageUrl ?? null} className="airship" />
       <div className="home">
         <div className="deck">
           <div className="deck-lead">
@@ -147,7 +107,7 @@ function Home({ home }: { home: HomeModel }) {
 const Hero: ThemeModule['Hero'] = ({ article }) => (
   <div className="airship-hero">
     <Scene />
-    <Airship photo={article.imageUrl} view="700 196 640 330" className="airship-near" />
+    <Airship photo={article.imageUrl} className="airship-near" />
   </div>
 )
 
