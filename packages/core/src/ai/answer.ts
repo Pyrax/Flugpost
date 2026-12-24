@@ -136,12 +136,18 @@ export const declined = 'Claude declined to answer this.'
 
 /** Nothing when the text is no JSON. */
 export function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
+  for (const attempt of [text, withoutBreaks(text)])
+    try {
+      return JSON.parse(attempt)
+    } catch {}
+  return undefined
 }
+
+/** Many models begin a new line inside of a text, which JSON does not allow. */
+const withoutBreaks = (json: string) =>
+  json.replace(/"(?:[^"\\]|\\.)*"/gs, (text) =>
+    text.replace(/[\n\r\t]/g, (sign) => JSON.stringify(sign).slice(1, -1)),
+  )
 
 /** Reads JSON from an answer, also when the model wrapped it in a code block or added a sentence. */
 export function readJson(text: string): unknown {
@@ -149,9 +155,8 @@ export function readJson(text: string): unknown {
   if (start < 0) return undefined
   const close = text[start] === '[' ? ']' : '}'
   for (let end = text.lastIndexOf(close); end > start; end = text.lastIndexOf(close, end - 1)) {
-    try {
-      return JSON.parse(text.slice(start, end + 1))
-    } catch {}
+    const found = parseJson(text.slice(start, end + 1))
+    if (found !== undefined) return found
   }
   return undefined
 }

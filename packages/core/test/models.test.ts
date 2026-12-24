@@ -415,7 +415,12 @@ test('sends only decision models to the address for decisions', async () => {
 
 test('does not take half an answer for a rewritten article', async () => {
   const feed = 'https://alpha.example/feed'
-  const texts = ['```json\n{"title": "Long", "text": "It began', 'Just the *text*.']
+  const texts = [
+    '```json\n{"title": "Long", "text": "It began',
+    'Just the *text*.',
+    // No proper JSON, but nothing is missing.
+    '{"text": "One.\n\nTwo \\"three\\"."}',
+  ]
   const { client, pages } = await connected('mistral', { reply: () => said(texts.shift()) })
   pages[feed] = rss('Alpha', [{ title: 'Long read' }])
   await client.call('feeds.add', { url: feed })
@@ -423,6 +428,7 @@ test('does not take half an answer for a rewritten article', async () => {
   const rewrite = () => client.call('articles.rewrite', { id: article?.id ?? '' })
   await expect(rewrite()).rejects.toThrow('no usable answer')
   expect((await rewrite()).change?.content).toBe('Just the *text*.')
+  expect((await rewrite()).change?.content).toBe('One.\n\nTwo "three".')
 })
 
 test('tells what a refusal means', () => {
