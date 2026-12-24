@@ -324,7 +324,7 @@ export function Data() {
       <Section
         title={t('Everything')}
         about={t(
-          'Feeds, folders, alerts, filters, settings, bookmarks, notes and what you have read, in one file. Connections, plugins and all keys are left out.',
+          'Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries and what you have read, in one file. Connections, plugins, chats with the assistant and all keys are left out.',
         )}
       >
         <div className="flex flex-wrap gap-2 py-3">

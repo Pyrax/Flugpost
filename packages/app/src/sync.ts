@@ -34,7 +34,7 @@ export function aboutSync({ can }: SyncState): string {
   return [
     t(
       can.server
-        ? 'Feeds, folders, alerts, filters, settings, bookmarks, notes and what you have read stay the same on all your devices. AI keys never leave this one.'
+        ? 'Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries and what you have read stay the same on all your devices. AI keys never leave this one.'
         : 'For devices that sync through a cloud and not with this server.',
     ),
     t('Choose the same storage and account on every device.'),
