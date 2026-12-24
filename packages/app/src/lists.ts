@@ -95,13 +95,12 @@ export function useMarkAll() {
   const run = useRun()
   const marks = useMarks()
   return async (input: ListInput) => {
-    const { limit: _, cursor: __, since: ___, ...scope } = input
     // What arrived after the list was loaded is not marked, because the person has not seen it.
     const before = queries.getQueryData<InfiniteData<Output<'articles.list'>>>([
       'articles.list',
       input,
     ])?.pages[0]?.loadedAt
-    const result = await run('articles.markAllRead', { ...scope, before })
+    const result = await run('articles.markAllRead', { ...input, before })
     if (!result) return
     const { ids } = result
     if (ids.length === 0) return toast(t('Everything was read already'))

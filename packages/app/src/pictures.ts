@@ -16,8 +16,10 @@ const isOnWifi = (now: Connection) =>
   !tellsNetwork(now) || now.type === 'wifi' || now.type === 'ethernet'
 
 /** When pictures inside articles load by themselves: now, once there is Wi-Fi, or never. */
-export const whenPictures = (pictures: Settings['pictures'], now: Connection = {}) =>
-  pictures === 'wifi' ? (isOnWifi(now) ? 'now' : 'later') : pictures === 'always' ? 'now' : 'never'
+export function whenPictures(pictures: Settings['pictures'], now: Connection = {}) {
+  if (pictures === 'wifi') return isOnWifi(now) ? 'now' : 'later'
+  return pictures === 'always' ? 'now' : 'never'
+}
 
 const subscribe = (listener: () => void) => {
   connection?.addEventListener('change', listener)
