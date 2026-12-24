@@ -437,20 +437,6 @@ body:has(.chat-panel) .toasts {
   height: 100%;
   overflow-y: auto;
 }
-.story {
-  display: block;
-  position: relative;
-}
-/* Only words such as Rentenversicherungsleistungsverbesserungsgesetz are divided. */
-.story-title,
-.reader-title,
-.row-title {
-  hyphens: auto;
-  hyphenate-limit-chars: 18 7 6;
-  @media (max-width: 820px) {
-    hyphenate-limit-chars: 14 5 5;
-  }
-}
 /* What comes after the first screen: the briefing at the side, and everything else beside it. */
 .hold {
   display: grid;
@@ -469,6 +455,20 @@ body:has(.chat-panel) .toasts {
   top: 3rem;
   display: grid;
   gap: 1.6rem;
+}
+.story {
+  display: block;
+  position: relative;
+}
+/* Only words such as Rentenversicherungsleistungsverbesserungsgesetz are divided. */
+.story-title,
+.reader-title,
+.row-title {
+  hyphens: auto;
+  hyphenate-limit-chars: 18 7 6;
+  @media (max-width: 820px) {
+    hyphenate-limit-chars: 14 5 5;
+  }
 }
 /* Whatever an outlet sends as a title, the first page keeps its shape. */
 .story-title {
