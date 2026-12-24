@@ -1,12 +1,11 @@
 import { useData, useRun } from '@flugpost/app/data'
 import { number, plural, shortTime, t } from '@flugpost/app/language'
-import { toast } from '@flugpost/app/toast'
 import type { Output } from '@flugpost/core'
-import { Copy, Ellipsis, Plus } from 'lucide-react'
+import { Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Dialog, Field, Loading, Switch, toClipboard, useConfirm } from '../../ui/index.tsx'
+import { Button, Checkbox, Dialog, Field, Loading, Switch, useConfirm } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
-import { isLocal, Section } from './parts.tsx'
+import { isLocal, Section, ToCopy } from './parts.tsx'
 
 type Group = Output<'groups.list'>[number]
 
@@ -146,17 +145,7 @@ export function People() {
             )}
           </p>
         )}
-        <code className="select-all break-all rounded-ui bg-raised p-3">{link?.url}</code>
-        <Button
-          look="solid"
-          className="justify-self-end"
-          onClick={async () => {
-            if (!(await toClipboard(link?.url ?? ''))) return
-            toast(t('Link copied'))
-          }}
-        >
-          <Copy className="size-4" /> {t('Copy the link')}
-        </Button>
+        <ToCopy text={link?.url ?? ''} action={t('Copy the link')} done={t('Link copied')} />
       </Dialog>
       {group && (
         <EditGroup
@@ -348,19 +337,13 @@ function Checks({
       )}
       <div className="mt-1.5 grid max-h-52 gap-1 overflow-y-auto rounded-ui border border-line p-3">
         {shown.map(({ id, name }) => (
-          <label key={id} className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]">
-            <input
-              type="checkbox"
-              className="size-4 accent-accent"
-              checked={value.includes(id)}
-              onChange={(event) =>
-                onChange(
-                  event.target.checked ? [...value, id] : value.filter((entry) => entry !== id),
-                )
-              }
-            />
+          <Checkbox
+            key={id}
+            checked={value.includes(id)}
+            onChange={(on) => onChange(on ? [...value, id] : value.filter((entry) => entry !== id))}
+          >
             {name}
-          </label>
+          </Checkbox>
         ))}
       </div>
     </fieldset>

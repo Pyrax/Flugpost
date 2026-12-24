@@ -28,7 +28,6 @@ import { goBack, navigate, pathOf } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import {
   Button,
-  cx,
   Dialog,
   Empty,
   Field,
@@ -233,7 +232,7 @@ function SummaryView({ id }: { id: string }) {
 }
 
 function WrittenBy({ summary }: { summary: Summary }) {
-  const { data: ai } = useData('ai.state', {})
+  const { data: ai } = useData('ai.state')
   if (!summary.model)
     return (
       <p className="change text-muted">
@@ -292,7 +291,7 @@ function Create({ open, onClose }: { open: boolean; onClose: () => void }) {
           value={topic}
           onChange={(event) => change({ topic: event.target.value })}
         />
-        <Button look="solid" type="submit" disabled={busy} className={cx('justify-self-end')}>
+        <Button look="solid" type="submit" disabled={busy} className="justify-self-end">
           {busy ? <Spinner /> : <Sparkles className="size-4" />}
           {t(busy ? 'Reading the articles' : 'Write the summary')}
         </Button>

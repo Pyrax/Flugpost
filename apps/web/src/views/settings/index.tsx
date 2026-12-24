@@ -3,16 +3,20 @@ import { t } from '@flugpost/app/language'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { goBack, pathOf } from '../../app/router.ts'
-import { Button, cx } from '../../ui/index.tsx'
+import { Button, cx, Loading } from '../../ui/index.tsx'
 import { Ai } from './Ai.tsx'
 import { Appearance } from './Appearance.tsx'
 import { Connections } from './Connections.tsx'
-import { About, Data, MarkdownSettings, SummarySettings, SyncSettings } from './More.tsx'
+import { Devices } from './Devices.tsx'
+import { About, Data, MarkdownSettings, SummarySettings } from './More.tsx'
 import { Notifications } from './Notifications.tsx'
 import { People } from './People.tsx'
 import { Plugins } from './Plugins.tsx'
 import { Reading } from './Reading.tsx'
 import { Rules } from './Rules.tsx'
+import { SyncPlace } from './Sync.tsx'
+
+type Page = [id: string, title: string, Body: ComponentType]
 
 const Filters = () => (
   <>
@@ -21,10 +25,16 @@ const Filters = () => (
   </>
 )
 
+function Sync() {
+  const { data: me } = useData('accounts.me')
+  if (!me) return <Loading />
+  return me.host === 'server' ? <Devices /> : <SyncPlace />
+}
+
 export function SettingsView({ id }: { id?: string }) {
   const { data: me } = useData('accounts.me')
   const onServer = me?.host === 'server'
-  const sections: [string, string, ComponentType][] = [
+  const sections: Page[] = [
     ['appearance', 'Appearance', Appearance],
     ['reading', 'Reading', Reading],
     ['notifications', 'Notifications', Notifications],
@@ -33,16 +43,16 @@ export function SettingsView({ id }: { id?: string }) {
     ['ai', 'AI', Ai],
     ['connections', 'Connections', Connections],
     ['markdown', 'Markdown and Obsidian', MarkdownSettings],
-    ['sync', onServer ? 'Devices and account' : 'Sync', SyncSettings],
+    ['sync', onServer ? 'Devices and account' : 'Sync', Sync],
     ...(onServer && me.role === 'owner'
-      ? ([['people', 'People and groups', People]] as [string, string, ComponentType][])
+      ? [['people', 'People and groups', People] satisfies Page]
       : []),
     ['plugins', 'Plugins', Plugins],
     ['data', 'Import and export', Data],
     ['about', 'About', About],
   ]
   const open = sections.find(([name]) => name === id)
-  const [current, title, Body] = open ?? (sections[0] as [string, string, ComponentType])
+  const [current, title, Body] = open ?? (sections[0] as Page)
   return (
     <div className="split settings" data-open={Boolean(open)}>
       <section className="pane list" aria-label={t('Settings')}>

@@ -11,7 +11,7 @@ import {
 } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
 import { number, plural, t } from '@flugpost/app/language'
-import { choices } from '@flugpost/app/settings'
+import { choices, useSettings } from '@flugpost/app/settings'
 import type { AiRole } from '@flugpost/core'
 import { CloudUpload, Laptop, Plus, ShieldAlert, Trash2, UserRound } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -26,8 +26,9 @@ import {
   TextArea,
   useConfirm,
   useDraft,
+  WebLink,
 } from '../../ui/index.tsx'
-import { Section, useSettings } from './parts.tsx'
+import { Section } from './parts.tsx'
 
 const privacyIcons: Record<Provider['privacy'], ReactNode> = {
   local: <Laptop />,
@@ -429,12 +430,7 @@ function ConnectForm({
       <Privacy kind={provider.privacy} />
       {(form.before || form.link) && (
         <p className="leading-relaxed">
-          {form.before}{' '}
-          {form.link && (
-            <a className="link" href={form.link.url} target="_blank" rel="noopener noreferrer">
-              {form.link.label}
-            </a>
-          )}
+          {form.before} {form.link && <WebLink href={form.link.url}>{form.link.label}</WebLink>}
         </p>
       )}
       {form.needsUrl && (

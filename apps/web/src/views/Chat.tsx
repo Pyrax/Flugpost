@@ -19,7 +19,7 @@ import type { Pending } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, ShieldQuestion, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { softly } from '../app/moves.ts'
-import { navigate, useLayer } from '../app/router.ts'
+import { navigate, pathOf, useLayer } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
@@ -92,7 +92,7 @@ export function Chat({ page }: { page?: boolean }) {
       >
         {article && (
           <a
-            href={`#/home/read/${encodeURIComponent(article.id)}`}
+            href={pathOf({ view: 'home', article: article.id })}
             className="mb-5 block rounded-ui border border-line px-4 py-3 text-sm leading-snug hover:bg-raised"
           >
             <span className="block text-muted">{t('About')}</span>
@@ -277,13 +277,7 @@ function ChatTools({ page }: { page?: boolean }) {
   const { chatId } = chatPanel.use()
   const run = useRun()
   const [dialog, confirm] = useConfirm()
-  const show = (next: Partial<Panel>) =>
-    chatPanel.set((panel) => ({
-      open: panel.open,
-      chatId: undefined,
-      articleId: undefined,
-      ...next,
-    }))
+  const show = (next: Partial<Panel>) => chatPanel.set(({ open }) => ({ open, ...next }))
   return (
     <>
       <IconButton label={t('New chat')} onClick={() => show({})}>
@@ -341,7 +335,6 @@ chatPanel.subscribe(() => {
 /** The assistant next to the article, so both stay visible. */
 export function ChatPanel() {
   const open = isAsking.use()
-  const panel = useRef<HTMLElement>(null)
   const close = () => chatPanel.set((now) => ({ ...now, open: false }))
   // On a phone it covers everything, so the back button closes it. Beside a page it leaves the button alone.
   useLayer(open && matchMedia('(max-width: 820px)').matches, close)
@@ -355,7 +348,6 @@ export function ChatPanel() {
   if (!open) return null
   return (
     <aside
-      ref={panel}
       aria-label={t('Assistant')}
       className="chat-panel"
       onKeyDown={(event) => {

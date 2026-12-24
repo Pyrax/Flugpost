@@ -11,15 +11,12 @@ import {
 } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
 import { languages, topics } from '@flugpost/core'
-import { Check, Plus, Search } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
-import { navigate } from '../app/router.ts'
-import { Button, cx, Loading, Segments, Select } from '../ui/index.tsx'
-import { Found, Sources } from './Sources.tsx'
+import { Button, cx, Loading, SearchField, Segments, Select } from '../ui/index.tsx'
+import { Found, openFeed, Sources } from './Sources.tsx'
 
 type Choice = Language | 'every'
-
-const openFeed = (id: string) => navigate({ view: 'feed', id })
 
 export function Discover() {
   const [topic, setTopic] = useState<FeedTopic>()
@@ -39,22 +36,15 @@ export function Discover() {
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap gap-2">
-        <label className="relative min-w-48 flex-1">
-          <Search
-            aria-hidden
-            className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-          />
-          <input
-            className="input !ps-9"
-            aria-label={t('Outlet, service or address')}
-            placeholder={t('Outlet, service or address')}
-            value={query}
-            onChange={(event) => finder.setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && isWebsite) void finder.find()
-            }}
-          />
-        </label>
+        <SearchField
+          className="min-w-48"
+          label={t('Outlet, service or address')}
+          value={query}
+          onChange={(event) => finder.setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && isWebsite) void finder.find()
+          }}
+        />
         <Select
           aria-label={t('Language')}
           // A search looks through every language.
@@ -93,14 +83,13 @@ export function Discover() {
           className="segments-small"
         />
       )}
-      {!data ? (
-        <Loading />
-      ) : data.length === 0 &&
-        (isWebsite || (words && services.length > 0)) ? null : data.length === 0 ? (
+      {!data && <Loading />}
+      {data?.length === 0 && !isWebsite && !(words && services.length > 0) && (
         <p className="py-6 text-muted">
           {t('No feed matches. You can also type the address of any website.')}
         </p>
-      ) : (
+      )}
+      {data && data.length > 0 && (
         <div className="grid gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">
           {data.map((feed) => (
             <div key={feed.url} className="feed-row">

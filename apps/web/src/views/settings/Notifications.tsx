@@ -8,7 +8,7 @@ import {
 } from '@flugpost/app/connections'
 import { messageOf, useClient, useData } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
-import { choices } from '@flugpost/app/settings'
+import { choices, useSettings } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import type { Settings } from '@flugpost/core'
 import { useEffect, useState } from 'react'
@@ -16,7 +16,7 @@ import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
 import { Button, Choice, cx, Switch } from '../../ui/index.tsx'
 import { ConnectService, Services } from './Connections.tsx'
-import { Section, useSettings } from './parts.tsx'
+import { Section } from './parts.tsx'
 import { askToNotify, Rules } from './Rules.tsx'
 
 type Channel = Settings['notifications']['channels'][number]
@@ -98,22 +98,16 @@ export function Notifications() {
           <div className="setting">
             <span className="font-semibold text-[0.9375rem]">{t('From and to')}</span>
             <span className="flex items-center gap-2">
-              <input
-                type="time"
-                aria-label={t('From')}
-                className="input !w-auto"
-                value={notifications.quietFrom}
-                onChange={(event) =>
-                  event.target.value && change({ quietFrom: event.target.value })
-                }
-              />
-              <input
-                type="time"
-                aria-label={t('To')}
-                className="input !w-auto"
-                value={notifications.quietTo}
-                onChange={(event) => event.target.value && change({ quietTo: event.target.value })}
-              />
+              {(['quietFrom', 'quietTo'] as const).map((name) => (
+                <input
+                  key={name}
+                  type="time"
+                  aria-label={t(name === 'quietFrom' ? 'From' : 'To')}
+                  className="input !w-auto"
+                  value={notifications[name]}
+                  onChange={(event) => event.target.value && change({ [name]: event.target.value })}
+                />
+              ))}
             </span>
           </div>
         )}
@@ -228,13 +222,7 @@ function Messengers() {
         </Section>
       )}
       <Services only={isMessenger} onOpen={(service) => setOpen({ service })} />
-      {open && (
-        <ConnectService
-          key={open.connection?.id ?? open.service.id}
-          {...open}
-          onClose={() => setOpen(undefined)}
-        />
-      )}
+      {open && <ConnectService {...open} onClose={() => setOpen(undefined)} />}
     </>
   )
 }
@@ -318,7 +306,7 @@ function Push({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }
       }
       setHere(next)
     } catch (error) {
-      toast(error instanceof Error ? error.message : t('This did not work.'), { tone: 'error' })
+      toast(messageOf(error), { tone: 'error' })
     }
     setBusy(false)
   }

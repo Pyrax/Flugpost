@@ -8,6 +8,7 @@ import {
   useRuleForm,
   useRules,
 } from '@flugpost/app/rules'
+import { useSettings } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import type { Article, Rule } from '@flugpost/core'
 import { BellRing, Ellipsis, Plus } from 'lucide-react'
@@ -15,6 +16,7 @@ import { useState } from 'react'
 import { platform } from '../../app/platform.ts'
 import {
   Button,
+  Checkbox,
   Choice,
   cx,
   Dialog,
@@ -24,7 +26,7 @@ import {
   useConfirm,
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
-import { Section, useSettings } from './parts.tsx'
+import { Section } from './parts.tsx'
 
 /** Asks the browser or Android for permission and explains what to do when it says no. */
 export async function askToNotify(): Promise<boolean> {
@@ -193,21 +195,15 @@ function EditRule({
           </summary>
           <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
             {form.places.map(({ id, name, isFolder }) => (
-              <label key={id} className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-accent"
-                  checked={where.includes(id)}
-                  onChange={(event) =>
-                    change({
-                      where: event.target.checked
-                        ? [...where, id]
-                        : where.filter((entry) => entry !== id),
-                    })
-                  }
-                />
+              <Checkbox
+                key={id}
+                checked={where.includes(id)}
+                onChange={(on) =>
+                  change({ where: on ? [...where, id] : where.filter((entry) => entry !== id) })
+                }
+              >
                 <span className={cx(isFolder && 'font-semibold')}>{name}</span>
-              </label>
+              </Checkbox>
             ))}
           </div>
         </details>

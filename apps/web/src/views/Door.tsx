@@ -1,10 +1,8 @@
 import { t } from '@flugpost/app/language'
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { navigate, useRoute } from '../app/router.ts'
-import { look } from '../app/theme.ts'
-import { loadTheme } from '../themes/index.ts'
-import type { ThemeModule } from '../themes/types.ts'
-import { Button, Field, Loading } from '../ui/index.tsx'
+import { Button, Field } from '../ui/index.tsx'
+import { Front } from './Front.tsx'
 
 export interface DoorState {
   /** Nobody has an account yet, so the first visitor creates it. */
@@ -20,13 +18,17 @@ export const askDoor = async (): Promise<DoorState> => {
   return response.json()
 }
 
+const post = (path: string, body: object) =>
+  fetch(`./api/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
+/** Returns what went wrong. */
 async function send(path: string, body: object): Promise<string | undefined> {
   try {
-    const response = await fetch(`./api/${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
+    const response = await post(path, body)
     if (response.ok) return undefined
     return ((await response.json()) as { error?: string }).error ?? t('The server had a problem.')
   } catch {
@@ -42,11 +44,7 @@ interface Guest {
 /** Whom an invitation is for. */
 async function whoIs(code: string): Promise<Guest | 'used' | undefined> {
   try {
-    const response = await fetch('./api/invited', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code }),
-    })
+    const response = await post('invited', { code })
     return response.ok ? await response.json() : response.status === 403 ? 'used' : undefined
   } catch {
     return undefined
@@ -55,89 +53,85 @@ async function whoIs(code: string): Promise<Guest | 'used' | undefined> {
 
 /** The pages in front of the app: first setup, sign in, and the page behind an invitation link. */
 export function Door({ state, onOpen }: { state: DoorState; onOpen: () => void }) {
-  const route = useRoute()
-  const [theme, setTheme] = useState<ThemeModule>()
+  const { view, id } = useRoute()
+  const invitation = view === 'invite' ? id : undefined
+  const [guest, setGuest] = useState<Guest | 'used'>()
   useEffect(() => {
-    void loadTheme(look.get().theme).then(setTheme)
-  }, [])
-  const invitation = route.view === 'invite' ? route.id : undefined
-  const [answer, setAnswer] = useState<Guest | 'used'>()
-  useEffect(() => {
-    if (invitation) void whoIs(invitation).then(setAnswer)
+    if (invitation) void whoIs(invitation).then(setGuest)
   }, [invitation])
-  if (!theme) return <Loading />
-  const { Scene } = theme
-  const guest = answer === 'used' ? undefined : answer
   const enter = () => {
     navigate({ view: 'home' }, { replace: true })
     onOpen()
   }
-  return (
-    <div className="app" data-view="welcome" data-kind="welcome">
-      <Scene view="settings" reading={false} />
-      <header className="top">
-        <span className="brand">Flugpost</span>
-      </header>
-      <main className="main page grid place-items-center">
-        <div className="panel page-panel w-full max-w-md">
-          {answer === 'used' && state.signedIn ? (
-            <div className="grid justify-items-start gap-4">
-              <h1 className="head text-3xl">{t('This link was used already')}</h1>
-              <p className="text-muted">{t('You are signed in, so you do not need it.')}</p>
-              <Button look="solid" onClick={enter}>
-                {t('Open Flugpost')}
-              </Button>
-            </div>
-          ) : answer === 'used' ? (
-            <Form
-              title={t('Sign in')}
-              about={t(
-                'This link was used already or is too old. Sign in with your password, or ask your administrator for a new link.',
-              )}
-              action={t('Sign in')}
-              withName
-              onSubmit={(fields) => send('login', fields)}
-              onDone={enter}
-            />
-          ) : invitation ? (
-            <Form
-              title={t(guest?.isReset ? 'Choose a new password' : 'Choose your password')}
-              about={
-                guest?.isReset
-                  ? t('For your account on this Flugpost server.')
-                  : t('You were invited to this Flugpost server.')
-              }
-              action={t('Open Flugpost')}
-              withName={false}
-              name={guest?.name}
-              newPassword
-              onSubmit={(fields) => send('invite', { code: invitation, password: fields.password })}
-              onDone={enter}
-            />
-          ) : state.fresh ? (
-            <Form
-              title={t('Welcome to Flugpost')}
-              about={t('Create the first account. It can invite others later.')}
-              action={t('Create the account')}
-              withName
-              withCode={state.needsCode}
-              code={route.view === 'setup' ? route.id : undefined}
-              newPassword
-              onSubmit={(fields) => send('setup', fields)}
-              onDone={enter}
-            />
-          ) : (
-            <Form
-              title={t('Sign in')}
-              action={t('Sign in')}
-              withName
-              onSubmit={(fields) => send('login', fields)}
-              onDone={onOpen}
-            />
-          )}
+  const content = () => {
+    if (guest === 'used' && state.signedIn)
+      return (
+        <div className="grid justify-items-start gap-4">
+          <h1 className="head text-3xl">{t('This link was used already')}</h1>
+          <p className="text-muted">{t('You are signed in, so you do not need it.')}</p>
+          <Button look="solid" onClick={enter}>
+            {t('Open Flugpost')}
+          </Button>
         </div>
-      </main>
-    </div>
+      )
+    if (guest === 'used')
+      return (
+        <Form
+          title={t('Sign in')}
+          about={t(
+            'This link was used already or is too old. Sign in with your password, or ask your administrator for a new link.',
+          )}
+          action={t('Sign in')}
+          withName
+          onSubmit={(fields) => send('login', fields)}
+          onDone={enter}
+        />
+      )
+    if (invitation)
+      return (
+        <Form
+          title={t(guest?.isReset ? 'Choose a new password' : 'Choose your password')}
+          about={t(
+            guest?.isReset
+              ? 'For your account on this Flugpost server.'
+              : 'You were invited to this Flugpost server.',
+          )}
+          action={t('Open Flugpost')}
+          withName={false}
+          name={guest?.name}
+          newPassword
+          onSubmit={({ password }) => send('invite', { code: invitation, password })}
+          onDone={enter}
+        />
+      )
+    if (state.fresh)
+      return (
+        <Form
+          title={t('Welcome to Flugpost')}
+          about={t('Create the first account. It can invite others later.')}
+          action={t('Create the account')}
+          withName
+          withCode={state.needsCode}
+          code={view === 'setup' ? id : undefined}
+          newPassword
+          onSubmit={(fields) => send('setup', fields)}
+          onDone={enter}
+        />
+      )
+    return (
+      <Form
+        title={t('Sign in')}
+        action={t('Sign in')}
+        withName
+        onSubmit={(fields) => send('login', fields)}
+        onDone={onOpen}
+      />
+    )
+  }
+  return (
+    <Front>
+      <div className="panel page-panel w-full max-w-md">{content()}</div>
+    </Front>
   )
 }
 
@@ -154,7 +148,7 @@ function Form({
   onDone,
 }: {
   title: string
-  about?: ReactNode
+  about?: string
   action: string
   withName: boolean
   /** The user name that an invitation is for. */
