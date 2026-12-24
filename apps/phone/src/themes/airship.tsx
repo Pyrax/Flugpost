@@ -152,7 +152,7 @@ function Arrival({ photo }: { photo: string }) {
       ? `translate(0px, 0px) scale(1) rotate(${-hung.angle}deg)`
       : phase === 'before'
         ? placeAt(from?.ship ?? away(1), 0)
-        : home && hero
+        : home
           ? placeAt(home, 0, -scrolled)
           : placeAt(away(-1), 0)
   const isBack = phase === 'after' && home !== undefined && homePhoto !== photo
