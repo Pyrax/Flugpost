@@ -1,6 +1,8 @@
 import type { Client } from '@flugpost/core'
 import { keepTold, placeOf, sortNotices, toldBefore } from '../app/notices.ts'
 import { startWorker } from './engine.ts'
+import { fetchBehind } from './fetch-behind.ts'
+import { keepFront } from './front.ts'
 
 /**
  * One round of work while the app on Android is closed: looks for news and tells about them. Nobody sees this page, and
@@ -47,10 +49,20 @@ async function tell(client: Client): Promise<void> {
   }
 }
 
+const send = fetchBehind(invoke)
+/** Many photos lie behind a redirect, and here nobody else follows it. */
+async function load(address: string, hops = 5): Promise<Response> {
+  const response = await send(address, { headers: { 'User-Agent': navigator.userAgent } })
+  const next = response.status < 400 && response.headers.get('location')
+  return next && hops > 0 ? load(new URL(next, address).href, hops - 1) : response
+}
+
 startWorker('background', invoke)
   .then(async ({ tick, client }) => {
     await tick()
     await tell(client)
+    // So the next start of the app begins with what is new now.
+    await keepFront(client, load)
   })
   .catch((error) => console.error('Flugpost:', error))
   .finally(() => page.FlugpostWork.end())

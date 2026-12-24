@@ -37,10 +37,12 @@ const contentPolicy = (): Plugin => ({
 
 /** Only the desktop app gets them. The web app is public, and its server has registrations of its own. */
 const clouds = process.env.TAURI_ENV_PLATFORM ? registrationsFrom(process.env) : {}
+/** Only the app asks for it. The files of the web app keep their names as long as nothing in them changes. */
+const build = process.env.TAURI_ENV_PLATFORM ? Date.now().toString(36) : ''
 
 export default defineConfig({
   base: './',
-  define: { __CLOUDS__: JSON.stringify(clouds) },
+  define: { __CLOUDS__: JSON.stringify(clouds), __BUILD__: JSON.stringify(build) },
   plugins: [react(), tailwind(), contentPolicy()],
   resolve: {
     alias: {
