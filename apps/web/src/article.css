@@ -148,6 +148,10 @@
   text-align: start;
   vertical-align: top;
 }
+/* Otherwise, a sentence between short numbers gets one word on each line. */
+.prose .sentence {
+  min-width: 11em;
+}
 .prose audio {
   width: 100%;
 }

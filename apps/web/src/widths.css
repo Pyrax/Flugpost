@@ -172,8 +172,10 @@
     padding-bottom: calc(4rem + var(--inset-bottom));
   }
   /* With large text on a small phone, all of the buttons fit. The word beside the arrow is the first to go. */
-  .reader-tools > div > :is(.icon-button, :has(> .tool-label)) {
+  .reader-tools > div {
     flex: none;
+  }
+  .reader-tools > div > :is(.icon-button, :has(> .tool-label)) {
     min-width: min(2.5rem, 12vw);
     padding-inline: 0;
   }
