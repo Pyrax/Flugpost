@@ -73,20 +73,24 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
 
   const readWaiting = (): [string, unknown][] =>
     JSON.parse(localStorage.getItem(waitingKey) ?? '[]')
+  let isSending = false
   const sendWaiting = async () => {
-    const list = readWaiting()
-    if (list.length === 0) return
-    localStorage.removeItem(waitingKey)
-    for (const [index, [name, input]] of list.entries())
+    if (isSending) return
+    isSending = true
+    // Each one waits until the server has it, because the page can be closed at any time.
+    for (let next = readWaiting()[0]; next; next = readWaiting()[0]) {
       try {
-        await post(name, input)
+        await post(...next)
       } catch (error) {
         // The server refused this one for good, unless it was not reached or wants a new sign-in first.
-        if (!(error instanceof TypeError || error instanceof SignedOut)) continue
-        const rest = [...list.slice(index), ...readWaiting()]
-        localStorage.setItem(waitingKey, JSON.stringify(rest.slice(-500)))
-        return
+        if (error instanceof TypeError || error instanceof SignedOut) break
       }
+      const [first, ...rest] = readWaiting()
+      // Another tab may have sent it at the same time.
+      if (JSON.stringify(first) === JSON.stringify(next))
+        localStorage.setItem(waitingKey, JSON.stringify(rest))
+    }
+    isSending = false
   }
 
   return {
