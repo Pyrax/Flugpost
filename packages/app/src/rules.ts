@@ -46,16 +46,21 @@ function usePlaces() {
 export function useRules(kind: RuleKind) {
   const { data: rules } = useData('rules.list')
   const names = new Map(usePlaces().map(({ id, name }) => [id, name]))
+  const placesOf = ({ feeds, folders }: Rule['spec']) => {
+    const ids = [...feeds, ...folders]
+    const known = ids.flatMap((id) => names.get(id) ?? [])
+    // It finds nothing any more, and must not look like a rule for every feed.
+    return ids.length > 0 && known.length === 0 && names.size > 0
+      ? t('Only in feeds that are gone')
+      : known.join(', ')
+  }
   const describe = ({ name, spec, enabled }: Rule) =>
     [
       !enabled && t('Paused'),
       // Most rules are named after their words. Saying them twice helps nobody.
       spec.terms.join(', ') !== name &&
         spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', '),
-      [...spec.feeds, ...spec.folders]
-        .map((id) => names.get(id))
-        .filter(Boolean)
-        .join(', '),
+      placesOf(spec),
       spec.question !== name && spec.question,
       kind === 'alert' && t('At most {n} a day', { n: spec.maxPerDay }),
     ]
@@ -133,7 +138,13 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     problem,
     busy,
     canAsk: kind === 'alert' && Boolean(ai?.ready.decisions || ai?.ready.texts),
-    places,
+    places: [
+      // First, so that nobody overlooks what is gone, and it can be taken out.
+      ...form.where
+        .filter((id) => !places.some((place) => place.id === id))
+        .map((id) => ({ id, name: t('No longer in your list'), isFolder: false })),
+      ...places,
+    ],
     async save() {
       if (words.length === 0 && form.where.length === 0) {
         setProblem(t('Enter at least one word, or choose feeds below.'))
