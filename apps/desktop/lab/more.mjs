@@ -208,6 +208,11 @@ await step('goes on reading out of sight, with buttons in the notification', asy
   check(media() === 'nothing', 'the notification stayed')
 })
 await step('comes back to the article after Android ended the app', async () => {
+  if (!(await ask(() => location.hash.startsWith('#/unread/')))) {
+    await go('#/unread')
+    await tap('.list a[href*="unread/"]')
+    await until(() => Boolean(document.querySelector('.reader-text')))
+  }
   const place = await ask(() => location.hash)
   check(place.startsWith('#/unread/'), place)
   shell('input keyevent 3')
@@ -280,6 +285,11 @@ await step('writes Markdown into a folder', async () => {
   check(folders === 'articles', `there are other folders: ${folders}`)
 })
 await step('an article goes to other apps', async () => {
+  if (!(await ask(() => Boolean(document.querySelector('.reader-text'))))) {
+    await go('#/unread')
+    await tap('.list a[href*="unread/"]')
+    await until(() => Boolean(document.querySelector('.reader-text')))
+  }
   await tap('.reader-tools button[aria-label="More"]')
   await sleep(1000)
   await tap('[role="menuitem"]', 'Share')

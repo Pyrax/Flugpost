@@ -116,7 +116,9 @@ export const setPatience = (times) => {
   patience = times
 }
 export const until = async (run, ...args) => {
-  for (let attempt = 0; attempt < patience; attempt++) {
+  // A page that sleeps does not answer at all.
+  const end = Date.now() + patience * 1000
+  for (let attempt = 0; attempt < patience && Date.now() < end; attempt++) {
     const found = await ask(run, ...args).catch(() => undefined)
     if (found) return found
     await sleep(400)
@@ -251,7 +253,7 @@ export const step = async (name, run) => {
     await snap(`fail-${problems.length}`).catch(() => {})
     // What is still open would make the next steps fail as well.
     shell('cmd statusbar collapse')
-    if (await ask(() => Boolean(document.querySelector('dialog[open]'))).catch(() => false)) back()
+    await open().catch(() => {})
   }
 }
 export const check = (is, what) => {
