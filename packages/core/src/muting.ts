@@ -78,13 +78,19 @@ async function* recent(
 }
 
 /**
- * Finds at least every article with a word of these rules, so that only few have to be read. Returns nothing when a rule
- * has no plain word to look for, only a pattern.
+ * Finds at least every article with a word of these rules, or in the feeds of one without words, so that only few have to
+ * be read. Returns nothing when a rule has no plain word to look for, only a pattern.
  */
 function roughly(specs: RuleSpec[]): Filter | undefined {
   const parts: string[] = []
   const params: string[] = []
-  for (const { terms, match, fields } of specs) {
+  for (const { terms, match, fields, feeds, folders } of specs) {
+    if (terms.length === 0 && feeds.length + folders.length > 0) {
+      const list = '(SELECT value FROM json_each(?))'
+      parts.push(`a.feed_id IN ${list} OR s.folder_id IN ${list}`)
+      params.push(JSON.stringify(feeds), JSON.stringify(folders))
+      continue
+    }
     const text = [
       "a.title || ' ' || ifnull(t.title, '') || ' ' || ifnull(a.author, '') || ' ' || a.tags",
       ...(fields.includes('text')

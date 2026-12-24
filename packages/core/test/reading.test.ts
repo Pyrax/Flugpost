@@ -686,18 +686,27 @@ test('puts the product in front of a bare version, and never opens the private f
 })
 
 test('a rule reaches every article, however many there are', async () => {
-  const { client } = await setup({
-    [alpha]: rss('Alpha', [
-      ...Array.from({ length: 4500 }, (_, index) => ({ title: `Story ${index}`, age: 1 })),
-      { title: 'Celebrity gossip', age: 300 },
-    ]),
-  })
-  await client.call('feeds.add', { url: alpha })
+  const { client } = await setup(
+    {
+      [alpha]: rss('Alpha', [
+        ...Array.from({ length: 4500 }, (_, index) => ({ title: `Story ${index}`, age: 1 })),
+        { title: 'Celebrity gossip', age: 300 },
+      ]),
+    },
+    { kind: 'phone' },
+  )
+  const { id } = await client.call('feeds.add', { url: alpha })
   const gossip = async () =>
     (await client.call('articles.list', { query: 'gossip' })).articles.length
   expect(await gossip()).toBe(1)
-  await client.call('rules.save', { kind: 'mute', name: 'Gossip', spec: { terms: ['gossip'] } })
+  const rule = { kind: 'mute', name: 'Gossip', spec: { terms: ['gossip'] } } as const
+  const { id: ruleId } = await client.call('rules.save', rule)
   expect(await gossip()).toBe(0)
+  const everything = await client.call('rules.save', {
+    id: ruleId,
+    spec: { terms: [], feeds: [id] },
+  })
+  expect(everything.hidden).toBe(4500)
 })
 
 test('lists what was saved lately, and understands words in a search', async () => {
