@@ -1,29 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
-import { messageOf } from './data.ts'
+import { messageOf, queries } from './data.ts'
 import { play } from './feedback.ts'
 import { toast } from './toast.ts'
 
-/** What was typed into windows that were closed before it was saved. A key may be in it, so it is never written down. */
-const drafts = new Map<string, { value: object; at: number }>()
-/** Whoever opens the window much later begins anew. */
-const keepFor = 30 * 60_000
+/**
+ * What was typed into windows that were closed before it was saved, for half an hour. A key may be in it, so it is
+ * never written down. It is with the answers of the engine, because those go when someone else signs in.
+ */
+const kept = 'draft'
+queries.setQueryDefaults([kept], { gcTime: 30 * 60_000 })
 
 /** Keeps what someone types for when the window opens again under this name. Without a name, nothing is kept. */
 export function useKept<Value extends object>(name: string | undefined, initial: () => Value) {
-  const [value, setValue] = useState(() => {
-    const draft = name && drafts.get(name)
-    return draft && Date.now() - draft.at < keepFor ? (draft.value as Value) : initial()
-  })
+  const queryKey = [kept, name]
+  const [value, setValue] = useState(
+    () => (name && queries.getQueryData<Value>(queryKey)) || initial(),
+  )
   return {
     value,
     change: (patch: Partial<Value> | ((now: Value) => Partial<Value>)) =>
       setValue((now) => {
         const next = { ...now, ...(typeof patch === 'function' ? patch(now) : patch) }
-        if (name) drafts.set(name, { value: next, at: Date.now() })
+        if (name) queries.setQueryData<Value>(queryKey, next)
         return next
       }),
     /** Once it was saved. */
-    forget: () => void (name && drafts.delete(name)),
+    forget: () => queries.removeQueries({ queryKey, exact: true }),
   }
 }
 
