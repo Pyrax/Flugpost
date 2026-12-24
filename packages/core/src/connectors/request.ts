@@ -1,11 +1,9 @@
 import { complete } from '../address.ts'
-import { escapeText } from '../content/markdown.ts'
 import { type Context, UserError } from '../context.ts'
 import type { HttpResponse } from '../http.ts'
-import { asHtml, asText } from './formats.ts'
-import type { Item, Request } from './types.ts'
+import { cut } from './texts.ts'
+import type { Request } from './types.ts'
 
-/** Sends one request and turns refusals into sentences. */
 /** Returns every answer, also a refusal. The person typed this address, so it may be at home. */
 export async function ask(
   { http }: Pick<Context, 'http'>,
@@ -20,6 +18,7 @@ export async function ask(
   }
 }
 
+/** Sends one request and turns refusals into sentences. */
 export async function request(
   { http }: Context,
   url: string,
@@ -116,56 +115,6 @@ export const basic = (user = '', password = '') => ({
   Authorization: `Basic ${toBase64(`${user}:${password}`)}`,
 })
 
-export const cut = (text: string, length: number) =>
-  text.length > length ? `${text.slice(0, length - 1).trimEnd()}…` : text
-
-/** The note comes first, because it is what the person thought. */
-export const withNote = (item: Item) => [item.note, item.text, item.ai].filter(Boolean).join('\n\n')
-
-/** The same for a message, which also has to say where an article comes from. Alerts say it in their text already. */
-export const said = (item: Item) =>
-  [
-    item.note,
-    [item.kind === 'article' && item.outlet, item.ai, item.text].filter(Boolean).join('\n'),
-  ]
-    .filter(Boolean)
-    .join('\n\n')
-
-/** Some services refuse a message when an address is longer than they expect. */
-export const ifShort = (url: string | null | undefined, most: number) =>
-  url && url.length <= most ? url : undefined
-
-/** Cuts to a number of bytes, because some services count those. */
-export function cutBytes(text: string, most: number): string {
-  let kept = text
-  for (let size = sizeOf(kept); size > most; size = sizeOf(kept))
-    kept = kept.slice(0, Math.floor((kept.length * (most - 4)) / size))
-  return kept === text ? text : `${kept.trimEnd()}…`
-}
-const sizeOf = (text: string) => new TextEncoder().encode(text).length
-
-/** A message without formatting, for services that only know text. */
-export const plain = (item: Item, length = 3000) =>
-  [
-    cut(item.kind === 'summary' ? asText(item.markdown) : said(item), length) || item.title,
-    item.url,
-  ]
-    .filter(Boolean)
-    .join('\n\n')
-
-/** Where a tap on a message leads: to the article, or to the summary in Flugpost. */
-export const linkOf = (item: Item, { host }: Context) =>
-  item.url ??
-  (host.url && (item.kind === 'summary' ? `${host.url}/#/summaries/${item.id}` : host.url))
-
-export const linked = (item: Item) =>
-  item.url
-    ? `[${calm(item.title.replace(/[[\]]/g, ''))}](${item.url.replace(/\(/g, '%28').replace(/\)/g, '%29')})`
-    : calm(item.title)
-
-/** Keeps a title from calling everyone in a channel or changing how the line looks. */
-const calm = (title: string) => title.replace(/@(?=\w)/g, '@\u200b').replace(/([*_`~])/g, '\\$1')
-
 /** Finds what a person named in a list from the service. Names are rarely typed exactly. */
 export const pick = <T>(list: T[] = [], name = '', nameOf: (entry: T) => string) => {
   const plain = (text: string) => text.trim().toLowerCase()
@@ -174,25 +123,3 @@ export const pick = <T>(list: T[] = [], name = '', nameOf: (entry: T) => string)
     list.find((entry) => plain(nameOf(entry)).includes(plain(name)))
   )
 }
-
-/** For services that know neither Markdown nor plain text. */
-export const toHtml = (item: Item) => asHtml(asMarkdown(item))
-
-/** The Markdown of an article is mostly the outlet's own text, and then only the title can come from an AI. */
-function aiNoteOf({ kind, ai, originalTitle, text, markdown }: Item): string | undefined {
-  if (kind === 'summary' || !ai) return
-  if (!markdown || markdown === text) return escapeText(ai)
-  return originalTitle && escapeText(`AI title. Original title: ${originalTitle}`)
-}
-
-/** The article as Markdown with a link to where it came from. */
-export const asMarkdown = (item: Item) =>
-  [
-    item.url &&
-      `[${item.outlet || new URL(item.url).host}](${/[()\s]/.test(item.url) ? `<${item.url}>` : item.url})`,
-    aiNoteOf(item),
-    item.note && `> ${item.note.replace(/\n/g, '\n> ')}`,
-    item.markdown || item.text,
-  ]
-    .filter(Boolean)
-    .join('\n\n')

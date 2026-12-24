@@ -1,19 +1,26 @@
+import { automation } from './automation.ts'
+import { chats } from './chats.ts'
+import { files } from './files.ts'
 import { later } from './later.ts'
-import { messages, more, social } from './messages.ts'
 import { notes } from './notes.ts'
+import { push } from './push.ts'
+import { security } from './security.ts'
+import { social } from './social.ts'
 import { tables } from './tables.ts'
 import type { Connector } from './types.ts'
-import { security, work } from './work.ts'
+import { work } from './work.ts'
 
 export const connectors: Connector[] = [
-  ...messages,
+  ...chats,
+  ...push,
   ...later,
+  ...files,
   ...notes,
   ...tables,
   ...work,
   ...security,
   ...social,
-  ...more,
+  ...automation,
 ]
 
 export const connectorOf = (id: string) => connectors.find((connector) => connector.id === id)

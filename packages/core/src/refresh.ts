@@ -11,8 +11,8 @@ import { noticeStatement } from './notices.ts'
 import { matches, readSpec } from './rules.ts'
 import { indexStatement } from './search.ts'
 import { readSettings } from './settings.ts'
+import { sentDays, traceDays } from './snapshot.ts'
 import { assignStories, readTerms, type StoryItem, termsOf, writeTerms } from './stories.ts'
-import { sentDays, traceDays } from './sync.ts'
 
 export interface FeedRow {
   id: string
@@ -113,10 +113,10 @@ async function forgetOldNames(db: Db, id: string, title: string): Promise<void> 
   )
   for (const { user_id, title: name } of named)
     if (shortTitle(name) === title)
-      await db.run('UPDATE subscriptions SET title = NULL WHERE feed_id = ? AND user_id = ?', [
-        id,
-        user_id,
-      ])
+      await db.run(
+        `UPDATE subscriptions SET title = NULL, title_changed_at = title_changed_at + 1 WHERE feed_id = ? AND user_id = ?`,
+        [id, user_id],
+      )
 }
 
 /**

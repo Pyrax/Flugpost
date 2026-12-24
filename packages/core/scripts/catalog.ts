@@ -1,5 +1,6 @@
 import { catalog } from '../src/feed/catalog.ts'
 import { discover, findAt } from '../src/feed/discover.ts'
+import { readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
 import { sources } from '../src/feed/sources.ts'
 import { httpOver } from '../src/http.ts'
@@ -49,9 +50,9 @@ const failures = await Promise.all(
       const feeds = await findAt(source, source.example, http)
       const [first] = feeds
       if (!first) return `${source.name}: nothing found for ${source.example}`
-      const { ok, status, text, url } = await http(first.url)
+      const { ok, status, text } = await http(first.url)
       if (!ok) return `${source.name}: ${first.url} answers with ${status}`
-      if (parseFeed(text, url).articles.length === 0)
+      if (readFeed(text, first.url).articles.length === 0)
         return `${source.name}: ${first.url} has no articles`
     } catch (error) {
       return `${source.name}: ${source.example} fails with ${reasonOf(error)}`

@@ -4,7 +4,7 @@ import type { Db } from './db.ts'
  * Feeds and articles are shared between users, so a feed is fetched once however many people read it.
  * Everything personal carries a user_id. On a single device that is always "local".
  */
-const migrations: string[][] = [
+export const migrations: string[][] = [
   [
     `CREATE TABLE feeds (
       id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, fetch_url TEXT NOT NULL, site_url TEXT, title TEXT NOT NULL,
@@ -131,13 +131,29 @@ const migrations: string[][] = [
       BEGIN UPDATE marks SET ${time} = OLD.${time} + 1 WHERE rowid = NEW.rowid; END`,
     ],
   ),
-  // A row for each value of a group of settings, so that two devices can change different ones.
+  // A row for each value of a group of settings, so that two devices can change different ones. Some can be there
+  // already, from a device that was updated earlier.
   [
     `INSERT INTO settings (user_id, key, value, updated_at)
       SELECT s.user_id, s.key || '.' || j.key, s.value -> j.fullkey, s.updated_at FROM settings s, json_each(s.value) j
-      WHERE s.key IN ('list', 'notifications', 'ai', 'digests', 'markdown')`,
+      WHERE s.key IN ('list', 'notifications', 'ai', 'digests', 'markdown') ON CONFLICT (user_id, key) DO UPDATE
+      SET value = excluded.value, updated_at = excluded.updated_at WHERE excluded.updated_at > settings.updated_at`,
     "DELETE FROM settings WHERE key IN ('list', 'notifications', 'ai', 'digests', 'markdown')",
   ],
+  // When the folder, the name and the options of a feed last changed, each on its own, see `addedTime` for the rest.
+  [
+    ['folder', 'folder_id'] as const,
+    ['title', 'title'] as const,
+    ['options', 'options'] as const,
+  ].flatMap(([name, column]) => [
+    `ALTER TABLE subscriptions ADD COLUMN ${name}_changed_at INTEGER NOT NULL DEFAULT 0`,
+    `UPDATE subscriptions SET ${name}_changed_at =
+        CASE WHEN updated_at < added_at + 1000 THEN (4000000000000 - added_at) / 10 ELSE updated_at END
+        WHERE ifnull(${column}, '{}') <> '{}'`,
+    `CREATE TRIGGER subscriptions_${name}_forward AFTER UPDATE OF ${name}_changed_at ON subscriptions
+        WHEN NEW.${name}_changed_at < OLD.${name}_changed_at
+      BEGIN UPDATE subscriptions SET ${name}_changed_at = OLD.${name}_changed_at + 1 WHERE rowid = NEW.rowid; END`,
+  ]),
 ]
 
 export async function migrate(db: Db): Promise<void> {

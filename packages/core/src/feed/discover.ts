@@ -5,7 +5,8 @@ import { type Http, isAtHome } from '../http.ts'
 import { catalog } from './catalog.ts'
 import { isPage, pageMark, parsePage, readFeed } from './page.ts'
 import { hostOf, type ParsedFeed, parseFeed } from './parse.ts'
-import { addressAt, addressInside, type FeedSource, sourceOf } from './sources.ts'
+import type { FeedSource } from './sources/types.ts'
+import { addressAt, addressInside, sourceOf } from './sources.ts'
 
 export interface FeedCandidate {
   url: string

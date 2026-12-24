@@ -66,6 +66,6 @@ For a service that only needs a link, such as a page with a share button, add yo
 
 ## Write a connector
 
-A connector is one object with its fields, a help text and a function that sends one item. They are in [packages/core/src/connectors](../packages/core/src/connectors), and every platform shows a new one without more code. A source is one entry in [packages/core/src/feed/sources.ts](../packages/core/src/feed/sources.ts), often without a line of code: a name, an example and the pattern of its address.
+A connector is one object with its fields, a help text and a function that sends one item. They are in [packages/core/src/connectors](../packages/core/src/connectors), and every platform shows a new one without more code. A source is one entry in [packages/core/src/feed/sources](../packages/core/src/feed/sources), often without a line of code: a name, an example and the pattern of its address.
 
 [Plugins](plugins.md) add pages, panels and article actions without changing Flugpost. Programs and assistants can use the [HTTP API and MCP](markdown.md).

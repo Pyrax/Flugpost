@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { asGoogleChat, asHtml, asSlack, asTelegram, asText } from '../src/connectors/formats.ts'
-import { asMarkdown, refusal, said } from '../src/connectors/request.ts'
+import { refusal } from '../src/connectors/request.ts'
+import { asMarkdown, said } from '../src/connectors/texts.ts'
 import { type HttpResponse, httpOver } from '../src/http.ts'
 import { rss, setup } from './setup.ts'
 

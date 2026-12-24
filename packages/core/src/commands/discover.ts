@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { command, UserError } from '../context.ts'
 import { catalog, languages, topics } from '../feed/catalog.ts'
 import { completeUrl, discover, findAt } from '../feed/discover.ts'
-import { type FeedSource, sources } from '../feed/sources.ts'
+import type { FeedSource } from '../feed/sources/types.ts'
+import { sources } from '../feed/sources.ts'
 
 const browse = command({
   summary:

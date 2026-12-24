@@ -1,5 +1,6 @@
 import { asHtml } from './formats.ts'
-import { at, basic, bearer, formOf, parsed, request, withNote } from './request.ts'
+import { at, basic, bearer, formOf, parsed, request } from './request.ts'
+import { withNote } from './texts.ts'
 import type { Connector } from './types.ts'
 
 const address = (placeholder: string) => ({ id: 'url', label: 'Address', placeholder })

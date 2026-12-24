@@ -1,0 +1,131 @@
+import { anything, type FeedSource } from './types.ts'
+
+/** News and blogs. */
+export const news: FeedSource[] = [
+  {
+    id: 'google-news',
+    name: 'Google News',
+    isPopular: true,
+    group: 'News and blogs',
+    about: 'Everything the press writes about a company, a place or a topic',
+    label: 'Search words',
+    example: 'night trains',
+    rules: [
+      [
+        anything,
+        'https://news.google.com/rss/search?q=$1&hl=$language&gl=$country&ceid=$country:$language',
+      ],
+    ],
+    note: 'Google allows this for personal use only. Google sees which searches this server or device asks for.',
+  },
+  {
+    id: 'bing-news',
+    name: 'Bing News',
+    group: 'News and blogs',
+    about: 'Another search through the press',
+    label: 'Search words',
+    example: 'night trains',
+    rules: [[anything, 'https://www.bing.com/news/search?q=$1&format=rss&setlang=$language']],
+  },
+  {
+    id: 'substack',
+    name: 'Substack',
+    isPopular: true,
+    group: 'News and blogs',
+    about: 'A newsletter without the e-mails',
+    label: 'Name or link of the newsletter',
+    example: 'astralcodexten',
+    host: /(^|\.)substack\.com$/,
+    rules: [
+      [/open\.substack\.com\/pub\/([\w-]+)/, 'https://$1.substack.com/feed'],
+      [/^(?:https?:\/\/)?(?:www\.)?substack\.com\/@([\w-]+)/, 'https://$1.substack.com/feed'],
+      [/^(?:https?:\/\/)?(?!www\.)([\w-]+)\.substack\.com/, 'https://$1.substack.com/feed'],
+      [/^https?:\/\/([^/]+)/, 'https://$1/feed'],
+      [/^@?([\w-]+)$/, 'https://$1.substack.com/feed'],
+    ],
+  },
+  {
+    id: 'medium',
+    name: 'Medium',
+    group: 'News and blogs',
+    about: 'A writer, a publication or a topic',
+    label: '@writer, publication or #topic',
+    example: '@Medium',
+    host: /^medium\.com$/,
+    rules: [
+      [/(?:#|\/tag\/)([\w-]+)/, 'https://medium.com/feed/tag/$1'],
+      [/(@[\w.-]+)/, 'https://medium.com/feed/$1'],
+      [
+        /^(?:(?:https?:\/\/)?(?:www\.)?medium\.com\/)?([\w-]+)\/?(?:[?#].*)?$/,
+        'https://medium.com/feed/$1',
+      ],
+      // Writers with an address of their own, such as name.medium.com or a whole website.
+      [/^(?:https?:\/\/)?((?!(?:www\.)?medium\.com)[\w-]+(?:\.[\w-]+)+)/, 'https://$1/feed'],
+    ],
+  },
+  {
+    id: 'wordpress',
+    name: 'WordPress',
+    group: 'News and blogs',
+    about: 'Every WordPress site has a feed, also for one category or one author',
+    label: 'Address of the site, a category or an author',
+    example: 'https://wordpress.org/news/',
+    rules: [[/^(?:https?:\/\/)?([^\s?#]+?)\/?(?:[?#].*)?$/, 'https://$1/feed/']],
+  },
+  {
+    id: 'tumblr',
+    name: 'Tumblr',
+    group: 'News and blogs',
+    about: 'A blog on Tumblr',
+    label: 'Name of the blog',
+    example: 'staff',
+    host: /(^|\.)tumblr\.com$/,
+    rules: [
+      [/^(?:https?:\/\/)?(?!www\.)([\w-]+)\.tumblr\.com/, 'https://$1.tumblr.com/rss'],
+      [/tumblr\.com\/(?:blog\/(?:view\/)?)?([\w-]+)/, 'https://$1.tumblr.com/rss'],
+      [/^(?:https?:\/\/)?@?([\w-]+)/, 'https://$1.tumblr.com/rss'],
+    ],
+  },
+  {
+    id: 'wikipedia',
+    name: 'Wikipedia',
+    group: 'News and blogs',
+    about: 'Every change to one article',
+    label: 'Title of the article',
+    example: 'Airship',
+    host: /(^|\.)wikipedia\.org$/,
+    rules: [
+      [
+        /^https?:\/\/(\w+)(?:\.m)?\.wikipedia\.org\/wiki\/([^?#]+)/,
+        'https://$1.wikipedia.org/w/index.php?title=$2&action=history&feed=atom',
+      ],
+      [
+        /^([^/]+)$/,
+        'https://$language.wikipedia.org/w/index.php?title=$1&action=history&feed=atom',
+      ],
+    ],
+  },
+  {
+    id: 'openrss',
+    name: 'Open RSS',
+    group: 'News and blogs',
+    about: 'Makes feeds for many websites that have none',
+    label: 'Address of the page',
+    example: 'https://www.reuters.com/world',
+    rules: [[/^(?:https?:\/\/)?(?:www\.)?([^\s]+)/, 'https://openrss.org/$1']],
+    note: 'A free service of a non-profit. It sees which pages you follow.',
+  },
+  {
+    id: 'rsshub',
+    name: 'RSSHub',
+    group: 'News and blogs',
+    about: 'Thousands of ready-made feeds for sites without one, such as Telegram channels',
+    label: 'Route, or the address on your own RSSHub',
+    example: '/telegram/channel/durov',
+    rules: [
+      [/^(https?:\/\/\S+)/, '$1'],
+      [/^\/?([^\s]+)/, 'https://rsshub.app/$1'],
+    ],
+    note: 'Routes are listed on docs.rsshub.app. The public server is often busy. A server of your own is more reliable.',
+  },
+]

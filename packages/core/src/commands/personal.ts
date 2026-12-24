@@ -6,7 +6,7 @@ import { applyMutes, tryRule } from '../muting.ts'
 import { bringIn } from '../places.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
 import { readSettings, readValue, settingRows, settingsPatch, writeValue } from '../settings.ts'
-import { snapshotSchema, takeSnapshot } from '../sync.ts'
+import { snapshotSchema, takeSnapshot } from '../snapshot.ts'
 import { sinceOf, type Visit, visitKey } from '../visit.ts'
 
 const day = 86_400_000

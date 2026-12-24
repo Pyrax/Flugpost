@@ -2,6 +2,7 @@ import { type Context, type Role, type System, UserError } from './context.ts'
 import { chunk, first, marks } from './db.ts'
 import { newId } from './id.ts'
 import { markOldRead } from './refresh.ts'
+import { addedTime } from './snapshot.ts'
 
 /** Accounts exist only on servers. A single device has one person named "local" and no password. */
 const day = 86_400_000
@@ -257,14 +258,16 @@ export async function applyGroups(context: Context): Promise<void> {
   for (const part of chunk(missing)) {
     await db.batch(
       part.map(({ userId, feedId, groupId }) => ({
-        sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, group_id, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-          ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id, group_id = excluded.group_id, deleted = 0,
-          added_at = excluded.added_at, updated_at = excluded.updated_at`,
+        sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, group_id, folder_changed_at, added_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id, folder_changed_at = excluded.updated_at,
+          group_id = excluded.group_id, deleted = 0, added_at = excluded.added_at, updated_at = excluded.updated_at`,
         params: [
           userId,
           feedId,
           folders.get(`${userId} ${groupId}`) ?? null,
           groupId,
+          addedTime(now()),
           now(),
           now(),
         ],
