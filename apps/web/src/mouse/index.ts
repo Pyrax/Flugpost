@@ -1,5 +1,5 @@
 import './mouse.css'
 
-export { LinkMenu } from './LinkMenu.tsx'
+export { AtWindow } from './AtWindow.tsx'
 export { Pointed } from './Pointed.tsx'
 export { PointedFeed } from './PointedFeed.tsx'

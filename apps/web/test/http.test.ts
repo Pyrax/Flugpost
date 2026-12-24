@@ -4,7 +4,7 @@ import { httpClient } from '../src/client/http.ts'
 // Some files look for the abilities of the browser as soon as they are loaded.
 vi.hoisted(() => vi.stubGlobal('window', {}))
 
-let sources: { onopen?: () => void }[]
+let sources: { onopen?: () => void; onmessage?: (message: { data: string }) => void }[]
 let store: Map<string, string>
 
 /** Answers each request. `undefined` stands for no connection. */
@@ -70,4 +70,36 @@ test('keeps every mark made without a connection until the server has it', async
   await vi.waitFor(() => expect(sent).toEqual(['a', 'b', 'd']))
   finish()
   await vi.waitFor(() => expect(waiting()).toEqual([]))
+})
+
+test('shows what was marked since a list was kept, also after the page was loaded again', async () => {
+  const kept = new Map<string, Response>()
+  const cache = {
+    put: async (key: string, answer: Response) => void kept.set(key, answer),
+    match: async (key: string) => kept.get(key)?.clone(),
+  }
+  vi.stubGlobal('window', { caches: { open: async () => cache } })
+  vi.stubGlobal('caches', { open: async () => cache })
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
+  const row = { read: false, bookmarked: false }
+  const articles = ['a', 'b', 'c'].map((id) => ({ id, ...row }))
+  reply = () => Response.json({ articles })
+  const client = httpClient('./api', () => {})
+  client.subscribe(() => {})
+  await client.call('articles.list', {})
+  await vi.waitFor(() => expect(kept.size).toBe(1))
+
+  now.mockReturnValue(2000)
+  const event = { type: 'changed', topics: ['articles'], marks: { ids: ['a', 'c'], read: true } }
+  sources[0]?.onmessage?.({ data: JSON.stringify(event) })
+  reply = () => undefined
+  await client.call('articles.mark', { ids: ['b', 'c'], bookmarked: true })
+  await client.call('articles.mark', { ids: ['c'], bookmarked: false })
+  const again = await httpClient('./api', () => {}).call('articles.list', {})
+  expect(again.articles).toMatchObject([
+    { id: 'a', read: true, bookmarked: false },
+    { id: 'b', read: false, bookmarked: true },
+    { id: 'c', read: true, bookmarked: false },
+  ])
+  now.mockRestore()
 })

@@ -61,6 +61,20 @@
   outline: 2px solid currentColor;
   outline-offset: -2px;
 }
+/* While a file or a link from outside is above the window. */
+.drop-here {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  outline: 2px dashed var(--accent);
+  outline-offset: -0.75rem;
+  background: color-mix(in oklab, var(--bg) 88%, transparent);
+  color: var(--ink);
+  font-size: 1.25rem;
+  pointer-events: none;
+}
 
 :root[data-pointer] :is(button, a):focus-visible {
   outline: none;
