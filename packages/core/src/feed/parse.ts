@@ -94,11 +94,13 @@ export function openFeed(source: string, feedUrl: string, now = Date.now()): Ope
   const title = titleOf(feed, feedUrl) || hostOf(siteUrl ?? feedUrl)
   const product = productOf(feedUrl)
   const above = feed.xml?.base && safeUrl(feed.xml.base, feedUrl)
+  const shared = sharedIds(raw)
   function* articles(): Generator<ParsedArticle> {
     const seen = new Set<string>()
     for (const item of raw) {
       const base = item.base ? safeUrl(item.base, above ?? feedUrl) : above
-      const article = normalize(item, base ?? siteUrl ?? feedUrl, now)
+      const guid = shared.has(item.guid) ? undefined : item.guid
+      const article = normalize({ ...item, guid }, base ?? siteUrl ?? feedUrl, now)
       if (!article || seen.has(article.guid)) continue
       seen.add(article.guid)
       yield { ...article, title: withProduct(article.title, title, product) }
@@ -114,6 +116,18 @@ export function openFeed(source: string, feedUrl: string, now = Date.now()): Ope
     ttl: feed.ttl,
     articles: articles(),
   }
+}
+
+/** Some feeds give several articles the same id, which then says nothing about any of them. */
+function sharedIds(items: RawItem[]): Set<string | undefined> {
+  const first = new Map<string | undefined, RawItem>()
+  const shared = new Set<string | undefined>()
+  for (const item of items) {
+    const other = first.get(item.guid)
+    if (!other) first.set(item.guid, item)
+    else if (other.url !== item.url && other.title !== item.title) shared.add(item.guid)
+  }
+  return shared
 }
 
 function titleOf({ title }: Loose, feedUrl: string): string {

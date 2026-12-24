@@ -579,6 +579,21 @@ test('knows an article without an id again, whatever its link counts', () => {
   expect(guidOf('?utm_source=a&amp;utm_medium=b&amp;fbclid=c')).toBe('https://a.example/1')
 })
 
+test('takes an id for what it is, and tells articles apart that share one', () => {
+  const items = ['One', 'Two'].map(
+    (title) => `<item><title>${title}</title><link>/${title}</link><guid>/</guid></item>`,
+  )
+  const { articles } = parseFeed(
+    rss('Club', `${items.join('')}<item><title>Three</title><guid>4711</guid></item>`),
+    'https://a.example/feed',
+  )
+  expect(articles.map(({ title, url }) => [title, url])).toEqual([
+    ['One', 'https://a.example/One'],
+    ['Two', 'https://a.example/Two'],
+    ['Three', undefined],
+  ])
+})
+
 test('reads feeds in old encodings, whatever they call them', async () => {
   const bytes = Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?>Züge', 'latin1')
   const read = async (type: string) =>
