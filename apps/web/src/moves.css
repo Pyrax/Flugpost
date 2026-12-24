@@ -36,6 +36,18 @@
 ::view-transition-old(chat):only-child {
   animation: 180ms ease-in reverse both slide;
 }
+/* The WebView of Android shows the old page again, or an empty one, when a movement of the whole page ends while it
+   has much to draw. There only the photo flies, over a page that appears by itself. */
+:root[data-shell="android"] {
+  view-transition-name: none;
+  .chat-panel {
+    view-transition-name: none;
+    animation: slide 240ms var(--ease);
+  }
+  .article {
+    animation: appear 220ms;
+  }
+}
 /* A page hides what is scrolled out of it. This keeps it hidden at the start and at the end, see moves.ts. */
 @keyframes cut {
   from {
