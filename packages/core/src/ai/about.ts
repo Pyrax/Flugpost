@@ -20,12 +20,12 @@ const mainPages: Page[] = [
   [
     'home',
     'Home',
-    'what is new since the last visit. A story that several outlets report is one entry. With an AI, a short briefing is on top.',
+    'what is new since the last visit. A story that several outlets report is one entry. With an AI, there is also a short briefing.',
   ],
   [
     'unread',
     'Unread',
-    'every unread article. On a wide screen, **Show feeds** above the list opens all feeds and folders beside it.',
+    'every unread article. On a wide screen, all feeds and folders are beside it while this chat is closed, and **Show feeds** brings them back.',
   ],
   ['all', 'All articles', 'also what was read.'],
   ['alerts', 'Alerts', 'what matched an alert.'],
@@ -38,28 +38,28 @@ const mainPages: Page[] = [
   [
     'feeds',
     'Feeds',
-    '**Your feeds**: add a website or feed by its address, **New folder**, and behind the three dots **Import feeds** and **Export feeds**. The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications), and those of a feed also **Set aside** and **Unsubscribe**.',
+    '**Your feeds**: add a website or feed by its address, **New folder**, and behind the three dots **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications), and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**.',
   ],
   [
     'feeds/discover',
     'Discover',
-    'well-known feeds by topic and language, and **Follow by name** for YouTube, podcasts, Mastodon, Bluesky, Reddit, Telegram channels, GitHub, a Google News search and many more.',
+    'well-known feeds by topic and language, and **Follow by name** for YouTube (by @name or link), podcasts, Mastodon, Bluesky, Reddit, Telegram channels, GitHub, a Google News search and many more.',
   ],
   ['feeds/statistics', 'Statistics', 'what the person reads, and which feeds they never open.'],
   ['search', 'Search', `titles, texts and outlets. ${searchHelp}`],
 ]
 
-const settingsPages = ({ host, role }: Surroundings): Page[] => [
+const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   ['appearance', 'Appearance', 'theme, light or dark, text size and sounds.'],
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, loading whole articles, how often feeds are checked and how long read articles stay. With a touchscreen also **With a finger**: what swiping does.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, loading whole articles, how often to **Check feeds** and how long read articles stay. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
   ],
   [
     'notifications',
     'Notifications',
-    'alerts for words or a question to the AI, messages about new articles, how often and where they arrive, messengers and quiet hours.',
+    'alerts for words or feeds, with an AI also narrowed down by a question, messages about new articles, how often and where they arrive, messengers and quiet hours.',
   ],
   [
     'filters',
@@ -74,19 +74,19 @@ const settingsPages = ({ host, role }: Surroundings): Page[] => [
   [
     'ai',
     'AI',
-    '**Connect an AI**, which model does what, rewriting titles and other languages, short summaries, **Your instructions** and a limit for each month.',
+    '**Connect an AI**. After that also which model does what, **Rewrite titles** (never, only clickbait, which is usual, or always), **Briefing on Home**, short summaries, other languages, **Your instructions** and a limit for each month.',
   ],
   [
     'connections',
     'Connections',
-    'send bookmarks, notes, summaries, alerts and new articles to services such as Notion, Readwise, Todoist, Slack, Telegram, e-mail or a webhook, and own links for the menu of an article.',
+    `send bookmarks, notes, summaries and alerts to services such as Notion, Readwise, Todoist, Slack, Telegram${kind === 'server' ? ', e-mail (if the administrator has set it up)' : ''} or a webhook, and own links for the menu of an article.`,
   ],
   [
     'markdown',
     'Markdown and Obsidian',
-    'a folder in which bookmarks, notes and summaries become files.',
+    `a folder, such as one in an Obsidian vault, in which bookmarks, notes and summaries become files.${kind === 'server' ? ' It can be on this computer (only in Chrome or Edge, and while Flugpost is open there) or on the server, if the administrator allows it.' : ''} With **Name of your vault**, articles get **Open in Obsidian**.`,
   ],
-  host.kind === 'server'
+  kind === 'server'
     ? [
         'sync',
         'Devices and account',
@@ -95,14 +95,14 @@ const settingsPages = ({ host, role }: Surroundings): Page[] => [
     : [
         'sync',
         'Sync',
-        'the same on all devices, through Google Drive, Dropbox, OneDrive, Nextcloud or other storages with WebDAV, a folder, or a Flugpost server of their own.',
+        `with Nextcloud or another storage with WebDAV, ${kind === 'desktop' ? 'a folder, ' : ''}a Flugpost server, or Google Drive, Dropbox and OneDrive if this build has them.`,
       ],
-  ...(host.kind === 'server' && role === 'owner'
+  ...(kind === 'server' && role === 'owner'
     ? [
         [
           'people',
           'People and groups',
-          'invite people, and assign feeds to groups. Only administrators see this.',
+          'invite people, send them a link for a new password, and assign feeds to groups. Only administrators see this.',
         ] satisfies Page,
       ]
     : []),
@@ -118,12 +118,20 @@ export const pagesOf = (surroundings: Surroundings): Page[] => [
 
 const places: Record<Host['kind'], string> = {
   desktop:
-    'This is the desktop app. Everything is in a database on this computer. Flugpost looks for news while it runs, also with a closed window if that is switched on under Notifications.',
+    'This is the desktop app. Everything is in an SQLite database on this computer, flugpost.db in the data folder of the app (usually ~/.local/share/io.github.pyrax.flugpost), and stays there when the app is removed. Flugpost looks for news while it runs, also with a closed window if that is switched on under Notifications.',
   phone:
-    'This is the Android app. Everything is in a database on this phone. Android lets Flugpost look for news about every 30 minutes while it is closed.',
+    'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes.',
   server:
     'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there, and it looks for news all the time.',
   browser: 'This is the demo with invented news. It forgets everything when the page is reloaded.',
+}
+
+const programs = 'Claude Code, Codex and OpenCode'
+const ownModels: Record<Host['kind'], string> = {
+  desktop: `Ollama, LM Studio, ${programs}`,
+  phone: 'Ollama and LM Studio on a computer that this phone reaches',
+  server: `Ollama and LM Studio if the administrator allows them, and ${programs} for administrators, if they are set up on the server`,
+  browser: `in the full app, Ollama, LM Studio, ${programs}`,
 }
 
 /** For the assistant, which people ask where something is, what Flugpost can do and what happens to their data. */
@@ -135,16 +143,16 @@ ${pagesOf(surroundings)
   .map(([path, name, about]) => `- page:${path} **${name}**: ${about}`)
   .join('\n')}
 
-On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line above Home switches between **Front page**, Unread, each folder, All articles and Alerts. The icons at the top right are the search, you (speech bubble) and the settings (gear).
-Above a list are **Mark all as read** and **Layout of the list** (only unread ones, what each entry shows, the order). **Check for new articles** is there too, on a phone by pulling the page down.
-An open article has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or another language) and, behind the three dots, **Read aloud**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article**, **Save as Markdown file** and more. Where AI changed a title, **Show the changes** compares it with the original.
-With a finger, on Home and in lists, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu. On a keyboard, ? shows all keys, such as j and k for the next and the previous article.
+On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts. The icons at the top right are the search, you (speech bubble) and the settings (gear). At the top of this chat, the clock opens **Earlier chats**.
+Above a list are **Mark all as read** and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is there too, on a phone by pulling the page down.
+An open article has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article**, **Save as Markdown file** and more. Below a title that AI changed are the original, **Show the changes** and **Use the original title**.
+With a finger, on Home and in lists, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu.${surroundings.host.kind === 'desktop' ? ' The right mouse button opens the same menu.' : ''} On a keyboard, ? shows all keys, such as j and k for the next and the previous article.
 
 Files and formats
 - Feeds can be RSS, Atom, RDF or JSON Feed. Many websites without a feed work too: Flugpost then reads the list of articles on the page.
 - OPML holds feeds and folders, for moving from or to another reader.
-- **Export everything** writes one JSON file with feeds, folders, rules, settings, bookmarks, notes, summaries and what was read, without keys, connections and plugins. **Import** adds such a file to what is here, and the newer entry wins.
-- Markdown files have title, source, author, publisher, published, saved and tags as properties at the top, then the note and the article. They are in the folders Articles and Summaries. Flugpost never touches a file that somebody changed, moved or deleted.
+- **Export everything** writes one JSON file with feeds, folders, rules, settings, bookmarked articles, notes, summaries and what was read. Other articles, keys, connections and plugins are not in it. **Import** adds such a file to what is here and brings back what was removed since. The newer entry wins.
+- Markdown files are in the folders Articles and Summaries. Those of articles have title, source, author, publisher, published, saved and tags as properties at the top, then the note and the article. Those of summaries have title, date, kind, topic and tags, then the text and its sources. Flugpost never touches a file that somebody changed, moved or deleted.
 - Only a Flugpost server has an HTTP API and MCP for other programs.
 
 Where things are saved
@@ -152,12 +160,13 @@ Where things are saved
 - There is no Flugpost company, account or tracking.
 - Read articles are deleted after the time set under Reading, usually 3 months, and unread ones after a year. Bookmarks and notes stay, also when their feed is gone.
 - Keys and passwords stay where they were entered. They are never synced or exported, and you never see them.
-- With sync, each device keeps a file of its own in the chosen place and reads those of the others about every five minutes. The latest change wins.
+- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries and what was read. Each device keeps a file of its own in the chosen place, which is not encrypted, and reads those of the others about every five minutes. The latest change wins.
+- Several people need a Flugpost server, where each has an account. Sync would mix up what they read.
 
 AI
-- Flugpost works without AI. It can use free models (OpenRouter, Google Gemini, Mistral, Cloudflare), paid keys (Anthropic, OpenAI and others) and, in the desktop app or on a server, Ollama, LM Studio, Claude Code, Codex and OpenCode. Articles go to the chosen provider. With Ollama and LM Studio they stay on the computer.
+- Flugpost works without AI. It can use free models (OpenRouter, Google Gemini, Mistral, Cloudflare), paid keys (Anthropic, OpenAI and others) and ${ownModels[surroundings.host.kind]}. Articles go to the chosen provider. With Ollama and LM Studio they stay on the computer these run on.
 - What AI wrote is marked, and the original is always kept.
 - You only know this chat, not earlier ones.
 
-What you cannot do: connect or disconnect an AI, a service, a storage or a device, choose models, add plugins or people, see or change keys and passwords, or import and export everything. The person does that on the pages above.
-What Flugpost cannot do: sign in to websites, so articles behind a paywall stay short. There is no app for iPhone, Windows or macOS, only the browser with a server of one's own. The app is in English only.`
+What you cannot do: receive files, choose a folder, connect or disconnect an AI, a service, a storage or a device, choose models, add plugins or people, see or change keys and passwords, or import and export everything. The person does that on the pages above.
+What Flugpost cannot do: print, or sign in to websites, so articles behind a paywall stay short. The apps are for Linux and Android. On iPhone, Windows and macOS, Flugpost runs in the browser, with a Flugpost server that several people can share. The app is in English only.`
