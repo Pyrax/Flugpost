@@ -32,7 +32,7 @@ export interface Colors {
   scrim: string
 }
 
-export interface Theme {
+interface Theme {
   id: ThemeId
   name: string
   about: string
