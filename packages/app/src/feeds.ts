@@ -128,7 +128,7 @@ export function useAddFeed(open?: (id: string) => void) {
 }
 
 /** What an import of everything brought along. */
-export function imported({ feeds, bookmarks, rules }: Output<'data.import'>): string {
+function imported({ feeds, bookmarks, rules }: Output<'data.import'>): string {
   const list = [
     feeds > 0 && plural(feeds, '{n} feed', '{n} feeds'),
     bookmarks > 0 && plural(bookmarks, '{n} bookmark', '{n} bookmarks'),
@@ -264,6 +264,15 @@ export function useFirstFeeds(start: Language) {
   }
 }
 
+/** Adds a file from "Export everything" to what is here. */
+export function useImport() {
+  const run = useRun()
+  return async (data: unknown) => {
+    const result = await run('data.import', { data }, t('Importing the file'))
+    if (result) toast(imported(result))
+  }
+}
+
 const feedsAdded = (count: number) => plural(count, '{n} feed added', '{n} feeds added')
 
 /** Lists of feeds from and for other readers. */
@@ -273,17 +282,33 @@ export function useOpml(
 ) {
   const run = useRun()
   const visit = useVisit()
+  const importAll = useImport()
   return {
     async load() {
       const opml = await pick()
       if (!opml) return
       // What was wrong with the file before is over.
       toasts.set((list) => list.filter(({ tone }) => tone !== 'error'))
+      const data = readExport(opml)
+      if (data)
+        return toast(t('This file has everything from Flugpost in it, not only feeds.'), {
+          action: { label: t('Import everything'), run: () => void importAll(data) },
+        })
       const result = await run('feeds.import', { opml }, t('Adding the feeds'))
       if (!result) return
       const { added, skipped } = result
       const known = plural(skipped, '{n} was already there', '{n} were already there')
-      toast(skipped > 0 ? `${feedsAdded(added)}, ${known}` : feedsAdded(added))
+      toast(
+        skipped === 0
+          ? feedsAdded(added)
+          : added > 0
+            ? `${feedsAdded(added)}, ${known}`
+            : plural(
+                skipped,
+                'You already have the feed in this file',
+                'You already have all {n} feeds in this file',
+              ),
+      )
       void visit()
     },
     async save() {
