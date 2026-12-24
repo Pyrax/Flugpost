@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest'
+import { extractArticle } from '../src/content/extract.ts'
+import { toHtml } from '../src/content/html.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
 import { addressAt, sources } from '../src/feed/sources.ts'
 import { diffWords, fromMarkdown, parseContent, toMarkdown } from '../src/index.ts'
-import { isSafePattern } from '../src/rules.ts'
+import { compilePattern } from '../src/pattern.ts'
 import { fileName, frontMatter } from '../src/saving.ts'
 
 test('drops everything from article HTML that could run or track', () => {
@@ -72,9 +74,49 @@ test('shows a change word by word', () => {
   ).toBe('one four three')
 })
 
-test('refuses patterns that can freeze the app', () => {
-  expect(isSafePattern('(a+)+$')).toBe(false)
-  expect(isSafePattern('CVE-\\d{4}-\\d+')).toBe(true)
+test('finds patterns in the time it takes to read the text once', () => {
+  const cases: [pattern: string, yes: string[], no: string[]][] = [
+    ['CVE-\\d{4}-\\d+', ['see cve-2026-12345.'], ['CVE-26-1']],
+    [
+      '^(iPhone|Pixel) \\d+( Pro)?$',
+      ['iPhone 19', 'pixel 12 pro'],
+      ['New iPhone 19', 'Pixel 12 XL'],
+    ],
+    ['\\b(rust|go)\\b', ['Rust 2.0', 'Learn go'], ['Trust', 'gone']],
+    ['[^a-z\\]]{2,3}x', ['12x', '1234x'], ['1x', '1]x']],
+    ['colou?r|gr[ae]y', ['color', 'GREY'], ['colr']],
+    ['\\p{Lu}\\.\\s*\\u{1F600}', ['A. \u{1F600}'], ['A \u{1F600}']],
+    ['(?:ab){2,}c{0}d', ['ababababd'], ['abd', 'ababcd']],
+  ]
+  for (const [pattern, yes, no] of cases) {
+    const { test } = compilePattern(pattern) ?? { test: () => undefined }
+    expect([pattern, ...yes.map(test)]).toEqual([pattern, ...yes.map(() => true)])
+    expect([pattern, ...no.map(test)]).toEqual([pattern, ...no.map(() => false)])
+  }
+  // JavaScript would need longer than the universe is old for the first three.
+  const long = 'a'.repeat(20_000)
+  for (const pattern of ['(a+)+$b', '^(a|a)*b', 'a*a*a*a*a*b', '(((a*)*)*)*b'])
+    expect(compilePattern(pattern)?.test(long)).toBe(false)
+  for (const pattern of ['(', 'a(?=b)', '(a)\\1', '(((a{99}){99}){99})'])
+    expect(compilePattern(pattern)).toBeUndefined()
+})
+
+test('gives articles back as harmless HTML that still says the same', () => {
+  const html = `<div onclick="x()"><h1>Big</h1><p>One &lt;b&gt; <a href="/two" onclick="x()">two</a><br>three</p>
+    <script>steal()</script><ul><li>A<li><p>B</p></ul><pre>a\n\n  b</pre><img src=x.jpg onerror=steal() alt='"q"'>
+    <iframe src="https://video.example/1"></iframe><table><tr><td>1</td></tr></table></div>`
+  const nodes = parseContent(html, 'https://news.example/')
+  const clean = toHtml(nodes)
+  expect(clean).not.toMatch(/script|steal|onclick|onerror/)
+  expect(clean).toContain('<a href="https://news.example/two">two</a>')
+  expect(parseContent(clean)).toEqual(nodes)
+})
+
+test('does not try to read a page that would take forever', () => {
+  const text = `<p>${'word '.repeat(80)}</p>`.repeat(5)
+  const nested = (depth: number) => `${'<div>'.repeat(depth)}${text}${'</div>'.repeat(depth)}`
+  expect(extractArticle(nested(40), 'https://news.example/')?.words).toBe(400)
+  expect(extractArticle(nested(5000), 'https://news.example/')).toBeUndefined()
 })
 
 test('takes the best picture and a short name from a feed', () => {

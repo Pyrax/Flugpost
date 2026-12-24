@@ -60,12 +60,19 @@ const asksAlways = new Set([
 /** An article could talk the assistant into things, so what matters needs a yes from the person. */
 export function needsYes(name: string, command: Command, input: unknown, typed: string): boolean {
   if (command.effect === 'danger' || asksAlways.has(name)) return true
-  const { url, bookmarked, options } = (input ?? {}) as Record<string, unknown>
-  if (name === 'articles.mark') return bookmarked === false
+  const fields = (input ?? {}) as Record<string, unknown>
+  if (name === 'articles.mark') return fields.bookmarked === false
   // The options of a feed or folder hold standing instructions for the AI.
-  if (name === 'feeds.update' || name === 'folders.update') return options !== undefined
-  return (name === 'feeds.add' || name === 'feeds.find') && !isKnownAddress(url, typed)
+  if (name === 'feeds.update' || name === 'folders.update') return fields.options !== undefined
+  return Boolean(command.opens) && !isHarmless(fields[command.opens ?? ''], typed)
 }
+
+/** Plain words and what the person typed lead nowhere else than expected. */
+const isHarmless = (value: unknown, typed: string) =>
+  typeof value === 'string' &&
+  (!/[.:/\\@%]/.test(value) ||
+    typed.toLowerCase().includes(value.toLowerCase()) ||
+    isKnownAddress(value, typed))
 
 /** True for the catalog and for what the person typed. Any other address could carry private data away. */
 function isKnownAddress(address: unknown, typed: string): boolean {

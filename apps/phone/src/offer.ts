@@ -6,10 +6,14 @@ export const serverOffer = store<{ url: string; token: string } | undefined>(und
 /** Reads "flugpost://connect?url=…&key=…". Any website can open such an address, so nothing happens by itself. */
 export function offerServer(path: string): boolean {
   if (!path.startsWith('flugpost://connect')) return false
-  const read = (name: string) =>
-    decodeURIComponent(
-      (new RegExp(`[?&]${name}=([^&#]*)`).exec(path)?.[1] ?? '').replace(/\+/g, ' '),
-    )
+  const read = (name: string) => {
+    try {
+      const text = new RegExp(`[?&]${name}=([^&#]*)`).exec(path)?.[1] ?? ''
+      return decodeURIComponent(text.replace(/\+/g, ' '))
+    } catch {
+      return '' // Such as "%", which is no text.
+    }
+  }
   const url = read('url')
   const token = read('key')
   if (/^https?:\/\//.test(url) && token) serverOffer.set({ url, token })

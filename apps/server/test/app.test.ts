@@ -65,6 +65,8 @@ describe('the door of the server', () => {
       tries.push((await post('/api/login', { name: 'Ada', password: `guess number ${i}` })).status)
     expect(tries[0]).toBe(403)
     expect(tries.at(-1)).toBe(429)
+    // Someone else in the same office can still sign in.
+    expect((await post('/api/login', { name: 'Ben', password: 'a wrong one' })).status).toBe(403)
   })
 
   it('turns an invitation into an account that manages nobody', async () => {
@@ -86,6 +88,28 @@ describe('the door of the server', () => {
     expect((await post('/api/call/feeds.list', {}, ben)).status).toBe(200)
     expect((await post('/api/call/accounts.list', {}, ben)).status).toBe(403)
   })
+})
+
+it('gives a phone a key of its own for a code, once', async () => {
+  const { app, post, cookieOf } = await open()
+  const owner = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+  const { code } = await (await post('/api/call/accounts.pairPhone', {}, owner)).json()
+  const bearer = (key: string) => ({ Authorization: `Bearer ${key}` })
+  expect((await post('/api/call/feeds.list', {}, bearer(code))).status).toBe(401)
+
+  const phone = await createEngine({
+    db: openNodeDb(':memory:'),
+    http: httpOver(async (url, init) => app.request(url, init)),
+    host: { kind: 'phone', fetch },
+  })
+  const connect = () =>
+    phone
+      .client()
+      .call('sync.connect', { kind: 'server', url: 'https://news.example', token: code })
+  await connect()
+  await expect(connect()).rejects.toThrow('used already')
+  const devices = await (await post('/api/call/accounts.devices', {}, owner)).json()
+  expect(devices.map(({ kind }: { kind: string }) => kind).sort()).toEqual(['device', 'web'])
 })
 
 describe('keys and MCP', () => {
@@ -154,6 +178,12 @@ describe('addresses on the own network', () => {
     await expect(strict(`http://localhost:${port}/`)).rejects.toThrow('own network')
     await expect(strict(`http://[::ffff:127.0.0.1]:${port}/`)).rejects.toThrow('own network')
     await expect(strict('file:///etc/passwd')).rejects.toThrow('web addresses')
+    await expect(
+      httpOver(createFetch(['localhost:1']))(`http://localhost:${port}/`),
+    ).rejects.toThrow('own network')
+    const named = httpOver(createFetch([`localhost:${port}`]))
+    expect((await named(`http://localhost:${port}/`)).ok).toBe(true)
+    await expect(named(`http://127.0.0.1:${port}/`)).rejects.toThrow('own network')
     const answer = await httpOver(createFetch(true))(`http://localhost:${port}/moved`)
     expect(answer).toMatchObject({ ok: true, text: 'hello nobody' })
     expect(answer.movedTo).toMatch(/\/new$/)

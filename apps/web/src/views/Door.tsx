@@ -34,15 +34,20 @@ async function send(path: string, body: object): Promise<string | undefined> {
   }
 }
 
-/** Whom an invitation is for. A link that no longer works says so once the password is sent. */
-async function whoIs(code: string): Promise<{ name: string; isReset: boolean } | undefined> {
+interface Guest {
+  name: string
+  isReset: boolean
+}
+
+/** Whom an invitation is for. */
+async function whoIs(code: string): Promise<Guest | 'used' | undefined> {
   try {
     const response = await fetch('./api/invited', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code }),
     })
-    return response.ok ? await response.json() : undefined
+    return response.ok ? await response.json() : response.status === 403 ? 'used' : undefined
   } catch {
     return undefined
   }
@@ -56,12 +61,17 @@ export function Door({ state, onOpen }: { state: DoorState; onOpen: () => void }
     void loadTheme(look.get().theme).then(setTheme)
   }, [])
   const invitation = route.view === 'invite' ? route.id : undefined
-  const [guest, setGuest] = useState<{ name: string; isReset: boolean }>()
+  const [answer, setAnswer] = useState<Guest | 'used'>()
   useEffect(() => {
-    if (invitation) void whoIs(invitation).then(setGuest)
+    if (invitation) void whoIs(invitation).then(setAnswer)
   }, [invitation])
   if (!theme) return <Loading />
   const { Scene } = theme
+  const guest = answer === 'used' ? undefined : answer
+  const enter = () => {
+    navigate({ view: 'home' }, { replace: true })
+    onOpen()
+  }
   return (
     <div className="app" data-view="welcome" data-kind="welcome">
       <Scene view="settings" reading={false} />
@@ -70,7 +80,26 @@ export function Door({ state, onOpen }: { state: DoorState; onOpen: () => void }
       </header>
       <main className="main page grid place-items-center">
         <div className="panel page-panel w-full max-w-md">
-          {invitation ? (
+          {answer === 'used' && state.signedIn ? (
+            <div className="grid justify-items-start gap-4">
+              <h1 className="head text-3xl">{t('This link was used already')}</h1>
+              <p className="text-muted">{t('You are signed in, so you do not need it.')}</p>
+              <Button look="solid" onClick={enter}>
+                {t('Open Flugpost')}
+              </Button>
+            </div>
+          ) : answer === 'used' ? (
+            <Form
+              title={t('Sign in')}
+              about={t(
+                'This link was used already or is too old. Sign in with your password, or ask your administrator for a new link.',
+              )}
+              action={t('Sign in')}
+              withName
+              onSubmit={(fields) => send('login', fields)}
+              onDone={enter}
+            />
+          ) : invitation ? (
             <Form
               title={t(guest?.isReset ? 'Choose a new password' : 'Choose your password')}
               about={
@@ -83,10 +112,7 @@ export function Door({ state, onOpen }: { state: DoorState; onOpen: () => void }
               name={guest?.name}
               newPassword
               onSubmit={(fields) => send('invite', { code: invitation, password: fields.password })}
-              onDone={() => {
-                navigate({ view: 'home' }, { replace: true })
-                onOpen()
-              }}
+              onDone={enter}
             />
           ) : state.fresh ? (
             <Form
@@ -98,10 +124,7 @@ export function Door({ state, onOpen }: { state: DoorState; onOpen: () => void }
               code={route.view === 'setup' ? route.id : undefined}
               newPassword
               onSubmit={(fields) => send('setup', fields)}
-              onDone={() => {
-                navigate({ view: 'home' }, { replace: true })
-                onOpen()
-              }}
+              onDone={enter}
             />
           ) : (
             <Form

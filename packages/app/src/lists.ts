@@ -81,7 +81,7 @@ export function useMarkAll() {
   const run = useRun()
   const marks = useMarks()
   return async (input: ListInput) => {
-    const { view: _, limit: __, cursor: ___, since: ____, ...scope } = input
+    const { limit: _, cursor: __, since: ___, ...scope } = input
     // What arrived after the list was loaded is not marked, because the person has not seen it.
     const before = queries.getQueryData<InfiniteData<Output<'articles.list'>>>([
       'articles.list',

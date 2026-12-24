@@ -70,7 +70,13 @@ export class Flugpost extends DurableObject<Env> {
       addressOf: (c) => c.req.header('cf-connecting-ip') ?? 'unknown',
     })
     if (env.FLUGPOST_RESET)
-      console.log(await resetLink(engine.system, env.FLUGPOST_RESET, env.FLUGPOST_URL))
+      console.log(
+        await resetLink(
+          engine.system,
+          env.FLUGPOST_RESET,
+          env.FLUGPOST_URL ?? 'https://YOUR-ADDRESS',
+        ),
+      )
     if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + minute)
     return { engine, app }
   }

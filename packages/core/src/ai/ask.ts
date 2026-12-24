@@ -67,14 +67,14 @@ export async function askFor(
   role: 'texts' | 'chat',
   purpose: string,
   question: Question,
-): Promise<Answer & { model: string }> {
+): Promise<Answer & { model: string; shared: boolean }> {
   const target = await modelFor(system, userId, role)
   if (!target) throw new UserError('Connect an AI in the settings first.')
   await needBudget(system, userId, target)
   const answer = await ask(system, target, question)
   const { sql, params } = usageStatement(userId, target, purpose, answer.usage, system.now())
   await system.db.run(sql, params)
-  return { ...answer, model: nameOf(target) }
+  return { ...answer, model: nameOf(target), shared: Boolean(target.shared) }
 }
 
 /** Services do not always report usage. About four characters make a token. */

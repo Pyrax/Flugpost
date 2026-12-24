@@ -1,7 +1,7 @@
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
 import { chunk } from './db.ts'
-import { matches, type RuleSpec } from './rules.ts'
+import { matches, type RuleSpec, readSpec } from './rules.ts'
 
 const day = 86_400_000
 /** Enough for what is still on the screens. Older articles have been seen. */
@@ -68,7 +68,7 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
     "SELECT spec FROM rules WHERE user_id = ? AND kind = 'mute' AND enabled = 1 AND deleted = 0",
     [userId],
   )
-  const specs = rules.map(({ spec }) => JSON.parse(spec) as RuleSpec)
+  const specs = rules.flatMap(({ spec }) => readSpec(spec) ?? [])
   const changes: { id: string; muted: boolean }[] = []
   const check = (article: Candidate) => {
     const muted = !article.isKept && specs.some((spec) => isHit(spec, article))

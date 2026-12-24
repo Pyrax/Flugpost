@@ -28,7 +28,7 @@ It never asks for the login of such an account.
 
 - A program has to be installed on the server and listed in `FLUGPOST_PROGRAMS`. The Docker image contains none of them.
 - Only administrators can use programs, because they run with the account that is signed in on the server.
-- Ollama and LM Studio are on the private network of the server, which is closed. `FLUGPOST_ALLOW_PRIVATE_NETWORK=yes` opens it. From Docker, a program on the same computer has the address `http://host.docker.internal:11434/v1`.
+- Ollama and LM Studio are on the private network of the server, which is closed. `FLUGPOST_ALLOW_PRIVATE_NETWORK=localhost:11434` opens this one place. From Docker, a program on the same computer has the address `http://host.docker.internal:11434/v1`, and the setting is `host.docker.internal:11434`. Ollama has to listen to more than the computer itself for this: `OLLAMA_HOST=0.0.0.0`.
 
 ### For everyone on a server
 

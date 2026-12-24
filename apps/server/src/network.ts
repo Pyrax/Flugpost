@@ -35,9 +35,9 @@ export function isPrivate(address: string): boolean {
   return blocked.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4')
 }
 
-const refuse = () =>
+const refuse = (host: string) =>
   new UserError(
-    'This server does not open addresses on its own network. Its administrator can allow it with FLUGPOST_ALLOW_PRIVATE_NETWORK=yes.',
+    `This server does not open addresses on its own network. Its administrator can allow it with FLUGPOST_ALLOW_PRIVATE_NETWORK=${host}`,
   )
 
 /**
@@ -51,7 +51,7 @@ const connect = buildConnector({
       (found) => {
         const [first] = found
         if (!first || found.some(({ address }) => isPrivate(address)))
-          return callback(refuse(), '', 4)
+          return callback(refuse(hostname), '', 4)
         if (options.all) callback(null, found as never)
         else callback(null, first.address, first.family)
       },
@@ -59,22 +59,30 @@ const connect = buildConnector({
     )
   },
 })
-const guarded = new Agent({
-  connect(options, callback) {
-    // Numbers are not looked up, so they are checked here.
-    const host = options.hostname.replace(/^\[|\]$/g, '')
-    if (isIP(host) && isPrivate(host)) callback(refuse(), null)
-    else connect(options, callback)
-  },
-})
-const open = new Agent()
+const connectAnywhere = buildConnector({})
 
-export function createFetch(allowPrivate: boolean) {
+/** `allowed` holds the private hosts that are open to everyone, such as "ollama:11434" or "192.168.1.20". */
+const guarded = (allowed: string[]) =>
+  new Agent({
+    connect(options, callback) {
+      const host = options.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+      const port = options.port || (options.protocol === 'https:' ? '443' : '80')
+      if (allowed.includes(host) || allowed.includes(`${host}:${port}`))
+        connectAnywhere(options, callback)
+      // Numbers are not looked up, so they are checked here.
+      else if (isIP(host) && isPrivate(host)) callback(refuse(host), null)
+      else connect(options, callback)
+    },
+  })
+
+/** True opens the whole private network. */
+export function createFetch(allowPrivate: boolean | string[]) {
+  const dispatcher = allowPrivate === true ? new Agent() : guarded(allowPrivate || [])
   return async (url: string, init: RequestInit = {}): Promise<Response> => {
     try {
       return (await send(url, {
         ...(init as object),
-        dispatcher: allowPrivate ? open : guarded,
+        dispatcher,
       })) as unknown as Response
     } catch (error) {
       if (error instanceof Error && error.cause instanceof UserError) throw error.cause

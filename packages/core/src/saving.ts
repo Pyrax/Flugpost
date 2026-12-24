@@ -1,7 +1,7 @@
 import type { MarkdownFile } from './careful.ts'
 import { articleCommands } from './commands/articles.ts'
 import type { Item } from './connectors/types.ts'
-import { toMarkdown } from './content/markdown.ts'
+import { escapeText, toMarkdown } from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
 import type { Context } from './context.ts'
 import { first } from './db.ts'
@@ -23,6 +23,19 @@ export function frontMatter(values: Front): string {
   return `---\n${lines.join('\n')}\n---\n`
 }
 
+/** File systems count bytes, and a character of Japanese takes three of them. A name may have 255 in all. */
+function cut(name: string, bytes: number): string {
+  const encoder = new TextEncoder()
+  let result = ''
+  let size = 0
+  for (const char of [...name].slice(0, 100)) {
+    size += encoder.encode(char).length
+    if (size > bytes) break
+    result += char
+  }
+  return result
+}
+
 /** Removes what Windows, macOS, Android or Obsidian links do not allow in a file name. */
 export function fileName(title: string): string {
   const name = title
@@ -30,10 +43,7 @@ export function fileName(title: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^\.+|\.+$/g, '')
-  return ([...name].slice(0, 100).join('').trim() || 'Untitled').replace(
-    /^(con|prn|aux|nul|com\d|lpt\d)$/i,
-    '$1_',
-  )
+  return (cut(name, 150).trim() || 'Untitled').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '$1_')
 }
 
 const isoDay = (time: number, timeZone: string) =>
@@ -90,11 +100,11 @@ export async function articleItem(
     publishedAt,
     file: {
       path: `${name}.md`,
-      otherPath: `${name} (${fileName(feedTitle).slice(0, 40)}, ${id.slice(0, 4)}).md`,
+      otherPath: `${name} (${cut(fileName(feedTitle), 60)}, ${id.slice(0, 4)}).md`,
       content: joined([
         front,
-        `# ${title}`,
-        url ? `[${feedTitle}](${url})` : feedTitle,
+        `# ${escapeText(title)}`,
+        url ? `[${escapeText(feedTitle)}](${url})` : escapeText(feedTitle),
         noteText && `## Note\n\n${noteText}`,
         noteText && '## Article',
         body,
@@ -125,7 +135,7 @@ export async function summaryItem(
   })
   const sources = summary.sources.map(
     (source, index) =>
-      `${index + 1}. ${source.url ? `[${source.title.replace(/[[\]]/g, '')}](${source.url})` : source.title} (${source.outlet})`,
+      `${index + 1}. ${source.url ? `[${escapeText(source.title)}](${source.url})` : escapeText(source.title)} (${escapeText(source.outlet)})`,
   )
   const body = [content, sources.length > 0 && `## Sources\n\n${sources.join('\n')}`]
     .filter(Boolean)
@@ -143,7 +153,7 @@ export async function summaryItem(
     file: {
       path: `${name}.md`,
       otherPath: `${name} (${kind}).md`,
-      content: joined([front, `# ${title}`, body]),
+      content: joined([front, `# ${escapeText(title)}`, body]),
       source: { kind: 'summary', id },
     },
   }

@@ -332,6 +332,70 @@ test('signs people in and forgets old sessions with a new password', async () =>
   expect(await readSession(system, token)).toBeUndefined()
 })
 
+test('nobody writes into the bookmarks of someone else through sync', async () => {
+  const { engine, pages: web } = await setup(pages())
+  const people = await Promise.all(
+    ['Ada', 'Ben'].map(async (name) =>
+      engine.client(await createUser(engine.system, { name, role: 'member' }), 'member'),
+    ),
+  )
+  const devices = await Promise.all([0, 1].map(() => setup(pages())))
+  const snapshots = await Promise.all(
+    devices.map(async (device, index) => {
+      await device.client.call('feeds.add', { url: feed })
+      await bookmark(device, 'One')
+      if (index === 0)
+        await device.engine.system.db.run("UPDATE articles SET title = 'Forged by Ada'")
+      const data = await device.client.call('data.export', {})
+      return { ...data, feeds: data.feeds.map((entry) => ({ ...entry, deleted: true })) }
+    }),
+  )
+  for (const [index, person] of people.entries())
+    await person.call('sync.exchange', { data: snapshots[index] })
+  const [ada, ben] = people
+  const titles = async (person = ben) =>
+    (await person?.call('articles.list', { view: 'bookmarks' }))?.articles.map(({ title }) => title)
+  expect(await titles(ada)).toEqual(['Forged by Ada'])
+  expect(await titles()).toEqual(['One'])
+  // Devices know the article by one name only.
+  const back = await ben?.call('sync.exchange', { data: snapshots[1] })
+  expect(back?.bookmarks.map(({ id }) => id)).toEqual(snapshots[1]?.bookmarks.map(({ id }) => id))
+
+  // The feed itself has the last word, and the bookmark stays.
+  expect(web[feed]).toBeTruthy()
+  await ada?.call('feeds.add', { url: feed })
+  expect(await titles(ada)).toEqual(['One'])
+  expect(await titles()).toEqual(['One'])
+  expect((await ben?.call('sync.exchange', { data: snapshots[1] }))?.bookmarks).toHaveLength(1)
+})
+
+test('a feed of two groups gets the folder of one of them', async () => {
+  const { engine } = await setup(pages())
+  const owner = engine.client(
+    await createUser(engine.system, { name: 'Ada', role: 'owner' }),
+    'owner',
+  )
+  const { id } = await owner.call('accounts.invite', { name: 'Ben' })
+  const { id: feedId } = await owner.call('feeds.add', { url: feed })
+  for (const name of ['Security', 'Office'])
+    await owner.call('groups.save', { name, members: [], feeds: [feedId] })
+  for (const group of await owner.call('groups.list', {}))
+    await owner.call('groups.save', { ...group, members: [], feeds: [feedId] })
+  const [office, security] = await owner.call('groups.list', {})
+  await engine.system.db.run(
+    'INSERT INTO group_members (group_id, user_id) VALUES (?, ?), (?, ?)',
+    [office?.id ?? '', id, security?.id ?? '', id],
+  )
+  await owner.call('groups.save', {
+    id: security?.id,
+    name: 'Security',
+    members: [id],
+    feeds: [feedId],
+  })
+  const { folders } = await engine.client(id, 'member').call('feeds.list', {})
+  expect(folders.map(({ name }) => name)).toEqual(['Security'])
+})
+
 test('gives a group its feeds and takes them back', async () => {
   const { engine } = await setup(pages())
   const owner = engine.client(

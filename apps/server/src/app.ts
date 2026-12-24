@@ -12,6 +12,7 @@ import {
   hasPassword,
   hasUsers,
   login,
+  pairDevice,
   readSession,
   type Session,
   setPassword,
@@ -73,7 +74,9 @@ async function fields(c: Context) {
 export function createApp({ engine, setupCode, pushKey, addressOf, live = true }: AppOptions) {
   const { system } = engine
   const app = new Hono<Env>()
+  // An office shares one address, so wrong passwords count for each name, and only many of them for the address.
   const guesses = createLimit(12, 15 * 60_000, system.now)
+  const visitors = createLimit(100, 15 * 60_000, system.now)
 
   app.onError((error, c) => {
     if (error instanceof UserError) return c.json({ error: error.message }, error.status as 400)
@@ -106,14 +109,29 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     return c.json({})
   }
 
-  /** Many people can share one address, so only wrong answers count. */
-  const guard = (c: Context) => {
+  /** Only wrong answers count. The limit for the name comes with the address, so nobody locks out someone else. */
+  const guard = (c: Context, name: string) => {
     const visitor = addressOf?.(c) ?? 'all'
-    if (!guesses.take(visitor)) throw new UserError('Too many attempts. Wait a few minutes.', 429)
-    return () => guesses.giveBack(visitor)
+    const both = `${visitor} ${name.trim().toLowerCase()}`
+    const isFree = visitors.take(visitor)
+    if (!isFree || !guesses.take(both)) {
+      if (isFree) visitors.giveBack(visitor)
+      throw new UserError('Too many attempts. Wait a few minutes.', 429)
+    }
+    return {
+      passed() {
+        visitors.giveBack(visitor)
+        guesses.giveBack(both)
+      },
+      /** For tools such as fail2ban, and for whoever wonders why a sign-in fails. */
+      failed: () => console.warn(`Flugpost: Failed sign-in from ${visitor}`),
+    }
   }
 
-  app.get('/api/health', (c) => c.json({ ok: true }))
+  app.get('/api/health', async (c) => {
+    await system.db.all('SELECT version FROM schema_version LIMIT 1')
+    return c.json({ ok: true })
+  })
 
   app.get('/api/door', async (c) => {
     const token = getCookie(c, cookie)
@@ -137,7 +155,7 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     await next()
   })
   door.post('/setup', async (c) => {
-    const passed = guard(c)
+    const { passed } = guard(c, 'setup')
     const { name, password, code } = await fields(c)
     if (await hasUsers(system)) throw new UserError('This server already has an account.', 403)
     if (setupCode && code.trim().toUpperCase() !== setupCode.toUpperCase())
@@ -146,10 +164,13 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     return signIn(c, await createUser(system, { name, password, role: 'owner' }))
   })
   door.post('/login', async (c) => {
-    const passed = guard(c)
     const { name, password } = await fields(c)
+    const { passed, failed } = guard(c, name)
     const userId = await login(system, name, password)
-    if (!userId) throw new UserError('This name or password is not right.', 403)
+    if (!userId) {
+      failed()
+      throw new UserError('This name or password is not right.', 403)
+    }
     passed()
     return signIn(c, userId)
   })
@@ -159,18 +180,14 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
       throw new UserError('This link was used already or is too old. Ask for a new one.', 403)
     return session
   }
-  /** Whom a link is for, before they choose their password. */
+  /** Whom a link is for, before they choose their password. Nobody guesses 256 bits, so tries are not counted. */
   door.post('/invited', async (c) => {
-    const passed = guard(c)
     const { userId, name } = await readInvitation((await fields(c)).code)
-    passed()
     return c.json({ name, isReset: await hasPassword(system, userId) })
   })
   door.post('/invite', async (c) => {
-    const passed = guard(c)
     const { code, password } = await fields(c)
     const session = await readInvitation(code)
-    passed()
     await setPassword(system, session.userId, password)
     await endSession(system, code)
     return signIn(c, session.userId)
@@ -183,12 +200,18 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
   })
   app.route('/api', door)
 
-  /** Browsers come with a cookie, apps and scripts with a key. An invitation opens nothing but its own page. */
+  /** For apps, which have no page of their own here. */
+  app.post('/api/pair', sizeLimit(20_000), async (c) => {
+    const { code, name } = await fields(c)
+    return c.json({ key: await pairDevice(system, code, name) })
+  })
+
+  /** Browsers come with a cookie, apps and scripts with a key. Links and codes open nothing else. */
   const signedIn = async (c: Context<Env>, next: () => Promise<void>) => {
     const key = c.req.header('authorization')?.replace(/^Bearer\s+/i, '')
     const token = key ?? getCookie(c, cookie)
     const session = token ? await readSession(system, token) : undefined
-    if (!session || session.kind === 'invite')
+    if (!session || session.kind === 'invite' || session.kind === 'pair')
       return c.json({ error: 'Please sign in.' }, 401, {
         'WWW-Authenticate': 'Bearer realm="Flugpost"',
       })

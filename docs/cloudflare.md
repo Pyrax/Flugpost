@@ -1,6 +1,6 @@
 # Flugpost in your Cloudflare account
 
-Everything runs in an account that belongs to you. The free plan is enough for a family or a small team, and nothing has to be updated or restarted.
+Everything runs in an account that belongs to you. The free plan is enough for a family or a small team, and there is no server to look after.
 
 1. Click the button in the [README](../README.md#get-it). Cloudflare asks for access to GitHub and copies the project into your own account.
 2. Choose any word as `FLUGPOST_SETUP_CODE`.
@@ -14,6 +14,17 @@ pnpm run deploy
 ```
 
 Without `FLUGPOST_SETUP_CODE`, the log of the worker shows a code (`pnpm dlx wrangler tail`).
+
+## Updates and backups
+
+Cloudflare builds a new version whenever your copy on GitHub changes. To update, bring the newest Flugpost into it:
+
+```sh
+git clone https://github.com/YOUR-NAME/Flugpost.git && cd Flugpost
+git pull https://github.com/Pyrax/Flugpost.git main && git push
+```
+
+Each person can save everything of theirs under Settings, Import and export. That file also works on another server or in the apps. Cloudflare itself keeps the last 30 days of the database ([point in time recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api)).
 
 ## Good to know
 

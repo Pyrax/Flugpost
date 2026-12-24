@@ -2,7 +2,7 @@ import { htmlToText } from '../content/text.ts'
 import type { Context } from '../context.ts'
 import { chunk, first, marks, type Statement } from '../db.ts'
 import { rewrittenStatements } from '../refresh.ts'
-import type { RuleSpec } from '../rules.ts'
+import { readSpec } from '../rules.ts'
 import { type AiChoices, readSettings, type Settings } from '../settings.ts'
 import { askFor, readJson } from './ask.ts'
 import { type Model, modelFor } from './connections.ts'
@@ -15,6 +15,8 @@ type Choices = Pick<Settings['ai'], 'titles' | 'summaries' | 'language' | 'instr
 
 interface Job {
   id: string
+  /** Empty when nobody else on this server follows this feed. */
+  feedId: string
   title: string
   excerpt: string
   content: string
@@ -52,7 +54,8 @@ async function answerAlerts(context: Context): Promise<boolean> {
   const hasAi = Boolean(model)
   if (model && !(await hasBudget(context, userId, model))) return false
   for (const [ruleId, notices] of Map.groupBy(waiting, (notice) => notice.ruleId)) {
-    const spec = JSON.parse(notices[0]?.spec ?? '{}') as RuleSpec
+    const spec = readSpec(notices[0]?.spec ?? '{}')
+    if (!spec) continue
     const answers = hasAi
       ? await decide(
           context,
@@ -124,11 +127,12 @@ export const instructionsFor = ({ titles, summaries, language, instructions }: C
 async function improveTexts(context: Context, limit: number): Promise<void> {
   const { db, userId, now } = context
   const model = await modelFor(context, userId, 'texts')
-  if (!model || !(await hasBudget(context, userId, model))) return
+  if (!model) return
   const { ai } = await readSettings(db, userId)
   const rows = await db.all<Omit<Job, 'choices'> & { feed: string; folder: string | null }>(
     `SELECT a.id, a.title, a.excerpt, substr(a.content, 1, 12000) AS content, coalesce(a.lang, f.lang) AS lang, s.options AS feed,
-      d.options AS folder FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
+      d.options AS folder, CASE WHEN EXISTS (SELECT 1 FROM subscriptions o WHERE o.feed_id = a.feed_id AND o.user_id <> s.user_id
+        AND o.deleted = 0) THEN a.feed_id ELSE '' END AS feedId FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
       JOIN feeds f ON f.id = a.feed_id LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id
@@ -153,7 +157,10 @@ async function improveTexts(context: Context, limit: number): Promise<void> {
   if (jobs.length === 0) return
 
   const decider = await modelFor(context, userId, 'decisions')
-  for (const group of Map.groupBy(jobs, (job) => JSON.stringify(job.choices)).values()) {
+  // An article could talk an AI into writing something else about the others in the same request. So what several
+  // people get never shares a request with another feed.
+  const bundle = ({ choices, feedId }: Job) => JSON.stringify([choices, model.shared && feedId])
+  for (const group of Map.groupBy(jobs, bundle).values()) {
     const prompt = instructionsFor((group[0] as Job).choices)
     const work = () => improveGroup(context, { group, prompt, model, decider })
     // Whoever comes second finds the work done, so an administrator pays once for all who want the same.
@@ -186,9 +193,10 @@ async function improveGroup(
 ): Promise<void> {
   const { db, userId, now } = context
   const { choices } = group[0] as Job
-  const shared = Boolean(model.shared)
-  let rest = shared ? await borrow(context, prompt, nameOf(model), group) : group
-  if (rest.length === 0) return
+  const isForAll = Boolean(model.shared && group[0]?.feedId)
+  let rest = isForAll ? await borrow(context, prompt, nameOf(model), group) : group
+  // What others have paid for is free, also for someone whose share is used up.
+  if (rest.length === 0 || !(await hasBudget(context, userId, model))) return
   if (decider && choices.titles === 'clickbait' && !choices.summaries && !choices.language) {
     // Most titles are fine. A decision model sorts those out, so only clickbait costs a text model.
     const answers = await decide(
@@ -201,15 +209,20 @@ async function improveGroup(
     await store(
       db,
       fine.map(({ id }) =>
-        shared && decider.shared
-          ? improved(userId, { id, ...nothing }, { model: nameOf(model), prompt, shared }, now())
+        isForAll && decider.shared
+          ? improved(
+              userId,
+              { id, ...nothing },
+              { model: nameOf(model), prompt, shared: true },
+              now(),
+            )
           : untouched(userId, id, nameOf(decider), now()),
       ),
     )
     rest = rest.filter((job) => !fine.includes(job))
   }
   for (const batch of chunk(rest, 8)) {
-    const { text, model: name } = await askFor(context, userId, 'texts', 'articles', {
+    const answer = await askFor(context, userId, 'texts', 'articles', {
       system: prompt,
       messages: [
         {
@@ -225,19 +238,21 @@ async function improveGroup(
       ],
       maxTokens: 250 * batch.length + 500,
     })
-    const answers = readAnswers(text)
+    const answers = readAnswers(answer.text)
+    // The person may have connected an AI of their own in the meantime.
+    const origin = { model: answer.model, prompt, shared: isForAll && answer.shared }
     const written = batch.map((job, index) => {
-      const answer = answers.get(`a${index}`)
-      const title = answer?.title && answer.title !== job.title ? answer.title : null
-      return { job, title, summary: answer?.summary ?? null, reason: answer?.reason ?? null }
+      const found = answers.get(`a${index}`)
+      const title = found?.title && found.title !== job.title ? found.title : null
+      return { job, title, summary: found?.summary ?? null, reason: found?.reason ?? null }
     })
     await store(
       db,
       written.map(({ job, title, summary, reason }) => {
         const text = { id: job.id, title, summary, reason: title ? reason : null }
-        return title || summary || shared
-          ? improved(userId, text, { model: name, prompt, shared }, now())
-          : untouched(userId, job.id, name, now())
+        return title || summary || origin.shared
+          ? improved(userId, text, origin, now())
+          : untouched(userId, job.id, origin.model, now())
       }),
     )
     await retell(

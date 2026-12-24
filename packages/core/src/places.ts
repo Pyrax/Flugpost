@@ -1,3 +1,4 @@
+import { pairPrefix } from './accounts.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
 import { hashId, newId } from './id.ts'
@@ -69,13 +70,42 @@ export async function syncNow(context: Context): Promise<SyncState> {
       at: now(),
       sent: before?.sent,
       error:
-        error instanceof UserError ? error.message : 'The place for syncing could not be reached.',
+        error instanceof UserError
+          ? error.message
+          : 'url' in place
+            ? `${new URL(place.url).host} could not be reached.`
+            : 'The place for syncing could not be reached.',
     }
   }
   const { sql, params } = writeValue(userId, stateKey, next, now())
   await db.run(sql, params)
   context.changed('settings')
   return syncState(context)
+}
+
+/** A code that a phone scanned works once. This changes it for the key that the phone keeps. */
+export async function keyFor(
+  context: Context,
+  { url, token }: { url: string; token: string },
+): Promise<string> {
+  if (!token.startsWith(pairPrefix)) return token
+  const response = await context
+    .http(`${url.replace(/\/+$/, '')}/api/pair`, {
+      method: 'POST',
+      own: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: token, name: 'Phone' }),
+    })
+    .catch(() => {
+      throw new UserError(
+        `${new URL(url).host} could not be reached. Is this phone in the same network?`,
+      )
+    })
+  if (response.status === 403)
+    throw new UserError('This code was used already or is too old. Make a new one on the server.')
+  const { key } = (response.ok ? JSON.parse(response.text) : {}) as { key?: string }
+  if (!key) throw new UserError(`The server answered with error ${response.status}.`)
+  return key
 }
 
 export async function syncIfDue(context: Context, every = 5 * 60_000): Promise<void> {

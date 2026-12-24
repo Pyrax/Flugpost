@@ -95,6 +95,11 @@ const migrations: string[][] = [
     // Written by the AI that the administrator shares, so that others with the same wishes can have it for free.
     'ALTER TABLE ai_texts ADD COLUMN shared INTEGER NOT NULL DEFAULT 0',
     'CREATE INDEX ai_texts_shared ON ai_texts (article_id) WHERE shared = 1',
+    // Cleaning up asks for each article whether anyone kept it.
+    'CREATE INDEX marks_by_article ON marks (article_id)',
+    // With the feed inside, a long list is found without opening every article on the way.
+    'DROP INDEX articles_by_date',
+    'CREATE INDEX articles_by_date ON articles (published_at DESC, id, feed_id)',
     'UPDATE marks SET muted = 0 WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL',
   ],
 ]

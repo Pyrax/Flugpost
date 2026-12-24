@@ -26,6 +26,9 @@ async function write(context: Context, list: Plugin[]): Promise<void> {
   context.changed('settings')
 }
 
+const forget = ({ db, userId }: Context, id: string) =>
+  db.run('DELETE FROM settings WHERE user_id = ? AND key = ?', [userId, memoryKey(id)])
+
 const origin = z.object({
   url: z.string().trim().max(2000).optional().describe('Address of the manifest'),
   source: z
@@ -33,7 +36,30 @@ const origin = z.object({
     .max(1_000_000)
     .optional()
     .describe('The manifest itself, from a file or as the preview returned it'),
+  isOurs: z.boolean().default(false).describe('It comes with this version of Flugpost'),
 })
+
+/** Marks the plugins that come with the app. */
+const ours = 'flugpost'
+const sourceOf = ({ url, isOurs }: z.infer<typeof origin>) => url ?? (isOurs ? ours : null)
+
+/**
+ * Anyone can give a plugin the id of another one. Only a newer version of the same plugin gets the keys that a person
+ * entered and what it kept. A file says nothing about where it comes from, so it must not reach more than the old one.
+ */
+function isUpdate(
+  old: Plugin,
+  next: Pick<Manifest, 'hosts' | 'commands' | 'settings'>,
+  source: string | null,
+  registry: Record<string, Command>,
+): boolean {
+  if (old.source !== source) return false
+  return (
+    source !== null ||
+    (next.hosts.every((host) => old.hosts.includes(host)) &&
+      !next.commands.some((name) => registry[name]?.opens && !old.commands.includes(name)))
+  )
+}
 
 /** The hosts of the person's own services, from the settings they filled in. */
 const ownHosts = ({ settings, values }: Plugin) =>
@@ -43,9 +69,6 @@ const ownHosts = ({ settings, values }: Plugin) =>
       const parsed = webAddress.safeParse(values[id])
       return parsed.success ? [new URL(parsed.data).host] : []
     })
-
-/** With these, code can open any address, and an address can carry away what the code has read. */
-const reachesAnywhere = ['feeds.add', 'feeds.find']
 
 export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
   async function load(
@@ -123,12 +146,16 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
       async run(context, input) {
         const whole = await load(context, input)
         const { code, main: _, ...manifest } = whole
+        const old = (await read(context)).find(({ id }) => id === manifest.id)
         return {
           ...manifest,
           /** To be installed exactly like this. */
           source: JSON.stringify(whole),
           size: code.length,
-          reachesAnywhere: manifest.commands.some((name) => reachesAnywhere.includes(name)),
+          /** Another plugin with the same id, which goes with its settings. */
+          replaces:
+            old && !isUpdate(old, manifest, sourceOf(input), registry()) ? old.name : undefined,
+          reachesAnywhere: manifest.commands.some((name) => Boolean(registry()[name]?.opens)),
           can: manifest.commands.map((name) => registry()[name]?.summary ?? name),
         }
       },
@@ -141,12 +168,15 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
       async run(context, input) {
         const { main: _, ...manifest } = await load(context, input)
         const list = await read(context)
-        const old = list.find(({ id }) => id === manifest.id)
+        const source = sourceOf(input)
+        const same = list.find(({ id }) => id === manifest.id)
+        const old = same && isUpdate(same, manifest, source, registry()) ? same : undefined
+        if (same && !old) await forget(context, manifest.id)
         await write(context, [
           ...list.filter(({ id }) => id !== manifest.id),
           {
             ...manifest,
-            source: input.url ?? null,
+            source,
             enabled: true,
             values: old?.values ?? {},
             installedAt: context.now(),
@@ -246,10 +276,7 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
           context,
           (await read(context)).filter((plugin) => plugin.id !== id),
         )
-        await context.db.run('DELETE FROM settings WHERE user_id = ? AND key = ?', [
-          context.userId,
-          memoryKey(id),
-        ])
+        await forget(context, id)
       },
     }),
   }

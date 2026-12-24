@@ -1,8 +1,10 @@
 import { z } from 'zod'
 import type { Context } from './context.ts'
-import { chunk, type Db, type Statement } from './db.ts'
+import { chunk, type Db, marks, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
+import { copyId, realId } from './id.ts'
 import { pluginsKey } from './plugins.ts'
+import { ruleSpec } from './rules.ts'
 
 /**
  * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password or API key.
@@ -197,7 +199,7 @@ export async function takeSnapshot(
       deleted: row.deleted === 1,
     })),
     marks: states.map((row) => [
-      row.article_id,
+      realId(row.article_id),
       row.read,
       row.bookmarked_at,
       row.opened_at,
@@ -206,7 +208,7 @@ export async function takeSnapshot(
       row.note,
     ]),
     bookmarks: bookmarks.map((row) => ({
-      id: row.id,
+      id: realId(row.id),
       feedUrl: row.feed_url.replace(/#only-[^#]*$/, ''),
       guid: row.guid,
       url: row.url,
@@ -219,7 +221,7 @@ export async function takeSnapshot(
       publishedAt: row.published_at,
     })),
     aiTexts: texts.map((row) => ({
-      id: row.article_id,
+      id: realId(row.article_id),
       title: row.title,
       excerpt: row.excerpt,
       reason: row.reason,
@@ -259,6 +261,8 @@ export async function mergeSnapshot(
 ): Promise<boolean> {
   const before = await newest(db, userId)
   const now = clock()
+  const copies = isShared ? await copiesFor(db, userId, snapshot) : new Map<string, string>()
+  const idHere = (id: string) => copies.get(id) ?? id
   const statements: Statement[] = []
   const add = (sql: string, params: Statement['params']) => statements.push({ sql, params })
   for (const folder of snapshot.folders) {
@@ -311,6 +315,8 @@ export async function mergeSnapshot(
     )
   }
   for (const rule of snapshot.rules) {
+    const spec = ruleSpec.safeParse(rule.spec)
+    if (!spec.success) continue
     add(
       `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,
@@ -321,7 +327,7 @@ export async function mergeSnapshot(
         userId,
         rule.kind,
         rule.name,
-        JSON.stringify(rule.spec),
+        JSON.stringify(spec.data),
         Number(rule.enabled),
         rule.updatedAt,
         Number(rule.deleted),
@@ -348,7 +354,7 @@ export async function mergeSnapshot(
         muted = CASE WHEN excluded.bookmarked_at IS NULL AND excluded.note IS NULL THEN marks.muted ELSE 0 END WHERE excluded.updated_at > marks.updated_at`,
       [
         userId,
-        articleId,
+        idHere(articleId),
         read,
         bookmarkedAt,
         openedAt,
@@ -361,8 +367,11 @@ export async function mergeSnapshot(
     )
   }
   for (const saved of snapshot.bookmarks) {
+    const id = idHere(saved.id)
     let source = feedId(saved.feedUrl)
     if (isShared) {
+      // The feed brought it already.
+      if (id === saved.id) continue
       const url = privateFeed(saved.feedUrl, userId)
       source = feedId(url)
       add(
@@ -374,7 +383,7 @@ export async function mergeSnapshot(
       `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, excerpt, content, author, image_url, words, published_at,
         fetched_at, story_id) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
       [
-        saved.id,
+        id,
         saved.guid,
         saved.url,
         saved.title,
@@ -385,7 +394,7 @@ export async function mergeSnapshot(
         saved.words,
         saved.publishedAt,
         snapshot.savedAt,
-        saved.id,
+        id,
         source,
       ],
     )
@@ -398,7 +407,7 @@ export async function mergeSnapshot(
         content_prompt = coalesce(content_prompt, excluded.content_prompt)`,
       [
         userId,
-        text.id,
+        idHere(text.id),
         text.title,
         text.excerpt,
         text.reason,
@@ -437,6 +446,36 @@ export async function mergeSnapshot(
   }
   for (const part of chunk(statements, 60)) await db.batch(part)
   return (await newest(db, userId)) !== before
+}
+
+/**
+ * Articles that no feed of this server brought are one person's word, and their ids can be guessed. Everyone gets a
+ * copy of their own, so nobody writes into the bookmarks of others.
+ */
+async function copiesFor(
+  db: Db,
+  userId: string,
+  { bookmarks }: Snapshot,
+): Promise<Map<string, string>> {
+  const known = new Set<string>()
+  for (const ids of chunk(bookmarks.map(({ id }) => id))) {
+    const rows = await db.all<{ id: string }>(
+      `SELECT a.id FROM articles a JOIN feeds f ON f.id = a.feed_id WHERE a.id IN (${marks(ids.length)})
+        AND f.url NOT LIKE '%#only-%'`,
+      ids,
+    )
+    for (const { id } of rows) known.add(id)
+  }
+  const own = await db.all<{ id: string }>(
+    "SELECT article_id AS id FROM marks WHERE user_id = ? AND article_id LIKE '%~%'",
+    [userId],
+  )
+  return new Map([
+    ...own.map(({ id }) => [realId(id), id] as const),
+    ...bookmarks
+      .filter(({ id }) => !known.has(id))
+      .map(({ id }) => [id, copyId(id, userId)] as const),
+  ])
 }
 
 /** A feed nobody can subscribe to. It holds one person's bookmarks until the real feed brings those articles. */

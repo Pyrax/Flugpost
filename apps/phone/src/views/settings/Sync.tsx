@@ -105,7 +105,7 @@ function Place({ kind }: { kind: 'server' | 'webdav' }) {
       <Field label={t('Address')} placeholder="https://" {...field('url', url)} />
       {kind === 'server' ? (
         <Field
-          label={t('Device key')}
+          label={t(isOffered ? 'Code' : 'Device key')}
           type="password"
           hint={t(
             isOffered

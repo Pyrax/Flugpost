@@ -5,8 +5,9 @@ import { isPage, readFeed } from './feed/page.ts'
 import { articleId, type ParsedFeed, shortTitle } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
 import { type HttpResponse, mayOpen } from './http.ts'
+import { realId } from './id.ts'
 import { noticeStatement } from './notices.ts'
-import { matches, type RuleSpec } from './rules.ts'
+import { matches, readSpec } from './rules.ts'
 import { readSettings } from './settings.ts'
 import { assignStories, readTerms, type StoryItem, termsOf, writeTerms } from './stories.ts'
 
@@ -175,7 +176,20 @@ async function shortestPause(db: Db, id: string): Promise<number> {
   return Math.min(...rows.map(({ value }) => (value === null ? 30 : Number(value) || 30)), 1440)
 }
 
-async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed): Promise<number> {
+const turns = new WeakMap<Db, Promise<unknown>>()
+
+/**
+ * Feeds are loaded side by side but stored one after the other. Otherwise two that bring the same story at once would
+ * not see each other, and each could use up the daily maximum of an alert.
+ */
+function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed): Promise<number> {
+  const before = turns.get(system.db) ?? Promise.resolve()
+  const mine = before.catch(() => {}).then(() => storeNow(system, feed, parsed))
+  turns.set(system.db, mine)
+  return mine
+}
+
+async function storeNow(system: System, feed: FeedRow, parsed: ParsedFeed): Promise<number> {
   const { db } = system
   const now = system.now()
   const incoming = parsed.articles.map((article, index) => ({
@@ -287,9 +301,40 @@ async function storeArticles(system: System, feed: FeedRow, parsed: ParsedFeed):
       indexStatement(article.id, article.title, article.excerpt, article.text),
     )
   }
-  statements.push(...(await ruleStatements(db, feed, fresh, now)))
+  const stories = new Map(items.map(({ id, storyId }) => [id, storyId]))
+  const news = fresh.map((article) => ({
+    ...article,
+    storyId: stories.get(article.id) ?? article.id,
+  }))
+  statements.push(...(await ruleStatements(db, feed, news, now)))
   for (const part of chunk(statements, 60)) await db.batch(part)
+  if (fresh.length > 0) await adoptCopies(db, feed)
   return fresh.length
+}
+
+/**
+ * People may have bookmarked an article before its feed came to this server, see sync.ts. Now their copies give way to
+ * the article itself.
+ */
+async function adoptCopies(db: Db, feed: Pick<FeedRow, 'id' | 'url'>): Promise<void> {
+  const copies = await db.all<{ id: string }>(
+    `SELECT a.id FROM feeds f JOIN articles a ON a.feed_id = f.id WHERE f.url > ? AND f.url < ?
+      AND EXISTS (SELECT 1 FROM articles b WHERE b.id = substr(a.id, 1, instr(a.id, '~') - 1) AND b.feed_id = ?)`,
+    // Every address of the form "feed#only-person".
+    [`${feed.url}#only-`, `${feed.url}#only.`, feed.id],
+  )
+  for (const { id } of copies)
+    await db.batch([
+      ...[
+        ['marks', 'article_id'],
+        ['ai_texts', 'article_id'],
+        ['deliveries', 'item_id'],
+      ].map(([table, column]) => ({
+        sql: `UPDATE OR IGNORE ${table} SET ${column} = ? WHERE ${column} = ?`,
+        params: [realId(id), id],
+      })),
+      { sql: 'DELETE FROM articles WHERE id = ?', params: [id] },
+    ])
 }
 
 const indexStatement = (id: string, title: string, excerpt: string, text: string): Statement => ({
@@ -325,6 +370,25 @@ type Fresh = {
   author?: string
   tags: string[]
   excerpt: string
+  storyId: string
+}
+
+/** Stories a rule has reported already. */
+async function toldStories(
+  db: Db,
+  rule: { user_id: string; id: string },
+  hits: Fresh[],
+): Promise<Set<string>> {
+  const told = new Set<string>()
+  for (const part of chunk(hits.map(({ storyId }) => storyId))) {
+    const rows = await db.all<{ storyId: string }>(
+      `SELECT DISTINCT a.story_id AS storyId FROM articles a JOIN notices n ON n.article_id = a.id
+        WHERE a.story_id IN (${marks(part.length)}) AND n.user_id = ? AND n.rule_id = ? AND n.status <> 'rejected'`,
+      [...part, rule.user_id, rule.id],
+    )
+    for (const { storyId } of rows) told.add(storyId)
+  }
+  return told
 }
 
 /** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed. */
@@ -351,7 +415,9 @@ async function ruleStatements(
   )
   const statements: Statement[] = []
   for (const row of rows) {
-    const spec = JSON.parse(row.spec) as RuleSpec
+    // A damaged rule of one person must not stop the feed for everyone.
+    const spec = readSpec(row.spec)
+    if (!spec) continue
     const isHit = (article: Fresh) =>
       matches(spec, { ...article, feedId: feed.id, folderId: row.folder_id })
     const hits = fresh.filter(
@@ -387,7 +453,11 @@ async function ruleStatements(
       [row.user_id, row.id, now - day],
     )
     let left = spec.maxPerDay - (sent?.count ?? 0)
+    // One story is one alert, however many outlets report on it.
+    const told = await toldStories(db, row, hits)
     for (const hit of hits) {
+      if (told.has(hit.storyId)) continue
+      told.add(hit.storyId)
       const status = spec.question ? 'asking' : left-- > 0 ? 'new' : 'held'
       statements.push(
         noticeStatement({
@@ -422,9 +492,10 @@ export async function rewrittenStatements(
     content: string
     author: string | null
     tags: string
+    storyId: string
     isNews: number
   }>(
-    `SELECT a.id, a.feed_id AS feedId, a.title, a.excerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags,
+    `SELECT a.id, a.story_id AS storyId, a.feed_id AS feedId, a.title, a.excerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags,
       a.fetched_at > s.added_at + 60000 AS isNews FROM articles a
       JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0 WHERE a.id IN (${marks(texts.length)})`,
     [userId, ...texts.map(({ id }) => id)],

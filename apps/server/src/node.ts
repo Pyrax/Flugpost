@@ -1,8 +1,19 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import {
+  access,
+  chmod,
+  constants,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
 import { networkInterfaces, tmpdir } from 'node:os'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { delimiter, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createEngine, type Host, httpOver, programLimits, UserError } from '@flugpost/core'
 import { hasUsers } from '@flugpost/core/accounts'
@@ -18,7 +29,7 @@ import { createFetch } from './network.ts'
 import { createPush } from './push.ts'
 import { resetLink } from './reset.ts'
 
-const config = readConfig()
+const config = read()
 const file = join(config.data, 'flugpost.db')
 
 // node server.js reset NAME      for an administrator who is locked out
@@ -30,8 +41,19 @@ if (task && !existsSync(file))
 
 await mkdir(config.data, { recursive: true })
 const db = openNodeDb(file)
+// It holds the keys of connected services, so other accounts of this computer cannot read it.
+await chmod(file, 0o600).catch(() => {})
+if (config.folder)
+  await access(config.folder, constants.W_OK).catch(() =>
+    console.warn(
+      `Flugpost cannot write into ${config.folder} (FLUGPOST_FOLDER). Create the folder and give it to the user of the server.`,
+    ),
+  )
 // The keys for push are in the database, so its tables must exist first.
 await migrate(db)
+
+for (const name of config.programs.map(programName))
+  if (!isInstalled(name)) console.warn(`Flugpost cannot find ${name} (FLUGPOST_PROGRAMS).`)
 
 const send = createFetch(config.allowPrivate)
 const push = await createPush(db, send, config.url)
@@ -116,6 +138,14 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const)
     if ('closeAllConnections' in server) server.closeAllConnections()
   })
 
+function read() {
+  try {
+    return readConfig()
+  } catch (error) {
+    return stop((error as Error).message)
+  }
+}
+
 function stop(problem: string): never {
   console.error(problem)
   process.exit(1)
@@ -124,14 +154,15 @@ function stop(problem: string): never {
 async function runTask(): Promise<void> {
   if (task === 'reset')
     console.log(
-      await resetLink(engine.system, value, config.url).catch((error: Error) =>
-        stop(error.message),
+      await resetLink(engine.system, value, config.url ?? `http://localhost:${config.port}`).catch(
+        (error: Error) => stop(error.message),
       ),
     )
   else if (task === 'backup') {
     const target = resolve(value || 'flugpost-backup.db')
     if (existsSync(target)) stop(`${target} exists already. Choose another name.`)
     await db.run('VACUUM INTO ?', [target])
+    await chmod(target, 0o600).catch(() => {})
     const [saved] = await db.all<{ people: number; articles: number }>(
       'SELECT (SELECT count(*) FROM users) AS people, (SELECT count(*) FROM articles) AS articles',
     )
@@ -174,10 +205,18 @@ function filesBelow(root: string): NonNullable<Host['files']> {
   }
 }
 
+/** The program of Claude Code is called claude. Both names work in the settings. */
+function programName(name: string): string {
+  return name.replace(/^claude-code$/, 'claude')
+}
+
+function isInstalled(name: string): boolean {
+  return (process.env.PATH ?? '').split(delimiter).some((folder) => existsSync(join(folder, name)))
+}
+
 /** Runs an AI program of the administrator in an empty folder, without the secrets of this server. */
 function programs(names: string[]): NonNullable<Host['runProgram']> {
-  // The program of Claude Code is called claude. Both names work in the settings.
-  const allowed = names.map((name) => name.replace(/^claude-code$/, 'claude'))
+  const allowed = names.map(programName)
   return async (program, args, input) => {
     if (!allowed.includes(program)) throw new UserError(`This server does not run ${program}.`)
     const folder = await mkdtemp(join(tmpdir(), 'flugpost-'))

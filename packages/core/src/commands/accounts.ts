@@ -27,6 +27,8 @@ const me = command({
       name: user?.name ?? null,
       role,
       host: host.kind,
+      /** Where this server is open to others, if its administrator said so. */
+      address: host.url ?? null,
       can: {
         push: Boolean(host.sendPush),
         mail: Boolean(host.sendMail),
@@ -38,11 +40,12 @@ const me = command({
 })
 
 const changePassword = command({
-  summary: 'Change your password. Signs out all other browsers.',
+  summary:
+    'Change your password. Signs out all other browsers, and on request all apps and scripts.',
   effect: 'write',
   access: 'person',
-  input: z.object({ current: z.string(), next: z.string() }),
-  async run(context, { current, next }) {
+  input: z.object({ current: z.string(), next: z.string(), devices: z.boolean().default(false) }),
+  async run(context, { current, next, devices }) {
     const user = await first<{ password: string | null }>(
       context.db,
       'SELECT password FROM users WHERE id = ?',
@@ -50,7 +53,7 @@ const changePassword = command({
     )
     if (!user?.password || !(await checkPassword(current, user.password)))
       throw new UserError('The current password is wrong.')
-    await setPassword(context, context.userId, next, context.sessionId)
+    await setPassword(context, context.userId, next, { keep: context.sessionId, devices })
   },
 })
 
@@ -67,7 +70,7 @@ const devices = command({
       usedAt: number
       createdAt: number
     }>(
-      `SELECT id, kind, name, used_at AS usedAt, created_at AS createdAt FROM sessions WHERE user_id = ? AND kind <> 'invite'
+      `SELECT id, kind, name, used_at AS usedAt, created_at AS createdAt FROM sessions WHERE user_id = ? AND kind IN ('web', 'device')
         AND (expires_at IS NULL OR expires_at > ?) ORDER BY max(used_at, created_at) DESC`,
       [userId, now()],
     )
@@ -84,6 +87,18 @@ const addDevice = command({
     if (context.host.kind !== 'server') throw new UserError('Only a server can do this.')
     const key = await createSession(context, context.userId, 'device', name)
     return { id: await hashToken(key), key }
+  },
+})
+
+const pairPhone = command({
+  summary: 'Create a code with which a phone connects itself. It works once and for 10 minutes.',
+  effect: 'write',
+  access: 'person',
+  input: z.object({}),
+  async run(context) {
+    if (context.host.kind !== 'server') throw new UserError('Only a server can do this.')
+    const code = await createSession(context, context.userId, 'pair', 'Phone')
+    return { id: await hashToken(code), code, createdAt: context.now() }
   },
 })
 
@@ -113,7 +128,7 @@ const listPeople = command({
       sharedTokens: number
     }>(
       `SELECT u.id, u.name, u.role, u.password IS NOT NULL AS hasPassword, u.created_at AS createdAt,
-        (SELECT max(used_at) FROM sessions s WHERE s.user_id = u.id AND s.kind <> 'invite') AS usedAt,
+        (SELECT max(used_at) FROM sessions s WHERE s.user_id = u.id AND s.kind IN ('web', 'device')) AS usedAt,
         (SELECT count(*) FROM subscriptions s WHERE s.user_id = u.id AND s.deleted = 0) AS feeds,
         (SELECT ifnull(sum(input + output), 0) FROM ai_usage a WHERE a.user_id = u.id AND a.shared = 1 AND a.month = ?) AS sharedTokens
         FROM users u ORDER BY u.name COLLATE NOCASE`,
@@ -286,6 +301,7 @@ export const accountCommands = {
   'accounts.changePassword': changePassword,
   'accounts.devices': devices,
   'accounts.addDevice': addDevice,
+  'accounts.pairPhone': pairPhone,
   'accounts.removeDevice': removeDevice,
   'accounts.list': listPeople,
   'accounts.invite': invite,

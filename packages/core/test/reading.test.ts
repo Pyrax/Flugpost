@@ -107,6 +107,65 @@ test('mutes, bookmarks and alerts, with a daily maximum', async () => {
   expect((await client.call('articles.list', { view: 'alerts' })).articles).toHaveLength(2)
 })
 
+test('one story is one alert, and marking alerts as read touches nothing else', async () => {
+  const world = await setup({
+    [alpha]: rss('Alpha', [{ title: 'Start' }]),
+    [beta]: rss('Beta', [{ title: 'Begin' }]),
+  })
+  const { client, engine, pages: web, pass } = world
+  await client.call('feeds.add', { url: alpha })
+  await client.call('feeds.add', { url: beta })
+  await client.call('rules.save', {
+    kind: 'alert',
+    name: 'Volcanoes',
+    spec: { terms: ['volcano'], maxPerDay: 1 },
+  })
+  Object.assign(web, pages())
+  pass(60)
+  await engine.tick()
+  const alerts = (await client.call('notices.list', {})).filter(({ kind }) => kind === 'alert')
+  expect(alerts.map(({ status }) => status)).toEqual(['new'])
+
+  const { ids } = await client.call('articles.markAllRead', { view: 'alerts' })
+  expect(ids).toHaveLength(1)
+  const { articles } = await client.call('articles.list', { view: 'unread' })
+  expect(articles.length).toBeGreaterThan(0)
+})
+
+test('Home counts from the last visit, also when it asks before the new one is recorded', async () => {
+  const { client, pass } = await setup(pages())
+  await client.call('home.visit', {})
+  pass(5)
+  await client.call('home.visit', {})
+  const { since } = await client.call('home.get', {})
+  pass(3 * 24 * 60)
+  const after = await client.call('home.get', {})
+  expect((after.since ?? 0) - (since ?? 0)).toBe(5 * 60_000)
+  await client.call('home.visit', {})
+  expect((await client.call('home.get', {})).since).toBe(after.since)
+})
+
+test('a damaged rule of one person does not stop a feed', async () => {
+  const {
+    client,
+    engine,
+    pages: web,
+    pass,
+  } = await setup({
+    [alpha]: rss('Alpha', [{ title: 'Start' }]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  await engine.system.db.run(
+    `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at) VALUES ('x', 'local', 'alert', 'X', '{"terms":7}', 1, 1)`,
+  )
+  Object.assign(web, pages())
+  pass(60)
+  await engine.tick()
+  expect((await client.call('feeds.list', {})).feeds[0]?.error).toBeNull()
+  expect((await client.call('articles.list', {})).articles.length).toBeGreaterThan(1)
+  expect(await client.call('rules.list', {})).toEqual([])
+})
+
 test('keeps folders and feeds through OPML', async () => {
   const { client } = await setup(pages())
   const { id: folderId } = await client.call('folders.add', { name: 'World' })

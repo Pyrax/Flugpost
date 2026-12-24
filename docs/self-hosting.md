@@ -11,7 +11,9 @@ docker compose up -d
 docker compose logs flugpost
 ```
 
-The log shows a link with a setup code. Open it to create the first account. The code makes sure that nobody else can take over a new server.
+The log shows a link with a setup code. Open it on the same computer to create the first account. The code makes sure that nobody else can take over a new server.
+
+At first, only this computer can open Flugpost. If it has no screen, or if your home network may use Flugpost, write `BIND=0.0.0.0` into a file named `.env` next to `compose.yaml`, run `docker compose up -d` again and put the address of the server in the place of `localhost`. [HTTPS](#reach-it-from-everywhere) is better, also at home.
 
 Add more people under Settings, People and groups. Each of them gets a link to choose a password. Groups can have feeds assigned, which their members see at once.
 
@@ -43,34 +45,37 @@ Then set `FLUGPOST_URL=https://news.example.org` and `FLUGPOST_TRUST_PROXY=yes` 
 
 ## Settings
 
-All of them are optional environment variables. With Docker, write them into a file named `compose.override.yaml` next to `compose.yaml`, so that updates never touch them:
+All of them are optional environment variables. With Docker, write them into a file named `.env` next to `compose.yaml`, which updates never touch, and run `docker compose up -d` again:
+
+```sh
+FLUGPOST_URL=https://news.example.org
+FLUGPOST_TRUST_PROXY=yes
+```
+
+A folder for Markdown also has to be visible inside of the container. Set `FLUGPOST_FOLDER=/vault` in `.env` and write this into `compose.override.yaml`:
 
 ```yaml
 services:
   flugpost:
-    environment:
-      FLUGPOST_URL: https://news.example.org
-      FLUGPOST_TRUST_PROXY: "yes"
-      FLUGPOST_FOLDER: /vault
     volumes:
       - ./vault:/vault
 ```
 
-The folder for Markdown has to belong to the user of the container: `sudo chown 1000 vault`.
+The folder has to belong to the user of the container: `mkdir -p vault && sudo chown 1000 vault`.
 
-| Name                                       | What it does                                                                                                                                                   |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FLUGPOST_URL`                             | The address people open. Used for links in e-mails.                                                                                                            |
-| `FLUGPOST_SETUP_CODE`                      | The code for the first account. Without it, a new one is shown in the log.                                                                                     |
-| `FLUGPOST_TRUST_PROXY`                     | `yes` when a proxy is in front. The limit for wrong passwords then counts the visitor and not the proxy.                                                       |
-| `FLUGPOST_DATA`                            | The folder of the database. `/data` in Docker, `apps/server/data` otherwise.                                                                                   |
-| `FLUGPOST_FOLDER`                          | A folder on the server for [Markdown files](markdown.md). Members write into `people/<name>` below it.                                                         |
-| `FLUGPOST_PROGRAMS`                        | AI programs that the server may start, such as `claude-code,codex`. See [AI](ai.md).                                                                           |
-| `FLUGPOST_ALLOW_PRIVATE_NETWORK`           | `yes` allows feeds and services in your own network, such as Home Assistant or Dependency-Track. Otherwise members cannot use the server to look around in it. |
-| `SMTP_URL`, `MAIL_FROM`                    | Notifications by e-mail, for example `smtps://name:password@mail.example.org` and `Flugpost <news@example.org>`.                                               |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sync through Google Drive, with a [client of your own](https://console.cloud.google.com/auth/clients).                                                         |
-| `BIND`                                     | Docker only. `0.0.0.0` opens Flugpost to your home network. Otherwise only this computer can reach it.                                                         |
-| `HOST`, `PORT`                             | Where the server listens. `0.0.0.0` and `4400` by default. On `127.0.0.1` no setup code is needed.                                                             |
+| Name                                       | What it does                                                                                                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FLUGPOST_URL`                             | The address people open. Used for links in e-mails and invitations.                                                                                     |
+| `FLUGPOST_SETUP_CODE`                      | The code for the first account. Without it, a new one is shown in the log.                                                                              |
+| `FLUGPOST_TRUST_PROXY`                     | `yes` when a proxy is in front. The limit for wrong passwords then counts the visitor and not the proxy.                                                |
+| `FLUGPOST_DATA`                            | The folder of the database. `/data` in Docker, `apps/server/data` otherwise.                                                                            |
+| `FLUGPOST_FOLDER`                          | A folder on the server for [Markdown files](markdown.md). Members write into `people/<name>` below it.                                                  |
+| `FLUGPOST_PROGRAMS`                        | AI programs that the server may start, such as `claude-code,codex`. See [AI](ai.md).                                                                    |
+| `FLUGPOST_ALLOW_PRIVATE_NETWORK`           | The hosts in your own network that everyone may use, such as `ollama:11434, dtrack.lan`. `yes` opens all of it, and then members can look around in it. |
+| `SMTP_URL`, `MAIL_FROM`                    | Notifications by e-mail, for example `smtps://name:password@mail.example.org` and `Flugpost <news@example.org>`.                                        |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sync through Google Drive, with a [client of your own](https://console.cloud.google.com/auth/clients).                                                  |
+| `BIND`, `PORT`                             | Docker: where the computer opens Flugpost. `127.0.0.1` and `4400` by default. `0.0.0.0` opens it to your home network.                                  |
+| `HOST`, `PORT`                             | Without Docker: where the server listens. `0.0.0.0` and `4400` by default. On `127.0.0.1` no setup code is needed.                                      |
 
 ## Backup and updates
 
@@ -114,7 +119,7 @@ On Cloudflare, set the secret `FLUGPOST_RESET` to the name, open the page once, 
 
 ## Security
 
-- Passwords are stored as salted PBKDF2 hashes. After several wrong ones, the visitor has to wait.
+- Passwords are stored as salted PBKDF2 hashes. After several wrong ones, the visitor has to wait. The log names their address, for tools such as fail2ban.
 - Feeds and links cannot reach your private network, not even through a redirect.
 - Articles are cleaned: no scripts, no frames, no forms. Pictures come from the outlets directly. An outlet sees your IP address and when you looked, but not which page you were on.
 - Keys for scripts and MCP clients can read and change what their owner can, but not accounts, groups or passwords.

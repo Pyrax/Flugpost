@@ -61,11 +61,16 @@ const placeOf = ({ hooks }: Pick<Card, 'hooks'>) =>
     .map((place, index) => (index === 0 ? place : place[0]?.toLowerCase() + place.slice(1)))
     .join(', ') || (hooks?.newArticles ? t('In the background') : t('A theme'))
 
+/** Others see only the article that is open, or none at all. */
+const readsAll = ({ commands = [] }: Pick<Card, 'commands'>) => commands.includes('articles.list')
+
 /** The hosts a plugin asks. An address that the person has yet to enter goes by the name of its field. */
 const hostsOf = ({ hosts = [], settings = [] }: Pick<Card, 'hosts' | 'settings'>) =>
   [...hosts, ...settings.filter(({ kind }) => kind === 'address').map(({ label }) => label)].join(
     ', ',
   )
+
+type Origin = { url?: string; source?: string; isOurs?: boolean }
 
 export function Plugins() {
   const run = useRun()
@@ -75,28 +80,26 @@ export function Plugins() {
   const plugins = data as Plugin[] | undefined
   const [url, setUrl] = useState('')
   const [preview, setPreview] = useState<{
-    origin: { url?: string; source?: string }
+    origin: Origin
     plugin: Omit<Manifest, 'code' | 'main'> & {
       can: string[]
       size: number
       reachesAnywhere: boolean
+      replaces?: string
     }
   }>()
   const [open, setOpen] = useState<string>()
   const [busy, setBusy] = useState('')
   const [dialog, confirm] = useConfirm()
 
-  const look = async (origin: { url?: string; source?: string }) => {
+  const look = async (origin: Origin) => {
     setBusy('preview')
     const plugin = await run('plugins.preview', origin)
     setBusy('')
     if (plugin) setPreview({ origin: { url: origin.url, source: plugin.source }, plugin })
   }
 
-  const install = async (
-    origin: { url?: string; source?: string },
-    plugin: Pick<Card, 'id' | 'name' | 'hooks'>,
-  ) => {
+  const install = async (origin: Origin, plugin: Pick<Card, 'id' | 'name' | 'hooks'>) => {
     if (!(await run('plugins.install', origin))) return false
     toast(t('{name} is ready: {place}', { name: plugin.name, place: placeOf(plugin) }), {
       action: plugin.hooks?.page && {
@@ -111,7 +114,7 @@ export function Plugins() {
     setBusy(card.id)
     try {
       const code = main && (await read(main))
-      await install({ source: JSON.stringify({ ...card, code }) }, card)
+      await install({ source: JSON.stringify({ ...card, code }), isOurs: true }, card)
     } catch {
       toast(t('The plugin could not be loaded.'), { tone: 'error' })
     }
@@ -127,7 +130,8 @@ export function Plugins() {
         <Section title={t('Installed')}>
           {plugins.map((plugin) => {
             const newer = gallery.find(
-              ({ id, version }) => id === plugin.id && !plugin.source && version !== plugin.version,
+              ({ id, version }) =>
+                id === plugin.id && plugin.source === 'flugpost' && version !== plugin.version,
             )
             return (
               <div key={plugin.id} className="feed-row">
@@ -196,6 +200,12 @@ export function Plugins() {
                       <p className="flex-1 text-[0.9375rem] leading-normal">{card.description}</p>
                       <p className="text-muted text-sm">
                         {placeOf(card)}
+                        {readsAll(card) && (
+                          <>
+                            <br />
+                            {t('Reads all your articles')}
+                          </>
+                        )}
                         {hostsOf(card) ? (
                           <>
                             <br />
@@ -292,6 +302,13 @@ export function Plugins() {
                 {preview.plugin.reachesAnywhere
                   ? t('It can open any website, and so pass on what it reads.')
                   : t('It can send data to: {hosts}', { hosts: hostsOf(preview.plugin) })}
+              </p>
+            )}
+            {preview.plugin.replaces && (
+              <p>
+                {t('It takes the place of {name} and starts without its settings.', {
+                  name: preview.plugin.replaces,
+                })}
               </p>
             )}
             <div className="flex justify-end gap-2">

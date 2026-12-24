@@ -16,6 +16,10 @@ function round(input: string, seed: number): string {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36).padStart(11, '0')
 }
 
+/** On a server, bookmarks of articles that no feed brought there are copies for one person: "article~person". */
+export const copyId = (id: string, userId: string) => `${id}~${userId}`
+export const realId = (id: string) => id.split('~')[0] as string
+
 let counter = 0
 
 /** Unique id for things a user creates, such as folders and rules. */

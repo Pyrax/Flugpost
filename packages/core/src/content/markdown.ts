@@ -137,7 +137,7 @@ const prefix = (text: string, mark: string) =>
 const address = (url: string) => (/[\s()<>]/.test(url) ? `<${url.replace(/[<>\n]/g, '')}>` : url)
 
 /** Escapes only what would change the look, so the files stay pleasant to read. */
-const escapeText = (text: string) =>
+export const escapeText = (text: string) =>
   text
     .replace(/([\\`*_[\]])/g, '\\$1')
     .replace(/(\w)\\_(\w)/g, '$1_$2')

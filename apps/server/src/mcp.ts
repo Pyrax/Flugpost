@@ -15,16 +15,17 @@ Start with articles_list to see what is new, and articles_get for a full text. A
 
 /** Every command is a tool. Dots are not allowed in names of tools, so articles.list becomes articles_list. */
 const tools = () =>
-  describeCommands().map(({ name, summary, effect, schema }) => {
+  describeCommands().map(({ name, summary, effect, opens, schema }) => {
     const { $schema: _, ...inputSchema } = schema as Record<string, unknown>
     return {
       name: name.replace('.', '_'),
       description: summary,
       inputSchema: { type: 'object', ...inputSchema },
       annotations: {
-        readOnlyHint: effect === 'read',
+        // Clients may run what only reads without asking, but an address can carry data away.
+        readOnlyHint: effect === 'read' && !opens,
         destructiveHint: effect === 'danger',
-        openWorldHint: false,
+        openWorldHint: opens,
       },
     }
   })

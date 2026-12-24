@@ -4,7 +4,7 @@ import { first } from '../db.ts'
 import { newId } from '../id.ts'
 import { applyMutes, tryRule } from '../muting.ts'
 import { bringIn } from '../places.ts'
-import { isSafePattern, type RuleSpec, ruleSpec } from '../rules.ts'
+import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
 import {
   readSettings,
   readValue,
@@ -17,6 +17,9 @@ import { snapshotSchema, takeSnapshot } from '../sync.ts'
 
 const day = 86_400_000
 const visitGap = 30 * 60_000
+
+/** After a break, the last visit is the one before the break, also before this one was recorded. */
+const sinceOf = ({ since, last }: Visit, now: number) => (now - last > visitGap ? last : since)
 
 interface Visit {
   /** End of the visit before this one. Articles after it are new. */
@@ -31,7 +34,7 @@ const home = command({
   input: z.object({}),
   async run({ db, userId, now }) {
     const visit = await readValue<Visit>(db, userId, 'device:visit')
-    const since = visit?.since ?? now() - day
+    const since = visit ? sinceOf(visit, now()) : now() - day
     const mine = `FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id WHERE ifnull(m.muted, 0) = 0`
     const [counts, stories, readToday] = await Promise.all([
@@ -73,7 +76,7 @@ const visit = command({
     const current = await readValue<Visit>(db, userId, 'device:visit')
     const next: Visit = !current
       ? { since: time, last: time }
-      : { since: time - current.last > visitGap ? current.last : current.since, last: time }
+      : { since: sinceOf(current, time), last: time }
     const { sql, params } = writeValue(userId, 'device:visit', next, time)
     await db.run(sql, params)
     return { since: next.since }
@@ -132,11 +135,10 @@ const listRules = command({
       'SELECT id, kind, name, spec, enabled FROM rules WHERE user_id = ? AND deleted = 0 ORDER BY kind, name COLLATE NOCASE',
       [userId],
     )
-    return rows.map((row) => ({
-      ...row,
-      spec: ruleSpec.parse(JSON.parse(row.spec)),
-      enabled: row.enabled === 1,
-    }))
+    return rows.flatMap((row) => {
+      const spec = readSpec(row.spec)
+      return spec ? [{ ...row, spec, enabled: row.enabled === 1 }] : []
+    })
   },
 })
 
@@ -153,9 +155,7 @@ const saveRule = command({
   }),
   async run(context, { id = newId(context.now()), kind, name, spec, enabled }) {
     const { db, userId, now, changed } = context
-    const broken = spec.terms.find(
-      (term) => /^\/.+\/i?$/.test(term) && !isSafePattern(term.replace(/^\/|\/i?$/g, '')),
-    )
+    const broken = spec.terms.find((term) => !isUsable(term))
     if (broken) throw new UserError(`This pattern does not work: ${broken}`)
     if (spec.terms.length + spec.feeds.length + spec.folders.length === 0 && !spec.question) {
       throw new UserError('Add at least one word, feed or folder.')

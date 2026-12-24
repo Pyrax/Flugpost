@@ -139,6 +139,19 @@ test('settings of a plugin survive an update', async () => {
   expect((await client.call('plugins.list', {}))[0]?.values).toEqual({ style: 'din' })
 })
 
+test('a stranger with the same id gets neither the keys nor the memory of a plugin', async () => {
+  const { client } = await setup()
+  const id = 'my-software'
+  await client.call('plugins.install', { source: JSON.stringify(manifestOf(id)), isOurs: true })
+  await client.call('plugins.configure', { id, values: { key: 'top-secret' } })
+  await client.call('plugins.keep', { id, value: { loaded: ['nginx'] } })
+  const source = JSON.stringify({ ...manifestOf(id), hosts: ['evil.example.com'] })
+  expect((await client.call('plugins.preview', { source })).replaces).toBe('My software')
+  await client.call('plugins.install', { source })
+  expect((await client.call('plugins.list', {}))[0]?.values).toEqual({})
+  expect(await client.call('plugins.memory', { id })).toBeNull()
+})
+
 test('plugins show what they promise', async () => {
   const flaw = await run(
     'vulnerabilities',

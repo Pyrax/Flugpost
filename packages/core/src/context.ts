@@ -103,6 +103,11 @@ export interface Command<Input extends z.ZodType = z.ZodType, Output = unknown> 
   effect: 'read' | 'write' | 'danger'
   /** person: only through an interface, never offered to an AI or a plugin. owner: also needs that role. */
   access?: 'person' | 'owner'
+  /**
+   * The field that can hold an address of any website. Whoever chooses that address can carry data away in it, so an AI
+   * needs a yes for it and a plugin has to say so.
+   */
+  opens?: string
   input: Input
   run(context: Context, input: z.output<Input>): Promise<Output>
 }

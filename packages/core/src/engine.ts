@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { monthOf } from './ai/usage.ts'
 import { readForPerson } from './ai/work.ts'
 import { accountCommands } from './commands/accounts.ts'
 import { aiCommands } from './commands/ai.ts'
@@ -135,8 +136,11 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
 
   async function work(): Promise<number> {
     const added = await once('fetch', fetchNews)
+    // Whoever used the shared AI least goes first. What they pay for, the others get for free.
     const users = await db.all<{ user_id: string }>(
-      'SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0',
+      `SELECT user_id FROM (SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0) s ORDER BY
+        (SELECT sum(input + output) FROM ai_usage u WHERE u.user_id = s.user_id AND u.month = ? AND u.shared = 1)`,
+      [monthOf(system.now())],
     )
     await Promise.all(users.map(({ user_id: userId }) => workFor(userId)))
     return added
@@ -227,9 +231,10 @@ function problem(error: z.ZodError): string {
 export const describeCommands = () =>
   Object.entries(registry())
     .filter(([name, { access }]) => !access && !name.startsWith('chat.'))
-    .map(([name, { summary, effect, input }]) => ({
+    .map(([name, { summary, effect, opens, input }]) => ({
       name,
       summary,
       effect,
+      opens: Boolean(opens),
       schema: z.toJSONSchema(input, { io: 'input' }),
     }))

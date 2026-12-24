@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { extractArticle } from '../content/extract.ts'
+import { toHtml } from '../content/html.ts'
+import { parseContent } from '../content/nodes.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, type Db, first, marks, type Value } from '../db.ts'
 import { mayOpen } from '../http.ts'
@@ -115,12 +117,16 @@ function where(input: Scope, a = 'a', m = 'm'): { sql: string; params: Value[] }
   return { sql: parts.join(' AND '), params }
 }
 
+/** Lists of everything go through the articles by date, which stays fast with a hundred thousand of them. */
+const isWhole = ({ view, feedId, folderId, query }: Scope) =>
+  (view === 'all' || view === 'unread') && !feedId && !folderId && !query
+
 const joins = (input: Scope, a = 'a', m = 'm') =>
   `${
     // Bookmarks stay after a feed is removed.
     input.view === 'bookmarks'
       ? ''
-      : `JOIN subscriptions s_${a} ON s_${a}.user_id = ? AND s_${a}.feed_id = ${a}.feed_id AND s_${a}.deleted = 0`
+      : `${isWhole(input) ? 'CROSS ' : ''}JOIN subscriptions s_${a} ON s_${a}.user_id = ? AND s_${a}.feed_id = ${a}.feed_id AND s_${a}.deleted = 0`
   } LEFT JOIN marks ${m} ON ${m}.user_id = ? AND ${m}.article_id = ${a}.id`
 
 const joinParams = (input: Scope, userId: string): Value[] =>
@@ -274,7 +280,8 @@ const get = command({
     ])
     return {
       ...article,
-      content: fullContent ?? content,
+      // Plugins and scripts get this too, and may put it into a page.
+      content: toHtml(parseContent(fullContent ?? content, rest.url)),
       full: fullContent !== null,
       tags: JSON.parse(tags),
       feedTitle,
@@ -335,7 +342,8 @@ const loadFull = command({
       full.words,
       id,
     ])
-    return { ...article, content: full.html, words: full.words, full: true }
+    const html = toHtml(parseContent(full.html, article.url))
+    return { ...article, content: html, words: full.words, full: true }
   },
 })
 
@@ -373,15 +381,14 @@ const mark = command({
 const markAllRead = command({
   summary: 'Mark every article in a list as read. Returns the ids so that it can be undone.',
   effect: 'write',
-  input: scope.omit({ view: true }).extend({
+  input: scope.extend({
     before: z.number().int().optional().describe('Only articles fetched up to this time'),
   }),
-  async run({ db, userId, now, changed }, { before, ...input }) {
-    const list = { ...input, view: 'unread' as const }
+  async run({ db, userId, now, changed }, { before, ...list }) {
     const filter = where(list)
     const time = now()
     const rows = await db.all<{ id: string }>(
-      `SELECT a.id FROM articles a ${joins(list)} WHERE ${filter.sql} AND a.fetched_at <= ?`,
+      `SELECT a.id FROM articles a ${joins(list)} WHERE ${filter.sql} AND ifnull(m.read, 0) = 0 AND a.fetched_at <= ?`,
       [
         ...joinParams(list, userId),
         ...filter.params.map((value) => (value === '$user' ? userId : value)),

@@ -3,6 +3,7 @@ import { webAddress } from '../address.ts'
 import { command, UserError } from '../context.ts'
 import {
   finishDrive,
+  keyFor,
   type Place,
   receive,
   startDrive,
@@ -47,7 +48,9 @@ export const syncCommands = {
     access: 'person',
     input: place,
     async run(context, input) {
-      await writePlace(context, input)
+      const place =
+        input.kind === 'server' ? { ...input, token: await keyFor(context, input) } : input
+      await writePlace(context, place)
       const state = await syncNow(context)
       if (state.error) {
         await writePlace(context, null)

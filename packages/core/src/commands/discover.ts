@@ -54,6 +54,7 @@ const findInSource = command({
   summary:
     'Find feeds at one of the services, from a name, a link or search words. Subscribe to one with feeds.add.',
   effect: 'read',
+  opens: 'text',
   input: z.object({
     source: z.enum(sources.map(({ id }) => id) as [string, ...string[]]),
     text: z.string().trim().min(1, 'Enter a name.').max(500),

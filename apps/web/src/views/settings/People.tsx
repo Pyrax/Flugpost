@@ -18,12 +18,14 @@ import { Section } from './parts.tsx'
 
 type Group = Output<'groups.list'>[number]
 
-const linkFor = (code: string) => `${location.href.replace(/#.*$/, '')}#/invite/${code}`
-
 export function People() {
   const run = useRun()
   const { data: people } = useData('accounts.list')
   const { data: groups } = useData('groups.list')
+  const { data: me } = useData('accounts.me')
+  // The administrator may sit at the server itself. Others need the address that is open to them.
+  const linkFor = (code: string) =>
+    `${me?.address ? `${me.address}/` : location.href.replace(/#.*$/, '')}#/invite/${code}`
   const [inviting, setInviting] = useState(false)
   const [link, setLink] = useState<{ name: string; url: string }>()
   const [group, setGroup] = useState<Group | 'new'>()

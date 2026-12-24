@@ -43,10 +43,11 @@ const state = command({
   input: z.object({}),
   async run(context) {
     const { db, userId } = context
-    const [own, shared, used, usage, ...troubles] = await Promise.all([
+    const [own, shared, used, usedShared, usage, ...troubles] = await Promise.all([
       readConfig(context, context.userId),
       readShared(context),
       tokensThisMonth(context, context.userId),
+      tokensThisMonth(context, context.userId, true),
       usageThisMonth(context, context.userId),
       ...['ai', 'summaries'].map((step) => readTrouble(db, userId, step)),
     ])
@@ -57,6 +58,8 @@ const state = command({
       /** Why the AI could not do its work in the background the last time. */
       trouble: troubles.find(Boolean)?.message,
       used,
+      /** Of this, what the shared AI of the server was used for. It has a limit of its own. */
+      usedShared,
       usage,
       providers: available(context).map(({ prefer: _, ...provider }) => ({
         ...provider,
@@ -308,7 +311,9 @@ const rewrite = command({
     await db.run(
       `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, content, content_model, content_prompt, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET title = coalesce(excluded.title, title),
-        content = excluded.content, content_model = excluded.content_model, content_prompt = excluded.content_prompt, hidden = 0`,
+        content = excluded.content, content_model = excluded.content_model, content_prompt = excluded.content_prompt, hidden = 0,
+        -- From here on it follows the wishes of one person, so nobody else gets it.
+        shared = 0`,
       [userId, id, title, model, prompt, content, model, prompt, now()],
     )
     changed('articles')

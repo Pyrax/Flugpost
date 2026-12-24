@@ -3,6 +3,7 @@ import { longTime, shortTime, t } from '@flugpost/app/language'
 import { about } from '@flugpost/app/settings'
 import { type PlaceKind, placeNames, syncPlaces, useDriveCode } from '@flugpost/app/sync'
 import { toast } from '@flugpost/app/toast'
+import type { Output } from '@flugpost/core'
 import { Copy, FolderOpen, Plus, RefreshCw, Smartphone, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { renderSVG } from 'uqr'
@@ -440,15 +441,16 @@ const connectAddress = (address: string, key: string) => `${address}#/connect/${
 /** A key for a phone, as a picture that its camera reads. */
 function ConnectPhone({ address }: { address: string }) {
   const run = useRun()
-  const [device, setDevice] = useState<{ id: string; key: string }>()
-  const client = useClient()
+  const [offer, setOffer] = useState<Output<'accounts.pairPhone'>>()
   const isOnlyHere = /^(localhost|127\.|\[::1\])/.test(new URL(address).host)
-  const { data: devices } = useData('accounts.devices', {}, { every: device ? 2000 : undefined })
-  const isUsed = devices?.some(({ id, usedAt }) => id === device?.id && usedAt > 0)
+  const { data: devices } = useData('accounts.devices', {}, { every: offer ? 2000 : undefined })
+  const isUsed = devices?.some(
+    ({ kind, createdAt }) => kind === 'device' && offer && createdAt >= offer.createdAt,
+  )
   useEffect(() => {
     if (!isUsed) return
     toast(t('Your phone is connected'))
-    setDevice(undefined)
+    setOffer(undefined)
   }, [isUsed])
   return (
     <Section
@@ -467,35 +469,30 @@ function ConnectPhone({ address }: { address: string }) {
         <Button
           disabled={isOnlyHere}
           look="solid"
-          onClick={async () =>
-            setDevice((await run('accounts.addDevice', { name: 'Phone' })) || undefined)
-          }
+          onClick={async () => setOffer((await run('accounts.pairPhone', {})) || undefined)}
         >
           <Smartphone className="size-4" /> {t('Connect a phone')}
         </Button>
       </div>
       <Dialog
         title={t('Connect a phone')}
-        open={Boolean(device)}
-        onClose={async () => {
-          setDevice(undefined)
-          const list = await client.call('accounts.devices', {}).catch(() => [])
-          // Nobody used this key, so nobody will.
-          if (list.some(({ id, usedAt }) => id === device?.id && usedAt === 0))
-            await run('accounts.removeDevice', { id: device?.id ?? '' })
+        open={Boolean(offer)}
+        onClose={() => {
+          setOffer(undefined)
+          if (offer) void run('accounts.removeDevice', { id: offer.id })
         }}
       >
-        {device && (
+        {offer && (
           <>
             <p className="text-muted leading-relaxed">
               {t(
-                'Point the camera of your phone at this code. It works until you close this window.',
+                'Point the camera of your phone at this code. It works once and for 10 minutes, or until you close this window.',
               )}
             </p>
             <img
               className="mx-auto w-64 rounded-ui bg-white"
               alt={t('Code for the camera')}
-              src={`data:image/svg+xml,${encodeURIComponent(renderSVG(connectAddress(address, device.key), { border: 3 }))}`}
+              src={`data:image/svg+xml,${encodeURIComponent(renderSVG(connectAddress(address, offer.code), { border: 3 }))}`}
             />
             <details>
               <summary className="cursor-pointer text-muted">{t('Without a camera')}</summary>
@@ -505,7 +502,7 @@ function ConnectPhone({ address }: { address: string }) {
               <p className="mt-2 break-all font-mono text-sm">
                 {address}
                 <br />
-                {device.key}
+                {offer.code}
               </p>
             </details>
           </>
@@ -529,7 +526,7 @@ function Devices() {
       <Section
         title={t('Apps, scripts and MCP')}
         about={t(
-          'Each app gets its own key, so you can sign out one without the others. The key can do everything you can.',
+          'Each app gets its own key, so you can sign out one without the others. The key can read and change your feeds and articles, but not accounts, connections or plugins.',
         )}
       >
         <form
@@ -614,13 +611,14 @@ function Password({ name }: { name: string }) {
   const run = useRun()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
+  const [devices, setDevices] = useState(false)
   return (
     <Section title={t('Account')} about={t('Signed in as {name}', { name })}>
       <form
         className="grid max-w-md gap-3 py-3"
         onSubmit={async (event) => {
           event.preventDefault()
-          if ((await run('accounts.changePassword', { current, next })) === false) return
+          if ((await run('accounts.changePassword', { current, next, devices })) === false) return
           setCurrent('')
           setNext('')
           toast(t('Password changed'))
@@ -640,6 +638,12 @@ function Password({ name }: { name: string }) {
           hint={t('At least 10 characters')}
           value={next}
           onChange={(event) => setNext(event.target.value)}
+        />
+        <Switch
+          label={t('Sign out apps and scripts too')}
+          hint={t('Other browsers are signed out in any case.')}
+          checked={devices}
+          onChange={setDevices}
         />
         <div className="flex gap-2">
           <Button type="submit" disabled={!current || next.length < 10}>

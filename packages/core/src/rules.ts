@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { compilePattern, type Pattern } from './pattern.ts'
 
 export const ruleSpec = z.object({
   terms: z
@@ -6,7 +7,7 @@ export const ruleSpec = z.object({
     .max(100)
     .default([])
     .describe(
-      'Words or phrases to look for. Wrap in slashes for a regular expression, such as /CVE-\\d+/.',
+      'Words or phrases to look for. Wrap in slashes for a regular expression without look-around and back-references, such as /CVE-\\d+/.',
     ),
   match: z.enum(['any', 'all']).default('any'),
   fields: z
@@ -40,33 +41,36 @@ export interface RuleTarget {
   folderId?: string | null
 }
 
-const cache = new Map<string, RegExp>()
+/** Rules come from other devices and files too, so a damaged one is left out. */
+export function readSpec(json: string): RuleSpec | undefined {
+  const parsed = ruleSpec.safeParse(JSON.parse(json))
+  return parsed.success ? parsed.data : undefined
+}
 
-function matcher(term: string): RegExp {
+/** The pattern inside a term such as /CVE-\d+/. */
+const customPattern = (term: string) => /^\/(.+)\/i?$/.exec(term)?.[1]
+
+/** False for a pattern that has a mistake or needs what is not supported. */
+export function isUsable(term: string): boolean {
+  const custom = customPattern(term)
+  return !custom || compilePattern(custom) !== undefined
+}
+
+const cache = new Map<string, Pattern>()
+
+function matcher(term: string): Pattern {
   let pattern = cache.get(term)
   if (!pattern) {
-    const custom = /^\/(.+)\/i?$/.exec(term)?.[1]
+    const custom = customPattern(term)
     // Whole words only, so that "AI" does not match "said".
     const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
     pattern =
-      custom && isSafePattern(custom)
-        ? new RegExp(custom, 'iu')
-        : new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, 'iu')
+      (custom && compilePattern(custom)) ||
+      new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, 'iu')
     if (cache.size > 500) cache.clear()
     cache.set(term, pattern)
   }
   return pattern
-}
-
-/** Refuses nested repetition such as (a+)+, which can freeze the app on a long text. */
-export function isSafePattern(source: string): boolean {
-  if (source.length > 200 || /\([^)]*[+*}][^)]*\)\s*[+*{]/.test(source)) return false
-  try {
-    new RegExp(source, 'iu')
-    return true
-  } catch {
-    return false
-  }
 }
 
 export function matches(spec: RuleSpec, target: RuleTarget): boolean {

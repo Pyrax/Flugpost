@@ -7,7 +7,8 @@ import { markOldRead } from './refresh.ts'
 const day = 86_400_000
 const encoder = new TextEncoder()
 
-export type SessionKind = 'web' | 'device' | 'invite'
+/** "pair" is what a phone scans. The phone gets a key of its own for it, once. */
+export type SessionKind = 'web' | 'device' | 'invite' | 'pair'
 
 const toBase64 = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
@@ -55,10 +56,13 @@ export async function checkPassword(password: string, stored: string): Promise<b
 export const hashToken = async (token: string) =>
   toBase64(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token))))
 
+export const pairPrefix = 'once-'
+
 const lifetimes: Record<SessionKind, number | null> = {
   web: 90 * day,
   device: null,
   invite: 7 * day,
+  pair: 10 * 60_000,
 }
 
 export async function createSession(
@@ -67,7 +71,9 @@ export async function createSession(
   kind: SessionKind,
   name: string,
 ): Promise<string> {
-  const token = toBase64(crypto.getRandomValues(new Uint8Array(32)))
+  const random = toBase64(crypto.getRandomValues(new Uint8Array(32)))
+  // Apps see from its beginning that they have to change it for a key.
+  const token = kind === 'pair' ? `${pairPrefix}${random}` : random
   const time = system.now()
   const life = lifetimes[kind]
   await system.db.run(
@@ -118,6 +124,17 @@ export async function readSession(system: System, token: string): Promise<Sessio
 
 export const endSession = async (system: System, token: string) =>
   system.db.run('DELETE FROM sessions WHERE id = ?', [await hashToken(token)])
+
+/** Gives a new key for the code that a phone scanned. The code works only once. */
+export async function pairDevice(system: System, code: string, name: string): Promise<string> {
+  const session = await readSession(system, code)
+  const isMine =
+    session?.kind === 'pair' &&
+    // Of two phones at the same moment, one gets the row.
+    (await system.db.all('DELETE FROM sessions WHERE id = ? RETURNING id', [session.id])).length > 0
+  if (!isMine) throw new UserError('This code was used already or is too old. Make a new one.', 403)
+  return createSession(system, session.userId, 'device', name || 'Phone')
+}
 
 export const hasUsers = async (system: System) =>
   Boolean(await first(system.db, 'SELECT 1 AS yes FROM users LIMIT 1'))
@@ -180,7 +197,7 @@ export async function setPassword(
   system: System,
   userId: string,
   password: string,
-  keep?: string,
+  { keep, devices = false }: { keep?: string; devices?: boolean } = {},
 ): Promise<void> {
   checkRules(password)
   await system.db.batch([
@@ -188,9 +205,9 @@ export async function setPassword(
       sql: 'UPDATE users SET password = ? WHERE id = ?',
       params: [await hashPassword(password), userId],
     },
-    // A new password signs out every other browser. Devices keep their own keys.
+    // A new password signs out every other browser. Devices have their own keys, which stay unless someone took one.
     {
-      sql: "DELETE FROM sessions WHERE user_id = ? AND kind <> 'device' AND id <> ?",
+      sql: `DELETE FROM sessions WHERE user_id = ? ${devices ? '' : "AND kind <> 'device'"} AND id <> ?`,
       params: [userId, keep ?? ''],
     },
   ])
@@ -212,7 +229,8 @@ export async function applyGroups(context: Context): Promise<void> {
     groupId: string
     groupName: string
   }>(
-    `SELECT gm.user_id AS userId, gf.feed_id AS feedId, min(g.id) AS groupId, min(g.name) AS groupName FROM groups g
+    // SQLite takes the name from the row with the smallest id.
+    `SELECT gm.user_id AS userId, gf.feed_id AS feedId, min(g.id) AS groupId, g.name AS groupName FROM groups g
       JOIN group_members gm ON gm.group_id = g.id JOIN group_feeds gf ON gf.group_id = g.id
       WHERE NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = gm.user_id AND s.feed_id = gf.feed_id AND s.deleted = 0)
       GROUP BY gm.user_id, gf.feed_id`,

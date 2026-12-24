@@ -12,7 +12,7 @@ import { forgetAnswers, httpClient } from './client/http.ts'
 import { loadTheme } from './themes/index.ts'
 import { Loading, Problem } from './ui/index.tsx'
 import { askDoor, Door, type DoorState } from './views/Door.tsx'
-import { ForPhone, takeKey } from './views/ForPhone.tsx'
+import { ForPhone, takeCode } from './views/ForPhone.tsx'
 
 applyLook(look.get())
 void loadTheme(look.get().theme)
@@ -82,10 +82,10 @@ if (!isDesktop && !isDemo) {
     void navigator.serviceWorker.register('./sw.js').catch(() => {})
 }
 
-const deviceKey = isDesktop ? undefined : takeKey()
+const phoneCode = isDesktop ? undefined : takeCode()
 
-const root = deviceKey ? (
-  <ForPhone deviceKey={deviceKey} />
+const root = phoneCode ? (
+  <ForPhone code={phoneCode} />
 ) : isDesktop ? (
   <Local start={async () => (await import('./client/desktop.ts')).startDesktop()} />
 ) : isDemo ? (

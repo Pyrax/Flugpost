@@ -100,6 +100,7 @@ const find = command({
   summary:
     'Find the feeds behind a web address, a short form such as r/linux, or the name of a well-known outlet',
   effect: 'read',
+  opens: 'url',
   input: z.object({ url: website }),
   async run({ http }, { url }): Promise<{ feeds: FeedCandidate[] }> {
     try {
@@ -168,6 +169,7 @@ async function firstVisit(context: Context, id: string) {
 const add = command({
   summary: 'Subscribe to a feed. Accepts the address of a feed or of a website that has one.',
   effect: 'write',
+  opens: 'url',
   input: z.object({
     url: website,
     folderId: z.string().nullish(),
@@ -293,6 +295,7 @@ const refresh = command({
 const importOpml = command({
   summary: 'Import feeds and folders from an OPML file, the format every feed reader can export',
   effect: 'write',
+  opens: 'opml',
   input: z.object({ opml: z.string().max(5_000_000) }),
   async run(context, { opml }) {
     let feeds: ReturnType<typeof readOpml>

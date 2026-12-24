@@ -9,3 +9,5 @@ docs
 apps/desktop
 apps/phone
 apps/site
+.env
+.env.*

@@ -1,25 +1,28 @@
 # docker compose up -d
 # docker compose logs flugpost      shows the link for the first account
 #
-# All settings: docs/self-hosting.md
+# Settings go into a file named .env next to this one, see docs/self-hosting.md
 services:
   flugpost:
     build: .
     image: flugpost
     restart: unless-stopped
     ports:
-      # Only this computer can open Flugpost until you put HTTPS in front, or set BIND=0.0.0.0 for your home network.
+      # Only this computer can open Flugpost until you put HTTPS in front, or write BIND=0.0.0.0 into .env for your home network.
       - "${BIND:-127.0.0.1}:${PORT:-4400}:4400"
     volumes:
       - flugpost:/data
-      # Bookmarks, notes and summaries as Markdown, for example in an Obsidian vault:
-      # - ./vault:/vault
+    env_file:
+      - path: .env
+        required: false
     environment:
       TZ: ${TZ:-UTC}
-      # FLUGPOST_URL: https://news.example.org
-      # FLUGPOST_FOLDER: /vault
-      # SMTP_URL: smtps://name:password@mail.example.org
-      # MAIL_FROM: Flugpost <news@example.org>
+      # Inside of the container. PORT and BIND in .env say where the computer opens it.
+      HOST: 0.0.0.0
+      PORT: "4400"
+    extra_hosts:
+      # For an AI such as Ollama that runs on the same computer.
+      - host.docker.internal:host-gateway
   # Reach Flugpost from your own devices only, with HTTPS and without opening a port:
   # TS_AUTHKEY=tskey-auth-... docker compose --profile tailscale up -d
   tailscale:
