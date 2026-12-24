@@ -6,7 +6,10 @@ import { memo } from 'react'
 import { pathOf, type Route } from '../app/router.ts'
 import { cx, Photo } from '../ui/index.tsx'
 
-/** Outlet, time and everything special about an article, in one line. How long it takes to read stands at its end. */
+/**
+ * Outlet, time and everything special about an article. It stays one line, so nothing below it moves when a bookmark or
+ * the time to read comes later. A long name of an outlet is cut, and what does not fit after it is not seen.
+ */
 export function Meta({
   article,
   outlet,
@@ -24,30 +27,39 @@ export function Meta({
   const outlets = new Set(article.others.map(({ feedId }) => feedId))
   outlets.delete(article.feedId)
   return (
-    <div className="meta">
-      {alert && <span className="alert">{t('Alert')}</span>}
+    <div className="meta one-line">
       <span>
-        {outlet}
-        {outlet && time && ', '}
+        {alert && <span className="alert">{t('Alert')}</span>}
+        {outlet && (
+          <span className="truncate" dir="auto">
+            {outlet}
+            {time && ', '}
+          </span>
+        )}
         {time && (
           <time dateTime={new Date(article.publishedAt).toISOString()}>
             {time === 'clock' ? clock(article.publishedAt) : shortTime(article.publishedAt)}
           </time>
         )}
+        {article.bookmarked && (
+          <Bookmark
+            role="img"
+            aria-label={t('Bookmarked')}
+            className="size-3 flex-none self-center fill-current"
+          />
+        )}
+        {article.note && (
+          <NotebookPen
+            role="img"
+            aria-label={t('Has a note')}
+            className="size-3 flex-none self-center"
+          />
+        )}
       </span>
-      {outlets.size > 0 && <span>{plural(outlets.size + 1, '{n} outlet', '{n} outlets')}</span>}
+      {article.editedSinceRead && <span className="edited">{t('Edited')}</span>}
       {article.ai.title && <span className="ai">{t('AI title')}</span>}
       {!article.ai.title && article.ai.excerpt && <span className="ai">{t('AI summary')}</span>}
-      {article.bookmarked && (
-        <Bookmark
-          role="img"
-          aria-label={t('Bookmarked')}
-          className="size-3 self-center fill-current"
-        />
-      )}
-      {article.note && (
-        <NotebookPen role="img" aria-label={t('Has a note')} className="size-3 self-center" />
-      )}
+      {outlets.size > 0 && <span>{plural(outlets.size + 1, '{n} outlet', '{n} outlets')}</span>}
       {minutes && article.minutes && (
         <span className="minutes">{t('{n} min', { n: article.minutes })}</span>
       )}
@@ -84,6 +96,7 @@ export const Row = memo(function Row({
     alert && t('Alert'),
     outlet,
     shortTime(article.publishedAt),
+    article.editedSinceRead && t('Edited'),
     article.bookmarked && t('Bookmarked'),
     article.note && t('Has a note'),
     article.read && t('Already read'),

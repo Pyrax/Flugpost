@@ -1,4 +1,4 @@
-import { type Context, UserError } from '../context.ts'
+import { type Context, type Host, UserError } from '../context.ts'
 import { problemOf, readAnswer, strange } from './answer.ts'
 import { connect } from './anthropic.ts'
 import type { AiRole, Connection, Service } from './connections.ts'
@@ -8,9 +8,11 @@ import type { Provider } from './providers.ts'
 /** The models of a service that can write. This also shows whether the address and the key are right. */
 export async function listModels(
   context: Context,
-  provider: Provider,
+  known: Provider,
   connection: Connection,
 ): Promise<string[]> {
+  // In a list it is “Another service”, but not when something is said about it.
+  const provider = known.id === 'custom' ? { ...known, name: 'The service' } : known
   if (provider.id === 'claude-code') return ['haiku', 'sonnet', 'opus']
   if (provider.kind === 'program' || provider.kind === 'device') return []
   const target = { provider, connection }
@@ -24,7 +26,7 @@ export async function listModels(
     if (error instanceof UserError) throw error
     const { status, apiMessage } = error as { status?: number; apiMessage?: string | null }
     if (status) throw refusal(provider, status, apiMessage ?? '')
-    throw new UserError(unreachable(provider, context.host.kind === 'server'))
+    throw new UserError(unreachable(provider, context.host.kind))
   }
 }
 
@@ -126,10 +128,13 @@ async function listLmStudio({ host }: Context, target: Service): Promise<string[
 }
 
 /** What to check when nothing answered. A server asks from its own connection, not from the one of the person. */
-function unreachable({ id, name, privacy, baseUrl }: Provider, isServer: boolean): string {
+function unreachable({ id, name, privacy, baseUrl }: Provider, host: Host['kind']): string {
+  const isServer = host === 'server'
   if (privacy === 'local') {
     if (isServer)
       return `${name} does not answer. It has to run on this server, or the address has to lead to it.`
+    if (host === 'phone')
+      return `${name} does not answer. Is it running on your computer, and are both in the same Wi-Fi?`
     return id === 'lm-studio'
       ? `${name} does not answer. Open Developer in it and switch on “Start server”.`
       : `${name} does not answer. Is it running on this computer?`

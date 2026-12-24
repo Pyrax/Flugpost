@@ -4,17 +4,13 @@ import { useData, useRun } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
 import { t } from '@flugpost/app/language'
 import { shareLinks, shareUrl } from '@flugpost/app/share'
-import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
-import type { Article } from '@flugpost/core'
 import { Copy, NotebookPen, Send } from 'lucide-react'
 import { useState } from 'react'
 import { navigate } from '../app/router.ts'
-import { Button, Dialog, Loading, Spinner, WebLink } from '../ui/index.tsx'
+import { Button, Dialog, Loading, Spinner } from '../ui/index.tsx'
 import { useArticleActions } from './actions.ts'
-
-/** The article someone wants to pass on. Opens the dialog below. */
-export const sendTo = store<string | undefined>(undefined)
+import { sendTo } from './open.tsx'
 
 export function SendTo() {
   const id = sendTo.use()
@@ -25,6 +21,8 @@ export function SendTo() {
     </Dialog>
   )
 }
+
+const place = 'service flex items-center gap-2.5'
 
 function Places({ id, close }: { id: string; close: () => void }) {
   const run = useRun()
@@ -55,7 +53,7 @@ function Places({ id, close }: { id: string; close: () => void }) {
             <button
               key={id}
               type="button"
-              className="service flex items-center gap-2.5"
+              className={place}
               disabled={Boolean(busy)}
               onClick={() => void send(id)}
             >
@@ -74,22 +72,34 @@ function Places({ id, close }: { id: string; close: () => void }) {
       {article.url && (
         <div>
           <h3 className="mb-2 text-muted text-sm">{t('Share a link')}</h3>
-          <Links article={article} own={settings.shareLinks} close={close} />
+          {/* These names are short, so two of them also fit beside each other on a narrow phone. */}
+          <div className="services grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]">
+            <button type="button" className={place} onClick={() => void actions.copyLink(article)}>
+              <Copy className="size-4 flex-none text-accent max-[350px]:hidden" />{' '}
+              {t('Copy the link')}
+            </button>
+            {[...settings.shareLinks, ...shareLinks].map((link) => (
+              <a
+                key={link.name + link.url}
+                href={shareUrl(link, article)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={place}
+                onClick={close}
+              >
+                <span className="wrap-anywhere min-w-0">{link.name}</span>
+              </a>
+            ))}
+          </div>
         </div>
       )}
       <div className="flex flex-wrap gap-2 border-line border-t pt-4">
-        <Button small disabled={!article.url} onClick={() => void actions.copyLink(article)}>
-          <Copy className="size-4" /> {t('Copy the link')}
-        </Button>
+        {(settings.markdown.vault || settings.markdown.folder) && (
+          <Button onClick={() => void actions.openInObsidian(article.id, settings.markdown.vault)}>
+            <NotebookPen className="size-4" /> {t('Open in Obsidian')}
+          </Button>
+        )}
         <Button
-          small
-          onClick={() => void actions.openInObsidian(article.id, settings.markdown.vault)}
-        >
-          <NotebookPen className="size-4" /> {t('Open in Obsidian')}
-        </Button>
-        <Button
-          small
-          className="ms-auto"
           onClick={() => {
             close()
             navigate({ view: 'settings', id: 'connections' })
@@ -101,21 +111,3 @@ function Places({ id, close }: { id: string; close: () => void }) {
     </div>
   )
 }
-
-const Links = ({
-  article,
-  own,
-  close,
-}: {
-  article: Article
-  own: { name: string; url: string }[]
-  close: () => void
-}) => (
-  <div className="flex flex-wrap gap-x-4 gap-y-2.5 text-[0.9375rem]">
-    {[...own, ...shareLinks].map((link) => (
-      <WebLink key={link.name + link.url} href={shareUrl(link, article)} onClick={close}>
-        {link.name}
-      </WebLink>
-    ))}
-  </div>
-)

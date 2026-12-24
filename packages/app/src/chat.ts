@@ -27,7 +27,6 @@ export interface Turn {
 
 /** What was asked last and what came back so far. It stays until the stored messages have all of it. */
 export interface Live {
-  key: number
   chatId?: string
   /** A yes or no to the assistant goes on without a new question. */
   question?: string
@@ -35,13 +34,12 @@ export interface Live {
   before: number
   answers: { id: string; text: string }[]
   isBusy: boolean
-  hasFailed?: boolean
 }
-/** Each chat goes on by itself. A new one is without its id at first. */
-const lives = store<Live[]>([])
-const liveOf = (chatId?: string) => lives.get().find((live) => live.chatId === chatId)
-const change = (key: number, next: Partial<Live>) =>
-  lives.set((all) => all.map((live) => (live.key === key ? { ...live, ...next } : live)))
+/** One for each chat, because another one can begin while the assistant still writes. */
+const lives = store<(Live & { key: number })[]>([])
+let asked = 0
+const change = (key: number, next: (now: Live) => Partial<Live>) =>
+  lives.set((list) => list.map((now) => (now.key === key ? { ...now, ...next(now) } : now)))
 
 export const openChat = (next: Omit<Panel, 'open'> = {}) =>
   chatPanel.set((panel) => ({
@@ -51,6 +49,9 @@ export const openChat = (next: Omit<Panel, 'open'> = {}) =>
     articleId: next.articleId,
     send: next.send,
   }))
+
+/** Leaves the chat as it is, for whoever opens it again. */
+export const closeChat = () => chatPanel.set((panel) => ({ ...panel, open: false }))
 
 export const compareQuestion = () =>
   t(
@@ -86,8 +87,6 @@ export function useChat() {
   const { data: chat } = useData('chat.get', { id: chatId ?? '' }, { enabled: Boolean(chatId) })
   const turns = turnsOf((chatId && chat?.messages) || [], now)
   const isBusy = Boolean(now?.isBusy)
-  // A server that could not be reached does not know the question.
-  const isUnsent = now?.hasFailed && turns.at(-1)?.answers.length === 0
   return {
     chatId,
     about: chat?.articleId ?? articleId,
@@ -95,15 +94,16 @@ export function useChat() {
     isLoading: Boolean(chatId) && !chat && !now,
     isBusy,
     /** The last question of the chat, when it can be asked again. */
-    unanswered: !isBusy && (chat?.isUnanswered || isUnsent) ? turns.at(-1)?.question : undefined,
+    unanswered: !isBusy && chat?.isUnanswered ? turns.at(-1)?.question : undefined,
   }
 }
 
 /** A new chat gets its id as soon as its question is stored. From then on its messages can be read. */
 function nameChat(chatId: string) {
-  const unnamed = liveOf()
-  if (!unnamed || liveOf(chatId)) return
-  change(unnamed.key, { chatId })
+  const list = lives.get()
+  const mine = list.find((live) => !live.chatId)
+  if (!mine || list.some((live) => live.chatId === chatId)) return
+  change(mine.key, () => ({ chatId }))
   chatPanel.set((panel) => (panel.chatId ? panel : { ...panel, chatId }))
 }
 
@@ -116,42 +116,47 @@ export function useChatEvents(): void {
         const { chatId, messageId: id, text } = event
         // Words may also belong to a chat in another window.
         if (!id) return nameChat(chatId)
-        const now = liveOf(chatId)
-        if (!now?.isBusy) return
-        const last = now.answers.at(-1)
-        change(now.key, {
-          answers:
-            last?.id === id
-              ? now.answers.with(-1, { id, text: last.text + text })
-              : [...now.answers, { id, text }],
+        const mine = lives.get().find((live) => live.isBusy && live.chatId === chatId)
+        if (!mine) return
+        change(mine.key, ({ answers }) => {
+          const last = answers.at(-1)
+          return {
+            answers:
+              last?.id === id
+                ? answers.with(-1, { id, text: last.text + text })
+                : [...answers, { id, text }],
+          }
         })
       }),
     [client],
   )
 }
 
-let lastKey = 0
-
-/** Shows what comes back while the assistant works. Holds false when a question did not get into a chat. */
-async function follow(
-  { chatId, question }: Pick<Live, 'chatId' | 'question'>,
-  work: () => Promise<boolean>,
-) {
-  const { messages = [], isUnanswered } = readChat(chatId) ?? {}
+/** Shows what comes back while the assistant works. Holds false when the question is not in a chat after a failure. */
+async function follow(start: Pick<Live, 'chatId' | 'question'>, work: () => Promise<boolean>) {
+  const { messages = [], isUnanswered } = readChat(start.chatId) ?? {}
   const turns = turnsOf(messages)
   // A question that is asked again stands there already.
-  const isAgain = isUnanswered && turns.at(-1)?.question === question
+  const isAgain = Boolean(isUnanswered) && turns.at(-1)?.question === start.question
   const before = turns.length - (isAgain ? 1 : 0)
-  const key = ++lastKey
-  lives.set((all) => [
-    ...all.filter((live) => live.chatId !== chatId),
-    { key, chatId, question, before, answers: [], isBusy: true },
+  const key = ++asked
+  lives.set((list) => [
+    ...list.filter(({ isBusy, chatId }) => isBusy && chatId !== start.chatId),
+    { ...start, key, before, answers: [], isBusy: true },
   ])
-  const isDone = await work()
-  change(key, isDone ? { isBusy: false } : { isBusy: false, hasFailed: true, answers: [] })
-  const isLost = lives.get().some((live) => live.key === key && !live.chatId)
-  if (isLost) lives.set((all) => all.filter((live) => live.key !== key))
-  return !isLost
+  if (await work()) {
+    change(key, () => ({ isBusy: false }))
+    return true
+  }
+  const failed = lives.get().find((live) => live.key === key)
+  lives.set((list) => list.filter((live) => live.key !== key))
+  // Once the assistant has looked something up, the question stays in its chat with that, and can be asked again there.
+  if (isAgain || (failed && failed.answers.length > 1)) return true
+  // The question is back in its field then, so a new chat starts anew. Whoever went on to another chat stays there.
+  chatPanel.set((panel) =>
+    panel.chatId === failed?.chatId ? { ...panel, chatId: start.chatId } : panel,
+  )
+  return false
 }
 
 export function useSend() {
@@ -178,10 +183,10 @@ export const starters = (hasArticle: boolean) =>
     : [
         t('What happened today that I should know?'),
         t('Which of my feeds do I hardly read?'),
-        t('Alert me about security flaws in Linux, at most twice a day.'),
+        t('Alert me about night trains.'),
         t('Sort my feeds into folders by topic.'),
         t('Find and add a good feed about astronomy.'),
-        t('How do I save articles to Obsidian?'),
+        t('Make the text bigger.'),
       ]
 
 /** Says yes or no to what the assistant wants to change. */
@@ -204,12 +209,13 @@ const done: Record<string, string> = {
   'articles.note': 'Wrote a note',
   'articles.rewrite': 'Rewrote an article',
   'articles.top': 'Looked at the most reported stories',
+  'articles.versions': 'Compared the versions of an article',
   'connections.catalog': 'Looked at the services you can connect',
   'connections.list': 'Looked at your connections',
   'connections.send': 'Sent it',
   'discover.browse': 'Looked through the suggested feeds',
   'discover.find': 'Looked for a feed',
-  'feeds.add': 'Subscribed to a feed',
+  'feeds.add': 'Added a feed',
   'feeds.find': 'Looked for a feed',
   'feeds.list': 'Looked at your feeds',
   'feeds.move': 'Moved feeds',
@@ -227,10 +233,10 @@ const done: Record<string, string> = {
   'home.get': 'Looked at your home page',
   'notices.list': 'Looked at your alerts',
   'packages.follow': 'Subscribed to new versions',
-  'rules.list': 'Looked at your rules',
-  'rules.remove': 'Deleted a rule',
-  'rules.save': 'Saved a rule',
-  'rules.try': 'Tried a rule',
+  'rules.list': 'Looked at your alerts and filters',
+  'rules.remove': 'Deleted an alert or filter',
+  'rules.save': 'Saved an alert or filter',
+  'rules.try': 'Tried an alert or filter',
   'settings.get': 'Looked at your settings',
   'settings.update': 'Changed your settings',
   'stats.reading': 'Looked at your statistics',
@@ -244,11 +250,11 @@ const done: Record<string, string> = {
 const wishes: Record<string, string> = {
   'articles.mark': 'Mark articles',
   'articles.markAllRead': 'Mark articles as read',
-  'feeds.add': 'Subscribe to a feed',
+  'feeds.add': 'Add a feed',
   'feeds.move': 'Move feeds',
   'feeds.update': 'Change a feed',
   'folders.update': 'Change a folder',
-  'rules.save': 'Save a rule',
+  'rules.save': 'Save an alert or filter',
   'settings.update': 'Change your settings',
   'summaries.create': 'Write a summary',
 }

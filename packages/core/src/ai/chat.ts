@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import { wholeArticle } from '../commands/articles.ts'
 import { type Feed, type Folder, isSameName } from '../commands/feeds.ts'
+import { type Versions, wholeArticle } from '../commands/whole.ts'
 import { toMarkdown } from '../content/markdown.ts'
 import { parseContent } from '../content/nodes.ts'
+import { excerpt } from '../content/text.ts'
 import { type Command, type Context, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { hostOf } from '../feed/parse.ts'
@@ -238,10 +239,9 @@ export async function send(
     ])
     if (!chat) throw new UserError('This chat no longer exists.', 404)
   } else {
-    const title = text.replace(/\s+/g, ' ').slice(0, 80)
     await db.run(
       'INSERT INTO chats (id, user_id, title, article_id, updated_at) VALUES (?, ?, ?, ?, ?)',
-      [chatId, userId, title, input.articleId ?? null, now()],
+      [chatId, userId, excerpt(input.text, 80), input.articleId ?? null, now()],
     )
   }
   const stored = await readStored(context, chatId)
@@ -252,13 +252,28 @@ export async function send(
   await answerIn(context, chatId, async (signal) => {
     // A new message instead of an answer to a question means no.
     await settle(context, registry, chatId, [])
-    if (!isAgain) await append(context, chatId, { role: 'user', text })
+    const id = newId(now())
+    if (!isAgain) await append(context, chatId, { role: 'user', text }, id)
     context.changed('chats')
     // The app knows a new chat by this. It can be left or stopped then, however long its article takes to load.
     context.emit({ type: 'chat', chatId, messageId: '', text: '', userId })
-    await think(context, registry, chatId, signal)
+    try {
+      await think(context, registry, chatId, signal)
+    } catch (error) {
+      if (!signal.aborted) await takeBack(context, chatId, id)
+      throw error
+    }
   })
   return { chatId }
+}
+
+/** A question that got no answer is back in its field. Here it would stand in the chat again with every new try. */
+async function takeBack(context: Context, chatId: string, id: string): Promise<void> {
+  const stored = await readStored(context, chatId)
+  if (stored.at(-1)?.id !== id) return
+  await context.db.run('DELETE FROM chat_messages WHERE id = ?', [id])
+  if (stored.length === 1) await context.db.run('DELETE FROM chats WHERE id = ?', [chatId])
+  context.changed('chats')
 }
 
 /** The person allowed some of the waiting commands. The others were refused. */
@@ -460,13 +475,14 @@ function shorten(name: string, result: unknown): string {
       text: toMarkdown(parseContent(content ?? '', url)).slice(0, 14_000),
     })
   }
+  if (name === 'articles.versions') return versionsText(result as Versions)
   const text = JSON.stringify(
     name === 'feeds.list' ? inRows(result as FeedList) : result,
     (key, value) =>
       value === null ||
       // Except for a rule that is paused, where leaving it out would sound as if it was not.
       (value === false && key !== 'enabled') ||
-      ['imageUrl', 'iconUrl', 'storyId', 'fetchedAt', 'prompt', 'words'].includes(key)
+      ['imageUrl', 'iconUrl', 'storyId', 'fetchedAt', 'textAt', 'prompt', 'words'].includes(key)
         ? undefined
         : typeof value === 'number' && /(At|since|until)$/i.test(key) && value > 1e12
           ? new Date(value).toISOString().slice(0, 16)
@@ -475,6 +491,31 @@ function shorten(name: string, result: unknown): string {
   // Whoever sorts feeds has to see all of them. Many hundreds fit.
   const room = name === 'feeds.list' || name === 'stats.reading' ? 150_000 : 24_000
   return text.length > room ? `${text.slice(0, room)} (cut, ask for less)` : text
+}
+
+/** The newest ones, each with as much of its text as there is room for. */
+function versionsText({ versions, knownAt }: Versions): string {
+  const shown = versions.slice(0, 5)
+  const room = 40_000 / shown.length
+  const minute = (time: number) => new Date(time).toISOString().slice(0, 16)
+  // A beginning beside a whole article would look as if the website had removed the rest.
+  const isWhole =
+    shown.every(({ whole }) => whole !== null) &&
+    shown.some(({ whole }) => whole !== shown[0]?.whole)
+  const texts = shown.map(({ at, title, content, whole }) => {
+    const text = toMarkdown(parseContent(isWhole ? (whole ?? '') : content))
+    return {
+      fetchedAt: minute(at),
+      title,
+      text: text.length > room ? `${text.slice(0, room)} (cut)` : text,
+    }
+  })
+  return JSON.stringify({
+    count: versions.length,
+    knownAt: knownAt ? minute(knownAt) : undefined,
+    versions: texts,
+    ...(!isWhole && { note: 'These are the texts of the feed, which may be only the beginning.' }),
+  })
 }
 
 type FeedList = { feeds: Feed[]; aside: Feed[]; folders: Folder[]; unread: number }

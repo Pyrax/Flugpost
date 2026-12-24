@@ -1,13 +1,17 @@
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { shown } from '@flugpost/app/shown'
-import { useLayoutEffect } from 'react'
+import { Suspense, useLayoutEffect } from 'react'
+import { isAsking } from '../app/asking.ts'
+import { Reader } from '../app/late.tsx'
+import { isTouch } from '../app/platform.ts'
 import { cameBack, navigate, type Route } from '../app/router.ts'
 import { usePageTitle } from '../app/title.ts'
 import { PointedFeed } from '../mouse/late.tsx'
-import { isAsking } from '../views/Chat.tsx'
+import { Loading } from '../ui/index.tsx'
 import { ArticleList } from './List.tsx'
-import { type Hero, Reader } from './Reader.tsx'
+import { ListEdge } from './ListEdge.tsx'
+import type { Hero } from './open.tsx'
 import { Tree, treeOpen } from './Tree.tsx'
 
 /** The feeds, a list and the open article, side by side where there is room for them. */
@@ -49,8 +53,18 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
         route={route}
         title={titles[route.view] ?? ''}
       />
+      <ListEdge />
       {route.article ? (
-        <Reader id={route.article} list={{ view: route.view, id: route.id }} hero={hero} />
+        // On a slow connection, its code may come later than the first tap. The list stays there meanwhile.
+        <Suspense
+          fallback={
+            <div className="pane article">
+              <Loading />
+            </div>
+          }
+        >
+          <Reader id={route.article} list={{ view: route.view, id: route.id }} hero={hero} />
+        </Suspense>
       ) : (
         <div className="pane article reader-blank">
           <Hint route={route} />
@@ -63,6 +77,8 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
 function Hint({ route }: { route: Route }) {
   const { list, ids } = shown.use()
   const isEmpty = list.view === route.view && list.id === route.id && ids.length === 0
+  if (isTouch())
+    return <p className="hint-keys">{!isEmpty && t('Tap an article to read it here')}</p>
   return (
     <p className="hint-keys">
       {!isEmpty && (

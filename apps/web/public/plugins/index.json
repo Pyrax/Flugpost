@@ -1,11 +1,4 @@
 {
-  "Security and software": [
-    "my-software",
-    "vulnerabilities",
-    "indicators",
-    "releases",
-    "repositories"
-  ],
   "About an article": [
     "background",
     "outlet",
@@ -22,5 +15,12 @@
     "rediscover",
     "reading-calendar"
   ],
-  "To pass on or keep": ["review", "magazine", "cite", "blogroll"]
+  "To pass on or keep": ["review", "magazine", "cite", "blogroll"],
+  "Security and software": [
+    "my-software",
+    "vulnerabilities",
+    "indicators",
+    "releases",
+    "repositories"
+  ]
 }

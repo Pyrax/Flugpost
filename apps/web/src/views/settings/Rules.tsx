@@ -1,8 +1,8 @@
 import { t } from '@flugpost/app/language'
+import { ruleAbout } from '@flugpost/app/rule-about'
 import {
   perDayChoices,
   type RuleKind,
-  ruleAbout,
   ruleKinds,
   useRuleActions,
   useRuleForm,
@@ -25,6 +25,7 @@ import {
   useConfirm,
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
+import { once } from '../../ui/once.ts'
 import { Section } from './parts.tsx'
 
 /** Opens when someone starts a rule from an article. */
@@ -42,7 +43,8 @@ export function Rules({ kind }: { kind: RuleKind }) {
   const text = ruleKinds[kind]
   const { settings } = useSettings()
   const { quiet, alertsAnytime, quietFrom: from, quietTo: to } = settings?.notifications ?? {}
-  const waits = kind === 'alert' && quiet && !alertsAnytime
+  // From 07:00 to 07:00 is no time at all, see `isQuiet`.
+  const waits = kind === 'alert' && quiet && !alertsAnytime && from !== to
   return (
     <Section
       title={t(text.title)}
@@ -73,7 +75,8 @@ export function Rules({ kind }: { kind: RuleKind }) {
                 run: async () => {
                   if (
                     await confirm({
-                      title: t('Delete {name}?', { name: rule.name }),
+                      title: t(text.remove, { name: rule.name }),
+                      text: t(text.removed),
                       action: t('Delete'),
                     })
                   )
@@ -113,18 +116,25 @@ function EditRule({
 }) {
   const form = useRuleForm(kind, rule, about)
   const { words, where, change } = form
+  /** Taking away the last feed must not close the list under the finger. */
+  const [hadPlaces] = useState(where.length > 0)
   const { settings } = useSettings()
   const channels = settings?.notifications.channels
+  // From an article, it is called like the button that opened it.
+  const topic = kind === 'mute' ? 'Mute a topic' : 'Alert for a topic'
   return (
-    <Dialog title={rule ? rule.name : t(ruleKinds[kind].add)} open onClose={onClose}>
+    <Dialog
+      title={rule ? rule.name : t(about ? topic : ruleKinds[kind].add)}
+      open
+      onClose={onClose}
+    >
       <form
         className="grid gap-4"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           if (!(await form.save())) return
           onClose()
           if (kind === 'alert' && channels?.includes('app')) await askToNotify()
-        }}
+        })}
       >
         <Field
           label={t('Words')}
@@ -178,7 +188,7 @@ function EditRule({
             hint={t(
               'The alert is sent only when the AI answers yes. It only reads articles with one of the words above.',
             )}
-            placeholder={t('For example: Does this affect servers that run Debian?')}
+            placeholder={t('For example: Is this about trains in Europe?')}
             value={form.question}
             onChange={(event) => change({ question: event.target.value })}
           />
@@ -195,11 +205,11 @@ function EditRule({
             className="justify-self-start"
           />
         ) : (
-          <details open={where.length > 0}>
+          <details open={hadPlaces}>
             <summary className="cursor-pointer font-semibold text-[0.9375rem]">
               {where.length === 0 ? t('In every feed') : t('Only in chosen feeds')}
             </summary>
-            <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
+            <div className="choices mt-2">
               {form.places.map(({ id, name, isFolder }) => (
                 <Checkbox
                   key={id}
@@ -219,7 +229,7 @@ function EditRule({
             label={t('At most each day')}
             hint={t('More matches wait under Alerts.')}
             value={form.perDay}
-            options={perDayChoices}
+            options={perDayChoices(form.perDay)}
             onChange={(perDay) => change({ perDay })}
           />
         )}

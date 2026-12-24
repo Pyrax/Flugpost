@@ -1,16 +1,20 @@
-import { loadWhole, readAloud, useReadOnOpen, useWholeArticle } from '@flugpost/app/article'
+import {
+  askForWhole,
+  lookForEdits,
+  readAloud,
+  useReadOnOpen,
+  useWholeArticle,
+} from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf } from '@flugpost/app/content'
-import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
+import { knownArticle, queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
-import { ruleAbout } from '@flugpost/app/rules'
-import { choices, useSettings } from '@flugpost/app/settings'
+import { ruleAbout } from '@flugpost/app/rule-about'
 import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
-import { store } from '@flugpost/app/store'
-import type { Article } from '@flugpost/core'
+import { toast } from '@flugpost/app/toast'
+import type { Article, ArticleRow, Client } from '@flugpost/core'
 import {
-  ALargeSmall,
   ArrowLeft,
   ArrowRight,
   BellRing,
@@ -25,35 +29,37 @@ import {
   MessageCircle,
   NotebookPen,
   Puzzle,
+  RefreshCw,
   Send,
   Share2,
   Sparkles,
   TextQuote,
   Volume2,
 } from 'lucide-react'
-import { type ComponentType, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
-import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx'
-import { Button, cx, IconButton, Loading, Photo, Problem } from '../ui/index.tsx'
+import { usePlugins } from '../plugins/enabled.ts'
+import { ArticlePanels, runArticleAction } from '../plugins/host.tsx'
+import { Button, cx, IconButton, Loading, Problem } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
-import { compare, TitleChange, useIsComparing } from './Change.tsx'
+import { compare, Edited, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText } from './Content.tsx'
 import { isPrivate } from './Email.tsx'
+import { LargePicture } from './LargePicture.tsx'
+import { type Hero, noteEditor, sendTo, useTextSize } from './open.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { Rewrite } from './Rewrite.tsx'
-import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor } from './shown.ts'
 import { useText } from './Text.tsx'
-
-export type Hero = ComponentType<{ article: Article }>
+import { useTracking } from './tracking.ts'
 
 export function Reader({
   id,
   list,
-  hero,
+  hero: Hero,
   alone,
 }: {
   id: string
@@ -63,12 +69,14 @@ export function Reader({
   alone?: boolean
 }) {
   const { data: article, error, refetch } = useData('articles.get', { id })
+  // A list has the title and the summary already, also when the text takes a while or does not come.
+  const known = article ?? knownArticle(id)
   const scroller = useRef<HTMLElement>(null)
   useReadOnOpen(id)
   useEffect(() => {
     rememberPlace({ view: list.view, id: list.id }, id)
   }, [list.view, list.id, id])
-  usePageTitle(article?.title)
+  usePageTitle(known?.title)
   useTracking(id)
   usePrefetchNext(id)
 
@@ -79,29 +87,60 @@ export function Reader({
     scroller.current?.focus({ preventScroll: true })
   }, [id])
 
+  const wait = error ? <Problem error={error} retry={() => void refetch()} /> : <Loading />
   return (
     <article className="pane article">
       <Toolbar article={article} list={list} alone={alone} />
       <section
         ref={scroller}
         className="pane-scroll reader"
-        aria-label={article?.title ?? t('Article')}
+        aria-label={known?.title ?? t('Article')}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable by keyboard
         tabIndex={0}
       >
-        {error ? (
-          <Problem error={error} retry={() => void refetch()} />
-        ) : article ? (
-          <Body key={article.id} article={article} list={list} hero={hero} />
+        {known ? (
+          <div key={known.id} className="reader-body">
+            {known.imageUrl && <Hero article={known} />}
+            {article ? (
+              <Body article={article} list={list} />
+            ) : (
+              <Known article={known}>{wait}</Known>
+            )}
+          </div>
         ) : (
-          <Loading />
+          wait
         )}
       </section>
+      {article && <LargePicture photo={article.imageUrl} />}
     </article>
   )
 }
 
-function Body({ article, list, hero: Hero }: { article: Article; list: Route; hero: Hero }) {
+/** What a list knows about an article, above the word that the rest is on its way or why it is not. */
+function Known({ article, children }: { article: ArticleRow; children: ReactNode }) {
+  const { data } = useData('feeds.list')
+  return (
+    <div className="reader-text">
+      <h1 className="reader-title head" lang={langOf(article, 'title')} dir="auto">
+        {article.title || t('Untitled')}
+      </h1>
+      <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
+        <span className="font-semibold text-ink">
+          {data?.feeds.find((feed) => feed.id === article.feedId)?.title}
+        </span>
+        <time dateTime={new Date(article.publishedAt).toISOString()}>
+          {longTime(article.publishedAt)}
+        </time>
+      </div>
+      <div className="prose mt-7" lang={langOf(article, 'excerpt')} dir="auto">
+        <p>{article.excerpt}</p>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function Body({ article, list }: { article: Article; list: Route }) {
   const actions = useArticleActions()
   const { data: settings } = useData('settings.get')
   const whole = useWholeArticle(article)
@@ -109,17 +148,16 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
   const [isLate] = useState(!article.minutes && whole.isComing)
   const [minutes] = useState(article.minutes)
 
-  const { head, isGrowing, text } = useText(article, whole, !minutes && !isLate)
+  const { head, hasSwitch, isGrowing, text } = useText(article, whole, !minutes && !isLate)
 
   return (
-    <div className="reader-body">
-      {article.imageUrl && <Hero article={article} />}
+    <>
       <div className="reader-text">
         <header>
           <h1 className="reader-title head" lang={langOf(head, 'title')} dir="auto">
             {head.title || t('Untitled')}
           </h1>
-          <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
+          <div className="wrap-anywhere mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
             <a
               href={pathOf({ view: 'feed', id: article.feedId })}
               className="font-semibold text-ink hover:underline"
@@ -135,8 +173,9 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
                 {t('{n} min', { n: article.minutes ?? 10 })}
               </span>
             )}
+            <Edited article={article} />
           </div>
-          {head.change && <TitleChange article={head} change={head.change} />}
+          <TitleChange article={head} hasSwitch={hasSwitch} />
           <Others article={article} list={list} />
         </header>
         <div className="mt-7">{text}</div>
@@ -165,7 +204,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
         )}
       </div>
       <PullForMore ask={whole.canAsk ? () => void whole.load() : undefined} />
-    </div>
+    </>
   )
 }
 
@@ -190,6 +229,8 @@ function Others({ article, list }: { article: Article; list: Route }) {
   const { data: ai } = useData('ai.state')
   if (article.others.length === 0) return null
   const names = new Map(feeds?.feeds.map(({ id, title }) => [id, title]))
+  const [first, second] = article.others
+  const name = (!second && names.get(first?.feedId ?? '')) || ''
   return (
     <div className="mt-4 rounded-ui border border-line">
       <button
@@ -198,7 +239,16 @@ function Others({ article, list }: { article: Article; list: Route }) {
         className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-start font-semibold text-[0.9375rem]"
         onClick={() => setOpen(!open)}
       >
-        {plural(article.others.length, 'Also in {n} other article', 'Also in {n} other articles')}
+        <span className="wrap-anywhere">
+          {/* A longer name would fill the first screen of a phone. */}
+          {name && name.length < 40
+            ? t('{name} also reports on this', { name })
+            : plural(
+                article.others.length,
+                '{n} other article on this story',
+                '{n} other articles on this story',
+              )}
+        </span>
         <ArrowRight className={cx('size-4 flex-none transition-transform', open && 'rotate-90')} />
       </button>
       {open && (
@@ -207,9 +257,9 @@ function Others({ article, list }: { article: Article; list: Route }) {
             <a
               key={other.id}
               href={pathOf({ ...list, article: other.id })}
-              className="grid gap-0.5 border-line py-2.5 not-first:border-t hover:underline"
+              className="grid grid-cols-1 gap-0.5 border-line py-2.5 not-first:border-t hover:underline"
             >
-              <span className="text-muted text-sm">{names.get(other.feedId)}</span>
+              <span className="wrap-anywhere text-muted text-sm">{names.get(other.feedId)}</span>
               <span
                 className="outside font-medium leading-snug"
                 lang={guessLanguage(other.title) ?? langOf(article)}
@@ -235,8 +285,7 @@ function Others({ article, list }: { article: Article; list: Route }) {
   )
 }
 
-/** The article whose note is being written. */
-export const noteEditor = store<string | undefined>(undefined)
+const readerBox = () => document.querySelector<HTMLElement>('.reader')
 
 /** A note in Markdown. It is saved with the article, also into the Obsidian folder. */
 function Note({ article }: { article: Article }) {
@@ -252,17 +301,24 @@ function Note({ article }: { article: Article }) {
   const text = draft ?? article.noteText
   const box = useRef<HTMLTextAreaElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
+  /** Where someone was in the text before they wrote a note. */
+  const place = useRef(0)
   useEffect(() => {
     if (open) {
+      place.current = readerBox()?.scrollTop ?? 0
       box.current?.focus()
       // Notes grow at the end.
       box.current?.setSelectionRange(box.current.value.length, box.current.value.length)
-      box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      // On the way there, a translation that is still growing would push it out of sight.
+      const isGrowing = document.querySelector('.coming')
+      box.current?.scrollIntoView({ block: 'center', behavior: isGrowing ? 'instant' : 'smooth' })
     }
   }, [open])
   const keep = async () => {
     if (text.trim() === article.noteText.trim()) return
-    if ((await run('articles.note', { id: article.id, text })) !== false) play('save')
+    if ((await run('articles.note', { id: article.id, text })) === false) return
+    play('save')
+    toast(t('Note saved'))
   }
   const latest = useRef(keep)
   latest.current = keep
@@ -280,10 +336,11 @@ function Note({ article }: { article: Article }) {
   if (!open && !article.noteText) return null
   const save = () => {
     noteEditor.set(undefined)
-    // The keys j, k and s work again without a click.
     requestAnimationFrame(() => {
-      const next = editButton.current ?? document.querySelector<HTMLElement>('.reader')
+      // The keys j, k and s work again without a click.
+      const next = editButton.current ?? readerBox()
       next?.focus({ preventScroll: true })
+      readerBox()?.scrollTo(0, place.current)
     })
   }
   return (
@@ -327,24 +384,6 @@ function Note({ article }: { article: Article }) {
       )}
     </section>
   )
-}
-
-/** Larger or smaller text, chosen while the article can be seen. */
-export function useTextSize() {
-  const { settings, set } = useSettings()
-  const sizes = choices.textSize()
-  const size = sizes.findIndex(([value]) => value === settings?.textSize)
-  const resize = (step: 1 | -1) => {
-    const [textSize] = sizes[size + step] ?? []
-    return textSize && size >= 0 ? () => void set({ textSize }) : undefined
-  }
-  return {
-    steps: t('Text size'),
-    icon: <ALargeSmall />,
-    value: sizes[size]?.[1] ?? '',
-    less: resize(-1),
-    more: resize(1),
-  }
 }
 
 /** In reach wherever someone is in the text. The switch above it does the same. */
@@ -422,13 +461,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 disabled: !article.url,
                 run: () => actions.openOriginal(article),
               },
-              !article.full &&
-                !article.mail && {
-                  label: t('Load the whole article'),
-                  icon: <FileText />,
-                  disabled: !article.url,
-                  run: () => void loadWhole(client, article.id, true),
-                },
+              wholeText(client, article),
               canListen() && {
                 label: t('Read aloud'),
                 icon: <Volume2 />,
@@ -509,48 +542,21 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
   )
 }
 
-/** Whoever only passes an article on the way to the next one has not read it. */
-const glance = 3
-
-/** Remembers that an article was opened, and for how long. */
-function useTracking(id: string) {
-  const client = useClient()
-  useEffect(() => {
-    let since = performance.now()
-    let seconds = 0
-    // Someone who walked away did not read for hours.
-    let left = 1200
-    let isOpened = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const send = () => {
-      const now = performance.now()
-      seconds += (now - since) / 1000
-      since = now
-      const read = Math.min(seconds, left)
-      if (read < (isOpened ? 1 : glance)) return
-      isOpened = true
-      seconds = 0
-      left -= read
-      void client.call('articles.track', { id, seconds: read }).catch(() => {})
-    }
-    // It counts at once and not only at the end, because a page may be gone before it can tell.
-    const wait = () => {
-      since = performance.now()
-      if (!isOpened) timer = setTimeout(send, (glance - seconds) * 1000 + 50)
-    }
-    const stop = () => {
-      clearTimeout(timer)
-      send()
-    }
-    const onChange = () => (document.hidden ? stop() : wait())
-    if (!document.hidden) wait()
-    document.addEventListener('visibilitychange', onChange)
-    return () => {
-      document.removeEventListener('visibilitychange', onChange)
-      if (!document.hidden) stop()
-    }
-  }, [client, id])
-}
+/** What the menu offers for the whole text. An email has all of it. */
+const wholeText = (client: Client, article: Article) =>
+  !article.mail &&
+  (article.full
+    ? {
+        label: t('Look for a newer version'),
+        icon: <RefreshCw />,
+        run: () => void lookForEdits(client, article),
+      }
+    : {
+        label: t('Load the whole article'),
+        icon: <FileText />,
+        disabled: !article.url,
+        run: () => void askForWhole(client, article.id),
+      })
 
 function usePrefetchNext(id: string) {
   const client = useClient()
@@ -563,8 +569,3 @@ function usePrefetchNext(id: string) {
     return () => clearTimeout(timer)
   }, [client, id])
 }
-
-/** The plain photo above an article. Themes replace it with their own. */
-export const PlainHero: Hero = ({ article }) => (
-  <Photo src={article.imageUrl} eager className="hero" />
-)

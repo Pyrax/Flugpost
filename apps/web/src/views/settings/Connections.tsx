@@ -13,7 +13,7 @@ import { t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
 import { useSettings } from '@flugpost/app/settings'
 import { hostOf, type Sends } from '@flugpost/core'
-import { Ellipsis, ExternalLink, Trash2 } from 'lucide-react'
+import { Check, Ellipsis, ExternalLink, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
@@ -24,19 +24,19 @@ import {
   Dialog,
   Field,
   IconButton,
-  Loading,
   TextArea,
   useConfirm,
   WebLink,
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
+import { Waiting } from '../../ui/Waiting.tsx'
 import { Section } from './parts.tsx'
 
 export function Connections() {
   const { list, serviceOf, services, ...actions } = useConnections()
   const [connectWindow, connect] = useConnectWindow()
   const [dialog, confirm] = useConfirm()
-  if (!list || !services) return <Loading />
+  if (!list || !services) return <Waiting for={['connections.list', 'connections.catalog']} />
   return (
     <>
       {list.length > 0 && (
@@ -49,7 +49,12 @@ export function Connections() {
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <h3 className="font-semibold">{connection.name}</h3>
-                    <p className={cx('text-sm', isBroken ? 'text-alert' : 'text-muted')}>{text}</p>
+                    <p className={cx('text-sm', isBroken ? 'text-alert' : 'text-muted')}>
+                      {!isBroken &&
+                        !Object.values(connection.sends).includes(true) &&
+                        `${t('Gets nothing on its own.')} `}
+                      {text}
+                    </p>
                   </div>
                   <Menu
                     label={t('Options for {name}', { name: connection.name })}
@@ -162,6 +167,8 @@ export function Services({
   onOpen: (service: Service) => void
 }) {
   const [query, setQuery] = useState('')
+  const { data: list } = useData('connections.list')
+  const connected = new Set(list?.map(({ connector }) => connector))
   const mailHint = useMailHint()
   const groups = useServices(query, only)
   return (
@@ -193,7 +200,9 @@ export function Services({
           </a>
         </p>
       )}
-      {mailHint && <p className="mt-4 text-muted text-sm">{mailHint}</p>}
+      {mailHint && 'e-mail email'.includes(query.trim().toLowerCase()) && (
+        <p className="mt-4 text-muted text-sm">{mailHint}</p>
+      )}
       {groups.map(({ id, name, services }) => (
         <div key={id} className="mt-5">
           <h3 className="mb-2 text-muted text-sm">{t(name)}</h3>
@@ -205,6 +214,13 @@ export function Services({
                 className="service"
                 onClick={() => onOpen(service)}
               >
+                {connected.has(service.id) && (
+                  <Check
+                    className="me-1.5 inline size-4 text-accent"
+                    role="img"
+                    aria-label={t('Connected')}
+                  />
+                )}
                 {service.name}
               </button>
             ))}
@@ -269,6 +285,7 @@ export function useConnectWindow(): [ReactNode, (what: Connecting) => void] {
 
 function ConnectService({ service, connection, onClose }: Connecting & { onClose: () => void }) {
   const form = useConnectionForm(service, connection)
+  const { Note } = platform()
   return (
     <Dialog
       open
@@ -286,12 +303,17 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
           if (await form.save()) onClose()
         }}
       >
+        {Note && <Note page="connect" />}
         <p className="max-w-[60ch] leading-relaxed">{service.help}</p>
         {service.isNearby && (
           <p className="max-w-[60ch] text-muted leading-relaxed">
-            {t(
-              'Your server opens this address, not your browser. So the server has to reach it, and the administrator has to allow it.',
-            )}{' '}
+            {platform().kind === 'phone'
+              ? t(
+                  'Enter the address of your computer. The program has to listen on the network, and this phone has to be in the same one.',
+                )
+              : t(
+                  'Your server opens this address, not your browser. So the server has to reach it, and the administrator has to allow it.',
+                )}{' '}
             <WebLink href="https://github.com/Pyrax/Flugpost/blob/main/docs/connectors.md#programs-on-your-own-computer">
               {t('How that works')}
             </WebLink>
@@ -415,15 +437,15 @@ function OwnLinks() {
         }}
       >
         <Field
-          className="min-w-32 flex-1"
+          className="min-w-32 flex-1 max-sm:basis-full"
           label={t('Name')}
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
         <Field
-          className="min-w-56 flex-[3]"
+          className="min-w-[min(14rem,100%)] flex-[3] max-sm:basis-full"
           label={t('Address')}
-          placeholder="https://links.example.org/add?url={url}"
+          placeholder="https://example.org/add?url={url}"
           spellCheck={false}
           value={url}
           onChange={(event) => setUrl(event.target.value)}

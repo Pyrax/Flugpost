@@ -45,6 +45,60 @@ const onlyWoff2 = (): Plugin => ({
       : undefined,
 })
 
+const demoText =
+  'Try Flugpost, an open-source feed reader, with invented news. No account, nothing to install.'
+const demoTags = {
+  'og:title': 'Flugpost, the demo',
+  'og:description': demoText,
+  'og:type': 'website',
+  'og:image': 'https://raw.githubusercontent.com/Pyrax/Flugpost/main/docs/pictures/themes.webp',
+}
+
+/** The demo as a website of its own: it says what it is, is no app to install, and loads all it needs at once. */
+const demo = (): Plugin => ({
+  name: 'demo',
+  apply: (_, { mode }) => mode === 'demo',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html, { bundle = {} }) => {
+      const files = Object.values(bundle)
+      const start = files.find(
+        (file) => file.type === 'chunk' && /demo\/index\.ts$/.test(file.facadeModuleId ?? ''),
+      )
+      const early = start?.type === 'chunk' ? [start.fileName, ...start.imports] : []
+      const engine = files.find(({ fileName }) => fileName.endsWith('.wasm'))?.fileName
+      return {
+        html: html
+          .replace(/\s*<link rel="manifest"[^>]*>/, '')
+          .replace(/(<meta name="description" content=")[^"]*/, `$1${demoText}`),
+        tags: [
+          ...Object.entries(demoTags).map(([property, content]) => ({
+            tag: 'meta',
+            attrs: { property, content },
+            injectTo: 'head' as const,
+          })),
+          ...early
+            .filter((file) => !html.includes(file))
+            .map((file) => ({
+              tag: 'link',
+              attrs: { rel: 'modulepreload', crossorigin: true, href: `./${file}` },
+              injectTo: 'head' as const,
+            })),
+          ...(engine
+            ? [
+                {
+                  tag: 'link',
+                  attrs: { rel: 'preload', as: 'fetch', crossorigin: true, href: `./${engine}` },
+                  injectTo: 'head' as const,
+                },
+              ]
+            : []),
+        ],
+      }
+    },
+  },
+})
+
 /** Only the apps for Linux and Android get them. The web app is public, and its server has registrations of its own. */
 const clouds = process.env.TAURI_ENV_PLATFORM ? registrationsFrom(process.env) : {}
 /** Only the app asks for it. The files of the web app keep their names as long as nothing in them changes. */
@@ -53,7 +107,7 @@ const build = process.env.TAURI_ENV_PLATFORM ? Date.now().toString(36) : ''
 export default defineConfig({
   base: './',
   define: { __CLOUDS__: JSON.stringify(clouds), __BUILD__: JSON.stringify(build) },
-  plugins: [react(), tailwind(), contentPolicy(), onlyWoff2()],
+  plugins: [react(), tailwind(), contentPolicy(), onlyWoff2(), demo()],
   resolve: {
     alias: {
       'cssomnom/parse': fileURLToPath(
@@ -66,7 +120,7 @@ export default defineConfig({
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
   build: {
     target: 'es2023',
-    chunkSizeWarningLimit: 900,
+    chunkSizeWarningLimit: 1000,
     assetsInlineLimit: 2048,
     // Android looks for news with a page of its own, see src/client/background.ts.
     rollupOptions: {

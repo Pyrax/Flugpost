@@ -80,7 +80,7 @@ function inline(node: Node): string {
 }
 
 function list(node: Element, depth: number): string {
-  let number = 0
+  let number = (node.start ?? 1) - 1
   return node.children
     .flatMap((item) => {
       if (typeof item === 'string') return []

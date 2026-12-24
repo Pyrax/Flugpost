@@ -16,8 +16,8 @@ const leastText = 40
 
 /**
  * Into which language an article is translated when someone opens it, and what else they wish for. Nothing when they do
- * not want that, when they can read it already, when it is a private email, or when another version by AI is there,
- * unless that is a translation of what the feed sent. Then its rest may be missing.
+ * not want that, when they can read it already, when it is a private email, or when another version by AI is there. It
+ * does not tell whether a translation that is there covers all of the text as it is now.
  */
 export async function translationFor(
   context: Context,
@@ -41,7 +41,7 @@ export async function translationFor(
         LEFT JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
         LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
         LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id
-        WHERE a.id = ? AND ${mayLeave('a', '?')} AND (t.content IS NULL OR t.content_is_start = 1)`,
+        WHERE a.id = ? AND ${mayLeave('a', '?')}`,
       [userId, userId, id, userId],
     ),
   ])
@@ -52,12 +52,19 @@ export async function translationFor(
     JSON.parse(row.feed ?? '{}').ai,
   )
   if (!articles || !language) return undefined
-  const text = htmlToText(row.content)
   const isWanted = row.prompt
     ? isTranslation(row.prompt) && isWrittenIn(language, row.prompt)
-    : text.length >= leastText && isForeign(`${row.title}\n${text}`, row.lang, language)
+    : isUnreadable(row, language)
   if (!isWanted) return undefined
   return (await modelFor(context, userId, 'texts')) && { language, wishes: instructions }
+}
+
+function isUnreadable(
+  { title, content, lang }: { title: string; content: string; lang: string | null },
+  language: string,
+): boolean {
+  const text = htmlToText(content)
+  return text.length >= leastText && isForeign(`${title}\n${text}`, lang, language)
 }
 
 /**

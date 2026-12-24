@@ -43,7 +43,7 @@ export function ask(system: System, target: Model, question: Question): Promise<
     wait = () => {
       clearTimeout(timer)
       timer = setTimeout(
-        () => end(new UserError('The AI did not answer within five minutes.')),
+        () => end(new UserError('The AI did not answer within five minutes.', 504)),
         patience,
       )
     }

@@ -190,7 +190,7 @@ function build(
   attributes: Record<string, string>,
   baseUrl?: string | null,
 ): Element | undefined {
-  const element: Element = { tag, children: [] }
+  const element: Element = { tag, children: [], ...firstNumber(attributes) }
   if (tag === 'a') {
     const href = safeUrl(attributes.href, baseUrl, ['http:', 'https:', 'mailto:'])
     if (href) element.href = href
@@ -218,6 +218,10 @@ function build(
   if (attributes.lang) element.lang = attributes.lang
   return element
 }
+
+/** A list goes on counting below a picture that stands between its items. */
+const firstNumber = ({ start = '' }: Record<string, string>) =>
+  /^[1-9]\d{0,5}$/.test(start) ? { start: Number(start) } : {}
 
 const isSize = (text: string) => /^[1-9]\d{1,4}$/.test(text)
 

@@ -6,7 +6,8 @@ import { messageOf, queryOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
 import { number, plural, t } from './language.ts'
 import { useVisit } from './lists.ts'
-import { toast } from './toast.ts'
+import { store } from './store.ts'
+import { toast, toasts } from './toast.ts'
 
 export type Language = (typeof languages)[number]
 export type FeedTopic = (typeof topics)[number]
@@ -26,21 +27,29 @@ export const languageFrom = (codes: readonly string[]): Language => {
 
 /** Adds a feed and offers to open it, where that is possible. */
 export function useFollow(open?: (id: string) => void) {
-  const run = useRun()
+  const client = useClient()
   const [busy, setBusy] = useState<string>()
   return {
     /** The address of the feed that is being added right now. */
     busy,
     async follow(feed: { url: string; title: string }) {
       setBusy(feed.url)
-      const result = await run('feeds.add', { url: feed.url, title: feed.title })
+      const { url, title: name } = feed
+      let problem = t('{name} could not be added right now. Try again later.', { name })
+      const result = await client.call('feeds.add', { url, title: name }).catch((error) => {
+        // Nobody typed an address here, so the engine's advice about it would not help. Only a demo knows better.
+        if (error.status === 501) problem = messageOf(error)
+      })
       setBusy(undefined)
-      if (!result) return undefined
+      if (!result) {
+        play('error')
+        toast(problem, { tone: 'error' })
+        return undefined
+      }
       play('save')
-      toast(
-        result.isNew ? t('{name} added', { name: feed.title }) : t('You already read this feed'),
-        { action: open && { label: t('Open'), run: () => open(result.id) } },
-      )
+      toast(result.isNew ? t('{name} added', { name }) : t('You already have this feed'), {
+        action: open && { label: t('Open'), run: () => open(result.id) },
+      })
       return result.id
     },
   }
@@ -50,9 +59,10 @@ export function useFollow(open?: (id: string) => void) {
 function useFinder(
   open: ((id: string) => void) | undefined,
   look: (text: string) => Promise<FeedCandidate[]>,
+  start = '',
 ) {
   const { follow, busy } = useFollow(open)
-  const [text, setWords] = useState('')
+  const [text, setWords] = useState(start)
   const [finding, setFinding] = useState(false)
   const [found, setFound] = useState<FeedCandidate[]>()
   const [problem, setProblem] = useState('')
@@ -82,9 +92,8 @@ function useFinder(
       try {
         const feeds = await look(words.trim())
         const [first] = feeds
-        if (!first) setProblem(t('No feed was found there.'))
-        else if (feeds.length === 1 && !first.isPage) return await add(first)
-        else setFound(feeds)
+        if (first && feeds.length === 1 && !first.isPage) return await add(first)
+        setFound(feeds)
       } catch (error) {
         setProblem(messageOf(error))
       } finally {
@@ -108,15 +117,17 @@ export function useAddFeed(open?: (id: string) => void) {
 }
 
 /** What an import of everything brought along. */
-export const imported = ({ feeds, bookmarks }: Output<'data.import'>) =>
-  feeds + bookmarks === 0
-    ? t('Everything in this file was here already')
-    : t('Imported: {list}', {
-        list: [
-          plural(feeds, '{n} feed', '{n} feeds'),
-          plural(bookmarks, '{n} bookmark', '{n} bookmarks'),
-        ].join(', '),
-      })
+export function imported({ feeds, bookmarks, rules }: Output<'data.import'>): string {
+  const list = [
+    feeds > 0 && plural(feeds, '{n} feed', '{n} feeds'),
+    bookmarks > 0 && plural(bookmarks, '{n} bookmark', '{n} bookmarks'),
+    rules > 0 && plural(rules, '{n} alert or filter', '{n} alerts and filters'),
+  ].filter(Boolean)
+  // Settings and notes may still be other ones now.
+  return list.length > 0
+    ? t('Imported: {list}', { list: list.join(', ') })
+    : t('Imported. No feed, bookmark, alert or filter was missing.')
+}
 
 export type Source = Output<'discover.sources'>[number]
 
@@ -130,12 +141,18 @@ export function useSources(query = ''): Source[] {
   })
 }
 
-export function useSource(source: Source, language: Language, open?: (id: string) => void) {
+export function useSource(
+  source: Source,
+  language: Language,
+  open?: (id: string) => void,
+  start?: string,
+) {
   const client = useClient()
   return useFinder(
     open,
     async (text) =>
       (await client.call('discover.find', { source: source.id, text, language })).feeds,
+    start,
   )
 }
 
@@ -144,53 +161,77 @@ export const foundTitle = (found: FeedCandidate[]) =>
   found.some(({ isPage }) => isPage)
     ? t('This website has no feed. Flugpost can read the list of articles on the page instead:')
     : t('Several feeds were found')
-/** What helps to tell one feed from another. */
-export const foundAbout = ({ description, latest, isPage, url }: FeedCandidate) =>
-  (isPage ? latest?.map(({ title }) => title).join(' · ') : description) || url
+/** What helps to tell one feed from the others that were found. */
+export function foundAbout(
+  { description, latest, isPage, url }: FeedCandidate,
+  all: FeedCandidate[],
+) {
+  if (isPage) return latest?.map(({ title }) => title).join(' · ') || url
+  const isShared = all.filter((other) => other.description === description).length > 1
+  return (!isShared && description) || url
+}
 /** What someone should know before following a feed that sends a lot. Most send few articles, and say nothing here. */
 export const amountOf = ({ perDay }: Pick<FeedCandidate, 'perDay'>) =>
   perDay ? t('About {n} articles a day', { n: number(perDay) }) : ''
 
+/** What someone new has chosen so far. It stays while they look at another page. */
+const firstFeeds = store<{
+  language?: Language
+  chosen: FeedTopic[]
+  left: ReadonlySet<string>
+  wasAdded: boolean
+}>({ chosen: [], left: new Set(), wasAdded: false })
+
 /** The first feeds of someone new: a few topics, and from each the best known feeds. */
 export function useFirstFeeds(start: Language) {
   const run = useRun()
-  const [language, setLanguage] = useState(start)
-  const [chosen, setChosen] = useState<FeedTopic[]>([])
-  const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
+  const remove = useUnsubscribe()
+  const { language = start, chosen, left, wasAdded } = firstFeeds.use()
+  const change = (next: Partial<ReturnType<typeof firstFeeds.get>>) =>
+    firstFeeds.set((now) => ({ ...now, ...next }))
   const [busy, setBusy] = useState(false)
   const { data: all } = useData('discover.browse', { language })
   const { data: mine } = useData('feeds.list')
   const groups = useMemo(
     () =>
-      chosen.map((topic) => ({
-        topic,
-        feeds: (all ?? []).filter((feed) => feed.topic === topic).slice(0, 5),
-      })),
+      chosen
+        .map((topic) => ({
+          topic,
+          feeds: (all ?? []).filter((feed) => feed.topic === topic).slice(0, 5),
+        }))
+        // Not every topic has feeds in every language.
+        .filter(({ feeds }) => feeds.length > 0),
     [all, chosen],
   )
-  const isOn = (url: string) => !left.has(url)
+  const shown = groups.flatMap(({ feeds }) => feeds.map(({ url }) => url))
+  const followed = (url: string) => mine?.feeds.find((feed) => feed.url === url)
+  const isOn = (url: string) => Boolean(followed(url)) || !left.has(url)
   return {
     language,
-    setLanguage(next: Language) {
-      setLanguage(next)
-      setLeft(new Set())
-    },
+    setLanguage: (next: Language) => change({ language: next, left: new Set() }),
     topics: topics.filter((topic) => all?.some((feed) => feed.topic === topic)),
     chosen,
-    toggleTopic: (topic: FeedTopic) =>
-      setChosen((now) =>
-        now.includes(topic) ? now.filter((entry) => entry !== topic) : [...now, topic],
-      ),
+    toggleTopic(topic: FeedTopic) {
+      const group = groups.find((group) => group.topic === topic)
+      // Whoever comes back and takes a topic out means the feeds that it has brought.
+      if (group && wasAdded) void remove(...group.feeds.flatMap(({ url }) => followed(url) ?? []))
+      change({ chosen: group ? chosen.filter((entry) => entry !== topic) : [...chosen, topic] })
+    },
     groups,
     isOn,
     toggleFeed(url: string) {
+      const feed = followed(url)
+      if (feed) void remove(feed)
       const next = new Set(left)
-      if (!next.delete(url)) next.add(url)
-      setLeft(next)
+      if (feed || !next.delete(url)) next.add(url)
+      change({ left: next })
     },
-    count: groups.flatMap(({ feeds }) => feeds).filter(({ url }) => isOn(url)).length,
-    /** The names of feeds that were added one by one. */
-    already: mine?.feeds.map(({ title }) => title) ?? [],
+    /** How many would be new. */
+    count: shown.filter((url) => isOn(url) && !followed(url)).length,
+    hasFeeds: Boolean(mine?.feeds.length),
+    /** The feeds that belong to no chosen topic, such as those that were added one by one. */
+    others: mine?.feeds.filter(({ url }) => !shown.includes(url)) ?? [],
+    remove,
     busy,
     /** Puts every topic into a folder of its own. */
     async add() {
@@ -210,6 +251,7 @@ export function useFirstFeeds(start: Language) {
         opml: `<opml version="2.0"><body>${outlines.join('')}</body></opml>`,
       })
       setBusy(false)
+      change({ wasAdded: Boolean(result) })
       return Boolean(result)
     },
   }
@@ -228,6 +270,8 @@ export function useOpml(
     async load() {
       const opml = await pick()
       if (!opml) return
+      // What was wrong with the file before is over.
+      toasts.set((list) => list.filter(({ tone }) => tone !== 'error'))
       const result = await run('feeds.import', { opml }, t('Adding the feeds'))
       if (!result) return
       const { added, skipped } = result
@@ -327,7 +371,7 @@ function useLeaving(
 
 export const useUnsubscribe = () =>
   useLeaving('feeds.remove', (n, name) =>
-    n === 1 ? t('{name} removed', { name }) : t('{n} feeds removed', { n }),
+    n === 1 ? t('Unsubscribed from {name}', { name }) : t('Unsubscribed from {n} feeds', { n }),
   )
 
 export const useSetAside = () =>
@@ -348,7 +392,7 @@ export function useBringBack() {
 }
 
 /** Looks where a feed that no longer works is now, and moves it there or brings it back. */
-export function useNewAddress(feed: Left, onDone: () => void) {
+export function useNewAddress(feed: Left, onDone: (moved?: { id: string }) => void) {
   const { id, isAside } = feed
   const client = useClient()
   const run = useRun()
@@ -375,7 +419,7 @@ export function useNewAddress(feed: Left, onDone: () => void) {
       setBusy(undefined)
       if (moved === false) return
       toast(t('The address is changed'))
-      onDone()
+      onDone(moved)
     },
   }
 }

@@ -1,21 +1,24 @@
 import { isKept } from './aside.ts'
 import type { System } from './context.ts'
+import { countAll } from './counts.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
-import { readSettings } from './settings.ts'
 import { traceDays } from './snapshot.ts'
 
 const day = 86_400_000
 
 /** Days that whoever keeps articles the longest wants them for. */
 export async function longestKeep(db: Db): Promise<number> {
-  const users = await db.all<{ user_id: string }>(
-    'SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0',
+  // Every minute with news asks this. With 0 days, articles stay for ever.
+  const [row] = await db.all<{ days: number | null }>(
+    `SELECT max(iif(value + 0 = 0, 36500, value + 0)) AS days FROM settings x WHERE key = 'keepDays'
+      AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = x.user_id AND s.deleted = 0)`,
   )
-  const days = await Promise.all(
-    users.map(async ({ user_id }) => (await readSettings(db, user_id)).keepDays || 36_500),
-  )
-  return Math.max(90, ...days)
+  return Math.max(90, row?.days ?? 0)
 }
+
+/** Forgets the visits to a feed, so that the next one is the first again. */
+export const startAnew = `UPDATE feeds SET fetch_url = url, fetched_at = NULL, next_fetch_at = 0, failures = 0, error = NULL,
+  etag = NULL, last_modified = NULL, print = NULL, listed = NULL`
 
 /** Removes articles and what the search knows about them. */
 export function removals(ids: string[]): Statement[] {
@@ -37,14 +40,23 @@ export async function prune(system: System): Promise<void> {
   const { db, now } = system
   const time = now()
   const keep = `(ifnull(x.value, 90) + 0)`
+  const isWanted = `(${isKept('s')} OR s.updated_at > ? - ${day})`
+  // Most articles are too new for anyone to lose them. The index knows that without reading the articles, which takes a
+  // phone seconds.
+  const [shortest] = await db.all<{ days: number }>(
+    `SELECT min(iif(${keep} = 0, 36500, ${keep})) AS days FROM (SELECT DISTINCT user_id FROM subscriptions) s
+      LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays'`,
+  )
   const old = `SELECT a.n, a.id, a.published_at AS publishedAt, EXISTS
-      (SELECT 1 FROM subscriptions s WHERE s.feed_id = a.feed_id AND ${isKept('s')}) AS isFollowed FROM articles a
-    WHERE a.n > ? AND NOT EXISTS
+      (SELECT 1 FROM subscriptions s WHERE s.feed_id = a.feed_id AND ${isKept('s')}) AS isFollowed
+    FROM articles a INDEXED BY articles_by_feed
+    WHERE a.n > ? AND (a.published_at <= ? OR a.feed_id NOT IN (SELECT s.feed_id FROM subscriptions s WHERE ${isWanted}))
+    AND NOT EXISTS
       (SELECT 1 FROM marks m WHERE m.article_id = a.id AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL))
     AND NOT EXISTS (SELECT 1 FROM subscriptions s
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays'
-      WHERE s.feed_id = a.feed_id AND (${isKept('s')} OR s.updated_at > ? - ${day}) AND (${keep} = 0 OR a.published_at >
+      WHERE s.feed_id = a.feed_id AND ${isWanted} AND (${keep} = 0 OR a.published_at >
         ? - ${day} * CASE WHEN ifnull(m.read, 0) = 1 OR ifnull(m.muted, 0) = 1 THEN ${keep} ELSE max(365, ${keep}) END
         OR a.published_at >= ifnull((SELECT b.published_at FROM articles b WHERE b.feed_id = a.feed_id
           ORDER BY b.published_at DESC LIMIT 1 OFFSET 9), 0)))
@@ -53,7 +65,7 @@ export async function prune(system: System): Promise<void> {
   let last = 0
   let rows: Old[]
   do {
-    rows = await db.all<Old>(old, [last, time, time])
+    rows = await db.all<Old>(old, [last, time - (shortest?.days ?? 0) * day, time, time, time])
     for (const part of chunk(rows, 30)) {
       const ids = part.map(({ id }) => id)
       const list = marks(ids.length)
@@ -83,10 +95,11 @@ export async function prune(system: System): Promise<void> {
       // Without a trace of the removal, a device that was away for long would bring the feed back.
       params: [now() - traceDays * day],
     },
-    // Its articles are gone, so someone who follows it again needs all of it.
+    // Its articles are gone, so for someone who follows it again it is a new feed.
     {
-      sql: `UPDATE feeds SET etag = NULL, last_modified = NULL, print = NULL
-        WHERE NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND s.deleted = 0)`,
+      sql: `${startAnew} WHERE fetched_at IS NOT NULL AND NOT EXISTS
+        (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND (${isKept('s')} OR s.updated_at > ?))`,
+      params: [now() - day],
     },
     // Another device may have sent them before the feed brings the article here.
     {
@@ -94,6 +107,23 @@ export async function prune(system: System): Promise<void> {
         (SELECT 1 FROM articles a WHERE a.id = ai_texts.article_id)`,
       params: [now() - 14 * day],
     },
+    {
+      sql: `DELETE FROM versions WHERE at < ? AND NOT EXISTS
+        (SELECT 1 FROM articles a WHERE a.id = versions.article_id)`,
+      params: [now() - 30 * day],
+    },
+    // From a clock that was wrong for a moment. Otherwise these articles would count as edited since they were read.
+    ...[
+      ['articles', 'edited_at'],
+      ['marks', 'edited_at'],
+      ['marks', 'here_at'],
+      ['marks', 'text_at'],
+      ['versions', 'at'],
+      ['versions', 'back_at'],
+    ].map(([table, column]) => ({
+      sql: `UPDATE ${table} SET ${column} = ? WHERE ${column} > ?`,
+      params: [time, time],
+    })),
     {
       sql: "DELETE FROM summaries WHERE created_at < CASE WHEN kind = 'visit' THEN ? WHEN deleted = 1 THEN ? END",
       params: [now() - 30 * day, now() - traceDays * day],
@@ -110,5 +140,6 @@ export async function prune(system: System): Promise<void> {
         (SELECT 1 FROM articles a WHERE a.id = marks.article_id)`,
       params: [now() - 180 * day, now() - traceDays * day],
     },
+    ...countAll.map((sql) => ({ sql })),
   ])
 }

@@ -1,20 +1,33 @@
 import {
   type AiState,
+  aboutAi,
   aiRoles,
+  hasOwnService,
+  hasService,
   modelOf,
   type Provider,
   privacyTexts,
   sharedUse,
   useAiTrouble,
   useConnect,
+  useDisconnect,
   useModelChoice,
 } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
-import { number, plural, t } from '@flugpost/app/language'
+import { number, t } from '@flugpost/app/language'
 import { problemWith } from '@flugpost/app/languages'
 import { choices, useSettings } from '@flugpost/app/settings'
 import type { AiRole } from '@flugpost/core'
-import { CloudUpload, Laptop, Plus, ShieldAlert, Smartphone, Trash2, UserRound } from 'lucide-react'
+import {
+  Check,
+  CloudUpload,
+  Laptop,
+  Plus,
+  ShieldAlert,
+  Smartphone,
+  Trash2,
+  UserRound,
+} from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import {
   Button,
@@ -22,13 +35,13 @@ import {
   Dialog,
   Field,
   IconButton,
-  Loading,
   Switch,
   TextArea,
   useConfirm,
   useDraft,
   WebLink,
 } from '../../ui/index.tsx'
+import { Waiting } from '../../ui/Waiting.tsx'
 import { DeviceAi } from './DeviceAi.tsx'
 import { Section } from './parts.tsx'
 
@@ -42,7 +55,7 @@ const privacyIcons: Record<Provider['privacy'], ReactNode> = {
 
 const Privacy = ({ kind }: { kind: Provider['privacy'] }) => (
   <span
-    className={`inline-flex items-center gap-1.5 text-sm [&_svg]:size-4 ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
+    className={`inline-flex items-center gap-1.5 text-sm [&_svg]:size-4 [&_svg]:flex-none ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
   >
     {privacyIcons[kind]} {t(privacyTexts[kind])}
   </span>
@@ -55,58 +68,36 @@ export function Ai() {
   const run = useRun()
   const [adding, setAdding] = useState<Provider | 'choose'>()
   const trouble = useAiTrouble()
-  if (!ai || !settings) return <Loading />
+  if (!ai || !settings) return <Waiting for={['ai.state', 'settings.get']} />
   const ready = Boolean(ai.ready.texts || ai.ready.chat)
+  const isConnected = ready || hasOwnService(ai)
   const isServerOwner = me?.host === 'server' && me.role === 'owner'
-  // The AI of a phone has nothing to count.
-  const isCounted = [...ai.own.connections, ...ai.shared.connections].some(
-    ({ isDevice }) => !isDevice,
-  )
-  const hasOwn = ai.own.connections.some(({ isDevice }) => !isDevice)
   return (
     <>
       <DeviceAi />
-      <Section
-        title={t('Your AI')}
-        about={t(
-          ai.shared.connections.length > 0
-            ? 'You can use what your administrator shares, or connect an AI of your own. Keys stay on this server or device.'
-            : ready && !isCounted
-              ? 'The assistant and the big summaries need a larger AI: a free service, a program on your computer or your own API key. Keys stay on this server or device.'
-              : hasOwn && !ready
-                ? 'AI is off. Choose below which model does what.'
-                : 'AI is off until you connect one. You can use a free service, a program on your computer or your own API key. Keys stay on this server or device.',
-        )}
-      >
+      <Section title={t('Your AI')} about={aboutAi(ai, me?.host === 'server')}>
         <Connections state={ai} shared={false} />
         {trouble && <p className="py-3 text-alert">{trouble}</p>}
         {ai.shared.connections.length > 0 && (
           <p className="py-3 text-muted text-[0.9375rem]">
-            {t('Shared by your administrator: {names}', {
+            {t('Shared with everyone: {names}', {
               names: ai.shared.connections.map(({ name }) => name).join(', '),
             })}
             {sharedUse(ai) && <span className="block">{sharedUse(ai)}</span>}
           </p>
         )}
         <Button
-          look={ready ? 'line' : 'solid'}
+          look={isConnected ? 'line' : 'solid'}
           className="mt-3"
           onClick={() => setAdding('choose')}
         >
           <Plus className="size-4" /> {t('Connect an AI')}
         </Button>
       </Section>
-      {(ready || hasOwn) && (
-        <Section title={t('Which model does what')}>
-          {aiRoles.map((entry) => (
-            <RolePicker key={entry.role} {...entry} state={ai} shared={false} />
-          ))}
-        </Section>
-      )}
       {ready && (
         <>
           <Wishes hasChat={Boolean(ai.ready.chat)} />
-          {isCounted && (
+          {hasService(ai) && (
             <Section title={t('Limit')}>
               <Choice
                 label={t('Stop for the month after')}
@@ -114,13 +105,20 @@ export function Ai() {
                   n: number(ai.used),
                 })}
                 value={settings.ai.monthlyTokens}
-                options={choices.tokens()}
+                options={choices.tokens(settings.ai.monthlyTokens)}
                 onChange={(monthlyTokens) => void set({ ai: { monthlyTokens } })}
               />
               <Usage rows={ai.usage} />
             </Section>
           )}
         </>
+      )}
+      {isConnected && (
+        <Section title={t('Which model does what')}>
+          {aiRoles.map((entry) => (
+            <RolePicker key={entry.role} {...entry} state={ai} shared={false} />
+          ))}
+        </Section>
       )}
       {isServerOwner && (
         <Section
@@ -137,7 +135,7 @@ export function Ai() {
               label={t('Limit for each person')}
               hint={t('For each month. Someone who reached it can connect an AI of their own.')}
               value={ai.shared.monthlyTokens}
-              options={choices.tokens()}
+              options={choices.tokens(ai.shared.monthlyTokens)}
               onChange={(monthlyTokens) => void run('ai.limitShared', { monthlyTokens })}
             />
           )}
@@ -155,10 +153,12 @@ export function Ai() {
 }
 
 function Connections({ state, shared }: { state: AiState; shared: boolean }) {
-  const run = useRun()
+  const disconnect = useDisconnect(state, shared)
   const [dialog, confirm] = useConfirm()
   // The AI of this phone has a place of its own above.
-  const list = (shared ? state.shared : state.own).connections.filter(({ isDevice }) => !isDevice)
+  const { connections, roles } = shared ? state.shared : state.own
+  const list = connections.filter(({ isDevice }) => !isDevice)
+  const used = new Set(Object.values(roles).map((role) => role?.connection))
   if (list.length === 0)
     return shared ? <p className="py-2 text-muted">{t('Nothing is shared yet.')}</p> : null
   return (
@@ -169,6 +169,9 @@ function Connections({ state, shared }: { state: AiState; shared: boolean }) {
           <div key={connection.id} className="feed-row">
             <div className="min-w-0 flex-1">
               <div className="font-semibold">{connection.name}</div>
+              {!used.has(connection.id) && (
+                <div className="text-muted text-sm">{t('Not in use')}</div>
+              )}
               {provider && <Privacy kind={provider.privacy} />}
             </div>
             <IconButton
@@ -179,7 +182,7 @@ function Connections({ state, shared }: { state: AiState; shared: boolean }) {
                   text: t('The key is deleted. Texts written so far stay.'),
                   action: t('Disconnect'),
                 })
-                if (yes) await run('ai.disconnect', { id: connection.id, shared })
+                if (yes) await disconnect(connection)
               }}
             >
               <Trash2 className="size-[1.1rem]" />
@@ -242,7 +245,7 @@ function PickModel({
   onClose: () => void
 }) {
   const choice = useModelChoice(role, state, shared)
-  const { connections, models } = choice
+  const { connections, rows, isUnknown, hint } = choice
   return (
     <Dialog title={title} open onClose={onClose}>
       <form
@@ -262,61 +265,51 @@ function PickModel({
               options={connections.map(({ id, name }) => [id, name])}
               onChange={choice.setConnection}
             />
-            {choice.hasModels && models.length > 0 && models.length <= 40 && (
-              <Choice
-                label={t('Model')}
-                value={choice.model}
-                options={[
-                  ['', t('The usual one')],
-                  ...[...new Set([choice.model, ...models])]
-                    .filter(Boolean)
-                    .map((name): [string, string] => [name, name]),
-                ]}
-                onChange={choice.setModel}
-              />
-            )}
-            {choice.hasModels && (models.length === 0 || models.length > 40) && (
+            {choice.hasModels && (
               <>
-                {/* With its cross, one click shows all models instead of the ones like the current name. */}
                 <Field
-                  type="search"
                   label={t('Model')}
-                  list="models"
-                  placeholder={choice.loading ? t('Loading the models') : t('The usual one')}
+                  placeholder={choice.placeholder}
                   value={choice.model}
                   spellCheck={false}
                   autoCapitalize="none"
-                  hint={
-                    choice.problem ??
-                    (models.length > 0
-                      ? plural(
-                          models.length,
-                          '{n} model to choose from',
-                          '{n} models to choose from',
-                        )
-                      : undefined)
-                  }
-                  onChange={(event) => choice.setModel(event.target.value)}
+                  hint={hint}
+                  onChange={(event) => choice.type(event.target.value)}
                 />
-                <datalist id="models">
-                  {models.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
+                {rows.length > 0 && (
+                  <div className="choices !p-1">
+                    {rows.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        className="menu-item"
+                        aria-pressed={name === choice.model}
+                        onClick={() => choice.setModel(name)}
+                      >
+                        <span className="wrap-anywhere min-w-0 flex-1">
+                          {name || t('The usual one')}
+                        </span>
+                        {name === choice.model && <Check className="size-4 flex-none" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </>
             )}
           </>
         )}
-        <div className="flex justify-end gap-2">
-          {choice.isOn && (
-            <Button onClick={async () => (await choice.switchOff()) && onClose()}>
-              {t('Switch off')}
+        {choice.connection && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {choice.isOn && (
+              <Button onClick={async () => (await choice.switchOff()) && onClose()}>
+                {t(choice.hasStandIn ? 'The same as for titles' : 'Switch off')}
+              </Button>
+            )}
+            <Button look="solid" type="submit">
+              {t(isUnknown ? 'Use it anyway' : 'Use it')}
             </Button>
-          )}
-          <Button look="solid" type="submit" disabled={!choice.connection}>
-            {t('Use this model')}
-          </Button>
-        </div>
+          </div>
+        )}
       </form>
     </Dialog>
   )
@@ -340,7 +333,7 @@ function Wishes({ hasChat }: { hasChat: boolean }) {
     <Section
       title={t('What AI changes')}
       about={t(
-        'Everything AI writes is marked, and the original is one click away. Folders and feeds can have their own choices.',
+        'Everything AI writes is marked, and you can always see the original. Folders and feeds can have their own choices.',
       )}
     >
       <Choice
@@ -364,15 +357,13 @@ function Wishes({ hasChat }: { hasChat: boolean }) {
       )}
       <Field
         className="py-3"
-        label={t('Rewrite other languages into')}
-        hint={t(
-          'Titles and summaries in other languages appear in yours. Empty leaves them as they are.',
-        )}
+        label={t('Translate titles and summaries into')}
+        hint={t('Leave it empty to keep them as they are.')}
         placeholder={t('For example English')}
         {...language}
       />
       <Switch
-        label={t('Translate whole articles')}
+        label={t('Translate whole articles too')}
         hint={
           problem ??
           t(
@@ -402,7 +393,9 @@ function Usage({ rows }: { rows: AiState['usage'] }) {
       <thead>
         <tr>
           <th scope="col">{t('Model')}</th>
-          <th scope="col">{t('For')}</th>
+          <th scope="col" className="max-sm:hidden">
+            {t('For')}
+          </th>
           <th scope="col">{t('Tokens')}</th>
           {hasCosts && <th scope="col">{t('Cost')}</th>}
         </tr>
@@ -410,10 +403,11 @@ function Usage({ rows }: { rows: AiState['usage'] }) {
       <tbody>
         {rows.map((row) => (
           <tr key={`${row.model} ${row.purpose}`}>
-            <th scope="row" className="break-all">
+            <th scope="row" className="wrap-anywhere">
               {row.model}
+              <span className="block text-muted text-sm sm:hidden">{t(row.purpose)}</span>
             </th>
-            <td>{t(row.purpose)}</td>
+            <td className="max-sm:hidden">{t(row.purpose)}</td>
             <td>{number(row.input + row.output)}</td>
             {hasCosts && (
               <td>{row.cost > 0 ? `$${row.cost.toFixed(row.cost < 0.1 ? 4 : 2)}` : ''}</td>
@@ -424,6 +418,8 @@ function Usage({ rows }: { rows: AiState['usage'] }) {
     </table>
   )
 }
+
+const showAgain = (place: Element | null) => place?.scrollIntoView({ block: 'center' })
 
 function Connect({
   state,
@@ -439,28 +435,36 @@ function Connect({
   onClose: () => void
 }) {
   const provider = typeof open === 'object' ? open : undefined
+  /** Whoever goes back to compare finds the list where they left it. */
+  const [last, setLast] = useState<string>()
   return (
     <Dialog
       wide={!provider}
-      title={provider ? t('Connect {name}', { name: provider.name }) : t('Connect an AI')}
+      title={
+        !provider
+          ? t('Connect an AI')
+          : provider.id === 'custom'
+            ? t('Connect another service')
+            : t('Connect {name}', { name: provider.name })
+      }
       open={Boolean(open)}
       onClose={onClose}
+      onBack={provider && (() => onChoose('choose'))}
     >
       {provider ? (
-        <ConnectForm
-          provider={provider}
-          canShare={canShare}
-          onBack={() => onChoose('choose')}
-          onClose={onClose}
-        />
+        <ConnectForm provider={provider} canShare={canShare} onClose={onClose} />
       ) : (
         <div className="grid gap-2.5 sm:grid-cols-2">
           {state.providers.map((entry) => (
             <button
               key={entry.id}
               type="button"
+              ref={entry.id === last ? showAgain : undefined}
               className="provider"
-              onClick={() => onChoose(entry)}
+              onClick={() => {
+                setLast(entry.id)
+                onChoose(entry)
+              }}
             >
               <span className="font-semibold">{entry.name}</span>
               <span className="text-muted text-sm leading-snug">{t(entry.hint)}</span>
@@ -478,12 +482,10 @@ function Connect({
 function ConnectForm({
   provider,
   canShare,
-  onBack,
   onClose,
 }: {
   provider: Provider
   canShare: boolean
-  onBack: () => void
   onClose: () => void
 }) {
   const form = useConnect(provider)
@@ -508,8 +510,8 @@ function ConnectForm({
           label={t('Address')}
           inputMode="url"
           autoCapitalize="none"
-          required={provider.id === 'custom'}
-          placeholder="https://"
+          required={form.hasToTypeUrl}
+          placeholder={form.urlExample}
           value={form.baseUrl}
           spellCheck={false}
           onChange={(event) => change({ baseUrl: event.target.value })}
@@ -528,7 +530,7 @@ function ConnectForm({
       )}
       {form.takesKey && (
         <Field
-          label={t('API key')}
+          label={provider.keyUrl ? t('API key') : t('{label} (optional)', { label: t('API key') })}
           type="password"
           autoComplete="off"
           required={Boolean(provider.keyUrl)}
@@ -549,12 +551,9 @@ function ConnectForm({
           {form.problem}
         </p>
       )}
-      <div className="flex justify-between gap-2">
-        <Button onClick={onBack}>{t('Back')}</Button>
-        <Button look="solid" type="submit" busy={form.busy}>
-          {t(form.busy ? 'Trying it out' : 'Connect')}
-        </Button>
-      </div>
+      <Button look="solid" type="submit" busy={form.busy} className="justify-self-end">
+        {t(form.busy ? 'Trying it out' : 'Connect')}
+      </Button>
     </form>
   )
 }

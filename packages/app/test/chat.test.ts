@@ -17,7 +17,7 @@ test('a chat never shows anything twice or not at all while an answer gets store
   const old = [message('1', 'user', 'Hello'), message('2', 'assistant', 'Hi')]
   const asked = [...old, message('3', 'user', 'Hello')]
   const answered = [...asked, message('4', 'assistant', 'Hi again')]
-  const live: Live = { key: 1, question: 'Hello', before: 1, answers: [], isBusy: true }
+  const live: Live = { question: 'Hello', before: 1, answers: [], isBusy: true }
   const answers = [{ id: '4', text: 'Hi again' }]
 
   // The same question is asked again, and an empty answer stands for the one to come.

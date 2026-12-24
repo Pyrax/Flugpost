@@ -184,17 +184,26 @@ test('tells when an answer is not complete', async () => {
   for (const isCut of [true, undefined]) expect((await send('Hi'))?.isCut).toBe(isCut)
 })
 
-test('keeps a question that got no answer, and asks it again without a copy', async () => {
-  const replies = [new Response('', { status: 500 }), said('Hello')]
+test('keeps a question for which something was done already, and asks it again without a copy', async () => {
+  const look = {
+    choices: [{ message: { tool_calls: [{ id: 'c', function: run('feeds.list') }] } }],
+  }
+  const refused = () => new Response('', { status: 500 })
+  const replies = [look, refused(), refused(), said('Nothing yet.')]
   const { client, send } = await connected('mistral', { reply: () => replies.shift() as object })
-  await expect(send('Hi')).rejects.toThrow('has a problem')
+  await expect(send('Which feeds?')).rejects.toThrow('has a problem')
   const [chat] = await client.call('chat.list', {})
-  const read = () => client.call('chat.get', { id: chat?.id ?? '' })
-  expect(await read()).toMatchObject({ isUnanswered: true, messages: [{ text: 'Hi' }] })
-  await send('Hi', chat?.id)
-  expect(await read()).toMatchObject({
+  const read = async () => {
+    const { isUnanswered, messages } = await client.call('chat.get', { id: chat?.id ?? '' })
+    return { isUnanswered, texts: messages.map(({ text }) => text) }
+  }
+  expect(await read()).toEqual({ isUnanswered: true, texts: ['Which feeds?', ''] })
+  await expect(send('Which feeds?', chat?.id)).rejects.toThrow('has a problem')
+  expect(await read()).toEqual({ isUnanswered: true, texts: ['Which feeds?', ''] })
+  await send('Which feeds?', chat?.id)
+  expect(await read()).toEqual({
     isUnanswered: false,
-    messages: [{ text: 'Hi' }, { text: 'Hello' }],
+    texts: ['Which feeds?', '', 'Nothing yet.'],
   })
 })
 

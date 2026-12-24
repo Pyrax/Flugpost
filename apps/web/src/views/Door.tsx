@@ -1,5 +1,6 @@
 import { t } from '@flugpost/app/language'
 import { type FormEvent, useEffect, useState } from 'react'
+import { isTouch } from '../app/platform.ts'
 import { navigate, useRoute } from '../app/router.ts'
 import { Button, Field } from '../ui/index.tsx'
 import { Front } from './Front.tsx'
@@ -169,6 +170,8 @@ function Form({
   const [code, setCode] = useState(codeFromLink)
   const [problem, setProblem] = useState<string>()
   const [busy, setBusy] = useState(false)
+  // A finger would bring up the keyboard with it.
+  const first = isTouch() ? '' : withCode && !codeFromLink ? 'code' : withName ? 'name' : 'password'
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
@@ -188,6 +191,7 @@ function Form({
           label={t('Setup code')}
           hint={t('It is in the log of your server.')}
           autoComplete="off"
+          autoFocus={first === 'code'}
           required
           value={code}
           onChange={(event) => setCode(event.target.value)}
@@ -201,6 +205,7 @@ function Form({
           label={t('User name')}
           autoComplete="username"
           autoCapitalize="none"
+          autoFocus={first === 'name'}
           required
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -210,6 +215,7 @@ function Form({
         label={t('Password')}
         type="password"
         autoComplete={newPassword ? 'new-password' : 'current-password'}
+        autoFocus={first === 'password'}
         hint={newPassword ? t('At least 10 characters') : undefined}
         minLength={newPassword ? 10 : undefined}
         required
