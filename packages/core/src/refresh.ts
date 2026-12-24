@@ -17,6 +17,7 @@ import { NoServer } from './mail/wire.ts'
 import { hostIn, isOnline } from './online.ts'
 import { longestKeep } from './prune.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
+import { troubleKey } from './settings.ts'
 import { sentDays } from './snapshot.ts'
 import { compareArticles, type Found, type Round, storeArticles } from './storing.ts'
 
@@ -149,17 +150,23 @@ async function forgive(system: System, desk: Desk): Promise<void> {
 }
 
 /**
- * After a round without a network, the feeds wait for some minutes. One small question tells whether it is back, and
- * then they are due at once.
+ * After a round without a network, the feeds wait for some minutes, and so does what needs an AI or another service.
+ * One small question tells whether the network is back, and then everything is due at once.
  */
 export async function lookForNetwork(system: System): Promise<void> {
   const { db, now } = system
   if (!cutOff.has(db) || !(await isOnline(system, new Set()))) return
   cutOff.delete(db)
-  await db.run(
-    'UPDATE feeds SET next_fetch_at = min(next_fetch_at, ?) WHERE error = ? AND failures = 0',
-    [now(), noAnswer],
-  )
+  await db.batch([
+    {
+      sql: 'UPDATE feeds SET next_fetch_at = min(next_fetch_at, ?) WHERE error = ? AND failures = 0',
+      params: [now(), noAnswer],
+    },
+    {
+      sql: `UPDATE settings SET value = json_set(value, '$.until', 0) WHERE key LIKE ? AND value <> 'null'`,
+      params: [troubleKey('%')],
+    },
+  ])
 }
 
 /**
