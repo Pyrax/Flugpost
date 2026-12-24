@@ -97,7 +97,8 @@
     position: absolute;
     inset: 0;
     will-change: transform;
-    animation: float 16s ease-in-out infinite alternate;
+    /* It comes to rest after a minute. A window that nobody touches should not go on drawing. */
+    animation: float 16s ease-in-out 4 alternate;
   }
   .ship > img,
   .ship-board canvas {
@@ -168,7 +169,7 @@
     font-size: clamp(2.6rem, 1rem + 4.1vw, 5.4rem);
     line-height: 0.96;
     /* Room for the lower ends of letters, which reach out of such narrow lines. */
-    padding-bottom: 0.22em;
+    padding-bottom: 0.14em;
   }
   @media (hover: hover) {
     .story-lead:hover .story-title {

@@ -2,11 +2,11 @@ import { t } from '@flugpost/app/language'
 import { Component, type ComponentType, type JSX, lazy, type ReactNode, useState } from 'react'
 import { Problem } from '../ui/index.tsx'
 
-type Load<Props> = () => Promise<ComponentType<Props>>
+export type Load<Props> = () => Promise<ComponentType<Props>>
 const parts: (() => Promise<unknown>)[] = []
 
 /** Once it is here it shows at once, which a lazy component of React never does the first time. */
-function part<Props extends object>(load: Load<Props>) {
+export function part<Props extends object>(load: Load<Props>) {
   let ready: ComponentType<Props> | undefined
   let loading: Promise<{ default: ComponentType<Props> }> | undefined
   const get = () => {
@@ -39,6 +39,7 @@ export const Feeds = part(() => import('../views/Feeds.tsx').then((m) => m.Feeds
 export const FeedTools = part(() => import('../views/Feeds.tsx').then((m) => m.FeedTools))
 export const FolderDialog = part(() => import('../views/Folder.tsx').then((m) => m.FolderDialog))
 export const FolderTools = part(() => import('../views/Folder.tsx').then((m) => m.FolderTools))
+export const Confirm = part(() => import('../views/Confirm.tsx').then((m) => m.Confirm))
 export const MailWindow = part(() => import('../views/Mail.tsx').then((m) => m.MailWindow))
 export const SettingsView = part(() =>
   import('../views/settings/index.tsx').then((m) => m.SettingsView),

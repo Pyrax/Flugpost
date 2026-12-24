@@ -18,7 +18,7 @@ interface Held {
   y: number
 }
 /** The article that was held, or clicked with the right button in the desktop app. */
-const held = store<Held | undefined>(undefined)
+export const held = store<Held | undefined>(undefined)
 
 const holdTime = 450
 const steady = 10
@@ -98,24 +98,30 @@ function useHold(): void {
   }, [])
 }
 
-/** For whoever wants articles on their website, a tap in a list or on Home leads there and not into the reader. */
+/**
+ * For whoever wants articles on their website, a click in a list or on Home leads there and not into the reader. In the
+ * desktop app the middle button does so too, where a browser would open a new tab.
+ */
 function useWebsites(isOn: boolean): void {
   const actions = useArticleActions()
   const latest = useRef(actions)
   latest.current = actions
   useEffect(() => {
-    if (!isOn) return
     const onClick = (event: MouseEvent) => {
       const { target, defaultPrevented, button, ctrlKey, metaKey, shiftKey } = event
-      if (defaultPrevented || button !== 0 || ctrlKey || metaKey || shiftKey) return
+      const isNewTab = button === 1 || ctrlKey || metaKey
+      const leads = isNewTab ? platform().kind === 'desktop' : isOn && button === 0 && !shiftKey
+      if (defaultPrevented || !leads) return
       const link = target instanceof Element ? target.closest('.row, .story') : null
       const article = articleAt(link)
       if (!article?.url) return
       event.preventDefault()
       latest.current.openOriginal(article)
     }
-    document.addEventListener('click', onClick, { capture: true })
-    return () => document.removeEventListener('click', onClick, { capture: true })
+    const listeners = new AbortController()
+    for (const kind of ['click', 'auxclick'] as const)
+      document.addEventListener(kind, onClick, { capture: true, signal: listeners.signal })
+    return () => listeners.abort()
   }, [isOn])
 }
 

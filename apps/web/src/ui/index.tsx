@@ -131,25 +131,31 @@ export function Dialog({
   open,
   onClose,
   wide,
+  stays,
   children,
 }: {
   title: string
   open: boolean
   onClose: () => void
   wide?: boolean
+  /** For something that is never shown again. A click beside it does not close it. */
+  stays?: boolean
   children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   /** Selecting text may start inside and end beside the dialog. */
   const isBeside = useRef(false)
+  /** What someone has typed would be lost with a click beside it. */
+  const hasWords = useRef(false)
   useEffect(() => {
     if (open && !dialog.current?.open) {
+      hasWords.current = false
       dialog.current?.showModal()
       // The browser would choose the button that closes it. On a phone a field would open the keyboard over the text.
       if (matchMedia('(pointer: fine)').matches)
         dialog.current
           ?.querySelector<HTMLElement>(
-            'input:not([type]), input[type="text"], input[type="email"]:enabled, input[type="url"], input[type="password"], input[type="search"], textarea',
+            '[data-first], input:not([type]), input[type="text"], input[type="email"]:enabled, input[type="url"], input[type="password"], input[type="search"], textarea',
           )
           ?.focus()
     }
@@ -169,8 +175,12 @@ export function Dialog({
       className={cx('dialog', wide && 'dialog-wide')}
       // A question inside of it tells this one when it closes too.
       onClose={(event) => event.target === event.currentTarget && onClose()}
+      onInput={() => {
+        hasWords.current = true
+      }}
       onPointerDown={(event) => {
-        isBeside.current = event.target === event.currentTarget
+        const canClose = !stays && !hasWords.current
+        isBeside.current = canClose && event.target === event.currentTarget
       }}
       // Closing it earlier would let the tap go through to what lies below.
       onClick={(event) => {
