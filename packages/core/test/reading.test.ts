@@ -728,17 +728,18 @@ test('a rule reaches every article, however many there are', async () => {
       [alpha]: rss('Alpha', [
         ...Array.from({ length: 4500 }, (_, index) => ({ title: `Story ${index}`, age: 1 })),
         { title: 'Celebrity gossip', age: 300 },
+        { title: '東京で大雪', age: 301 },
       ]),
     },
     { kind: 'phone' },
   )
   const { id } = await client.call('feeds.add', { url: alpha })
-  const gossip = async () =>
-    (await client.call('articles.list', { query: 'gossip' })).articles.length
-  expect(await gossip()).toBe(1)
-  const rule = { kind: 'mute', name: 'Gossip', spec: { terms: ['gossip'] } } as const
+  const old = async () =>
+    (await client.call('articles.list', { query: 'gossip OR 大雪' })).articles.length
+  expect(await old()).toBe(2)
+  const rule = { kind: 'mute', name: 'Old', spec: { terms: ['gossip', '大雪'] } } as const
   const { id: ruleId } = await client.call('rules.save', rule)
-  expect(await gossip()).toBe(0)
+  expect(await old()).toBe(0)
   const everything = await client.call('rules.save', {
     id: ruleId,
     spec: { terms: [], feeds: [id] },

@@ -1,4 +1,5 @@
 import { breathe } from './breathe.ts'
+import { dense } from './content/dense.ts'
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
 import { chunk, runAll } from './db.ts'
@@ -107,6 +108,9 @@ async function* hiddenOnes(
   }
 }
 
+/** What the database finds however it is written: Latin letters, and those that have no capitals. */
+const plainWords = new RegExp(`[a-z0-9]{2,}|[${dense}]+`, 'gi')
+
 /**
  * Finds at least every article with a word of these rules, or in the feeds of one without words, so that only few have to
  * be read. Returns nothing when a rule has no plain word to look for, only a pattern.
@@ -131,7 +135,7 @@ function roughly(specs: RuleSpec[]): Filter | undefined {
       term.startsWith('/')
         ? undefined
         : term
-            .match(/[a-z0-9]{2,}/gi)
+            .match(plainWords)
             ?.toSorted((a, b) => b.length - a.length)[0]
             // A plural also finds the singular, see `forms`.
             ?.replace(/(?<=..)(?:ies|s|y)$/i, ''),
