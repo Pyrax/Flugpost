@@ -163,6 +163,20 @@ test('says so when the assistant gets nothing, and the chat goes on', async () =
   expect(contents.every(Boolean)).toBe(true)
 })
 
+test('says so when something other than an AI answers, or only half of it arrives', async () => {
+  const headers = { 'Content-Type': 'text/event-stream' }
+  const cases: [Response, string][] = [
+    [new Response('<!doctype html>Please sign in'), 'not like an AI'],
+    [new Response(''), 'not like an AI'],
+    [Response.json(null), 'not like an AI'],
+    [new Response('data: {"choices":[]}\n\ndata: {"choi', { headers }), 'broke off its answer'],
+  ]
+  for (const [answer, problem] of cases) {
+    const { send } = await connected('mistral', { reply: () => answer })
+    await expect(send('Hi')).rejects.toThrow(problem)
+  }
+})
+
 test('keeps a question that got no answer, and asks it again without a copy', async () => {
   const replies = [new Response('', { status: 500 }), said('Hello')]
   const { client, send } = await connected('mistral', { reply: () => replies.shift() as object })

@@ -115,6 +115,23 @@ export async function send({ host }: System, url: string, init: RequestInit): Pr
   }
 }
 
+export const strange = (name = 'The AI service') =>
+  new UserError(`${name} answered, but not like an AI. Check the address.`)
+
+/** What a service sent. Behind a wrong address, or before someone has signed in to a network, it is a web page. */
+export function answerIn(text: string, name?: string): object {
+  const answer = parseJson(text)
+  if (typeof answer !== 'object' || answer === null) throw strange(name)
+  return answer
+}
+
+export async function readAnswer(response: Response, name?: string): Promise<object> {
+  const text = await response.text().catch(() => {
+    throw brokenOff()
+  })
+  return answerIn(text, name)
+}
+
 /** Tells in words what a refusal means. */
 export function problemOf(status: number, detail: string): UserError {
   const known = meanings.find(([codes, words]) => codes.includes(status) && words.test(detail))

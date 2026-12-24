@@ -1,5 +1,5 @@
 import { type Context, UserError } from '../context.ts'
-import { problemOf } from './answer.ts'
+import { problemOf, readAnswer, strange } from './answer.ts'
 import { connect } from './anthropic.ts'
 import type { AiRole, Connection, Service } from './connections.ts'
 import { detailOf, headersOf, urlBeside, urlOf } from './openai.ts'
@@ -63,23 +63,15 @@ async function listOpenAi(context: Context, target: Service): Promise<string[]> 
     if (check?.status === 401 || check?.status === 403) throw refusal(provider, check.status)
   }
   const response = await request(context, target, urlOf(target, '/models'))
-  const body = (await jsonOf(response, provider)) as
+  const body = (await readAnswer(response, provider.name)) as
     | { data?: { id: string; type?: string }[]; error?: unknown }
     | { id: string }[]
   // Together sends the list without anything around it.
   if (Array.isArray(body)) return namesIn(body)
   // LM Studio answers 200 with an error to an address it does not know.
-  if (body.error) throw strange(provider)
+  if (body.error) throw strange(provider.name)
   return namesIn(body.data ?? [])
 }
-
-const strange = ({ name }: Provider) =>
-  new UserError(`${name} answered, but not like an AI. Check the address.`)
-
-const jsonOf = (response: Response, provider: Provider): Promise<unknown> =>
-  response.json().catch((error) => {
-    throw error instanceof SyntaxError ? strange(provider) : error
-  })
 
 const namesIn = (list: { id: string; type?: string }[]): string[] =>
   list
@@ -93,17 +85,19 @@ const noWriter = /\/(clef|clairic|llama-guard)\b/
 async function listCloudflare(context: Context, target: Service): Promise<string[]> {
   const url = urlBeside(target, '/models/search?task=Text%20Generation&per_page=100')
   const response = await request(context, target, url)
-  const { result } = (await response.json()) as { result?: { name: string }[] }
+  const { result } = (await readAnswer(response, target.provider.name)) as {
+    result?: { name: string }[]
+  }
   return (result ?? []).map(({ name }) => name).filter((name) => !noWriter.test(name))
 }
 
 /** Only Ollama's own list says what a model can do, and whether it runs at ollama.com instead of here. */
 async function listOllama(context: Context, target: Service): Promise<string[]> {
   const response = await request(context, target, urlBeside(target, '/api/tags'))
-  const { models } = (await jsonOf(response, target.provider)) as {
+  const { models } = (await readAnswer(response, target.provider.name)) as {
     models?: { name: string; remote_host?: string; capabilities?: string[] }[] | null
   }
-  if (models === undefined) throw strange(target.provider)
+  if (models === undefined) throw strange(target.provider.name)
   return (models ?? [])
     .filter(
       ({ name, remote_host, capabilities }) =>

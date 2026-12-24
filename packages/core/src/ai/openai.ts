@@ -1,4 +1,5 @@
 import type { System } from '../context.ts'
+import { isRecord } from '../fields.ts'
 import {
   type Answer,
   brokenOff,
@@ -6,6 +7,7 @@ import {
   parseJson,
   problemOf,
   type Question,
+  readAnswer,
   reported,
   send,
   type ToolCall,
@@ -117,9 +119,12 @@ export async function askOpenAi(
   if (response.headers.get('content-type')?.includes('event-stream') && response.body) {
     for await (const line of linesOf(response.body, question.onSign)) {
       const data = line.startsWith('data:') ? line.slice(5).trim() : ''
-      if (data && data !== '[DONE]') parts.take(JSON.parse(data), question.onText)
+      if (!data || data === '[DONE]') continue
+      const part = parseJson(data)
+      if (!isRecord(part)) throw brokenOff()
+      parts.take(part, question.onText)
     }
-  } else parts.take((await response.json()) as Chunk, question.onText)
+  } else parts.take(await readAnswer(response), question.onText)
 
   const { text, thoughts, calls, usage, isCut } = parts
   return {
