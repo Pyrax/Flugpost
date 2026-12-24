@@ -1,13 +1,13 @@
-import { useData } from '@flugpost/app/data'
+import { useData, useRun } from '@flugpost/app/data'
 import { useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
 import { plural, shortTime, t } from '@flugpost/app/language'
-import { useRefresh } from '@flugpost/app/lists'
+import { useRefresh, useVisit } from '@flugpost/app/lists'
 import type { Feed } from '@flugpost/core'
 import { CircleAlert, Ellipsis, ExternalLink, Trash2, Undo2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { leavePage } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
-import { Button, Dialog, Field, Spinner } from '../ui/index.tsx'
+import { Button, Dialog, Empty, Field, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { FoundFeeds } from './Sources.tsx'
 
@@ -81,6 +81,32 @@ export function FindFeed({ id, small }: { id: string; small?: boolean }) {
       </Button>
       {isOpen && <NewAddress feed={feed} onClose={() => setOpen(false)} />}
     </>
+  )
+}
+
+/** For the page of a feed that is no longer followed. A bookmark leads there with the name of its outlet. */
+export function LeftFeed({ id }: { id: string }) {
+  const run = useRun()
+  const visit = useVisit()
+  const aside = useData('feeds.list').data?.aside?.find((feed) => feed.id === id)
+  const follow = async () => {
+    if ((await run('feeds.restore', { id })) !== false) void visit(id)
+  }
+  return (
+    <Empty
+      title={
+        aside
+          ? t('{name} is set aside', { name: aside.title })
+          : t('You do not follow this feed any more')
+      }
+      action={
+        <Button look="solid" onClick={() => void follow()}>
+          {t(aside ? 'Bring back' : 'Follow it again')}
+        </Button>
+      }
+    >
+      {t('Your bookmarks and notes from it are kept.')}
+    </Empty>
   )
 }
 

@@ -42,6 +42,7 @@ export const Feeds = part(() => import('../views/Feeds.tsx').then((m) => m.Feeds
 export const FeedTools = part(() => import('../views/Feeds.tsx').then((m) => m.FeedTools))
 export const StoppedFeed = part(() => import('../views/Leaving.tsx').then((m) => m.StoppedFeed))
 export const FindFeed = part(() => import('../views/Leaving.tsx').then((m) => m.FindFeed))
+export const LeftFeed = part(() => import('../views/Leaving.tsx').then((m) => m.LeftFeed))
 export const FolderDialog = part(() => import('../views/Folder.tsx').then((m) => m.FolderDialog))
 export const FolderTools = part(() => import('../views/Folder.tsx').then((m) => m.FolderTools))
 export const Confirm = part(() => import('../views/Confirm.tsx').then((m) => m.Confirm))
