@@ -1,0 +1,420 @@
+import { useData } from '@flugpost/app/data'
+import { plural, shortTime, t } from '@flugpost/app/language'
+import {
+  type Mailbox,
+  mailWindow,
+  type Sender,
+  useMailboxForm,
+  useMailChoice,
+} from '@flugpost/app/mail'
+import { toast } from '@flugpost/app/toast'
+import type { Feed } from '@flugpost/core'
+import { hostOf } from '@flugpost/core'
+import { CircleAlert, ExternalLink, Eye, X } from 'lucide-react'
+import { type ReactNode, useId } from 'react'
+import { Button, cx, Dialog, Field, Loading, Select, Spinner, WebLink } from '../ui/index.tsx'
+import { openFeed } from './Sources.tsx'
+
+/** Connects a mailbox, and then asks which of its emails to follow. */
+export function MailWindow() {
+  const now = mailWindow.use()
+  const { data } = useData('mail.list')
+  if (!now) return null
+  const { feed, address } = now
+  const close = () => mailWindow.set(undefined)
+  const id = now.mailbox ?? feed?.mail?.mailbox ?? data?.mailboxes[0]?.id
+  const mailbox = data?.mailboxes.find((one) => one.id === id)
+  const isConnecting = now.isConnecting || !mailbox
+  const title = isConnecting
+    ? t(now.mailbox ? 'Enter the new password' : 'Connect a mailbox')
+    : (feed?.title ?? t('Follow emails'))
+  return (
+    <Dialog title={title} open onClose={close}>
+      {!data ? (
+        <Loading />
+      ) : !data.isPossible ? (
+        <p className="leading-relaxed">
+          {t(
+            'A page in the browser cannot open a mailbox. The apps for Linux and Android can, and so can a server of your own.',
+          )}{' '}
+          <WebLink href="https://github.com/Pyrax/Flugpost#get-it">{t('Get Flugpost')}</WebLink>
+        </p>
+      ) : isConnecting ? (
+        <Connect
+          known={now.mailbox ? mailbox : { address }}
+          isOnServer={data.isOnServer}
+          onDone={(id) => {
+            if (!now.mailbox) return mailWindow.set({ feed, mailbox: id })
+            close()
+            toast(t('The new password works'))
+          }}
+        />
+      ) : (
+        <Choose
+          key={mailbox.id}
+          mailbox={mailbox}
+          mailboxes={data.mailboxes}
+          feed={feed}
+          onDone={close}
+        />
+      )}
+    </Dialog>
+  )
+}
+
+const Mistake = ({ children }: { children: ReactNode }) => (
+  <p role="alert" className="flex items-start gap-2 text-[0.9375rem] text-alert">
+    <CircleAlert className="mt-0.5 size-4 flex-none" /> <span>{children}</span>
+  </p>
+)
+
+function Connect({
+  known,
+  isOnServer,
+  onDone,
+}: {
+  known?: Partial<Mailbox>
+  isOnServer: boolean
+  onDone: (id: string) => void
+}) {
+  const form = useMailboxForm(known, onDone)
+  const { hint } = form
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void form.connect()
+      }}
+    >
+      <p className="leading-relaxed">
+        {t(
+          'Newsletters and other emails can appear among your feeds. You choose which ones. Flugpost only reads: it never deletes, moves or answers anything, and your emails stay unread there.',
+        )}
+      </p>
+      <Field
+        label={t('Email address')}
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        autoCapitalize="none"
+        spellCheck={false}
+        disabled={Boolean(known?.id)}
+        value={form.address}
+        onChange={(event) => form.setAddress(event.target.value)}
+      />
+      {hint && (
+        <p className="rounded-ui bg-raised px-4 py-3 text-[0.9375rem] leading-relaxed">
+          {hint.text}
+          {hint.link && (
+            <WebLink className="mt-1.5 flex items-center gap-1.5" href={hint.link}>
+              {t('Open {site}', { site: hostOf(hint.link) })} <ExternalLink className="size-4" />
+            </WebLink>
+          )}
+        </p>
+      )}
+      {!form.isClosed && (
+        <Field
+          label={hint?.isForApps ? t('App password') : t('Password')}
+          type="password"
+          autoComplete="off"
+          value={form.password}
+          hint={
+            isOnServer
+              ? t(
+                  'It is kept on this server. Whoever runs the server could read it and these emails.',
+                )
+              : t('It stays on this device and is never synced.')
+          }
+          onChange={(event) => form.setPassword(event.target.value)}
+        />
+      )}
+      <details open={form.needsServer || undefined}>
+        <summary className="cursor-pointer text-[0.9375rem]">{t('Server and user name')}</summary>
+        <div className="mt-3 grid gap-3">
+          <Field
+            label={t('Mail server')}
+            hint={t('For IMAP over TLS. Usually found by itself.')}
+            placeholder="imap.example.org"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={form.server}
+            onChange={(event) => form.setServer(event.target.value)}
+          />
+          <Field
+            label={t('User name')}
+            hint={t('Only when it is not your address.')}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={form.user}
+            onChange={(event) => form.setUser(event.target.value)}
+          />
+        </div>
+      </details>
+      {form.problem && <Mistake>{form.problem}</Mistake>}
+      <Button
+        look="solid"
+        type="submit"
+        className="justify-self-end"
+        busy={form.busy}
+        disabled={!form.isComplete}
+      >
+        {t('Connect')}
+      </Button>
+    </form>
+  )
+}
+
+/** No mailbox has this id. */
+const another = 'another'
+
+function Choose({
+  mailbox,
+  mailboxes,
+  feed,
+  onDone,
+}: {
+  mailbox: Mailbox
+  mailboxes: Mailbox[]
+  feed?: Feed
+  onDone: () => void
+}) {
+  const form = useMailChoice(mailbox.id, feed)
+  const { choice, folders, senders } = form
+  return (
+    <form
+      className="grid grid-cols-[minmax(0,1fr)] gap-5"
+      onSubmit={async (event) => {
+        event.preventDefault()
+        const id = await form.follow()
+        if (!id) return
+        onDone()
+        if (feed) toast(t('Saved'))
+        else openFeed(id)
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="field min-w-0">
+          <label htmlFor="mailbox">{t('Mailbox')}</label>
+          <Select
+            id="mailbox"
+            value={mailbox.id}
+            disabled={Boolean(feed)}
+            onChange={({ target: { value } }) =>
+              mailWindow.set(value === another ? { isConnecting: true } : { mailbox: value })
+            }
+          >
+            {mailboxes.map(({ id, address }) => (
+              <option key={id} value={id}>
+                {address}
+              </option>
+            ))}
+            <option value={another}>{t('Another mailbox …')}</option>
+          </Select>
+        </div>
+        <div className="field min-w-0">
+          <label htmlFor="mail-folder">{t('Folder in it')}</label>
+          <Select
+            id="mail-folder"
+            value={choice.folder}
+            onChange={(event) => form.change({ folder: event.target.value })}
+          >
+            {!folders?.some(({ id }) => id === choice.folder) && (
+              <option value={choice.folder}>
+                {choice.folder === 'INBOX' ? t('Inbox') : choice.folder}
+              </option>
+            )}
+            {folders?.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {id.toUpperCase() === 'INBOX' ? t('Inbox') : name}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+      <Words
+        label={t('From')}
+        placeholder={t(choice.from.length > 0 ? 'Or from …' : 'Anyone. Type a name or address.')}
+        list={choice.from}
+        nameOf={(address) =>
+          form.found?.senders.find((sender) => sender.address === address)?.name || address
+        }
+        text={form.sender}
+        onText={form.setSender}
+        onAdd={() => form.addSender()}
+        onRemove={(gone) => form.change({ from: choice.from.filter((one) => one !== gone) })}
+      >
+        {(choice.from.length === 0 || form.sender) && (
+          <Senders senders={senders} onChoose={form.addSender} />
+        )}
+      </Words>
+      <Words
+        label={t('With these words in the subject')}
+        placeholder={t(choice.subject.length > 0 ? 'Or with …' : 'Any subject')}
+        list={choice.subject}
+        text={form.words}
+        onText={form.setWords}
+        onAdd={form.addWords}
+        onRemove={(gone) => form.change({ subject: choice.subject.filter((one) => one !== gone) })}
+      />
+      <Preview form={form} />
+      {!feed && (
+        <Field
+          label={t('Name of the feed')}
+          placeholder={form.usualName}
+          maxLength={200}
+          value={form.name}
+          onChange={(event) => form.setName(event.target.value)}
+        />
+      )}
+      {form.problem && <Mistake>{form.problem}</Mistake>}
+      <Button
+        look="solid"
+        type="submit"
+        className="justify-self-end"
+        busy={form.busy}
+        disabled={Boolean(form.error)}
+      >
+        {feed ? t('Save') : t('Follow')}
+      </Button>
+    </form>
+  )
+}
+
+/** Several words or names, one of which is enough. Enter adds what was typed. */
+function Words({
+  label,
+  placeholder,
+  list,
+  nameOf = (entry) => entry,
+  text,
+  onText,
+  onAdd,
+  onRemove,
+  children,
+}: {
+  label: string
+  placeholder: string
+  list: string[]
+  nameOf?: (entry: string) => string
+  text: string
+  onText: (text: string) => void
+  onAdd: () => void
+  onRemove: (entry: string) => void
+  children?: ReactNode
+}) {
+  const id = useId()
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {list.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5">
+          {list.map((entry) => (
+            <li key={entry} className="chosen" title={entry}>
+              <span className="truncate">{nameOf(entry)}</span>
+              <button
+                type="button"
+                aria-label={t('Remove {name}', { name: nameOf(entry) })}
+                onClick={() => onRemove(entry)}
+              >
+                <X className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input
+        id={id}
+        className="input"
+        placeholder={placeholder}
+        autoCapitalize="none"
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="done"
+        value={text}
+        onChange={(event) => onText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing || !text.trim()) return
+          event.preventDefault()
+          onAdd()
+        }}
+      />
+      {children}
+    </div>
+  )
+}
+
+/** Who wrote to this folder lately, to choose with one tap. */
+function Senders({
+  senders,
+  onChoose,
+}: {
+  senders: Sender[]
+  onChoose: (address: string) => void
+}) {
+  if (senders.length === 0) return null
+  return (
+    <ul
+      aria-label={t('Recent senders')}
+      className="max-h-52 overflow-y-auto rounded-ui border border-line"
+    >
+      {senders.slice(0, 40).map(({ address, name, count }) => (
+        <li key={address} className="border-line not-first:border-t">
+          <button
+            type="button"
+            className="flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-raised"
+            onClick={() => onChoose(address)}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[0.9375rem]">{name || address}</span>
+              {name && <span className="block truncate text-muted text-sm">{address}</span>}
+            </span>
+            <span className="flex-none text-muted text-sm tabular-nums">
+              {plural(count, '{n} email', '{n} emails')}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The newest emails that the feed would have. */
+function Preview({
+  form: { found, error, isLooking },
+}: {
+  form: Pick<ReturnType<typeof useMailChoice>, 'found' | 'error' | 'isLooking'>
+}) {
+  if (error) return <Mistake>{error.message}</Mistake>
+  return (
+    <section
+      aria-label={t('Preview')}
+      aria-busy={isLooking}
+      className="grid min-h-24 content-start gap-2 rounded-ui bg-raised px-4 py-3"
+    >
+      <p className="flex items-center gap-2 text-muted text-sm" role="status">
+        {isLooking ? <Spinner /> : <Eye aria-hidden className="size-4" />}
+        {!found
+          ? t('Looking into the mailbox')
+          : found.found === 0
+            ? t('No email fits yet. New ones appear as soon as they arrive.')
+            : plural(found.found, '{n} email fits', '{n} emails fit')}
+      </p>
+      {found && found.emails.length > 0 && (
+        <ul className={cx('grid gap-1.5 transition-opacity', isLooking && 'opacity-50')}>
+          {found.emails.map(({ subject, from, arrivedAt }) => (
+            <li key={`${arrivedAt} ${subject}`} className="min-w-0 text-[0.9375rem]">
+              <span className="block truncate font-medium" dir="auto">
+                {subject || t('Without a subject')}
+              </span>
+              <span className="block truncate text-muted text-sm">
+                {from} · {shortTime(arrivedAt)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}

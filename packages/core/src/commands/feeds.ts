@@ -241,6 +241,8 @@ const update = command({
       [...params, time, userId, id],
     )
     changed('feeds')
+    // An open email shows at once what is allowed now.
+    if (options?.outside !== undefined || options?.pictures !== undefined) changed('articles')
   },
 })
 

@@ -335,11 +335,24 @@ export const useSetAside = () =>
     n === 1 ? t('{name} set aside', { name }) : t('{n} feeds set aside', { n }),
   )
 
-/** Looks where a feed that no longer works is now, and moves it there or brings it back. */
-export function useNewAddress({ id, title, isAside }: Left, onDone: () => void) {
-  const client = useClient()
+/** Checks a feed again that was set aside or did not work. */
+export function useBringBack() {
   const run = useRun()
   const visit = useVisit()
+  return async ({ id, title }: Left): Promise<boolean> => {
+    if ((await run('feeds.restore', { id })) === false) return false
+    toast(t('{name} is back', { name: title }))
+    void visit(id)
+    return true
+  }
+}
+
+/** Looks where a feed that no longer works is now, and moves it there or brings it back. */
+export function useNewAddress(feed: Left, onDone: () => void) {
+  const { id, isAside } = feed
+  const client = useClient()
+  const run = useRun()
+  const again = useBringBack()
   const [busy, setBusy] = useState<string>()
   const { data } = useQuery({
     ...queryOf(client, 'feeds.trace', { id }),
@@ -351,10 +364,7 @@ export function useNewAddress({ id, title, isAside }: Left, onDone: () => void) 
     /** The address that is being tried right now. */
     busy,
     async bringBack() {
-      if ((await run('feeds.restore', { id })) === false) return
-      onDone()
-      toast(t('{name} is back', { name: title }))
-      await visit(id)
+      if (await again(feed)) onDone()
     },
     async use(url: string) {
       setBusy(url)

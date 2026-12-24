@@ -2,19 +2,32 @@ import { t } from '@flugpost/app/language'
 import { usePictures } from '@flugpost/app/pictures'
 import type { Element } from '@flugpost/core'
 import { ImageDown } from 'lucide-react'
-import { type MouseEvent, type SyntheticEvent, useState } from 'react'
+import { createContext, type MouseEvent, type SyntheticEvent, use, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { isKnown, Spinner, soft } from '../ui/index.tsx'
 
-/** A picture inside an article. Until it may load, a button takes its place and loads it anyway. */
-export function Picture({
+/** What someone decided about all pictures of a text, which then counts more than the settings. */
+export const AllPictures = createContext<'now' | 'none' | undefined>(undefined)
+
+type Shown = Pick<Element, 'src' | 'alt' | 'title' | 'width' | 'height'>
+
+/** A picture inside an article. Where none may load, its description takes its place. */
+export function Picture(picture: Shown) {
+  const all = use(AllPictures)
+  return all === 'none' ? picture.alt : <LoadedPicture {...picture} isWanted={all === 'now'} />
+}
+
+/** Until it may load, a button takes its place and loads it anyway. */
+function LoadedPicture({
   src = '',
   alt = '',
   title,
   width,
   height,
-}: Pick<Element, 'src' | 'alt' | 'title' | 'width' | 'height'>) {
-  const when = usePictures()
+  isWanted,
+}: Shown & { isWanted: boolean }) {
+  const usual = usePictures()
+  const when = isWanted ? 'now' : usual
   // The browser still has what was on the screen before, so it costs nothing to show it again.
   const [isHere, setHere] = useState(() => when !== 'never' && isKnown(src))
   const [isBroken, setBroken] = useState(false)

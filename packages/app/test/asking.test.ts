@@ -144,10 +144,10 @@ test('has a sentence of its own for every change that a person may ask for', () 
     .map(({ name }) => name)
   // Did you add a command that changes something? Then say in src/asking.ts what a person agrees to.
   expect(fallsBack).toEqual([
-    'articles.track',
     'feeds.import',
     'feeds.export',
     'home.visit',
     'notices.see',
+    'articles.track',
   ])
 })

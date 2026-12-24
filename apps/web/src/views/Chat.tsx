@@ -22,6 +22,7 @@ import { softly } from '../app/moves.ts'
 import { isNarrow, isTouch } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
+import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 
@@ -105,7 +106,8 @@ function Chat({ page }: { page?: boolean }) {
             </span>
           </a>
         )}
-        {turns.length === 0 && !isLoading && (
+        {turns.length === 0 && article && isPrivate(article) && <PrivateEmail article={article} />}
+        {turns.length === 0 && !isLoading && !isPrivate(article) && (
           <div className="grid justify-items-start gap-2">
             <p className="head mb-2 text-xl">
               {t(article ? 'Ask about this article' : 'What do you want to know?')}

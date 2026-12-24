@@ -47,7 +47,7 @@ async function hiddenIds({ db, userId }: Context): Promise<((id: unknown) => boo
 
 const closed = () =>
   new UserError(
-    'These emails are private. Only the person can open them for AI and other services, in the settings of the feed.',
+    'These emails are private. AI and other services get them only after that was allowed in the settings of the feed.',
     403,
   )
 
