@@ -136,6 +136,12 @@ export function SummarySettings() {
         }}
       />
       {digests.notify && tellsHere && platform().noticeState() !== 'yes' && <Permission />}
+      <Switch
+        label={t('Show the newest one on Home')}
+        hint={t('Its beginning, until you have looked at it. Only for those written by an AI.')}
+        checked={digests.home}
+        onChange={(home) => void set({ digests: { home } })}
+      />
       <Words
         label={t('Topics')}
         hint={t('Each topic gets its own daily summary when something about it arrived.')}

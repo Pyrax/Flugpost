@@ -8,6 +8,7 @@ const digests = {
   at: '07:00',
   topics: [],
   notify: true,
+  home: true,
 }
 // A Thursday.
 const at = (hours: number) => new Date(2026, 11, 24, hours).getTime()

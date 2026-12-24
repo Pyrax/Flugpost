@@ -18,6 +18,7 @@
   --read: var(--muted);
 }
 .row[data-read="true"] :is(.row-title, .row-excerpt, .meta),
+.teaser[data-read="true"] > *,
 .story[data-read="true"]:not(.story-lead, .story-alert, .story-line)
   :is(.story-title, .story-excerpt, .meta) {
   color: var(--read);
@@ -38,7 +39,7 @@
   padding-inline-start: 1rem;
 }
 .row[data-read="true"]::after,
-.story[data-read="true"] .story-title::before {
+:is(.story, .teaser)[data-read="true"] .story-title::before {
   content: "";
   position: absolute;
   width: 0.3rem;
@@ -52,7 +53,7 @@
   inset-inline-start: 0.45rem;
   color: var(--read);
 }
-.story[data-read="true"] .story-title::before {
+:is(.story, .teaser)[data-read="true"] .story-title::before {
   top: calc(0.5lh - 0.34rem);
   inset-inline-start: 0.33rem;
 }

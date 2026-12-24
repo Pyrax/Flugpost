@@ -12,6 +12,15 @@ const summaryNames: Record<SummaryKind, string> = {
   topic: 'Topic',
 }
 
+const teaserNames: Record<SummaryKind, string> = {
+  visit: 'Briefing',
+  day: 'Summary of the day',
+  week: 'Summary of the week',
+  month: 'Summary of the month',
+  topic: 'Summary about a topic',
+}
+export const teaserName = (kind: SummaryKind) => t(teaserNames[kind])
+
 export type SummaryFilter = 'every' | Exclude<SummaryKind, 'visit'>
 export const summaryFilters = (): [SummaryFilter, string][] => [
   ['every', t('All')],
