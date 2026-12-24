@@ -46,20 +46,19 @@ export function aboutSync({ can }: SyncState): string {
 }
 
 /**
- * Nobody looks into the settings while all seems well. So this tells at the start and after each try, which is once a
- * day, that nothing is synced any more. Not where that is shown anyway.
+ * Nobody looks into the settings while all seems well. So this tells when only the person can make syncing work again:
+ * at the start, and after each try to sign in, which is once a day. Not where that is shown anyway.
  */
-export function useSignedOut(isShown: boolean, open: () => void) {
-  const { data } = useData('sync.state')
-  const triedAt = data?.signedOut ? data.at : undefined
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each try
+export function useSyncStopped(isShown: boolean, open: () => void) {
+  const { at, error, signedOut, isFull } = useData('sync.state').data ?? {}
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a full storage is tried every few minutes
   useEffect(() => {
-    if (!triedAt || isShown) return
-    toast(`${t('Syncing has stopped.')} ${data?.error ?? ''}`, {
+    if (!(signedOut || isFull) || isShown) return
+    toast(`${t('Syncing has stopped.')} ${error}`, {
       tone: 'error',
-      action: { label: t('Sign in again'), run: open },
+      action: signedOut ? { label: t('Sign in again'), run: open } : undefined,
     })
-  }, [triedAt])
+  }, [signedOut ? at : isFull])
 }
 
 /** Where someone can keep a copy that all their devices use. */

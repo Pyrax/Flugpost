@@ -8,7 +8,7 @@ import { copyId, realId } from './id.ts'
 import { pluginsKey } from './plugins.ts'
 import { ruleSpec } from './rules.ts'
 import { indexStatement } from './search.ts'
-import { isRecord, settingsShape } from './settings.ts'
+import { settingRows } from './settings.ts'
 
 /**
  * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password or API key.
@@ -137,14 +137,9 @@ const isPrivate = (key: string) =>
   key === 'news-sent' ||
   // Of two devices in different places, each would write its own again and again.
   key === 'timeZone' ||
+  // A folder of this device.
+  key === 'markdown.folder' ||
   key === pluginsKey
-
-/** The folder for Markdown files is one of this device. The rest of these settings counts for all. */
-function withoutFolder(key: string, value: unknown): unknown {
-  if (key !== 'markdown' || !isRecord(value)) return value
-  const { folder: _, ...rest } = value
-  return rest
-}
 
 /** For so long, devices tell each other what was read. */
 export const sentDays = 120
@@ -216,7 +211,7 @@ export async function takeSnapshot(
       .filter((row) => !isPrivate(row.key))
       .map((row) => ({
         key: row.key,
-        value: withoutFolder(row.key, JSON.parse(row.value)),
+        value: JSON.parse(row.value),
         updatedAt: row.updated_at,
       })),
     rules: rules.map((row) => ({
@@ -333,6 +328,15 @@ export async function mergeSnapshot(
         ).map(({ id }) => id)
       : [],
   )
+  // Two devices can follow a feed without knowing of each other. Then the one that did so first has the name, the folder
+  // and the options that somebody chose, unless the other one changed them since. The second later makes that a choice
+  // on both sides.
+  const isLaterAdd = (one: string, other: string) =>
+    `(${one}.deleted + ${other}.deleted = 0 AND ${one}.updated_at < ${one}.added_at + 1000 AND ${one}.added_at > ${other}.added_at)`
+  const stays = isLaterAdd('excluded', 'subscriptions')
+  const yields = isLaterAdd('subscriptions', 'excluded')
+  const chosen = (column: string) =>
+    `${column} = CASE WHEN ${stays} THEN subscriptions.${column} ELSE excluded.${column} END`
   for (const feed of snapshot.feeds) {
     if (feed.url.includes('#only-')) continue
     const id = feedId(feed.url)
@@ -342,11 +346,11 @@ export async function mergeSnapshot(
     )
     add(
       `INSERT INTO subscriptions (user_id, feed_id, folder_id, title, options, added_at, updated_at, deleted)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
-        title = excluded.title, options = excluded.options, ${later('subscriptions')},
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET ${chosen('folder_id')},
+        ${chosen('title')}, ${chosen('options')}, ${later('subscriptions')} + 1000 * (${stays} OR ${yields}),
         -- A feed that a group assigned stays.
         deleted = CASE WHEN subscriptions.group_id IS NULL THEN excluded.deleted ELSE 0 END
-        WHERE ${isNewer('subscriptions')}`,
+        WHERE ${isNewer('subscriptions')} OR ${yields}`,
       [
         userId,
         id,
@@ -367,22 +371,16 @@ export async function mergeSnapshot(
           WHERE user_id = ? AND feed_id = ? AND folder_id IS NULL AND group_id IS NULL`,
         [folderId, userId, feedId(url)],
       )
-  const settings = new Map(
-    (
-      await db.all<{ key: string; value: string; updated_at: number }>(
-        'SELECT key, value, updated_at FROM settings WHERE user_id = ?',
-        [userId],
-      )
-    ).map((row) => [row.key, { value: JSON.parse(row.value), updatedAt: row.updated_at }]),
-  )
   for (const setting of snapshot.settings) {
-    if (isPrivate(setting.key)) continue
-    const { value, updatedAt } = joinSetting(setting, settings.get(setting.key))
-    add(
-      `INSERT INTO settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE
-        SET value = excluded.value, updated_at = excluded.updated_at WHERE excluded.updated_at > settings.updated_at`,
-      [userId, setting.key, JSON.stringify(value), updatedAt],
-    )
+    // Files of the first versions hold a whole group in one entry.
+    for (const [key, value] of settingRows({ [setting.key]: setting.value })) {
+      if (isPrivate(key)) continue
+      add(
+        `INSERT INTO settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE
+          SET value = excluded.value, updated_at = excluded.updated_at WHERE excluded.updated_at > settings.updated_at`,
+        [userId, key, JSON.stringify(value), setting.updatedAt],
+      )
+    }
   }
   for (const rule of snapshot.rules) {
     const spec = ruleSpec.safeParse(rule.spec)
@@ -552,28 +550,6 @@ export async function mergeSnapshot(
   for (const part of chunk(statements, 60)) await db.batch(part)
   await joinFolders(db, userId, now)
   return (await newest(db, userId)) !== before
-}
-
-type Setting = { value: unknown; updatedAt: number }
-
-/**
- * The later one wins. In a group of settings, that counts for each of them: what only the earlier one knows stays, and
- * then both devices take the result, which is later than what they had.
- */
-function joinSetting(there: Setting & { key: string }, here?: Setting): Setting {
-  const { key } = there
-  const value = withoutFolder(key, there.value)
-  if (!(here && key in settingsShape && isRecord(value) && isRecord(here.value)))
-    return { value, updatedAt: there.updatedAt }
-  const mine = withoutFolder(key, here.value) as Record<string, unknown>
-  const isLater = there.updatedAt > here.updatedAt
-  const [first, last] = isLater ? [mine, value] : [value, mine]
-  const joined = { ...first, ...last }
-  const isMore = Object.keys(joined).length > Object.keys(last).length
-  return {
-    value: 'folder' in here.value ? { ...joined, folder: here.value.folder } : joined,
-    updatedAt: isMore ? Math.max(there.updatedAt, here.updatedAt) + 1 : there.updatedAt,
-  }
 }
 
 /**

@@ -229,7 +229,8 @@ export function createDropbox(): Service & { code: string; open(url: string): vo
     }))
     // One file on each page, to see that all pages are read.
     if (url.endsWith('/2/files/list_folder')) {
-      if ((JSON.parse(body) as { path: string }).path !== '')
+      // The folder comes back with the first file after somebody deleted it.
+      if ((JSON.parse(body) as { path: string }).path !== '' || entries.length === 0)
         return { status: 409, json: { error_summary: 'path/not_found/' } }
       return {
         json: { entries: entries.slice(0, 1), cursor: '1', has_more: entries.length > 1 },

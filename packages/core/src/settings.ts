@@ -203,19 +203,39 @@ export const settingsPatch = withoutDefaults(settingsSchema) as z.ZodType<
   DeepPartial<Settings>
 >
 
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
+const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** Each value is stored on its own, also in a group, such as "ai.language". So two devices can change different ones. */
+export const settingRows = (settings: Record<string, unknown>): [key: string, value: unknown][] =>
+  Object.entries(settings)
+    .flatMap(([key, value]): [string, unknown][] =>
+      isRecord(value)
+        ? Object.entries(value).map(([name, one]) => [`${key}.${name}`, one])
+        : [[key, value]],
+    )
+    .filter(([, value]) => value !== undefined)
+
+const rowSchemas: Record<string, z.ZodType> = Object.fromEntries(
+  Object.entries(settingsShape).flatMap(([key, schema]): [string, z.ZodType][] =>
+    schema instanceof z.ZodPrefault
+      ? Object.entries(schema.unwrap().shape).map(([name, one]) => [`${key}.${name}`, one])
+      : [[key, schema]],
+  ),
+)
+
 export async function readSettings(db: Db, userId: string): Promise<Settings> {
-  const keys = Object.keys(settingsShape)
+  const keys = Object.keys(rowSchemas)
   const rows = await db.all<{ key: string; value: string }>(
     `SELECT key, value FROM settings WHERE user_id = ? AND key IN (${marks(keys.length)})`,
     [userId, ...keys],
   )
   const stored: Record<string, unknown> = {}
   for (const row of rows) {
-    const parsed = settingsShape[row.key as SettingKey].safeParse(JSON.parse(row.value))
-    if (parsed.success) stored[row.key] = parsed.data
+    const parsed = rowSchemas[row.key]?.safeParse(JSON.parse(row.value))
+    if (!parsed?.success) continue
+    const [key = '', name] = row.key.split('.')
+    stored[key] = name ? { ...(stored[key] as object), [name]: parsed.data } : parsed.data
   }
   return settingsSchema.parse(stored)
 }

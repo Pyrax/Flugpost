@@ -1,19 +1,11 @@
 import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
-import { first, type Statement } from '../db.ts'
+import { first } from '../db.ts'
 import { newId } from '../id.ts'
 import { applyMutes, tryRule } from '../muting.ts'
 import { bringIn } from '../places.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
-import {
-  isRecord,
-  readSettings,
-  readValue,
-  type SettingKey,
-  settingsPatch,
-  settingsShape,
-  writeValue,
-} from '../settings.ts'
+import { readSettings, readValue, settingRows, settingsPatch, writeValue } from '../settings.ts'
 import { snapshotSchema, takeSnapshot } from '../sync.ts'
 import { sinceOf, type Visit, visitKey } from '../visit.ts'
 
@@ -90,27 +82,9 @@ const updateSettings = command({
   input: settingsPatch,
   async run({ db, userId, now, changed }, input) {
     const time = now()
-    const statements: Statement[] = []
-    for (const key of Object.keys(input) as SettingKey[]) {
-      const value = input[key]
-      if (value === undefined) continue
-      const shape = settingsShape[key]
-      const before = await readValue(db, userId, key)
-      const next = isRecord(value)
-        ? {
-            ...(isRecord(before) && shape.safeParse(before).success ? before : {}),
-            ...Object.fromEntries(Object.entries(value).filter(([, one]) => one !== undefined)),
-          }
-        : value
-      const parsed = shape.safeParse(next)
-      if (!parsed.success)
-        throw new UserError(parsed.error.issues[0]?.message ?? 'This value is not valid.')
-      // Only what someone chose is kept. A default from here must not replace a choice from another device.
-      const chosen = isRecord(next)
-        ? Object.fromEntries(Object.entries(parsed.data as object).filter(([name]) => name in next))
-        : parsed.data
-      statements.push(writeValue(userId, key, chosen, time))
-    }
+    const statements = settingRows(input).map(([key, value]) =>
+      writeValue(userId, key, value, time),
+    )
     if (statements.length > 0) await db.batch(statements)
     changed('settings', 'articles')
     return readSettings(db, userId)
