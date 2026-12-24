@@ -95,6 +95,17 @@ test('reading an article on one device leaves the bookmark and the note of anoth
   await phone.client.call('articles.track', { id: one, seconds: 3 })
   await rounds()
   for (const device of [laptop, phone]) expect((await stateOf(device, one)).noteText).toBe('')
+
+  // Leaving an article only adds to its time. Whether it is read was chosen on the other device.
+  await phone.client.call('articles.mark', { ids: [one], read: true })
+  passAll(5)
+  await laptop.client.call('articles.track', { id: one, seconds: 40 })
+  await rounds()
+  for (const device of [laptop, phone]) {
+    expect(await stateOf(device, one)).toMatchObject({ read: true })
+    const sql = 'SELECT seconds FROM marks WHERE article_id = ?'
+    expect(await device.engine.system.db.all(sql, [one])).toEqual([{ seconds: 46 }])
+  }
 })
 
 const stories = Array.from({ length: 12 }, (_, index) => ({

@@ -213,7 +213,8 @@ function markStatements(userId: string, all: Snapshot['marks'], restores: boolea
     muted = CASE WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN marks.muted ELSE 0 END,
     updated_at = max(excluded.updated_at, marks.updated_at),
     ${changedAt('bookmarked_at', 'bookmark_changed_at')}, ${changedAt('note', 'note_changed_at')}
-    WHERE excluded.updated_at > marks.updated_at OR ${winsBookmark} OR ${winsNote}`
+    WHERE excluded.updated_at > marks.updated_at OR ${winsBookmark} OR ${winsNote}
+    OR excluded.seconds > marks.seconds OR (excluded.opened_at IS NOT NULL AND marks.opened_at IS NULL)`
   const rows = all.map(
     ([
       articleId,
