@@ -2,6 +2,7 @@ import { store } from '@flugpost/app/store'
 import type { Client } from '@flugpost/core'
 import { type Disk, type FileLog, writeCarefully } from '@flugpost/core/careful'
 import { useEffect } from 'react'
+import { valuesIn } from './kept.ts'
 
 /** Only some browsers have this, so TypeScript does not know all of it. */
 type Folder = FileSystemDirectoryHandle & {
@@ -11,27 +12,8 @@ type Folder = FileSystemDirectoryHandle & {
 const picker = (window as { showDirectoryPicker?: (options: object) => Promise<Folder> })
   .showDirectoryPicker
 
-const resultOf = <T>(request: IDBRequest<T>) =>
-  new Promise<T>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-
 /** Folder handles cannot be written as text, so they live in IndexedDB, next to a list of the files written there. */
-function open(): Promise<IDBDatabase> {
-  const request = indexedDB.open('flugpost-folder', 1)
-  request.onupgradeneeded = () => request.result.createObjectStore('values')
-  return resultOf(request)
-}
-let database: Promise<IDBDatabase> | undefined
-async function values<T>(
-  mode: IDBTransactionMode,
-  use: (values: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
-  database ??= open()
-  const db = await database
-  return resultOf(use(db.transaction('values', mode).objectStore('values')))
-}
+const values = valuesIn('flugpost-folder')
 const chosen = (): Promise<Folder | undefined> => values('readonly', (store) => store.get('folder'))
 
 const log: FileLog = {
