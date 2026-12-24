@@ -75,8 +75,9 @@ export async function modelFor(
   userId: string,
   role: AiRole,
 ): Promise<Model | undefined> {
-  for (const shared of [false, true]) {
-    const config = shared ? await readShared(system) : await readConfig(system, userId)
+  const configs = await Promise.all([readConfig(system, userId), readShared(system)])
+  for (const [index, config] of configs.entries()) {
+    const shared = index === 1
     const assignment = config.roles[role]
     const connection = config.connections.find(({ id }) => id === assignment?.connection)
     const provider = connection && providerOf(connection.provider)

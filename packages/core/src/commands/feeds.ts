@@ -76,11 +76,11 @@ const list = command({
         `SELECT f.id, f.url, f.site_url AS siteUrl, f.icon_url AS iconUrl, coalesce(s.title, f.title) AS title,
           s.folder_id AS folderId, s.group_id AS groupId, f.error, f.fetched_at AS fetchedAt,
           f.last_article_at AS lastArticleAt, s.options, s.deleted AS isAside, f.failures, s.added_at AS addedAt,
-          (SELECT count(*) FROM articles a LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
-            WHERE a.feed_id = f.id AND s.deleted = 0 AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0) AS unread
+          (SELECT count(*) FROM articles a WHERE a.feed_id = f.id AND s.deleted = 0 AND a.id NOT IN
+            (SELECT article_id FROM marks WHERE user_id = ? AND (read = 1 OR muted = 1))) AS unread
           FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND ${isKept('s')}
           ORDER BY coalesce(s.title, f.title) COLLATE NOCASE`,
-        [userId],
+        [userId, userId],
       ),
       db.all<{ id: string; name: string; options: string }>(
         'SELECT id, name, options FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY position, name COLLATE NOCASE',
