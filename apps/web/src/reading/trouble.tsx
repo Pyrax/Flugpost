@@ -1,12 +1,25 @@
+import { holdsRows, queries, useClient } from '@flugpost/app/data'
+import { renewHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { newerText, refreshing, useRefresh } from '@flugpost/app/lists'
 import { ArrowUp } from 'lucide-react'
 import type { CSSProperties } from 'react'
-import { isAtTop, navigate } from '../app/router.ts'
+import { isAtTop, navigate, readRoute } from '../app/router.ts'
 import { Button, Empty, Spinner } from '../ui/index.tsx'
 
-/** Checks the feeds of the page that someone looks at. */
-export const useCheck = () => useRefresh(() => navigate({ view: 'feeds' }), isAtTop)
+/**
+ * Checks the feeds of the page that someone looks at. It takes in what came as long as they wait at its top. Whoever has
+ * gone on reading keeps the page, and is offered the new articles.
+ */
+export function useCheck() {
+  const client = useClient()
+  const showBroken = () => navigate({ view: 'feeds' })
+  return useRefresh(showBroken, async () => {
+    if (!isAtTop()) return
+    if (readRoute().view === 'home') return renewHome(client).catch(() => {})
+    await queries.refetchQueries({ type: 'active', predicate: holdsRows })
+  })
+}
 
 /** Shows quietly how many feeds have been checked. Nobody has to wait for it. */
 export function Checking() {
