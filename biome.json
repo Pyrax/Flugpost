@@ -163,9 +163,6 @@
         "apps/web/src/style.css",
         "apps/web/src/views/settings/More.tsx",
         "packages/core/src/commands/feeds.ts",
-        "packages/core/src/connectors/messages.ts",
-        "packages/core/src/connectors/work.ts",
-        "packages/core/src/feed/sources.ts",
         "packages/core/src/refresh.ts"
       ],
       "linter": {

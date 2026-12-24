@@ -1,5 +1,6 @@
 import { UserError } from '../context.ts'
-import { at, bearer, request, withNote } from './request.ts'
+import { at, bearer, request } from './request.ts'
+import { withNote } from './texts.ts'
 import type { Connector, Item } from './types.ts'
 
 const suggests = { bookmarks: true }
