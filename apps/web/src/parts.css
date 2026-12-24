@@ -313,8 +313,8 @@
 }
 .segments-small .segment {
   min-height: 1.8rem;
-  padding: 0 0.65rem;
-  font-size: 0.875rem;
+  padding: 0 min(0.65rem, 3vw);
+  font-size: min(0.875rem, 4.4vw);
 }
 .stats-table {
   --sent: color-mix(in oklab, var(--ink) 22%, transparent);
