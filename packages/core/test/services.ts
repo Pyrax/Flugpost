@@ -12,8 +12,8 @@ export interface Service {
   revoke(): void
   /** Every access token ends, as after an hour. */
   expire(): void
-  /** Answers every request for files with this. */
-  trouble?: { status: number; text: string }
+  /** Answers every request for files with this. A WebDAV storage can do so only for some, such as PUT. */
+  trouble?: { status: number; text: string; method?: string }
   isOffline: boolean
   /** Nothing is answered before this is over. */
   pause?: Promise<void>
@@ -358,7 +358,7 @@ export const createClouds: Record<CloudKind, () => Service> = {
 export function createWebdav(prefix = 'd'): Service {
   return service(/^https:\/\/cloud\.example\//, (self) => ({ url, method, headers, body }) => {
     if (headers.Authorization !== `Basic ${btoa(`ada:${self.password}`)}`) return { status: 401 }
-    if (self.trouble) return self.trouble
+    if (self.trouble && method === (self.trouble.method ?? method)) return self.trouble
     const path = new URL(url).pathname
     if (path === '/') return { text: '<!doctype html><title>Welcome</title>' }
     if (!path.startsWith('/dav/')) return { status: 404 }

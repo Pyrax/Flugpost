@@ -129,7 +129,7 @@ On Cloudflare, set the secret `FLUGPOST_RESET` to the name, open the page once, 
 
 - Passwords are stored as salted PBKDF2 hashes. After several wrong ones, the visitor has to wait. The log names their address, for tools such as fail2ban.
 - Feeds and links cannot reach your private network, not even through a redirect.
-- Articles are cleaned: no scripts, no frames, no forms. Pictures come from the outlets directly. An outlet sees your IP address and when you looked, but not which page you were on. When a feed sends only a teaser, the server loads the rest from the website once you ask for it. With Settings, Reading, “Open whole articles right away” it does so whenever you open one.
+- Articles are cleaned: no scripts, no frames, no forms. Pictures come from the outlets directly. An outlet sees your IP address and when you looked, but not which page you were on. When a feed sends only a teaser, the server loads the rest from the website when you open the article. With Settings, Reading, “Load whole articles on demand” it waits until you ask for it.
 - Keys for scripts and MCP clients can read and change what their owner can, but not accounts, groups or passwords.
 - Keys of AI and other services are never synced and never leave the server.
 - Plugins are not synced. Each device and each account installs its own.

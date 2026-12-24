@@ -112,6 +112,10 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
   const { data: settings } = useData('settings.get')
   const busy = rewriting.use() === article.id
   const whole = useWholeArticle(article)
+  // While the rest of the article is on its way, its reading time has a place already.
+  const [isLate] = useState(!article.minutes && whole.isAutomatic)
+  const [minutes] = useState(article.minutes)
+  const isComing = whole.state === 'loading' && whole.isAutomatic
 
   return (
     <div className="reader-body">
@@ -131,8 +135,12 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
             <time dateTime={new Date(article.publishedAt).toISOString()}>
               {longTime(article.publishedAt)}
             </time>
-            {article.minutes && <span>{t('{n} min', { n: article.minutes })}</span>}
             {article.author && <span>{article.author}</span>}
+            {(minutes || isLate) && (
+              <span className={cx('transition-opacity', !article.minutes && 'opacity-0')}>
+                {t('{n} min', { n: article.minutes ?? 10 })}
+              </span>
+            )}
           </div>
           {article.change && <TitleChange article={article} change={article.change} />}
           <Others article={article} list={list} />
@@ -144,61 +152,70 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
             </div>
           ) : (
             <ArticleText article={article}>
-              <Text article={article} whole={whole} />
+              <Text article={article} whole={whole} showsMinutes={!minutes && !isLate} />
             </ArticleText>
           )}
         </div>
         {whole.state !== 'loading' && <ArticlePanels id={article.id} />}
         <Note article={article} />
-        <footer className="mt-10 flex flex-wrap items-center gap-3 border-line border-t pt-5">
-          {settings?.markdown.vault && (
-            <Button
-              small
-              onClick={() => void actions.openInObsidian(article.id, settings.markdown.vault)}
-            >
-              {t('Open in Obsidian')}
-            </Button>
-          )}
-          {article.url && whole.state !== 'refused' && (
-            <a
-              href={article.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="link inline-flex items-center gap-1.5"
-            >
-              {t('Read on the website')} <ExternalLink className="size-3.5" />
-            </a>
-          )}
-          <Next look={whole.state === 'here' ? 'solid' : undefined} />
-        </footer>
+        {!isComing && (
+          <footer className="mt-10 flex flex-wrap items-center gap-x-6 border-line border-t pt-2 text-[0.9375rem] text-muted">
+            {article.url && whole.state !== 'refused' && (
+              <a href={article.url} target="_blank" rel="noopener noreferrer" className={way}>
+                {t('Read on the website')} <ExternalLink />
+              </a>
+            )}
+            {settings?.markdown.vault && (
+              <button
+                type="button"
+                className={way}
+                onClick={() => void actions.openInObsidian(article.id, settings.markdown.vault)}
+              >
+                {t('Open in Obsidian')} <NotebookPen />
+              </button>
+            )}
+            <Next />
+          </footer>
+        )}
       </div>
     </div>
   )
 }
 
-/** What the feed sent stays at the top. The whole article follows below it, on demand or when it is there already. */
+/** What the feed sent stays at the top. The whole article follows below it, by itself or on demand. */
 function Text({
   article,
-  whole: { state, reason, load },
+  whole: { state, reason, isAutomatic, load },
+  showsMinutes,
 }: {
   article: Article
   whole: ReturnType<typeof useWholeArticle>
+  /** The facts at the top do not tell how long the whole article is. */
+  showsMinutes: boolean
 }) {
   const actions = useArticleActions()
   const { start, rest, goesOn } = useParts(article)
   const lang = langOf(article)
   const [wasWhole] = useState(state === 'here')
+  const isComing = state === 'loading' && isAutomatic
   return (
     <div className="grid gap-5">
       <Content nodes={start} lang={lang} />
+      {isComing ? (
+        <p className="rest" role="status">
+          <Spinner /> {t('Loading the whole article')}
+        </p>
+      ) : (
+        rest.length > 0 &&
+        !goesOn && (
+          <p className="rest">
+            {t('The whole article')}
+            {showsMinutes && article.minutes && <span>{t('{n} min', { n: article.minutes })}</span>}
+          </p>
+        )
+      )}
       {rest.length > 0 && (
         <div className={cx('grid gap-5', !wasWhole && 'appear')}>
-          {!goesOn && (
-            <p className="rest">
-              {t('The whole article')}
-              {article.minutes && <span>{t('{n} min', { n: article.minutes })}</span>}
-            </p>
-          )}
           <Content nodes={rest} lang={lang} />
         </div>
       )}
@@ -206,14 +223,17 @@ function Text({
         <div className="grid gap-3" role="status">
           <p className="text-muted">{reason}</p>
           <div className="flex flex-wrap gap-3">
-            <Button look="solid" onClick={() => actions.openOriginal(article)}>
+            <Button small onClick={() => actions.openOriginal(article)}>
               {t('Read on the website')}
             </Button>
-            <Button onClick={() => void load()}>{t('Try again')}</Button>
+            <Button small look="quiet" onClick={() => void load()}>
+              {t('Try again')}
+            </Button>
           </div>
         </div>
       ) : (
-        state !== 'here' && (
+        state !== 'here' &&
+        !isComing && (
           <Button
             look="solid"
             data-whole
@@ -230,13 +250,17 @@ function Text({
   )
 }
 
-function Next({ look }: { look: 'solid' | undefined }) {
+/** Where to go after reading. It is there for whoever looks for it, and does not call for attention. */
+const way =
+  'inline-flex min-h-12 items-center gap-1.5 underline-offset-4 hover:text-ink hover:underline [&_svg]:size-3.5'
+
+function Next() {
   shown.use()
   if (!neighbor(1)) return null
   return (
-    <Button look={look} className="ms-auto" onClick={() => openNeighbor(1)}>
-      {t('Next article')} <ArrowRight className="size-4" />
-    </Button>
+    <button type="button" className={cx(way, 'ms-auto text-ink')} onClick={() => openNeighbor(1)}>
+      {t('Next article')} <ArrowRight />
+    </button>
   )
 }
 

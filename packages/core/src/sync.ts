@@ -275,7 +275,7 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], isNewer: strin
     .filter(({ url }) => !url.includes('#only-'))
     .flatMap((feed) => {
       const id = feedId(feed.url)
-      // Files of the first versions have one time for all of it.
+      // Files of the first versions have one time for all of it. Then an empty one never replaces what someone typed.
       const time = feed.updatedAt < feed.addedAt + 1000 ? addedTime(feed.addedAt) : feed.updatedAt
       const options = JSON.stringify(feed.options)
       return [

@@ -27,11 +27,20 @@ export function webdavFolder(
     checkArrival(folder, response)
     const { status } = response
     if (response.ok || expected.includes(status)) return response
+    // The list came with the same password.
+    if (status === 403 && options.method === 'PUT')
+      throw new UserError('This account may not write into this folder. Choose another one.')
     if (status === 401 || status === 403)
       throw new SignedOutError('The storage did not accept the name or password.')
     if (status === 404 || status === 409)
       throw new UserError('This folder does not exist in the storage.')
     if (status === 507) throw new FullError('The storage is full. Make some room there.')
+    if (status === 429)
+      throw new UserError(
+        'The storage takes no more requests for now. After wrong passwords, this can last an hour.',
+      )
+    if (status >= 500)
+      throw new UserError('The storage has a problem at the moment. Flugpost tries again later.')
     throw new UserError(`The storage answered with error ${status}.`)
   }
   return {

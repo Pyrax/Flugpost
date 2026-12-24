@@ -54,9 +54,9 @@ export const settingsShape = {
     .describe('Open articles on their website instead of the reader'),
   wholeArticles: z
     .boolean()
-    .default(false)
+    .default(true)
     .describe(
-      'When a feed sends only a teaser, load the whole article below it right away instead of on demand',
+      'When a feed sends only a teaser, load the whole article below it right away. Without it, a button loads it on demand',
     ),
   previews: z
     .boolean()

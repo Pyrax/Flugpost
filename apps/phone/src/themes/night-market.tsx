@@ -5,7 +5,7 @@ import streetLight from '@flugpost/themes/pictures/night-market/street-light.web
 import type { StandardProps } from '@lynx-js/types'
 import type { ReactNode } from 'react'
 import { useMode } from '../look.ts'
-import { Fly, Glitch, useFlight } from '../ui/flight.tsx'
+import { Fly, Tube, useFlight } from '../ui/flight.tsx'
 import { cx, Photo } from '../ui/index.tsx'
 import { Briefing, Counts, newsLine, SmallStory, StoryMeta, StoryTap, titleOf } from './parts.tsx'
 import type { PhoneTheme } from './types.ts'
@@ -72,7 +72,7 @@ function Street({ strip }: { strip?: boolean }) {
   )
 }
 
-/** The photo grows out of its stall, and flickers once like a neon sign that is switched on. */
+/** The photo grows out of its stall, and trembles a little like a screen that is switched on. */
 function Sign({ article: { imageUrl } }: { article: Article }) {
   const { phase } = useFlight()
   return (
@@ -80,9 +80,7 @@ function Sign({ article: { imageUrl } }: { article: Article }) {
       {(onReady) => (
         <view className="relative w-full" style={{ aspectRatio: 1.6 }}>
           <Photo src={imageUrl} onReady={onReady} className="absolute inset-0" />
-          {phase === 'here' && imageUrl ? (
-            <Glitch src={imageUrl} tint="glitch-neon" className="absolute inset-0" />
-          ) : null}
+          {imageUrl ? <Tube on={phase === 'here'} className="absolute inset-0" /> : null}
         </view>
       )}
     </Fly>

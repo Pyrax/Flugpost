@@ -6,7 +6,7 @@ import shipNight from '@flugpost/themes/pictures/airship/ship-night.webp'
 import { useEffect, useRef, useState } from 'react'
 import { around, useMode } from '../look.ts'
 import { usePlace } from '../router.ts'
-import { arriving, Glitch, landing, times, useFlight } from '../ui/flight.tsx'
+import { arriving, landing, Tube, times, useFlight } from '../ui/flight.tsx'
 import { cx, Photo } from '../ui/index.tsx'
 import { photoId, type Rect, screen, shipId } from '../ui/measure.ts'
 import { Briefing, Counts, newsLine, StoryMeta, StoryTap, titleOf } from './parts.tsx'
@@ -95,7 +95,7 @@ const flightTime = 760
 
 /**
  * The airship flies up until its billboard is as wide as the screen. When it carried another photo, the billboard
- * changes to the one of this article on the way.
+ * changes to the one of this article on the way, like an old television.
  */
 function Arrival({ photo }: { photo: string }) {
   const { phase, from, to, hero, ready, key } = useFlight()
@@ -155,7 +155,6 @@ function Arrival({ photo }: { photo: string }) {
         : home
           ? placeAt(home, 0, -scrolled)
           : placeAt(away(-1), 0)
-  const isBack = phase === 'after' && home !== undefined && homePhoto !== photo
 
   return (
     <view
@@ -194,23 +193,22 @@ function Arrival({ photo }: { photo: string }) {
                 if (!isOther) have('photo')
               }}
             />
-            {!isOther || phase === 'after' ? null : isNear && isLoaded ? (
-              <Glitch
-                src={photo}
-                className="absolute inset-0"
-                before={<BoardPhoto photo={carried} />}
-              />
-            ) : (
-              <BoardPhoto photo={carried} onReady={() => have('photo')} />
-            )}
-            {isBack && homePhoto ? (
-              <Glitch
-                src={homePhoto}
-                className="absolute inset-0"
-                before={<BoardPhoto photo={photo} />}
+            {isOther && phase !== 'after' ? (
+              <Tube on={isNear && isLoaded} className="absolute inset-0">
+                <BoardPhoto photo={carried} onReady={() => have('photo')} />
+              </Tube>
+            ) : null}
+            {/* The photo of Home waits unseen, so that it is there at once on the way back. */}
+            {isDone && (from?.ship || home) && homePhoto && homePhoto !== photo ? (
+              <view
+                className={cx('absolute inset-0', phase === 'after' && 'tube-in')}
+                style={{ opacity: phase === 'after' ? 1 : 0 }}
               >
                 <BoardPhoto photo={homePhoto} />
-              </Glitch>
+              </view>
+            ) : null}
+            {phase === 'after' && home && homePhoto !== photo ? (
+              <Tube on className="absolute inset-0" />
             ) : null}
           </view>
         </view>

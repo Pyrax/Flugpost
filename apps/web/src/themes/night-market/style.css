@@ -493,24 +493,42 @@
   }
 }
 
-/* A photo that grows into its article flickers once like the signs above the stalls. */
-:root[data-theme="night-market"]::view-transition-new(photo) {
-  animation: neon var(--fly, 380ms) linear both;
+/* A photo that grows into its article trembles a little, like a screen that is switched on. */
+@property --gap {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
 }
-@keyframes neon {
-  0%,
-  30%,
-  42% {
+:root[data-theme="night-market"]::view-transition-new(photo) {
+  mask-image: repeating-linear-gradient(to bottom, #000 0 1.5px, rgb(0 0 0 / var(--gap)) 1.5px 3px);
+  animation: tremble var(--fly, 380ms) linear both;
+}
+:root[data-theme="night-market"]::view-transition-old(photo) {
+  animation-duration: 120ms;
+}
+@keyframes tremble {
+  0% {
     opacity: 0;
-    filter: brightness(2.2) saturate(2.4) hue-rotate(-24deg);
+    --gap: 0.6;
   }
-  31%,
-  41%,
-  43% {
+  25% {
     opacity: 1;
-    filter: brightness(2.2) saturate(2.4) hue-rotate(-24deg);
+    --gap: 0.55;
+  }
+  40% {
+    --gap: 0.8;
+  }
+  55% {
+    --gap: 0.6;
   }
   70% {
-    filter: none;
+    --gap: 0.88;
+  }
+  82% {
+    --gap: 0.75;
+  }
+  100% {
+    opacity: 1;
+    --gap: 1;
   }
 }

@@ -107,6 +107,8 @@ export function useWholeArticle(article: Article): {
   state: Whole
   /** Why the website did not hand out more. */
   reason?: string
+  /** It loads without being asked, so nobody has to tap a button. */
+  isAutomatic: boolean
   load: () => Promise<unknown>
 } {
   const client = useClient()
@@ -123,9 +125,8 @@ export function useWholeArticle(article: Article): {
     [isShort, excerpt, content, url],
   )
   const always = feeds?.feeds.find((feed) => feed.id === article.feedId)?.options.fullText
-  const isWanted =
-    Boolean(settings && feeds && url && !full && !reason) &&
-    (always ?? (isShort && (settings?.wholeArticles || isEmpty)))
+  const isAutomatic = always ?? (isShort && (settings?.wholeArticles || isEmpty))
+  const isWanted = Boolean(settings && feeds && url && !full && !reason) && isAutomatic
   useEffect(() => {
     if (isWanted) void loadWhole(client, id)
   }, [isWanted, client, id])
@@ -141,6 +142,7 @@ export function useWholeArticle(article: Article): {
             ? 'offered'
             : 'here',
     reason,
+    isAutomatic,
     load: () => loadWhole(client, id),
   }
 }

@@ -120,56 +120,49 @@ export function Fly({
   )
 }
 
-const bands = [0, 1, 2, 3, 4, 5]
-/** How long a screen flickers, and when the new picture takes over. */
-const flicker = { all: 480, change: 230 }
+/** As many lines as fit well on a photo that is as wide as a phone. */
+const lines = Array.from({ length: 64 }, (_, line) => `M0 ${line * 2 + 0.5}H10`).join('')
+const picture = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 128" preserveAspectRatio="none"><path d="${lines}" stroke="#000" stroke-width="1"/></svg>`
 
-/** A screen flickers. While it does, strips of the new picture jump over the old one, until the new one holds. */
-export function Glitch({
-  src,
-  before,
-  tint = 'glitch-cool',
+/** How long the lines run over the picture. */
+const trembling = 700
+
+/**
+ * A picture comes up like on an old television: fine lines tremble over it, and what was there before goes softly.
+ * The old picture is there all the time, because one that begins to load only now would leave a gap.
+ */
+export function Tube({
+  on,
   className,
   children,
 }: {
-  src: string
-  /** The old picture. Without it, the new one is there from the beginning. */
-  before?: ReactNode
-  tint?: string
+  on: boolean
   className?: string
-  /** The new picture. */
+  /** The old picture, if there was one. The new one lies below. */
   children?: ReactNode
 }) {
-  const [step, setStep] = useState<'old' | 'new' | 'over'>(before ? 'old' : 'new')
+  const [isOver, setIsOver] = useState(false)
   useEffect(() => {
-    const timers = [
-      setTimeout(() => setStep((now) => (now === 'old' ? 'new' : now)), flicker.change),
-      setTimeout(() => setStep('over'), flicker.all),
-    ]
-    return () => timers.forEach(clearTimeout)
-  }, [])
+    if (!on) return
+    const timer = setTimeout(() => setIsOver(true), trembling + 60)
+    return () => clearTimeout(timer)
+  }, [on])
+  if (isOver) return null
   return (
     <view className={cx('overflow-hidden', className)}>
-      {children}
-      {step === 'old' ? before : null}
-      {step === 'over'
-        ? null
-        : bands.map((band) => (
-            <view
-              key={String(band)}
-              className={`absolute left-0 w-full overflow-hidden glitch-${band % 3}`}
-              style={{ top: `${(band * 100) / 6}%`, height: '17%' }}
-            >
-              <image
-                src={src}
-                mode="aspectFill"
-                className="absolute left-0 w-full"
-                style={{ top: `${(-band * 10000) / 17 / 6}%`, height: `${10000 / 17}%` }}
-              />
-              <view className={cx('absolute inset-0', tint)} />
-            </view>
-          ))}
-      {step === 'over' ? null : <view className="absolute inset-0 bg-scrim glitch-dim" />}
+      {children ? (
+        <view className={cx('absolute inset-0', on && 'tube-out')}>{children}</view>
+      ) : null}
+      {on ? (
+        <>
+          <svg
+            content={picture}
+            className="absolute inset-0 h-full w-full tube-lines"
+            accessibility-element={false}
+          />
+          <view className="absolute top-0 left-0 w-full tube-band" style={{ height: '25%' }} />
+        </>
+      ) : null}
     </view>
   )
 }

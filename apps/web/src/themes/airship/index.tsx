@@ -95,6 +95,11 @@ function Airship({
           Flugpost
         </text>
         {photo && image}
+        {/* When the photo changes, fine lines run over the board like on an old television. */}
+        <pattern id={`${id}-lines`} width="8" height="3" patternUnits="userSpaceOnUse">
+          <path d="M0 .75h8" stroke="#000" strokeWidth="1.5" />
+        </pattern>
+        <path className="board-lines" fill={`url(#${id}-lines)`} d="M800 287h440v236H800z" />
       </g>
     </svg>
   )

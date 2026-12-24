@@ -49,10 +49,12 @@ export function Reading() {
           onChange={(readOnScroll) => void set({ readOnScroll })}
         />
         <Toggle
-          title={t('Open whole articles right away')}
-          about={t('When a feed sends only a teaser. Otherwise a tap loads the rest.')}
-          on={settings.wholeArticles}
-          onChange={(wholeArticles) => void set({ wholeArticles })}
+          title={t('Load whole articles on demand')}
+          about={t(
+            'Shows only the summary at first. A button or pulling up loads the rest. Saves mobile data.',
+          )}
+          on={!settings.wholeArticles}
+          onChange={(isOnDemand) => void set({ wholeArticles: !isOnDemand })}
         />
         <Toggle
           title={t('Look up missing pictures')}
