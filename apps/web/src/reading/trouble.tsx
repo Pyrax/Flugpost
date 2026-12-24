@@ -2,21 +2,28 @@ import { plural, t } from '@flugpost/app/language'
 import { refreshing, useRefresh } from '@flugpost/app/lists'
 import { ArrowUp, RefreshCw } from 'lucide-react'
 import type { CSSProperties } from 'react'
-import { navigate } from '../app/router.ts'
+import { navigate, useRoute } from '../app/router.ts'
 import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
 
 export const openFeeds = () => navigate({ view: 'feeds' })
 
-export function CheckNow({ feed, className }: { feed?: string; className?: string }) {
-  const busy = refreshing.use()
+/** Checks the feed that is open, or all of them. */
+export function useCheck() {
+  const { view, id } = useRoute()
   const refresh = useRefresh(openFeeds)
+  return () => void refresh(view === 'feed' ? id : undefined)
+}
+
+export function CheckNow({ className }: { className?: string }) {
+  const busy = refreshing.use()
+  const check = useCheck()
   return (
     <IconButton
       label={t('Check for new articles')}
       shortcut="r"
       className={className}
       disabled={Boolean(busy)}
-      onClick={() => void refresh(feed)}
+      onClick={check}
     >
       <RefreshCw className={cx('size-[1.1rem]', busy && 'animate-spin')} />
     </IconButton>
