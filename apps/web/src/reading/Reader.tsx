@@ -104,7 +104,6 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
 function Body({ article, list, hero: Hero }: { article: Article; list: Route; hero: Hero }) {
   const actions = useArticleActions()
   const { data: settings } = useData('settings.get')
-  const busy = rewriting.use() === article.id
   const whole = useWholeArticle(article)
   // While the rest of the article is on its way, its reading time has a place already.
   const [isLate] = useState(!article.minutes && whole.isComing)
@@ -139,15 +138,9 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
           <Others article={article} list={list} />
         </header>
         <div className="mt-7 @container">
-          {busy ? (
-            <div className="flex items-center gap-3 py-8 text-ai">
-              <Spinner /> {t('The AI is writing its version')}
-            </div>
-          ) : (
-            <ArticleText article={article}>
-              <Text article={article} whole={whole} showsMinutes={!minutes && !isLate} />
-            </ArticleText>
-          )}
+          <ArticleText article={article}>
+            <Text article={article} whole={whole} showsMinutes={!minutes && !isLate} />
+          </ArticleText>
         </div>
         {whole.state !== 'loading' && <ArticlePanels id={article.id} />}
         <Note article={article} />
@@ -429,7 +422,10 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             onClick={() => void actions.bookmark(article.id, !article.bookmarked)}
           >
             <Bookmark className={cx('size-[1.1rem]', article.bookmarked && 'fill-current')} />
-            <span className="tool-label">{t(article.bookmarked ? 'Bookmarked' : 'Bookmark')}</span>
+            <span className="tool-label">
+              <span className={cx(article.bookmarked && 'invisible')}>{t('Bookmark')}</span>
+              <span className={cx(!article.bookmarked && 'invisible')}>{t('Bookmarked')}</span>
+            </span>
           </Button>
           <Button
             look="quiet"
