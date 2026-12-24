@@ -162,6 +162,8 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
     // Whoever needs a new password may have lost a phone too, so its key ends as well.
     await setPassword(system, session.userId, password, { devices: true })
     await endSession(system, code)
+    // The list of people says that someone has not come yet.
+    system.emit({ type: 'changed', topics: ['accounts'] })
     return signIn(c, session.userId)
   })
   app.post('/api/logout', async (c) => {
