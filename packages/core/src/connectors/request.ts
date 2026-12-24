@@ -159,9 +159,11 @@ function reasonOf(value: unknown, depth = 0): string | undefined {
   }
 }
 
-export const formOf = (values: Record<string, string>) =>
+/** Writes a form or the end of an address, without what is undefined. */
+export const formOf = (values: Record<string, string | undefined>) =>
   Object.entries(values)
-    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value = '']) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
     .join('&')
 
 export const parsed = <T>(response: HttpResponse): T => {

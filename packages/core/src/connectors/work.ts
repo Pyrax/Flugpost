@@ -1,8 +1,8 @@
 import { type Context, UserError } from '../context.ts'
 import { github, repoOf } from './files.ts'
-import { answerOf, at, basic, bearer, detailOf, parsed, pick, request } from './request.ts'
+import { answerOf, at, basic, bearer, detailOf, formOf, parsed, pick, request } from './request.ts'
 import { asMarkdown, cut, issueText, linked, plain, said, toHtml } from './texts.ts'
-import { type Connector, key } from './types.ts'
+import { type Connector, key, type Values } from './types.ts'
 
 const labels = { id: 'labels', label: 'Labels', optional: true, placeholder: 'news, security' }
 
@@ -422,8 +422,7 @@ export const work: Connector[] = [
   },
 ]
 
-const trello = ({ key = '', token = '' }: Record<string, string>) =>
-  `key=${encodeURIComponent(key)}&token=${encodeURIComponent(token)}`
+const trello = ({ key = '', token = '' }: Values) => formOf({ key, token })
 
 /** Linear answers with "OK" even when it refuses, and explains it in the text. */
 async function linear<T>(context: Context, key = '', query: string, variables = {}): Promise<T> {
