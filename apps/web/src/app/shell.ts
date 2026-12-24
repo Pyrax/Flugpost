@@ -22,8 +22,11 @@ if (shell) {
   const root = document.documentElement
   root.dataset.shell = 'android'
   const fit = () => {
-    for (const [index, size] of shell.insets().split(' ').entries())
+    const sizes = shell.insets().split(' ')
+    for (const [index, size] of sizes.entries())
       root.style.setProperty(`--inset-${sides[index]}`, `${size}px`)
+    // The thin line for gestures has half the height of the three buttons.
+    root.toggleAttribute('data-buttons', Number(sizes[2]) > 40)
   }
   fit()
   addEventListener('insets', fit)

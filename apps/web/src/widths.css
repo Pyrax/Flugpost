@@ -171,6 +171,10 @@
   .reader-body {
     padding-bottom: calc(4rem + var(--inset-bottom));
   }
+  /* A text shines through the thin line at the bottom of Android, but three buttons need a ground of their own. */
+  :root[data-buttons] .app[data-alone="text"] .reader {
+    border-bottom: var(--inset-bottom) solid var(--bg);
+  }
   .app[data-alone="text"] > .speech {
     inset-block-end: calc(0.75rem + var(--inset-bottom));
   }
