@@ -1,6 +1,7 @@
 import type { Output, Sends } from '@flugpost/core'
 import { useMemo, useState } from 'react'
-import { useData, useRun } from './data.ts'
+import { messageOf, useClient, useData, useRun } from './data.ts'
+import { useKept, useProblem } from './drafts.ts'
 import { play } from './feedback.ts'
 import { plural, shortTime, t } from './language.ts'
 import { toast } from './toast.ts'
@@ -115,42 +116,52 @@ export function stateOf({ sentAt, error, reason, waiting, lost }: Connection): {
 
 /** Everything one enters to connect a service or to change it later. */
 export function useConnectionForm(service: Service, connection?: Connection) {
-  const run = useRun()
+  const client = useClient()
   const [busy, setBusy] = useState(false)
-  const [name, setName] = useState(connection?.name ?? service.name)
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
+  const [problem, setProblem] = useProblem()
+  const draft = connection ? undefined : `service ${service.id}`
+  const { value, change, forget } = useKept(draft, () => ({
+    name: connection?.name ?? service.name,
+    values: Object.fromEntries(
       service.fields.map(({ id, value }) => [id, connection?.values[id] ?? value ?? '']),
     ),
-  )
-  const [sends, setSends] = useState<Partial<Sends>>(connection?.sends ?? service.suggests)
+    sends: connection?.sends ?? (service.suggests as Partial<Sends>),
+  }))
+  const { name, values, sends } = value
   return {
-    busy,
-    name,
-    setName,
-    values,
-    change: (id: string, value: string) => setValues((now) => ({ ...now, [id]: value })),
-    sends,
-    wish: (id: keyof Sends, on: boolean) => setSends((now) => ({ ...now, [id]: on })),
+    ...{ name, values, sends, busy, problem },
+    setName: (name: string) => change({ name }),
+    change: (id: string, value: string) =>
+      change((now) => ({ values: { ...now.values, [id]: value } })),
+    wish: (id: keyof Sends, on: boolean) =>
+      change((now) => ({ sends: { ...now.sends, [id]: on } })),
     isComplete: service.fields.every(
       ({ id, optional, secret, isPrivate }) =>
         optional || Boolean(values[id]?.trim()) || Boolean((secret || isPrivate) && connection),
     ),
     async save(): Promise<boolean> {
       setBusy(true)
+      setProblem('')
       const known = name.trim() || service.name
-      const result = await run('connections.save', {
-        id: connection?.id,
-        connector: service.id,
-        name: known,
-        values,
-        sends,
-      })
-      setBusy(false)
-      if (!result) return false
-      play('done')
-      toast(result.isSent ? tested(result, known) : t('{name} is ready.', { name: known }))
-      return true
+      try {
+        const result = await client.call('connections.save', {
+          id: connection?.id,
+          connector: service.id,
+          name: known,
+          values,
+          sends,
+        })
+        forget()
+        play('done')
+        toast(result.isSent ? tested(result, known) : t('{name} is ready.', { name: known }))
+        return true
+      } catch (error) {
+        play('error')
+        setProblem(messageOf(error))
+        return false
+      } finally {
+        setBusy(false)
+      }
     },
   }
 }

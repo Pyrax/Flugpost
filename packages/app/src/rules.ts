@@ -2,6 +2,7 @@ import type { Article, Input, Rule } from '@flugpost/core'
 import { topicsOf } from '@flugpost/core/stories'
 import { useEffect, useState } from 'react'
 import { useClient, useData, useRun } from './data.ts'
+import { useKept } from './drafts.ts'
 import { reloadHome } from './home.ts'
 import { plural, t } from './language.ts'
 import { numbers } from './settings.ts'
@@ -99,7 +100,12 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
   const { remove } = useRuleActions()
   const places = usePlaces()
   const { data: ai } = useData('ai.state')
-  const [form, setForm] = useState(() => {
+  const draft = rule ? undefined : `rule ${kind} ${about?.id ?? ''}`
+  const {
+    value: form,
+    change: keep,
+    forget,
+  } = useKept(draft, () => {
     const { terms = [], folders = [], feeds = [] } = rule?.spec ?? {}
     const where = [...folders, ...feeds]
     return {
@@ -119,7 +125,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
   const usualName = usualNameOf(words, places, form.where)
   const change = (patch: Partial<typeof form>) => {
     setProblem('')
-    setForm((now) => ({ ...now, ...patch }))
+    keep(patch)
   }
   const has = (word: string) => words.some((term) => term.toLowerCase() === word.toLowerCase())
   const spec = {
@@ -175,6 +181,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
       })
       setBusy(false)
       if (!result) return false
+      forget()
       if (result.hidden + result.back === 0) toast(t('Saved'))
       else tellMuted(result, rule ? undefined : () => void remove(result))
       return true

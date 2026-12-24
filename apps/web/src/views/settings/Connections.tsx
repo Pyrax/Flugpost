@@ -377,6 +377,11 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
             onChange={(event) => form.setName(event.target.value)}
           />
         </details>
+        {form.problem && (
+          <p role="alert" className="text-alert">
+            {form.problem}
+          </p>
+        )}
         <Button
           look="solid"
           type="submit"

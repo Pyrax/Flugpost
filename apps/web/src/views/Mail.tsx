@@ -109,7 +109,7 @@ function Connect({
         spellCheck={false}
         disabled={Boolean(known?.id)}
         value={form.address}
-        onChange={(event) => form.setAddress(event.target.value)}
+        onChange={(event) => form.change({ address: event.target.value })}
       />
       {hint && (
         <p className="rounded-ui bg-raised px-4 py-3 text-[0.9375rem] leading-relaxed">
@@ -134,7 +134,7 @@ function Connect({
                 )
               : t('It stays on this device and is never synced.')
           }
-          onChange={(event) => form.setPassword(event.target.value)}
+          onChange={(event) => form.change({ password: event.target.value })}
         />
       )}
       <details open={form.needsServer || undefined}>
@@ -147,7 +147,7 @@ function Connect({
             autoCapitalize="none"
             spellCheck={false}
             value={form.server}
-            onChange={(event) => form.setServer(event.target.value)}
+            onChange={(event) => form.change({ server: event.target.value })}
           />
           <Field
             label={t('User name')}
@@ -156,7 +156,7 @@ function Connect({
             autoCapitalize="none"
             spellCheck={false}
             value={form.user}
-            onChange={(event) => form.setUser(event.target.value)}
+            onChange={(event) => form.change({ user: event.target.value })}
           />
         </div>
       </details>
