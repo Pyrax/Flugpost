@@ -183,6 +183,11 @@ const listInput = scope.extend({
     .int()
     .optional()
     .describe('Only articles published after this time in milliseconds'),
+  until: z
+    .number()
+    .int()
+    .optional()
+    .describe('Only articles published up to this time in milliseconds'),
   arrivedSince: z
     .number()
     .int()
@@ -245,6 +250,7 @@ function readPage(
     if (input.savedSince)
       sql += ` AND m.saved_at > ${put(input.savedSince)} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
     if (input.since) sql += ` AND a.published_at > ${put(input.since)}`
+    if (input.until) sql += ` AND a.published_at <= ${put(input.until)}`
     if (input.arrivedSince) sql += ` AND a.fetched_at > ${put(input.arrivedSince)}`
     // Show a story once, through its newest article in this list.
     // Naming "m" makes SQLite look at the read mark first, which is much cheaper than looking for the whole story.

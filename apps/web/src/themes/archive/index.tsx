@@ -7,7 +7,8 @@ import '@fontsource/encode-sans-expanded/latin-ext-600.css'
 import '@fontsource-variable/hanken-grotesk'
 import './style.css'
 import { langOf } from '@flugpost/app/content'
-import { type HomeModel, outletCount, places } from '@flugpost/app/home'
+import { prepareArticles, useArticles, useClient } from '@flugpost/app/data'
+import { type HomeModel, homeInput, outletCount, places } from '@flugpost/app/home'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow } from '@flugpost/core'
@@ -99,21 +100,24 @@ function placeOf(time: number, now: number): number {
   return (next - 1 + (age - from) / (to - from)) / (steps.length - 1)
 }
 
+/** The time at a place of the bar, the way back from `placeOf`. */
+function timeOf(place: number, now: number): number {
+  const at = Math.min(steps.length - 2, Math.floor(place * (steps.length - 1)))
+  const [from] = steps[at] as (typeof steps)[number]
+  const [to] = steps[at + 1] as (typeof steps)[number]
+  return now - (from + (to - from) * (place * (steps.length - 1) - at)) * hour
+}
+
 /** Walks through the articles by time: drag it, click a mark or use the arrow keys. */
-function TimeBar({
-  home,
-  at,
-  onMove,
-}: {
-  home: HomeModel
-  at: number
-  onMove: (index: number) => void
-}) {
+function TimeBar({ home, travel }: { home: HomeModel; travel: ReturnType<typeof useTravel> }) {
   const now = Date.now()
-  const list = home.latest
-  const { since } = home
-  const current = list[at]
+  const { latest: list, since } = home
+  const { list: here, at, isPast } = travel
+  const current = here[at]
   const go = (place: number) => {
+    const time = timeOf(place, now)
+    // With many feeds, the page holds only the last few hours.
+    if (home.hasMore && time < (list.at(-1)?.publishedAt ?? 0)) return void travel.leap(time)
     let best = 0
     for (let index = 0; index < list.length; index++)
       if (
@@ -121,9 +125,9 @@ function TimeBar({
         Math.abs(placeOf(list[best]?.publishedAt ?? 0, now) - place)
       )
         best = index
-    onMove(best)
+    travel.move(best)
   }
-  const place = current && at > 0 ? placeOf(current.publishedAt, now) : 0
+  const place = current && (at > 0 || isPast) ? placeOf(current.publishedAt, now) : 0
   useEffect(() => {
     walked.set(place)
   }, [place])
@@ -141,7 +145,7 @@ function TimeBar({
         aria-label={t('Go back in time')}
         aria-valuemin={0}
         aria-valuemax={list.length - 1}
-        aria-valuenow={at}
+        aria-valuenow={isPast ? list.length - 1 : at}
         aria-valuetext={current ? `${shortTime(current.publishedAt)}, ${current.title}` : undefined}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
@@ -158,13 +162,16 @@ function TimeBar({
         }}
         onClick={drag}
         onKeyDown={(event) => {
-          const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: list.length - 1 }[
-            event.key
-          ]
-          if (next === undefined) return
+          const act = {
+            ArrowRight: () => travel.step(1),
+            ArrowLeft: () => travel.step(-1),
+            Home: () => go(0),
+            End: () => go(1),
+          }[event.key]
+          if (!act) return
           event.preventDefault()
           event.stopPropagation()
-          onMove(Math.min(list.length - 1, Math.max(0, next)))
+          act()
         }}
       >
         {since && (
@@ -193,30 +200,71 @@ function TimeBar({
 }
 
 /** Where the time bar stands. At 0 the page shows the top story, further back the story of that time. */
-function useTravel(list: ArticleRow[]) {
-  const [place, setPlace] = useState({ at: 0, id: list[0]?.id })
-  // Another list has another story there. It is the one with the new articles, so the page begins with them again.
-  const at = list[place.at]?.id === place.id ? place.at : 0
+function useTravel({ latest }: HomeModel) {
+  const client = useClient()
+  // `until` leads further back than the page reaches, to a list that begins at that time.
+  const [place, setPlace] = useState<{ at: number; id?: string; top?: string; until?: number }>({
+    at: 0,
+  })
   const [isNew, setNew] = useState(false)
   const [tall, setTall] = useState(0)
   const front = useRef<HTMLDivElement>(null)
   const last = useRef(0)
-  const move = (next: number) => {
-    if (next === at) return
+  const wanted = useRef<number>(undefined)
+  const { until } = place
+  const { data } = useArticles({ ...homeInput, until }, until !== undefined, () => true)
+  const past = until === undefined ? undefined : data?.pages.flatMap(({ articles }) => articles)
+  // A list with new articles has another story there, so the page begins with them again.
+  const isStill =
+    place.top === latest[0]?.id &&
+    (past ? place.at < past.length : latest[place.at]?.id === place.id)
+  const list = (isStill && past) || latest
+  const at = isStill ? place.at : 0
+  const isPast = list !== latest
+
+  const show = (next: number, until?: number) => {
     // Whoever drags the bar sees one story after another. A fade that starts again each time would flicker.
     setNew(Date.now() - last.current > 400)
     last.current = Date.now()
     // Below a story the bar stays under the finger, also when the next one is shorter.
     setTall(Math.max(tall, front.current?.offsetHeight ?? 0))
-    setPlace({ at: next, id: list[next]?.id })
+    setPlace({ at: next, id: latest[next]?.id, top: latest[0]?.id, until })
+  }
+  const move = (next: number) => {
+    wanted.current = undefined
+    if (next !== at || isPast) show(next)
+  }
+  /** Loads the articles of a time. While someone drags the bar, only the last place counts. */
+  const leap = async (time: number) => {
+    const isBusy = wanted.current !== undefined
+    wanted.current = Math.floor(time)
+    if (isBusy) return
+    while (wanted.current !== undefined) {
+      const since: number = wanted.current
+      // The oldest article after this time, so the far end of the bar leads to the oldest one of all.
+      const next = { ...homeInput, order: 'oldest', since, limit: 1 } as const
+      const answer = await client.call('articles.list', next).catch(() => undefined)
+      const until = answer?.articles[0]?.publishedAt
+      if (until) await prepareArticles(client, { ...homeInput, until }, true)
+      if (wanted.current === undefined) return
+      if (until) show(0, until)
+      if (wanted.current === since) wanted.current = undefined
+    }
+  }
+  const step = (by: 1 | -1) => {
+    const next = at + by
+    if (isPast && next < 0) move(latest.length - 1)
+    else if (next >= 0 && next < list.length) show(next, until)
   }
   // For whoever comes back to Home the story is there already, so it arrives only once.
-  return { at, move, front, isNew, settle: () => setNew(false), tall }
+  return { list, at, isPast, move, leap, step, front, isNew, settle: () => setNew(false), tall }
 }
 
 function Home({ home }: { home: HomeModel }) {
   const { latest, lead: top } = home
-  const { at, move, front: place, isNew, settle, tall } = useTravel(latest)
+  const travel = useTravel(home)
+  const { front: place, isNew, settle, tall } = travel
+  const isNow = travel.at === 0 && !travel.isPast
   const { take, rest, sections } = places(home)
   const photos = [...new Set(home.features.flatMap(({ imageUrl }) => imageUrl ?? []))].slice(0, 16)
   const key = photos.join()
@@ -229,8 +277,8 @@ function Home({ home }: { home: HomeModel }) {
   // The folders do not change while someone goes back in time.
   const [first] = take([top, ...latest], 1)
   const folders = sections()
-  const front: ArticleRow | undefined = at === 0 ? first : latest[at]
-  const list = at === 0 ? take(latest, 7) : latest.slice(at + 1, at + 8)
+  const front: ArticleRow | undefined = isNow ? first : travel.list[travel.at]
+  const list = isNow ? take(latest, 7) : travel.list.slice(travel.at + 1, travel.at + 8)
   const outlets = front ? outletCount(front) : 0
   return (
     <div className="home">
@@ -286,9 +334,9 @@ function Home({ home }: { home: HomeModel }) {
             </div>
           ))}
         </section>
-        <TimeBar home={home} at={at} onMove={move} />
+        <TimeBar home={home} travel={travel} />
       </div>
-      <Hold home={home} sections={folders} articles={at === 0 ? rest() : home.list} />
+      <Hold home={home} sections={folders} articles={isNow ? rest() : home.list} />
     </div>
   )
 }
