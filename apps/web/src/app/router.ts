@@ -91,8 +91,12 @@ addEventListener('hashchange', arrive)
 addEventListener('click', ({ target }) => {
   const link = target instanceof Element && target.closest('a')
   if (!link || link.getAttribute('href') !== pathOf(current)) return
-  for (const box of document.querySelectorAll('.home, .page, .pane-scroll'))
-    if (!box.contains(link) && box.checkVisibility()) box.scrollTo({ top: 0, behavior: 'smooth' })
+  for (const box of document.querySelectorAll('.home, .page, .pane-scroll')) {
+    if (box.contains(link) || !box.checkVisibility()) continue
+    // From far below, only the end of the way is a movement, or it would take more than a second.
+    if (box.scrollTop > 2 * box.clientHeight) box.scrollTop = box.clientHeight
+    box.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 })
 
 /** From one article of a list to the next, the way back still leads to the list. */
