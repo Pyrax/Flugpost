@@ -12,6 +12,11 @@ export const news: FeedSource[] = [
     example: 'night trains',
     host: /^news\.google\.com$/,
     rules: [
+      // The front page, with the language and the country in its address.
+      [
+        /^(?:https?:\/\/)?news\.google\.com\/?(?:home)?\/?(\?[^#]*)?(?:#.*)?$/i,
+        'https://news.google.com/rss$1',
+      ],
       // Every search and topic there has its feed at the same address behind /rss.
       [
         /^(?:https?:\/\/)?news\.google\.com\/(?:rss\/)?((?:search|topics|publications|stories|headlines)\b[^#]*)/i,
@@ -165,7 +170,7 @@ export const news: FeedSource[] = [
     label: 'Address of the page',
     example: 'https://www.reuters.com/world',
     rules: [[/^(?:https?:\/\/)?(?:www\.)?([^\s]+)/, 'https://openrss.org/$1']],
-    note: 'A free service of a non-profit. It sees which pages you follow.',
+    note: 'A free service of a non-profit. It sees which pages you follow. Some websites have no feed there yet, and you can ask for one on openrss.org.',
   },
   {
     id: 'rsshub',
@@ -175,9 +180,9 @@ export const news: FeedSource[] = [
     label: 'Route, or the address on your own RSSHub',
     example: '/telegram/channel/durov',
     rules: [
-      [/^(https?:\/\/\S+)/, '$1'],
-      [/^\/?([^\s]+)/, 'https://rsshub.app/$1'],
+      [/^(https?:\/\/.+)/, '$1'],
+      [/^\/?(.+)/, 'https://rsshub.app/$1'],
     ],
-    note: 'Routes are listed on docs.rsshub.app. The public server is often busy. A server of your own is more reliable.',
+    note: 'Routes are listed on docs.rsshub.app. The public server is often busy. A server of your own is more reliable. If it has an access key, add ?key= and the key to the address.',
   },
 ]

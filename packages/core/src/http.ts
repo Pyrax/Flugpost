@@ -31,6 +31,18 @@ export type Http = (url: string, options?: HttpOptions) => Promise<HttpResponse>
 
 export const userAgent = 'Flugpost/0.1 (+https://github.com/Pyrax/Flugpost)'
 
+/** This one wants no two requests at a time. */
+export const isOpenRss = (url: string) => url.startsWith('https://openrss.org/')
+
+/**
+ * Open RSS only hands out feeds to programs that ask for one by its type. Nobody else is asked this way: Forgejo and
+ * Gitea would send the commits of a project instead of its page or the feed at the address.
+ */
+export const wantsFeed = (url: string): Record<string, string> =>
+  isOpenRss(url)
+    ? { Accept: 'application/atom+xml, application/rss+xml, application/xml;q=0.9, */*;q=0.7' }
+    : {}
+
 /** Whether an address names this device or the network at home. */
 export function isAtHome(url: string): boolean {
   const host = (/^\w+:\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)/.exec(url)?.[1] ?? '')

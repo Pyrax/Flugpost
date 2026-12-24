@@ -50,7 +50,7 @@ Obsidian, Joplin, Logseq, Trilium, SiYuan and the bridge for Signal run next to 
 
 On a server, \`127.0.0.1\` is the server itself. There you need three things:
 
-1. The program listens on the network and not only on its own computer. Most have a setting for that.
+1. The program listens on the network and not only on its own computer. Most have a setting for that. Joplin has none and needs a tunnel, for example with SSH.
 2. You enter the address of that computer, such as \`http://192.168.1.20:27123\`.
 3. The administrator allows it: \`FLUGPOST_ALLOW_PRIVATE_NETWORK=192.168.1.20:27123\`. Several addresses are separated by commas.
 
@@ -58,7 +58,7 @@ For Obsidian and Logseq, a [folder of Markdown files](markdown.md) often is the 
 
 ### Any other service
 
-**Any other service** sends the request that you write. These words are replaced: \`{title}\`, \`{url}\`, \`{text}\`, \`{markdown}\`, \`{note}\`, \`{outlet}\`, \`{tags}\` and \`{date}\`.
+**Any other service** sends the request that you write. These words are replaced in the address and the content: \`{title}\`, \`{url}\`, \`{text}\`, \`{markdown}\`, \`{note}\`, \`{outlet}\`, \`{tags}\` and \`{date}\`.
 
 \`\`\`json
 {

@@ -62,14 +62,14 @@ const wordsOf = (nodes: Node[]): string =>
 
 const attribute = (text: string) => escapeMarkup(text).replace(/"/g, '&quot;')
 /** Chats decode these three and show every other code as it is. */
-const escapeMarkup = (text: string) =>
+export const escapeMarkup = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 const isTitle = (tag: string) => /^h\d$/.test(tag)
 const isStrong = (tag: string) => tag === 'strong' || isTitle(tag)
 /** A mark around a space at the edge would not be read as a mark. */
-const around = (mark: string, text: string) =>
-  text.trim() ? text.replace(/^(\s*)([\s\S]*?)(\s*)$/, `$1${mark}$2${mark}$3`) : text
+const around = (mark: string, text: string, gap = '') =>
+  text.trim() ? text.replace(/^(\s*)([\s\S]*?)(\s*)$/, `$1${gap}${mark}$2${mark}${gap}$3`) : text
 
 /** For services that only know text. Links stand behind their words. */
 export const asText = (markdown: string) =>
@@ -93,15 +93,15 @@ export const asTelegram = (markdown: string) =>
     escapeMarkup,
   )
 
-const chat = (markdown: string, safe: (text: string) => string) =>
+const chat = (markdown: string, safe: (text: string) => string, gap = '') =>
   lines(
     fromMarkdown(markdown),
     (tag, text, { href }) => {
       if (tag === 'a' && href)
         return `<${href.replace(/[|>]/g, encodeURIComponent)}|${text.replaceAll('|', '¦')}>`
-      if (isStrong(tag)) return around('*', text.replaceAll('*', ''))
-      if (tag === 'em') return around('_', text)
-      if (tag === 's') return around('~', text)
+      if (isStrong(tag)) return around('*', text.replace(/[*\u200b]/g, ''), gap)
+      if (tag === 'em') return around('_', text, gap)
+      if (tag === 's') return around('~', text, gap)
       if (tag === 'code') return `\`${text}\``
       if (tag === 'pre') return `\`\`\`${text}\`\`\``
       return text
@@ -109,7 +109,9 @@ const chat = (markdown: string, safe: (text: string) => string) =>
     safe,
   )
 
-export const asSlack = (markdown: string) => chat(markdown, escapeMarkup)
+/** Slack reads a mark only at the edge of a word. An invisible space makes one, as Japanese and Chinese have none. */
+export const asSlack = (markdown: string) =>
+  chat(markdown, escapeMarkup, '\u200b').replace(/(^|\s)\u200b|\u200b(?=\s|$)/gm, '$1')
 /** Google Chat shows codes such as &lt; as they are, but would call everyone for <users/all>. */
 export const asGoogleChat = (markdown: string) =>
   chat(markdown, (text) => text).replace(/<(?=users?\/)/gi, '‹')

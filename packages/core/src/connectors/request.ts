@@ -10,19 +10,49 @@ export async function ask(
   url: string,
   options: Parameters<Context['http']>[1] = {},
 ): Promise<HttpResponse> {
+  // No request may have a name and a password in its address, so they move to the header where they belong.
+  const [, start = '', login] = /^(\w+:\/\/)([^/?#]+)@/.exec(url) ?? []
+  const address = login === undefined ? url : start + url.slice(start.length + login.length + 1)
+  const headers = login === undefined ? options.headers : { ...loginOf(login), ...options.headers }
   try {
-    return await http(url, { ...options, own: true })
+    return await http(address, { ...options, headers, own: true })
   } catch (error) {
     if (error instanceof UserError) throw error
-    throw new UserError(`${new URL(url).host} could not be reached.`)
+    if (Object.values(headers ?? {}).some((value) => /[\u0100-\uffff]/.test(value)))
+      throw new UserError(
+        'The key or a header has a sign that cannot be sent, such as … or a curly quotation mark. Copy it again.',
+      )
+    const { host } = new URL(address)
+    const { code } = ((error as Error).cause ?? {}) as { code?: string }
+    if (/CERT_|_CERT|_SIGNATURE|CertPath/.test(`${code} ${(error as Error).message}`))
+      throw new UserError(
+        `${host} has a certificate that Flugpost does not trust. It needs one from a public authority.`,
+      )
+    // The desktop app says cancelled, the others say timeout. The request may well have arrived.
+    const isLate = /abort|cancel|timeout|timed out/i.test(String(error))
+    throw new UserError(
+      isLate ? `${host} did not answer in time.` : `${host} could not be reached.`,
+    )
   }
+}
+
+/** The name and the password that someone wrote in front of an address. */
+function loginOf(login: string) {
+  const [user, ...password] = login.split(':').map((part) => {
+    try {
+      return decodeURIComponent(part)
+    } catch {
+      return part
+    }
+  })
+  return basic(user, password.join(':'))
 }
 
 /** Sends one request and turns refusals into sentences. */
 export async function request(
   { http }: Context,
   url: string,
-  { method = 'POST', headers = {}, json, form, body }: Request = {},
+  { method = 'POST', headers = {}, json, form, body, expects, timeout }: Request = {},
 ): Promise<HttpResponse> {
   const type =
     json !== undefined ? 'application/json' : form ? 'application/x-www-form-urlencoded' : undefined
@@ -30,41 +60,73 @@ export async function request(
     method,
     headers: { ...(type ? { 'Content-Type': type } : {}), ...headers },
     body: json !== undefined ? JSON.stringify(json) : form ? formOf(form) : body,
+    timeout,
   })
   const { host } = new URL(url)
   // A page that answers instead of the service, such as a sign-in, looks like a success. Scripts of Google really do this.
   if (response.turnedToGet && !/\.googleusercontent\.com$/.test(new URL(response.url).hostname))
     throw new UserError(`${host} leads to another address: ${response.url}. Enter that one.`)
-  if (response.ok) return response
+  if (response.ok || response.status === expects) return response
   throw refusal(url, response)
 }
 
 export function refusal(url: string, { status, text }: HttpResponse): UserError {
   const { host } = new URL(url)
+  // Todoist answers with 403 here, although nothing is wrong with the key.
+  if (text.includes('MAX_ITEMS_LIMIT_REACHED'))
+    return new UserError('Your Todoist inbox is full. Complete, move or delete some tasks there.')
+  // GitHub does not tell whether a repository is missing or hidden from the token.
+  if (status === 404 && host === 'api.github.com')
+    return new UserError(
+      'GitHub shows no such repository to this token. Check the name, and that the token has access to it.',
+    )
   if (status === 401)
     return new UserError(`${host} did not accept the key or password${detailOf(text)}`)
   if (status === 403)
     return new UserError(
       `${host} does not allow this. Check the key and what it may do${detailOf(text)}`,
     )
+  // Zapier answers like this when the address is right, but the Zap is off.
+  if (status === 404 && host === 'hooks.zapier.com')
+    return new UserError(
+      'This Zap is switched off or was deleted. Switch it on in Zapier, or copy its address again.',
+    )
   if (status === 404)
     return new UserError(
       `${host} knows nothing at this address. Check what you entered${detailOf(text)}`,
     )
-  if (status === 429) return new UserError(`${host} wants fewer messages at a time.`)
-  return new UserError(`${host} answered with error ${status}${detailOf(text)}`)
+  if (status === 405)
+    return new UserError(
+      `${host} does not take this kind of request at this address. Check what you entered${detailOf(text)}`,
+    )
+  // Elasticsearch also says 429 when its disk is full, and then its reason is what helps.
+  if (status === 429 && !text.includes('cluster_block_exception'))
+    return new UserError(`${host} wants fewer requests at a time${detailOf(text)}`)
+  if (status === 507) return new UserError(`The storage of ${host} is full. Make some room there.`)
+  // Apprise answers 424 when some of its services failed, see deliver.ts.
+  return new UserError(
+    `${host} answered with error ${status}${detailOf(text)}`,
+    status === 424 ? 424 : 400,
+  )
 }
 
 /** Where services put the reason of an error, the most helpful places first. */
 const reasons =
-  `message error_description errorMessages detail description errors error root_cause reason text msg errmsg
-  error_message title`.split(/\s+/)
+  `message errorMessage error_description errorDescription errorMessages detail description errors error root_cause reason text msg errmsg
+  err error_message title`.split(/\s+/)
 
 /** Many services explain an error in JSON, as a text, in a list or for each field. */
 export function detailOf(text: string): string {
   let said: string | undefined
   try {
-    said = reasonOf(JSON.parse(text))
+    const answer = JSON.parse(text)
+    // OpenProject says that there are several reasons, and lists them further inside.
+    said = reasonOf(answer?._embedded?.errors) ?? reasonOf(answer)
+    // PagerDuty only says "invalid" in the message, and names the field in a list beside it.
+    const [cause] = [answer?.errors].flat()
+    if (said && typeof cause === 'string' && cause !== said) said = `${said}: ${cause}`
+    // n8n says here what to do, for example that a workflow is not active.
+    if (said && typeof answer.hint === 'string') said += ` ${answer.hint}`
   } catch {
     // Some answer with one line of text, others with a whole page.
     said = /^[^<>{}\n]{3,200}$/.test(text.trim()) ? text.trim() : undefined
@@ -76,6 +138,9 @@ function reasonOf(value: unknown, depth = 0): string | undefined {
   if (typeof value === 'string') return value.trim().length > 2 ? value : undefined
   if (!value || typeof value !== 'object' || depth > 4) return
   const entries = value as Record<string, unknown>
+  // Linear puts the text for people beside a technical one.
+  const { userPresentableMessage: readable } = (entries.extensions ?? {}) as Record<string, unknown>
+  if (typeof readable === 'string' && readable.trim()) return readable
   const names = Object.keys(entries)
   const known = reasons.filter((name) => name in entries)
   // Lists have numbers as names, and some services name the field that is wrong.
@@ -99,9 +164,9 @@ export const parsed = <T>(response: HttpResponse): T => {
   }
 }
 
-/** Joins an address that a person typed with a path. */
+/** Joins an address that a person typed with a path. What an app shows behind a # is no part of the server's address. */
 export const at = (address: string, path: string) =>
-  `${complete(address).replace(/\/+$/, '')}${path}`
+  `${complete(address).replace(/#.*$/, '').replace(/\/+$/, '')}${path}`
 
 export const bearer = (key = '') => ({ Authorization: `Bearer ${key}` })
 

@@ -82,8 +82,8 @@ async function tryOut(context: Context, connection: Connection): Promise<{ isSen
   return { isSent: !check }
 }
 
-const example = (context: Context): Item => ({
-  id: `test-${newId(context.now())}`,
+const example = (context: Context, id = `test-${newId(context.now())}`): Item => ({
+  id,
   kind: 'alert',
   title: 'Flugpost is connected',
   url: 'https://github.com/Pyrax/Flugpost',
@@ -98,9 +98,10 @@ const example = (context: Context): Item => ({
   publishedAt: context.now(),
   file: {
     path: 'Flugpost is connected.md',
-    otherPath: 'Flugpost is connected again.md',
+    otherPath: `Flugpost is connected (${id.slice(-4)}).md`,
     content: '# Flugpost is connected\n\nThis is a test. You can delete this file.\n',
-    source: { kind: 'article', id: 'test' },
+    // The log must not know it yet, or a second test would write nothing.
+    source: { kind: 'article', id },
   },
 })
 
