@@ -11,6 +11,7 @@ import android.webkit.WebViewClient
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.InetAddress
 import java.util.concurrent.Executors
 
 /**
@@ -45,6 +46,7 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
         "db_all" -> Engine.all(args.getString("sql"), args.getJSONArray("params").toString())
         "db_batch" -> Engine.batch(args.getJSONArray("statements").toString()).let { "null" }
         "fetch" -> Engine.fetch(args.toString())
+        "has_address" -> runCatching { InetAddress.getByName(args.getString("host")) }.isSuccess.toString()
         "plugin:phone|read_file" ->
             Folders.read(context, args.getString("folder"), args.getString("path"))?.let(JSONObject::quote) ?: "null"
         "plugin:phone|write_file" ->
@@ -58,7 +60,7 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
     private inner class Native {
         @JavascriptInterface
         fun run(id: Int, command: String, args: String) {
-            (if (command == "fetch") network else storage).execute {
+            (if (command in slow) network else storage).execute {
                 val (isDone, text) = try {
                     true to answer(command, JSONObject(args))
                 } catch (error: Exception) {
@@ -90,5 +92,8 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
     private companion object {
         /** The same as in the window, so that both share what they keep. */
         const val HOST = "tauri.localhost"
+
+        /** What waits for other computers and must not hold up the database. */
+        val slow = setOf("fetch", "has_address")
     }
 }

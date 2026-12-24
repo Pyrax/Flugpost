@@ -10,3 +10,5 @@ data
 test-results
 playwright-report
 *.tsbuildinfo
+android-schema.json
+mobile-schema.json

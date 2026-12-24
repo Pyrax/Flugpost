@@ -1,3 +1,4 @@
+import { isKept } from './aside.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, marks } from './db.ts'
 import { readSettings } from './settings.ts'
@@ -17,21 +18,21 @@ export async function longestKeep(db: Db): Promise<number> {
 }
 
 /**
- * Removes articles that everyone has read or left unread for a year, and feeds that nobody follows. Bookmarks, notes and
- * the newest articles of every feed stay.
+ * Removes articles that everyone has read or left unread for a year, and feeds that nobody follows or has set aside.
+ * Bookmarks, notes and the newest articles of every feed stay.
  */
 export async function prune(system: System): Promise<void> {
   const { db, now } = system
   const time = now()
   const keep = `(ifnull(x.value, 90) + 0)`
   const old = `SELECT a.n, a.id, a.published_at AS publishedAt, EXISTS
-      (SELECT 1 FROM subscriptions s WHERE s.feed_id = a.feed_id AND s.deleted = 0) AS isFollowed FROM articles a
+      (SELECT 1 FROM subscriptions s WHERE s.feed_id = a.feed_id AND ${isKept('s')}) AS isFollowed FROM articles a
     WHERE a.n > ? AND NOT EXISTS
       (SELECT 1 FROM marks m WHERE m.article_id = a.id AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL))
     AND NOT EXISTS (SELECT 1 FROM subscriptions s
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays'
-      WHERE s.feed_id = a.feed_id AND (s.deleted = 0 OR s.updated_at > ? - ${day}) AND (${keep} = 0 OR a.published_at >
+      WHERE s.feed_id = a.feed_id AND (${isKept('s')} OR s.updated_at > ? - ${day}) AND (${keep} = 0 OR a.published_at >
         ? - ${day} * CASE WHEN ifnull(m.read, 0) = 1 OR ifnull(m.muted, 0) = 1 THEN ${keep} ELSE max(365, ${keep}) END
         OR a.published_at >= ifnull((SELECT b.published_at FROM articles b WHERE b.feed_id = a.feed_id
           ORDER BY b.published_at DESC LIMIT 1 OFFSET 9), 0)))
@@ -62,7 +63,8 @@ export async function prune(system: System): Promise<void> {
   await db.batch([
     {
       sql: `DELETE FROM feeds WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.feed_id = feeds.id)
-        AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND (s.deleted = 0 OR s.updated_at > ?))
+        AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id
+          AND (${isKept('s')} OR s.updated_at > ?))
         AND NOT EXISTS (SELECT 1 FROM group_feeds g WHERE g.feed_id = feeds.id)`,
       // Without a trace of the removal, a device that was away for long would bring the feed back.
       params: [now() - traceDays * day],

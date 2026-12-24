@@ -6,6 +6,7 @@ mod db;
 mod computer;
 #[cfg(desktop)]
 mod files;
+mod names;
 #[cfg(desktop)]
 mod options;
 #[cfg(desktop)]

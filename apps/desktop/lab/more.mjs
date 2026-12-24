@@ -243,6 +243,7 @@ await step('looks for news while the app is closed', async () => {
   await sleep(4000)
   // A new database, so that there is something to tell about.
   fill('kill')
+  shell(`rm -rf "/data/data/${app}/app_webview/Default/Local Storage"`)
   log('closed', shell(`pidof ${app}`) || 'yes')
   await sleep(45_000)
   const work = adb(['logcat', '-d'])
@@ -265,7 +266,8 @@ await step('looks for news while the app is closed', async () => {
 await step('that notification opens its article', async () => {
   shell('cmd statusbar expand-notifications')
   await sleep(1500)
-  await press(/Flaw in|image library/)
+  const title = shownNotes().find((title) => title && title !== 'Flugpost') ?? 'nothing'
+  await press(new RegExp(title.replace(/[^\p{L}\d ]/gu, '.').slice(0, 25), 'u'))
   await sleep(4000)
   await connect()
   await until(() => Boolean(document.querySelector('.reader-text')))

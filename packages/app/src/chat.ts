@@ -113,6 +113,8 @@ const done: Record<string, string> = {
   'feeds.remove': 'Unsubscribed from a feed',
   'feeds.replace': 'Replaced a feed',
   'feeds.restore': 'Brought a feed back',
+  'feeds.setAside': 'Set a feed aside',
+  'feeds.trace': 'Looked where a feed is now',
   'feeds.update': 'Changed a feed',
   'folders.add': 'Created a folder',
   'folders.remove': 'Deleted a folder',

@@ -1,14 +1,14 @@
 import { answerOf, fromAnswer, useAiChoices } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
-import { useAddFeed, useOpml, useUnsubscribe } from '@flugpost/app/feeds'
-import { plural, shortTime, t } from '@flugpost/app/language'
+import { useAddFeed, useOpml, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
+import { shortTime, t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
 import { toast } from '@flugpost/app/toast'
 import type { AiChoices, Feed, Folder } from '@flugpost/core'
 import {
+  Archive,
   ArrowDown,
   ArrowUp,
-  CircleAlert,
   Download,
   Ellipsis,
   FolderPlus,
@@ -44,6 +44,7 @@ import {
 } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { Discover } from './Discover.tsx'
+import { AsideFeeds, BrokenFeeds, NewAddress } from './Leaving.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
 import { Found } from './Sources.tsx'
 import { Statistics } from './Statistics.tsx'
@@ -139,9 +140,10 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   const packages = usePackageFile()
   const refresh = useRefresh()
   const remove = useUnsubscribe()
+  const setAside = useSetAside()
   const [filter, setFilter] = useState('')
-  const [onlyBroken, setOnlyBroken] = useState(false)
   const [editing, setEditing] = useState<Feed>()
+  const [looking, setLooking] = useState<Feed>()
   const [folder, setFolder] = useState<Folder | 'new'>()
   const [dialog, confirm] = useConfirm()
   if (error) return <Problem error={error} />
@@ -155,12 +157,9 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   }
 
   const words = filter.trim().toLowerCase()
-  const broken = data.feeds.filter(({ error }) => error)
-  const matches = data.feeds.filter(
-    ({ title, url, error }) =>
-      `${title} ${url}`.toLowerCase().includes(words) &&
-      (error || !onlyBroken || broken.length === 0),
-  )
+  const matching = (feeds: Feed[]) =>
+    feeds.filter(({ title, url }) => `${title} ${url}`.toLowerCase().includes(words))
+  const matches = matching(data.feeds)
 
   const row = (feed: Feed) => (
     <div key={feed.id} className="feed-row">
@@ -186,7 +185,23 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
         items={[
           { label: t('Edit'), icon: <Pencil />, run: () => setEditing(feed) },
           { label: t('Check now'), icon: <RefreshCw />, run: () => void refresh(feed.id) },
+          ...(feed.error && !feed.groupId
+            ? [
+                {
+                  label: t('Look for a new address'),
+                  icon: <Search />,
+                  run: () => setLooking(feed),
+                },
+              ]
+            : []),
           'line',
+          {
+            label: t('Set aside'),
+            hint: t('Not checked until you bring it back'),
+            icon: <Archive />,
+            disabled: Boolean(feed.groupId),
+            run: () => void setAside(feed),
+          },
           {
             label: t('Unsubscribe'),
             icon: <Trash2 />,
@@ -248,31 +263,7 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           />
         </div>
       )}
-      {broken.length > 0 && !words && (
-        <div className="rounded-ui bg-alert-fill px-4 py-3 text-[0.9375rem] text-on-alert-fill">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <p className="flex flex-1 basis-56 items-start gap-2">
-              <CircleAlert className="mt-0.5 size-4 flex-none" />
-              {plural(
-                broken.length,
-                '{n} feed could not be loaded.',
-                '{n} feeds could not be loaded.',
-              )}
-            </p>
-            <Button small onClick={() => setOnlyBroken(!onlyBroken)}>
-              {t(onlyBroken ? 'Show all feeds' : 'Show them')}
-            </Button>
-            <Button small onClick={() => void refresh()}>
-              {t('Try again')}
-            </Button>
-            {onlyBroken && (
-              <Button small onClick={() => void remove(...broken.filter((feed) => !feed.groupId))}>
-                {t('Unsubscribe from all')}
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
+      {!words && <BrokenFeeds feeds={data.feeds.filter(({ error }) => error)} />}
       {data.feeds.length === 0 && (
         <Empty
           title={t('No feeds yet')}
@@ -292,7 +283,7 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
       )}
       {data.folders.map((entry) => {
         const feeds = matches.filter(({ folderId }) => folderId === entry.id)
-        if ((words || onlyBroken) && feeds.length === 0) return null
+        if (words && feeds.length === 0) return null
         return (
           <section key={entry.id}>
             <div className="flex items-center gap-2 border-line border-b pb-1.5">
@@ -354,6 +345,9 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           </section>
         )
       })()}
+      {/* What the app kept from the time before there was such a list does not have it. */}
+      <AsideFeeds feeds={matching(data.aside ?? [])} onLook={setLooking} />
+      {looking && <NewAddress feed={looking} onClose={() => setLooking(undefined)} />}
       {editing && (
         <EditFeed
           feed={data.feeds.find(({ id }) => id === editing.id) ?? editing}

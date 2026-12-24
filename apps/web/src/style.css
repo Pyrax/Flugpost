@@ -530,7 +530,8 @@
     inset: var(--inset-top) 0 auto;
     height: 2px;
     background: var(--on-scene-accent);
-    transform: scaleX(var(--part));
+    /* It shows that something is going on before the first feed has answered. */
+    transform: scaleX(max(0.06, var(--part)));
     transform-origin: left;
     transition: transform 400ms;
     /* A quick check is over before anyone has to see it. */

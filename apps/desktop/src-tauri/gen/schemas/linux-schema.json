@@ -2829,10 +2829,10 @@
           "markdownDescription": "Denies the reveal_item_in_dir command without any pre-configured scope."
         },
         {
-          "description": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-say`\n- `allow-hush`\n- `allow-note`\n- `allow-may-note`\n- `allow-ask-to-note`\n- `allow-note-settings`\n- `allow-share`\n- `allow-open-link`\n- `allow-pick-folder`\n- `allow-read-file`\n- `allow-write-file`\n- `allow-list-files`\n- `allow-pick-files`\n- `allow-save-file`",
+          "description": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-say`\n- `allow-hush`\n- `allow-note`\n- `allow-may-note`\n- `allow-ask-to-note`\n- `allow-note-settings`\n- `allow-worked`\n- `allow-share`\n- `allow-open-link`\n- `allow-pick-folder`\n- `allow-read-file`\n- `allow-write-file`\n- `allow-list-files`\n- `allow-pick-files`\n- `allow-save-file`",
           "type": "string",
           "const": "phone:default",
-          "markdownDescription": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-say`\n- `allow-hush`\n- `allow-note`\n- `allow-may-note`\n- `allow-ask-to-note`\n- `allow-note-settings`\n- `allow-share`\n- `allow-open-link`\n- `allow-pick-folder`\n- `allow-read-file`\n- `allow-write-file`\n- `allow-list-files`\n- `allow-pick-files`\n- `allow-save-file`"
+          "markdownDescription": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-say`\n- `allow-hush`\n- `allow-note`\n- `allow-may-note`\n- `allow-ask-to-note`\n- `allow-note-settings`\n- `allow-worked`\n- `allow-share`\n- `allow-open-link`\n- `allow-pick-folder`\n- `allow-read-file`\n- `allow-write-file`\n- `allow-list-files`\n- `allow-pick-files`\n- `allow-save-file`"
         },
         {
           "description": "Enables the ask_to_note command without any pre-configured scope.",
@@ -2911,6 +2911,12 @@
           "type": "string",
           "const": "phone:allow-share",
           "markdownDescription": "Enables the share command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the worked command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:allow-worked",
+          "markdownDescription": "Enables the worked command without any pre-configured scope."
         },
         {
           "description": "Enables the write_file command without any pre-configured scope.",
@@ -2995,6 +3001,12 @@
           "type": "string",
           "const": "phone:deny-share",
           "markdownDescription": "Denies the share command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the worked command without any pre-configured scope.",
+          "type": "string",
+          "const": "phone:deny-worked",
+          "markdownDescription": "Denies the worked command without any pre-configured scope."
         },
         {
           "description": "Denies the write_file command without any pre-configured scope.",

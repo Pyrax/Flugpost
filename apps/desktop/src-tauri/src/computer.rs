@@ -1,6 +1,6 @@
 //! The desktop app: a window, a tray and what else belongs to a computer.
 
-use crate::{WINDOW, db, files, is_own, options::Options, programs, start_clock};
+use crate::{WINDOW, db, files, is_own, names, options::Options, programs, start_clock};
 use serde::Serialize;
 use std::{env, fs, thread};
 use tauri::{
@@ -144,6 +144,7 @@ pub fn run() {
             files::file_read,
             files::file_write,
             files::file_list,
+            names::has_address,
             programs::run_program,
             programs::has_program,
             computer,
