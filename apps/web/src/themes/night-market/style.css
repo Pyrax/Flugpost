@@ -518,20 +518,24 @@
   inherits: false;
   initial-value: 1;
 }
-:root[data-theme="night-market"]::view-transition-new(photo) {
+:root[data-theme="night-market"]::view-transition-new(photo),
+:root[data-theme="night-market"] .flight {
   mask-image: repeating-linear-gradient(to bottom, #000 0 1.5px, rgb(0 0 0 / var(--gap)) 1.5px 3px);
   animation: tremble var(--fly, 380ms) linear both;
+}
+:root[data-theme="night-market"]::view-transition-new(photo) {
+  animation:
+    tremble var(--fly, 380ms) linear both,
+    appear 95ms linear both;
 }
 :root[data-theme="night-market"]::view-transition-old(photo) {
   animation-duration: 120ms;
 }
 @keyframes tremble {
   0% {
-    opacity: 0;
     --gap: 0.6;
   }
   25% {
-    opacity: 1;
     --gap: 0.55;
   }
   40% {
@@ -547,7 +551,6 @@
     --gap: 0.75;
   }
   100% {
-    opacity: 1;
     --gap: 1;
   }
 }
