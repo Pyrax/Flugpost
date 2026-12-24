@@ -266,6 +266,9 @@ function SummaryView({ id }: { id: string }) {
   )
 }
 
+/** The summary whose sources are unfolded. Whoever comes back from one of them goes on with the next. */
+let unfolded: string | undefined
+
 function Sources({ summary }: { summary: Summary }) {
   const { named, others } = sourcesOf(summary)
   const show = (sources: Source[]) => (
@@ -283,7 +286,13 @@ function Sources({ summary }: { summary: Summary }) {
     </ol>
   )
   return (
-    <details className="mt-10 border-line border-t pt-4">
+    <details
+      className="mt-10 border-line border-t pt-4"
+      open={unfolded === summary.id}
+      onToggle={({ currentTarget }) => {
+        unfolded = currentTarget.open ? summary.id : undefined
+      }}
+    >
       <summary className="cursor-pointer font-semibold">
         {plural(summary.sources.length, '{n} source', '{n} sources')}
       </summary>
