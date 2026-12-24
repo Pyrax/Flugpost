@@ -115,8 +115,12 @@
     border-radius: 0;
 
     &::before,
-    > .window-frame {
+    > .window-frame,
+    > .story-text {
       --c: calc(var(--cut) - 0.6 * var(--b));
+    }
+    &::before,
+    > .window-frame {
       position: absolute;
       inset: var(--b);
       z-index: -1;
@@ -134,6 +138,7 @@
   :is(.cut, .pane, .page-panel, .page-fill, .story-lead, .story-stall),
   :is(.cut, .pane, .page-panel, .page-fill, .story-lead, .story-stall)::before,
   .story-lead .window-frame,
+  .story-lead .story-text,
   .story-alert,
   .hero-cut,
   .row .photo,
