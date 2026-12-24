@@ -196,7 +196,7 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
       <AddFeed focus={isNew} />
       {data.feeds.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-48 flex-1">
+          <label className="relative min-w-40 flex-1">
             <Search
               aria-hidden
               className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
