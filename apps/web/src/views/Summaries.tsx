@@ -4,6 +4,7 @@ import { longTime, plural, t } from '@flugpost/app/language'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import {
   factsOf,
+  type Length,
   lengths,
   nextSummary,
   type SummaryFilter,
@@ -268,7 +269,7 @@ function Create({
 }: {
   open: boolean
   /** What the list shows is what someone most likely wants. */
-  length: 'day' | 'week' | 'month'
+  length: Length
   onClose: () => void
 }) {
   const { period, topic, change, busy, write } = useNewSummary()

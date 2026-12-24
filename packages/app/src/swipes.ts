@@ -4,12 +4,10 @@ import { store } from './store.ts'
 /** What one can do with an article without opening it. */
 export type QuickAction = 'read' | 'bookmark' | 'ask' | 'send' | 'share' | 'site'
 type Swipe = QuickAction | 'nothing'
+type Swipes = { right: Swipe; left: Swipe }
 
 /** What swiping an article does. Only a screen for fingers has it, so every device keeps its own. */
-export const swipes = store<{ right: Swipe; left: Swipe }>(
-  { right: 'read', left: 'bookmark' },
-  'swipes',
-)
+export const swipes = store<Swipes>({ right: 'read', left: 'bookmark' }, 'swipes')
 
 /** Whether this person knows how to swipe, because they did it or said so. */
 export const knowsSwipes = store(false, 'knows-swipes')
@@ -25,7 +23,7 @@ export const swipeChoices = (): [Swipe, string][] => [
 ]
 
 /** "Swipe an article to the right: Read or unread." for each side that does something. */
-export function swipeHints({ right, left }: { right: Swipe; left: Swipe }): string[] {
+export function swipeHints({ right, left }: Swipes): string[] {
   const names = new Map(swipeChoices())
   const name = (swipe: Swipe) => names.get(swipe) ?? ''
   return [
