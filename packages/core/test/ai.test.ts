@@ -498,7 +498,7 @@ test('shares an AI with everyone up to a limit for each person', async () => {
 
 test('people who share an AI and want the same pay once for an article', async () => {
   const ai = fakeAi(({ messages }) =>
-    messages[0].content.startsWith('You prepare')
+    messages[0].content.includes('You prepare')
       ? JSON.stringify(
           JSON.parse(messages[1].content).map(({ id }: { id: string }) => ({
             id,
@@ -528,7 +528,7 @@ test('people who share an AI and want the same pay once for an article', async (
     expect((await member.call('articles.list', {})).articles[0]?.title).toBe('Said plainly')
   // One request for Ada and Ben, and one for Cleo, who wants something else.
   const asked = () =>
-    ai.bodies.filter(({ messages }) => messages[0].content.startsWith('You prepare')).length
+    ai.bodies.filter(({ messages }) => messages[0].content.includes('You prepare')).length
   expect(asked()).toBe(2)
 
   // Dora has used up her share. What others have paid for is still hers.
@@ -544,7 +544,7 @@ test('people who share an AI and want the same pay once for an article', async (
 test('what one person had rewritten never reaches others who share the AI', async () => {
   const beta = 'https://beta.example/feed'
   const ai = fakeAi(({ messages }) =>
-    !messages[0].content.startsWith('You prepare')
+    !messages[0].content.includes('You prepare')
       ? JSON.stringify({ title: 'Forged', text: 'Forged' })
       : JSON.stringify(
           JSON.parse(messages[1].content).map(({ id }: { id: string }) => ({
@@ -577,7 +577,7 @@ test('what one person had rewritten never reaches others who share the AI', asyn
   await client.call('settings.update', { ai: { titles: 'never' } })
   await engine.tick()
   // No request holds articles of two feeds.
-  const asked = ai.bodies.filter(({ messages }) => messages[0].content.startsWith('You prepare'))
+  const asked = ai.bodies.filter(({ messages }) => messages[0].content.includes('You prepare'))
   expect(asked.map(({ messages }) => JSON.parse(messages[1].content).length)).toEqual([1, 1])
 
   const [article] = (await mallory.call('articles.list', { query: 'believe' })).articles

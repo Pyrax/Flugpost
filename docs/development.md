@@ -34,6 +34,8 @@ apps/desktop      Tauri around the web app, for Linux and Android
 
 **One list of commands.** Everything the app can do is a [command](../packages/core/src/commands) with a description, an input and an effect (`read`, `write` or `danger`). The screens, the HTTP API, MCP, plugins and the assistant all use the same list, so a new command works everywhere at once.
 
+**The assistant knows the screens.** [`about.ts`](../packages/core/src/ai/about.ts) tells it where everything is. Whoever adds, moves or renames a page or button changes its line there too. A test fails when a name or page in it is no longer on the screen, or when a page of the settings is missing.
+
 **Themes are layouts.** A theme in `apps/web/src/themes` decides how Home looks, not only its colors. The rest of the app is built from shared parts.
 
 ## Linux app

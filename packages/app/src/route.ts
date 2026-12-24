@@ -1,4 +1,4 @@
-const views = [
+export const views = [
   'home',
   'unread',
   'all',

@@ -60,6 +60,12 @@ const settingsSchema = z.object({
     .describe(
       'When a feed sends only a teaser, load the whole article below it right away. Without it, a button loads it on demand',
     ),
+  pictures: z
+    .enum(['always', 'wifi', 'never'])
+    .default('wifi')
+    .describe(
+      'When pictures inside articles load, to save mobile data: always, only on Wi-Fi, or never, which leaves only the text. The title picture always loads, and any other with a tap',
+    ),
   previews: z
     .boolean()
     .default(true)

@@ -1,4 +1,5 @@
 import { type System, UserError } from '../context.ts'
+import { inShort } from './about.ts'
 import type { Answer, Question } from './answer.ts'
 import { askClaude } from './anthropic.ts'
 import { type AiRole, type Model, modelFor } from './connections.ts'
@@ -19,8 +20,10 @@ export function ask(system: System, target: Model, question: Question): Promise<
       patience,
     )
   })
-  return Promise.race([askOne[target.provider.kind](system, target, question), tooLong]).finally(
-    () => clearTimeout(timer),
+  // Added here and not where the instructions are written, because people can read those beside a text.
+  const asked = { ...question, system: `${inShort}\n\n${question.system}` }
+  return Promise.race([askOne[target.provider.kind](system, target, asked), tooLong]).finally(() =>
+    clearTimeout(timer),
   )
 }
 

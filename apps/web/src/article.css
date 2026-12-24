@@ -80,6 +80,44 @@
   height: auto;
   border-radius: var(--radius);
 }
+/* It takes the place of a picture that waits for Wi-Fi or for a tap. */
+.picture-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  max-width: 100%;
+  min-height: 2.75rem;
+  max-height: 80vh;
+  padding: 0.5rem 0.9rem;
+  /* Two in a row are two buttons, and still as high as the pictures. */
+  border-block: 2px solid transparent;
+  background: var(--raised) padding-box;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  text-align: start;
+}
+.picture-button:hover {
+  color: var(--ink);
+}
+/* Not in the block of the link, so its line does not run below the words. */
+.prose a .picture-button {
+  display: inline-flex;
+  vertical-align: top;
+}
+.picture-button svg {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.picture-button span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .prose figcaption {
   margin-top: 0.5em;
   color: var(--muted);

@@ -129,7 +129,7 @@ const listRules = command({
 
 const saveRule = command({
   summary:
-    'Create or change a rule for matching articles: mute hides them, save bookmarks them, alert notifies you about them.',
+    'Create or change a rule for matching articles: mute hides them, save bookmarks them, alert notifies you about them. The spec holds words or phrases without quotation marks, such as {"terms": ["solar power"]}.',
   effect: 'write',
   input: z.object({
     id: z.string().optional().describe('Leave out to create a rule'),

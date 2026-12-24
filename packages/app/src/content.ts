@@ -1,4 +1,5 @@
 import type { ArticleRow, Node, Source } from '@flugpost/core'
+import { parseRoute, pathOf, type Route } from './route.ts'
 
 /** What different sizes of one picture have in common: the file name without its size and ending. */
 const pictureName = (url: string) => {
@@ -57,12 +58,12 @@ export function withoutImage(nodes: Node[], url: string): Node[] {
   return at < 0 ? nodes : nodes.filter((_, index) => index !== at)
 }
 
-/** The content parser only lets web addresses pass, so links inside the app travel under two reserved names. */
+/** The content parser only lets web addresses pass, so links inside the app travel under reserved names. */
 export const linkCitations = (text: string, sources: Source[]) =>
   text
     .replace(
-      /\]\(article:([^)\s]+)\)/g,
-      (_, id) => `](https://article.invalid/${encodeURIComponent(id)})`,
+      /\]\((article|page):([^)\s]+)\)/g,
+      (_, kind, id) => `](https://${kind}.invalid/${encodeURIComponent(id)})`,
     )
     .replace(/\[(\d+(?:\s*,\s*\d+)*)\](?!\()/g, (match, list: string) => {
       const numbers = list.split(',').map((entry) => Number(entry.trim()))
@@ -71,14 +72,19 @@ export const linkCitations = (text: string, sources: Source[]) =>
         : match
     })
 
-/** Where a link in a text by AI leads: to a source, to another article, or nowhere the AI made up. */
+/** Where a link in a text by AI leads: to a source, another article or a page, and nowhere the AI made up. */
 export function readLink(
   href: string,
   sources: Source[],
-): { article: string; source?: Source } | undefined {
-  const cite = href.match(/^https:\/\/cite\.invalid\/(\d+)$/)?.[1]
-  const source = cite ? sources[Number(cite) - 1] : undefined
-  if (source) return { article: source.id, source }
-  const article = href.match(/^https:\/\/article\.invalid\/(.+)$/)?.[1]
-  return article ? { article: decodeURIComponent(article) } : undefined
+): { article: string; source?: Source } | { page: Route } | undefined {
+  const [, kind, name = ''] = href.match(/^https:\/\/(cite|article|page)\.invalid\/(.+)$/) ?? []
+  const target = decodeURIComponent(name)
+  if (kind === 'article') return { article: target }
+  if (kind === 'page') {
+    const page = parseRoute(target)
+    // An unknown page would lead to Home.
+    return pathOf(page) === `#/${target}` ? { page } : undefined
+  }
+  const source = sources[Number(target) - 1]
+  return source && { article: source.id, source }
 }
