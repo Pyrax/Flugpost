@@ -135,6 +135,7 @@ export function ArticleMenu() {
   const { article, x = 0, y = 0 } = latest.current ?? {}
   if (!article) return null
   const { feedId } = article
+  const { read, bookmark, ask, send, share, site } = actionsOf(article)
   return (
     <ActionList
       label={t('Article')}
@@ -143,28 +144,25 @@ export function ArticleMenu() {
       onClose={() => held.set(undefined)}
       place={() => ({ left: x, right: x, top: y, bottom: y })}
       align="start"
-      items={() => {
-        const { read, bookmark, ask, send, share, site } = actionsOf(article)
-        return [
-          settings?.openOriginal && {
-            label: t('Open in Flugpost'),
-            icon: <BookOpen />,
-            run: () => navigate({ ...readRoute(), article: article.id }),
-          },
-          read,
-          bookmark,
-          ask,
-          'line',
-          send,
-          share,
-          site,
-          {
-            label: feeds?.feeds.find((feed) => feed.id === feedId)?.title ?? t('Feed'),
-            icon: <Rss />,
-            run: () => navigate({ view: 'feed', id: feedId }),
-          },
-        ]
-      }}
+      items={[
+        settings?.openOriginal && {
+          label: t('Open in Flugpost'),
+          icon: <BookOpen />,
+          run: () => navigate({ ...readRoute(), article: article.id }),
+        },
+        read,
+        bookmark,
+        ask,
+        'line',
+        send,
+        share,
+        site,
+        {
+          label: feeds?.feeds.find((feed) => feed.id === feedId)?.title ?? t('Feed'),
+          icon: <Rss />,
+          run: () => navigate({ view: 'feed', id: feedId }),
+        },
+      ]}
     />
   )
 }
