@@ -3,7 +3,8 @@ import { t } from '@flugpost/app/language'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { goBack, pathOf } from '../../app/router.ts'
-import { Button, cx, Loading } from '../../ui/index.tsx'
+import { Button, cx } from '../../ui/index.tsx'
+import { Waiting } from '../../ui/Waiting.tsx'
 import { Ai } from './Ai.tsx'
 import { Appearance } from './Appearance.tsx'
 import { Connections } from './Connections.tsx'
@@ -27,7 +28,7 @@ const Filters = () => (
 
 function Sync() {
   const { data: me } = useData('accounts.me')
-  if (!me) return <Loading />
+  if (!me) return <Waiting for={['accounts.me']} />
   return me.host === 'server' ? <Devices /> : <SyncPlace />
 }
 

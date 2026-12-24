@@ -3,8 +3,9 @@ import { number, plural, shortTime, t } from '@flugpost/app/language'
 import type { Output } from '@flugpost/core'
 import { Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Checkbox, Dialog, Field, Loading, Switch, useConfirm } from '../../ui/index.tsx'
+import { Button, Checkbox, Dialog, Field, Switch, useConfirm } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
+import { Waiting } from '../../ui/Waiting.tsx'
 import { isLocal, Section, ToCopy } from './parts.tsx'
 
 type Group = Output<'groups.list'>[number]
@@ -21,7 +22,7 @@ export function People() {
   const [link, setLink] = useState<{ name: string; url: string }>()
   const [group, setGroup] = useState<Group | 'new'>()
   const [dialog, confirm] = useConfirm()
-  if (!people || !groups) return <Loading />
+  if (!people || !groups) return <Waiting for={['accounts.list', 'groups.list']} />
   return (
     <>
       <Section

@@ -23,19 +23,19 @@ import {
   Dialog,
   Field,
   IconButton,
-  Loading,
   TextArea,
   useConfirm,
   WebLink,
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
+import { Waiting } from '../../ui/Waiting.tsx'
 import { Section } from './parts.tsx'
 
 export function Connections() {
   const { list, serviceOf, services, ...actions } = useConnections()
   const [connectWindow, connect] = useConnectWindow()
   const [dialog, confirm] = useConfirm()
-  if (!list || !services) return <Loading />
+  if (!list || !services) return <Waiting for={['connections.list', 'connections.catalog']} />
   return (
     <>
       {list.length > 0 && (

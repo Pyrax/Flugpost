@@ -13,7 +13,8 @@ import { t } from '@flugpost/app/language'
 import { languages, topics } from '@flugpost/core'
 import { Check, Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
-import { Button, cx, Loading, SearchField, Segments, Select } from '../ui/index.tsx'
+import { Button, cx, SearchField, Segments, Select } from '../ui/index.tsx'
+import { Waiting } from '../ui/Waiting.tsx'
 import { Amount, Found, openFeed, Sources } from './Sources.tsx'
 
 type Choice = Language | 'every'
@@ -84,7 +85,7 @@ export function Discover() {
           className="segments-small"
         />
       )}
-      {!data && <Loading />}
+      {!data && <Waiting for={['discover.browse']} />}
       {data?.length === 0 && !isWebsite && !(words && services.length > 0) && (
         <p className="py-6 text-muted">
           {t('No feed matches. You can also type the address of any website.')}
