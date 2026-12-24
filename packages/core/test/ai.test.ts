@@ -421,6 +421,19 @@ test('takes a question back that got no answer, so that it can be asked again', 
   expect(messages.map(({ text }) => text)).toEqual(['Hi', 'Hello.'])
 })
 
+test('stops an answer when the person has read enough, and keeps what is written', async () => {
+  const ai = fakeAi(() => 'The trains', new Promise(() => {}))
+  const { client } = await setup({}, { fetch: ai.fetch })
+  await client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1' })
+  const written = new Promise<string>((done) =>
+    client.subscribe((event) => event.type === 'chat' && event.text && done(event.chatId)),
+  )
+  const answer = client.call('chat.send', { text: 'What is new?' })
+  await client.call('chat.stop', { id: await written })
+  const { messages } = await client.call('chat.get', { id: (await answer).chatId })
+  expect(messages.map(({ text }) => text)).toEqual(['What is new?', 'The trains'])
+})
+
 test('only administrators of a server let it start programs', async () => {
   const ran: string[] = []
   const runProgram: Host['runProgram'] = async (program) => {

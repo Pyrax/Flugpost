@@ -156,6 +156,14 @@ export function useSend() {
   }
 }
 
+export function useStop() {
+  const run = useRun()
+  return () => {
+    const id = chatPanel.get().chatId
+    if (id) void run('chat.stop', { id })
+  }
+}
+
 export const starters = (hasArticle: boolean) =>
   hasArticle
     ? [
