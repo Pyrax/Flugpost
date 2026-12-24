@@ -307,7 +307,8 @@ export function Choice<Value extends string | number>({
   const id = useId()
   return (
     <div className="setting">
-      <div className="max-w-full flex-1">
+      {/* On a small phone the choice goes below an explanation, and below a word that does not fit beside it. */}
+      <div className={cx('max-w-full flex-1', Boolean(hint) && 'basis-40')}>
         <label htmlFor={id}>{label}</label>
         {hint && <div className="hint wrap-anywhere">{hint}</div>}
       </div>
@@ -442,7 +443,7 @@ export const SearchField = ({
 )
 
 /** The back button takes a field away while someone is still in it. What they typed is not lost. */
-export function useOnLeave(finish: () => void) {
+function useOnLeave(finish: () => void) {
   const latest = useRef(finish)
   latest.current = finish
   useEffect(() => () => latest.current(), [])

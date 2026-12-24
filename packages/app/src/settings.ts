@@ -1,6 +1,6 @@
 import type { Input, Settings } from '@flugpost/core'
 import { changeSettings, useData, useRun } from './data.ts'
-import { number, t } from './language.ts'
+import { number, plural, t } from './language.ts'
 
 /** The settings and a way to change some of them. A change is visible at once and undone if it fails. */
 export function useSettings() {
@@ -18,7 +18,24 @@ const tokens = (n: number): [number, string] => [
   t('{n} million tokens', { n: number(n) }),
 ]
 
-/** What can be chosen in the settings. */
+/**
+ * The assistant and scripts can set a number that is not among the usual ones. It is offered as well, because otherwise
+ * the first one would seem to be chosen.
+ */
+export const numbers = (
+  usual: Choices<number>,
+  now: number | undefined,
+  name: (now: number) => string,
+): Choices<number> =>
+  now === undefined || usual.some(([value]) => value === now)
+    ? usual
+    : // Zero stands for no end, so it comes last.
+      usual
+        .concat([[now, name(now)]])
+        .sort(([a], [b]) => (a || Number.POSITIVE_INFINITY) - (b || Number.POSITIVE_INFINITY))
+const minutes = (n: number) => t('Every {n} minutes', { n })
+
+/** What can be chosen in the settings. Numbers want to know what is set `now`. */
 export const choices = {
   mode: (): Choices<Settings['mode']> => [
     ['system', t('Like the system')],
@@ -32,7 +49,7 @@ export const choices = {
     ['huge', t('Very large')],
   ],
   lines: (): Choices<number> =>
-    [1, 2, 3, 4, 6].map((n) => [n, n === 1 ? t('1 line') : t('{n} lines', { n })]),
+    [1, 2, 3, 4, 5, 6].map((n) => [n, n === 1 ? t('1 line') : t('{n} lines', { n })]),
   order: (): Choices<Settings['order']> => [
     ['newest', t('Newest first')],
     ['oldest', t('Oldest first')],
@@ -42,28 +59,44 @@ export const choices = {
     ['wifi', t('Only on Wi-Fi')],
     ['never', t('Never, only text')],
   ],
-  refresh: (): Choices<number> => [
+  refresh: (now?: number): Choices<number> => [
     [0, t('Automatically')],
-    [15, t('Every 15 minutes')],
-    [30, t('Every 30 minutes')],
-    [60, t('Every hour')],
-    [180, t('Every 3 hours')],
-    [720, t('Every 12 hours')],
+    ...numbers(
+      [
+        [15, t('Every 15 minutes')],
+        [30, t('Every 30 minutes')],
+        [60, t('Every hour')],
+        [180, t('Every 3 hours')],
+        [720, t('Every 12 hours')],
+      ],
+      now || undefined,
+      minutes,
+    ),
   ],
-  keep: (): Choices<number> => [
-    [14, t('2 weeks')],
-    [30, t('1 month')],
-    [90, t('3 months')],
-    [365, t('1 year')],
-    [0, t('Forever')],
-  ],
-  often: (): Choices<number> => [
-    [60, t('Every hour')],
-    [240, t('Every 4 hours')],
-    [720, t('Twice a day')],
-    [1440, t('Once a day')],
-    [10_080, t('Once a week')],
-  ],
+  keep: (now?: number) =>
+    numbers(
+      [
+        [14, t('2 weeks')],
+        [30, t('1 month')],
+        [90, t('3 months')],
+        [365, t('1 year')],
+        [0, t('Forever')],
+      ],
+      now,
+      (n) => plural(n, '{n} day', '{n} days'),
+    ),
+  often: (now?: number) =>
+    numbers(
+      [
+        [60, t('Every hour')],
+        [240, t('Every 4 hours')],
+        [720, t('Twice a day')],
+        [1440, t('Once a day')],
+        [10_080, t('Once a week')],
+      ],
+      now,
+      minutes,
+    ),
   detail: (): Choices<Settings['notifications']['detail']> => [
     ['count', t('Only the number')],
     ['titles', t('Titles')],
@@ -74,7 +107,10 @@ export const choices = {
     ['clickbait', t('Only clickbait')],
     ['always', t('Always')],
   ],
-  tokens: (): Choices<number> => [...[0.5, 1, 3, 10, 50].map(tokens), [0, t('No limit')]],
+  tokens: (now?: number) =>
+    numbers([...[0.5, 1, 3, 10, 50].map(tokens), [0, t('No limit')]], now, (n) =>
+      t('{n} tokens', { n }),
+    ),
 }
 
 /** What a row shows until the settings are there. */

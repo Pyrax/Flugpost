@@ -97,7 +97,14 @@ export function Summaries({ id }: { id?: string }) {
           )}
         </div>
         <div className="pane-scroll">
-          {trouble && <p className="border-line border-b px-5 py-3 text-alert">{trouble}</p>}
+          {trouble && (
+            <p className="border-line border-b px-5 py-3 text-alert">
+              {trouble}{' '}
+              <a className="link reach inline-block" href={pathOf({ view: 'settings', id: 'ai' })}>
+                {t('AI settings')}
+              </a>
+            </p>
+          )}
           {error ? (
             <Problem error={error} retry={() => void refetch()} />
           ) : !data ? (

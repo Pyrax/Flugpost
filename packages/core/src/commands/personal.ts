@@ -290,16 +290,17 @@ const exportData = command({
 })
 
 const countKept = async ({ db, userId }: Context) =>
-  (await first<{ feeds: number; bookmarks: number }>(
+  (await first<{ feeds: number; bookmarks: number; rules: number }>(
     db,
     `SELECT (SELECT count(*) FROM subscriptions WHERE user_id = ? AND deleted = 0) AS feeds,
-      (SELECT count(*) FROM marks WHERE user_id = ? AND bookmarked_at IS NOT NULL) AS bookmarks`,
-    [userId, userId],
-  )) ?? { feeds: 0, bookmarks: 0 }
+      (SELECT count(*) FROM marks WHERE user_id = ? AND bookmarked_at IS NOT NULL) AS bookmarks,
+      (SELECT count(*) FROM rules WHERE user_id = ? AND deleted = 0) AS rules`,
+    [userId, userId, userId],
+  )) ?? { feeds: 0, bookmarks: 0, rules: 0 }
 
 const importData = command({
   summary:
-    'Import a file made by the export. Newer entries win, nothing is deleted, and what was removed since then comes back. Returns how many feeds and bookmarks came along.',
+    'Import a file made by the export. Newer entries win, nothing is deleted, and what was removed since then comes back. Returns how many feeds, bookmarks and rules came along.',
   effect: 'danger',
   access: 'person',
   input: z.object({ data: z.unknown() }),
@@ -308,7 +309,11 @@ const importData = command({
     const before = await countKept(context)
     await bringIn(context, snapshot, true)
     const after = await countKept(context)
-    return { feeds: after.feeds - before.feeds, bookmarks: after.bookmarks - before.bookmarks }
+    return {
+      feeds: after.feeds - before.feeds,
+      bookmarks: after.bookmarks - before.bookmarks,
+      rules: after.rules - before.rules,
+    }
   },
 })
 

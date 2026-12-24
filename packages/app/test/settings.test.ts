@@ -1,6 +1,7 @@
 import type { Settings } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { changeSettings, queries } from '../src/data.ts'
+import { choices } from '../src/settings.ts'
 
 const queryKey = ['settings.get', {}]
 const theme = () => queries.getQueryData<Settings>(queryKey)?.theme
@@ -27,4 +28,11 @@ test('a theme that was just chosen is not taken back by an answer from before', 
   saves[2]?.(false)
   expect(await third).toBe(false)
   expect(theme()).toBe('archive')
+})
+
+test('a number that the assistant has set is among the choices', () => {
+  expect(choices.refresh(45)[2]).toEqual([45, 'Every 45 minutes'])
+  expect(choices.keep(60)).toContainEqual([60, '60 days'])
+  expect(choices.keep(60).at(-1)).toEqual([0, 'Forever'])
+  expect(choices.keep(90)).toEqual(choices.keep())
 })
