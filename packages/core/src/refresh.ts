@@ -231,7 +231,8 @@ function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promi
 
 /** Visits a feed and stores what is new. Never throws: a failure is saved with the feed and shown to the reader. */
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
-  const { db, http, now } = system
+  const { db, http, host, now } = system
+  const begin = now()
   let hasAnswer = false
   try {
     if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
@@ -260,23 +261,29 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     const parsed = await inTurn(desk, 'read', () => readCalmly(response.text, address, now()))
     return await take(system, desk, { ...feed, print }, response, parsed)
   } catch (error) {
-    const problem = explain(error)
-    const isUnsure = problem === noWebsite && feed.error !== noWebsite
-    if (isUnsure) desk.missing.push(feed.id)
     const isSilent = feed.mail ? error instanceof NoServer : !hasAnswer && !isAtHome(feed.url)
+    // Nothing is noted, so the feed is still due, and the next round asks again.
+    if (isSilent && (await host.wasAway?.(begin))) return 0
     if (isSilent) desk.unanswered.set(feed.id, hostIn(feed.fetch_url))
-    const failures = feed.failures + 1
-    const wait = Math.min(day, 15 * minute * 2 ** Math.min(failures, 7))
-    // The visit does not count, so that the next one is still the first where none worked yet.
-    await db.run('UPDATE feeds SET failures = ?, error = ?, next_fetch_at = ? WHERE id = ?', [
-      failures,
-      isUnsure ? noAnswer : problem,
-      now() + wait,
-      feed.id,
-    ])
-    system.emit({ type: 'changed', topics: ['feeds'] })
+    await noteFailure(system, desk, feed, error)
     return 0
   }
+}
+
+async function noteFailure({ db, now, emit }: System, desk: Desk, feed: FeedRow, error: unknown) {
+  const problem = explain(error)
+  const isUnsure = problem === noWebsite && feed.error !== noWebsite
+  if (isUnsure) desk.missing.push(feed.id)
+  const failures = feed.failures + 1
+  const wait = Math.min(day, 15 * minute * 2 ** Math.min(failures, 7))
+  // The visit does not count, so that the next one is still the first where none worked yet.
+  await db.run('UPDATE feeds SET failures = ?, error = ?, next_fetch_at = ? WHERE id = ?', [
+    failures,
+    isUnsure ? noAnswer : problem,
+    now() + wait,
+    feed.id,
+  ])
+  emit({ type: 'changed', topics: ['feeds'] })
 }
 
 /** What a visit leaves behind besides the articles. */

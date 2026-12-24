@@ -27,11 +27,22 @@ const openLink = (address: string) => {
   else void openUrl(address)
 }
 
+/** When this window was left the last time. */
+let leftAt = 0
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) leftAt = Date.now()
+})
+/** The engine asks for this in its worker, which cannot see it. All other commands go to the app. */
+const wasAway = ({ since }: { since: number }) => document.hidden || leftAt >= since
+
 /** The engine with its clock. The next start of the app begins with what is on Home a moment after each change. */
 async function startEngine(): Promise<Client> {
   const { client, tick, prune, receive } = await startWorker(
     isPhone ? 'phone' : 'desktop',
-    (command, args, options) => invoke(command, args as InvokeArgs, options as InvokeOptions),
+    async (command, args, options) =>
+      command === 'was_away'
+        ? wasAway(args as { since: number })
+        : invoke(command, args as InvokeArgs, options as InvokeOptions),
   )
   const keep = () => keepFront(client, (address) => send(address)).catch(report)
   const round = () =>

@@ -88,7 +88,8 @@ interface Row {
  * Returns whether there may be more to do.
  */
 export async function fillGaps(system: System, limit = 48): Promise<boolean> {
-  const { db, http, now } = system
+  const { db, http, host, now } = system
+  const begin = now()
   const rows = await db.all<Row>(
     `SELECT a.id, a.feed_id, a.url, f.url AS feed_url, a.excerpt, a.image_url, a.image_small
       FROM articles a JOIN feeds f ON f.id = a.feed_id
@@ -126,7 +127,8 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
   })
   await sideBySide(visits, 8)
   // Without a network, they are asked again the next time.
-  const isOver = silent.size > 0 && (await isOnline(system, silent)) === false
+  const isOver =
+    silent.size > 0 && ((await host.wasAway?.(begin)) || (await isOnline(system, silent)) === false)
   if (!isOver) statements.push(...unanswered)
   // The same picture on several articles is the logo of the site.
   for (const id of new Set(rows.map((row) => row.feed_id)))

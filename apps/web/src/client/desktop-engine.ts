@@ -100,6 +100,7 @@ const host: Host = {
   openMail: mailOver(invoke),
   clouds: __CLOUDS__,
   wakesRarely: place === 'background',
+  wasAway: place === 'phone' ? (since) => invoke('was_away', { since }) : undefined,
 }
 
 // A page that was loaded anew waits for nothing yet, but the app may still think so.

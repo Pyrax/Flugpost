@@ -77,6 +77,28 @@ test('a few feeds that are due at different times are forgiven too', async () =>
   }
 })
 
+test('a website is not to blame when Android cuts off an app that was left', async () => {
+  let isAway = true
+  const alpha = site('alpha')
+  const pages = { [alpha]: rss('Alpha', [{ title: 'One' }]) }
+  const { client, engine, pass } = await setup(pages, { wasAway: async () => isAway }, () => {
+    if (isAway) throw new Error('ENOTFOUND')
+    return undefined
+  })
+  isAway = false
+  await client.call('feeds.add', { url: alpha })
+  isAway = true
+  pass(60)
+  pages[alpha] = rss('Alpha', [{ title: 'Two' }])
+  await engine.tick()
+  const [feed] = await engine.system.db.all('SELECT failures, error FROM feeds')
+  expect(feed).toEqual({ failures: 0, error: null })
+  isAway = false
+  await engine.tick()
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ title }) => title)).toContain('Two')
+})
+
 test('websites that are gone are not asked all the time', async () => {
   const isGone = (host: string) => /^paper[01]\./.test(host)
   let isLater = false

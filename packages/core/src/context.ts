@@ -27,6 +27,11 @@ export interface Host {
   visitsAtOnce?: number
   /** A phone wakes the app only now and then, so each time it looks at every feed that is due. */
   wakesRarely?: boolean
+  /**
+   * Whether nobody has seen the app at some moment since this time. Android then takes the network away from it and
+   * puts it to sleep, so a website that gave no answer is not to blame.
+   */
+  wasAway?(since: number): Promise<boolean>
   /** Pictures from here are shown although the address is on this computer. The demo brings its own. */
   pictures?: string
   /** The address under which people open this server. */
