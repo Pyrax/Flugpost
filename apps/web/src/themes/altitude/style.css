@@ -197,7 +197,7 @@
   }
   .story-small .photo {
     flex: none;
-    width: 6.2rem;
+    width: min(6.2rem, 28vw);
     aspect-ratio: 4 / 3;
   }
   .section-stories {

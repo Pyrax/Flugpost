@@ -503,6 +503,9 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
   letter-spacing: calc(var(--head-tracking) * 0.5);
   text-wrap: balance;
   overflow-wrap: anywhere;
+  @media (max-width: 820px) {
+    -webkit-line-clamp: 5;
+  }
 }
 @media (hover: hover) {
   .story:hover .story-title {
