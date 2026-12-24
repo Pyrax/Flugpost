@@ -3,7 +3,7 @@ import { chunk, first, marks } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
 import { applyMutes } from './muting.ts'
-import { markOldRead } from './refresh.ts'
+import { markOldRead } from './readers.ts'
 import { addedTime } from './snapshot.ts'
 
 /** Accounts exist only on servers. A single device has one person named "local" and no password. */
@@ -101,6 +101,8 @@ export interface Session {
   name: string
   role: Role
   kind: SessionKind
+  /** It lasts longer from now on, and so must the cookie. */
+  isLonger?: boolean
 }
 
 export async function readSession(system: System, token: string): Promise<Session | undefined> {
@@ -115,12 +117,13 @@ export async function readSession(system: System, token: string): Promise<Sessio
   const { usedAt, ...session } = row
   const time = system.now()
   // Browsers stay signed in as long as they are used. An invitation ends on its day.
-  if (time - usedAt > day / 24)
+  const isLonger = time - usedAt > day / 24
+  if (isLonger)
     await system.db.run(
       "UPDATE sessions SET used_at = ?, expires_at = iif(kind = 'web', ?, expires_at) WHERE id = ?",
       [time, time + lifetimes.web, id],
     )
-  return session
+  return { ...session, isLonger }
 }
 
 export const endSession = async (system: System, token: string) =>

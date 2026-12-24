@@ -204,3 +204,12 @@ async function readLimited(
   }
   return bytes
 }
+
+/** Node names what is wrong with a certificate in the cause, and the apps do so in the text. */
+export const isUntrusted = (error: unknown): boolean =>
+  /certificate|CERT_|_CERT|_SIGNATURE|CertPath|self.signed|UnknownIssuer|altname/i.test(
+    `${error} ${(Object(error) as { cause?: { code?: string } }).cause?.code}`,
+  )
+
+export const noTrust = (host: string) =>
+  `${host} has a certificate that Flugpost does not trust. It needs one from a public authority.`

@@ -55,7 +55,7 @@ Keys stay on your device or your server and are never shown again. When a servic
 
 Obsidian, Joplin, Logseq, Trilium, SiYuan and the bridge for Signal run next to you. The desktop app reaches them at `127.0.0.1` right away.
 
-On a server, `127.0.0.1` is the server itself. There you need three things:
+On a phone or a server, `127.0.0.1` is the phone or the server itself. On a phone, do the first two of these three things, and be in the same network. A server needs all three:
 
 1. The program listens on the network and not only on its own computer. Most have a setting for that. Joplin has none and needs a tunnel, for example with SSH.
 2. You enter the address of that computer, such as `http://192.168.1.20:27123`.

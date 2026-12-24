@@ -282,10 +282,11 @@ const top = command({
   input: z.object({ limit: z.number().int().min(1).max(50).default(12) }),
   async run({ db, userId, now }, { limit }) {
     const { params, put } = parameters()
-    const best =
-      () => `SELECT a.id, max(a.published_at) AS newest FROM articles a ${joins({ view: 'all' }, userId, put)}
-      WHERE ifnull(m.muted, 0) = 0 AND ${isNoMail('a.feed_id')}
-      AND a.n IN (SELECT n FROM articles WHERE published_at > ${put(now() - 2 * 86_400_000)}) GROUP BY +a.story_id
+    // From feed to feed, because a server pays for each row, and looking up the feed of each article nearly doubles them.
+    const best = () => `SELECT a.id, max(a.published_at) AS newest FROM subscriptions s
+      CROSS JOIN articles a ON a.feed_id = s.feed_id AND a.published_at > ${put(now() - 2 * 86_400_000)}
+      LEFT JOIN marks m INDEXED BY marks_state ON m.user_id = s.user_id AND m.article_id = a.id
+      WHERE s.user_id = ${put(userId)} AND s.deleted = 0 AND ifnull(m.muted, 0) = 0 AND ${isNoMail('a.feed_id')} GROUP BY +a.story_id
       ORDER BY (1 + 0.55 * (count(DISTINCT a.feed_id) - 1)) * (1 + 0.6 * (count(a.image_url) > 0))
         * (1 - 0.65 * (sum(ifnull(m.read, 0)) = count(*))) / (1 + (${put(now())} - newest) / 36000000.0) DESC, a.story_id LIMIT ${put(limit)}`
     const page =

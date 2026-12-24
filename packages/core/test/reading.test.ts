@@ -720,6 +720,40 @@ test('each mute rule looks only where it should', async () => {
   expect(articles.map(({ title }) => title)).toEqual(['Rocket'])
 })
 
+test('a mute rule finds each way to write its words in articles that are already here', async () => {
+  const titles = [
+    'A train is late',
+    'Trainers wanted',
+    'New cities',
+    'ÄRZTE streiken',
+    'Learn C++ now',
+    'Learn C now',
+    'Climate Change report',
+    'The climate will change',
+    'Notes _of_ a 100% day',
+  ]
+  const { client } = await setup({
+    [alpha]: rss(
+      'Alpha',
+      titles.map((title) => ({ title })),
+    ),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const find = async (...terms: string[]) => {
+    const rule = { kind: 'mute', name: 'Rule', spec: { terms } } as const
+    const { id } = await client.call('rules.save', rule)
+    const { articles } = await client.call('articles.list', {})
+    await client.call('rules.remove', { id })
+    const left = articles.map(({ title }) => title)
+    return titles.filter((title) => !left.includes(title))
+  }
+  expect(await find('trains', 'city')).toEqual(['A train is late', 'New cities'])
+  expect(await find('ärzte')).toEqual(['ÄRZTE streiken'])
+  expect(await find('c++')).toEqual(['Learn C++ now'])
+  expect(await find('climate change')).toEqual(['Climate Change report'])
+  expect(await find('"quoted"', '100% day')).toEqual(['Notes _of_ a 100% day'])
+})
+
 test('never hides or removes what someone keeps, and keeps unread articles for a year', async () => {
   const feed = 'https://alpha.example/feed'
   const many = Array.from({ length: 30 }, (_, index) => ({
@@ -754,6 +788,30 @@ test('never hides or removes what someone keeps, and keeps unread articles for a
   pass(24 * 60)
   await engine.tick()
   expect(await titles()).toHaveLength(left.length + 1)
+})
+
+test('unread articles stay for a year, or as long as someone wants, but not shorter than read ones', async () => {
+  const feed = 'https://many.example/rss'
+  const ages = [100, 200, 300, 400]
+  const newest = Array.from({ length: 10 }, (_, n) => ({ title: `New ${n}` }))
+  const { client, engine } = await setup({
+    [feed]: rss('Many', [...newest, ...ages.map((days) => ({ title: `${days}`, age: days * 24 }))]),
+  })
+  await client.call('feeds.add', { url: feed })
+  // What a new feed brings along from earlier counts as read.
+  const { articles } = await client.call('articles.list', { limit: 200 })
+  await client.call('articles.mark', { ids: articles.map(({ id }) => id), read: false })
+  const left = async (keep: { keepDays?: number; keepUnreadDays?: number }) => {
+    await client.call('settings.update', keep)
+    await engine.prune()
+    const { articles } = await client.call('articles.list', { limit: 200 })
+    return articles.map(({ title }) => title).filter((title) => !title.startsWith('New'))
+  }
+  expect(await left({ keepUnreadDays: 0 })).toEqual(['100', '200', '300', '400'])
+  expect(await left({ keepUnreadDays: 365 })).toEqual(['100', '200', '300'])
+  expect(await left({ keepDays: 250, keepUnreadDays: 30 })).toEqual(['100', '200'])
+  expect(await left({ keepDays: 14, keepUnreadDays: 150 })).toEqual(['100'])
+  expect(await left({ keepUnreadDays: 30 })).toEqual([])
 })
 
 test('searches in texts and outlets, with exceptions and filters', async () => {

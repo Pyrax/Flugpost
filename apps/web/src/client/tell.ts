@@ -2,14 +2,15 @@ import type { Client, Notice, Topic } from '@flugpost/core'
 import { keepTold, placeOf, sortNotices, toldBefore } from '../app/notices.ts'
 
 /**
- * Works on a phone, and tells about what was found if nobody sees the app. An AI can take longer than Android waits, so
- * what is there after two minutes is told by then.
+ * Works on a phone, and tells about what was found if nobody sees the app. An AI or a slow storage can take longer than
+ * the phone waits, so after `patience` it tells what is there by then.
  */
 export async function workAndTell(
   work: () => Promise<unknown>,
   client: Client,
   note: (notice: Notice, path: string) => unknown,
   isHidden = () => true,
+  patience = 120_000,
 ): Promise<void> {
   const tellHidden = async () => {
     if (!isHidden()) return
@@ -22,7 +23,7 @@ export async function workAndTell(
     if (!settings.notifications.channels.includes('app')) return
     for (const notice of fresh.slice(0, 8)) await note(notice, placeOf(notice))
   }
-  const early = setTimeout(() => void tellHidden().catch(() => {}), 120_000)
+  const early = setTimeout(() => void tellHidden().catch(() => {}), patience)
   try {
     await work()
   } finally {

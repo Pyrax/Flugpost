@@ -240,13 +240,15 @@
   }
   .shelf-row {
     display: grid;
-    grid-template-columns: 4.4rem minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 1.6rem;
     padding-block: 0.72rem;
   }
   .shelf-row + .shelf-row {
     border-top: 1px solid color-mix(in oklab, var(--on-scene) 16%, transparent);
   }
   .shelf-row > time {
+    min-width: 2.8rem;
     padding-top: 0.06rem;
     color: var(--on-scene-muted);
     font-size: 0.875rem;
@@ -418,11 +420,13 @@
     .timebar-marks > button:nth-child(even) {
       visibility: hidden;
     }
+    :is(.shelf, .story-lead[data-plain="true"]) {
+      background: color-mix(in oklab, var(--bg) 95%, transparent);
+      backdrop-filter: none;
+    }
     .shelf {
       margin-inline: -0.6rem;
       padding-inline: 0.6rem;
-      background: color-mix(in oklab, var(--bg) 95%, transparent);
-      backdrop-filter: none;
     }
     .hold {
       grid-template-columns: minmax(0, 1fr);
@@ -487,6 +491,10 @@
     border-radius: var(--radius);
     background: color-mix(in oklab, var(--raised) 86%, transparent);
     backdrop-filter: blur(16px);
+    @media (max-width: 820px) {
+      background: var(--raised);
+      backdrop-filter: none;
+    }
   }
   .toast[data-runs="true"] {
     padding-bottom: 0.55rem;

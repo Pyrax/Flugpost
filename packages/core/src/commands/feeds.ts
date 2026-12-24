@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isKept } from '../aside.ts'
+import { syncIfDue } from '../connecting.ts'
 import { excerpt } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
@@ -12,7 +13,8 @@ import { newId } from '../id.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
 import { applyMutes } from '../muting.ts'
 import { readOpml, writeOpml } from '../opml.ts'
-import { type FeedRow, markOldRead, refreshDue, refreshFeed } from '../refresh.ts'
+import { markOldRead } from '../readers.ts'
+import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
 import { aiChoices } from '../settings.ts'
 import { movedFeeds, type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
 import { assertOwn, remove, restore, setAside, trace } from './leaving.ts'
@@ -412,6 +414,8 @@ const refresh = command({
   async run(context, { id }) {
     const { db, userId } = context
     const start = context.now()
+    // What was read on another device belongs to the news too.
+    if (!id) void syncIfDue(context, 10_000).catch(() => {})
     const broken = () =>
       db.all<{ id: string; title: string; error: string }>(
         `SELECT f.id, coalesce(s.title, f.title) AS title, f.error FROM feeds f

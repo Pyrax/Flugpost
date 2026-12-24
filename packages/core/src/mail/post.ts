@@ -1,4 +1,5 @@
 import { type Context, type Host, UserError } from '../context.ts'
+import { isUntrusted } from '../http.ts'
 import { readValue, saveValue } from '../settings.ts'
 import { type Mailbox, openMailbox } from './imap.ts'
 import type { MailServer } from './servers.ts'
@@ -74,7 +75,7 @@ export async function isMailServer({ openMail }: Host, server: MailServer): Prom
 const lost = 'The connection to the mail server broke off.'
 
 const problemWith = (server: string, problem: string) =>
-  /certificate|CERT_|self.signed|UnknownIssuer|altname/i.test(problem)
+  isUntrusted(problem)
     ? new UserError(`${server} cannot prove that it is this server, so it gets no password.`)
     : new NoServer(`The mail server ${server} could not be reached.`)
 

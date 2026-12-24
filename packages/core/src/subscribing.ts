@@ -5,7 +5,7 @@ import { isPage, pageMark } from './feed/page.ts'
 import { feedId, hostOf } from './feed/parse.ts'
 import { applyMutes } from './muting.ts'
 import { startAnew } from './prune.ts'
-import { markOldRead } from './refresh.ts'
+import { markOldRead } from './readers.ts'
 import { addedTime } from './snapshot.ts'
 
 export interface NewFeed {

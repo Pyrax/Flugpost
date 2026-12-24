@@ -4,6 +4,7 @@ import { t } from '@flugpost/app/language'
 import type { Pending } from '@flugpost/core'
 import { ShieldQuestion } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { smooth } from '../app/platform.ts'
 import { Button } from '../ui/index.tsx'
 
 /** The assistant wants to change or delete something and waits for a yes. */
@@ -13,7 +14,7 @@ export function Confirm({ chatId, pending }: { chatId: string; pending: Pending[
   const box = useRef<HTMLDivElement>(null)
   // Nothing goes on without an answer to this, so it has to be seen.
   useEffect(() => {
-    void box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    void box.current?.scrollIntoView({ block: 'nearest', behavior: smooth() })
   }, [])
   const answer = async (yes: boolean) => {
     setBusy(true)

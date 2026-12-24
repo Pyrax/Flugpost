@@ -1,6 +1,7 @@
 import { useClient, useData, useRun } from '@flugpost/app/data'
 import { imported, readExport } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
+import { useVisit } from '@flugpost/app/lists'
 import { about, useSettings } from '@flugpost/app/settings'
 import { canListen } from '@flugpost/app/speech'
 import { during, toast } from '@flugpost/app/toast'
@@ -65,7 +66,7 @@ function Words({
           </span>
         ))}
         <input
-          className="input !w-52"
+          className="input !w-52 max-w-full"
           aria-label={label}
           placeholder={placeholder}
           {...field}
@@ -309,6 +310,7 @@ const ChosenFolder = ({
 
 export function Data() {
   const run = useRun()
+  const visit = useVisit()
   const opml = useOpmlFiles()
   const [dialog, confirm] = useConfirm()
   return (
@@ -358,7 +360,9 @@ export function Data() {
               })
               if (!yes) return
               const result = await run('data.import', { data }, t('Importing the file'))
-              if (result) toast(imported(result))
+              if (!result) return
+              toast(imported(result))
+              void visit()
             }}
           >
             {t('Import')}
@@ -386,6 +390,7 @@ export const shortcuts: [string[], string][] = [
   [['c'], 'Compare with the original'],
   [['e'], 'What the website has changed'],
   [['a'], 'Ask the assistant'],
+  [['.'], 'Everything one can do with it'],
   [['/'], 'Search'],
   [['r'], 'Check for new articles'],
   [['Shift', 'A'], 'Mark all as read'],
@@ -409,7 +414,7 @@ const windowShortcuts: typeof shortcuts = [
 ]
 
 export const Shortcuts = () => (
-  <dl className="grid gap-x-10 gap-y-2.5 sm:grid-cols-2">
+  <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-x-10 gap-y-2.5">
     {[
       ...shortcuts.filter(([[key]]) => key !== 'l' || canListen()),
       ...(platform().computer ? windowShortcuts : []),

@@ -103,6 +103,13 @@ const settingsSchema = z.object({
     .max(3650)
     .default(90)
     .describe('Days to keep read articles. 0 keeps everything'),
+  keepUnreadDays: z
+    .number()
+    .int()
+    .min(0)
+    .max(3650)
+    .default(365)
+    .describe('Days to keep unread articles, at least as long as read ones. 0 keeps them all'),
   notifications: z
     .object({
       enabled: z.boolean().default(false),

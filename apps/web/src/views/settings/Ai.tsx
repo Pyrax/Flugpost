@@ -41,6 +41,7 @@ import {
   useDraft,
   WebLink,
 } from '../../ui/index.tsx'
+import { once } from '../../ui/once.ts'
 import { Waiting } from '../../ui/Waiting.tsx'
 import { DeviceAi } from './DeviceAi.tsx'
 import { Section } from './parts.tsx'
@@ -250,10 +251,9 @@ function PickModel({
     <Dialog title={title} open onClose={onClose}>
       <form
         className="grid gap-4"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           if (await choice.save()) onClose()
-        }}
+        })}
       >
         {connections.length === 0 ? (
           <p className="text-muted">{t('Connect an AI of your own to choose a model.')}</p>
@@ -275,6 +275,13 @@ function PickModel({
                   autoCapitalize="none"
                   hint={hint}
                   onChange={(event) => choice.type(event.target.value)}
+                  onKeyDown={(event) => {
+                    const [first] = choice.rows.filter(Boolean)
+                    if (event.key !== 'Enter' || !isUnknown || !first) return
+                    // It was typed to find one, and is no model itself.
+                    event.preventDefault()
+                    choice.setModel(first)
+                  }}
                 />
                 {rows.length > 0 && (
                   <div className="choices !p-1">

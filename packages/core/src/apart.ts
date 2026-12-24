@@ -24,7 +24,7 @@ export type Reply =
 export interface DistantEngine {
   client: Client
   ready(): Promise<void>
-  tick(): Promise<number>
+  tick(isShort?: boolean): Promise<number>
   prune(): Promise<void>
   /** Takes what the other side sends. */
   receive(reply: Reply): void
@@ -52,7 +52,7 @@ export function engineOver(send: (question: Question) => void): DistantEngine {
       },
     },
     ready: () => ask('ready'),
-    tick: () => ask('tick'),
+    tick: (isShort) => ask('tick', isShort),
     prune: () => ask('prune'),
     receive(reply) {
       if ('event' in reply) {
@@ -83,7 +83,8 @@ export function answerFor(
   const answer = async ({ name, input }: Question): Promise<unknown> => {
     const { engine, client } = await ready
     if (name === 'ready') return undefined
-    if (name === 'tick' || name === 'prune') return engine[name]()
+    if (name === 'tick') return engine.tick(input === true)
+    if (name === 'prune') return engine.prune()
     return client.call(name, input as never)
   }
   return async (question) => {

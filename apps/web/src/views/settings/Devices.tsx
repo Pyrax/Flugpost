@@ -7,7 +7,8 @@ import { useEffect, useState } from 'react'
 import { renderSVG } from 'uqr'
 import { platform } from '../../app/platform.ts'
 import { Button, Dialog, Field, Switch, useConfirm } from '../../ui/index.tsx'
-import { isLocal, once, Section, ToCopy } from './parts.tsx'
+import { once } from '../../ui/once.ts'
+import { isLocal, Section, ToCopy } from './parts.tsx'
 import { SyncPlace } from './Sync.tsx'
 
 /** The page that `ForPhone` shows. What stands behind the # never reaches the server or its log. */

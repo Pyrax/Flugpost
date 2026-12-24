@@ -49,17 +49,19 @@ import {
 import { Menu } from '../ui/menu.tsx'
 
 /** What the list showed last. An article of a summary takes the place of this page, and the way back leads here. */
-let lastFilter: SummaryFilter = 'every'
+let last: { filter: SummaryFilter; limit?: number } = { filter: 'every' }
 
 export function Summaries({ id }: { id?: string }) {
-  const [filter, setFilter] = useState(() => (cameBack() ? lastFilter : 'every'))
+  const [{ filter, limit }, setShown] = useState<typeof last>(() =>
+    cameBack() ? last : { filter: 'every' },
+  )
   useEffect(() => {
-    lastFilter = filter
-  }, [filter])
+    last = { filter, limit }
+  }, [filter, limit])
   const [creating, setCreating] = useState(false)
   const trouble = useAiTrouble()
   const kind = filter === 'every' ? undefined : filter
-  const { data, error, refetch } = useData('summaries.list', { kind }, { keep: true })
+  const { data, error, refetch } = useData('summaries.list', { kind, limit }, { keep: true })
   const { data: settings } = useData('settings.get')
   const { data: feeds } = useData('feeds.list')
   // Nothing arrives without feeds, so there is nothing to write about either.
@@ -87,7 +89,7 @@ export function Summaries({ id }: { id?: string }) {
             label={t('Which summaries')}
             value={filter}
             options={summaryFilters()}
-            onChange={setFilter}
+            onChange={(filter) => setShown({ filter })}
             className="segments-small"
           />
           {settings && hasFeeds && (
@@ -160,6 +162,13 @@ export function Summaries({ id }: { id?: string }) {
                 </span>
               </a>
             ))
+          )}
+          {data && data.length >= (limit ?? 40) && (
+            <div className="grid justify-items-center p-5">
+              <Button onClick={() => setShown({ filter, limit: data.length + 100 })}>
+                {t('Show older ones')}
+              </Button>
+            </div>
           )}
         </div>
       </section>

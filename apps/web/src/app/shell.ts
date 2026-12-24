@@ -6,26 +6,51 @@ import { useRoute } from './router.ts'
 import { mode } from './theme.ts'
 import { wait } from './wait.ts'
 
-/** The Android app around this page, see MainActivity.kt in apps/desktop. A browser and the desktop app have none. */
+/** The app of a phone around this page. A browser and the desktop app have none. */
 interface Shell {
-  /** What the bars of Android cover: top, right, bottom and left. Then the height of the keyboard. */
-  insets(): string
-  /** Where the page has to go at the start. Later an event "arrival" brings it along. */
-  takePath(): string
-  /** Whether the symbols of Android above and below should be dark, and the color behind the page. */
+  /** Whether the symbols of the phone above and below should be dark, and the color behind the page. */
   bars(isDarkAbove: boolean, isDarkBelow: boolean, ground: string): void
   /** The first screen is there, so the start picture can go. */
   ready(): void
 }
-export const shell = (window as { FlugpostShell?: Shell }).FlugpostShell
+
+/** See MainActivity.kt in apps/desktop. */
+interface AndroidShell extends Shell {
+  /** What the bars of Android cover: top, right, bottom and left. Then the height of the keyboard. */
+  insets(): string
+  /** Where the page has to go at the start. Later an event "arrival" brings it along. */
+  takePath(): string
+}
+
+interface Around {
+  FlugpostShell?: AndroidShell
+  __TAURI_INTERNALS__?: { invoke(command: string, args?: object): Promise<unknown> }
+}
+const { FlugpostShell, __TAURI_INTERNALS__: tauri } = window as Around
+export const androidShell = FlugpostShell
+
+/** iPads call themselves Macs, but no Mac has a screen to touch. */
+const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
+
+/** See Frame.swift in apps/desktop. Everything that has to wait for an answer is in client/phone.ts. */
+const iphone: Shell | undefined =
+  isApple && tauri
+    ? {
+        bars: (isDarkAbove, _, ground) =>
+          void tauri.invoke('plugin:phone|bars', { isDarkAbove, ground }).catch(console.error),
+        ready: () => void tauri.invoke('plugin:phone|ready').catch(console.error),
+      }
+    : undefined
+
+export const isIphone = Boolean(iphone)
+export const shell = androidShell ?? iphone
 
 const sides = ['top', 'right', 'bottom', 'left']
+const root = document.documentElement
 
-if (shell) {
-  const root = document.documentElement
-  root.dataset.shell = 'android'
+if (androidShell) {
   const fit = () => {
-    const sizes = shell.insets().split(' ')
+    const sizes = androidShell.insets().split(' ')
     for (const [index, side] of sides.entries())
       root.style.setProperty(`--inset-${side}`, `${sizes[index]}px`)
     // The thin line for gestures has half the height of the three buttons.
@@ -34,10 +59,17 @@ if (shell) {
   }
   fit()
   addEventListener('insets', fit)
+}
+
+if (shell) {
+  root.dataset.shell = androidShell ? 'android' : 'iphone'
   // The keyboard makes the page smaller. The field that it writes in stays in sight.
   addEventListener('resize', () => {
     const field = document.activeElement
-    if (field?.matches('input, textarea')) field.scrollIntoView({ block: 'nearest' })
+    const isWriting = Boolean(field?.matches('input, textarea'))
+    if (isIphone)
+      root.toggleAttribute('data-keyboard', isWriting && innerHeight < screen.height * 0.75)
+    if (isWriting) field?.scrollIntoView({ block: 'nearest' })
   })
 }
 
@@ -77,7 +109,7 @@ async function show(shell: Shell): Promise<void> {
   shell.ready()
 }
 
-/** The symbols of Android have the color of the text beside them, and that is what lies on top of the page. */
+/** The symbols of the phone have the color of the text beside them, and that is what lies on top of the page. */
 export function showBars(): void {
   if (!shell) return
   const above =

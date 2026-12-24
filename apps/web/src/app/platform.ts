@@ -13,10 +13,12 @@ export interface Platform {
     save(name: string, text: string): Promise<void>
     pick?(several: boolean): Promise<{ name: string; text: string }[]>
   }
+  /** Copies a text at any time. A page may only do that in the moment of a tap. */
+  copy?(text: string): Promise<void>
   /** Opens an address outside of this window. */
   openLink?(address: string): void
   /** Shows a notification of the system, which leads to a path. */
-  notify(notice: Pick<Notice, 'title' | 'body'> & Partial<Notice>, path?: string): void
+  notify(notice: Pick<Notice, 'title' | 'body'> & Partial<Notice>, path?: string): unknown
   /** Asks for permission when nobody has yet. */
   mayNotify(): Promise<boolean>
   /** Whether the system shows notifications: yes, not asked yet, refused by the person, or not possible here. */
@@ -81,6 +83,10 @@ function screen(media: string) {
   }
   return { is, use: () => useSyncExternalStore(onChange, is) }
 }
+/** For a page that scrolls by itself. Whoever wants less motion is there at once. */
+export const smooth = (): ScrollBehavior =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+
 const narrow = screen('(max-width: 820px)')
 const single = screen('(max-width: 820px), (max-height: 500px) and (pointer: coarse)')
 /** A phone, or a window as narrow as one. The styles change at the same width. */

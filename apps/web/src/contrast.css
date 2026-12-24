@@ -16,7 +16,13 @@
   :is(.row, .tree-row, .filter)[aria-current] * {
     color: HighlightText;
   }
-  .menu-item:focus-visible {
+  .row[aria-current] {
+    --read: HighlightText;
+    --ai: HighlightText;
+  }
+  .menu-item:focus-visible,
+  .reader:focus-visible,
+  .list-edge:focus-visible {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

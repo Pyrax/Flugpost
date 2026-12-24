@@ -10,7 +10,8 @@ const largest = 8
 
 /**
  * Two fingers, a double tap, a click or the wheel make a picture larger, and one finger moves it. A swipe up or down puts
- * the whole picture away, and so does a tap beside it. The WebView of the app cannot do any of this by itself.
+ * the whole picture away, and so does a tap beside it. The WebView of the app cannot do any of this by itself. On a
+ * keyboard, + and - do it, and the arrows move it.
  */
 export function makeZoomable(box: HTMLElement, picture: HTMLElement, onClose: () => void) {
   let scale = 1
@@ -53,6 +54,8 @@ export function makeZoomable(box: HTMLElement, picture: HTMLElement, onClose: ()
   }
 
   const down = (event: PointerEvent) => {
+    // The other buttons of a mouse have a menu.
+    if (event.button !== 0) return
     const place = { x: event.clientX, y: event.clientY }
     if (fingers.size === 0)
       start = {
@@ -98,6 +101,18 @@ export function makeZoomable(box: HTMLElement, picture: HTMLElement, onClose: ()
     zoom(scale * Math.exp(-event.deltaY / 400), { x: event.clientX, y: event.clientY })
     show()
   }
+  const press = (event: KeyboardEvent) => {
+    const { key, ctrlKey, metaKey } = event
+    const by = { '+': 1.5, '=': 1.5, '-': 1 / 1.5 }[key]
+    const [x, y] =
+      { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key] ?? []
+    if (ctrlKey || metaKey || !(by || x !== undefined)) return
+    event.preventDefault()
+    const { left, top, width, height } = box.getBoundingClientRect()
+    if (by) zoom(scale * by, { x: left + width / 2, y: top + height / 2 })
+    else at = hold({ x: at.x + (x ?? 0) * 80, y: at.y + (y ?? 0) * 80 })
+    show(true)
+  }
   const fit = () => {
     at = hold(at)
     show()
@@ -111,5 +126,6 @@ export function makeZoomable(box: HTMLElement, picture: HTMLElement, onClose: ()
   box.addEventListener('pointercancel', up, { signal })
   box.addEventListener('wheel', roll, { signal, passive: false })
   addEventListener('resize', fit, { signal })
+  addEventListener('keydown', press, { signal })
   return () => heard.abort()
 }

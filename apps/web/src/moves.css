@@ -42,9 +42,14 @@
 }
 /* On a phone the assistant covers the page. Once it is there, the page is not drawn, also while the keyboard comes. */
 @media (max-width: 820px) {
-  :root[data-shell="android"] .app:has(> .chat-panel) > .main {
+  .app:has(> .chat-panel) > .main {
     content-visibility: hidden;
     transition: content-visibility 240ms allow-discrete;
+  }
+  /* Whoever hears the screen instead of seeing it would still find these. */
+  .app:has(> .chat-panel) > :is(.skip, .top, .tabs, .speech) {
+    visibility: hidden;
+    transition: visibility 0s 240ms;
   }
 }
 :root[data-glide="in"] {

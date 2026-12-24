@@ -5,6 +5,9 @@
   overflow-wrap: break-word;
   hyphens: auto;
   hyphenate-limit-chars: 10 4 4;
+  /* Safari learned the line above only with iOS 27.3. */
+  -webkit-hyphenate-limit-before: 4;
+  -webkit-hyphenate-limit-after: 4;
 }
 .prose > * + * {
   margin-top: 1.1em;

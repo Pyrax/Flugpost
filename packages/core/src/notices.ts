@@ -60,12 +60,20 @@ export async function announceNews(context: Context): Promise<void> {
   }
   const sent = await readValue<number | null>(db, userId, 'news-sent')
   // They were off until now. What came in the meantime is not told afterwards.
-  if (sent === null) return saveValue(context, 'news-sent', now)
+  if (sent === null) {
+    const [top] = await db.all<{ n: number }>('SELECT ifnull(max(n), 0) AS n FROM articles')
+    await db.batch([
+      writeValue(userId, 'news-sent', now, now),
+      writeValue(userId, 'device:news-seen', top?.n, now),
+    ])
+    return
+  }
   if (isQuiet(notifications, timeZone, now)) return
   const pause = notifications.everyMinutes * 60_000
   // A later time is from a clock that was ahead for a while.
   const last = !sent || sent > now + pause ? now - pause : sent
   if (now - last < pause) return
+  const seen = await readValue<number>(db, userId, 'device:news-seen')
   const articles = await db.all<{
     title: string
     excerpt: string
@@ -73,16 +81,19 @@ export async function announceNews(context: Context): Promise<void> {
     isAi: number
     feedId: string
     count: number
+    newest: number
   }>(
+    // One that was still being stored the last time has an earlier time, but a higher number.
     `SELECT coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
-      coalesce(s.title, f.title) AS outlet, t.title IS NOT NULL AS isAi, a.feed_id AS feedId, count(*) OVER () AS count
+      coalesce(s.title, f.title) AS outlet, t.title IS NOT NULL AS isAi, a.feed_id AS feedId, count(*) OVER () AS count,
+      (SELECT max(n) FROM articles) AS newest
       FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
       JOIN subscriptions s ON s.feed_id = a.feed_id AND s.user_id = ? AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
-      WHERE a.fetched_at > ? AND a.fetched_at <= ? AND a.fetched_at > s.added_at + 60000 AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0
+      WHERE a.fetched_at > ? AND (a.fetched_at > ? OR a.n > ?) AND a.fetched_at <= ? AND a.fetched_at > s.added_at + 60000 AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0
       AND coalesce(json_extract(s.options, '$.notify'), json_extract(d.options, '$.notify'), 1) = 1 ORDER BY a.published_at DESC LIMIT 3`,
-    [userId, userId, last, now],
+    [userId, userId, last - 60 * 60_000, last, seen ?? Number.MAX_SAFE_INTEGER, now],
   )
   const count = articles[0]?.count ?? 0
   if (count === 0) return
@@ -114,6 +125,7 @@ export async function announceNews(context: Context): Promise<void> {
       now,
     }),
     writeValue(userId, 'news-sent', now, now),
+    writeValue(userId, 'device:news-seen', articles[0]?.newest, now),
   ])
   changed('notices')
 }
