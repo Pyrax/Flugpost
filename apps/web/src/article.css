@@ -72,6 +72,11 @@
 .prose :is(img, video) {
   border-radius: var(--radius);
 }
+.prose .icon {
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 0;
+}
 /* It takes the place of a picture that waits for Wi-Fi or for a tap. */
 .picture-button {
   display: flex;

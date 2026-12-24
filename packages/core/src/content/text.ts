@@ -1,4 +1,4 @@
-import { type Node, parseContent } from './nodes.ts'
+import { isIcon, type Node, parseContent } from './nodes.ts'
 
 const breaking = new Set([
   'p',
@@ -42,7 +42,7 @@ export const toLine = (html: string) =>
 export function firstImage(nodes: Node[]): string | undefined {
   for (const node of nodes) {
     if (typeof node === 'string') continue
-    if (node.tag === 'img') return node.src
+    if (node.tag === 'img' && !isIcon(node)) return node.src
     const nested = firstImage(node.children)
     if (nested) return nested
   }

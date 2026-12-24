@@ -188,6 +188,18 @@ test('shows a formula once and as a formula', () => {
   )
 })
 
+test('keeps a small picture in its line, and never puts it above an article', () => {
+  const icon = '<img src="https://a.example/icon.png" width="16" height="16">'
+  const photo = '<img src="https://a.example/photo.jpg" width="800" height="450">'
+  const html = `${icon} Sunny until ${icon} Friday${photo}`
+  expect(toHtml(parseContent(html))).toMatch(/^<p><img.*> Sunny until <img.*> Friday<img.*><\/p>$/)
+  const { articles } = parseFeed(
+    `<rss version="2.0"><channel><title>A</title><item><guid>1</guid><description><![CDATA[${html}]]></description></item></channel></rss>`,
+    'https://a.example/rss',
+  )
+  expect(articles[0]?.imageUrl).toBe('https://a.example/photo.jpg')
+})
+
 test('goes on where a teaser stopped, or keeps a summary above the article', () => {
   const read = (html: string) => parseContent(html, 'https://a.example/')
   const whole = read(

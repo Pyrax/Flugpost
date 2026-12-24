@@ -270,6 +270,10 @@ function buildPicture(
   }
 }
 
+/** A sign or a formula, which belongs into the line and is too small to stand for the article. */
+export const isIcon = ({ width, height }: Pick<Element, 'width' | 'height'>) =>
+  Number(width) <= 48 && Number(height) <= 48
+
 const isSize = (text: string) => /^[1-9]\d{1,4}$/.test(text)
 
 const largest = (srcset?: string) =>
@@ -311,7 +315,9 @@ function paragraphs(nodes: Node[]): Node[] {
       flush()
     } else if (
       blocks.has(node.tag) ||
-      (node.tag === 'img' && inline.every((n) => typeof n === 'string' && !n.trim()))
+      (node.tag === 'img' &&
+        !isIcon(node) &&
+        inline.every((n) => typeof n === 'string' && !n.trim()))
     ) {
       flush()
       const block = clean(node)
