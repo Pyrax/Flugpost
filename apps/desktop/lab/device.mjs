@@ -238,7 +238,7 @@ export function finish() {
   log(problems.length ? `PROBLEMS: ${problems.join('; ')}` : 'Everything worked.')
   notes.kill()
   socket?.close()
-  process.exit(0)
+  process.exit(problems.length ? 1 : 0)
 }
 
 /** Puts the invented news into the database of the app. */

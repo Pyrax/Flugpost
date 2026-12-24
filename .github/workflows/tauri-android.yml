@@ -115,10 +115,10 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim
-          script: LYNX=build/old.apk timeout -k 5 1000 node apps/desktop/lab/${{ matrix.script }}.mjs build/flugpost-tauri-x86_64.apk /tmp/seed.db /tmp/out || true
+          script: LYNX=build/old.apk timeout -k 5 1000 node apps/desktop/lab/${{ matrix.script }}.mjs build/flugpost-tauri-x86_64.apk /tmp/seed.db /tmp/out
       - if: always()
         run: |
-          cd /tmp/out
+          cd /tmp/out; shopt -s nullglob
           for f in *.png; do ffmpeg -v error -i "$f" -vf scale=540:-1 -q:v 3 "${f%.png}.jpg" && rm "$f"; done
           # A film as one picture: ten frames for every second, from left to right.
           for f in *.mp4; do ffmpeg -v error -i "$f" -vf "fps=10,scale=150:-1,tile=16x12" -frames:v 1 "${f%.mp4}-frames.jpg"; done
