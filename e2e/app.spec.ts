@@ -131,27 +131,28 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
 test.describe('with a finger', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 915 } })
 
-  /** A finger on the middle of an article, which can move to one side. */
-  const fingerOn = async (page: Page, article: Locator) => {
-    await article.scrollIntoViewIfNeeded()
-    const { x, y, width, height } = (await article.boundingBox()) ?? {
+  /** A finger on the middle of something, which can move from there. */
+  const fingerOn = async (page: Page, place: Locator) => {
+    await place.scrollIntoViewIfNeeded()
+    const { x, y, width, height } = (await place.boundingBox()) ?? {
       x: 0,
       y: 0,
       width: 0,
       height: 0,
     }
     const finger = await page.context().newCDPSession(page)
-    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', by = 0) =>
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', by = 0, down = 0) =>
       finger.send('Input.dispatchTouchEvent', {
         type,
-        touchPoints: type === 'touchEnd' ? [] : [{ x: x + width / 2 + by, y: y + height / 2 }],
+        touchPoints:
+          type === 'touchEnd' ? [] : [{ x: x + width / 2 + by, y: y + height / 2 + down }],
       })
     return {
       down: () => touch('touchStart'),
       up: () => touch('touchEnd'),
-      async swipe(by: number) {
+      async swipe(by: number, down = 0) {
         await touch('touchStart')
-        for (const part of [0.25, 0.5, 0.75, 1]) await touch('touchMove', by * part)
+        for (const part of [0.25, 0.5, 0.75, 1]) await touch('touchMove', by * part, down * part)
         await touch('touchEnd')
       },
     }
@@ -171,6 +172,22 @@ test.describe('with a finger', () => {
     await page.getByRole('menuitem', { name: 'Bookmark' }).tap()
     await expect(story.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
     await expect(page).toHaveURL(/home$/)
+  })
+
+  test('goes back in time in Archive, and only scrolls when the finger moves up', async ({
+    page,
+  }) => {
+    await page.goto('/#/settings/appearance')
+    await page.getByText('Archive', { exact: true }).tap()
+    await page.goto('/#/home')
+    const bar = page.getByRole('slider', { name: 'Go back in time' })
+    await (await fingerOn(page, bar)).swipe(10, -200)
+    await expect
+      .poll(() => page.locator('.home').evaluate((box) => box.scrollTop))
+      .toBeGreaterThan(50)
+    await expect(bar).toHaveAttribute('aria-valuenow', '0')
+    await (await fingerOn(page, bar)).swipe(90, 10)
+    await expect(bar).not.toHaveAttribute('aria-valuenow', '0')
   })
 
   test('goes from the front page to everything unread, and Home remembers it', async ({ page }) => {
