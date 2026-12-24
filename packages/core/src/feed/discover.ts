@@ -72,7 +72,11 @@ async function feedsBehind(url: string, http: Http): Promise<FeedCandidate[]> {
     return { ok: false, text: '', url }
   })
   const direct = page.ok ? attempt(page.text, page.url) : undefined
-  if (direct && 'status' in page) return [keep(http, page.url, page, describe(page.url, direct))]
+  if (direct && 'status' in page) {
+    // Where a temporary redirect leads may change at any time.
+    const address = page.movedTo ?? url
+    return [keep(http, address, page, describe(address, direct))]
+  }
   // A short link such as boxd.it/1a2b shows its service only after it was followed. But many services lead their own
   // front page to a longer address, and that still asks for the whole service.
   const isShort = hostOf(page.url) !== hostOf(url)
