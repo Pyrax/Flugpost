@@ -1,0 +1,173 @@
+import { pairPrefix } from './accounts.ts'
+import { clouds, registrationOf, SignedOutError } from './clouds/index.ts'
+import type { CloudKind, Invitation } from './clouds/types.ts'
+import { type Context, UserError } from './context.ts'
+import type { Db } from './db.ts'
+import { exchange, keepProgress } from './exchange.ts'
+import {
+  inTurn,
+  isCurrent,
+  type Place,
+  readPlace,
+  readProgress,
+  type SyncState,
+  syncState,
+  writePlace,
+} from './places.ts'
+import { readValue, saveValue } from './settings.ts'
+
+const openKey = 'secret:sync-open'
+
+/** The new place counts as soon as a first round worked there. Until then the old one stays. */
+export async function connect(context: Context, place: Place): Promise<SyncState> {
+  const progress = await exchange({ context, place, before: { at: 0 }, isWanted: async () => true })
+  if (progress.error) throw new (progress.signedOut ? SignedOutError : UserError)(progress.error)
+  await writePlace(context, place, progress)
+  return syncState(context)
+}
+
+export async function syncNow(context: Context): Promise<SyncState> {
+  const id = (await readPlace(context))?.id
+  await inTurn(context, `round ${id}`, async () => {
+    // The round before may have brought new tokens, or the person chose another place.
+    const place = await readPlace(context)
+    if (!place || place.id !== id) return
+    const before = (await readProgress(context)) ?? { at: 0 }
+    const isWanted = () => isCurrent(context, place)
+    const round = { context, place, before, isWanted }
+    await keepProgress(round, await exchange(round))
+    context.changed('settings')
+  })
+  return syncState(context)
+}
+
+/** The last code and its key, until a first round has worked. The network may fail in between. */
+const paired = new WeakMap<Db, { code: string; key: string }>()
+
+/** Connects with the key of a server, or with a code that a phone scanned. That works once, and brings the key. */
+export async function connectServer(
+  context: Context,
+  { url, token }: { url: string; token: string },
+): Promise<SyncState> {
+  const { db } = context
+  const known = paired.get(db)
+  const key = known?.code === token ? known.key : await keyFor(context, { url, token })
+  if (key !== token) paired.set(db, { code: token, key })
+  try {
+    const state = await connect(context, { kind: 'server', url, token: key })
+    paired.delete(db)
+    return state
+  } catch (error) {
+    if (error instanceof SignedOutError) paired.delete(db)
+    throw error
+  }
+}
+
+async function keyFor(
+  context: Context,
+  { url, token }: { url: string; token: string },
+): Promise<string> {
+  if (!token.startsWith(pairPrefix)) return token
+  const device = context.host.kind === 'phone' ? 'Phone' : 'Computer'
+  const response = await context
+    .http(`${url.replace(/\/+$/, '')}/api/pair`, {
+      method: 'POST',
+      own: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: token, name: device }),
+    })
+    .catch(() => {
+      throw new UserError(
+        `${new URL(url).host} could not be reached. Is this ${device.toLowerCase()} in the same network?`,
+      )
+    })
+  if (response.status === 403)
+    throw new UserError('This code was used already or is too old. Make a new one on the server.')
+  const { key } = (response.ok ? JSON.parse(response.text) : {}) as { key?: string }
+  if (!key) throw new UserError(`The server answered with error ${response.status}.`)
+  return key
+}
+
+const minute = 60_000
+
+export async function syncIfDue(context: Context): Promise<void> {
+  // Whoever said yes and then closed the screen with the code is waiting for this.
+  const open = await readOpen(context)
+  if (open?.code && context.now() < open.until)
+    await finishCloud(context, open.kind, undefined, true).catch(() => {})
+  if (!(await readPlace(context))) return
+  const { at = 0, signedOut } = (await readProgress(context)) ?? {}
+  // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
+  const every = signedOut ? 24 * 60 * minute : 5 * minute
+  // A time that lies ahead is from a clock that was wrong for a moment.
+  if (Math.abs(context.now() - at) >= every) await syncNow(context)
+}
+
+/** A sign-in that is not finished yet. */
+type Open = Invitation & { kind: CloudKind }
+
+const readOpen = ({ db, userId }: Context) => readValue<Open | null>(db, userId, openKey)
+
+const writeOpen = (context: Context, open: Open | null) => saveValue(context, openKey, open)
+
+/**
+ * Begins to sign in at a cloud storage. The answer tells what to show. Someone who comes back from the page of the
+ * provider finds the same code again, also when Android ended the app in the meantime.
+ */
+export const startCloud = (
+  context: Context,
+  kind: CloudKind,
+): Promise<Pick<Invitation, 'code' | 'url' | 'interval'>> =>
+  inTurn(context, 'sign-in', async () => {
+    const registration = registrationOf(context, kind)
+    let open = await readOpen(context)
+    if (open?.kind !== kind || open.until < context.now() + minute) {
+      try {
+        open = { kind, ...(await clouds[kind].start(context, registration)) }
+      } catch (error) {
+        throw reachable(error, clouds[kind].name)
+      }
+      await writeOpen(context, open)
+    }
+    const { code, url, interval } = open
+    return { code, url, interval }
+  })
+
+/**
+ * Asks whether the person said yes. The first round comes after that, with sync.now or the next time one is due. In the
+ * background, `isQuiet` leaves a no for the screen, which tells the person about it.
+ */
+export const finishCloud = (
+  context: Context,
+  kind: CloudKind,
+  code?: string,
+  isQuiet = false,
+): Promise<'done' | 'waiting' | 'slower'> =>
+  inTurn(context, 'sign-in', async () => {
+    const registration = registrationOf(context, kind)
+    const open = await readOpen(context)
+    if (open?.kind !== kind) {
+      const state = await syncState(context)
+      // Another window was faster.
+      if (state.kind === kind && !state.signedOut) return 'done'
+      throw new UserError('This code is too old. Start again.')
+    }
+    let tokens: Awaited<ReturnType<(typeof clouds)[CloudKind]['finish']>>
+    try {
+      tokens = await clouds[kind].finish(context, registration, { key: open.key, code })
+    } catch (error) {
+      const problem = reachable(error, clouds[kind].name)
+      // The next question follows anyway, so a short break in the connection does not matter.
+      if (problem.status === 503 && !code && context.now() < open.until) return 'waiting'
+      // Someone who brought a wrong code may bring the right one next.
+      if (!code && !isQuiet) await writeOpen(context, null)
+      throw problem
+    }
+    if (typeof tokens === 'string') return tokens
+    await writePlace(context, { kind, tokens })
+    await writeOpen(context, null)
+    return 'done'
+  })
+
+const reachable = (error: unknown, name: string) =>
+  error instanceof UserError ? error : new UserError(`${name} could not be reached.`, 503)

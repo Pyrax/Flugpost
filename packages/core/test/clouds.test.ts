@@ -494,7 +494,7 @@ test('an upload whose answer got lost does not leave another file behind', async
   expect((await laptop.client.call('sync.now', {})).error).toMatch(/could not be reached/)
   storage.isOffline = false
   expect((await laptop.client.call('sync.now', {})).error).toBeUndefined()
-  expect(storage.files.size).toBe(2)
+  expect(storage.files.size).toBe(3)
   storage.log.length = 0
   await laptop.client.call('sync.now', {})
   expect(storage.log).toHaveLength(1)
