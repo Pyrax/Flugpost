@@ -354,7 +354,7 @@ export async function bringIn(
   snapshot: Snapshot,
   restores = false,
 ): Promise<void> {
-  const { db, userId, host, changed } = context
+  const { db, userId, changed } = context
   const visited = async () =>
     (
       await db.all<{ id: string }>(
@@ -371,8 +371,7 @@ export async function bringIn(
     )
   const before = await rules()
   const known = new Set(await visited())
-  if (!(await mergeSnapshot(context, snapshot, { isShared: host.kind === 'server', restores })))
-    return
+  if (!(await mergeSnapshot(context, snapshot, restores))) return
   // Someone else on this server follows the feed for long, so its first visit is over.
   for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
   const after = await rules()
