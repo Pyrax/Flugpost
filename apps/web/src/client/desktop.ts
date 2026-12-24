@@ -1,11 +1,14 @@
+import { earlyClient } from '@flugpost/app/front'
 import type { Client } from '@flugpost/core'
 import { type DistantEngine, engineOver, type Reply } from '@flugpost/core/apart'
 import { type InvokeArgs, type InvokeOptions, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { fetch as send } from '@tauri-apps/plugin-http'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { platform, setPlatform } from '../app/platform.ts'
 import { shell } from '../app/shell.ts'
 import type { Errand, ToWorker } from './desktop-engine.ts'
+import { closeFront, keepFront, openFront } from './front.ts'
 import { startPhone } from './phone.ts'
 
 /** Android shows the same app in a window of its own, see MainActivity.kt. */
@@ -44,10 +47,38 @@ async function startWorker(): Promise<DistantEngine> {
   return engine
 }
 
-/** What a browser cannot do goes through the commands of the app. */
-export async function startDesktop(): Promise<Client> {
-  const starting = startWorker()
+/** The engine with its clock. The next start of the app begins with what is on Home a moment after each change. */
+async function startEngine(): Promise<Client> {
+  const { client, tick, prune } = await startWorker()
+  const report = (error: unknown) => console.error('Flugpost:', error)
+  const keep = () => keepFront(client, (address) => send(address)).catch(report)
+  const work = () => void tick().then(() => void keep(), report)
+  await listen('tick', work)
+  await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
+  document.addEventListener('visibilitychange', () => document.hidden && void keep())
+  let timer: ReturnType<typeof setTimeout>
+  client.subscribe(({ type }) => {
+    if (type !== 'changed') return
+    clearTimeout(timer)
+    timer = setTimeout(keep, 1500)
+  })
+  setTimeout(work, 2_000)
+  setTimeout(() => void prune().catch(() => {}), 60_000)
+  return client
+}
 
+/** Resolves when the first screen is drawn. In a window that nobody sees, that never happens. */
+const isDrawn = () =>
+  new Promise<void>((done) => {
+    requestAnimationFrame(() => setTimeout(done))
+    setTimeout(done, 1000)
+  })
+
+/**
+ * What a browser cannot do goes through the commands of the app. The window begins with what Home showed last, and the
+ * engine starts right after that.
+ */
+export async function startDesktop(): Promise<Client> {
   if (isPhone) startPhone()
   else
     setPlatform({
@@ -77,15 +108,16 @@ export async function startDesktop(): Promise<Client> {
     return null
   }
 
-  const engine = await starting
-  const work = () => void engine.tick().catch((error) => console.error('Flugpost:', error))
-  await listen('tick', work)
   await listen<string | null>('open', ({ payload }) => {
     if (payload) location.hash = payload
   })
-  const { client } = engine
-  await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
-  setTimeout(work, 2_000)
-  setTimeout(() => void engine.prune().catch(() => {}), 60_000)
-  return client
+
+  if (!openFront()) return startEngine()
+  const starting = isDrawn().then(startEngine)
+  // Without an engine, the last news would look as if everything worked. The next try shows what is wrong.
+  starting.catch(() => {
+    closeFront()
+    location.reload()
+  })
+  return earlyClient(starting)
 }

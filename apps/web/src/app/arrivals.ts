@@ -1,3 +1,4 @@
+import { parseRoute } from '@flugpost/app/route'
 import { store } from '@flugpost/app/store'
 import { navigate } from './router.ts'
 import { shell } from './shell.ts'
@@ -18,7 +19,8 @@ function readServer(path: string) {
 
 /** Goes where a notification, a link or another app wants to, see Arrival.kt in apps/desktop. */
 function arrive(path: string): void {
-  if (path.startsWith('#/')) location.hash = path
+  // As an own step, so that "Back" leads to Home. While the page loads, a new hash would take the place of the first one.
+  if (path.startsWith('#/')) navigate(parseRoute(path))
   else if (path.startsWith('add:')) {
     siteOffer.set(path.slice(4))
     navigate({ view: 'feeds', id: 'add' })

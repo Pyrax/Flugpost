@@ -93,13 +93,14 @@ const startedKey = 'flugpost:started'
 
 /** The theme of the settings, once its code and pictures are here. Until then the old one stays. */
 function useTheme(): ThemeModule | undefined {
-  const { data: settings } = useData('settings.get')
+  const { data: settings, isStale } = useData('settings.get')
   const { data: plugins } = useData('plugins.list')
   const now = look.use()
   const [theme, setTheme] = useState(() => loadedTheme(now.theme))
   useEffect(() => {
-    if (settings && plugins) look.set(lookOf(settings, plugins as Plugin[]))
-  }, [settings, plugins])
+    // The look of this device is newer than settings that were kept from the last time.
+    if (settings && plugins && !isStale) look.set(lookOf(settings, plugins as Plugin[]))
+  }, [settings, plugins, isStale])
   useEffect(() => {
     let old = false
     void loadTheme(now.theme).then((next) => {
@@ -756,12 +757,13 @@ function useShortcuts(help: () => void) {
 /** Alerts and other news that arrive while the app is open. */
 function useAlerts() {
   const { data: settings } = useData('settings.get')
-  const { data: notices } = useData('notices.list', { status: 'new' })
+  const { data: notices, isStale } = useData('notices.list', { status: 'new' })
   const seen = useRef<Set<string>>(undefined)
   const client = useClient()
   const route = useRoute()
   useEffect(() => {
-    if (!notices || !settings) return
+    // What was kept from the last time says nothing about what is new since then.
+    if (!notices || !settings || isStale) return
     const { notifications, timeZone } = settings
     const { channels, enabled } = notifications
     const known = seen.current
@@ -791,7 +793,7 @@ function useAlerts() {
           kind === 'alert',
         )
     })
-  }, [notices, settings])
+  }, [notices, settings, isStale])
   useEffect(() => {
     if (route.view === 'alerts' && notices?.length)
       void client.call('notices.see', {}).catch(() => {})

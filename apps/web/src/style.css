@@ -527,7 +527,7 @@
   .checking {
     position: absolute;
     z-index: 5;
-    inset: env(safe-area-inset-top) 0 auto;
+    inset: var(--inset-top) 0 auto;
     height: 2px;
     background: var(--on-scene-accent);
     transform: scaleX(var(--part));

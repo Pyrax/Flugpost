@@ -19,6 +19,12 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewOutcomeReceiver
+import androidx.webkit.WebViewStartUpConfig
+import androidx.webkit.WebViewStartUpResult
+import androidx.webkit.WebViewStartupException
+import java.util.concurrent.Executors
 import kotlin.system.exitProcess
 
 /** The window around the web app. What else Android does for the page is in Phone.kt. */
@@ -30,11 +36,16 @@ class MainActivity : TauriActivity() {
     /** Where the page still has to go, see Arrival.kt. */
     @Volatile private var path = ""
 
+    /** The page is at work. */
+    @Volatile private var hasPage = false
+
     /** Lies over the page until its first screen is there. */
     private var cover: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        startWebView()
+        // The first thing that a window draws holds up the web view, so Android's own start picture stays until then.
+        installSplashScreen().setKeepOnScreenCondition { !hasPage }
         // The symbols of Android are light on the start picture. Later the page chooses their color.
         val light = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(light, light)
@@ -46,6 +57,17 @@ class MainActivity : TauriActivity() {
         val frame = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
         addCover()
+    }
+
+    /** The web view takes the longest to start, so it begins beside everything else that the app loads. */
+    private fun startWebView() {
+        val config = WebViewStartUpConfig.Builder(Executors.newSingleThreadExecutor()).build()
+        val nobody = object : WebViewOutcomeReceiver<WebViewStartUpResult, WebViewStartupException> {
+            override fun onResult(result: WebViewStartUpResult) = Unit
+            // The page needs the web view anyway, and then the same problem shows up there.
+            override fun onError(error: WebViewStartupException) = Unit
+        }
+        WebViewCompat.startUpWebView(applicationContext, config, nobody)
     }
 
     /**
@@ -63,7 +85,10 @@ class MainActivity : TauriActivity() {
         }
         val everything = ViewGroup.LayoutParams.MATCH_PARENT
         (window.decorView as ViewGroup).addView(picture, FrameLayout.LayoutParams(everything, everything))
-        picture.postDelayed({ removeCover() }, 8_000)
+        picture.postDelayed({
+            hasPage = true
+            removeCover()
+        }, 8_000)
         cover = picture
     }
 
@@ -127,8 +152,9 @@ class MainActivity : TauriActivity() {
      * plugins, can call it too, so everything with more power belongs into Phone.kt.
      */
     private inner class Shell {
+        /** The first thing that the page asks for. */
         @JavascriptInterface
-        fun insets(): String = insets
+        fun insets(): String = insets.also { hasPage = true }
 
         @JavascriptInterface
         fun takePath(): String = path.also { path = "" }
