@@ -580,7 +580,7 @@ export async function toClipboard(text: string): Promise<boolean> {
     before?.focus()
     if (done) return true
   } catch {}
-  toast(t('The browser did not allow copying. Select the text and copy it yourself.'), {
+  toast(t('Copying did not work. Select the text and copy it yourself.'), {
     tone: 'error',
   })
   return false
