@@ -1,0 +1,383 @@
+import { expect, test } from 'vitest'
+import { createUser } from '../src/accounts.ts'
+import { createWebdav } from './services.ts'
+import { type Item, rss, setup } from './setup.ts'
+
+const alpha = 'https://alpha.example/feed'
+const beta = 'https://beta.example/feed'
+const hour = 60
+const day = 24 * hour
+const place = {
+  kind: 'webdav',
+  user: 'ada',
+  password: 'app password',
+  url: 'https://cloud.example/dav',
+} as const
+
+/** Devices that share a storage. Each has the same websites in reach and a clock of its own. */
+function shared(items: Item[] = [{ title: 'One' }, { title: 'Two' }]) {
+  const storage = createWebdav()
+  const pages = { [alpha]: rss('Alpha', items), [beta]: rss('Beta', [{ title: 'Three' }]) }
+  const device = async (kind: 'phone' | 'desktop' = 'phone') => {
+    const one = await setup(pages, { kind }, storage.http)
+    const { client } = one
+    return {
+      ...one,
+      pages,
+      sync: async () =>
+        expect(await client.call('sync.now', {})).toMatchObject({ error: undefined }),
+      connect: () => client.call('sync.connect', place),
+      titles: async (view: 'all' | 'unread' = 'all') =>
+        (await client.call('articles.list', { view })).articles.map(({ title }) => title),
+      idOf: async (name: string) => {
+        const { articles } = await client.call('articles.list', { limit: 100 })
+        return articles.find(({ title }) => title === name)?.id as string
+      },
+    }
+  }
+  return { storage, device }
+}
+type Device = Awaited<ReturnType<ReturnType<typeof shared>['device']>>
+
+/** Both devices have the feed and everything of each other. */
+async function pair(items?: Item[]) {
+  const { storage, device } = shared(items)
+  const [laptop, phone] = [await device('desktop'), await device()]
+  await laptop.client.call('feeds.add', { url: alpha })
+  for (const one of [laptop, phone]) await one.connect()
+  await phone.engine.tick()
+  const rounds = async () => {
+    for (const one of [laptop, phone, laptop, phone]) await one.sync()
+  }
+  const passAll = (minutes: number) => {
+    for (const { pass } of [laptop, phone]) pass(minutes)
+  }
+  return { storage, device, laptop, phone, rounds, passAll }
+}
+
+const stateOf = async ({ client }: Device, id: string) => {
+  const { read, bookmarked, noteText } = await client.call('articles.get', { id })
+  return { read, bookmarked, noteText }
+}
+
+test('reading an article on one device leaves the bookmark and the note of another alone', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const [one, two] = [await laptop.idOf('One'), await laptop.idOf('Two')]
+  await phone.client.call('articles.mark', { ids: [one], bookmarked: true })
+  await phone.client.call('articles.note', { id: two, text: 'Remember this' })
+  passAll(5)
+  await laptop.client.call('articles.track', { id: one, seconds: 3 })
+  await laptop.client.call('articles.markAllRead', {})
+  await rounds()
+  for (const device of [laptop, phone]) {
+    expect(await stateOf(device, one)).toEqual({ read: true, bookmarked: true, noteText: '' })
+    expect(await stateOf(device, two)).toMatchObject({ read: true, noteText: 'Remember this' })
+  }
+
+  // Also the note and the bookmark of the same article, and what is removed stays removed.
+  passAll(5)
+  await phone.client.call('articles.note', { id: one, text: 'Also this' })
+  passAll(5)
+  await laptop.client.call('articles.mark', { ids: [one], bookmarked: false })
+  await phone.client.call('articles.mark', { ids: [one], read: false })
+  await rounds()
+  for (const device of [laptop, phone])
+    expect(await stateOf(device, one)).toEqual({
+      read: false,
+      bookmarked: false,
+      noteText: 'Also this',
+    })
+  passAll(5)
+  await laptop.client.call('articles.note', { id: one, text: '' })
+  await phone.client.call('articles.track', { id: one, seconds: 3 })
+  await rounds()
+  for (const device of [laptop, phone]) expect((await stateOf(device, one)).noteText).toBe('')
+})
+
+const stories = Array.from({ length: 12 }, (_, index) => ({
+  title: `Story ${index}`,
+  age: 1 + index * 48,
+}))
+
+test('a device that follows the same feed already takes nothing away', async () => {
+  const { device } = shared(stories)
+  const [laptop, phone] = [await device('desktop'), await device()]
+  await laptop.client.call('feeds.add', { url: alpha })
+  const id = await laptop.idOf('Story 9')
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: true, read: false })
+  await laptop.client.call('articles.note', { id, text: 'Remember this' })
+  await laptop.connect()
+  for (const { pass } of [laptop, phone]) pass(2 * day)
+  await phone.client.call('feeds.add', { url: alpha })
+  await phone.connect()
+  for (const one of [laptop, phone, laptop]) await one.sync()
+  for (const one of [laptop, phone])
+    expect(await stateOf(one, id)).toEqual({
+      read: false,
+      bookmarked: true,
+      noteText: 'Remember this',
+    })
+})
+
+test('what is still unread stays so when another device connects, and is unread there as well', async () => {
+  const { device } = shared([])
+  const [laptop, phone] = [await device('desktop'), await device()]
+  await laptop.client.call('feeds.add', { url: alpha })
+  // Three weeks with a story every other day.
+  laptop.pages[alpha] = rss(
+    'Alpha',
+    stories.map(({ title, age }) => ({ title, age: age - 21 * 24 })),
+  )
+  for (const { pass } of [laptop, phone]) pass(21 * day)
+  await laptop.client.call('feeds.refresh', {})
+  await laptop.engine.tick()
+  const unread = await laptop.titles('unread')
+  expect(unread).toHaveLength(12)
+  await laptop.connect()
+  await phone.connect()
+  await phone.engine.tick()
+  for (const one of [phone, laptop, phone]) {
+    one.pass(6)
+    await one.engine.tick()
+  }
+  expect(await laptop.titles('unread')).toEqual(unread)
+  expect(await phone.titles('unread')).toEqual(unread)
+})
+
+test('a server where others follow the feed already does not call the past unread', async () => {
+  const { pages } = await shared(stories).device()
+  const server = await setup(pages)
+  const person = (name: string) =>
+    createUser(server.engine.system, { name, password: 'a long password', role: 'member' })
+  const [ada, grace] = [await person('ada'), await person('grace')]
+  await server.engine.client(ada, 'member').call('feeds.add', { url: alpha })
+  const phone = await setup(pages, { kind: 'phone' })
+  await phone.client.call('feeds.add', { url: alpha })
+  const unread = async ({ call }: typeof phone.client) =>
+    (await call('articles.list', { view: 'unread' })).articles.length
+  await server.engine
+    .client(grace, 'member')
+    .call('sync.exchange', { data: await phone.client.call('data.export', {}) })
+  expect(await unread(server.engine.client(grace, 'member'))).toBe(await unread(phone.client))
+})
+
+test('the file of a broken device still counts, also when the first try fails', async () => {
+  const { laptop, phone, storage, device } = await pair()
+  phone.pass(1)
+  await phone.sync()
+  laptop.pass(2)
+  await laptop.client.call('feeds.add', { url: beta })
+  await laptop.client.call('articles.note', {
+    id: await laptop.idOf('Three'),
+    text: 'The last one',
+  })
+  await laptop.sync()
+  // The laptop breaks, and the phone lies in a drawer.
+  phone.pass(130 * day)
+  await phone.sync()
+  expect((await phone.client.call('feeds.list', {})).feeds).toHaveLength(2)
+
+  const tablet = await device()
+  tablet.pass(130 * day)
+  const { http } = storage
+  let isFirst = true
+  storage.http = (url, options) => {
+    if (options?.method || !isFirst) return http(url, options)
+    isFirst = false
+    return Promise.reject(new TypeError('fetch failed'))
+  }
+  await tablet.connect().catch(() => {})
+  await tablet.connect()
+  expect(JSON.stringify(await tablet.client.call('data.export', {}))).toContain('The last one')
+})
+
+const writeSummary = ({ engine }: Device, name: string, time: number) =>
+  engine.system.db.run(
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, articles, starts_at, ends_at, created_at)
+        VALUES ('day', 'local', 'day', ?, ?, ?, 1, 0, 1, ?)`,
+    [name, `${name} [1]`, JSON.stringify([{ id: name, title: name, outlet: '', url: null }]), time],
+  )
+
+test('a device that was away for most of a year learns what was removed', async () => {
+  const { laptop, phone, passAll } = await pair()
+  const id = await laptop.idOf('One')
+  await laptop.client.call('articles.note', { id, text: 'A private thought' })
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await laptop.client.call('feeds.add', { url: beta })
+  await writeSummary(laptop, 'Private', laptop.engine.system.now())
+  for (const one of [laptop, phone]) await one.sync()
+  passAll(1)
+  await laptop.client.call('summaries.remove', { id: 'day' })
+  await laptop.client.call('articles.note', { id, text: '' })
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: false })
+  await laptop.client.call('feeds.remove', {
+    id: (await laptop.client.call('feeds.list', {})).feeds.find(({ url }) => url === beta)
+      ?.id as string,
+  })
+  for (let month = 0; month < 10; month++) {
+    passAll(30 * day)
+    await laptop.engine.prune()
+    await laptop.sync()
+  }
+  for (const one of [phone, laptop, phone]) await one.sync()
+  for (const { client } of [laptop, phone]) {
+    expect((await client.call('feeds.list', {})).feeds.map(({ url }) => url)).toEqual([alpha])
+    const text = JSON.stringify(await client.call('data.export', {}))
+    expect(text).not.toContain('A private thought')
+    expect(JSON.parse(text).bookmarks).toEqual([])
+    expect(await client.call('summaries.list', {})).toEqual([])
+  }
+})
+
+test.each(['laptop', 'phone'])(
+  'folders of the same name become one without undoing anything, when the older one is on the %s',
+  async (older) => {
+    const { device } = shared()
+    const [laptop, phone] = [await device('desktop'), await device()]
+    const folder = async ({ client }: Device) =>
+      (await client.call('folders.add', { name: 'News' })).id
+    // Ids begin with the time.
+    if (older === 'phone') laptop.pass(1)
+    const news = await folder(laptop)
+    const [first, second] = [
+      await laptop.client.call('feeds.add', { url: alpha, folderId: news }),
+      await laptop.client.call('feeds.add', { url: beta, folderId: news }),
+    ]
+    await laptop.connect()
+    if (older === 'laptop') phone.pass(1)
+    const own = await folder(phone)
+    for (const { pass } of [laptop, phone]) pass(5)
+    // Two changes that the phone does not know yet when it joins.
+    await laptop.client.call('feeds.remove', { id: second.id })
+    await laptop.client.call('feeds.update', { id: first.id, title: 'My name' })
+    await phone.client.call('rules.save', {
+      kind: 'mute',
+      name: 'Football',
+      spec: { terms: ['football'], folders: [own] },
+    })
+    await phone.connect()
+    for (const one of [laptop, phone, laptop, phone]) {
+      one.pass(6)
+      await one.engine.tick()
+    }
+    for (const one of [laptop, phone]) {
+      const { folders, feeds } = await one.client.call('feeds.list', {})
+      expect(folders).toHaveLength(1)
+      expect(feeds.map(({ url, title, folderId }) => ({ url, title, folderId }))).toEqual([
+        { url: alpha, title: 'My name', folderId: folders[0]?.id },
+      ])
+      one.pages[alpha] = rss('Alpha', [{ title: 'Football today', age: -1 }, { title: 'One' }])
+      one.pass(2 * hour)
+      await one.engine.tick()
+      expect(await one.titles()).not.toContain('Football today')
+      expect(await one.client.call('rules.list', {})).toMatchObject([
+        { spec: { folders: [folders[0]?.id] } },
+      ])
+    }
+  },
+)
+
+test('a choice on one device keeps the others of the same group', async () => {
+  const { laptop, phone, storage, rounds, passAll } = await pair()
+  await laptop.client.call('settings.update', {
+    ai: { instructions: 'Short, please' },
+    digests: { topics: ['Space'] },
+  })
+  passAll(5)
+  await phone.client.call('settings.update', { ai: { summaries: true }, digests: { at: '08:00' } })
+  await rounds()
+  for (const { client } of [laptop, phone])
+    expect(await client.call('settings.get', {})).toMatchObject({
+      ai: { instructions: 'Short, please', summaries: true, titles: 'clickbait' },
+      digests: { topics: ['Space'], at: '08:00' },
+    })
+  storage.log.length = 0
+  passAll(5)
+  await rounds()
+  expect(storage.log.filter((line) => !line.startsWith('PROPFIND'))).toEqual([])
+  passAll(5)
+  await laptop.client.call('settings.update', { digests: { topics: [] } })
+  await rounds()
+  expect((await phone.client.call('settings.get', {})).digests.topics).toEqual([])
+})
+
+test('the folder for Markdown and the time zone stay on their device', async () => {
+  const { laptop, phone, storage, rounds, passAll } = await pair()
+  const change = async ({ client }: Device, folder: string, timeZone: string, tags?: string[]) =>
+    client.call('settings.update', { markdown: { folder, tags }, timeZone })
+  await change(laptop, '/home/ada/Vault', 'Europe/Berlin', ['news'])
+  await rounds()
+  passAll(5)
+  await change(phone, 'content://vault', 'America/New_York')
+  await rounds()
+  passAll(5)
+  await rounds()
+  const here = async ({ client }: Device) => {
+    const { markdown, timeZone } = await client.call('settings.get', {})
+    return [markdown.folder, markdown.tags, timeZone]
+  }
+  expect(await here(laptop)).toEqual(['/home/ada/Vault', ['news'], 'Europe/Berlin'])
+  expect(await here(phone)).toEqual(['content://vault', ['news'], 'America/New_York'])
+  expect([...storage.files.values()].map(({ text }) => text).join()).not.toMatch(/Vault|content:/)
+  storage.log.length = 0
+  passAll(5)
+  await rounds()
+  expect(storage.log.filter((line) => !line.startsWith('PROPFIND'))).toEqual([])
+})
+
+test('goes on after the clock was ahead for a while', async () => {
+  const { laptop, storage } = await pair()
+  laptop.pass(6 + 3 * day)
+  await laptop.engine.tick()
+  laptop.pass(-3 * day)
+  storage.log.length = 0
+  laptop.requests.length = 0
+  await laptop.engine.tick()
+  expect(storage.log.length).toBeGreaterThan(0)
+  expect(laptop.requests.map(({ url }) => url)).toContain(alpha)
+})
+
+test('the later daily summary comes with its own sources', async () => {
+  const { laptop, phone, rounds } = await pair()
+  const now = laptop.engine.system.now()
+  await writeSummary(laptop, 'Early', now - 2)
+  await writeSummary(phone, 'Late', now - 1)
+  await rounds()
+  for (const { client } of [laptop, phone])
+    expect(await client.call('summaries.get', { id: 'day' })).toMatchObject({
+      title: 'Late',
+      content: 'Late [1]',
+      sources: [{ title: 'Late' }],
+    })
+})
+
+test('what a backup brings back also comes back on the other device', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const id = await laptop.idOf('One')
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await laptop.client.call('articles.note', { id, text: 'Remember this' })
+  await rounds()
+  const data = await laptop.client.call('data.export', {})
+  passAll(5)
+  await phone.client.call('articles.mark', { ids: [id], bookmarked: false })
+  await phone.client.call('articles.note', { id, text: '' })
+  await rounds()
+  expect(await stateOf(laptop, id)).toMatchObject({ bookmarked: false, noteText: '' })
+  await laptop.client.call('data.import', { data })
+  await rounds()
+  for (const device of [laptop, phone])
+    expect(await stateOf(device, id)).toMatchObject({ bookmarked: true, noteText: 'Remember this' })
+})
+
+test('takes a backup from the first days', async () => {
+  const { device } = shared()
+  const [old, fresh] = [await device(), await device()]
+  await old.client.call('feeds.add', { url: alpha })
+  const id = await old.idOf('One')
+  await old.client.call('articles.mark', { ids: [id], bookmarked: true, read: true })
+  const data = await old.client.call('data.export', {})
+  await fresh.client.call('data.import', {
+    data: { ...data, marks: data.marks.map((mark) => mark.slice(0, 7)) },
+  })
+  expect(await stateOf(fresh, id)).toMatchObject({ read: true, bookmarked: true })
+})

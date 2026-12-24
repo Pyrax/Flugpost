@@ -449,11 +449,15 @@ const mark = command({
   }),
   async run({ db, userId, now, changed }, { ids, read, bookmarked }) {
     const time = now()
-    const sets = ['updated_at = excluded.updated_at']
-    if (read !== undefined) sets.push('read = excluded.read')
-    if (bookmarked !== undefined)
+    const isRead = read !== undefined
+    const isKept = bookmarked !== undefined
+    if (!isRead && !isKept) return
+    const sets: string[] = []
+    if (isRead) sets.push('read = excluded.read', 'updated_at = excluded.updated_at')
+    if (isKept)
       sets.push(
         'bookmarked_at = excluded.bookmarked_at',
+        'bookmark_changed_at = excluded.bookmark_changed_at',
         ...(bookmarked
           ? ['saved_at = excluded.saved_at', 'muted = 0']
           : ['saved_at = CASE WHEN note IS NULL THEN NULL ELSE saved_at END']),
@@ -462,9 +466,20 @@ const mark = command({
     if (ids.length === 1) await assertKnown({ db, userId }, ids[0])
     await db.batch(
       ids.map((id) => ({
-        sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, saved_at, updated_at) SELECT ?, id, ?, ?, ?, ?
-          FROM articles a WHERE a.id = ? AND ${isReachable} ON CONFLICT (user_id, article_id) DO UPDATE SET ${sets.join(', ')}`,
-        params: [userId, Number(read ?? false), saved, saved, time, id, userId, userId],
+        sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, saved_at, updated_at, bookmark_changed_at)
+          SELECT ?, id, ?, ?, ?, ?, ? FROM articles a WHERE a.id = ? AND ${isReachable}
+          ON CONFLICT (user_id, article_id) DO UPDATE SET ${sets.join(', ')}`,
+        params: [
+          userId,
+          Number(read ?? false),
+          saved,
+          saved,
+          isRead ? time : 0,
+          isKept ? time : 0,
+          id,
+          userId,
+          userId,
+        ],
       })),
     )
     changed('articles')

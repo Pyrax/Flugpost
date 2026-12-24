@@ -350,7 +350,7 @@ function SyncPlace() {
                 key={kind}
                 ref={isStopped && index === 0 ? takeFocus : undefined}
                 type="button"
-                className="provider"
+                className="provider justify-center"
                 onClick={() => setOpen(kind)}
               >
                 <span className="font-semibold">{t(name)}</span>

@@ -12,6 +12,7 @@ import { renewHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { inputOf } from '@flugpost/app/lists'
 import { speech } from '@flugpost/app/speech'
+import { useSignedOut } from '@flugpost/app/sync'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import { isHeld, type Plugin } from '@flugpost/core'
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
@@ -93,6 +94,9 @@ export function Main() {
   useLook()
   useTimeZone()
   useAlerts()
+  useSignedOut(places.use().at(-1)?.view === 'settings', () =>
+    navigate({ view: 'settings', id: 'sync' }),
+  )
   useChatScreen()
   usePreparation()
   const { data: feeds, error } = useData('feeds.list')

@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
-import { first } from '../db.ts'
+import { first, type Statement } from '../db.ts'
 import { newId } from '../id.ts'
 import { applyMutes, tryRule } from '../muting.ts'
 import { bringIn } from '../places.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
 import {
+  isRecord,
   readSettings,
   readValue,
   type SettingKey,
@@ -88,25 +89,33 @@ const updateSettings = command({
   effect: 'write',
   input: settingsPatch,
   async run({ db, userId, now, changed }, input) {
-    const current = await readSettings(db, userId)
     const time = now()
-    const statements = (Object.keys(input) as SettingKey[]).flatMap((key) => {
+    const statements: Statement[] = []
+    for (const key of Object.keys(input) as SettingKey[]) {
       const value = input[key]
-      if (value === undefined) return []
-      const merged = isRecord(value) ? { ...(current[key] as object), ...(value as object) } : value
-      const parsed = settingsShape[key].safeParse(merged)
+      if (value === undefined) continue
+      const shape = settingsShape[key]
+      const before = await readValue(db, userId, key)
+      const next = isRecord(value)
+        ? {
+            ...(isRecord(before) && shape.safeParse(before).success ? before : {}),
+            ...Object.fromEntries(Object.entries(value).filter(([, one]) => one !== undefined)),
+          }
+        : value
+      const parsed = shape.safeParse(next)
       if (!parsed.success)
         throw new UserError(parsed.error.issues[0]?.message ?? 'This value is not valid.')
-      return [writeValue(userId, key, parsed.data, time)]
-    })
+      // Only what someone chose is kept. A default from here must not replace a choice from another device.
+      const chosen = isRecord(next)
+        ? Object.fromEntries(Object.entries(parsed.data as object).filter(([name]) => name in next))
+        : parsed.data
+      statements.push(writeValue(userId, key, chosen, time))
+    }
     if (statements.length > 0) await db.batch(statements)
     changed('settings', 'articles')
     return readSettings(db, userId)
   },
 })
-
-const isRecord = (value: unknown) =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const ruleKind = z.enum(['mute', 'alert', 'save'])
 type RuleKind = z.infer<typeof ruleKind>

@@ -203,6 +203,9 @@ export const settingsPatch = withoutDefaults(settingsSchema) as z.ZodType<
   DeepPartial<Settings>
 >
 
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
 export async function readSettings(db: Db, userId: string): Promise<Settings> {
   const keys = Object.keys(settingsShape)
   const rows = await db.all<{ key: string; value: string }>(

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { expect, test } from 'vitest'
 import { registrationsFrom } from '../src/clouds/registrations.ts'
 import { type CloudKind, cloudKinds } from '../src/clouds/types.ts'
+import { httpOver } from '../src/http.ts'
 import type { Host } from '../src/index.ts'
 import { sha256 } from '../src/sha256.ts'
 import {
@@ -141,6 +142,38 @@ test('waits for the person, more slowly when Google wants it, and through a brea
   await expect(ask()).rejects.toThrow('too old')
 })
 
+test.each([true, false])(
+  'finishes a sign-in whose screen was closed, with a feed: %s',
+  async (hasFeed) => {
+    const google = createGoogle()
+    const phone = await device(google)
+    if (hasFeed) await phone.client.call('feeds.add', { url: feed })
+    await phone.client.call('sync.startCloud', { kind: 'drive' })
+    await phone.engine.tick()
+    // The screen, and not the work in the background, tells about a no.
+    google.person = 'refuses'
+    await phone.engine.tick()
+    await expect(phone.client.call('sync.finishCloud', { kind: 'drive' })).rejects.toThrow(
+      'You said no',
+    )
+
+    google.person = 'waits'
+    await phone.client.call('sync.startCloud', { kind: 'drive' })
+    google.person = 'agrees'
+    phone.pass(1)
+    await phone.engine.tick()
+    expect(await phone.client.call('sync.state', {})).toMatchObject({
+      kind: 'drive',
+      error: undefined,
+    })
+    expect(google.files.size).toBe(1)
+    // The screen that is still open hears of it.
+    expect(await phone.client.call('sync.finishCloud', { kind: 'drive' })).toEqual({
+      state: 'done',
+    })
+  },
+)
+
 test('a wrong code from Dropbox can be corrected', async () => {
   const dropbox = createDropbox()
   const { client } = await device(dropbox)
@@ -276,12 +309,52 @@ test('also takes the one file that Flugpost used to write into a WebDAV storage'
 test('says what is wrong with a WebDAV address', async () => {
   const storage = createWebdav()
   const { client } = await device(storage)
+  // The keyboard of a phone adds the space.
   const connect = (url: string, password = 'app password') =>
-    client.call('sync.connect', { kind: 'webdav', user: 'ada', password, url })
+    client.call('sync.connect', { kind: 'webdav', user: 'ada ', password, url })
   await expect(connect('https://cloud.example')).rejects.toThrow('no WebDAV storage')
   await expect(connect('https://cloud.example/files')).rejects.toThrow('does not exist')
   await expect(connect('https://cloud.example/dav', 'wrong')).rejects.toThrow('password')
   expect((await client.call('sync.state', {})).kind).toBeUndefined()
+  expect((await connect('https://cloud.example/dav')).kind).toBe('webdav')
+})
+
+test('never sends a password where the address only leads somewhere else', async () => {
+  const storage = createWebdav()
+  const seen: string[] = []
+  // As a website that sends everyone on, and an http that leaves out the password on the way to another host.
+  const web = httpOver(async (url, init) => {
+    const { protocol, host, pathname } = new URL(url)
+    const headers = Object.fromEntries(new Headers(init.headers))
+    seen.push(
+      `${init.method} ${protocol}//${host}${headers.authorization ? ' with the password' : ''}`,
+    )
+    if (protocol === 'http:' || host !== 'cloud.example')
+      return new Response(null, {
+        status: host === 'www.example.com' ? 308 : 301,
+        headers: {
+          Location: `https://${/example.com$/.test(host) ? 'cloud.example' : host}${pathname}`,
+        },
+      })
+    const answer = await storage.http(url, {
+      ...(init as object),
+      headers: { Authorization: headers.authorization ?? '', Depth: headers.depth ?? '' },
+    })
+    return new Response(answer?.text, { status: answer?.status })
+  })
+  const { client } = await setup({}, { kind: 'phone' }, web)
+  const connect = (url: string) =>
+    client.call('sync.connect', { kind: 'webdav', user: 'ada', password: 'app password', url })
+  expect(await connect('http://cloud.example/dav')).toMatchObject({
+    url: 'https://cloud.example/dav',
+  })
+  await client.call('sync.now', {})
+  expect(seen.filter((line) => line.startsWith('PROPFIND http:'))).toEqual([])
+  expect(seen).toContain('PROPFIND https://cloud.example with the password')
+  for (const host of ['example.com', 'www.example.com'])
+    await expect(connect(`https://${host}/dav`)).rejects.toThrow(
+      `${host} leads to another address: https://cloud.example. Enter that one.`,
+    )
 })
 
 test('a new password is enough, and a wrong one changes nothing', async () => {
@@ -402,6 +475,9 @@ test('an upload whose answer got lost does not leave another file behind', async
   storage.losesAnswer = true
   expect((await laptop.client.call('sync.now', {})).error).toMatch(/could not be reached/)
   storage.losesAnswer = false
+  storage.isOffline = true
+  expect((await laptop.client.call('sync.now', {})).error).toMatch(/could not be reached/)
+  storage.isOffline = false
   expect((await laptop.client.call('sync.now', {})).error).toBeUndefined()
   expect(storage.files.size).toBe(2)
   storage.log.length = 0
@@ -462,33 +538,37 @@ test('what an AI wrote waits for the feed to bring the article', async () => {
   expect((await phone.client.call('articles.get', { id })).title).toBe('A plain title')
 })
 
-test('a rule on a second device leaves alone what the person did with the article', async () => {
-  const { laptop, phone, sync, idOf } = await pair()
-  await laptop.client.call('feeds.add', { url: feed })
-  await laptop.client.call('rules.save', {
-    kind: 'save',
-    name: 'Rockets',
-    spec: { terms: ['rocket'] },
-  })
-  await sync()
-  await phone.engine.tick()
-  for (const { pages } of [laptop, phone])
-    pages[feed] = rss('Alpha', [{ title: 'A rocket starts' }, { title: 'One' }, { title: 'Two' }])
-  phone.pass(3 * 60)
-  await phone.engine.tick()
-  const id = await idOf(phone, 'A rocket starts')
-  expect((await phone.client.call('articles.get', { id })).bookmarked).toBe(true)
-  await phone.client.call('articles.mark', { ids: [id], read: true, bookmarked: false })
-  await phone.client.call('sync.now', {})
-  laptop.pass(8 * 60)
-  await laptop.engine.tick()
-  await sync()
-  for (const { client } of [laptop, phone])
-    expect(await client.call('articles.get', { id })).toMatchObject({
-      read: true,
-      bookmarked: false,
+test.each(['before', 'after'])(
+  'a rule leaves alone what the person did on another device, which arrives %s the article',
+  async (when) => {
+    const { laptop, phone, sync, idOf } = await pair()
+    await laptop.client.call('feeds.add', { url: feed })
+    await laptop.client.call('rules.save', {
+      kind: 'save',
+      name: 'Rockets',
+      spec: { terms: ['rocket'] },
     })
-})
+    await sync()
+    await phone.engine.tick()
+    for (const { pages } of [laptop, phone])
+      pages[feed] = rss('Alpha', [{ title: 'A rocket starts' }, { title: 'One' }, { title: 'Two' }])
+    phone.pass(3 * 60)
+    await phone.engine.tick()
+    const id = await idOf(phone, 'A rocket starts')
+    expect((await phone.client.call('articles.get', { id })).bookmarked).toBe(true)
+    await phone.client.call('articles.mark', { ids: [id], read: true, bookmarked: false })
+    await phone.client.call('sync.now', {})
+    laptop.pass(8 * 60)
+    if (when === 'before') await laptop.client.call('sync.now', {})
+    await laptop.engine.tick()
+    await sync()
+    for (const { client } of [laptop, phone])
+      expect(await client.call('articles.get', { id })).toMatchObject({
+        read: true,
+        bookmarked: false,
+      })
+  },
+)
 
 test('hashes like everyone else', () => {
   for (const length of [0, 1, 55, 56, 63, 64, 65, 200]) {

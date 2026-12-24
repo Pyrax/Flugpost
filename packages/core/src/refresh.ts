@@ -12,6 +12,7 @@ import { matches, readSpec } from './rules.ts'
 import { indexStatement } from './search.ts'
 import { readSettings } from './settings.ts'
 import { assignStories, readTerms, type StoryItem, termsOf, writeTerms } from './stories.ts'
+import { sentDays, traceDays } from './sync.ts'
 
 export interface FeedRow {
   id: string
@@ -37,10 +38,11 @@ export async function refreshDue(
   limit = 40,
   onVisit?: (done: number, total: number) => void,
 ): Promise<number> {
+  // No pause is longer than a day. A later time is from a clock that was ahead for a while.
   const due = await system.db.all<FeedRow>(
-    `SELECT f.* FROM feeds f WHERE next_fetch_at <= ? AND EXISTS
+    `SELECT f.* FROM feeds f WHERE (next_fetch_at <= ? OR next_fetch_at > ?) AND EXISTS
       (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id AND s.deleted = 0) ORDER BY next_fetch_at LIMIT ?`,
-    [system.now(), limit],
+    [system.now(), system.now() + day, limit],
   )
   let added = 0
   let done = 0
@@ -114,7 +116,11 @@ async function forgetOldNames(db: Db, id: string, title: string): Promise<void> 
       ])
 }
 
-/** A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. */
+/**
+ * A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. One
+ * that came from another device was new when it was added there. The person did not read any of them, so such a mark has
+ * no time and never counts on another device.
+ */
 export async function markOldRead(
   { db, now }: System,
   id: string,
@@ -122,11 +128,19 @@ export async function markOldRead(
   days = 7,
 ): Promise<void> {
   await db.run(
-    `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT s.user_id, a.id, 1, ? FROM
+    `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT s.user_id, a.id, 1, 0 FROM
       (SELECT id, published_at, row_number() OVER (ORDER BY published_at DESC) AS place FROM articles WHERE feed_id = ?) a
       JOIN subscriptions s ON s.feed_id = ? AND s.deleted = 0 ${userId ? 'AND s.user_id = ?' : ''}
-      WHERE a.place > 5 AND a.published_at < ? ON CONFLICT DO NOTHING`,
-    [now(), id, id, ...(userId ? [userId] : []), now() - days * day],
+      WHERE a.place > 5 AND a.published_at < min(?, max(s.added_at, ?) - ?) ON CONFLICT DO NOTHING`,
+    [
+      id,
+      id,
+      ...(userId ? [userId] : []),
+      now(),
+      // Pages have no dates of their own, so there the time of this visit counts.
+      days === 0 ? now() : now() - (sentDays - days) * day,
+      days * day,
+    ],
   )
 }
 
@@ -357,9 +371,11 @@ async function adoptCopies(db: Db, feed: Pick<FeedRow, 'id' | 'url'>): Promise<v
       {
         sql: `UPDATE marks SET bookmarked_at = coalesce(bookmarked_at, ${ofCopy('bookmarked_at')}), note = coalesce(note, ${ofCopy('note')}),
           saved_at = coalesce(saved_at, ${ofCopy('saved_at')}), opened_at = coalesce(opened_at, ${ofCopy('opened_at')}),
-          read = max(read, ${ofCopy('read')}), seconds = max(seconds, ${ofCopy('seconds')}), updated_at = max(updated_at, ${ofCopy('updated_at')}), muted = 0
+          read = max(read, ${ofCopy('read')}), seconds = max(seconds, ${ofCopy('seconds')}), updated_at = max(updated_at, ${ofCopy('updated_at')}),
+          bookmark_changed_at = max(bookmark_changed_at, ${ofCopy('bookmark_changed_at')}),
+          note_changed_at = max(note_changed_at, ${ofCopy('note_changed_at')}), muted = 0
           WHERE article_id = ? AND EXISTS ${ofCopy('user_id')}`,
-        params: [id, id, id, id, id, id, id, article, id],
+        params: [id, id, id, id, id, id, id, id, id, article, id],
       },
       ...[
         ['marks', 'article_id'],
@@ -472,12 +488,12 @@ async function ruleStatements(
       for (const hit of hits) {
         // As old as the article, so that it never undoes what the person did with it on another device.
         statements.push({
-          sql: `INSERT INTO marks (user_id, article_id, bookmarked_at, saved_at, updated_at)
-            SELECT ?, id, ?, ?, min(?, published_at) FROM articles WHERE id = ?
+          sql: `INSERT INTO marks (user_id, article_id, bookmarked_at, saved_at, bookmark_changed_at, updated_at)
+            SELECT ?, id, ?, ?, min(?, published_at), 0 FROM articles WHERE id = ?
             ON CONFLICT (user_id, article_id) DO UPDATE SET bookmarked_at = excluded.bookmarked_at, muted = 0,
-            saved_at = excluded.saved_at, updated_at = excluded.updated_at
-            WHERE ? = 1 OR marks.updated_at <= excluded.updated_at`,
-          params: [row.user_id, now, now, now, hit.id, Number(Boolean(hit.before))],
+            saved_at = excluded.saved_at, bookmark_changed_at = excluded.bookmark_changed_at
+            WHERE marks.bookmark_changed_at <= excluded.bookmark_changed_at`,
+          params: [row.user_id, now, now, now, hit.id],
         })
       }
       continue
@@ -611,8 +627,8 @@ export async function prune(system: System): Promise<void> {
       sql: `DELETE FROM feeds WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.feed_id = feeds.id)
         AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND (s.deleted = 0 OR s.updated_at > ?))
         AND NOT EXISTS (SELECT 1 FROM group_feeds g WHERE g.feed_id = feeds.id)`,
-      // Without a trace of the removal, a device that was away for weeks would bring the feed back.
-      params: [now() - 180 * day],
+      // Without a trace of the removal, a device that was away for long would bring the feed back.
+      params: [now() - traceDays * day],
     },
     // Its articles are gone, so someone who follows it again needs all of it.
     {
@@ -627,7 +643,7 @@ export async function prune(system: System): Promise<void> {
     },
     {
       sql: "DELETE FROM summaries WHERE created_at < CASE WHEN kind = 'visit' THEN ? WHEN deleted = 1 THEN ? END",
-      params: [now() - 30 * day, now() - 180 * day],
+      params: [now() - 30 * day, now() - traceDays * day],
     },
     { sql: 'DELETE FROM notices WHERE created_at < ?', params: [now() - 60 * day] },
     // Folders keep theirs, so that a file is never written over by another one.
@@ -636,9 +652,10 @@ export async function prune(system: System): Promise<void> {
       params: [now() - 60 * day],
     },
     {
-      sql: `DELETE FROM marks WHERE bookmarked_at IS NULL AND note IS NULL AND updated_at < ? AND NOT EXISTS
+      sql: `DELETE FROM marks WHERE bookmarked_at IS NULL AND note IS NULL AND updated_at < ?
+        AND max(bookmark_changed_at, note_changed_at) < ? AND NOT EXISTS
         (SELECT 1 FROM articles a WHERE a.id = marks.article_id)`,
-      params: [now() - 180 * day],
+      params: [now() - 180 * day, now() - traceDays * day],
     },
   ])
 }

@@ -1,5 +1,6 @@
 import { createEngine, type Host, type Http } from '../src/index.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
+import type { Snapshot } from '../src/sync.ts'
 
 export const start = Date.UTC(2026, 11, 23, 12)
 
@@ -27,6 +28,13 @@ export const rss = (
       <description><![CDATA[${text || `<p>${title}.</p>`}]]></description></item>`,
     )
     .join('')}</channel></rss>`
+
+/** Without these times, reading an article on another device could undo its bookmark or its note. */
+export const hasTimes = ({ marks }: Snapshot) =>
+  marks.every(
+    ([, , bookmarkedAt, , , , note, bookmarkChangedAt, noteChangedAt]) =>
+      (bookmarkedAt === null || bookmarkChangedAt) && (note === null || noteChangedAt),
+  )
 
 /** An engine in memory whose web consists of the given pages. `service` may answer first. */
 export async function setup(

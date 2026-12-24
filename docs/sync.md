@@ -17,7 +17,7 @@ Feeds, folders, rules, settings, bookmarks, notes, summaries, texts an AI wrote 
 
 Every device keeps one file of its own, `flugpost-….json`, and reads those of the others. So no device ever writes over another, and the order in which they sync does not matter. When the same thing was changed on two devices, the latest change wins. A device syncs about every five minutes while Flugpost is open, and Android wakes it from time to time.
 
-Deleted the files by accident? Every device writes its file again the next time. The file of a device that nobody used for three months no longer counts, and you can delete it.
+Deleted the files by accident? Every device writes its file again the next time.
 
 ## Registration
 
@@ -28,7 +28,8 @@ Google, Dropbox and Microsoft only let in apps that somebody registered with the
 1. [Create a project](https://console.cloud.google.com/projectcreate) and [turn on the Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
 2. [Set up the sign-in](https://console.cloud.google.com/auth/overview) for “External” users.
 3. [Create a client](https://console.cloud.google.com/auth/clients/create) of the type “TVs and Limited Input devices”.
-4. Publish it under [Audience](https://console.cloud.google.com/auth/audience). As long as it is in testing, only the people you name there can sign in, and they have to do it again every seven days.
+4. Under [Branding](https://console.cloud.google.com/auth/branding), enter a homepage and a page about privacy. Both have to be at a web address of your own, and Google does not take github.com.
+5. Publish it under [Audience](https://console.cloud.google.com/auth/audience). As long as it is in testing, only the people you name there can sign in, and they have to do it again every seven days.
 
 The secret of such a client ends up inside of the app, where anyone can find it. It opens nothing on its own: every person still has to say yes on the page of Google. Do not put it into the repository anyway.
 
@@ -37,6 +38,7 @@ The secret of such a client ends up inside of the app, where anyone can find it.
 1. [Create an app](https://www.dropbox.com/developers/apps/create) with “Scoped access” and “App folder”.
 2. Under Permissions, choose `files.metadata.read`, `files.content.read` and `files.content.write`.
 3. Under Settings, “Allow public clients” has to be on. The value is the “App key”. The secret is not needed.
+4. Click “Enable additional users” there. Until then, only your own account can connect. When 50 people have done so, you have two weeks to apply for production on the same page, or nobody else can connect.
 
 **OneDrive**: `MICROSOFT_CLIENT_ID`
 

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { mayOpen } from '../src/http.ts'
 import { readOpml } from '../src/opml.ts'
 import { topicsOf } from '../src/stories.ts'
-import { rss, setup, start } from './setup.ts'
+import { hasTimes, rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -446,6 +446,7 @@ test('a feed that moved keeps its name, folder and options', async () => {
   expect(feeds).toMatchObject([{ url: to, title: 'Mine', folderId, options: { fullText: true } }])
   const [same] = (await client.call('articles.list', { query: 'has:note' })).articles
   expect(same).toMatchObject({ title: 'One', read: true, bookmarked: true })
+  expect(hasTimes(await client.call('data.export', {}))).toBe(true)
 })
 
 test('finds notes and bookmarks after their feed is gone, and marks only what someone can read', async () => {

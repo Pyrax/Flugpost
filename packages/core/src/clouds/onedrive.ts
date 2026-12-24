@@ -26,7 +26,10 @@ export const onedrive: Cloud = {
       let next: string | undefined = `${folder}/children?$top=200`
       // The token goes along, so the next page has to be at Microsoft as well.
       while (next?.startsWith(graph)) {
-        const page: Page = parsed(await call(next))
+        const answer = await call(next, undefined, [404])
+        // Microsoft makes the folder with the first file, and again after someone deleted it.
+        if (!answer.ok) break
+        const page: Page = parsed(answer)
         for (const { id, name, cTag, eTag, file } of page.value)
           if (file) all.push({ id, name, version: cTag ?? eTag })
         next = page['@odata.nextLink']

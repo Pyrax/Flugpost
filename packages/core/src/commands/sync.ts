@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { webAddress } from '../address.ts'
+import { safest, webAddress } from '../address.ts'
 import { cloudKinds } from '../clouds/types.ts'
 import { command, UserError } from '../context.ts'
 import {
@@ -20,7 +20,13 @@ const place = z.discriminatedUnion('kind', [
     token: z.string().trim().min(10, 'Enter the device key from the server.'),
   }),
   z.object({ kind: z.literal('folder'), folder: z.string().trim().min(1, 'Choose a folder.') }),
-  z.object({ kind: z.literal('webdav'), url: webAddress, user: z.string(), password: z.string() }),
+  z.object({
+    kind: z.literal('webdav'),
+    url: webAddress,
+    // The keyboard of a phone adds a space that nobody sees.
+    user: z.string().trim(),
+    password: z.string(),
+  }),
 ])
 
 export const syncCommands = {
@@ -56,9 +62,12 @@ export const syncCommands = {
       // On a server the folder would be one that all its people share.
       if (input.kind === 'folder' && context.host.kind !== 'desktop')
         throw new UserError('Only the desktop app can sync with a folder.')
-      const place =
-        input.kind === 'server' ? { ...input, token: await keyFor(context, input) } : input
-      return connect(context, place)
+      if (input.kind === 'folder') return connect(context, input)
+      const place = { ...input, url: await safest(context.http, input.url) }
+      return connect(
+        context,
+        place.kind === 'server' ? { ...place, token: await keyFor(context, place) } : place,
+      )
     },
   }),
   'sync.disconnect': command({

@@ -122,6 +122,15 @@ const migrations: string[][] = [
     ]) => `CREATE TRIGGER ${table}_forward AFTER UPDATE OF ${time} ON ${table} WHEN NEW.${time} < OLD.${time}
       BEGIN UPDATE ${table} SET ${time} = OLD.${time} + 1 WHERE rowid = NEW.rowid; END`,
   ),
+  // When the bookmark and the note last changed. Whoever only reads the article on another device must not undo them.
+  [['bookmark_changed_at', 'bookmarked_at'] as const, ['note_changed_at', 'note'] as const].flatMap(
+    ([time, column]) => [
+      `ALTER TABLE marks ADD COLUMN ${time} INTEGER NOT NULL DEFAULT 0`,
+      `UPDATE marks SET ${time} = updated_at WHERE ${column} IS NOT NULL`,
+      `CREATE TRIGGER marks_${time}_forward AFTER UPDATE OF ${time} ON marks WHEN NEW.${time} < OLD.${time}
+      BEGIN UPDATE marks SET ${time} = OLD.${time} + 1 WHERE rowid = NEW.rowid; END`,
+    ],
+  ),
 ]
 
 export async function migrate(db: Db): Promise<void> {

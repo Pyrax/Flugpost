@@ -14,6 +14,7 @@ import {
 } from '@flugpost/app/lists'
 import { ruleAbout } from '@flugpost/app/rules'
 import { canListen, pause, speech } from '@flugpost/app/speech'
+import { useSignedOut } from '@flugpost/app/sync'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import { isHeld, type Notice, type Plugin } from '@flugpost/core'
 import { Bell, Blocks, Settings as Gear, MessageCircle, Search } from 'lucide-react'
@@ -174,6 +175,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useShortcuts(() => setHelp(true))
   useNewArticleHooks()
   useAlerts()
+  useSignedOut(route.view === 'settings', () => navigate({ view: 'settings', id: 'sync' }))
   useFolderSaving()
   useMoves()
   useMoveSound(route)
@@ -699,7 +701,7 @@ export function Toasts() {
           {(undo || action) && (
             <button
               type="button"
-              className="rounded-ui px-3 py-1 font-semibold underline-offset-4 hover:underline"
+              className="shrink-0 rounded-ui px-3 py-1 font-semibold underline-offset-4 hover:underline"
               onClick={() => {
                 dismiss(id)
                 undo?.()

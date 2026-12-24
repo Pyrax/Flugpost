@@ -4,7 +4,7 @@ import type { FileLog } from '../src/careful.ts'
 import { connectors } from '../src/connectors/index.ts'
 import { forUser, type Host } from '../src/context.ts'
 import type { Http } from '../src/http.ts'
-import { rss, setup } from './setup.ts'
+import { hasTimes, rss, setup } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 const pages = () => ({
@@ -153,7 +153,7 @@ test('bookmarks keep their mark and their whole text on another server', async (
     [whole, 'One'],
   )
   await old.engine.system.db.run(
-    "UPDATE marks SET bookmarked_at = 1, note = 'Mine', muted = 0, saved_at = 1, updated_at = 1 WHERE article_id = (SELECT id FROM articles WHERE title = 'Two')",
+    "UPDATE marks SET bookmarked_at = 1, note = 'Mine', muted = 0, saved_at = 1, bookmark_changed_at = 1, note_changed_at = 1 WHERE article_id = (SELECT id FROM articles WHERE title = 'Two')",
   )
   const data = await old.client.call('data.export', {})
 
@@ -168,6 +168,7 @@ test('bookmarks keep their mark and their whole text on another server', async (
   expect((await next.client.call('articles.get', { id: one?.id ?? '' })).content).toContain(
     'goes on and on',
   )
+  expect(hasTimes(await next.client.call('data.export', {}))).toBe(true)
 })
 
 test('finds imported bookmarks, and nobody gets at those of others by their id', async () => {

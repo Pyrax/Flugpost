@@ -1,6 +1,6 @@
 import { basic } from '../connectors/request.ts'
 import { type Context, UserError } from '../context.ts'
-import type { HttpOptions } from '../http.ts'
+import type { HttpOptions, HttpResponse } from '../http.ts'
 import { SignedOutError } from './index.ts'
 import { type SharedFolder, wholeFile } from './types.ts'
 
@@ -10,6 +10,23 @@ const wanted = `<?xml version="1.0"?>
 /** The text in the first element of this name, whatever stands before the colon. */
 const inside = (xml: string, name: string) =>
   new RegExp(`<(?:[\\w.-]+:)?${name}(?:\\s[^>]*)?>([^<]+)<`, 'i').exec(xml)?.[1]?.trim()
+
+/**
+ * Everything goes to the address that was typed, each time. So it has to be the real one: another host never gets the
+ * password, and what goes to http first can be read by others on the way.
+ */
+export function checkArrival(typed: string, { url, status, turnedToGet }: HttpResponse): void {
+  const [from, to] = [new URL(typed), new URL(url)]
+  const isSafer = from.protocol === 'http:' && to.protocol === 'https:'
+  // The phone writes a host with an umlaut in two ways.
+  const isElsewhere = from.host !== to.host && !/[^ -~]|xn--/.test(from.host + to.host)
+  if (!turnedToGet && !isSafer && !(status === 401 && isElsewhere)) return
+  // Mostly only the beginning is another one, and that is what someone has to type.
+  const isSamePlace = to.pathname.startsWith(from.pathname.replace(/\/+$/, ''))
+  throw new UserError(
+    `${from.host} leads to another address: ${isSamePlace ? to.origin : url}. Enter that one.`,
+  )
+}
 
 /** Nextcloud, many other storages and hard drives at home. */
 export function webdavFolder(
@@ -23,6 +40,7 @@ export function webdavFolder(
       own: true,
       headers: { ...options.headers, ...basic(user, password) },
     })
+    checkArrival(folder, response)
     const { status } = response
     if (response.ok || expected.includes(status)) return response
     if (status === 401 || status === 403)

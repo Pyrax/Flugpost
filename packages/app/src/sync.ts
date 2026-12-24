@@ -1,7 +1,8 @@
 import type { CloudKind, Input, Output } from '@flugpost/core'
 import { useEffect, useState } from 'react'
-import { useClient, useRun } from './data.ts'
+import { useClient, useData, useRun } from './data.ts'
 import { t } from './language.ts'
+import { toast } from './toast.ts'
 
 export type { CloudKind } from '@flugpost/core'
 export type PlaceKind = Input<'sync.connect'>['kind']
@@ -31,14 +32,34 @@ const aboutPlaces: Partial<Record<PlaceKind | CloudKind, string>> = {
 /** What to know before choosing a place. */
 export function aboutSync({ can }: SyncState): string {
   const names = cloudKinds.filter((kind) => can[kind]).map((kind) => cloudNames[kind])
-  const about = t(
-    can.server
-      ? 'Feeds, folders, rules, settings, bookmarks, notes and what you have read stay the same on all your devices. AI keys never leave this one.'
-      : 'For devices that sync through a cloud and not with this server.',
-  )
-  return names.length === 0
-    ? about
-    : `${about} ${t('Flugpost sees only its own folder in {names}.', { names: names.join(', ') })}`
+  return [
+    t(
+      can.server
+        ? 'Feeds, folders, rules, settings, bookmarks, notes and what you have read stay the same on all your devices. AI keys never leave this one.'
+        : 'For devices that sync through a cloud and not with this server.',
+    ),
+    t('Choose the same storage and account on every device.'),
+    ...(names.length > 0
+      ? [t('Flugpost sees only its own folder in {names}.', { names: names.join(', ') })]
+      : []),
+  ].join(' ')
+}
+
+/**
+ * Nobody looks into the settings while all seems well. So this tells at the start and after each try, which is once a
+ * day, that nothing is synced any more. Not where that is shown anyway.
+ */
+export function useSignedOut(isShown: boolean, open: () => void) {
+  const { data } = useData('sync.state')
+  const triedAt = data?.signedOut ? data.at : undefined
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each try
+  useEffect(() => {
+    if (!triedAt || isShown) return
+    toast(`${t('Syncing has stopped.')} ${data?.error ?? ''}`, {
+      tone: 'error',
+      action: { label: t('Sign in again'), run: open },
+    })
+  }, [triedAt])
 }
 
 /** Where someone can keep a copy that all their devices use. */

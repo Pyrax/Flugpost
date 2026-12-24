@@ -321,14 +321,16 @@ async function moveMarks({ db, userId, now }: Context, from: string, to: string)
     if (!next) return []
     return [
       {
-        sql: `INSERT OR REPLACE INTO marks (user_id, article_id, read, bookmarked_at, muted, opened_at, seconds, note, saved_at, updated_at)
-          SELECT user_id, ?, read, bookmarked_at, muted, opened_at, seconds, note, saved_at, ? FROM marks WHERE user_id = ? AND article_id = ?`,
-        params: [next, now(), userId, id],
+        sql: `INSERT OR REPLACE INTO marks (user_id, article_id, read, bookmarked_at, muted, opened_at, seconds, note, saved_at, updated_at,
+          bookmark_changed_at, note_changed_at) SELECT user_id, ?, read, bookmarked_at, muted, opened_at, seconds, note, saved_at, ?,
+          ? * (bookmarked_at IS NOT NULL), ? * (note IS NOT NULL) FROM marks WHERE user_id = ? AND article_id = ?`,
+        params: [next, now(), now(), now(), userId, id],
       },
       {
-        sql: `UPDATE marks SET bookmarked_at = NULL, note = NULL, saved_at = NULL, opened_at = NULL, seconds = 0, updated_at = ?
-          WHERE user_id = ? AND article_id = ?`,
-        params: [now(), userId, id],
+        sql: `UPDATE marks SET bookmarked_at = NULL, note = NULL, saved_at = NULL, opened_at = NULL, seconds = 0, updated_at = ?,
+          bookmark_changed_at = iif(bookmarked_at IS NULL, bookmark_changed_at, ?),
+          note_changed_at = iif(note IS NULL, note_changed_at, ?) WHERE user_id = ? AND article_id = ?`,
+        params: [now(), now(), now(), userId, id],
       },
       // Folders and services have it already.
       {

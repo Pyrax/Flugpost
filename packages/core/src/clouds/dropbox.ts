@@ -34,6 +34,8 @@ export const dropbox: Cloud = {
       client_id: id,
       response_type: 'code',
       token_access_type: 'offline',
+      // Otherwise the page also asks for the name and the e-mail address.
+      scope: 'files.metadata.read files.content.read files.content.write',
       code_challenge: challengeOf(key),
       code_challenge_method: 'S256',
     }

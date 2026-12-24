@@ -7,11 +7,12 @@ import {
   type Tokens,
   wholeFile,
 } from './clouds/types.ts'
-import { webdavFolder } from './clouds/webdav.ts'
+import { checkArrival, webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
 import { type Db, first } from './db.ts'
 import { hashId, newId } from './id.ts'
 import { applyMutes } from './muting.ts'
+import { markOldRead } from './refresh.ts'
 import { readValue, writeValue } from './settings.ts'
 import { mergeSnapshot, type Snapshot, snapshotSchema, takeSnapshot } from './sync.ts'
 
@@ -180,8 +181,8 @@ async function round(
   try {
     return { at: context.now(), ...(await exchange(context, place, before, isWanted)) }
   } catch (error) {
-    const { sent, seen } = before ?? {}
-    return { at: context.now(), sent, seen, ...problemOf(place, error) }
+    const { sent, tried, seen } = before ?? {}
+    return { at: context.now(), sent, tried, seen, ...problemOf(place, error) }
   }
 }
 
@@ -213,11 +214,16 @@ export async function keyFor(
 const minute = 60_000
 
 export async function syncIfDue(context: Context): Promise<void> {
+  // Whoever said yes and then closed the screen with the code is waiting for this.
+  const open = await readOpen(context)
+  if (open?.code && context.now() < open.until)
+    await finishCloud(context, open.kind, undefined, true).catch(() => {})
   if (!(await readPlace(context))) return
   const { at = 0, signedOut } = (await readProgress(context)) ?? {}
   // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
   const every = signedOut ? 24 * 60 * minute : 5 * minute
-  if (context.now() - at >= every) await syncNow(context)
+  // A time that lies ahead is from a clock that was wrong for a moment.
+  if (Math.abs(context.now() - at) >= every) await syncNow(context)
 }
 
 /** Gives what is new here and takes what is new elsewhere. Returns what the next time has to know. */
@@ -236,6 +242,7 @@ async function exchange(
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${place.token}` },
       body: JSON.stringify({ data: snapshot }),
     })
+    checkArrival(place.url, response)
     if (response.status === 401)
       throw new SignedOutError('The server does not accept the key of this device.')
     if (!response.ok) throw new UserError(`The server answered with error ${response.status}.`)
@@ -258,12 +265,9 @@ async function exchange(
   let { sent } = before ?? {}
   const seen: Record<string, string> = {}
   let problem: unknown
-  let isEmpty = !own
-  let last: Snapshot | undefined
   for (const file of files) {
     if (file.version && before?.seen?.[file.id] === file.version) {
       seen[file.id] = file.version
-      isEmpty = false
       continue
     }
     try {
@@ -275,11 +279,7 @@ async function exchange(
       const print = file === own ? printOf(data) : undefined
       if (print && (print === sent || print === before?.tried)) sent = print
       else {
-        const snapshot = check(data)
-        if (snapshot.savedAt > context.now() - retired) {
-          await bringIn(context, snapshot)
-          isEmpty = false
-        } else if (snapshot.savedAt > (last?.savedAt ?? 0)) last = snapshot
+        await bringIn(context, check(data))
         // This database is a copy of another one, or an old one that came back. From now on, it has a file of its own.
         if (file === own && sent) {
           ownName = await fileName(context, true)
@@ -292,7 +292,6 @@ async function exchange(
       problem ??= error
     }
   }
-  if (isEmpty && last) await bringIn(context, last)
 
   const snapshot = await takeSnapshot(context.db, context.userId, context.now())
   const print = printOf(snapshot)
@@ -316,20 +315,8 @@ async function exchange(
   }
 }
 
-/**
- * The file of a device that nobody used for this long only counts when there is no other. The others have everything in
- * it, and they alone know what was removed since then. The traces of what was removed stay longer than this.
- */
-const retired = 90 * 24 * 60 * minute
-
-/** What a snapshot holds, and the week it is from. So a device in use writes its file at least once a week. */
-const printOf = (snapshot: { savedAt: number }) =>
-  hashId(
-    JSON.stringify({
-      ...snapshot,
-      savedAt: Math.floor(snapshot.savedAt / (7 * 24 * 60 * minute)),
-    }),
-  )
+/** What a snapshot holds, whenever it was taken. */
+const printOf = (snapshot: object) => hashId(JSON.stringify({ ...snapshot, savedAt: 0 }))
 
 /** The file of this device. `anew` gives the device another one. */
 async function fileName({ db, userId, now }: Context, anew = false): Promise<string> {
@@ -349,6 +336,14 @@ export async function bringIn(
   restores = false,
 ): Promise<void> {
   const { db, userId, host, changed } = context
+  const visited = async () =>
+    (
+      await db.all<{ id: string }>(
+        `SELECT s.feed_id AS id FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
+          WHERE s.user_id = ? AND s.deleted = 0 AND f.fetched_at IS NOT NULL`,
+        [userId],
+      )
+    ).map(({ id }) => id)
   const rules = () =>
     first<{ state: string }>(
       db,
@@ -356,15 +351,18 @@ export async function bringIn(
       [userId],
     )
   const before = await rules()
+  const known = new Set(await visited())
   if (!(await mergeSnapshot(context, snapshot, { isShared: host.kind === 'server', restores })))
     return
+  // Someone else on this server follows the feed for long, so its first visit is over.
+  for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
   const after = await rules()
   if (before?.state !== after?.state) await applyMutes(context)
   changed('feeds', 'articles', 'settings', 'rules', 'summaries')
 }
 
 /** Undefined when the text is not complete. */
-function read(text: string): { savedAt: number } | undefined {
+function read(text: string): object | undefined {
   try {
     return JSON.parse(text)
   } catch {
@@ -424,11 +422,15 @@ export const startCloud = (
     return { code, url, interval }
   })
 
-/** Asks whether the person said yes. The first round comes after that, with sync.now or the next time one is due. */
+/**
+ * Asks whether the person said yes. The first round comes after that, with sync.now or the next time one is due. In the
+ * background, `isQuiet` leaves a no for the screen, which tells the person about it.
+ */
 export const finishCloud = (
   context: Context,
   kind: CloudKind,
   code?: string,
+  isQuiet = false,
 ): Promise<'done' | 'waiting' | 'slower'> =>
   inTurn(context, 'sign-in', async () => {
     const registration = registrationOf(context, kind)
@@ -447,7 +449,7 @@ export const finishCloud = (
       // The next question follows anyway, so a short break in the connection does not matter.
       if (problem.status === 503 && !code && context.now() < open.until) return 'waiting'
       // Someone who brought a wrong code may bring the right one next.
-      if (!code) await writeOpen(context, null)
+      if (!code && !isQuiet) await writeOpen(context, null)
       throw problem
     }
     if (typeof tokens === 'string') return tokens

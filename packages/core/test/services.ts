@@ -272,6 +272,8 @@ export function createDropbox(): Service & { code: string; open(url: string): vo
         query.client_id !== 'dropbox-id' ||
         query.response_type !== 'code' ||
         query.token_access_type !== 'offline' ||
+        // Without a list, Dropbox also asks for the name and the e-mail address.
+        query.scope !== 'files.metadata.read files.content.read files.content.write' ||
         query.code_challenge_method !== 'S256'
       )
         throw new Error(`Dropbox would refuse ${url}`)
@@ -314,6 +316,9 @@ export function createMicrosoft(): Service {
         return { status: 401, json: { error: { code: 'InvalidAuthenticationToken' } } }
       if (self.trouble) return self.trouble
       const { pathname } = new URL(url)
+      // The folder comes with the first file.
+      if (pathname === `${root}/children` && self.files.size === 0)
+        return { status: 404, json: { error: { code: 'itemNotFound' } } }
       if (pathname === `${root}/children`)
         return {
           json: {

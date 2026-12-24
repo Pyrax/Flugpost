@@ -8,6 +8,7 @@ import { copyId, realId } from './id.ts'
 import { pluginsKey } from './plugins.ts'
 import { ruleSpec } from './rules.ts'
 import { indexStatement } from './search.ts'
+import { isRecord, settingsShape } from './settings.ts'
 
 /**
  * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password or API key.
@@ -54,7 +55,10 @@ export const snapshotSchema = z.object({
       deleted: z.boolean(),
     }),
   ),
-  /** article id, read, bookmarked at, opened at, seconds read, changed at, note */
+  /**
+   * article id, read, bookmarked at, opened at, seconds read, reading changed at, note, bookmark changed at, note
+   * changed at. Backups from the first days end with the note.
+   */
   marks: z.array(
     z.tuple([
       z.string(),
@@ -64,6 +68,8 @@ export const snapshotSchema = z.object({
       stamp,
       stamp,
       z.string().nullable(),
+      stamp.optional(),
+      stamp.optional(),
     ]),
   ),
   bookmarks: z.array(
@@ -129,7 +135,21 @@ const isPrivate = (key: string) =>
   key.startsWith('device:') ||
   key.startsWith('plugin:') ||
   key === 'news-sent' ||
+  // Of two devices in different places, each would write its own again and again.
+  key === 'timeZone' ||
   key === pluginsKey
+
+/** The folder for Markdown files is one of this device. The rest of these settings counts for all. */
+function withoutFolder(key: string, value: unknown): unknown {
+  if (key !== 'markdown' || !isRecord(value)) return value
+  const { folder: _, ...rest } = value
+  return rest
+}
+
+/** For so long, devices tell each other what was read. */
+export const sentDays = 120
+/** How long a device can be away and still learns what was removed in the meantime. */
+export const traceDays = 730
 
 // biome-ignore lint/suspicious/noExplicitAny: whole rows go straight into the snapshot, whose schema checks them again
 type Row = Record<string, any>
@@ -138,7 +158,7 @@ export async function takeSnapshot(
   db: Db,
   userId: string,
   now: number,
-  days = 120,
+  days = sentDays,
 ): Promise<Snapshot> {
   // Whole days, so that an old entry that drops out does not send everything again every few minutes.
   const today = now - (now % 86_400_000)
@@ -151,7 +171,8 @@ export async function takeSnapshot(
     db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
     db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
     db.all<Row>(
-      'SELECT * FROM marks WHERE user_id = ? AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL)',
+      `SELECT * FROM marks WHERE user_id = ? AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL
+        OR bookmark_changed_at > 0 OR note_changed_at > 0)`,
       [userId, today - days * 86_400_000],
     ),
     db.all<Row>(
@@ -164,7 +185,7 @@ export async function takeSnapshot(
       [userId, today - 14 * 86_400_000],
     ),
     db.all<Row>(
-      "SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND created_at > ?",
+      "SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR deleted = 1)",
       [userId, today - days * 86_400_000],
     ),
   ])
@@ -193,7 +214,11 @@ export async function takeSnapshot(
     })),
     settings: settings
       .filter((row) => !isPrivate(row.key))
-      .map((row) => ({ key: row.key, value: JSON.parse(row.value), updatedAt: row.updated_at })),
+      .map((row) => ({
+        key: row.key,
+        value: withoutFolder(row.key, JSON.parse(row.value)),
+        updatedAt: row.updated_at,
+      })),
     rules: rules.map((row) => ({
       id: row.id,
       kind: row.kind,
@@ -211,6 +236,8 @@ export async function takeSnapshot(
       row.seconds,
       row.updated_at,
       row.note,
+      row.bookmark_changed_at,
+      row.note_changed_at,
     ]),
     bookmarks: bookmarks.map((row) => ({
       id: realId(row.id),
@@ -340,12 +367,21 @@ export async function mergeSnapshot(
           WHERE user_id = ? AND feed_id = ? AND folder_id IS NULL AND group_id IS NULL`,
         [folderId, userId, feedId(url)],
       )
+  const settings = new Map(
+    (
+      await db.all<{ key: string; value: string; updated_at: number }>(
+        'SELECT key, value, updated_at FROM settings WHERE user_id = ?',
+        [userId],
+      )
+    ).map((row) => [row.key, { value: JSON.parse(row.value), updatedAt: row.updated_at }]),
+  )
   for (const setting of snapshot.settings) {
     if (isPrivate(setting.key)) continue
+    const { value, updatedAt } = joinSetting(setting, settings.get(setting.key))
     add(
       `INSERT INTO settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE
         SET value = excluded.value, updated_at = excluded.updated_at WHERE excluded.updated_at > settings.updated_at`,
-      [userId, setting.key, JSON.stringify(setting.value), setting.updatedAt],
+      [userId, setting.key, JSON.stringify(value), updatedAt],
     )
   }
   for (const rule of snapshot.rules) {
@@ -368,11 +404,18 @@ export async function mergeSnapshot(
       ],
     )
   }
-  // What was changed here since then stays. Only a bookmark or a note that is missing comes back.
-  const kept = (column: string) =>
-    `${column} = CASE WHEN excluded.updated_at > marks.updated_at THEN excluded.${column} ELSE ifnull(marks.${column}, excluded.${column}) END`
-  const isMissing = (column: string) =>
-    `(marks.${column} IS NULL AND excluded.${column} IS NOT NULL)`
+  // What was read, the bookmark and the note each have a time of their own, so that none of them undoes another.
+  // From a backup, a bookmark or a note that is missing comes back as well.
+  const isBack = (column: string) =>
+    restores ? `(marks.${column} IS NULL AND excluded.${column} IS NOT NULL)` : '0'
+  const wins = (column: string, time: string) =>
+    `(excluded.${time} > marks.${time} OR ${isBack(column)})`
+  const winsBookmark = wins('bookmarked_at', 'bookmark_changed_at')
+  const winsNote = wins('note', 'note_changed_at')
+  const bookmark = `CASE WHEN ${winsBookmark} THEN excluded.bookmarked_at ELSE marks.bookmarked_at END`
+  const noteText = `CASE WHEN ${winsNote} THEN excluded.note ELSE marks.note END`
+  const changedAt = (column: string, time: string) =>
+    `${time} = max(excluded.${time}, marks.${time} + ${isBack(column)})`
   for (const [
     articleId,
     read,
@@ -381,18 +424,23 @@ export async function mergeSnapshot(
     seconds,
     updatedAt,
     note,
+    bookmarkChangedAt = bookmarkedAt === null ? 0 : updatedAt,
+    noteChangedAt = note === null ? 0 : updatedAt,
   ] of snapshot.marks) {
     if (isForeign(articleId)) continue
     add(
-      `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at, note, saved_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, article_id) DO UPDATE SET ${kept('read')}, ${kept('bookmarked_at')}, ${kept('note')},
+      `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at, note,
+        bookmark_changed_at, note_changed_at, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, article_id) DO UPDATE SET
+        read = CASE WHEN excluded.updated_at > marks.updated_at THEN excluded.read ELSE marks.read END,
+        bookmarked_at = ${bookmark}, note = ${noteText},
         opened_at = coalesce(marks.opened_at, excluded.opened_at), seconds = max(marks.seconds, excluded.seconds),
-        saved_at = CASE WHEN marks.bookmarked_at IS excluded.bookmarked_at AND marks.note IS excluded.note
-          THEN marks.saved_at ELSE excluded.saved_at END,
-        ${later('marks')},
-        muted = CASE WHEN excluded.bookmarked_at IS NULL AND excluded.note IS NULL THEN marks.muted ELSE 0 END
-        WHERE excluded.updated_at > marks.updated_at${restores ? ` OR ${isMissing('bookmarked_at')} OR ${isMissing('note')}` : ''}`,
+        saved_at = CASE WHEN marks.bookmarked_at IS ${bookmark} AND marks.note IS ${noteText} THEN marks.saved_at
+          WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN NULL ELSE ? END,
+        muted = CASE WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN marks.muted ELSE 0 END,
+        updated_at = max(excluded.updated_at, marks.updated_at),
+        ${changedAt('bookmarked_at', 'bookmark_changed_at')}, ${changedAt('note', 'note_changed_at')}
+        WHERE excluded.updated_at > marks.updated_at OR ${winsBookmark} OR ${winsNote}`,
       [
         userId,
         idHere(articleId),
@@ -402,8 +450,11 @@ export async function mergeSnapshot(
         seconds,
         updatedAt,
         note,
+        bookmarkChangedAt,
+        noteChangedAt,
         // The time of its arrival, so a folder on this device does not miss what was saved on another one.
         bookmarkedAt !== null || note !== null ? now : null,
+        now,
       ],
     )
   }
@@ -476,7 +527,9 @@ export async function mergeSnapshot(
     add(
       `INSERT INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
         created_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, id) DO UPDATE SET
-        deleted = excluded.deleted, content = excluded.content, created_at = excluded.created_at
+        topic = excluded.topic, title = excluded.title, content = excluded.content, sources = excluded.sources,
+        model = excluded.model, prompt = excluded.prompt, articles = excluded.articles, starts_at = excluded.starts_at,
+        ends_at = excluded.ends_at, created_at = excluded.created_at, deleted = excluded.deleted
         WHERE excluded.created_at > summaries.created_at`,
       [
         summary.id,
@@ -501,34 +554,72 @@ export async function mergeSnapshot(
   return (await newest(db, userId)) !== before
 }
 
+type Setting = { value: unknown; updatedAt: number }
+
+/**
+ * The later one wins. In a group of settings, that counts for each of them: what only the earlier one knows stays, and
+ * then both devices take the result, which is later than what they had.
+ */
+function joinSetting(there: Setting & { key: string }, here?: Setting): Setting {
+  const { key } = there
+  const value = withoutFolder(key, there.value)
+  if (!(here && key in settingsShape && isRecord(value) && isRecord(here.value)))
+    return { value, updatedAt: there.updatedAt }
+  const mine = withoutFolder(key, here.value) as Record<string, unknown>
+  const isLater = there.updatedAt > here.updatedAt
+  const [first, last] = isLater ? [mine, value] : [value, mine]
+  const joined = { ...first, ...last }
+  const isMore = Object.keys(joined).length > Object.keys(last).length
+  return {
+    value: 'folder' in here.value ? { ...joined, folder: here.value.folder } : joined,
+    updatedAt: isMore ? Math.max(there.updatedAt, here.updatedAt) + 1 : there.updatedAt,
+  }
+}
+
 /**
  * Two devices that began with the same feeds have the same folders under different ids. The oldest one of each name
- * takes the feeds of the others. Every device comes to the same result on its own.
+ * takes the feeds and rules of the others, also of one that is gone already and that a late change still names. Every
+ * device comes to the same result on its own. A feed or rule only gets a little later by that, so that a change from
+ * another device that is still on its way wins.
  */
 async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
-  const folders = await db.all<{ id: string; name: string; options: string }>(
-    'SELECT id, name, options FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY id',
+  const folders = await db.all<{ id: string; name: string; options: string; deleted: number }>(
+    `SELECT id, name, options, deleted FROM folders f WHERE user_id = ? AND (deleted = 0
+      OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = f.user_id AND s.folder_id = f.id)
+      OR EXISTS (SELECT 1 FROM rules r WHERE r.user_id = f.user_id AND instr(r.spec, json_quote(f.id)) > 0))
+      ORDER BY deleted, id`,
     [userId],
   )
   for (const [keep, ...others] of Map.groupBy(folders, ({ name }) =>
     name.trim().toLowerCase(),
   ).values()) {
-    if (!keep) continue
-    for (const { id, options } of others)
+    if (!keep || keep.deleted) continue
+    for (const { id, options, deleted } of others) {
+      const [from, to] = [JSON.stringify(id), JSON.stringify(keep.id)]
       await db.batch([
         {
-          sql: 'UPDATE subscriptions SET folder_id = ?, updated_at = ? WHERE user_id = ? AND folder_id = ?',
-          params: [keep.id, now, userId, id],
+          sql: 'UPDATE subscriptions SET folder_id = ?, updated_at = updated_at + 1 WHERE user_id = ? AND folder_id = ?',
+          params: [keep.id, userId, id],
         },
         {
-          sql: "UPDATE folders SET options = ?, updated_at = ? WHERE user_id = ? AND id = ? AND options = '{}' AND ? <> '{}'",
-          params: [options, now, userId, keep.id, options],
+          sql: `UPDATE rules SET spec = replace(spec, ?, ?), updated_at = updated_at + 1
+            WHERE user_id = ? AND instr(spec, ?) > 0`,
+          params: [from, to, userId, from],
         },
-        {
-          sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?',
-          params: [now, userId, id],
-        },
+        ...(deleted
+          ? []
+          : [
+              {
+                sql: "UPDATE folders SET options = ?, updated_at = ? WHERE user_id = ? AND id = ? AND options = '{}' AND ? <> '{}'",
+                params: [options, now, userId, keep.id, options],
+              },
+              {
+                sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?',
+                params: [now, userId, id],
+              },
+            ]),
       ])
+    }
   }
 }
 
@@ -572,7 +663,7 @@ async function newest(db: Db, userId: string): Promise<string> {
     subscriptions: 'updated_at',
     settings: 'updated_at',
     rules: 'updated_at',
-    marks: 'updated_at',
+    marks: 'updated_at + bookmark_changed_at + note_changed_at',
     summaries: 'created_at',
     ai_texts: 'created_at',
   }
