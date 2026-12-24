@@ -15,7 +15,7 @@
 - **More than websites**: 42 services to follow by name, from YouTube and Reddit to Telegram channels, status pages and new CVE numbers. A `package.json`, SBOM or `requirements.txt` follows the releases of a whole project.
 - **Connections** to 77 services: Notion, Slack, Matrix, Raindrop, Jira, Home Assistant, n8n, Zapier and [many more](docs/connectors.md).
 - **21 plugins** that take one tap, such as news about the software from your SBOM, or who owns the outlet of an article. [Writing one](docs/plugins.md) takes a small file.
-- **Sync** through a folder, WebDAV, Google Drive or your own server. Import and export with OPML.
+- **Sync** through Google Drive, Dropbox, OneDrive, Nextcloud, any other storage with WebDAV, a folder or your own server. Import and export with OPML.
 - **Statistics** for you alone: which feeds you read, and which you could drop.
 - **Five themes** in light and dark, with sounds that can be turned off.
 
@@ -37,6 +37,7 @@ pnpm demo
 
 ## Read more
 
+- [Sync](docs/sync.md): the same on all your devices, through a storage you already have
 - [Self-hosting](docs/self-hosting.md): Docker, Tailscale, e-mail, all settings
 - [Cloudflare](docs/cloudflare.md): Flugpost in your own account
 - [Connections](docs/connectors.md): what can come in and where things can go

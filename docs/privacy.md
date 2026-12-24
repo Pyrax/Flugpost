@@ -17,15 +17,15 @@ Your feeds, folders, rules, settings, bookmarks, notes, summaries and what you h
 
 If you sync through one of these, Flugpost asks for one permission: a folder of its own. It cannot see, change or delete any other file in your storage.
 
-- **What is stored there:** one file for each of your devices, with your feeds, folders, rules, settings, bookmarks with their text, notes, summaries, texts an AI wrote for you and what you have read. Never a password or a key of a service.
+- **What is stored there:** one file for each of your devices, with your feeds, folders, rules, settings, bookmarks with their text, notes, summaries, texts an AI wrote for you and which articles you read, when and for how long. Never a password or a key of a service. The address of a private feed can have a key in it, and then that is in the file as well.
 - **What it is used for:** only to keep your own devices the same. It is not passed on, sold, used for advertising or used to train an AI, and no person reads it.
-- **How it gets there:** straight from your device to the storage over HTTPS. The files are not encrypted beyond that, so the provider could read them, as with any other file you keep there.
-- **The sign-in:** you sign in on the page of the provider. Flugpost never sees your password. It keeps a token on your device, which opens only this folder.
-- **How to stop:** Settings, Sync, “Stop syncing” deletes the token from the device. To delete the files as well, remove Flugpost in the settings of your [Google Drive](https://drive.google.com/drive/settings) (Manage apps) or delete the folder `Apps/Flugpost` in Dropbox or OneDrive. You can also take the permission away on the page of [Google](https://myaccount.google.com/connections), [Dropbox](https://www.dropbox.com/account/connected_apps) or [Microsoft](https://account.live.com/consent/Manage).
+- **How it gets there:** straight from your device to the storage over HTTPS, or from your server if you connected the storage there. The files are not encrypted beyond that, so the provider could read them, as with any other file you keep there.
+- **The sign-in:** you sign in on the page of the provider. Flugpost never sees your password. It keeps a token on your device or server, which opens only this folder.
+- **How to stop:** “Stop syncing” in the settings deletes the token from that device. Do this on every device before you delete the files, because a device that still syncs writes its file again. Then remove Flugpost in the settings of your [Google Drive](https://drive.google.com/drive/settings) (Manage apps) or delete the folder `Apps/Flugpost` in Dropbox or OneDrive. To stop all devices at once, take the permission away on the page of [Google](https://myaccount.google.com/connections), [Dropbox](https://www.dropbox.com/account/connected_apps) or [Microsoft](https://account.live.com/consent/Manage).
 
 ## Someone else's server
 
-If you use Flugpost on a server that another person runs, such as your company, that person can read its database.
+If you use Flugpost on a server that another person runs, such as your company, that person can read its database. If you connect a cloud storage there, they could also open the folder of Flugpost in it.
 
 ## Questions
 

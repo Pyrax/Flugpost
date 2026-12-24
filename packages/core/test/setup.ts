@@ -28,12 +28,18 @@ export const rss = (
     )
     .join('')}</channel></rss>`
 
-/** An engine in memory whose web consists of the given pages. */
-export async function setup(pages: Record<string, string> = {}, host: Partial<Host> = {}) {
+/** An engine in memory whose web consists of the given pages. `service` may answer first. */
+export async function setup(
+  pages: Record<string, string> = {},
+  host: Partial<Host> = {},
+  service?: (...request: Parameters<Http>) => ReturnType<Http> | undefined,
+) {
   let now = start
   const requests: { url: string; body?: string }[] = []
   const http: Http = async (url, options) => {
     requests.push({ url, body: options?.body })
+    const answer = service?.(url, options)
+    if (answer) return answer
     const text = pages[url]
     return {
       ok: text !== undefined,

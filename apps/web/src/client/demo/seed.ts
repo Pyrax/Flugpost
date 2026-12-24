@@ -80,7 +80,13 @@ export async function startEngine({
   const engine = await createEngine({
     db,
     http,
-    host: { kind: 'browser', fetch: demoAi(now), pictures: new URL(photo('')).origin },
+    host: {
+      kind: 'browser',
+      fetch: demoAi(now),
+      pictures: new URL(photo('')).origin,
+      // To show the choice. Nothing leaves the demo.
+      clouds: { drive: { id: 'demo' }, dropbox: { id: 'demo' }, onedrive: { id: 'demo' } },
+    },
     now,
   })
   const client = engine.client()

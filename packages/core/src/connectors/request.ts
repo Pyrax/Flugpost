@@ -62,7 +62,7 @@ const reasons =
   error_message title`.split(/\s+/)
 
 /** Many services explain an error in JSON, as a text, in a list or for each field. */
-function detailOf(text: string): string {
+export function detailOf(text: string): string {
   let said: string | undefined
   try {
     said = reasonOf(JSON.parse(text))

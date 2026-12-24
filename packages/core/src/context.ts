@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { CloudKind, Registration } from './clouds/types.ts'
 import type { Db } from './db.ts'
 import type { Http } from './http.ts'
 
@@ -24,8 +25,8 @@ export interface Host {
   pictures?: string
   /** The address under which people open this server. */
   url?: string
-  /** The Google Cloud project of this build, for syncing with Google Drive. */
-  google?: { id: string; secret: string }
+  /** The cloud storages that know this build, see docs/sync.md. */
+  clouds?: Partial<Record<CloudKind, Registration>>
   sendMail?(to: string, mail: { subject: string; text: string; html: string }): Promise<void>
   /** Returns false when the browser has cancelled the subscription. */
   sendPush?(subscription: PushSubscription, payload: string): Promise<boolean>

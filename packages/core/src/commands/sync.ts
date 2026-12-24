@@ -1,12 +1,13 @@
 import { z } from 'zod'
 import { webAddress } from '../address.ts'
+import { cloudKinds } from '../clouds/types.ts'
 import { command, UserError } from '../context.ts'
 import {
-  finishDrive,
+  connect,
+  finishCloud,
   keyFor,
-  type Place,
   receive,
-  startDrive,
+  startCloud,
   syncNow,
   syncState,
   writePlace,
@@ -31,7 +32,11 @@ export const syncCommands = {
       ...(await syncState(context)),
       can: {
         folder: Boolean(context.host.files) && context.host.kind === 'desktop',
-        drive: Boolean(context.host.google),
+        // A server is that place itself.
+        server: context.host.kind !== 'server',
+        drive: Boolean(context.host.clouds?.drive),
+        dropbox: Boolean(context.host.clouds?.dropbox),
+        onedrive: Boolean(context.host.clouds?.onedrive),
       },
     }),
   }),
@@ -43,7 +48,7 @@ export const syncCommands = {
   }),
   'sync.connect': command({
     summary:
-      'Choose where this device syncs: a Flugpost server, a folder or WebDAV storage such as Nextcloud',
+      'Choose where this device syncs: a Flugpost server, a folder or WebDAV storage such as Nextcloud. Cloud storages have sync.startCloud.',
     effect: 'write',
     access: 'person',
     input: place,
@@ -53,13 +58,7 @@ export const syncCommands = {
         throw new UserError('Only the desktop app can sync with a folder.')
       const place =
         input.kind === 'server' ? { ...input, token: await keyFor(context, input) } : input
-      await writePlace(context, place)
-      const state = await syncNow(context)
-      if (state.error) {
-        await writePlace(context, null)
-        throw new UserError(state.error)
-      }
-      return state
+      return connect(context, place)
     },
   }),
   'sync.disconnect': command({
@@ -69,36 +68,24 @@ export const syncCommands = {
     input: z.object({}),
     run: (context) => writePlace(context, null),
   }),
-  'sync.startDrive': command({
-    summary: 'Begin to connect Google Drive. Returns a code to enter on a Google page.',
+  'sync.startCloud': command({
+    summary:
+      'Begin to connect a cloud storage. Returns a page to open, and the code to enter there. Without a code, the page shows one for sync.finishCloud.',
     effect: 'write',
     access: 'person',
-    input: z.object({}),
-    async run(context) {
-      const {
-        device_code: deviceCode,
-        user_code: code,
-        verification_url: url,
-        interval = 5,
-      } = await startDrive(context)
-      if (!deviceCode || !code || !url)
-        throw new UserError('Google did not answer as expected. Try again later.')
-      return { deviceCode, code, url, interval }
-    },
+    input: z.object({ kind: z.enum(cloudKinds) }),
+    run: (context, { kind }) => startCloud(context, kind),
   }),
-  'sync.finishDrive': command({
-    summary: 'Ask whether the code was entered. Call it every few seconds.',
+  'sync.finishCloud': command({
+    summary:
+      'Finish with the code from the page, or ask whether the person entered theirs. Then call it again after the interval, and after five seconds more each time it says slower. Call sync.now when it is done.',
     effect: 'write',
     access: 'person',
-    input: z.object({ deviceCode: z.string() }),
-    async run(context, { deviceCode }) {
-      const { refresh_token: refreshToken, error } = await finishDrive(context, deviceCode)
-      if (error === 'authorization_pending' || error === 'slow_down') return { done: false }
-      if (!refreshToken) throw new UserError('Google Drive was not connected. Start again.')
-      await writePlace(context, { kind: 'drive', refreshToken } satisfies Place)
-      await syncNow(context)
-      return { done: true }
-    },
+    input: z.object({
+      kind: z.enum(cloudKinds),
+      code: z.string().trim().min(1, 'Enter the code from the page.').optional(),
+    }),
+    run: async (context, { kind, code }) => ({ state: await finishCloud(context, kind, code) }),
   }),
   'sync.exchange': command({
     summary: 'Give a snapshot and get the merged one back. Used by other Flugpost apps.',

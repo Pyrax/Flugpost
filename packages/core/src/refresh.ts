@@ -470,11 +470,14 @@ async function ruleStatements(
     if (row.kind === 'save') {
       if (!feed.fetched_at) continue
       for (const hit of hits) {
+        // As old as the article, so that it never undoes what the person did with it on another device.
         statements.push({
-          sql: `INSERT INTO marks (user_id, article_id, bookmarked_at, saved_at, updated_at) VALUES (?, ?, ?, ?, ?)
+          sql: `INSERT INTO marks (user_id, article_id, bookmarked_at, saved_at, updated_at)
+            SELECT ?, id, ?, ?, min(?, published_at) FROM articles WHERE id = ?
             ON CONFLICT (user_id, article_id) DO UPDATE SET bookmarked_at = excluded.bookmarked_at, muted = 0,
-            saved_at = excluded.saved_at, updated_at = excluded.updated_at`,
-          params: [row.user_id, hit.id, now, now, now],
+            saved_at = excluded.saved_at, updated_at = excluded.updated_at
+            WHERE ? = 1 OR marks.updated_at <= excluded.updated_at`,
+          params: [row.user_id, now, now, now, hit.id, Number(Boolean(hit.before))],
         })
       }
       continue
@@ -616,12 +619,15 @@ export async function prune(system: System): Promise<void> {
       sql: `UPDATE feeds SET etag = NULL, last_modified = NULL
         WHERE NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND s.deleted = 0)`,
     },
+    // Another device may have sent them before the feed brings the article here.
     {
-      sql: 'DELETE FROM ai_texts WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.id = ai_texts.article_id)',
+      sql: `DELETE FROM ai_texts WHERE created_at < ? AND NOT EXISTS
+        (SELECT 1 FROM articles a WHERE a.id = ai_texts.article_id)`,
+      params: [now() - 14 * day],
     },
     {
-      sql: "DELETE FROM summaries WHERE (kind = 'visit' OR deleted = 1) AND created_at < ?",
-      params: [now() - 30 * day],
+      sql: "DELETE FROM summaries WHERE created_at < CASE WHEN kind = 'visit' THEN ? WHEN deleted = 1 THEN ? END",
+      params: [now() - 30 * day, now() - 180 * day],
     },
     { sql: 'DELETE FROM notices WHERE created_at < ?', params: [now() - 60 * day] },
     // Folders keep theirs, so that a file is never written over by another one.

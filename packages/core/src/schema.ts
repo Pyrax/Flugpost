@@ -106,6 +106,22 @@ const migrations: string[][] = [
   ['ALTER TABLE articles ADD COLUMN full_outdated INTEGER NOT NULL DEFAULT 0'],
   // How long the article on the website is, as far as the website says so.
   ['ALTER TABLE articles ADD COLUMN whole_words INTEGER'],
+  // The latest change wins on all devices. So a change here is later than the one before, even when that one came from
+  // a device whose clock is ahead.
+  Object.entries({
+    folders: 'updated_at',
+    subscriptions: 'updated_at',
+    settings: 'updated_at',
+    rules: 'updated_at',
+    marks: 'updated_at',
+    summaries: 'created_at',
+  }).map(
+    ([
+      table,
+      time,
+    ]) => `CREATE TRIGGER ${table}_forward AFTER UPDATE OF ${time} ON ${table} WHEN NEW.${time} < OLD.${time}
+      BEGIN UPDATE ${table} SET ${time} = OLD.${time} + 1 WHERE rowid = NEW.rowid; END`,
+  ),
 ]
 
 export async function migrate(db: Db): Promise<void> {

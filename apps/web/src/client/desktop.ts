@@ -22,6 +22,7 @@ const host: Host = {
     list: (folder) => invoke('file_list', { folder }),
   },
   runProgram: (program, args, input) => invoke('run_program', { program, args, input }),
+  clouds: __CLOUDS__,
 }
 
 const openLink = (address: string) => {
@@ -33,7 +34,12 @@ export async function startDesktop(): Promise<Client> {
   const engine = await createEngine({
     db,
     host,
-    http: httpOver((url, init) => send(url, { ...init, maxRedirections: 0 })),
+    http: httpOver((url, init) => {
+      const headers = new Headers(init.headers)
+      // Without this, the plugin names the window as the origin, and Microsoft refuses to sign in a website this way.
+      headers.set('Origin', '')
+      return send(url, { ...init, headers, maxRedirections: 0 })
+    }),
   })
 
   setPlatform({

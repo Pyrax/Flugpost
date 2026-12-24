@@ -1,5 +1,12 @@
 import { DurableObject, type ObjectState, type Storage } from 'cloudflare:workers'
-import { createEngine, type Db, type Engine, httpOver, type Value } from '@flugpost/core'
+import {
+  createEngine,
+  type Db,
+  type Engine,
+  httpOver,
+  registrationsFrom,
+  type Value,
+} from '@flugpost/core'
 import { hasUsers } from '@flugpost/core/accounts'
 import { migrate } from '@flugpost/core/schema'
 import { readValue, writeValue } from '@flugpost/core/settings'
@@ -22,6 +29,8 @@ interface Env {
   MAIL_FROM?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
+  DROPBOX_CLIENT_ID?: string
+  MICROSOFT_CLIENT_ID?: string
 }
 
 const minute = 60_000
@@ -57,10 +66,7 @@ export class Flugpost extends DurableObject<Env> {
         fetch: send,
         sendMail: createMailer(env.SMTP_URL, env.MAIL_FROM),
         sendPush: push.send,
-        google:
-          env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-            ? { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET }
-            : undefined,
+        clouds: registrationsFrom({ ...env }),
       },
     })
     const app = createApp({

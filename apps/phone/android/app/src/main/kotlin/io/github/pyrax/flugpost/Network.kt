@@ -32,7 +32,13 @@ object Network {
     /** One page, feed or answer as text, after all redirects. The counterpart of httpOver() in the engine. */
     fun fetch(options: JSONObject): JSONObject {
         val limit = options.optLong("maxBytes", 12_000_000)
-        val timed = client.newBuilder().callTimeout(options.optLong("timeout", 20_000), TimeUnit.MILLISECONDS).build()
+        // The usual ten seconds for each part would end a large upload that a storage takes a while to answer.
+        val time = options.optLong("timeout", 20_000)
+        val timed = client.newBuilder()
+            .callTimeout(time, TimeUnit.MILLISECONDS)
+            .readTimeout(time, TimeUnit.MILLISECONDS)
+            .writeTimeout(time, TimeUnit.MILLISECONDS)
+            .build()
         var headers = headersOf(options)
         var method = options.optString("method", "GET")
         var body = if (options.has("body")) options.getString("body") else null

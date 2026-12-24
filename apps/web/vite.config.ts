@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import tailwind from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import { registrationsFrom } from '../../packages/core/src/clouds/registrations.ts'
 
 const server = process.env.FLUGPOST_SERVER ?? 'http://localhost:4400'
 
@@ -34,8 +35,12 @@ const contentPolicy = (): Plugin => ({
   ],
 })
 
+/** Only the desktop app gets them. The web app is public, and its server has registrations of its own. */
+const clouds = process.env.TAURI_ENV_PLATFORM ? registrationsFrom(process.env) : {}
+
 export default defineConfig({
   base: './',
+  define: { __CLOUDS__: JSON.stringify(clouds) },
   plugins: [react(), tailwind(), contentPolicy()],
   resolve: {
     alias: {

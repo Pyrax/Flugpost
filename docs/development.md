@@ -52,4 +52,6 @@ pnpm --filter @flugpost/phone build
 cd apps/phone/android && ./gradlew assembleRelease
 ```
 
+Both apps offer Google Drive, Dropbox and OneDrive only when they were built with a [registration](sync.md#registration).
+
 The engine of Lynx lacks some things that browsers have. `apps/phone/src/web` adds them, and the tests compare each one with the real thing.

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin'
 import { defineConfig } from '@lynx-js/rspeedy'
+import { registrationsFrom } from '../../packages/core/src/clouds/registrations.ts'
 import { normalTables } from './build/normal.ts'
 import { unicode } from './build/unicode.ts'
 
@@ -19,6 +20,7 @@ export default defineConfig({
     define: {
       __UNICODE__: JSON.stringify(unicode()),
       __NORMAL__: JSON.stringify(normalTables()),
+      __CLOUDS__: JSON.stringify(registrationsFrom(process.env)),
     },
   },
   output: {

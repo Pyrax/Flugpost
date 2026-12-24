@@ -1,0 +1,45 @@
+# Sync
+
+Your devices stay the same without a server of ours. Choose a place that all of them reach, under Settings, Sync, and choose the same one on every device. In the browser on your own server, it is under Settings, Devices and account.
+
+| Place                                    | Good to know                                                                                                                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Google Drive                             | Flugpost shows a code, and you enter it on a page of Google. The files are in a hidden folder that only Flugpost can open.                                         |
+| Dropbox                                  | Dropbox shows a code, and you enter it in Flugpost. The files are in `Apps/Flugpost`.                                                                              |
+| OneDrive                                 | Works like Google Drive. The files are in `Apps/Flugpost`.                                                                                                         |
+| Nextcloud, pCloud, MagentaCLOUD and more | Every storage with WebDAV works, also a hard drive at home. For the known ones, a name and a password are enough. Nextcloud also needs the address of its website. |
+| A folder                                 | Only in the desktop app. Another program carries the folder to your other computers, such as Syncthing.                                                            |
+| A Flugpost server                        | [Your own](self-hosting.md), also used in the browser.                                                                                                             |
+
+## What is synced
+
+Feeds, folders, rules, settings, bookmarks, notes, summaries, texts an AI wrote and what you have read. Never keys, passwords or plugins. [Privacy](privacy.md) says who can read it.
+
+Every device keeps one file of its own, `flugpost-….json`, and reads those of the others. So no device ever writes over another, and the order in which they sync does not matter. When the same thing was changed on two devices, the latest change wins. A device syncs about every five minutes while Flugpost is open, and Android wakes it from time to time.
+
+Deleted the files by accident? Every device writes its file again the next time. The file of a device that nobody used for three months no longer counts, and you can delete it.
+
+## Registration
+
+Google, Dropbox and Microsoft only let in apps that somebody registered with them. The builds of this project will be, as soon as there is a [release](releasing.md). If you build Flugpost yourself or run a server, register it once, set the values as environment variables and build the app or start the server again. Until then, the settings say which storages are missing. Nextcloud and all others with WebDAV work without it.
+
+**Google Drive**: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
+
+1. [Create a project](https://console.cloud.google.com/projectcreate) and [turn on the Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+2. [Set up the sign-in](https://console.cloud.google.com/auth/overview) for “External” users.
+3. [Create a client](https://console.cloud.google.com/auth/clients/create) of the type “TVs and Limited Input devices”.
+4. Publish it under [Audience](https://console.cloud.google.com/auth/audience). As long as it is in testing, only the people you name there can sign in, and they have to do it again every seven days.
+
+The secret of such a client ends up inside of the app, where anyone can find it. It opens nothing on its own: every person still has to say yes on the page of Google. Do not put it into the repository anyway.
+
+**Dropbox**: `DROPBOX_CLIENT_ID`
+
+1. [Create an app](https://www.dropbox.com/developers/apps/create) with “Scoped access” and “App folder”.
+2. Under Permissions, choose `files.metadata.read`, `files.content.read` and `files.content.write`.
+3. Under Settings, “Allow public clients” has to be on. The value is the “App key”. The secret is not needed.
+
+**OneDrive**: `MICROSOFT_CLIENT_ID`
+
+1. [Register an app](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) for accounts in any directory and personal accounts.
+2. Under Authentication, allow public client flows.
+3. Under API permissions, add the delegated Microsoft Graph permission `Files.ReadWrite.AppFolder`.

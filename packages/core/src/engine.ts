@@ -139,7 +139,8 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     const added = await once('fetch', fetchNews)
     // Whoever used the shared AI least goes first. What they pay for, the others get for free.
     const users = await db.all<{ user_id: string }>(
-      `SELECT user_id FROM (SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0) s ORDER BY
+      `SELECT user_id FROM (SELECT user_id FROM subscriptions WHERE deleted = 0
+          UNION SELECT user_id FROM settings WHERE key = 'secret:sync' AND value <> 'null') s ORDER BY
         (SELECT sum(input + output) FROM ai_usage u WHERE u.user_id = s.user_id AND u.month = ? AND u.shared = 1)`,
       [monthOf(system.now())],
     )

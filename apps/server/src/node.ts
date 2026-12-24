@@ -77,7 +77,7 @@ const host: Host = {
   fetch: send,
   files: config.folder ? filesBelow(config.folder) : undefined,
   runProgram: config.programs.length > 0 ? programs(config.programs) : undefined,
-  google: config.google,
+  clouds: config.clouds,
   sendMail: createMailer(config.mail.url, config.mail.from),
   sendPush: push.send,
 }

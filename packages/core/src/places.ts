@@ -1,86 +1,188 @@
 import { pairPrefix } from './accounts.ts'
+import { clouds, openCloud, registrationOf, SignedOutError } from './clouds/index.ts'
+import {
+  type CloudKind,
+  type Invitation,
+  type SharedFolder,
+  type Tokens,
+  wholeFile,
+} from './clouds/types.ts'
+import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
-import { first } from './db.ts'
+import { type Db, first } from './db.ts'
 import { hashId, newId } from './id.ts'
 import { applyMutes } from './muting.ts'
 import { readValue, writeValue } from './settings.ts'
 import { mergeSnapshot, type Snapshot, snapshotSchema, takeSnapshot } from './sync.ts'
 
+interface CloudPlace {
+  kind: CloudKind
+  tokens: Tokens
+}
+
 /** Where devices meet. Each place holds snapshots and needs no other service from Flugpost. */
-export type Place =
+export type Place = {
+  /** Another one each time someone connects. So a slow round notices that it is no longer wanted. */
+  id?: string
+} & (
   | { kind: 'server'; url: string; token: string }
   | { kind: 'folder'; folder: string }
   | { kind: 'webdav'; url: string; user: string; password: string }
-  | { kind: 'drive'; refreshToken: string }
+  | CloudPlace
+)
 
 export interface SyncState {
   kind?: Place['kind']
   /** What to show for the place, never a secret. */
   name?: string
+  /** What someone who has to sign in again does not have to type again. */
+  url?: string
+  user?: string
   at?: number
   error?: string
+  /** The person has to sign in again before anything else is synced. */
+  signedOut?: boolean
 }
 
 interface Progress {
   at: number
   error?: string
-  /** Fingerprint of what was sent last, so that nothing is sent twice. */
+  signedOut?: boolean
+  /** Fingerprint of what the file of this device holds, so that nothing is sent twice. */
   sent?: string
+  /** Fingerprint of what may be in it, when nobody knows how an upload ended. */
+  tried?: string
+  /** The versions of the files that are in this database already. */
+  seen?: Record<string, string>
 }
 
 const placeKey = 'secret:sync'
 const stateKey = 'device:sync'
-const fileName = 'flugpost.json'
+const openKey = 'secret:sync-open'
 
-export const readPlace = (context: Context) =>
+const lines = new WeakMap<Db, Map<string, Promise<unknown>>>()
+
+/** Work of the same name happens one after the other for each person. */
+function inTurn<Result>(
+  { db, userId }: Context,
+  name: string,
+  run: () => Promise<Result>,
+): Promise<Result> {
+  const line = lines.get(db) ?? new Map<string, Promise<unknown>>()
+  lines.set(db, line)
+  const key = `${name} ${userId}`
+  const result = (line.get(key) ?? Promise.resolve()).then(run, run)
+  line.set(key, result)
+  const leave = () => {
+    if (line.get(key) === result) line.delete(key)
+  }
+  result.then(leave, leave)
+  return result
+}
+
+const readPlace = (context: Context) =>
   readValue<Place | null>(context.db, context.userId, placeKey)
 
-export async function writePlace(context: Context, place: Place | null): Promise<void> {
+const readProgress = (context: Context) =>
+  readValue<Progress | null>(context.db, context.userId, stateKey)
+
+/** Counts at once. A round that is on its way to the old place gives up. */
+export async function writePlace(
+  context: Context,
+  place: Place | null,
+  progress: Progress | null = null,
+): Promise<void> {
   const time = context.now()
   await context.db.batch([
-    writeValue(context.userId, placeKey, place, time),
-    writeValue(context.userId, stateKey, null, time),
+    writeValue(context.userId, placeKey, place && { ...place, id: newId(time) }, time),
+    writeValue(context.userId, stateKey, progress, time),
   ])
   context.changed('settings')
 }
 
+const isCurrent = async (context: Context, { id }: Place) => {
+  const place = await readPlace(context)
+  return Boolean(place) && place?.id === id
+}
+
+/** What a round found out is only kept while its place is still the one in use. On Android, two engines may run. */
+const keep = (
+  { db, userId, now }: Context,
+  { id }: Place,
+  key: string,
+  value: Place | Progress,
+): Promise<void> =>
+  db.run(
+    `UPDATE settings SET value = ?, updated_at = ? WHERE user_id = ? AND key = ? AND EXISTS (SELECT 1 FROM settings p
+      WHERE p.user_id = ? AND p.key = ? AND p.value <> 'null' AND json_extract(p.value, '$.id') IS ?)`,
+    [JSON.stringify(value), now(), userId, key, userId, placeKey, id ?? null],
+  )
+
+const nameOf = (place: Place) =>
+  place.kind === 'folder'
+    ? place.folder
+    : 'url' in place
+      ? new URL(place.url).host
+      : clouds[place.kind].name
+
 export async function syncState(context: Context): Promise<SyncState> {
   const place = await readPlace(context)
   if (!place) return {}
-  const progress = await readValue<Progress | null>(context.db, context.userId, stateKey)
-  const name =
-    place.kind === 'folder'
-      ? place.folder
-      : place.kind === 'drive'
-        ? 'Google Drive'
-        : new URL(place.url).host
-  return { kind: place.kind, name, at: progress?.at, error: progress?.error }
+  const { at, error, signedOut } = (await readProgress(context)) ?? {}
+  return {
+    kind: place.kind,
+    name: nameOf(place),
+    url: 'url' in place ? place.url : undefined,
+    user: 'user' in place ? place.user : undefined,
+    at,
+    error,
+    signedOut,
+  }
+}
+
+/** The new place counts as soon as a first round worked there. Until then the old one stays. */
+export async function connect(context: Context, place: Place): Promise<SyncState> {
+  const progress = await round(context, place, null, async () => true)
+  if (progress.error) throw new UserError(progress.error)
+  await writePlace(context, place, progress)
+  return syncState(context)
 }
 
 export async function syncNow(context: Context): Promise<SyncState> {
-  const { db, userId, now } = context
-  const place = await readPlace(context)
-  if (!place) return {}
-  const before = await readValue<Progress | null>(db, userId, stateKey)
-  let next: Progress
-  try {
-    next = { at: now(), sent: await exchange(context, place, before?.sent) }
-  } catch (error) {
-    next = {
-      at: now(),
-      sent: before?.sent,
-      error:
-        error instanceof UserError
-          ? error.message
-          : 'url' in place
-            ? `${new URL(place.url).host} could not be reached.`
-            : 'The place for syncing could not be reached.',
-    }
-  }
-  const { sql, params } = writeValue(userId, stateKey, next, now())
-  await db.run(sql, params)
-  context.changed('settings')
+  const id = (await readPlace(context))?.id
+  await inTurn(context, `round ${id}`, async () => {
+    // The round before may have brought new tokens, or the person chose another place.
+    const place = await readPlace(context)
+    if (!place || place.id !== id) return
+    const before = await readProgress(context)
+    const progress = await round(context, place, before, () => isCurrent(context, place))
+    await keep(context, place, stateKey, progress)
+    context.changed('settings')
+  })
   return syncState(context)
+}
+
+const problemOf = (place: Place, error: unknown): Pick<Progress, 'error' | 'signedOut'> => ({
+  error:
+    error instanceof UserError
+      ? error.message
+      : `${place.kind === 'webdav' ? 'The storage' : nameOf(place)} could not be reached.`,
+  signedOut: error instanceof SignedOutError || undefined,
+})
+
+/** What went wrong is a part of the result, because the rest of the round still counts. */
+async function round(
+  context: Context,
+  place: Place,
+  before: Progress | null | undefined,
+  isWanted: () => Promise<boolean>,
+): Promise<Progress> {
+  try {
+    return { at: context.now(), ...(await exchange(context, place, before, isWanted)) }
+  } catch (error) {
+    const { sent, seen } = before ?? {}
+    return { at: context.now(), sent, seen, ...problemOf(place, error) }
+  }
 }
 
 /** A code that a phone scanned works once. This changes it for the key that the phone keeps. */
@@ -108,44 +210,136 @@ export async function keyFor(
   return key
 }
 
-export async function syncIfDue(context: Context, every = 5 * 60_000): Promise<void> {
+const minute = 60_000
+
+export async function syncIfDue(context: Context): Promise<void> {
   if (!(await readPlace(context))) return
-  const progress = await readValue<Progress | null>(context.db, context.userId, stateKey)
-  if (context.now() - (progress?.at ?? 0) >= every) await syncNow(context)
+  const { at = 0, signedOut } = (await readProgress(context)) ?? {}
+  // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
+  const every = signedOut ? 24 * 60 * minute : 5 * minute
+  if (context.now() - at >= every) await syncNow(context)
 }
 
+/** Gives what is new here and takes what is new elsewhere. Returns what the next time has to know. */
 async function exchange(
   context: Context,
   place: Place,
-  sent?: string,
-): Promise<string | undefined> {
+  before: Progress | null | undefined,
+  isWanted: () => Promise<boolean>,
+): Promise<Omit<Progress, 'at'>> {
   if (place.kind === 'server') {
     const snapshot = await takeSnapshot(context.db, context.userId, context.now())
     const response = await context.http(`${place.url.replace(/\/+$/, '')}/api/call/sync.exchange`, {
       method: 'POST',
       own: true,
-      maxBytes: 60_000_000,
-      timeout: 60_000,
+      ...wholeFile,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${place.token}` },
       body: JSON.stringify({ data: snapshot }),
     })
     if (response.status === 401)
-      throw new UserError('The server no longer accepts this device. Connect it again.')
+      throw new SignedOutError('The server does not accept the key of this device.')
     if (!response.ok) throw new UserError(`The server answered with error ${response.status}.`)
-    await take(context, response.text)
-    return undefined
+    if (await isWanted()) await bringIn(context, check(read(response.text)))
+    return {}
   }
-  const store =
+  const folder =
     place.kind === 'folder'
-      ? await folderStore(context, place)
+      ? localFolder(context, place)
       : place.kind === 'webdav'
-        ? webdavStore(context, place)
-        : await driveStore(context, place)
-  for (const text of await store.read()) await take(context, text)
+        ? webdavFolder(context, place)
+        : await openCloud(context, place.kind, place.tokens, (tokens) =>
+            keep(context, place, placeKey, { ...place, tokens }),
+          )
+  const files = (await folder.list()).filter(({ name }) =>
+    /^flugpost(-[a-z0-9]+)?\.json$/.test(name),
+  )
+  let ownName = await fileName(context)
+  let own = files.find(({ name }) => name === ownName)
+  let { sent } = before ?? {}
+  const seen: Record<string, string> = {}
+  let problem: unknown
+  let isEmpty = !own
+  let last: Snapshot | undefined
+  for (const file of files) {
+    if (file.version && before?.seen?.[file.id] === file.version) {
+      seen[file.id] = file.version
+      isEmpty = false
+      continue
+    }
+    try {
+      const text = await folder.read(file)
+      if (!(await isWanted())) return {}
+      const data = text === undefined ? undefined : read(text)
+      // It is gone, or another device is still writing it.
+      if (!data) continue
+      const print = file === own ? printOf(data) : undefined
+      if (print && (print === sent || print === before?.tried)) sent = print
+      else {
+        const snapshot = check(data)
+        if (snapshot.savedAt > context.now() - retired) {
+          await bringIn(context, snapshot)
+          isEmpty = false
+        } else if (snapshot.savedAt > (last?.savedAt ?? 0)) last = snapshot
+        // This database is a copy of another one, or an old one that came back. From now on, it has a file of its own.
+        if (file === own && sent) {
+          ownName = await fileName(context, true)
+          own = undefined
+        }
+      }
+      if (file.version) seen[file.id] = file.version
+    } catch (error) {
+      // Trouble with the file of one device must not keep this one from sending its own.
+      problem ??= error
+    }
+  }
+  if (isEmpty && last) await bringIn(context, last)
+
   const snapshot = await takeSnapshot(context.db, context.userId, context.now())
-  const fingerprint = hashId(JSON.stringify({ ...snapshot, savedAt: 0 }))
-  if (fingerprint !== sent) await store.write(JSON.stringify(snapshot))
-  return fingerprint
+  const print = printOf(snapshot)
+  if (print !== sent || !own) {
+    if (!(await isWanted())) return {}
+    await keep(context, place, stateKey, { at: context.now(), sent, tried: print, seen })
+    try {
+      await folder.write(ownName, JSON.stringify(snapshot), own)
+      sent = print
+      const now = (await folder.list()).find(({ name }) => name === ownName)
+      if (now?.version) seen[now.id] = now.version
+    } catch (error) {
+      problem = error
+    }
+  }
+  return {
+    sent,
+    tried: sent === print ? undefined : print,
+    seen,
+    ...(problem ? problemOf(place, problem) : {}),
+  }
+}
+
+/**
+ * The file of a device that nobody used for this long only counts when there is no other. The others have everything in
+ * it, and they alone know what was removed since then. The traces of what was removed stay longer than this.
+ */
+const retired = 90 * 24 * 60 * minute
+
+/** What a snapshot holds, and the week it is from. So a device in use writes its file at least once a week. */
+const printOf = (snapshot: { savedAt: number }) =>
+  hashId(
+    JSON.stringify({
+      ...snapshot,
+      savedAt: Math.floor(snapshot.savedAt / (7 * 24 * 60 * minute)),
+    }),
+  )
+
+/** The file of this device. `anew` gives the device another one. */
+async function fileName({ db, userId, now }: Context, anew = false): Promise<string> {
+  let id = anew ? undefined : await readValue<string>(db, userId, 'device:id')
+  if (!id) {
+    id = newId(now())
+    const { sql, params } = writeValue(userId, 'device:id', id, now())
+    await db.run(sql, params)
+  }
+  return `flugpost-${id}.json`
 }
 
 /** Takes over what changed elsewhere. New mute rules then also count for the articles that are here. */
@@ -169,190 +363,101 @@ export async function bringIn(
   changed('feeds', 'articles', 'settings', 'rules', 'summaries')
 }
 
-async function take(context: Context, text: string): Promise<void> {
-  let data: unknown
+/** Undefined when the text is not complete. */
+function read(text: string): { savedAt: number } | undefined {
   try {
-    data = JSON.parse(text)
+    return JSON.parse(text)
   } catch {
-    return // Another device is still writing this file.
+    return undefined
   }
+}
+
+function check(data: unknown): Snapshot {
   const parsed = snapshotSchema.safeParse(data)
-  if (!parsed.success)
-    throw new UserError(
-      'The synced data comes from a newer version of Flugpost. Update this device.',
-    )
-  await bringIn(context, parsed.data)
+  if (parsed.success) return parsed.data
+  throw new UserError('The synced data comes from a newer version of Flugpost. Update this device.')
 }
 
-interface Store {
-  read(): Promise<string[]>
-  write(text: string): Promise<void>
-}
-
-/** Every device writes its own file, so a folder synced by Dropbox, Syncthing or Drive never gets conflicts. */
-async function folderStore(
-  context: Context,
+/** Any program may carry the files on, such as Syncthing or the one of a cloud storage. */
+function localFolder(
+  { host: { files } }: Context,
   { folder }: Extract<Place, { kind: 'folder' }>,
-): Promise<Store> {
-  const { files } = context.host
+): SharedFolder {
   if (!files) throw new UserError('This device cannot sync with a folder.')
-  let device = await readValue<string>(context.db, context.userId, 'device:id')
-  if (!device) {
-    device = newId(context.now())
-    const { sql, params } = writeValue(context.userId, 'device:id', device, context.now())
-    await context.db.run(sql, params)
-  }
-  const own = `flugpost-${device}.json`
   return {
-    async read() {
-      const names = (await files.list(folder)).filter(
-        (name) => /^flugpost-[a-z0-9]+\.json$/.test(name) && name !== own,
-      )
-      const texts = await Promise.all(names.map((name) => files.read(folder, name)))
-      return texts.filter((text) => text !== undefined)
-    },
-    write: (text) => files.write(folder, own, text),
+    list: async () => (await files.list(folder)).map((name) => ({ id: name, name })),
+    read: ({ name }) => files.read(folder, name),
+    write: (name, text) => files.write(folder, name, text),
   }
 }
 
-function webdavStore(
-  { http }: Context,
-  { url, user, password }: Extract<Place, { kind: 'webdav' }>,
-): Store {
-  const file = `${url.replace(/\/+$/, '')}/${fileName}`
-  const headers = {
-    Authorization: `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(`${user}:${password}`)))}`,
-  }
-  let version: string | null = null
-  const check = (status: number) => {
-    if (status === 401 || status === 403)
-      throw new UserError('The storage did not accept the name or password.')
-    if (status === 404 || status === 409)
-      throw new UserError('This folder does not exist in the storage.')
-    if (status >= 400 && status !== 412)
-      throw new UserError(`The storage answered with error ${status}.`)
-  }
-  return {
-    async read() {
-      const response = await http(file, { headers, own: true, maxBytes: 60_000_000 })
-      if (response.status === 404) return []
-      check(response.status)
-      version = response.headers.get('etag')
-      return [response.text]
-    },
-    async write(text) {
-      // 412 means another device was faster. The next round merges its changes first.
-      const response = await http(file, {
-        method: 'PUT',
-        own: true,
-        body: text,
-        timeout: 60_000,
-        headers: {
-          ...headers,
-          'Content-Type': 'application/json',
-          ...(version ? { 'If-Match': version } : {}),
-        },
-      })
-      check(response.status)
-    },
-  }
+/** A sign-in that is not finished yet. */
+type Open = Invitation & { kind: CloudKind }
+
+const readOpen = ({ db, userId }: Context) => readValue<Open | null>(db, userId, openKey)
+
+async function writeOpen({ db, userId, now }: Context, open: Open | null): Promise<void> {
+  const { sql, params } = writeValue(userId, openKey, open, now())
+  await db.run(sql, params)
 }
 
-const drive = 'https://www.googleapis.com/drive/v3/files'
-
-/** The hidden folder that Google Drive gives every app. Flugpost cannot see any other file. */
-async function driveStore(
+/**
+ * Begins to sign in at a cloud storage. The answer tells what to show. Someone who comes back from the page of the
+ * provider finds the same code again, also when Android ended the app in the meantime.
+ */
+export const startCloud = (
   context: Context,
-  { refreshToken }: Extract<Place, { kind: 'drive' }>,
-): Promise<Store> {
-  const { access_token: token } = await googleToken(context, {
-    grant_type: 'refresh_token',
-    refresh_token: refreshToken,
-  })
-  if (!token) throw new UserError('Google Drive no longer accepts this device. Connect it again.')
-  const headers = { Authorization: `Bearer ${token}` }
-  let id: string | undefined
-  return {
-    async read() {
-      const list = await context.http(
-        `${drive}?spaces=appDataFolder&fields=files(id)&q=${encodeURIComponent(`name='${fileName}'`)}`,
-        { headers },
-      )
-      if (!list.ok) throw new UserError(`Google Drive answered with error ${list.status}.`)
-      id = (JSON.parse(list.text) as { files: { id: string }[] }).files[0]?.id
-      if (!id) return []
-      const file = await context.http(`${drive}/${id}?alt=media`, { headers, maxBytes: 60_000_000 })
-      return file.ok ? [file.text] : []
-    },
-    async write(text) {
-      if (!id) {
-        const created = await context.http(drive, {
-          method: 'POST',
-          headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: fileName, parents: ['appDataFolder'] }),
-        })
-        id = (JSON.parse(created.text) as { id: string }).id
+  kind: CloudKind,
+): Promise<Pick<Invitation, 'code' | 'url' | 'interval'>> =>
+  inTurn(context, 'sign-in', async () => {
+    const registration = registrationOf(context, kind)
+    let open = await readOpen(context)
+    if (open?.kind !== kind || open.until < context.now() + minute) {
+      try {
+        open = { kind, ...(await clouds[kind].start(context, registration)) }
+      } catch (error) {
+        throw reachable(error, clouds[kind].name)
       }
-      const saved = await context.http(
-        `${drive.replace('/drive/', '/upload/drive/')}/${id}?uploadType=media`,
-        {
-          method: 'PATCH',
-          headers: { ...headers, 'Content-Type': 'application/json' },
-          body: text,
-          timeout: 60_000,
-        },
-      )
-      if (!saved.ok) throw new UserError(`Google Drive answered with error ${saved.status}.`)
-    },
-  }
-}
+      await writeOpen(context, open)
+    }
+    const { code, url, interval } = open
+    return { code, url, interval }
+  })
 
-export interface GoogleAnswer {
-  access_token?: string
-  refresh_token?: string
-  error?: string
-  device_code?: string
-  user_code?: string
-  verification_url?: string
-  interval?: number
-}
-
-const form = (values: Record<string, string>) =>
-  Object.entries(values)
-    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
-    .join('&')
-
-async function google(
+/** Asks whether the person said yes. The first round comes after that, with sync.now or the next time one is due. */
+export const finishCloud = (
   context: Context,
-  path: string,
-  values: Record<string, string>,
-): Promise<GoogleAnswer> {
-  const client = context.host.google
-  if (!client) throw new UserError('This version of Flugpost was built without Google Drive.')
-  const response = await context.http(`https://oauth2.googleapis.com/${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: form({
-      client_id: client.id,
-      ...(path === 'token' ? { client_secret: client.secret } : {}),
-      ...values,
-    }),
+  kind: CloudKind,
+  code?: string,
+): Promise<'done' | 'waiting' | 'slower'> =>
+  inTurn(context, 'sign-in', async () => {
+    const registration = registrationOf(context, kind)
+    const open = await readOpen(context)
+    if (open?.kind !== kind) {
+      const state = await syncState(context)
+      // Another window was faster.
+      if (state.kind === kind && !state.signedOut) return 'done'
+      throw new UserError('This code is too old. Start again.')
+    }
+    let tokens: Awaited<ReturnType<(typeof clouds)[CloudKind]['finish']>>
+    try {
+      tokens = await clouds[kind].finish(context, registration, { key: open.key, code })
+    } catch (error) {
+      const problem = reachable(error, clouds[kind].name)
+      // The next question follows anyway, so a short break in the connection does not matter.
+      if (problem.status === 503 && !code && context.now() < open.until) return 'waiting'
+      // Someone who brought a wrong code may bring the right one next.
+      if (!code) await writeOpen(context, null)
+      throw problem
+    }
+    if (typeof tokens === 'string') return tokens
+    await writePlace(context, { kind, tokens })
+    await writeOpen(context, null)
+    return 'done'
   })
-  return JSON.parse(response.text) as GoogleAnswer
-}
 
-const googleToken = (context: Context, values: Record<string, string>) =>
-  google(context, 'token', values)
-
-/** Signing in with a short code works the same on computers, phones and servers, without a redirect address. */
-export const startDrive = (context: Context) =>
-  google(context, 'device/code', { scope: 'https://www.googleapis.com/auth/drive.appdata' })
-
-export const finishDrive = (context: Context, deviceCode: string) =>
-  googleToken(context, {
-    grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-    device_code: deviceCode,
-  })
+const reachable = (error: unknown, name: string) =>
+  error instanceof UserError ? error : new UserError(`${name} could not be reached.`, 503)
 
 export async function receive(context: Context, data: unknown): Promise<Snapshot> {
   const parsed = snapshotSchema.safeParse(data)

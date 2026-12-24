@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { registrationsFrom } from '@flugpost/core'
 
 const yes = (value: string | undefined) => /^(1|yes|true|on)$/i.test(value ?? '')
 const no = (value: string) => /^(0|no|false|off)$/i.test(value)
@@ -49,10 +50,7 @@ export const readConfig = (env: NodeJS.ProcessEnv = process.env) => {
     folder: env.FLUGPOST_FOLDER && resolve(env.FLUGPOST_FOLDER),
     programs: list(env.FLUGPOST_PROGRAMS),
     mail: { url: env.SMTP_URL, from: env.MAIL_FROM },
-    google:
-      env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-        ? { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET }
-        : undefined,
+    clouds: registrationsFrom(env),
   }
 }
 export type Config = ReturnType<typeof readConfig>

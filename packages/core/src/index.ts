@@ -1,5 +1,7 @@
 export type { Chat, ChatMessage, Pending } from './ai/chat.ts'
 export type { AiRole } from './ai/connections.ts'
+export { registrationsFrom } from './clouds/registrations.ts'
+export type { CloudKind } from './clouds/types.ts'
 export type { AiChange, Article, ArticleRow } from './commands/articles.ts'
 export type { Feed, FeedOptions, Folder, FolderOptions } from './commands/feeds.ts'
 export type { FeedStats, Notice, Rule } from './commands/personal.ts'

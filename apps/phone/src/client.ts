@@ -11,6 +11,7 @@ const db: Db = {
 const host: Host = {
   kind: 'phone',
   fetch: stream,
+  clouds: __CLOUDS__,
   files: {
     read: async (folder, path) =>
       (await ask<string | null>((native, done) => native.readFile(folder, path, done))) ??

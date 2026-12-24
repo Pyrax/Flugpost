@@ -22,6 +22,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: pnpm install --frozen-lockfile --filter @flugpost/phone...
       - run: pnpm --filter @flugpost/phone build
+        # Without these, the app says that these storages are not in this build, see docs/sync.md.
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          DROPBOX_CLIENT_ID: ${{ secrets.DROPBOX_CLIENT_ID }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
       # Without a key the app is signed with a throwaway one, and cannot update an app that is already installed.
       - run: |
           [ -z "$KEY" ] && exit 0

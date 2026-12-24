@@ -2,7 +2,22 @@ import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { imported, readExport } from '@flugpost/app/feeds'
 import { longTime, shortTime, t } from '@flugpost/app/language'
 import { about } from '@flugpost/app/settings'
-import { type PlaceKind, placeNames, syncPlaces, useDriveCode } from '@flugpost/app/sync'
+import {
+  aboutMissing,
+  aboutSync,
+  type CloudKind,
+  isCloud,
+  missingClouds,
+  type PlaceKind,
+  placeNames,
+  placeTitle,
+  type Storage,
+  storageAddress,
+  storageOf,
+  storages,
+  syncPlaces,
+  useCloud,
+} from '@flugpost/app/sync'
 import { toast } from '@flugpost/app/toast'
 import type { Output } from '@flugpost/core'
 import { Copy, FolderOpen, Plus, RefreshCw, Smartphone, X } from 'lucide-react'
@@ -16,6 +31,8 @@ import {
   Field,
   Loading,
   pickFile,
+  Select,
+  Spinner,
   Switch,
   saveFile,
   toClipboard,
@@ -276,21 +293,18 @@ function SyncPlace() {
   const run = useRun()
   const { data: state } = useData('sync.state')
   const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState<PlaceKind | 'drive'>()
+  const [open, setOpen] = useState<PlaceKind | CloudKind>()
+  const [isStopped, setStopped] = useState(false)
   if (!state) return <Loading />
+  // The first round may end when another window is open already.
+  const close = (kind: PlaceKind | CloudKind) => setOpen((now) => (now === kind ? undefined : now))
+  const missing = missingClouds(state)
   return (
-    <Section
-      about={t(
-        'Feeds, folders, rules, settings, bookmarks, notes and what you have read stay the same on all your devices. AI keys never leave this one.',
-      )}
-    >
+    <Section title={state.can.server ? undefined : t('Cloud storage')} about={aboutSync(state)}>
       {state.kind ? (
         <div className="grid gap-4 py-3">
           <div>
-            <div className="font-semibold">
-              {t(placeNames[state.kind])}
-              {state.name && state.name !== placeNames[state.kind] && `: ${state.name}`}
-            </div>
+            <div className="font-semibold">{placeTitle(state)}</div>
             {state.error ? (
               <p className="text-alert">{state.error}</p>
             ) : (
@@ -301,42 +315,85 @@ function SyncPlace() {
               </p>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {state.signedOut ? (
+              <Button look="solid" onClick={() => setOpen(state.kind)}>
+                {t('Sign in again')}
+              </Button>
+            ) : (
+              <Button
+                busy={busy}
+                onClick={async () => {
+                  setBusy(true)
+                  await run('sync.now', {})
+                  setBusy(false)
+                }}
+              >
+                <RefreshCw className="size-4" /> {t('Sync now')}
+              </Button>
+            )}
             <Button
-              busy={busy}
               onClick={async () => {
-                setBusy(true)
-                await run('sync.now', {})
-                setBusy(false)
+                await run('sync.disconnect', {})
+                setStopped(true)
               }}
             >
-              <RefreshCw className="size-4" /> {t('Sync now')}
+              {t('Stop syncing')}
             </Button>
-            <Button onClick={() => void run('sync.disconnect', {})}>{t('Stop syncing')}</Button>
           </div>
         </div>
       ) : (
-        <div className="grid gap-2.5 py-3 sm:grid-cols-2">
-          {syncPlaces(state).map(({ kind, about }) => (
-            <button key={kind} type="button" className="provider" onClick={() => setOpen(kind)}>
-              <span className="font-semibold">{t(placeNames[kind])}</span>
-              <span className="text-muted text-sm leading-snug">{t(about)}</span>
-            </button>
-          ))}
+        <div className="grid gap-3 py-3">
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {syncPlaces(state).map(({ kind, name, about }, index) => (
+              <button
+                key={kind}
+                ref={isStopped && index === 0 ? takeFocus : undefined}
+                type="button"
+                className="provider"
+                onClick={() => setOpen(kind)}
+              >
+                <span className="font-semibold">{t(name)}</span>
+                {about && <span className="text-muted text-sm leading-snug">{t(about)}</span>}
+              </button>
+            ))}
+          </div>
+          {missing && (
+            <p className="text-muted text-sm">
+              {missing}{' '}
+              <a className="link" href={aboutMissing} target="_blank" rel="noopener noreferrer">
+                {t('Why?')}
+              </a>
+            </p>
+          )}
         </div>
       )}
-      {open === 'drive' ? (
-        <ConnectDrive onClose={() => setOpen(undefined)} />
-      ) : (
-        open && <ConnectPlace kind={open} onClose={() => setOpen(undefined)} />
-      )}
+      {open &&
+        (isCloud(open) ? (
+          <ConnectCloud kind={open} onClose={() => close(open)} />
+        ) : (
+          <ConnectPlace kind={open} state={state} onClose={() => close(open)} />
+        ))}
     </Section>
   )
 }
 
-function ConnectPlace({ kind, onClose }: { kind: PlaceKind; onClose: () => void }) {
+/** For a `ref`: brings the keyboard to what appeared in the place of something else. */
+const takeFocus = (element: HTMLElement | null) => element?.focus()
+
+function ConnectPlace({
+  kind,
+  state,
+  onClose,
+}: {
+  kind: PlaceKind
+  state: Output<'sync.state'>
+  onClose: () => void
+}) {
   const run = useRun()
-  const [fields, setFields] = useState<Record<string, string>>({})
+  // Someone who has to sign in again only types the new password.
+  const { url = '', user = '' } = state.kind === kind ? state : {}
+  const [fields, setFields] = useState<Record<string, string>>({ url, user })
   const [busy, setBusy] = useState(false)
   const field = (name: string) => ({
     value: fields[name] ?? '',
@@ -346,6 +403,7 @@ function ConnectPlace({ kind, onClose }: { kind: PlaceKind; onClose: () => void 
   })
   const get = (name: string) => fields[name] ?? ''
   const pick = platform().pickFolder
+  const [storage, setStorage] = useState(url ? storageOf(url) : (storages[0] as Storage))
   return (
     <Dialog title={t(placeNames[kind])} open onClose={onClose}>
       <form
@@ -359,12 +417,35 @@ function ConnectPlace({ kind, onClose }: { kind: PlaceKind; onClose: () => void 
               ? { kind, folder: get('folder') }
               : kind === 'server'
                 ? { kind, url: get('url'), token: get('token') }
-                : { kind, url: get('url'), user: get('user'), password: get('password') },
+                : {
+                    kind,
+                    url: storageAddress(storage, get('url'), get('user')),
+                    user: get('user'),
+                    password: get('password'),
+                  },
           )
           setBusy(false)
           if (result) onClose()
         }}
       >
+        {kind === 'webdav' && (
+          <div className="field">
+            <label htmlFor="storage">{t('Storage')}</label>
+            <Select
+              id="storage"
+              value={storage.id}
+              onChange={(event) =>
+                setStorage(storages.find(({ id }) => id === event.target.value) ?? storage)
+              }
+            >
+              {storages.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {t(name)}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
         {kind === 'folder' ? (
           <div className="flex items-end gap-2">
             <Field className="flex-1" label={t('Folder')} spellCheck={false} {...field('folder')} />
@@ -380,14 +461,16 @@ function ConnectPlace({ kind, onClose }: { kind: PlaceKind; onClose: () => void 
             )}
           </div>
         ) : (
-          <Field
-            label={t('Address')}
-            inputMode="url"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder="https://"
-            {...field('url')}
-          />
+          (kind === 'server' || !storage.address) && (
+            <Field
+              label={t('Address')}
+              inputMode="url"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="https://"
+              {...field('url')}
+            />
+          )
         )}
         {kind === 'server' && (
           <Field
@@ -404,10 +487,10 @@ function ConnectPlace({ kind, onClose }: { kind: PlaceKind; onClose: () => void 
           <>
             <Field label={t('User name')} autoComplete="off" {...field('user')} />
             <Field
-              label={t('App password')}
+              label={t('Password')}
               type="password"
               autoComplete="off"
-              hint={t('Nextcloud creates one under Settings, Security.')}
+              hint={t(storage.hint)}
               {...field('password')}
             />
           </>
@@ -420,21 +503,68 @@ function ConnectPlace({ kind, onClose }: { kind: PlaceKind; onClose: () => void 
   )
 }
 
-function ConnectDrive({ onClose }: { onClose: () => void }) {
-  const start = useDriveCode(onClose)
+function ConnectCloud({ kind, onClose }: { kind: CloudKind; onClose: () => void }) {
+  const { invitation, busy, finish } = useCloud(kind, onClose)
+  const [code, setCode] = useState('')
+  const name = placeNames[kind]
+  const page = (
+    <a
+      ref={takeFocus}
+      className="button button-solid"
+      href={invitation?.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-describedby="how"
+    >
+      {t('Open the page')}
+    </a>
+  )
   return (
-    <Dialog title="Google Drive" open onClose={onClose}>
-      {start ? (
-        <div className="grid justify-items-start gap-4">
-          <p>{t('Open this Google page and enter the code:')}</p>
-          <a className="link" href={start.url} target="_blank" rel="noopener noreferrer">
-            {start.url}
-          </a>
-          <p className="head select-all text-4xl tracking-widest">{start.code}</p>
-          <p className="text-muted">{t('This window closes when Google has answered.')}</p>
-        </div>
-      ) : (
+    <Dialog title={name} open onClose={onClose}>
+      {!invitation ? (
         <Loading />
+      ) : !invitation.code ? (
+        <form
+          className="grid justify-items-start gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void finish(code)
+          }}
+        >
+          <p id="how">
+            {t('Allow Flugpost on the page of {name}. It then shows a code.', { name })}
+          </p>
+          {page}
+          <Field
+            className="w-full"
+            label={t('Code from the page')}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+          />
+          <Button look="solid" type="submit" busy={busy} className="justify-self-end">
+            {t(busy ? 'Syncing for the first time' : 'Connect')}
+          </Button>
+        </form>
+      ) : busy ? (
+        <p role="status" className="flex items-center gap-2">
+          <Spinner /> {t('Signed in. Syncing for the first time')}
+        </p>
+      ) : (
+        <div className="grid justify-items-start gap-4">
+          <div id="how" className="grid gap-4">
+            <p>{t('Enter this code on the page of {name}:', { name })}</p>
+            <p className="head select-all text-4xl tracking-widest">{invitation.code}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {page}
+            <span className="select-all text-muted text-sm">{invitation.url}</span>
+          </div>
+          <p className="text-muted">{t('This window closes when you are done there.')}</p>
+        </div>
       )}
     </Dialog>
   )
@@ -562,6 +692,7 @@ function Devices() {
           {t('Address for MCP: {address}', { address: `${address}mcp` })}
         </p>
       </Section>
+      <SyncPlace />
       <Section title={t('Signed in')}>
         {devices?.map((device) => (
           <div key={device.id} className="feed-row">

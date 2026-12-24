@@ -38,6 +38,12 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm
       - run: pnpm install --frozen-lockfile --filter @flugpost/desktop --filter @flugpost/web...
       - run: pnpm --filter @flugpost/desktop build
+        # Without these, the app says that these storages are not in this build, see docs/sync.md.
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          DROPBOX_CLIENT_ID: ${{ secrets.DROPBOX_CLIENT_ID }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
       - run: mkdir out && cp apps/desktop/src-tauri/target/release/bundle/{deb/*.deb,rpm/*.rpm,appimage/*.AppImage} out/
       - uses: actions/upload-artifact@v6
         with: { name: linux, path: out }

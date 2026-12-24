@@ -140,6 +140,8 @@ export async function takeSnapshot(
   now: number,
   days = 120,
 ): Promise<Snapshot> {
+  // Whole days, so that an old entry that drops out does not send everything again every few minutes.
+  const today = now - (now % 86_400_000)
   const [folders, feeds, settings, rules, states, bookmarks, texts, summaries] = await Promise.all([
     db.all<Row>('SELECT * FROM folders WHERE user_id = ?', [userId]),
     db.all<Row>(
@@ -149,8 +151,8 @@ export async function takeSnapshot(
     db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
     db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
     db.all<Row>(
-      'SELECT * FROM marks WHERE user_id = ? AND (muted = 0 AND updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL)',
-      [userId, now - days * 86_400_000],
+      'SELECT * FROM marks WHERE user_id = ? AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL)',
+      [userId, today - days * 86_400_000],
     ),
     db.all<Row>(
       `SELECT a.*, f.url AS feed_url FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
@@ -159,11 +161,11 @@ export async function takeSnapshot(
     ),
     db.all<Row>(
       'SELECT * FROM ai_texts WHERE user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1500',
-      [userId, now - 14 * 86_400_000],
+      [userId, today - 14 * 86_400_000],
     ),
     db.all<Row>(
       "SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND created_at > ?",
-      [userId, now - days * 86_400_000],
+      [userId, today - days * 86_400_000],
     ),
   ])
   return {

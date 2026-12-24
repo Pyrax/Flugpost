@@ -13,7 +13,8 @@ The [release workflow](../.github/workflows/release.yml) is ready but switched o
    ```
 
 2. Add two secrets to the repository: `ANDROID_KEY` with the output of `base64 -w0 flugpost.jks`, and `ANDROID_KEY_PASSWORD`.
-3. Add the variable `RELEASES` with the value `on`.
+3. Register Flugpost with Google, Dropbox and Microsoft and add their values as secrets, see [Sync](sync.md#registration).
+4. Add the variable `RELEASES` with the value `on`.
 
 ## Every time
 
