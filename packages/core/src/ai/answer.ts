@@ -101,8 +101,21 @@ export function problemOf(status: number, detail: string): UserError {
   )
 }
 
+/** For a problem that a service or program tells about in its answer. */
+export const reported = (name: string, problem?: string | null) =>
+  new UserError(`${name} reported a problem: ${(problem ?? 'unknown').slice(0, 200)}`)
+
 export const noUse = 'The AI sent no usable answer. Another model may do better.'
 export const declined = 'Claude declined to answer this.'
+
+/** Nothing when the text is no JSON. */
+export function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
 
 /** Reads JSON from an answer, also when the model wrapped it in a code block or added a sentence. */
 export function readJson(text: string): unknown {

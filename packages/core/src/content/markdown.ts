@@ -2,18 +2,16 @@ import { marked } from 'marked'
 import { type Element, type Node, parseContent } from './nodes.ts'
 
 /** Turns the safe node tree of an article into Markdown. */
-export function toMarkdown(nodes: Node[]): string {
-  return nodes
-    .map((node) => block(node))
-    .filter(Boolean)
-    .join('\n\n')
+export const toMarkdown = (nodes: Node[]): string =>
+  paragraphs(nodes)
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-}
 
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
 export const fromMarkdown = (markdown: string): Node[] =>
   parseContent(marked.parse(markdown, { async: false, gfm: true }))
+
+const paragraphs = (nodes: Node[]): string => nodes.map(block).filter(Boolean).join('\n\n')
 
 function block(node: Node): string {
   if (typeof node === 'string') return escapeText(node).trim()
@@ -35,7 +33,7 @@ function block(node: Node): string {
     case 'table':
       return table(node)
     case 'figure':
-      return children.map(block).filter(Boolean).join('\n\n')
+      return paragraphs(children)
     case 'figcaption':
       return `*${line(children)}*`
     case 'video':
@@ -54,7 +52,7 @@ function block(node: Node): string {
 /** Quotes and list items hold either text or whole paragraphs. */
 const mixed = (nodes: Node[]) =>
   nodes.some((node) => typeof node === 'object' && blocks.has(node.tag))
-    ? nodes.map(block).filter(Boolean).join('\n\n')
+    ? paragraphs(nodes)
     : line(nodes)
 
 const blocks = new Set(['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'blockquote', 'pre', 'figure', 'table'])

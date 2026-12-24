@@ -1,5 +1,12 @@
 import { type System, UserError } from '../context.ts'
-import { type Answer, estimate, type Question, readJson, type ToolCall } from './answer.ts'
+import {
+  type Answer,
+  estimate,
+  type Question,
+  readJson,
+  reported,
+  type ToolCall,
+} from './answer.ts'
 import type { Model } from './connections.ts'
 
 /** What these programs could otherwise reach on this computer. */
@@ -32,9 +39,6 @@ interface OpenCodeEvent {
   part?: { text?: string }
   error?: { message?: string; data?: { message?: string } }
 }
-
-const reported = (name: string, problem = 'unknown') =>
-  new UserError(`${name} reported a problem: ${problem.slice(0, 200)}`)
 
 /**
  * AI programs that are already installed and signed in, such as Claude Code. Each one gets the text on its input and
