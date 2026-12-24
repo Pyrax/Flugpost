@@ -551,7 +551,7 @@ body:has(.chat-panel) .toasts {
 }
 /* On a phone, the feeds of the list below come into sight first. */
 @media (max-width: 820px) {
-  [data-all="false"] > .services > :nth-child(n + 5),
+  [data-all="false"] > .services > .service:nth-child(n + 5),
   [data-all="false"] > .packages {
     display: none;
   }
