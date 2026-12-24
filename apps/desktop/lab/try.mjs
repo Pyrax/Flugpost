@@ -443,15 +443,14 @@ await step('follows the system into the night', async () => {
       .findLast((element) => /^(System|Automatic|Like|As )/.test(element.textContent.trim()))
       ?.click(),
   )
-  shell('cmd uimode night yes')
-  await sleep(2500)
-  log(
-    'mode',
-    await ask(() => [
-      document.documentElement.dataset.mode,
-      matchMedia('(prefers-color-scheme: dark)').matches,
-    ]),
-  )
+  const seen = []
+  for (const night of ['no', 'yes', 'no', 'yes']) {
+    shell(`cmd uimode night ${night}`)
+    await sleep(2500)
+    seen.push(await ask(() => document.documentElement.dataset.mode))
+  }
+  log('mode', seen)
+  check(`${seen}` === 'light,dark,light,dark', 'the page does not follow Android')
   await go('#/feeds')
   await until(() => document.querySelector('#main').textContent.includes('Hafenpost'))
   await snap('f1-night', 4000)
