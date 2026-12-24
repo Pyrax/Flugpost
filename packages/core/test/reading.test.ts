@@ -80,8 +80,9 @@ test('finds the feed behind a website and explains what went wrong', async () =>
   web['https://sly.example/rss'] = rss('Sly', [
     { title: 'Sly', text: '<p>Hello</p><img src="http://192.168.1.1/reboot">' },
   ])
+  // The app sends the title that it found, also a long one.
   for (const url of ['localhost:4500/news.xml', 'sly.example/rss'])
-    await client.call('feeds.add', { url })
+    await client.call('feeds.add', { url, title: 'Minutes and documents '.repeat(20) })
   const { articles } = await client.call('articles.list', {})
   const texts = await Promise.all(articles.map(({ id }) => client.call('articles.get', { id })))
   expect(texts.map(({ title, content }) => [title, content.includes('<img')]).sort()).toEqual([

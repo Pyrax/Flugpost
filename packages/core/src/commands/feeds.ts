@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isKept } from '../aside.ts'
+import { excerpt } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { first, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
@@ -187,7 +188,11 @@ const add = command({
     folder: folderName
       .optional()
       .describe('Or the name of a folder. A new one is made. A feed that is in the list stays.'),
-    title: z.string().trim().max(200).optional(),
+    // The app sends the title of the publisher, which can have any length.
+    title: z
+      .string()
+      .transform((title) => excerpt(title, 199))
+      .optional(),
   }),
   async run(context, input) {
     let target = { url: input.url, title: input.title, siteUrl: undefined as string | undefined }
