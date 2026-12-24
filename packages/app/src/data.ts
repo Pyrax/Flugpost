@@ -142,7 +142,13 @@ export const queryOf = <Name extends CommandName>(
 })
 
 /** These change without telling, such as with every article that was read, so their pages load them each time they open. */
-const changing = new Set<CommandName>(['ai.state', 'ai.device', 'accounts.list', 'stats.reading'])
+const changing = new Set<CommandName>([
+  'ai.state',
+  'ai.device',
+  'ai.models',
+  'accounts.list',
+  'stats.reading',
+])
 
 export function useData<Name extends CommandName>(
   name: Name,

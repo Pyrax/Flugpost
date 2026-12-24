@@ -181,6 +181,14 @@ test('says why an AI service cannot be connected', async () => {
   // On a phone, what needs a computer comes last.
   const { providers } = await client.call('ai.state', {})
   expect(providers.slice(-2).map(({ id }) => id)).toEqual(['ollama', 'lm-studio'])
+
+  refuse(401)
+  await expect(connect('custom', 'https://ai.example/v1')).rejects.toThrow('The service did not')
+  // The numbers of the computer are enough.
+  refuse(200, { models: [{ name: 'gemma4' }] })
+  await connect('ollama', '192.168.1.20')
+  const [{ baseUrl } = {}] = (await client.call('ai.state', {})).own.connections
+  expect(baseUrl).toBe('http://192.168.1.20:11434/v1')
 })
 
 test('asks the models of Cloudflare each in their own way', async () => {

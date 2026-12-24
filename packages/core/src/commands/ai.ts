@@ -95,9 +95,12 @@ function addressOf(provider: Provider, typed?: string, account = ''): string | u
     if (!id) throw new UserError('Enter your account ID. It has 32 letters and numbers.')
     return provider.baseUrl?.replace('ACCOUNT_ID', id.toLowerCase())
   }
-  // These programs show their address without the end that other apps need.
+  // These programs show their address without the end that other apps need. Of a computer at home, people often know
+  // only the numbers, and then it is the usual port.
   return provider.privacy === 'local'
-    ? typed?.replace(/(\/api(\/chat)?)?(\/v1(\/chat(\/completions)?)?)?\/*$/, '/v1')
+    ? typed
+        ?.replace(/(\/api(\/chat)?)?(\/v1(\/chat(\/completions)?)?)?\/*$/, '/v1')
+        .replace(/^(http:\/\/[\d.]+)(?=\/)/, `$1:${new URL(provider.baseUrl ?? typed).port}`)
     : typed
 }
 
@@ -174,7 +177,7 @@ const addConnection = command({
       shared,
     )
     await forgetTrouble(context)
-    return { id: connection.id, models }
+    return { id: connection.id, name: connection.name, models }
   },
 })
 
