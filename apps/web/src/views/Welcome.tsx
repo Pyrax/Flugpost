@@ -6,7 +6,7 @@ import { languages } from '@flugpost/core'
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { platform } from '../app/platform.ts'
-import { navigate, useLayer } from '../app/router.ts'
+import { navigate, readRoute, useLayer } from '../app/router.ts'
 import { useShell } from '../app/shell.ts'
 import { play } from '../app/sound.ts'
 import type { ThemeModule } from '../themes/types.ts'
@@ -68,7 +68,8 @@ export function Welcome({
                     if (detail > 1) return
                     play('news')
                     onDone()
-                    navigate({ view: 'home' })
+                    // Home is already the page behind this one, and one step back from there leaves the app.
+                    if (readRoute().view !== 'home') navigate({ view: 'home' })
                   }}
                 >
                   {t('Start reading')} <ArrowRight className="size-4" />
