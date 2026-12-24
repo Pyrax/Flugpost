@@ -1,4 +1,5 @@
 import { breathe } from './breathe.ts'
+import { htmlToText } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, marks, runAll, type Statement } from './db.ts'
@@ -8,7 +9,7 @@ import { hashId, realId } from './id.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { longestKeep } from './prune.ts'
 import { type Rule, ruleStatements, rulesFor } from './rulings.ts'
-import { indexStatement } from './search.ts'
+import { indexAgainStatement, indexStatement } from './search.ts'
 import { readTerms, Stories, type StoryItem, termsOf, writeTerms } from './stories.ts'
 
 const day = 86_400_000
@@ -114,12 +115,20 @@ async function keepOldIds(db: Db, feed: Target, incoming: Incoming[]): Promise<v
 
 /** Tells apart what is new, what was edited and what needs no work. */
 async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, round: Round) {
-  type Known = { id: string; title: string; content: string; feedId: string; isGone: number }
+  type Known = {
+    id: string
+    title: string
+    content: string
+    whole: string | null
+    words: number
+    feedId: string
+    isGone: number
+  }
   const lists = await Promise.all(
     chunk(incoming.map(({ id }) => id)).map((ids) =>
       db.all<Known>(
-        `SELECT id, title, content, feed_id AS feedId, 0 AS isGone FROM articles WHERE id IN (${marks(ids.length)})
-          UNION ALL SELECT id, '', '', '', 1 FROM gone WHERE id IN (${marks(ids.length)})`,
+        `SELECT id, title, content, full_content AS whole, words, feed_id AS feedId, 0 AS isGone FROM articles WHERE id IN (${marks(ids.length)})
+          UNION ALL SELECT id, '', '', NULL, 0, '', 1 FROM gone WHERE id IN (${marks(ids.length)})`,
         [...ids, ...ids],
       ),
     ),
@@ -135,16 +144,18 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
     fresh: incoming.filter(
       ({ id, publishedAt }) => !known.has(id) && !gone.has(id) && publishedAt >= cutoff,
     ),
-    edited: incoming.filter((article) => {
+    edited: incoming.flatMap((article) => {
       const old = known.get(article.id)
+      const isSame =
+        old?.title === article.title &&
+        old.content === article.content.slice(0, maxContent) &&
+        old.feedId === feed.id
       // Nobody can change an email that was sent.
-      return (
-        old &&
-        !isMail(feed.id) &&
-        (old.title !== article.title ||
-          old.content !== article.content.slice(0, maxContent) ||
-          old.feedId !== feed.id)
-      )
+      if (!old || isSame || isMail(feed.id)) return []
+      // Whoever has the longer text sees it further on, see `correction`, so a search has to find it too.
+      const whole = old.whole ?? (old.words >= teaserWords ? old.content : undefined)
+      const isShorter = old.feedId === feed.id && article.words < teaserWords
+      return whole && isShorter ? { ...article, text: htmlToText(whole) } : article
     }),
   }
 }
@@ -255,8 +266,8 @@ function correction(article: Incoming, feedId: string): Statement[] {
  * the article itself.
  */
 async function adoptCopies(db: Db, feed: Target): Promise<void> {
-  const copies = await db.all<{ id: string; isLonger: number }>(
-    `SELECT a.id, a.words >= ${teaserWords} AND b.words < ${teaserWords} AND b.full_content IS NULL AS isLonger
+  const copies = await db.all<{ id: string; content: string; isLonger: number }>(
+    `SELECT a.id, a.content, a.words >= ${teaserWords} AND b.words < ${teaserWords} AND b.full_content IS NULL AS isLonger
       FROM feeds f JOIN articles a ON a.feed_id = f.id JOIN articles b ON b.id = substr(a.id, 1, instr(a.id, '~') - 1)
       WHERE f.url > ? AND f.url < ? AND b.feed_id = ?`,
     // Every address of the form "feed#only-person".
@@ -265,7 +276,7 @@ async function adoptCopies(db: Db, feed: Target): Promise<void> {
   if (copies.length === 0) return
   const [people] = await db.all<{ count: number }>('SELECT count(*) AS count FROM users')
   const isAlone = (people?.count ?? 0) < 2
-  for (const { id, isLonger } of copies) {
+  for (const { id, content, isLonger } of copies) {
     // The website may no longer have the whole text. But what one person brought is not for the others to read.
     if (isLonger && !isAlone) continue
     const article = realId(id)
@@ -276,6 +287,7 @@ async function adoptCopies(db: Db, feed: Target): Promise<void> {
               sql: 'UPDATE articles SET full_content = (SELECT content FROM articles WHERE id = ?), full_outdated = 1 WHERE id = ?',
               params: [id, article],
             },
+            indexAgainStatement(article, htmlToText(content)),
           ]
         : []),
       // A filter may have made a mark for the article already. It must not cost a bookmark or a note.

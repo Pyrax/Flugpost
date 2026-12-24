@@ -154,8 +154,8 @@ function termSql(
       return `${a}.published_at ${field === 'after' ? '>=' : '<'} ${put(time)}`
     }
   }
-  const inText = () =>
-    like(`(${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content)`, `%${part}%`)
+  const texts = `${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content || ifnull(${a}.full_content, '')`
+  const inText = () => like(`(${texts})`, `%${part}%`)
   if (hasSigns && !isUnknown) return `(${inFullText(`"${words.join(' ')}"`)} AND ${inText()})`
   return `(${isUnknown ? inText() : inFullText(phrase)} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
 }
@@ -174,6 +174,13 @@ export const indexStatement = (
   sql: `INSERT OR REPLACE INTO articles_fts (rowid, title, excerpt, content)
     VALUES (ifnull((SELECT n FROM articles WHERE id = ?), 0), ?, ?, ?)`,
   params: [id, title, excerpt, text.slice(0, 50_000)],
+})
+
+/** The same for one that is here already and got its teaser or its whole text later. */
+export const indexAgainStatement = (id: string, text: string): Statement => ({
+  sql: `INSERT OR REPLACE INTO articles_fts (rowid, title, excerpt, content)
+    SELECT n, title, excerpt, ? FROM articles WHERE id = ?`,
+  params: [text.slice(0, 50_000), id],
 })
 
 /** The same for one that may not be there, or that has another text there. */

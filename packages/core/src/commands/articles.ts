@@ -4,13 +4,13 @@ import { restOf, translationFor } from '../ai/translate.ts'
 import { extractArticle } from '../content/extract.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
-import { readingMinutes } from '../content/text.ts'
+import { htmlToText, readingMinutes } from '../content/text.ts'
 import { teaserWords, textOf } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
 import { mayOpen, mayShow } from '../http.ts'
 import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
-import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
+import { findsOnlyKept, indexAgainStatement, searchHelp, searchSql } from '../search.ts'
 import { readSettings, type Settings } from '../settings.ts'
 
 export interface ArticleRow {
@@ -458,6 +458,7 @@ const loadFull = command({
         sql: 'UPDATE articles SET full_content = ?, full_outdated = 0, words = ? WHERE id = ?',
         params: [full.html, full.words, id],
       },
+      indexAgainStatement(id, htmlToText(full.html)),
       { sql: 'UPDATE feeds SET without_more = 0 WHERE id = ?', params: [article.feedId] },
     ])
     // While the website was asked, a translation may have come.

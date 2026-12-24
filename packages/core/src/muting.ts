@@ -14,6 +14,7 @@ const reachOf = ({ host }: Context) => (host.kind === 'phone' ? 4000 : 20_000)
 interface Candidate {
   id: string
   title: string
+  excerpt: string
   /** What an AI wrote instead. People see this one, so rules count for both. */
   newTitle: string | null
   newExcerpt: string | null
@@ -44,7 +45,7 @@ async function* recent(
   let cursor = { time: Number.MAX_SAFE_INTEGER, id: '' }
   for (let seen = 0; seen < reach; ) {
     const rows = await db.all<Candidate & { time: number }>(
-      `SELECT a.id, a.title, t.title AS newTitle, t.excerpt AS newExcerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags, a.feed_id AS feedId,
+      `SELECT a.id, a.title, a.excerpt, t.title AS newTitle, t.excerpt AS newExcerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags, a.feed_id AS feedId,
         s.folder_id AS folderId, ifnull(m.muted, 0) AS muted,
         (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AS isKept, a.published_at AS time FROM articles a
         ${filter === isHidden ? '' : 'CROSS '}JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
@@ -81,7 +82,9 @@ function roughly(specs: RuleSpec[]): Filter | undefined {
   for (const { terms, match, fields } of specs) {
     const text = [
       "a.title || ' ' || ifnull(t.title, '') || ' ' || ifnull(a.author, '') || ' ' || a.tags",
-      ...(fields.includes('text') ? ["ifnull(t.excerpt, '') || ' ' || a.content"] : []),
+      ...(fields.includes('text')
+        ? ["a.excerpt || ' ' || ifnull(t.excerpt, '') || ' ' || a.content"]
+        : []),
     ].join(" || ' ' || ")
     const words = terms.map((term) =>
       term.startsWith('/')
@@ -104,13 +107,13 @@ function roughly(specs: RuleSpec[]): Filter | undefined {
 }
 
 /** An article as rules see it. Reading all of it waits for the first rule that looks at the text, and happens once. */
-function targetOf({ content, tags, newTitle, newExcerpt, ...row }: Candidate): RuleTarget {
+function targetOf({ content, tags, newTitle, excerpt, newExcerpt, ...row }: Candidate): RuleTarget {
   let text: string | undefined
   return {
     ...row,
     title: [row.title, newTitle].filter(Boolean).join('\n'),
     get text() {
-      text ??= `${newExcerpt ?? ''}\n${htmlToText(content)}`
+      text ??= `${newExcerpt ?? ''}\n${excerpt}\n${htmlToText(content)}`
       return text
     },
     tags: JSON.parse(tags),

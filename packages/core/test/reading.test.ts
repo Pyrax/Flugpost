@@ -399,7 +399,16 @@ test('looks up what a feed leaves out on the website, once', async () => {
     [link('Two')]: page('https://site.example/two.jpg', 'About two'),
   })
   await client.call('feeds.add', { url: feed })
+  const { id } = await client.call('rules.save', {
+    kind: 'mute',
+    name: 'About',
+    spec: { terms: ['about'] },
+  })
   await engine.tick()
+  // What was looked up counts for rules and for a search.
+  expect((await client.call('articles.list', { query: 'about' })).articles).toHaveLength(0)
+  expect(await client.call('rules.remove', { id })).toEqual({ hidden: 0, back: 1 })
+  expect((await client.call('articles.list', { query: 'about' })).articles).toHaveLength(1)
   const { articles } = await client.call('articles.list', {})
   expect(articles.map(({ title, excerpt, imageUrl }) => [title, excerpt, imageUrl])).toEqual([
     ['One', 'About one & more', 'https://site.example/one.jpg?a=1&b=2'],
@@ -689,7 +698,9 @@ test('keeps the whole text of an article when its feed changes and the website i
   const loaded = await client.call('articles.loadFull', { id })
   expect(loaded).toMatchObject({ full: true, teaser: '<p>Points: 1</p>', minutes: 1 })
   expect(await client.call('articles.get', { id })).toMatchObject({ teaser: '<p>Points: 1</p>' })
-  expect((await client.call('articles.list', {})).articles[0]?.minutes).toBe(1)
+  const found = async (query: string) =>
+    (await client.call('articles.list', { query })).articles.map(({ minutes }) => minutes)
+  expect(await found('first version')).toEqual([1])
 
   pages[alpha] = rss('Alpha', [{ title: 'One', text: 'Points: 2' }])
   delete pages[link]
@@ -698,6 +709,7 @@ test('keeps the whole text of an article when its feed changes and the website i
   const later = await client.call('articles.get', { id })
   expect(later).toMatchObject({ full: false, excerpt: 'Points: 2' })
   expect(later.content).toContain('First version')
+  expect(await found('first version')).toHaveLength(1)
 
   // The website is asked again and wins as soon as it answers.
   pages[link] = whole('Second version')
