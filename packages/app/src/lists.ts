@@ -96,6 +96,8 @@ export function useRefresh(showBroken?: () => void) {
             ),
       {
         tone: 'error',
+        // The next check takes it away, whatever that one says.
+        of: 'feeds.refresh',
         action: showBroken && !id ? { label: t('Show'), run: showBroken } : undefined,
       },
     )
