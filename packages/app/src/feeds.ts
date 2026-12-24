@@ -115,15 +115,17 @@ export function useAddFeed(open?: (id: string) => void) {
 }
 
 /** What an import of everything brought along. */
-export const imported = ({ feeds, bookmarks }: Output<'data.import'>) =>
-  feeds + bookmarks === 0
-    ? t('Everything in this file was here already')
-    : t('Imported: {list}', {
-        list: [
-          plural(feeds, '{n} feed', '{n} feeds'),
-          plural(bookmarks, '{n} bookmark', '{n} bookmarks'),
-        ].join(', '),
-      })
+export function imported({ feeds, bookmarks, rules }: Output<'data.import'>): string {
+  const list = [
+    feeds > 0 && plural(feeds, '{n} feed', '{n} feeds'),
+    bookmarks > 0 && plural(bookmarks, '{n} bookmark', '{n} bookmarks'),
+    rules > 0 && plural(rules, '{n} alert or filter', '{n} alerts and filters'),
+  ].filter(Boolean)
+  // Settings and notes may still be other ones now.
+  return list.length > 0
+    ? t('Imported: {list}', { list: list.join(', ') })
+    : t('Imported. No feed, bookmark, alert or filter was missing.')
+}
 
 export type Source = Output<'discover.sources'>[number]
 
