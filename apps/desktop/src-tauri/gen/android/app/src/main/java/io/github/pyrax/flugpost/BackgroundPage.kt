@@ -24,6 +24,9 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
     private val main = ContextCompat.getMainExecutor(context)
     private val storage = Executors.newSingleThreadExecutor()
     private val network = Executors.newFixedThreadPool(8)
+
+    /** A folder may be large or lie in a cloud. One after the other, so that no file is made twice. */
+    private val folders = Executors.newSingleThreadExecutor()
     private var page: WebView? = null
 
     fun start() {
@@ -44,6 +47,7 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
         page = null
         storage.shutdown()
         network.shutdown()
+        folders.shutdown()
     }
 
     private fun answer(command: String, args: JSONObject): String = when (command) {
@@ -67,7 +71,12 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
     private inner class Native {
         @JavascriptInterface
         fun run(id: Int, command: String, args: String) {
-            (if (command in slow) network else storage).execute {
+            val worker = when {
+                command in slow -> network
+                command.endsWith("_file") || command.endsWith("_files") -> folders
+                else -> storage
+            }
+            worker.execute {
                 val (isDone, text) = try {
                     true to answer(command, JSONObject(args))
                 } catch (error: Throwable) {

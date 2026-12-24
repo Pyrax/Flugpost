@@ -1,4 +1,4 @@
-import type { Client, Notice } from '@flugpost/core'
+import type { Client, Notice, Topic } from '@flugpost/core'
 import { keepTold, placeOf, sortNotices, toldBefore } from '../app/notices.ts'
 
 /**
@@ -30,3 +30,36 @@ export async function workAndTell(
     await tellHidden()
   }
 }
+
+/** The round of the window. While it runs, the one in the background waits. */
+export const inWindow = <T>(work: () => Promise<T>): Promise<T> =>
+  navigator.locks ? navigator.locks.request('round', { ifAvailable: true }, work) : work()
+
+/**
+ * Someone may just have left the app, and two rounds at once could send the same message twice. But Android can also
+ * put the window to sleep in the middle of its round, so nobody waits for long.
+ */
+export async function afterWindow<T>(work: () => Promise<T>): Promise<T> {
+  let hasBegun = false
+  const begin = () => {
+    hasBegun = true
+    return work()
+  }
+  try {
+    return await navigator.locks.request('round', { signal: AbortSignal.timeout(30_000) }, begin)
+  } catch (error) {
+    if (hasBegun) throw error
+    return work()
+  }
+}
+
+const changesKey = 'flugpost:changes'
+
+/** What the work in the background has changed since the window took it last. */
+export function takeChanges(): Topic[] {
+  const topics = (localStorage.getItem(changesKey) ?? '').split(' ').filter(Boolean)
+  localStorage.removeItem(changesKey)
+  return topics as Topic[]
+}
+export const keepChanges = (topics: Topic[]) =>
+  localStorage.setItem(changesKey, [...new Set([...takeChanges(), ...topics])].join(' '))

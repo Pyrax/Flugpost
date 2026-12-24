@@ -35,6 +35,10 @@ Object.assign(globalThis, {
 /** The window names its worker after the place where it runs. */
 const place = self.name as Place
 
+/** Tauri never answers when a text ends in half an emoji, and everything else would wait for ever. */
+const whole = (params: Value[] = []) =>
+  params.map((value) => (typeof value === 'string' ? value.toWellFormed() : value))
+
 type Query = { sql: string; params: Value[] }
 let asked: (Query & { answer: PromiseWithResolvers<unknown[]> })[] = []
 const line = new MessageChannel()
@@ -63,9 +67,12 @@ line.port1.onmessage = async () => {
 
 /** The database lives outside of the window, see apps/desktop/src-tauri/src/db.rs. */
 const db: Db = {
-  all: (sql, params = []) => read(sql, params),
-  run: (sql, params = []) => invoke('db_batch', { statements: [{ sql, params }] }),
-  batch: (statements) => invoke('db_batch', { statements }),
+  all: (sql, params) => read(sql, whole(params)),
+  run: (sql, params) => invoke('db_batch', { statements: [{ sql, params: whole(params) }] }),
+  batch: (statements) =>
+    invoke('db_batch', {
+      statements: statements.map(({ sql, params }) => ({ sql, params: whole(params) })),
+    }),
 }
 
 const computer: Pick<Host, 'kind' | 'files' | 'runProgram'> = {
@@ -92,6 +99,7 @@ const host: Host = {
   fetch: place === 'background' ? fetchOver(invoke) : (url, init) => fetchOverTauri(url, init),
   openMail: mailOver(invoke),
   clouds: __CLOUDS__,
+  wakesRarely: place === 'background',
 }
 
 // A page that was loaded anew waits for nothing yet, but the app may still think so.
