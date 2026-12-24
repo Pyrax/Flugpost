@@ -44,3 +44,27 @@ test('feeds do not wait until others are written, but still know their stories a
   const alerts = (await client.call('notices.list', {})).filter(({ kind }) => kind === 'alert')
   expect(alerts.map(({ status }) => status).sort()).toEqual(['held', 'new'])
 })
+
+test('a feed is loaded once to follow it, and nobody waits for its icon', async () => {
+  const web = { [alpha]: rss('Alpha', [{ title: 'Start' }]) }
+  let answer = () => {}
+  const website = new Promise<never>((_, refuse) => {
+    answer = () => refuse(new Error('No website'))
+  })
+  const { client, engine, pass, requests } = await setup(web, {}, (url) =>
+    url === alpha ? undefined : website,
+  )
+  const { feeds } = await client.call('feeds.find', { url: alpha })
+  await client.call('feeds.add', { url: feeds[0]?.url ?? '' })
+  const loaded = () => requests.filter(({ url }) => url === alpha).length
+  expect(loaded()).toBe(1)
+  expect((await client.call('articles.list', {})).articles).toHaveLength(1)
+
+  // The next visit asks again.
+  answer()
+  web[alpha] = rss('Alpha', [{ title: 'Start' }, { title: 'News' }])
+  pass(60)
+  await engine.tick()
+  expect(loaded()).toBe(2)
+  expect((await client.call('articles.list', {})).articles).toHaveLength(2)
+})
