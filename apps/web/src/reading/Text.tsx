@@ -6,7 +6,7 @@ import type { Article } from '@flugpost/core'
 import { ChevronsDown } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Button, cx, Spinner } from '../ui/index.tsx'
-import { ArticleText, preferOriginal, useIsOriginal } from './Change.tsx'
+import { ArticleText, preferOriginal, useIsOriginal, WithEdits } from './Change.tsx'
 import { Content } from './Content.tsx'
 import { EmailPictures } from './Email.tsx'
 import { Translating } from './Translating.tsx'
@@ -37,25 +37,27 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
     head,
     isGrowing,
     text: (
-      <ArticleText
-        article={article}
-        coming={translation && !hasFailed ? { text: translation.text, until } : undefined}
-        end={
-          note ??
-          (change?.lacksRest ? (
-            <RestInOriginal id={article.id} />
-          ) : (
-            change?.isTranslation && <More article={article} whole={whole} />
-          ))
-        }
-      >
-        {hasFailed && !until && note}
-        <EmailPictures article={article}>
-          <Text article={article} whole={whole} showsMinutes={showsMinutes}>
-            {hasFailed && until && note}
-          </Text>
-        </EmailPictures>
-      </ArticleText>
+      <WithEdits article={article}>
+        <ArticleText
+          article={article}
+          coming={translation && !hasFailed ? { text: translation.text, until } : undefined}
+          end={
+            note ??
+            (change?.lacksRest ? (
+              <RestInOriginal id={article.id} />
+            ) : (
+              change?.isTranslation && <More article={article} whole={whole} />
+            ))
+          }
+        >
+          {hasFailed && !until && note}
+          <EmailPictures article={article}>
+            <Text article={article} whole={whole} showsMinutes={showsMinutes}>
+              {hasFailed && until && note}
+            </Text>
+          </EmailPictures>
+        </ArticleText>
+      </WithEdits>
     ),
   }
 }
@@ -97,14 +99,16 @@ function Text({
 }) {
   const { start, rest, goesOn } = useParts(article)
   const lang = langOf(article)
+  // The feed has edited what it sends, and the rest was loaded before that.
+  const isOld = !article.full && article.teaser !== undefined && article.editedAt !== null
   const [wasWhole] = useState(whole.state === 'here')
   return (
     <div className="grid grid-cols-1 gap-5">
       <Content nodes={start} lang={lang} />
       {children}
-      {!whole.isComing && rest.length > 0 && !goesOn && (
+      {!whole.isComing && rest.length > 0 && (!goesOn || isOld) && (
         <p className="rest">
-          {t('The whole article')}
+          {t(isOld ? 'The whole article, from before the edit' : 'The whole article')}
           {showsMinutes && article.minutes && <span>{t('{n} min', { n: article.minutes })}</span>}
         </p>
       )}

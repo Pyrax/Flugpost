@@ -16,6 +16,7 @@ import {
   noteWeight,
   type Snapshot,
 } from './snapshot.ts'
+import { rememberKnown, sameTextAt, versionStatements } from './versions.ts'
 
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
@@ -37,7 +38,10 @@ export async function mergeSnapshot(
     ...folderStatements(userId, news.folders, restores),
     ...settingStatements(userId, news.settings),
   ])
-  for (const { sql, params } of markStatements(userId, news.marks, restores, now)) {
+  // First for the marks, which have to know of the edits, and below once more for those that are new.
+  const versions = await versionStatements(db, userId, news.versions ?? [], now)
+  await runAll(db, versions)
+  for (const { sql, params } of markStatements(userId, news, restores, now)) {
     await breathe()
     await db.run(sql, params)
   }
@@ -45,6 +49,7 @@ export async function mergeSnapshot(
     // Late, because a rule that is here already is not applied again when the app was closed in between.
     ...ruleStatements(userId, news.rules, restores),
     ...(await bookmarkStatements(db, userId, news, isShared)),
+    ...versions,
     ...(await aiTextStatements(db, userId, news.aiTexts)),
     ...summaryStatements(userId, news.summaries),
   ])
@@ -166,7 +171,13 @@ function ruleStatements(userId: string, rules: Snapshot['rules'], restores: bool
  * What was read, the bookmark and the note each have a time of their own, so that none of them undoes another.
  * From a backup, a bookmark or a note that is missing comes back as well.
  */
-function markStatements(userId: string, all: Snapshot['marks'], restores: boolean, now: number) {
+function markStatements(
+  userId: string,
+  { marks: all, readTexts }: Pick<Snapshot, 'marks' | 'readTexts'>,
+  restores: boolean,
+  now: number,
+) {
+  const texts = new Map(readTexts)
   const isBack = (column: string) =>
     restores ? `(marks.${column} IS NULL AND excluded.${column} IS NOT NULL)` : '0'
   const wins = (column: string, time: string) =>
@@ -177,18 +188,26 @@ function markStatements(userId: string, all: Snapshot['marks'], restores: boolea
   const noteText = `CASE WHEN ${winsNote} THEN excluded.note ELSE marks.note END`
   const changedAt = (column: string, time: string) =>
     `${time} = max(excluded.${time}, marks.${time} + ${isBack(column)})`
+  // Someone who read it on a device that knew of no edit read the text of that time. Marking it as read is no reading.
+  // The other device may have learned only later that there is another text than the one that was read there.
+  const isTextNews = `(excluded.text_at IS NOT NULL AND CASE WHEN marks.text_at IS NULL
+    THEN excluded.updated_at >= marks.updated_at ELSE excluded.text_at > marks.text_at END)`
+  const readText = `CASE WHEN ${isTextNews} THEN excluded.text_at
+    WHEN excluded.updated_at <= marks.updated_at OR excluded.text_at IS NOT NULL THEN marks.text_at
+    WHEN excluded.opened_at IS NULL OR excluded.seconds <= marks.seconds THEN ${sameTextAt} END`
   const sql = `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at, note,
-    bookmark_changed_at, note_changed_at, saved_at) SELECT ?, ${Array.from({ length: 10 }, (_, index) => `value ->> ${index}`)}
+    bookmark_changed_at, note_changed_at, saved_at, text_at) SELECT ?, ${Array.from({ length: 11 }, (_, index) => `value ->> ${index}`)}
     FROM json_each(?) WHERE true ON CONFLICT (user_id, article_id) DO UPDATE SET
     read = CASE WHEN excluded.updated_at > marks.updated_at THEN excluded.read ELSE marks.read END,
     bookmarked_at = ${bookmark}, note = ${noteText},
     opened_at = coalesce(marks.opened_at, excluded.opened_at), seconds = max(marks.seconds, excluded.seconds),
+    ${rememberKnown}, text_at = ${readText},
     saved_at = CASE WHEN marks.bookmarked_at IS ${bookmark} AND marks.note IS ${noteText} THEN marks.saved_at
       WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN NULL ELSE ? END,
     muted = CASE WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN marks.muted ELSE 0 END,
     updated_at = max(excluded.updated_at, marks.updated_at),
     ${changedAt('bookmarked_at', 'bookmark_changed_at')}, ${changedAt('note', 'note_changed_at')}
-    WHERE excluded.updated_at > marks.updated_at OR ${winsBookmark} OR ${winsNote}`
+    WHERE excluded.updated_at > marks.updated_at OR ${isTextNews} OR ${winsBookmark} OR ${winsNote}`
   const rows = all.map(
     ([
       articleId,
@@ -212,6 +231,7 @@ function markStatements(userId: string, all: Snapshot['marks'], restores: boolea
       noteChangedAt,
       // The time of its arrival, so a folder on this device does not miss what was saved on another one.
       bookmarkedAt !== null || note !== null ? now : null,
+      texts.get(articleId) ?? null,
     ],
   )
   // A person has tens of thousands of them, so many go in one statement. Cloudflare takes 8 MB, and a note can be long.
@@ -248,9 +268,11 @@ async function bookmarkStatements(
     const original = realId(id)
     // Where the feed brought only a teaser, the text that was saved is the better one.
     if (isAlone && saved.words >= teaserWords && !here.get(original)?.isLong)
+      // It may be from before an edit that this device has noticed.
       add(
-        `UPDATE articles SET full_content = ?, full_outdated = 1 WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
-        [saved.content, original],
+        `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
+          WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
+        [saved.content, saved.words, original],
       )
     if (here.get(id)?.isFound) continue
     await breathe()
@@ -451,6 +473,8 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
       .filter(([id]) => !isForeign(id))
       .map(([id, ...rest]) => [idHere(id), ...rest]),
     bookmarks: translate(snapshot.bookmarks),
+    versions: translate(snapshot.versions ?? []),
+    readTexts: snapshot.readTexts?.map(([id, at]) => [idHere(id), at]),
     aiTexts: translate(snapshot.aiTexts),
   }
 }
@@ -468,6 +492,7 @@ async function newest(db: Db, userId: string): Promise<string> {
     marks: 'updated_at + bookmark_changed_at + note_changed_at',
     summaries: 'created_at',
     ai_texts: 'created_at',
+    versions: 'at + ifnull(back_at, 0)',
   }
   const [row] = await db.all<{ state: string }>(
     `SELECT ${Object.entries(tables)

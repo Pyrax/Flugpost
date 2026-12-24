@@ -30,6 +30,8 @@ export interface ParsedArticle {
   tags: string[]
   words: number
   publishedAt?: number
+  /** When the feed says that the article was last changed. Few do, and some name the time of the visit. */
+  changedAt?: number
 }
 
 interface Picture {
@@ -50,6 +52,7 @@ export interface RawItem {
   image?: Picture
   tags?: (string | undefined)[]
   date?: string
+  changed?: string
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: feeds hold anything
@@ -172,7 +175,6 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   const teaser =
     (item.summary && item.content ? toText(parseContent(item.summary, url ?? base)) : '') || text
   const title = toLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
-  const date = item.date ? Date.parse(item.date) : Number.NaN
   const width = Number(item.image?.width)
   const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
   return {
@@ -190,9 +192,15 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
       ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [toLine(tag)] : []))),
     ].slice(0, 12),
     words: countWords(text),
-    // A date in the future would pin an article to the top for ever.
-    publishedAt: Number.isNaN(date) ? undefined : Math.min(date, now),
+    publishedAt: timeOf(item.date, now),
+    changedAt: timeOf(item.changed, now),
   }
+}
+
+/** A date in the future would pin an article to the top for ever. */
+function timeOf(date: string | undefined, now: number): number | undefined {
+  const time = date ? Date.parse(date) : Number.NaN
+  return Number.isNaN(time) ? undefined : Math.min(time, now)
 }
 
 /** Faces and logos would be blown up on a front page. */
@@ -254,6 +262,8 @@ function fromRss(item: Loose): RawItem {
       item.enclosures?.find((entry: Loose) => entry.type?.startsWith('image/')),
     tags: item.categories?.map((category: Loose) => category.name),
     date: item.pubDate ?? item.dc?.dates?.[0],
+    // Some, such as the BBC, publish an article again after they have changed it.
+    changed: item.atom?.updated ?? item.dcterms?.modified?.[0] ?? item.pubDate,
   }
 }
 
@@ -286,6 +296,7 @@ function fromAtom(entry: Loose): RawItem {
     image: group?.thumbnails?.[0] ?? entry.media?.thumbnails?.[0],
     tags: entry.categories?.map((category: Loose) => category.label ?? category.term),
     date: entry.published ?? entry.updated,
+    changed: entry.updated,
   }
 }
 
@@ -300,6 +311,7 @@ function fromJson(item: Loose): RawItem {
     image: { url: item.image ?? item.banner_image },
     tags: item.tags,
     date: item.date_published ?? item.date_modified,
+    changed: item.date_modified,
   }
 }
 

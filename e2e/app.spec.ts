@@ -322,6 +322,17 @@ test.describe('with a finger', () => {
     expect(await place()).toBe(before)
   })
 
+  test('shows what a website has changed in an article since it was read', async ({ page }) => {
+    await page.goto('/#/all')
+    await page.getByRole('link', { name: /Fake updates.*Edited/ }).tap()
+    await page.getByRole('button', { name: 'Edited since you read it' }).tap()
+    await expect(page.locator('.reader mark')).toHaveText(['were', 'for nine hours', 'are still'])
+    await page.getByText('Older', { exact: true }).tap()
+    await expect(page.getByText('It is not known yet')).toBeVisible()
+    await page.getByText('Current', { exact: true }).tap()
+    await expect(page.getByText('It is not known yet')).toBeHidden()
+  })
+
   test('keeps an article as wide as the screen', async ({ page }) => {
     await page.goto('/#/unread')
     await page.getByRole('link', { name: /Linux update costs/ }).tap()
