@@ -173,17 +173,18 @@ for (const [theme, mode] of [
         }))
         const move = (from, to, steps) =>
           swipe(width / 2, height * from, width / 2, height * to, steps)
-        move(0.7, 0.45, 12)
-        await sleep(300)
-        const top = await ask(() => document.querySelector('.home').scrollTop)
-        await snap(`p-${name}`, 500)
-        move(0.7, 0.3, 5)
+        const top = () => ask(() => Math.round(document.querySelector('.home').scrollTop))
+        await move(0.7, 0.45, 12)
         await sleep(900)
-        const far = await ask(() => document.querySelector('.home').scrollTop)
-        move(0.3, 0.8, 5)
+        const first = await top()
+        await snap(`p-${name}`, 500)
+        await move(0.7, 0.3, 5)
         await sleep(1500)
-        log('Home at', top, far, await ask(() => document.querySelector('.home').scrollTop))
-        check(top > 50 && far > top, 'Home did not scroll')
+        const far = await top()
+        await move(0.3, 0.8, 5)
+        await sleep(1500)
+        log('Home at', first, far, await top())
+        check(first > 50 && far > first, 'Home did not scroll')
       })
     await ask(() => document.querySelector('.home').scrollTo(0, 0))
     await sleep(600)
@@ -228,7 +229,7 @@ await step('a list scrolls, and keeps its place', async () => {
   })
   await film('d-list', 6, async () => {
     for (let i = 0; i < 3; i++) {
-      swipe(x, from, x, to)
+      await swipe(x, from, x, to)
       await sleep(900)
     }
   })
@@ -249,7 +250,7 @@ await step('a list scrolls, and keeps its place', async () => {
   shell(`input tap ${at} ${y}`)
   await until(() => Boolean(document.querySelector('.reader-text')))
   await sleep(1500)
-  swipe(x, from, x, to)
+  await swipe(x, from, x, to)
   await sleep(1200)
   log('article at', await ask(() => document.querySelector('.reader').scrollTop))
   await snap('d2-article')
@@ -273,7 +274,7 @@ await step('swipes an article and holds it for its menu', async () => {
     )
   log('before', await rows())
   await snap('t0-list')
-  swipe(x - 200, y, x + 420, y)
+  await swipe(x - 200, y, x + 420, y)
   await snap('t1-swiped', 1200)
   log('after a swipe', await rows())
   await snap('t1-swiped-later', 2500)
@@ -312,9 +313,11 @@ await step('the back button closes what is on top first', async () => {
       field: document.activeElement.getBoundingClientRect().bottom,
     })),
   )
-  for (let i = 0; i < 3 && (await ask(() => Boolean(document.querySelector('.chat-panel')))); i++) {
+  // The first press puts the keyboard away.
+  for (const isDone of [() => innerHeight > 700, () => !document.querySelector('.chat-panel')]) {
     back()
-    await sleep(1200)
+    await until(isDone)
+    await sleep(600)
   }
   check(
     await ask(() => !document.querySelector('.chat-panel') && location.hash === '#/home'),

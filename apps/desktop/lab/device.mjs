@@ -147,18 +147,32 @@ export const tap = async (selector, text) => {
   shell(`input tap ${x} ${y}`)
 }
 /**
- * Moves a finger. "input swipe" waits for the app after each event, so a busy one gets no movement at all, which is a tap.
- * Here every step is sent, however long it takes.
+ * Moves a finger over the page. Commands like "input swipe" cannot do this on a slow emulator: they wait after each event,
+ * so it becomes a tap or a long press.
  */
-export const swipe = (fromX, fromY, toX, toY, steps = 8) => {
-  const at = (step) =>
-    [fromX + ((toX - fromX) * step) / steps, fromY + ((toY - fromY) * step) / steps]
-      .map(Math.round)
-      .join(' ')
-  const moves = Array.from({ length: steps }, (_, step) => `input motionevent MOVE ${at(step + 1)}`)
-  shell(
-    [`input motionevent DOWN ${at(0)}`, ...moves, `input motionevent UP ${at(steps)}`].join('; '),
-  )
+export const swipe = async (fromX, fromY, toX, toY, steps = 8) => {
+  const ratio = await ask(() => devicePixelRatio)
+  const touch = (type, step) =>
+    send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints:
+        step === undefined
+          ? []
+          : [
+              {
+                x: (fromX + ((toX - fromX) * step) / steps) / ratio,
+                y: (fromY + ((toY - fromY) * step) / steps) / ratio,
+              },
+            ],
+    })
+  const all = [touch('touchStart', 0)]
+  for (let step = 1; step <= steps; step++) {
+    await sleep(16)
+    all.push(touch('touchMove', step))
+  }
+  await sleep(16)
+  all.push(touch('touchEnd'))
+  await Promise.all(all)
 }
 export const back = () => shell('input keyevent 4')
 export const go = async (hash) => {
@@ -212,6 +226,8 @@ export const step = async (name, run) => {
     problems.push(name)
     log('FAIL', name, error.message)
     await snap(`fail-${problems.length}`).catch(() => {})
+    // What is still open would make the next steps fail as well.
+    if (await ask(() => Boolean(document.querySelector('dialog[open]'))).catch(() => false)) back()
   }
 }
 export const check = (is, what) => {
