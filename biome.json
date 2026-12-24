@@ -174,14 +174,7 @@
       }
     },
     {
-      "includes": [
-        "packages/core/src/ai/anthropic.ts",
-        "packages/core/src/ai/ask.ts",
-        "packages/core/src/ai/openai.ts",
-        "packages/core/src/ai/program.ts",
-        "packages/core/src/saving.ts",
-        "packages/core/src/summaries.ts"
-      ],
+      "includes": ["packages/core/src/saving.ts", "packages/core/src/summaries.ts"],
       "linter": {
         "rules": {
           "suspicious": {

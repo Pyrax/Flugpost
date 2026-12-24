@@ -1,0 +1,494 @@
+import { expect, test } from 'vitest'
+import { problemOf } from '../src/ai/answer.ts'
+import type { Host } from '../src/index.ts'
+import { rss, setup } from './setup.ts'
+
+// Each AI service as its documentation describes it, and not as Flugpost would like it to be.
+
+type Reply = (body: any, url: string) => object
+
+/** An engine with one service. `listed` answers the question for its models. */
+async function connected(
+  provider: string,
+  {
+    listed = { data: [] },
+    reply = () => said('Fine.'),
+    ...input
+  }: Record<string, any> & { reply?: Reply },
+) {
+  const asked: { url: string; body: any; headers: Record<string, string> }[] = []
+  const fetch: Host['fetch'] = async (url, init) => {
+    if (init?.method !== 'POST')
+      return Response.json(typeof listed === 'function' ? listed(url) : listed, {
+        // The client of Claude looks at this.
+        headers: { 'Content-Type': 'application/json' },
+      })
+    const body = JSON.parse(String(init.body))
+    const headers = Object.fromEntries(
+      new Headers(init.headers as Record<string, string>).entries(),
+    )
+    asked.push({ url, body, headers })
+    const answer = reply(body, url)
+    return answer instanceof Response ? answer : Response.json(answer)
+  }
+  const world = await setup({}, { fetch })
+  const { id, models } = await world.client.call('ai.connect', { provider, key: 'k', ...input })
+  const send = async (text: string, chatId?: string) => {
+    const sent = await world.client.call('chat.send', { text, chatId })
+    return (await world.client.call('chat.get', { id: sent.chatId })).messages.at(-1)
+  }
+  const use = (model: string, role: 'chat' | 'texts' | 'decisions' = 'chat') =>
+    world.client.call('ai.assign', { role, connection: id, model })
+  return { ...world, asked, id, models, send, use }
+}
+
+const said = (content: unknown) => ({ choices: [{ message: { content } }] })
+
+/** The parts of an answer that arrives bit by bit. */
+const parts = (...list: object[]) =>
+  new Response(
+    `${list.map((part) => `data: ${JSON.stringify(part)}\n\n`).join('')}data: [DONE]\n\n`,
+    {
+      headers: { 'Content-Type': 'text/event-stream' },
+    },
+  )
+
+const run = (command: string) => ({
+  name: 'run',
+  arguments: JSON.stringify({ command, input: {} }),
+})
+
+test('leaves room for an answer at models that think first', async () => {
+  const account = 'a'.repeat(32)
+  const cases: [string, object, string, object][] = [
+    ['openrouter', {}, 'x/y:free', { max_tokens: 20_000, reasoning: { effort: 'low' } }],
+    ['openrouter', {}, 'x/y', { max_tokens: 4000 }],
+    ['gemini', {}, 'gemini-flash-latest', { max_tokens: 8000 }],
+    ['mistral', {}, 'mistral-large-latest', { max_tokens: 8000, reasoning_effort: 'low' }],
+    ['mistral', {}, 'mistral-small-latest', { max_tokens: 8000 }],
+    ['openai', {}, 'gpt-6-luna', { max_completion_tokens: 8000, reasoning_effort: 'none' }],
+    ['openai', {}, 'gpt-6.2-sol', { max_completion_tokens: 8000 }],
+    [
+      'cloudflare',
+      { account },
+      '@cf/openai/gpt-oss-20b',
+      { max_tokens: 4000, reasoning_effort: 'low' },
+    ],
+    [
+      'cloudflare',
+      { account },
+      '@cf/qwen/qwen3.8-30b',
+      { max_tokens: 4000, chat_template_kwargs: { enable_thinking: false } },
+    ],
+    [
+      'custom',
+      { baseUrl: 'https://api.deepseek.com' },
+      'deepseek-flash',
+      { max_tokens: 4000, thinking: { type: 'disabled' } },
+    ],
+    [
+      'custom',
+      { baseUrl: 'https://eu.api.openai.com/v1' },
+      'gpt-6-luna',
+      { max_completion_tokens: 8000, reasoning_effort: 'none' },
+    ],
+    ['custom', { baseUrl: 'https://ai.example/v1' }, 'gpt-oss-20b', { max_tokens: 4000 }],
+  ]
+  for (const [provider, input, model, expected] of cases) {
+    const { asked, send, use } = await connected(provider, input)
+    await use(model)
+    await send('Hello')
+    const settings = Object.entries(asked.at(-1)?.body ?? {}).filter(
+      ([name]) => !['messages', 'tools', 'stream', 'stream_options'].includes(name),
+    )
+    expect(Object.fromEntries(settings)).toEqual({ model, ...expected })
+  }
+})
+
+test('gives Gemini its signatures back and tells its calls apart', async () => {
+  const signed = { google: { thought_signature: 'abc' } }
+  const { asked, client, send } = await connected('gemini', {
+    listed: { data: [{ id: 'models/gemini-flash-latest' }] },
+    reply: ({ messages }) =>
+      messages.at(-1).role === 'tool'
+        ? said('You follow nothing yet.')
+        : parts(
+            ...['feeds.list', 'folders.list'].map((command, index) => ({
+              choices: [
+                {
+                  delta: {
+                    tool_calls: [
+                      {
+                        id: `c${index}`,
+                        function: run(command),
+                        ...(index === 0 ? { extra_content: signed } : {}),
+                      },
+                    ],
+                  },
+                },
+              ],
+            })),
+            { usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 115 }, choices: [] },
+          ),
+  })
+  expect((await send('Which feeds?'))?.text).toBe('You follow nothing yet.')
+  const calls = asked[1]?.body.messages.at(-3).tool_calls
+  expect(calls).toHaveLength(2)
+  expect(calls[0]).toMatchObject({ id: 'c0', function: run('feeds.list'), extra_content: signed })
+  // Its thoughts are only in the total, and they cost the same.
+  expect((await client.call('ai.state', {})).used).toBeGreaterThanOrEqual(115)
+})
+
+test('reads the text of models that send their thoughts beside it', async () => {
+  const thinking = { type: 'thinking', thinking: [{ type: 'text', text: 'Hm.' }] }
+  const { send } = await connected('mistral', {
+    reply: () =>
+      parts(
+        { choices: [{ delta: { content: [thinking] } }] },
+        { choices: [{ delta: { content: [{ type: 'text', text: 'Hel' }] } }] },
+        { choices: [{ delta: { content: 'lo' }, finish_reason: 'stop' }] },
+      ),
+  })
+  expect((await send('Hi'))?.text).toBe('Hello')
+})
+
+test('says so when the assistant gets nothing, and the chat goes on', async () => {
+  const texts = ['', 'Hello']
+  const { asked, client, send } = await connected('mistral', { reply: () => said(texts.shift()) })
+  expect((await send('Hi'))?.text).toContain('no usable answer')
+  const [chat] = await client.call('chat.list', {})
+  expect((await send('Hi again', chat?.id))?.text).toBe('Hello')
+  const contents = asked.at(-1)?.body.messages.map(({ content }: { content: string }) => content)
+  expect(contents.every(Boolean)).toBe(true)
+})
+
+test('sends each service the history of a chat as it wants it', async () => {
+  const call = (thoughts?: string) => ({
+    choices: [
+      {
+        message: {
+          content: null,
+          ...(thoughts ? { reasoning_content: thoughts } : {}),
+          tool_calls: [{ id: 'c', function: run('feeds.list') }],
+        },
+      },
+    ],
+  })
+  const reply =
+    (thoughts?: string): Reply =>
+    ({ messages }) =>
+      messages.at(-1).role === 'tool' ? said('Nothing.') : call(thoughts)
+
+  // Some models at Cloudflare refuse a message without content.
+  const cloudflare = await connected('cloudflare', { account: 'a'.repeat(32), reply: reply() })
+  await cloudflare.send('Which feeds?')
+  expect(cloudflare.asked[1]?.body.messages.at(-2)).toMatchObject({ content: '', tool_calls: [{}] })
+
+  // Kimi and DeepSeek refuse to go on without their own thoughts.
+  const kimi = await connected('custom', { baseUrl: 'https://ai.example/v1', reply: reply('Hm.') })
+  await kimi.use('kimi-k3')
+  await kimi.send('Which feeds?')
+  expect(kimi.asked[1]?.body.messages.at(-2)).toMatchObject({
+    content: null,
+    reasoning_content: 'Hm.',
+  })
+})
+
+test('does not let a person follow the result of a tool where Mistral runs at Cloudflare', async () => {
+  const remove = { name: 'run', arguments: '{"command":"feeds.remove","input":{"id":"x"}}' }
+  const { asked, client, send, use } = await connected('cloudflare', {
+    account: 'a'.repeat(32),
+    reply: ({ messages }) =>
+      messages.length > 2
+        ? said('Fine.')
+        : { choices: [{ message: { tool_calls: [{ id: 'c', function: remove }] } }] },
+  })
+  await use('@cf/mistralai/mistral-small-4')
+  await send('Remove x')
+  const [chat] = await client.call('chat.list', {})
+  await send('Something else', chat?.id)
+  const roles = asked.at(-1)?.body.messages.map(({ role }: { role: string }) => role)
+  expect(roles).toEqual(['system', 'user', 'assistant', 'tool', 'assistant', 'user'])
+})
+
+test('takes the whole address of the examples and a plain list of models', async () => {
+  const seen: string[] = []
+  const { models, asked, send } = await connected('custom', {
+    baseUrl: 'https://ai.example/v1/chat/completions',
+    listed: (url: string) => {
+      seen.push(url)
+      return [
+        { id: 'flux', type: 'image' },
+        { id: 'llama', type: 'chat' },
+      ]
+    },
+  })
+  expect(seen).toEqual(['https://ai.example/v1/models'])
+  expect(models).toEqual(['llama'])
+  await send('Hi')
+  expect(asked[0]?.url).toBe('https://ai.example/v1/chat/completions')
+})
+
+test('asks Ollama in its own format, which has room for whole articles', async () => {
+  const { asked, client, models, send } = await connected('ollama', {
+    baseUrl: 'http://192.168.1.20:11434',
+    listed: {
+      models: [
+        { name: 'gemma4:cloud', remote_host: 'https://ollama.com', capabilities: ['completion'] },
+        { name: 'nomic-embed-text', capabilities: ['embedding'] },
+        { name: 'gemma4', capabilities: ['completion', 'tools'] },
+        // An older version does not say what a model can do.
+        { name: 'all-minilm' },
+      ],
+    },
+    reply: ({ messages }) => {
+      const lines =
+        messages.at(-1).role === 'tool'
+          ? [{ message: { content: 'No' } }, { message: { content: 'ne.' } }]
+          : [
+              {
+                message: {
+                  tool_calls: [
+                    { function: { name: 'run', arguments: { command: 'feeds.list', input: {} } } },
+                  ],
+                },
+              },
+            ]
+      const end = { done: true, prompt_eval_count: 100, eval_count: 20 }
+      return new Response([...lines, end].map((line) => `${JSON.stringify(line)}\n`).join(''))
+    },
+  })
+  expect(models).toEqual(['gemma4'])
+  expect((await send('Which feeds?'))?.text).toBe('None.')
+  expect(asked[0]?.url).toBe('http://192.168.1.20:11434/api/chat')
+  expect(asked[0]?.body).toMatchObject({
+    think: false,
+    options: { num_ctx: 16_384, num_predict: 4000 },
+    tools: [{ type: 'function' }, {}],
+  })
+  expect(asked[1]?.body.messages.slice(-2)).toMatchObject([
+    { role: 'assistant', content: '', tool_calls: [{ function: { arguments: { input: {} } } }] },
+    { role: 'tool', tool_name: 'run' },
+  ])
+  expect((await client.call('ai.state', {})).used).toBe(240)
+  await expect(connected('ollama', { listed: { models: [] } })).rejects.toThrow('has no model yet')
+})
+
+test('suggests what is loaded in LM Studio, and notices a wrong address', async () => {
+  const { models } = await connected('lm-studio', {
+    listed: (url: string) =>
+      url === 'http://localhost:1234/api/v1/models'
+        ? {
+            models: [
+              { type: 'llm', key: 'big', loaded_instances: [] },
+              { type: 'embedding', key: 'nomic', loaded_instances: [{}] },
+              { type: 'llm', key: 'small', loaded_instances: [{}] },
+            ],
+          }
+        : {},
+  })
+  expect(models).toEqual(['small', 'big'])
+  // It answers 200 to addresses that it does not know.
+  await expect(
+    connected('lm-studio', { listed: { error: 'Unexpected endpoint or method.' } }),
+  ).rejects.toThrow('Check the address.')
+})
+
+test('sends only decision models to the address for decisions', async () => {
+  const feed = 'https://alpha.example/feed'
+  for (const [provider, judge, writer] of [
+    ['openrouter', '~typesafe/jev-latest', 'openrouter/free'],
+    ['openai', 'gpt-6-luna', 'gpt-5.4-nano'],
+  ] as const) {
+    const { asked, client, engine, pages, pass, use } = await connected(provider, {
+      reply: (_, url) =>
+        url.endsWith('/decisions') ? { answers: { article_0: { noul: 0.9 } } } : said(''),
+    })
+    pages[feed] = rss('Alpha', [{ title: 'Old news' }])
+    await client.call('settings.update', { ai: { titles: 'never' }, digests: { daily: false } })
+    await client.call('feeds.add', { url: feed })
+    await client.call('rules.save', { kind: 'alert', name: 'Attacks', spec: { question: 'One?' } })
+    const askAbout = async (model: string) => {
+      await use(model, 'decisions')
+      pages[feed] = rss('Alpha', [{ title: `News for ${model}` }])
+      pass(60)
+      await engine.tick()
+      return asked.at(-1)?.url.replace(/.*\/v1/, '')
+    }
+    expect(await askAbout(judge)).toBe('/decisions')
+    expect(await askAbout(writer)).toBe('/chat/completions')
+    // An empty answer is reported once, and not asked for again every minute.
+    expect((await client.call('ai.state', {})).trouble).toContain('no usable answer')
+    const { length } = asked
+    pass(1)
+    await engine.tick()
+    expect(asked).toHaveLength(length)
+  }
+})
+
+test('does not take half an answer for a rewritten article', async () => {
+  const feed = 'https://alpha.example/feed'
+  const texts = ['```json\n{"title": "Long", "text": "It began', 'Just the *text*.']
+  const { client, pages } = await connected('mistral', { reply: () => said(texts.shift()) })
+  pages[feed] = rss('Alpha', [{ title: 'Long read' }])
+  await client.call('feeds.add', { url: feed })
+  const [article] = (await client.call('articles.list', {})).articles
+  const rewrite = () => client.call('articles.rewrite', { id: article?.id ?? '' })
+  await expect(rewrite()).rejects.toThrow('no usable answer')
+  expect((await rewrite()).change?.content).toBe('Just the *text*.')
+})
+
+test('tells what a refusal means', () => {
+  const cases: [number, string, string][] = [
+    [401, 'You have insufficient permissions. Missing scopes: model.request', 'lacks a permission'],
+    [401, 'Incorrect API key provided', 'did not accept the key'],
+    [403, 'This model is only for paid plans', 'needs a paid plan'],
+    [403, 'Your team has used all available credits or reached its spending limit', 'no credit'],
+    [403, 'Key limit exceeded (monthly limit)', 'spending limit'],
+    [404, 'No endpoints found matching your data policy', 'privacy settings'],
+    [404, 'No such model', 'does not know this model'],
+    [429, 'Quota exceeded for metric: x, limit: 0, model: y', 'needs a paid plan'],
+    [429, 'Quota exceeded for metric: x, limit: 20', 'Try again later'],
+    [429, 'You have no credits remaining', 'no credit'],
+    [429, 'Your account balance is insufficient', 'no credit'],
+    [400, 'Function tools with reasoning_effort are not supported', 'cannot be the assistant'],
+    [400, 'Too long', 'refused the request: Too long'],
+    [503, '', 'has a problem right now'],
+  ]
+  for (const [status, detail, text] of cases)
+    expect(problemOf(status, detail).message).toContain(text)
+})
+
+/** An answer of Claude, as it arrives over the wire. */
+const claude = (content: { type: string; [field: string]: unknown }[], reason = 'end_turn') => {
+  const events = [
+    {
+      type: 'message_start',
+      message: {
+        id: 'm',
+        type: 'message',
+        role: 'assistant',
+        model: 'x',
+        content: [],
+        usage: { input_tokens: 10, output_tokens: 1 },
+      },
+    },
+    ...content.flatMap((block, index) => [
+      { type: 'content_block_start', index, content_block: { ...block, text: '' } },
+      ...(block.type === 'text'
+        ? [{ type: 'content_block_delta', index, delta: { type: 'text_delta', text: block.text } }]
+        : []),
+      { type: 'content_block_stop', index },
+    ]),
+    { type: 'message_delta', delta: { stop_reason: reason }, usage: { output_tokens: 5 } },
+    { type: 'message_stop' },
+  ]
+  return sent(events)
+}
+
+const sent = (events: { type: string }[]) =>
+  new Response(
+    events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''),
+    { headers: { 'Content-Type': 'text/event-stream' } },
+  )
+
+const claudes = { data: [{ id: 'claude-opus-5-6' }, { id: 'claude-haiku-5-5' }], has_more: false }
+
+test('lets a chat with Claude go on after its instructions changed', async () => {
+  const { asked, send, use } = await connected('anthropic', {
+    listed: claudes,
+    reply: () => claude([{ type: 'text', text: 'Hello' }]),
+  })
+  expect((await send('Hi'))?.text).toBe('Hello')
+  expect(asked[0]?.body).toMatchObject({
+    max_tokens: 16_000,
+    output_config: { effort: 'low' },
+    thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+  })
+  expect(asked[0]?.headers['anthropic-beta']).toContain('thinking-binding-controls')
+  // The model before does not know these settings.
+  await use('claude-haiku-4-5')
+  await send('Hi')
+  expect(asked[1]?.body).not.toHaveProperty('thinking')
+  expect(asked[1]?.body).not.toHaveProperty('output_config')
+})
+
+test('goes on with the other articles when Claude declines some', async () => {
+  const feed = 'https://alpha.example/feed'
+  const { asked, client, engine, pages, pass } = await connected('anthropic', {
+    listed: claudes,
+    reply: () => claude([], 'refusal'),
+  })
+  pages[feed] = rss('Alpha', [{ title: 'A new pathogen' }])
+  await client.call('settings.update', { digests: { daily: false } })
+  await client.call('feeds.add', { url: feed })
+  await engine.tick()
+  expect((await client.call('ai.state', {})).trouble).toContain('Claude declined')
+  pass(60)
+  await engine.tick()
+  expect(asked).toHaveLength(1)
+})
+
+test('does not blame the connection when Claude stops in the middle', async () => {
+  const overloaded = { type: 'overloaded_error', message: 'Overloaded' }
+  const { send } = await connected('anthropic', {
+    listed: claudes,
+    reply: () => sent([{ type: 'error', error: overloaded } as { type: string }]),
+  })
+  await expect(send('Hi')).rejects.toThrow('has a problem right now')
+})
+
+/** Connects a program that prints the given answer. */
+async function program(provider: string, answer: (args: string[]) => string) {
+  const runs: string[][] = []
+  const world = await setup(
+    {},
+    {
+      kind: 'desktop',
+      runProgram: async (_, args) => {
+        runs.push(args)
+        return answer(args)
+      },
+    },
+  )
+  await world.client.call('ai.connect', { provider })
+  const ask = async () => {
+    const { chatId } = await world.client.call('chat.send', { text: 'Hi' })
+    return (await world.client.call('chat.get', { id: chatId })).messages.at(-1)?.text
+  }
+  return { ...world, runs, ask }
+}
+
+test('reads what Claude Code prints, also as a list and when it failed', async () => {
+  const usage = { input_tokens: 3, cache_creation_input_tokens: 4000, cache_read_input_tokens: 500 }
+  const list = [{ type: 'system' }, { type: 'result', result: 'Hello', usage }]
+  const { ask, client, runs } = await program('claude-code', () => JSON.stringify(list))
+  expect(await ask()).toBe('Hello')
+  expect((await client.call('ai.state', {})).used).toBe(4503)
+  // The usual model is not the one of the account, which may be the strongest.
+  const { own } = await client.call('ai.state', {})
+  await client.call('ai.assign', { role: 'texts', connection: own.connections[0]?.id })
+  expect((await client.call('ai.state', {})).own.roles.texts?.model).toBe('haiku')
+  expect(runs[0]).toContain('haiku')
+  await expect(
+    program('claude-code', () => '{"type":"result","is_error":true,"result":"Please run /login"}'),
+  ).rejects.toThrow('Claude Code reported a problem: Please run /login')
+})
+
+test('starts both versions of OpenCode with their limits', async () => {
+  const lines = (...events: object[]) => events.map((event) => JSON.stringify(event)).join('\n')
+  const text = lines({ type: 'step_start', part: {} }, { type: 'text', part: { text: 'Hello' } })
+  const start = (version: string, answer: string) =>
+    program('opencode', ([first]) => (first === '--version' ? version : answer))
+  const old = await start('1.9.0\n', text)
+  expect(await old.ask()).toBe('Hello')
+  expect(old.runs.at(-1)?.slice(0, 4)).toEqual(['run', '--pure', '--agent', 'flugpost'])
+  const { runs } = await start('opencode v2.6.7\n', text)
+  expect(runs[1]?.slice(0, 5)).toEqual(['run', '--standalone', '--archived', '--agent', 'flugpost'])
+  await expect(start('3.0.0', text)).rejects.toThrow('does not know OpenCode 3.0.0 yet')
+  const problem = lines({ type: 'error', error: { data: { message: 'Model not found: x' } } })
+  await expect(start('1.9.0', problem)).rejects.toThrow('Model not found: x')
+  // Lines without a text are not an answer.
+  const silent = await start('1.9.0', lines({ type: 'step_start', part: {} }))
+  expect(await silent.ask()).toContain('no usable answer')
+})

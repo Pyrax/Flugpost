@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { webAddress } from '../address.ts'
-import { connect } from '../ai/anthropic.ts'
-import { ask, askFor, noUse, problemOf, readJson } from '../ai/ask.ts'
+import { noUse, readJson } from '../ai/answer.ts'
+import { ask, askFor } from '../ai/ask.ts'
 import {
   type AiConfig,
   type AiRole,
@@ -10,7 +10,7 @@ import {
   readShared,
   writeConfig,
 } from '../ai/connections.ts'
-import { detailOf, headersOf, urlBeside, urlOf } from '../ai/openai.ts'
+import { listModels, usual } from '../ai/models.ts'
 import { type Provider, providerOf, providers } from '../ai/providers.ts'
 import { tokensThisMonth, usageThisMonth } from '../ai/usage.ts'
 import { htmlToText } from '../content/text.ts'
@@ -69,90 +69,18 @@ const state = command({
   },
 })
 
-/** What to check when nothing answered. A server asks from its own connection, not from the one of the person. */
-function unreachable({ name, privacy, baseUrl }: Provider, isServer: boolean): string {
-  if (privacy === 'local')
-    return isServer
-      ? `${name} does not answer. It has to run on this server, or the address has to lead to it.`
-      : `${name} does not answer. Is it running on this computer?`
-  if (!baseUrl) return `${name} could not be reached. Check the address.`
-  return `${name} could not be reached.${isServer ? '' : ' Check your connection.'}`
-}
-
-/** Why a service did not list its models. It did answer, so nobody has to check their connection. */
-function refusal({ id, name }: Provider, status: number, detail = ''): UserError {
-  if (id === 'cloudflare' && [400, 401, 403, 404].includes(status))
-    return new UserError(
-      'Cloudflare did not accept this key for this account ID. Copy both again, and give the key the right to use Workers AI.',
-    )
-  if (status === 401 || status === 403) return new UserError(`${name} did not accept the key.`)
-  return problemOf(status, detail)
-}
-
-/** What Cloudflare counts as text generation, but only judges a text or takes facts out of it. */
-const noWriter = /\/(clef|clairic|llama-guard)\b/
-
-/** Cloudflare does not list its models in the OpenAI format: /ai/v1/models answers 405. */
-async function listCloudflare(
-  { host }: Context,
-  target: { provider: Provider; connection: Connection },
-): Promise<string[]> {
-  const response = await host.fetch(
-    urlBeside(target, '/models/search?task=Text%20Generation&per_page=100'),
-    { headers: headersOf(target) },
-  )
-  if (!response.ok) throw refusal(target.provider, response.status, await detailOf(response))
-  const { result } = (await response.json()) as { result?: { name: string }[] }
-  return (result ?? []).map(({ name }) => name).filter((name) => !noWriter.test(name))
-}
-
-async function listModels(
-  context: Context,
-  provider: Provider,
-  connection: Connection,
-): Promise<string[]> {
-  if (provider.id === 'claude-code') return ['haiku', 'sonnet', 'opus']
-  if (provider.kind === 'program') return []
-  try {
-    if (provider.id === 'cloudflare') return await listCloudflare(context, { provider, connection })
-    if (provider.kind === 'anthropic') {
-      const client = await connect(context, { provider, connection })
-      const models: string[] = []
-      for await (const model of client.models.list({ limit: 100 })) models.push(model.id)
-      return models
-    }
-    if (provider.checkUrl) {
-      const check = await context.host
-        .fetch(provider.checkUrl, { headers: headersOf({ connection }) })
-        .catch(() => undefined)
-      if (check?.status === 401 || check?.status === 403) throw refusal(provider, check.status)
-    }
-    const response = await context.host.fetch(urlOf({ provider, connection }, '/models'), {
-      headers: headersOf({ connection }),
-    })
-    if (!response.ok) throw refusal(provider, response.status, await detailOf(response))
-    const body = (await response.json().catch((error) => {
-      if (!(error instanceof SyntaxError)) throw error
-      throw new UserError(`${provider.name} answered, but not like an AI. Check the address.`)
-    })) as { data?: { id: string }[] }
-    return (body.data ?? []).map(({ id }) => id.replace(/^models\//, ''))
-  } catch (error) {
-    if (error instanceof UserError) throw error
-    const { status } = error as { status?: number }
-    if (status) throw refusal(provider, status)
-    throw new UserError(unreachable(provider, context.host.kind === 'server'))
+/** Where the service is, when that is not the same for everyone. */
+function addressOf(provider: Provider, typed?: string, account = ''): string | undefined {
+  const address = typed ?? provider.baseUrl
+  if (provider.kind !== 'program' && !address)
+    throw new UserError('Enter the address of the service.')
+  if (address?.includes('ACCOUNT_ID')) {
+    const id = /\b[\da-f]{32}\b/i.exec(account)?.[0]
+    if (!id) throw new UserError('Enter your account ID. It has 32 letters and numbers.')
+    return provider.baseUrl?.replace('ACCOUNT_ID', id.toLowerCase())
   }
-}
-
-/** The model for people who do not choose one. */
-function usual({ decisions, prefer }: Provider, models: string[], role: AiRole): string {
-  if (role === 'decisions' && decisions)
-    return decisions.models.find((model) => models.includes(model)) ?? decisions.models[0] ?? ''
-  for (const wish of prefer[role === 'chat' ? 'chat' : 'texts']) {
-    const match = models.find((model) => wish.test(model))
-    if (match) return match
-  }
-  return models[0] ?? ''
+  // These programs show their address without the end that other apps need.
+  return provider.privacy === 'local' ? typed?.replace(/(\/api)?(\/v1)?\/*$/, '/v1') : typed
 }
 
 const addConnection = command({
@@ -185,23 +113,19 @@ const addConnection = command({
     if (!provider) throw new UserError('This AI is not available here.')
     if (shared && provider.kind === 'program')
       throw new UserError('A program is only for administrators and cannot be shared.')
-    if (provider.kind !== 'program' && !(input.baseUrl ?? provider.baseUrl))
-      throw new UserError('Enter the address of the service.')
-    if ((input.baseUrl ?? provider.baseUrl)?.includes('ACCOUNT_ID')) {
-      const id = /\b[\da-f]{32}\b/i.exec(account ?? '')?.[0]
-      if (!id) throw new UserError('Enter your account ID. It has 32 letters and numbers.')
-      input.baseUrl = provider.baseUrl?.replace('ACCOUNT_ID', id.toLowerCase())
-    }
+    const baseUrl = addressOf(provider, input.baseUrl, account)
     if (provider.keyUrl && !input.key) throw new UserError('Enter the API key.')
     const connection: Connection = {
       ...input,
+      ...(baseUrl ? { baseUrl } : {}),
       id: newId(context.now()),
       // Several services of one's own are told apart by their address.
       name:
-        input.name ||
-        (provider.id === 'custom' && input.baseUrl ? new URL(input.baseUrl).host : provider.name),
+        input.name || (provider.id === 'custom' && baseUrl ? new URL(baseUrl).host : provider.name),
     }
     const models = await listModels(context, provider, connection)
+    if (provider.privacy === 'local' && models.length === 0)
+      throw new UserError(`${provider.name} has no model yet that can write. Load one in it first.`)
     if (provider.kind === 'program') await tryOut(context, provider, connection)
     const config = shared ? await readShared(context) : await readConfig(context, context.userId)
     const pick = (role: AiRole) => ({
@@ -303,9 +227,8 @@ const assign = command({
     const read = () => (shared ? readShared(context) : readConfig(context, context.userId))
     const chosen = connection && (await read()).connections.find(({ id }) => id === connection)
     const provider = chosen && providerOf(chosen.provider)
-    // Programs have a usual model of their own.
     const name =
-      model || !provider || provider.kind === 'program'
+      model || !provider
         ? model
         : usual(provider, await listModels(context, provider, chosen), role)
     const config = await read()
@@ -373,7 +296,8 @@ const rewrite = command({
       maxTokens: 8000,
     })
     const answer = readJson(text) as { title?: string; text?: string } | undefined
-    const content = answer?.text?.trim() || (answer ? '' : text.trim())
+    // JSON without an end was cut off. It is no article.
+    const content = answer?.text?.trim() || (answer || /\{\s*"title"/.test(text) ? '' : text.trim())
     if (!content) throw new UserError(noUse)
     const title = style === 'translate' ? (answer?.title?.trim() ?? null) : null
     await db.run(

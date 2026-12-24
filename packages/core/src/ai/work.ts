@@ -4,7 +4,8 @@ import { chunk, first, marks, type Statement } from '../db.ts'
 import { rewrittenStatements } from '../refresh.ts'
 import { readSpec } from '../rules.ts'
 import { type AiChoices, readSettings, type Settings } from '../settings.ts'
-import { askFor, noUse, readJson } from './ask.ts'
+import { declined, noUse, readJson } from './answer.ts'
+import { askFor } from './ask.ts'
 import { type Model, modelFor } from './connections.ts'
 import { decide } from './decide.ts'
 import { hasBudget, nameOf } from './usage.ts'
@@ -65,6 +66,16 @@ async function answerAlerts(context: Context): Promise<boolean> {
         )
       : // Without an AI, the keywords decide alone. A rule without keywords would match everything, so it stays silent.
         new Map(notices.map(({ id }) => [id, spec.terms.length > 0 ? 1 : 0]))
+    if (model && answers.size === 0 && (await hasBudget(context, userId, model))) {
+      // The same question would most likely fail and cost again every minute.
+      await db.batch(
+        notices.map(({ id }) => ({
+          sql: "UPDATE notices SET status = 'rejected' WHERE id = ?",
+          params: [id],
+        })),
+      )
+      throw new UserError(noUse)
+    }
     const sent = await first<{ count: number }>(
       db,
       "SELECT count(*) AS count FROM notices WHERE user_id = ? AND rule_id = ? AND status IN ('new', 'seen') AND created_at > ?",
@@ -237,6 +248,14 @@ async function improveGroup(
         },
       ],
       maxTokens: 250 * batch.length + 500,
+    }).catch(async (error) => {
+      // The same articles would be declined and cost again every ten minutes, and hold up all the others.
+      if (error instanceof UserError && error.message === declined)
+        await store(
+          db,
+          batch.map(({ id }) => untouched(userId, id, nameOf(model), now())),
+        )
+      throw error
     })
     if (readJson(answer.text) === undefined) {
       // The same articles would most likely fail and cost again every ten minutes.

@@ -1,0 +1,118 @@
+import { UserError } from '../context.ts'
+import type { Usage } from './usage.ts'
+
+export interface ToolCall {
+  id: string
+  name: string
+  input: unknown
+  /** Gemini signs its calls and refuses the next request without the signature. */
+  extra?: unknown
+}
+
+export type Message =
+  | { role: 'user'; text: string }
+  /** `raw` is what a service needs back to go on: the whole answer for Claude, the thoughts for DeepSeek and Kimi. */
+  | {
+      role: 'assistant'
+      text: string
+      calls?: ToolCall[]
+      raw?: { model: string; content: unknown }
+    }
+  | { role: 'tool'; callId: string; name: string; text: string; failed?: boolean }
+
+export interface Tool {
+  name: string
+  description: string
+  schema: Record<string, unknown>
+}
+
+export interface Question {
+  system: string
+  messages: Message[]
+  tools?: Tool[]
+  maxTokens: number
+  onText?(chunk: string): void
+}
+
+export interface Answer {
+  text: string
+  calls: ToolCall[]
+  usage: Usage
+  raw?: { model: string; content: unknown }
+}
+
+/** Services do not always report usage. About four characters make a token. */
+export const estimate = (question: Question, text: string): Usage => ({
+  input: Math.ceil(
+    (question.system.length +
+      question.messages.reduce((sum, message) => sum + message.text.length, 0)) /
+      4,
+  ),
+  output: Math.ceil(text.length / 4),
+})
+
+const noCredit = 'There is no credit left at the AI service.'
+const needsPlan = 'This model needs a paid plan at the AI service. Choose another one.'
+const spent = 'A spending limit at the AI service is reached. You can raise it there.'
+
+/** The same number has several meanings, so the words of the service decide. The first line that fits counts. */
+const meanings: [status: number[], words: RegExp, text: string][] = [
+  [
+    [401, 403],
+    /\bmissing scopes\b/i,
+    'This key lacks a permission. Make one with all permissions at the AI service.',
+  ],
+  [[403], /\bpaid\b/i, needsPlan],
+  // Gemini gives a model that is not part of the free tier a limit of 0.
+  [[429], /limit:\s*0(?!\d|\.\d)/i, needsPlan],
+  // OpenAI, Kimi and xAI do not use 402 for this.
+  [[403], /\bcredits?\b/i, noCredit],
+  [
+    [429],
+    /\bno credits\b|\bcredit balance\b|insufficient balance|balance is insufficient/i,
+    noCredit,
+  ],
+  [[403], /\blimit\b/i, spent],
+  [[429], /\bspend(ing)? cap\b/i, spent],
+  [
+    [404],
+    /data policy/i,
+    'Your privacy settings at the AI service do not allow this model. Change them there or choose another model.',
+  ],
+  [
+    [400],
+    /^function tools\b/i,
+    'This model cannot be the assistant here. Choose another one for it.',
+  ],
+  [[401, 403], /^/, 'The AI service did not accept the key.'],
+  [[402], /^/, noCredit],
+  [[404], /^/, 'The AI service does not know this model or address.'],
+  [[429], /^/, 'The AI service is busy or its free limit is reached. Try again later.'],
+]
+
+/** Tells in words what a refusal means. */
+export function problemOf(status: number, detail: string): UserError {
+  const known = meanings.find(([codes, words]) => codes.includes(status) && words.test(detail))
+  if (known) return new UserError(known[2])
+  if (status >= 500)
+    return new UserError('The AI service has a problem right now. Try again later.')
+  return new UserError(
+    `The AI service refused the request${detail ? `: ${detail.slice(0, 200)}` : '.'}`,
+  )
+}
+
+export const noUse = 'The AI sent no usable answer. Another model may do better.'
+export const declined = 'Claude declined to answer this.'
+
+/** Reads JSON from an answer, also when the model wrapped it in a code block or added a sentence. */
+export function readJson(text: string): unknown {
+  const start = text.search(/[[{]/)
+  if (start < 0) return undefined
+  const close = text[start] === '[' ? ']' : '}'
+  for (let end = text.lastIndexOf(close); end > start; end = text.lastIndexOf(close, end - 1)) {
+    try {
+      return JSON.parse(text.slice(start, end + 1))
+    } catch {}
+  }
+  return undefined
+}

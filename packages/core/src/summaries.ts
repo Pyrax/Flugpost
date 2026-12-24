@@ -1,4 +1,5 @@
-import { askFor, noUse } from './ai/ask.ts'
+import { noUse } from './ai/answer.ts'
+import { askFor } from './ai/ask.ts'
 import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
 import { hasBudget } from './ai/usage.ts'

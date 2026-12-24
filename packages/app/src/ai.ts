@@ -91,7 +91,8 @@ export function useConnect(provider: Provider) {
     change: (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch })),
     needsUrl,
     needsAccount,
-    takesKey: Boolean(provider.keyUrl) || provider.id === 'custom',
+    // LM Studio asks for a key only when its owner switched that on, so the field may stay empty.
+    takesKey: Boolean(provider.keyUrl) || ['custom', 'lm-studio'].includes(provider.id),
     /** What to do outside of the app first. */
     before: provider.keyUrl
       ? t(
@@ -101,9 +102,13 @@ export function useConnect(provider: Provider) {
         )
       : isHere && me?.host === 'server'
         ? t('It has to run on the server Flugpost runs on, not on the computer in front of you.')
-        : provider.downloadUrl
-          ? t('Install it, load a model in it and leave it running.')
-          : undefined,
+        : provider.id === 'lm-studio'
+          ? t(
+              'Install it and load a model with a context length of 16000 or more. Then open Developer in it and switch on “Start server”. If you do not see Developer, switch on the developer mode in its settings.',
+            )
+          : provider.downloadUrl
+            ? t('Install it, load a model in it and leave it running.')
+            : undefined,
     link: provider.keyUrl
       ? { url: provider.keyUrl, label: t('Get a key from {name}', { name: provider.name }) }
       : provider.downloadUrl

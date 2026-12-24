@@ -32,8 +32,13 @@ export interface Host {
   sendPush?(subscription: PushSubscription, payload: string): Promise<boolean>
 }
 
-/** OpenCode takes its limits from the environment and not as options. */
+/** Limits that these programs take from the environment and not as options. */
 export const programLimits = {
+  // Otherwise Claude Code reads the files that a text names with an @, also without any tools.
+  CLAUDE_CODE_DISABLE_ATTACHMENTS: '1',
+  // The rules of an agent come last, so they win over those the person gave to OpenCode.
+  OPENCODE_CONFIG_CONTENT:
+    '{"agent":{"flugpost":{"mode":"primary","prompt":"Follow the instructions in the message.","permission":{"*":"deny"}}}}',
   OPENCODE_PERMISSION: '{"*":"deny"}',
   OPENCODE_DISABLE_PROJECT_CONFIG: '1',
 }
