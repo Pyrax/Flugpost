@@ -70,23 +70,16 @@ export async function listSummaries(
 /** The beginning of a summary, for those who have not seen it yet. */
 export interface Teaser extends Omit<Summary, 'content' | 'sources' | 'model' | 'prompt'> {
   text: string
+  /** When it is too old to be shown. */
+  until: number
 }
 
-/** When the person last looked at the summaries, on any device. */
+/** When the newest summary was written that the person had in front of them, on any device. */
 const seenKey = 'summaries-seen'
 
-export async function seeSummaries(context: Context): Promise<void> {
-  const { db, userId, now } = context
-  const [seen = 0, newest] = await Promise.all([
-    readValue<number>(db, userId, seenKey),
-    first<{ at: number | null }>(
-      db,
-      `SELECT max(created_at) AS at FROM summaries WHERE user_id = ? AND deleted = 0 AND kind <> 'visit'`,
-      [userId],
-    ),
-  ])
-  // The clock of the device that wrote it may be ahead.
-  if ((newest?.at ?? 0) > seen) await saveValue(context, seenKey, Math.max(now(), newest?.at ?? 0))
+export async function seeSummaries(context: Context, upTo: number): Promise<void> {
+  const seen = await readValue<number>(context.db, context.userId, seenKey)
+  if (upTo > (seen ?? 0)) await saveValue(context, seenKey, upTo)
 }
 
 /**
@@ -97,10 +90,10 @@ export async function teaseSummary({ db, userId, now }: Context): Promise<Teaser
   const row = await first<Omit<Teaser, 'text'> & { content: string }>(
     db,
     `SELECT id, kind, topic, title, substr(content, 1, 2000) AS content, articles, starts_at AS startsAt, ends_at AS endsAt,
-      created_at AS createdAt FROM summaries WHERE user_id = ? AND deleted = 0 AND kind <> 'visit' AND model IS NOT NULL
+      created_at AS createdAt, created_at + CASE kind WHEN 'week' THEN 3 WHEN 'month' THEN 7 ELSE 1 END * ${day} AS until
+      FROM summaries WHERE user_id = ? AND deleted = 0 AND kind <> 'visit' AND model IS NOT NULL
       AND created_at > ifnull((SELECT CAST(value AS INTEGER) FROM settings WHERE user_id = ? AND key = '${seenKey}'), 0)
-      AND created_at > ? - CASE kind WHEN 'week' THEN 3 WHEN 'month' THEN 7 ELSE 1 END * ${day}
-      ORDER BY kind = 'topic', created_at DESC LIMIT 1`,
+      AND until > ? ORDER BY kind = 'topic', created_at DESC LIMIT 1`,
     [userId, userId, now()],
   )
   if (!row) return null

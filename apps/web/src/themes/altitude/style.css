@@ -157,6 +157,7 @@
     --ai: var(--on-scene);
     --line: color-mix(in oklab, var(--on-scene) 32%, transparent);
     --read: var(--on-scene-muted);
+    background: color-mix(in oklab, var(--scrim) 32%, transparent);
   }
   .briefing .prose {
     line-height: 1.5;

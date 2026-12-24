@@ -141,7 +141,7 @@ export function SummaryTeaser({
       <span className="teaser-kind">
         <ScrollText aria-hidden="true" /> {teaserName(kind)}
       </span>
-      <span className="story-title" lang={guessLanguage(text)}>
+      <span className="story-title" dir="auto" lang={guessLanguage(text)}>
         {title}
       </span>
       {read && <span className="sr-only">{t('Already read')}</span>}

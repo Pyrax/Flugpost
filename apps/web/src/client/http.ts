@@ -145,7 +145,6 @@ const kept = new Set([
   'summaries.list',
   'summaries.get',
   'summaries.visit',
-  'summaries.teaser',
   'plugins.list',
   'accounts.me',
   'ai.state',

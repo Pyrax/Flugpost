@@ -123,7 +123,8 @@ export interface Stories {
   /** The newest articles alone would hide the story of the morning from someone with many feeds. */
   top: Output<'articles.top'>
   sections: Output<'articles.sections'>
-  teaser: Teaser | null
+  /** Unknown when it could not be asked for. */
+  teaser: Teaser | null | undefined
 }
 type Pages = InfiniteData<Stories['page']>
 type Section = Stories['sections'][number]
@@ -138,7 +139,7 @@ export async function readStories(client: Client): Promise<Stories> {
     client.call('articles.list', homeInput),
     client.call('articles.sections', sectionsInput),
     // The stories do not wait for it, nor for a server that does not know it yet.
-    client.call('summaries.teaser', {}).catch(() => null),
+    client.call('summaries.teaser', {}).catch(() => undefined),
   ])
   return { page, top, sections, teaser }
 }
@@ -158,7 +159,8 @@ export function showStories({ page, top, sections, teaser }: Stories): void {
   cache.build(queries, { queryKey: topKey, initialData: top })
   // What was kept by an older version does not have them.
   cache.build(queries, { queryKey: sectionsKey, initialData: sections ?? [] })
-  cache.build(queries, { queryKey: teaserKey, initialData: teaser ?? null })
+  const isFresh = teaser && teaser.until > Date.now()
+  cache.build(queries, { queryKey: teaserKey, initialData: isFresh ? teaser : null })
   cache.build(queries, {
     queryKey: listKey,
     initialData: { pages: [page], pageParams: [undefined] },
@@ -284,7 +286,8 @@ export async function checkHome(client: Client): Promise<void> {
     ...(queries.getQueryData<Stories['top']>(topKey) ?? []),
     ...(queries.getQueryData<Stories['sections']>(sectionsKey)?.flatMap(storiesOf) ?? []),
   ])
-  const { page, top, sections } = await readStories(client)
+  const { page, top, sections, teaser } = await readStories(client)
+  if (teaser !== undefined) showTeaser(teaser)
   const rows = new Map(
     [...sections.flatMap(storiesOf), ...top, ...page.articles].map((article) => [
       article.id,
@@ -320,16 +323,34 @@ export const reloadHome = () =>
     [listKey, topKey, sectionsKey].map((queryKey) => queries.invalidateQueries({ queryKey })),
   )
 
-/** Someone looks at the summaries. The teaser on Home stays until the next visit, like an article that was read. */
-export async function seeSummaries(client: Client): Promise<void> {
-  queries.setQueryData<HomeModel['teaser']>(teaserKey, (old) => old && { ...old, read: true })
-  await client.call('summaries.see', {}).catch(() => {})
+/**
+ * Takes in what the engine says about the newest summary while the page is open. One that was seen stays until the next
+ * visit, like an article that was read, because everything below would move up without it.
+ */
+const showTeaser = (now: Teaser | null) =>
+  queries.setQueryData<HomeModel['teaser']>(teaserKey, (old) =>
+    now && now.id !== old?.id ? now : old && { ...old, read: old.read || !now },
+  )
+
+/** Someone has these summaries in front of them. */
+export async function seeSummaries(client: Client, summaries: Summary[]): Promise<void> {
+  if (summaries.length === 0) return
+  const upTo = Math.max(...summaries.map(({ createdAt }) => createdAt))
+  queries.setQueryData<HomeModel['teaser']>(
+    teaserKey,
+    (old) => old && { ...old, read: old.read || old.createdAt <= upTo },
+  )
+  await client.call('summaries.see', { upTo }).catch(() => {})
 }
+
+/** A summary was deleted, and its teaser would lead nowhere. */
+export const dropTeaser = (id: string) =>
+  queries.setQueryData<HomeModel['teaser']>(teaserKey, (old) => (old?.id === id ? null : old))
 
 /** The stories that someone looks at on Home. */
 export function isOnHome({ queryKey }: Query): boolean {
   const key = hashKey(queryKey)
-  if (![listKey, topKey, sectionsKey].some((ours) => key === hashKey(ours))) return false
+  if (![listKey, topKey, sectionsKey, teaserKey].some((ours) => key === hashKey(ours))) return false
   // A list that begins with the oldest articles cannot offer new ones, so they appear among the top stories.
   const settings = queries.getQueryData<Settings>(['settings.get', {}])
   if (key === hashKey(topKey) && settings?.order === 'oldest') return false

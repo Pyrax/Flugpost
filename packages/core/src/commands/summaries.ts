@@ -65,8 +65,8 @@ const teaser = command({
 const see = command({
   summary: 'Record that someone looked at the summaries',
   effect: 'write',
-  input: z.object({}),
-  run: seeSummaries,
+  input: z.object({ upTo: z.number().describe('When the newest one of them was written') }),
+  run: (context, { upTo }) => seeSummaries(context, upTo),
 })
 
 const remove = command({

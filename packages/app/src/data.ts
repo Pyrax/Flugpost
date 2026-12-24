@@ -351,9 +351,9 @@ export function useLiveUpdates(
             return !isStaying
           },
         })
-        // Data from other devices always comes with these two.
-        if (isHeldBack && (topics.has('settings') || topics.has('rules')))
-          void check?.(client).catch(() => {})
+        // Data from other devices always comes with the first two.
+        const isForeign = topics.has('settings') || topics.has('rules') || topics.has('summaries')
+        if (isHeldBack && isForeign) void check?.(client).catch(() => {})
       }),
     [client, stays, check],
   )

@@ -78,7 +78,12 @@ test('the stories stay while someone reads them', async () => {
   vi.setSystemTime(start + 40 * 60_000)
   pass(40)
   unpackFront((await packFront(client)).text)
-  expect(isKept().toSorted()).toEqual(['articles.list', 'articles.sections', 'articles.top'])
+  expect(isKept().toSorted()).toEqual([
+    'articles.list',
+    'articles.sections',
+    'articles.top',
+    'summaries.teaser',
+  ])
 
   pages[feed] = rss('Alpha', [
     { title: 'Three', age: 0 },
@@ -143,14 +148,22 @@ test('the newest summary is there from the start, and once it was seen it leaves
     [start],
   )
   const teaser = () => queries.getQueryData<HomeModel['teaser']>(['summaries.teaser', {}])
-  unpackFront((await packFront(client)).text)
+  const { text } = await packFront(client)
+  unpackFront(text)
   expect(teaser()).toMatchObject({ id: 'today', text: 'Trains led the day.' })
 
-  await seeSummaries(client)
+  await seeSummaries(client, await client.call('summaries.list', {}))
   expect(teaser()).toMatchObject({ id: 'today', read: true })
+  // Something else arrives while the page is open. Nothing moves up under the finger.
   await checkHome(client)
   expect(teaser()).toMatchObject({ id: 'today', read: true })
   await renewHome(client)
+  expect(teaser()).toBeNull()
+
+  // What was kept for the next start may be too old by then.
+  queries.clear()
+  vi.setSystemTime(start + 25 * 3_600_000)
+  unpackFront(text)
   expect(teaser()).toBeNull()
 })
 

@@ -742,13 +742,13 @@ test('Home tells about the newest summary until somebody has looked at the summa
   pass(3 * 24 * 60)
   expect(await shown()).toBeUndefined()
 
+  // Two devices: what was on one of them does not count as seen when only the other one had it.
   await write('next', 'day', 24 * 4)
-  expect(await shown()).toBe('next')
-  await client.call('summaries.see', {})
+  await write('later', 'day', 24 * 4 + 0.1)
+  await client.call('summaries.see', { upTo: start + 24 * 4 * hour })
+  expect(await shown()).toBe('later')
+  await client.call('summaries.see', { upTo: start + (24 * 4 + 0.1) * hour })
   expect(await shown()).toBeUndefined()
-  // The clock of the device that wrote this one is ahead.
-  await write('after', 'day', 24 * 4 + 2)
-  expect(await shown()).toBe('after')
-  await client.call('summaries.see', {})
+  await client.call('summaries.see', { upTo: start })
   expect(await shown()).toBeUndefined()
 })
