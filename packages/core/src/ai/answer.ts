@@ -34,12 +34,18 @@ export interface Question {
   /** The first word is all that counts, so the rest may be cut off. */
   isBrief?: boolean
   onText?(chunk: string): void
+  /** The service is still at work, also when it only thinks. */
+  onSign?(): void
+  /** Nobody waits for the answer any more. */
+  signal?: AbortSignal
 }
 
 export interface Answer {
   text: string
   calls: ToolCall[]
   usage: Usage
+  /** It was not finished when it reached the longest length. */
+  isCut?: boolean
   raw?: { model: string; content: unknown }
 }
 
@@ -92,7 +98,9 @@ const meanings: [status: number[], words: RegExp, text: string][] = [
   [[429], /^/, 'The AI service is busy or its free limit is reached. Try again later.'],
 ]
 
-export const brokenOff = 'The AI service broke off its answer. Try again.'
+/** The connection is the problem and not the question, so the same one may work a moment later. */
+const ofConnection = (text: string) => new UserError(text, 503)
+export const brokenOff = () => ofConnection('The AI service broke off its answer. Try again.')
 
 /** Sends a question to a service, and tells in words when it does not get there. */
 export async function send({ host }: System, url: string, init: RequestInit): Promise<Response> {
@@ -100,7 +108,7 @@ export async function send({ host }: System, url: string, init: RequestInit): Pr
     return await host.fetch(url, init)
   } catch (error) {
     if (error instanceof UserError) throw error
-    throw new UserError('The AI service could not be reached.')
+    throw ofConnection('The AI service could not be reached.')
   }
 }
 

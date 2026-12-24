@@ -1,4 +1,4 @@
-import type { ArticleRow, Client, Output, Settings, Summary } from '@flugpost/core'
+import type { ArticleRow, Client, Output, Settings, Summary, Teaser } from '@flugpost/core'
 import { hashKey, type InfiniteData, type Query } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import {
@@ -32,6 +32,8 @@ export interface HomeModel {
   alerts: ArticleRow[]
   /** Empty when there is none, and unknown while the AI may still write it. */
   briefing: Summary | null | undefined
+  /** The newest summary, when nobody had seen it before this visit. */
+  teaser: Seen<Teaser> | null
   outletOf(article: ArticleRow): string | undefined
   /** Came since the last visit, whether it was read by now or not. */
   isNew(article: ArticleRow): boolean
@@ -43,6 +45,8 @@ export interface HomeModel {
   /** Every story of the page by its id, for whoever reads one after the other. */
   ids: string[]
 }
+
+type Seen<What> = What & { read?: boolean }
 
 export interface HomeSection {
   /** The id of the folder. */
@@ -60,6 +64,7 @@ const topKey = ['articles.top', {}] as const
 const sectionsInput = { limit: 8 } as const
 const sectionsKey = ['articles.sections', sectionsInput] as const
 const countsKey = ['home.get', {}] as const
+const teaserKey = ['summaries.teaser', {}] as const
 const hour = 3_600_000
 
 export const outletCount = (article: ArticleRow) =>
@@ -118,6 +123,8 @@ export interface Stories {
   /** The newest articles alone would hide the story of the morning from someone with many feeds. */
   top: Output<'articles.top'>
   sections: Output<'articles.sections'>
+  /** Unknown when it could not be asked for. */
+  teaser: Teaser | null | undefined
 }
 type Pages = InfiniteData<Stories['page']>
 type Section = Stories['sections'][number]
@@ -127,12 +134,14 @@ type Counts = Output<'home.get'>
 const storiesOf = ({ articles }: { articles: ArticleRow[] }) => articles
 
 export async function readStories(client: Client): Promise<Stories> {
-  const [top, page, sections] = await Promise.all([
+  const [top, page, sections, teaser] = await Promise.all([
     client.call('articles.top', {}),
     client.call('articles.list', homeInput),
     client.call('articles.sections', sectionsInput),
+    // The stories do not wait for it, nor for a server that does not know it yet.
+    client.call('summaries.teaser', {}).catch(() => undefined),
   ])
-  return { page, top, sections }
+  return { page, top, sections, teaser }
 }
 
 /** The pictures that the page begins with, so that they are there before someone opens it. */
@@ -145,11 +154,13 @@ export const firstPhotos = ({ page, top }: Pick<Stories, 'page' | 'top'>): strin
 let isEarly = false
 
 /** Shows the stories of the last time, before the engine is there. */
-export function showStories({ page, top, sections }: Stories): void {
+export function showStories({ page, top, sections, teaser }: Stories): void {
   const cache = queries.getQueryCache()
   cache.build(queries, { queryKey: topKey, initialData: top })
   // What was kept by an older version does not have them.
   cache.build(queries, { queryKey: sectionsKey, initialData: sections ?? [] })
+  const isFresh = teaser && teaser.until > Date.now()
+  cache.build(queries, { queryKey: teaserKey, initialData: isFresh ? teaser : null })
   cache.build(queries, {
     queryKey: listKey,
     initialData: { pages: [page], pageParams: [undefined] },
@@ -174,12 +185,13 @@ export async function renewHome(client: Client): Promise<void> {
   const old = queries.getQueryData<Pages>(listKey)
   if (!old) return
   renewedAt = Date.now()
-  const [{ page, top, sections }, counts] = await Promise.all([
+  const [{ page, top, sections, teaser }, counts] = await Promise.all([
     readStories(client),
     client.call('home.get', {}),
   ])
   begun = { since: counts.since }
   queries.setQueryData(countsKey, counts)
+  queries.setQueryData(teaserKey, teaser)
   queries.setQueryData(sectionsKey, sections)
   // A folder may have come to the page while these answers were on their way.
   void fillSections(client)?.catch(() => {})
@@ -236,6 +248,7 @@ export function prepareHome(client: Client, isReturn: boolean): Promise<unknown>
     prepareData(client, 'articles.top'),
     prepareSections(client),
     prepareData(client, 'home.get'),
+    prepareData(client, 'summaries.teaser'),
     prepareData(client, 'notices.list'),
   ])
 }
@@ -273,7 +286,8 @@ export async function checkHome(client: Client): Promise<void> {
     ...(queries.getQueryData<Stories['top']>(topKey) ?? []),
     ...(queries.getQueryData<Stories['sections']>(sectionsKey)?.flatMap(storiesOf) ?? []),
   ])
-  const { page, top, sections } = await readStories(client)
+  const { page, top, sections, teaser } = await readStories(client)
+  if (teaser !== undefined) showTeaser(teaser)
   const rows = new Map(
     [...sections.flatMap(storiesOf), ...top, ...page.articles].map((article) => [
       article.id,
@@ -309,10 +323,34 @@ export const reloadHome = () =>
     [listKey, topKey, sectionsKey].map((queryKey) => queries.invalidateQueries({ queryKey })),
   )
 
+/**
+ * Takes in what the engine says about the newest summary while the page is open. One that was seen stays until the next
+ * visit, like an article that was read, because everything below would move up without it.
+ */
+const showTeaser = (now: Teaser | null) =>
+  queries.setQueryData<HomeModel['teaser']>(teaserKey, (old) =>
+    now && now.id !== old?.id ? now : old && { ...old, read: old.read || !now },
+  )
+
+/** Someone has these summaries in front of them. */
+export async function seeSummaries(client: Client, summaries: Summary[]): Promise<void> {
+  if (summaries.length === 0) return
+  const upTo = Math.max(...summaries.map(({ createdAt }) => createdAt))
+  queries.setQueryData<HomeModel['teaser']>(
+    teaserKey,
+    (old) => old && { ...old, read: old.read || old.createdAt <= upTo },
+  )
+  await client.call('summaries.see', { upTo }).catch(() => {})
+}
+
+/** A summary was deleted, and its teaser would lead nowhere. */
+export const dropTeaser = (id: string) =>
+  queries.setQueryData<HomeModel['teaser']>(teaserKey, (old) => (old?.id === id ? null : old))
+
 /** The stories that someone looks at on Home. */
 export function isOnHome({ queryKey }: Query): boolean {
   const key = hashKey(queryKey)
-  if (![listKey, topKey, sectionsKey].some((ours) => key === hashKey(ours))) return false
+  if (![listKey, topKey, sectionsKey, teaserKey].some((ours) => key === hashKey(ours))) return false
   // A list that begins with the oldest articles cannot offer new ones, so they appear among the top stories.
   const settings = queries.getQueryData<Settings>(['settings.get', {}])
   if (key === hashKey(topKey) && settings?.order === 'oldest') return false
@@ -335,6 +373,7 @@ export function useHome(
   const { data: counts } = useData('home.get')
   const from = sinceOf(counts)
   const { data: visit, isError: hasNoVisit } = useData('summaries.visit')
+  const { data: teaser } = useData('summaries.teaser')
   const { data: feeds } = useData('feeds.list')
   const { data: notices } = useData('notices.list')
   const { data: settings } = useData('settings.get')
@@ -437,6 +476,7 @@ export function useHome(
     alerts: latest.filter(({ id }) => alertIds.has(id) && !chosen.read.has(id)),
     // Without a text there will be none in this visit, and the page needs no room for it.
     briefing: (visit ? !visit.content : hasNoVisit) ? null : visit,
+    teaser: (settings?.digests.home && teaser) || null,
     outletOf: ({ feedId }) => outlets.get(feedId),
     isNew,
     isAlert: ({ id }) => alertIds.has(id),

@@ -13,6 +13,7 @@ import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMark
 import { t } from './language.ts'
 import { listenToArticle } from './speech.ts'
 import { store } from './store.ts'
+import { translateRest } from './translation.ts'
 
 /** Opening an article marks it as read, also when someone moves on before it is on the screen. */
 export function useReadOnOpen(id: string) {
@@ -66,6 +67,7 @@ export async function loadWhole(
     const note = t('The website does not offer more text than the feed.')
     const isMissed = !whole.full && isAwaited()
     remember(id, isMissed ? { isLoading: false, byHand: true, note } : undefined)
+    if (whole.full) void translateRest(client, id)
     return whole
   } catch (error) {
     remember(id, { isLoading: false, byHand: isAwaited(), note: messageOf(error) })
@@ -112,6 +114,8 @@ export async function readAloud(client: Client, article: Article): Promise<void>
   listenToArticle(whole ?? article)
 }
 
+const isFresh = ({ isLoading, at }: Asked) => isLoading || at > Date.now() - 10 * 60_000
+
 /**
  * Many feeds send only a teaser. The rest comes from the website by itself, or on demand for people who want it so.
  * Where the website has no more, nobody is offered anything or told so, unless they ask.
@@ -120,6 +124,8 @@ export function useWholeArticle(article: Article): {
   state: 'here' | 'offered' | 'loading' | 'refused'
   /** Loading that nobody started. It has no button that could show it. */
   isComing: boolean
+  /** The website is asked, or soon will be, with or without a word about it. */
+  isBusy: boolean
   /** Why there is not more. */
   note?: string
   canAsk: boolean
@@ -131,7 +137,7 @@ export function useWholeArticle(article: Article): {
   const { data: feeds } = useData('feeds.list')
   const { id, url, full, more, excerpt, content } = article
   const last = asked.use().get(id)
-  const answer = last && (last.isLoading || last.at > Date.now() - 10 * 60_000) ? last : undefined
+  const answer = last && isFresh(last) ? last : undefined
 
   const isShort = isTeaser(article)
   const isEmpty = useMemo(
@@ -148,11 +154,12 @@ export function useWholeArticle(article: Article): {
 
   const isLikely = more === 'likely'
   const hasButton = isKnown && isShort && isLikely && !isAutomatic
+  const isAsked = isWanted || Boolean(answer?.isLoading)
   // Where more is unlikely, it is looked for without a word.
   const isShown = isLikely || answer?.byHand
   const state = full
     ? 'here'
-    : isShown && (isWanted || answer?.isLoading)
+    : isShown && isAsked
       ? 'loading'
       : isShown && answer?.note
         ? 'refused'
@@ -162,6 +169,7 @@ export function useWholeArticle(article: Article): {
   return {
     state,
     isComing: state === 'loading' && !hasButton,
+    isBusy: !isKnown || isAsked,
     note: answer?.note,
     canAsk: isShort && state !== 'loading',
     load: () => loadWhole(client, id, true),

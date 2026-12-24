@@ -1,7 +1,7 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import type { DeviceAi } from '../src/ai/device.ts'
+import { fieldIn } from '../src/ai/draft.ts'
 import { isForeign } from '../src/ai/language.ts'
-import { fieldIn } from '../src/ai/rewrite.ts'
 import type { EngineEvent, Host } from '../src/index.ts'
 import { type Item, rss, setup } from './setup.ts'
 
@@ -15,23 +15,35 @@ const items: Item[] = [
   { title: 'Strecke gesperrt', text: german.repeat(3), age: 2 },
 ]
 
+/** `break`: the connection is lost after these words. `cut`: they are as many as the model may write. */
+type Reply = string | { content: string; end: 'break' | 'cut' }
+
 /** An AI that writes its answer in small pieces, as services do. `answers` gets every question. */
-function slowAi(reply: (system: string, text: string) => string | Promise<string>) {
-  const asked: { system: string; text: string }[] = []
+function slowAi(reply: (system: string, text: string) => Reply | Promise<Reply>) {
+  const asked: { system: string; text: string; before?: string }[] = []
   const fetch: Host['fetch'] = async (url, init) => {
     if (url.endsWith('/models')) return Response.json({ data: [{ id: 'small' }] })
     const { messages, stream } = JSON.parse(String(init?.body))
-    const [system, text] = messages.map(({ content }: { content: string }) => content)
-    asked.push({ system, text })
-    const content = await reply(system, text)
+    const [system, text, before] = messages.map(({ content }: { content: string }) => content)
+    asked.push({ system, text, before })
+    const answer = await reply(system, text)
+    const { content, end } = typeof answer === 'string' ? { content: answer } : answer
     if (!stream) return Response.json({ choices: [{ message: { content } }] })
     const pieces = content.match(/[\s\S]{1,7}/g) ?? []
-    const lines = pieces.map(
-      (piece) => `data: ${JSON.stringify({ choices: [{ delta: { content: piece } }] })}\n\n`,
-    )
-    return new Response(`${lines.join('')}data: [DONE]\n\n`, {
-      headers: { 'Content-Type': 'text/event-stream' },
+    const choices = [
+      ...pieces.map((piece) => ({ delta: { content: piece } })),
+      ...(end === 'cut' ? [{ delta: {}, finish_reason: 'length' }] : []),
+    ]
+    const lines = choices.map((choice) => `data: ${JSON.stringify({ choices: [choice] })}\n\n`)
+    const body = new ReadableStream({
+      pull(stream) {
+        const line = lines.shift()
+        if (line) stream.enqueue(new TextEncoder().encode(line))
+        else if (end === 'break') stream.error(new TypeError('terminated'))
+        else stream.close()
+      },
     })
+    return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
   }
   return { fetch, asked }
 }
@@ -162,42 +174,119 @@ test('leaves a version alone that the person asked for in the meantime', async (
   expect((await work).change?.content).toBe('- Das Bad schließt')
 })
 
-test('says why a translation stopped, and begins anew when asked again', async () => {
+test('says why a translation stopped, and goes on where it broke off', async () => {
+  const half = translated.slice(0, translated.indexOf('Für die') + 5)
+  let next: () => Reply = () => ({ content: half, end: 'break' })
   let isDown = true
-  let isCut = false
-  const ai = slowAi(() => translated)
+  const ai = slowAi(() => next())
   const fetch: Host['fetch'] = async (url, init) => {
     if (isDown && url.endsWith('/completions')) throw new TypeError('fetch failed')
-    const { body, headers } = await ai.fetch(url, init)
-    if (!isCut) return new Response(body, { headers })
-    const whole = await new Response(body).text()
-    let isRead = false
-    const half = new ReadableStream({
-      pull(line) {
-        if (isRead) line.error(new TypeError('terminated'))
-        else line.enqueue(new TextEncoder().encode(whole.slice(0, whole.length * 0.7)))
-        isRead = true
-      },
-    })
-    return new Response(half, { headers })
+    return ai.fetch(url, init)
   }
   const { client, read, translate, texts } = await withArticles({ fetch })
   await client.call('settings.update', {
     ai: { language: 'German', articles: true, titles: 'never' },
   })
   await client.call('ai.connect', connect)
-  await expect(translate('Pool closes')).rejects.toThrow('could not be reached')
-  expect(await read('Pool closes')).toMatchObject({
-    title: 'Pool closes',
-    translateInto: 'German',
+  const used = async () => (await client.call('ai.state', {})).used
+  await expect(translate('Pool closes')).rejects.toMatchObject({
+    message: 'The AI service could not be reached.',
+    status: 503,
   })
+  expect(await read('Pool closes')).toMatchObject({ title: 'Pool closes' })
+  expect(await used()).toBe(0)
+
   isDown = false
-  isCut = true
-  await expect(translate('Pool closes')).rejects.toThrow('broke off')
-  expect(texts()[0]).toBe(paragraphs[0])
+  await expect(translate('Pool closes')).rejects.toMatchObject({ status: 503 })
+  const shown = paragraphs.slice(0, 2).join('\n\n')
+  expect(texts().at(-1)).toBe(shown)
   expect(await read('Pool closes')).toMatchObject({ translateInto: 'German' })
-  isCut = false
+  // What broke off was written and is paid for.
+  expect(await used()).toBeGreaterThan(100)
+
+  // The next answer would say it in other words, but only the rest of it counts.
+  const before = texts().length
+  next = () => JSON.stringify({ title: 'Bad zu', text: 'Es fehlt an Geld.' })
+  const { title, change } = await translate('Pool closes')
+  expect(ai.asked.at(-1)?.before).toBe(JSON.stringify({ text: shown }))
+  expect(change?.content).toBe(`${shown}\n\nEs fehlt an Geld.`)
+  expect(title).toBe('Schwimmbad schließt')
+  for (const text of texts().slice(before)) expect(text.startsWith(shown)).toBe(true)
+})
+
+test('goes on when a model reaches its longest answer, and never saves half an article', async () => {
+  const replies: Reply[] = [
+    { content: translated.slice(0, translated.indexOf('Für die') + 5), end: 'cut' },
+    // Some begin anew, although they are asked not to.
+    translated,
+  ]
+  const { fetch, asked } = slowAi(() => replies.shift() ?? '')
+  const { client, read, translate } = await withArticles({ fetch })
+  await client.call('settings.update', {
+    ai: { language: 'German', articles: true, titles: 'never' },
+  })
+  await client.call('ai.connect', connect)
   expect((await translate('Pool closes')).change?.content).toBe(paragraphs.join('\n\n'))
+  expect(asked).toHaveLength(2)
+
+  // Without a single finished paragraph, nothing would ever come of it.
+  await client.call('settings.update', { ai: { language: 'Dutch' } })
+  replies.push({ content: '{"text": "Het zwembad', end: 'cut' })
+  await expect(translate('Strecke gesperrt')).rejects.toThrow('no usable answer')
+  replies.push('{"text": "Een "zwembad" sluit"}')
+  await expect(translate('Strecke gesperrt')).rejects.toThrow('no usable answer')
+  expect((await read('Strecke gesperrt')).change).toBeUndefined()
+})
+
+test('takes no title that a quotation mark has cut off, and none that stays the same', async () => {
+  const replies = [
+    `{"title": "Rat nennt Bad „gefährlich" und schließt es", "text": "${paragraphs.join('\\n\\n').replaceAll('"', '')}"}`,
+    JSON.stringify({ title: 'Pool closes', text: paragraphs.join('\n\n') }),
+  ]
+  const { fetch } = slowAi(() => replies.shift() ?? '')
+  const { client, read, translate, texts } = await withArticles({ fetch })
+  await client.call('settings.update', {
+    ai: { language: 'German', articles: true, titles: 'never' },
+  })
+  await client.call('ai.connect', connect)
+  await expect(translate('Pool closes')).rejects.toThrow('no usable answer')
+  expect((await read('Pool closes')).change).toBeUndefined()
+  expect(texts()).toEqual([])
+  const { ai, change } = await translate('Pool closes')
+  expect(ai.title).toBe(false)
+  expect(change?.content).toBe(paragraphs.join('\n\n'))
+})
+
+test('translates the rest below a teaser when someone loads the whole article', async () => {
+  const [first = '', ...others] = [
+    'The council of the city has said that it will close the old pool in the spring of next year.',
+    'Cracks were found in the roof. Engineers said that they had grown, and that it was not safe.',
+    'The repair would cost four million pounds, which the council does not have at the moment.',
+  ]
+  const more = Array.from({ length: 6 }, () => others).flat()
+  const { fetch, asked } = slowAi((_, text) =>
+    JSON.stringify({ title: 'Bad zu', text: text.includes('Cracks') ? 'Der Rest.' : 'Anfang.' }),
+  )
+  const page = `<html><body><article>${[first, ...more].map((one) => `<p>${one}</p>`).join('')}</article></body></html>`
+  const { client, pages, translate, idOf, texts } = await withArticles({ fetch }, [
+    { title: 'Pool', text: `<p>${first}</p>` },
+  ])
+  await client.call('settings.update', {
+    wholeArticles: false,
+    ai: { language: 'German', articles: true, titles: 'never' },
+  })
+  await client.call('ai.connect', connect)
+  // It loads nothing by itself.
+  expect((await translate('Pool')).change?.content).toBe('Anfang.')
+  pages['https://site.example/Pool'] = page
+  const id = idOf('Pool')
+  const whole = await client.call('articles.loadFull', { id })
+  expect(whole).toMatchObject({ full: true, change: { content: 'Anfang.' } })
+  const { change } = await client.call('articles.translate', { id, rest: true })
+  expect(change?.content).toBe('Anfang.\n\nDer Rest.')
+  expect(asked).toHaveLength(2)
+  expect(asked[1]?.text).not.toContain('close the old pool')
+  for (const text of texts()) expect('Anfang.\n\nDer Rest.'.startsWith(text)).toBe(true)
 })
 
 test('translates a long article to its end, part by part', async () => {
@@ -232,7 +321,7 @@ test('gives a model less Japanese at once, because its translation is much longe
   expect(Math.max(...asked.map(({ text }) => text.length))).toBeLessThan(5000)
 })
 
-test('a phone shows each part, stops for the next article and goes on later', async () => {
+test('a phone shows each part, stops when someone leaves and goes on later', async () => {
   const asked: string[] = []
   let onAsk = async (_: string) => {}
   const deviceAi: DeviceAi = {
@@ -241,52 +330,73 @@ test('a phone shows each part, stops for the next article and goes on later', as
     load: async () => {},
     stayAwake: async () => {},
     async ask({ system, text }) {
-      asked.push(text)
+      asked.push(system.includes('main points') ? 'points' : text)
       await onAsk(text)
       return { text: system.includes('Say this title') ? 'Das Bad' : `Teil ${text.length}.` }
     },
   }
-  const { client, translate, texts, read } = await withArticles({ kind: 'phone', deviceAi }, [
+  const { client, translate, texts, read, idOf } = await withArticles({ kind: 'phone', deviceAi }, [
     { title: 'Pool', text: english.repeat(70) },
     { title: 'Other pool', text: english, age: 2 },
   ])
   await client.call('settings.update', { ai: { language: 'German', articles: true } })
   await client.call('ai.useDevice', {})
-  let other: Promise<unknown> | undefined
   onAsk = async (text) => {
-    if (asked.length === 3) other = translate('Other pool')
+    if (asked.length === 3) await client.call('articles.leave', { id: idOf('Pool') })
     if (text === 'Pool') expect((await read('Pool')).title).toBe('Pool')
   }
-  await expect(translate('Pool')).rejects.toThrow('only answers while Flugpost is open')
-  await other
-  expect((await read('Other pool')).change?.content).toBe(`Teil ${english.length - 7}.`)
+  await expect(translate('Pool')).rejects.toMatchObject({ status: 409 })
+  expect((await translate('Other pool')).change?.content).toBe(`Teil ${english.length - 7}.`)
   expect(await read('Pool')).toMatchObject({ title: 'Das Bad', translateInto: 'German' })
   expect(texts().map((text) => text.split('\n\n').length)).toEqual([1, 2])
 
-  // The title and what is finished are not asked for again.
-  const before = asked.length
-  const { change } = await translate('Pool')
-  expect(asked.length - before).toBe(1)
+  // What someone asks for comes first. The title and what is finished are not asked for again.
+  asked.length = 0
+  const slow = Promise.withResolvers<void>()
+  onAsk = () => (asked.length === 1 ? slow.promise : Promise.resolve())
+  const points = client.call('articles.rewrite', { id: idOf('Other pool'), style: 'points' })
+  await vi.waitFor(() => expect(asked).toEqual(['points']))
+  const work = translate('Pool')
+  await new Promise((done) => setTimeout(done, 50))
+  expect(asked).toEqual(['points'])
+  slow.resolve()
+  await points
+  const { change } = await work
+  expect(asked).toHaveLength(2)
   expect(change?.content?.split('\n\n')).toHaveLength(3)
-  expect(change?.content?.startsWith(texts().at(-1) ?? '?')).toBe(true)
+  expect(change?.content?.startsWith(texts()[0] ?? '?')).toBe(true)
 })
 
 test('knows when a text is surely in another language, and says no in doubt', () => {
   const japanese = '新しい鉄道が開通しました。多くの人々が駅に集まりました。'.repeat(20)
   const finnish =
     'Hallitus esitti torstaina uuden talousarvion, jonka mukaan verot laskevat ensi vuonna. Oppositio arvosteli esitystä voimakkaasti ja vaati muutoksia sosiaaliturvaan sekä koulutukseen.'
+  const hungarian =
+    'Januártól drágul a vasúti közlekedés. A tárca szerint az áremelésre a megnövekedett költségek miatt van szükség, a kormány a jövő héten dönt a részletekről.'
+  const slovak =
+    'Vláda na stredajšom rokovaní schválila návrh štátneho rozpočtu na budúci rok. Minister povedal, že sa deficit zníži a že viac peňazí pôjde do zdravotníctva.'
   for (const [isIt, text, declared, language] of [
     [true, japanese, null, 'German'],
     [true, japanese, 'ja', 'German'],
     [false, japanese, 'ja', '日本語'],
     [false, japanese, null, 'Japanese'],
-    [true, finnish, null, 'English'],
+    [true, finnish, 'fi', 'English'],
+    // It is not in the language of the list, but nobody says in which one it is.
+    [false, finnish, null, 'English'],
+    [false, finnish, 'en-US', 'suomi'],
+    [false, 'Fixed a crash. Added dark mode. Faster start. '.repeat(5), null, 'English'],
+    [true, hungarian, 'hu', 'English'],
+    [false, slovak, null, 'Slovak'],
     [false, finnish, null, 'Finnish'],
     [true, english, null, 'Finnish'],
     [false, german, null, 'Deutsch'],
     // Feeds declare something wrong now and then.
     [false, german, 'en-US', 'German'],
     [false, german, 'hr', 'German'],
+    [false, german, 'de', 'Hochdeutsch'],
+    [true, german, 'de', 'Español de México'],
+    [false, english, 'en', 'Plain English'],
+    [false, german, 'de', 'Klingon'],
     [false, english, 'en-GB', 'English (US)'],
     [false, 'Update dringend empfohlen', null, 'German'],
     [false, 'Regjeringen la fram et nytt forslag, og det er ikke klart.', 'nb-NO', 'Norwegian'],
@@ -295,7 +405,7 @@ test('knows when a text is surely in another language, and says no in doubt', ()
 })
 
 test('reads a text in JSON that is still being written', () => {
-  expect(fieldIn('{"title": "Ein \\"Bad\\""', 'title')).toEqual({
+  expect(fieldIn('{"title": "Ein \\"Bad\\"", "text": "', 'title')).toEqual({
     text: 'Ein "Bad"',
     isWhole: true,
   })

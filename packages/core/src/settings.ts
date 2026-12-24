@@ -157,6 +157,12 @@ const settingsSchema = z.object({
         .default([])
         .describe('A daily summary for each of these topics'),
       notify: z.boolean().default(true),
+      home: z
+        .boolean()
+        .default(true)
+        .describe(
+          'The front page shows the beginning of the newest one by an AI until it was seen',
+        ),
     })
     .prefault({})
     .describe('Summaries written on a schedule'),
