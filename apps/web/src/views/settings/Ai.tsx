@@ -54,7 +54,7 @@ const privacyIcons: Record<Provider['privacy'], ReactNode> = {
 
 const Privacy = ({ kind }: { kind: Provider['privacy'] }) => (
   <span
-    className={`inline-flex items-center gap-1.5 text-sm [&_svg]:size-4 ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
+    className={`inline-flex items-center gap-1.5 text-sm [&_svg]:size-4 [&_svg]:flex-none ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
   >
     {privacyIcons[kind]} {t(privacyTexts[kind])}
   </span>
@@ -316,7 +316,7 @@ function PickModel({
             )}
           </>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           {choice.isOn && (
             <Button onClick={async () => (await choice.switchOff()) && onClose()}>
               {t('Switch off')}

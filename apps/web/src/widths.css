@@ -166,6 +166,10 @@ body:has([data-kind="welcome"]) .toasts {
   .speech {
     inset-block-end: calc(4.5rem + var(--inset-bottom));
   }
+  /* Above the tabs and the field for the next question. */
+  body:has(.chat-panel, [data-view="chat"]) .toasts {
+    inset-block-end: calc(9.25rem + var(--inset-bottom));
+  }
   .speech {
     inset-inline: 1rem;
   }

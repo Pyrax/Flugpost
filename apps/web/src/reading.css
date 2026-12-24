@@ -155,9 +155,10 @@
   color: var(--alert);
   font-weight: 600;
 }
+/* With large letters or on a small phone, the words need the room more than the photo. */
 .row .photo {
-  width: 5.75rem;
-  height: 4.1rem;
+  width: min(5.75rem, 26vw, 100px);
+  aspect-ratio: 7 / 5;
   margin-inline-start: 1rem;
   border-radius: var(--radius);
 }

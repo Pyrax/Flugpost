@@ -379,7 +379,7 @@
   height: 100%;
 }
 /* Messages would lie on the field for the next question. */
-body:has(.chat-panel) .toasts {
+body:has(.chat-panel, [data-view="chat"]) .toasts {
   inset-block-end: calc(7rem + var(--inset-bottom));
 }
 .chat-panel {
@@ -428,6 +428,7 @@ body:has(.chat-panel) .toasts {
   }
   .panel.page-panel {
     margin-inline: calc(var(--gutter) * -1);
+    padding-inline: max(1.25rem, 3vw);
     border-radius: 0;
   }
   .page:has(> .page-panel) {
@@ -439,6 +440,22 @@ body:has(.chat-panel) .toasts {
   }
   .reader-text {
     padding-top: 1.35rem;
+  }
+  /* The arrow stands where the text below it begins, whatever size the letters have. */
+  .reader-tools {
+    padding-inline-start: calc(clamp(20px, 4vw, 48px) - 0.5rem);
+  }
+  /* The numbers take only what they need, so that the names of the feeds fit. */
+  .stats-table {
+    table-layout: auto;
+    th:first-child {
+      width: 100%;
+    }
+    :is(th, td):not(:first-child) {
+      width: auto;
+      padding-inline-start: 0.6rem;
+      white-space: nowrap;
+    }
   }
 }
 

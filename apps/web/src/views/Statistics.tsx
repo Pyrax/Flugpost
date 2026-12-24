@@ -133,7 +133,7 @@ function Amounts({ feeds, most, half, days }: Stats) {
                   className="flex items-center gap-2.5 hover:underline"
                 >
                   <FeedIcon feed={feed} />
-                  <span className="min-w-0 truncate">{feed.title}</span>
+                  <span className="wrap-anywhere min-w-0">{feed.title}</span>
                 </a>
                 <span
                   aria-hidden

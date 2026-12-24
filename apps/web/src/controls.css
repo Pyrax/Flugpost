@@ -201,7 +201,11 @@
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
-  padding: 1.4rem 1.5rem 1.5rem;
+  /* With very large letters on a small phone, the words need the room more. */
+  padding: 1.4rem min(1.5rem, 7.5vw) 1.5rem;
+}
+.dialog-body > header > .head {
+  font-size: min(1.5rem, 7.5vw);
 }
 
 .field {
@@ -243,6 +247,9 @@ textarea.input {
 }
 .input::placeholder {
   color: var(--muted);
+}
+.input:placeholder-shown {
+  text-overflow: ellipsis;
 }
 /* The browser draws a small blue one. */
 .input::-webkit-search-cancel-button {
@@ -314,6 +321,7 @@ textarea.input {
 /* Rows to choose from, such as the feeds of a folder. */
 .choices {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   max-height: 14rem;
   padding: 0.75rem;
@@ -389,7 +397,7 @@ textarea.input {
     gap: 0.5rem;
     min-width: 0;
     /* From edge to edge of the panel around it, see page-panel. */
-    --side: clamp(20px, 3vw, 40px);
+    --side: max(1.25rem, 3vw);
     margin-inline: calc(var(--side) * -1);
     padding: 3px var(--side);
     overflow-x: auto;
