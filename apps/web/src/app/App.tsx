@@ -50,6 +50,7 @@ import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle, useUnseen } from './title.ts'
+import { followTimeZone } from './zone.ts'
 import './voice.ts'
 import { drawn } from './wait.ts'
 
@@ -202,15 +203,17 @@ function titleOf({ view, id, article }: Route): string | undefined {
   return title && !article ? t(title) : undefined
 }
 
-/** Quiet hours and daily summaries need to know when it is night here. */
 function useTimeZone() {
   const client = useClient()
   const { data: settings } = useData('settings.get')
   const zone = settings?.timeZone
   useEffect(() => {
-    const here = Intl.DateTimeFormat().resolvedOptions().timeZone
-    if (zone && here && zone !== here)
-      void client.call('settings.update', { timeZone: here }).catch(() => {})
+    if (!zone) return
+    // A phone may keep the page for days.
+    const look = () => document.hidden || void followTimeZone(client).catch(() => {})
+    look()
+    document.addEventListener('visibilitychange', look)
+    return () => document.removeEventListener('visibilitychange', look)
   }, [client, zone])
 }
 

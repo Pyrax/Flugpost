@@ -1,4 +1,4 @@
-import { setVoice, type Voice } from '@flugpost/app/speech'
+import { sayInParts, setVoice } from '@flugpost/app/speech'
 
 /** Browsers load their voices late, and some systems have none at all. */
 const voices = () =>
@@ -24,21 +24,18 @@ function choose(list: SpeechSynthesisVoice[], lang: string) {
     .sort((a, b) => score(b) - score(a))[0]
 }
 
-const browser: Voice = {
-  async say(text, lang = navigator.language, rate) {
-    const voice = choose(await voices(), lang)
-    if (!voice) return false
-    return new Promise((resolve) => {
-      const words = new SpeechSynthesisUtterance(text)
-      words.voice = voice
-      words.lang = voice.lang
-      words.rate = rate
-      words.onend = () => resolve(true)
-      words.onerror = ({ error }) => resolve(error === 'interrupted' || error === 'canceled')
-      speechSynthesis.speak(words)
-    })
-  },
-  stop: () => speechSynthesis.cancel(),
+async function say(text: string, lang = navigator.language, rate: number): Promise<boolean> {
+  const voice = choose(await voices(), lang)
+  if (!voice) return false
+  return new Promise((resolve) => {
+    const words = new SpeechSynthesisUtterance(text)
+    words.voice = voice
+    words.lang = voice.lang
+    words.rate = rate
+    words.onend = () => resolve(true)
+    words.onerror = ({ error }) => resolve(error === 'interrupted' || error === 'canceled')
+    speechSynthesis.speak(words)
+  })
 }
 
-if ('speechSynthesis' in window) setVoice(browser)
+if ('speechSynthesis' in window) setVoice(sayInParts(say, () => speechSynthesis.cancel()))

@@ -10,7 +10,7 @@ import {
   takesOf,
 } from './connectors/types.ts'
 import { type Context, UserError } from './context.ts'
-import { first } from './db.ts'
+import { first, type Statement } from './db.ts'
 import { hashId } from './id.ts'
 import { mayAnnounce, mayLeave, mayTell, saysOutside } from './mail/privacy.ts'
 import { pushOut } from './notices.ts'
@@ -325,13 +325,15 @@ export async function sendNow(context: Context, connection: Connection, item: It
   await remember(context, connection.id, { id: item.id, time: context.now() })
 }
 
-/** Tries everything again that did not arrive. */
+/** Lets everything that did not arrive count as due. */
+export const retry = (userId: string, target: string, now: number): Statement => ({
+  sql: 'UPDATE deliveries SET tries = 0, retry_at = ? WHERE user_id = ? AND target = ? AND error IS NOT NULL AND sent_at > ?',
+  params: [now, userId, target, now - 30 * day],
+})
+
 export async function sendAgain(context: Context, target: string): Promise<void> {
   const { db, userId, now } = context
-  await db.run(
-    'UPDATE deliveries SET tries = 0, retry_at = ? WHERE user_id = ? AND target = ? AND error IS NOT NULL AND sent_at > ?',
-    [now(), userId, target, now() - 30 * day],
-  )
+  await db.batch([retry(userId, target, now())])
   await deliver(context)
 }
 

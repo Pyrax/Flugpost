@@ -56,7 +56,7 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   // Home itself looks for folders that have other feeds, see fillSections.
   'articles.sections': ['rules'],
   'home.get': ['articles', 'feeds', 'rules'],
-  'feeds.list': ['feeds', 'articles'],
+  'feeds.list': ['feeds', 'articles', 'notices'],
   'settings.get': ['settings'],
   'rules.list': ['rules'],
   'notices.list': ['notices'],

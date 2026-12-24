@@ -148,7 +148,7 @@ export async function syncState(context: Context): Promise<SyncState> {
 /** The new place counts as soon as a first round worked there. Until then the old one stays. */
 export async function connect(context: Context, place: Place): Promise<SyncState> {
   const progress = await round(context, place, null, async () => true)
-  if (progress.error) throw new UserError(progress.error)
+  if (progress.error) throw new (progress.signedOut ? SignedOutError : UserError)(progress.error)
   await writePlace(context, place, progress)
   return syncState(context)
 }
@@ -191,8 +191,29 @@ async function round(
   }
 }
 
-/** A code that a phone scanned works once. This changes it for the key that the phone keeps. */
-export async function keyFor(
+/** The last code and its key, until a first round has worked. The network may fail in between. */
+const paired = new WeakMap<Db, { code: string; key: string }>()
+
+/** Connects with the key of a server, or with a code that a phone scanned. That works once, and brings the key. */
+export async function connectServer(
+  context: Context,
+  { url, token }: { url: string; token: string },
+): Promise<SyncState> {
+  const { db } = context
+  const known = paired.get(db)
+  const key = known?.code === token ? known.key : await keyFor(context, { url, token })
+  if (key !== token) paired.set(db, { code: token, key })
+  try {
+    const state = await connect(context, { kind: 'server', url, token: key })
+    paired.delete(db)
+    return state
+  } catch (error) {
+    if (error instanceof SignedOutError) paired.delete(db)
+    throw error
+  }
+}
+
+async function keyFor(
   context: Context,
   { url, token }: { url: string; token: string },
 ): Promise<string> {

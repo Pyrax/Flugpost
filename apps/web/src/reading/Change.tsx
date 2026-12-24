@@ -5,7 +5,15 @@ import { preferOriginal, useIsOriginal } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
 import { type Article, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
-import { type ReactNode, startTransition, useEffect, useMemo, useState } from 'react'
+import {
+  type ReactNode,
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { flushSync } from 'react-dom'
 import { LineComparison, TextComparison, Versions } from '../app/parts.tsx'
 import { cx, Segments } from '../ui/index.tsx'
@@ -273,10 +281,21 @@ export function Edited({ article: { id, editedAt, editedSinceRead } }: { article
   // It stays while the article is open, although reading it again already counts.
   const [isNews, setNews] = useState(editedSinceRead)
   if (editedSinceRead && !isNews) setNews(true)
+  const [openedAt] = useState(Date.now)
+  const [isShort, setShort] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  // Someone may be reading when the edit comes. The text below must not move for words that need a line of their own.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: later edits find the words already there
+  useLayoutEffect(() => {
+    if (!isNews || (editedAt ?? 0) <= openedAt) return
+    const topOf = (element?: Element | null) => element?.getBoundingClientRect().top ?? 0
+    setShort(topOf(button.current) > topOf(button.current?.previousElementSibling))
+  }, [isNews])
   useEffect(() => () => hideEdits(id), [id])
   if (!editedAt) return null
   return (
     <button
+      ref={button}
       type="button"
       className="link"
       data-edits
@@ -288,7 +307,7 @@ export function Edited({ article: { id, editedAt, editedSinceRead } }: { article
         showingEdits.set(isOpen ? undefined : id)
       }}
     >
-      {isNews ? t('Edited since you read it') : t('Edited')}
+      {isNews && !isShort ? t('Edited since you read it') : t('Edited')}
     </button>
   )
 }

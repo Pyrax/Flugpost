@@ -1,4 +1,4 @@
-import type { Client, Notice } from '@flugpost/core'
+import type { Client, Notice, Topic } from '@flugpost/core'
 import { keepTold, placeOf, sortNotices, toldBefore } from '../app/notices.ts'
 
 /**
@@ -30,3 +30,34 @@ export async function workAndTell(
     await tellHidden()
   }
 }
+
+/**
+ * The window and the work in the background take turns, because two rounds at once could send the same message twice.
+ * But Android can put either of them to sleep in the middle of its round, so nobody waits for longer than this.
+ */
+export async function inTurn<T>(patience: number, work: () => Promise<T>): Promise<T> {
+  // The web view of an iPhone has no locks, and nothing works in the background there.
+  if (!navigator.locks) return work()
+  let hasBegun = false
+  const begin = () => {
+    hasBegun = true
+    return work()
+  }
+  try {
+    return await navigator.locks.request('round', { signal: AbortSignal.timeout(patience) }, begin)
+  } catch (error) {
+    if (hasBegun) throw error
+    return work()
+  }
+}
+
+const changesKey = 'flugpost:changes'
+
+/** What the work in the background has changed since the window took it last. */
+export function takeChanges(): Topic[] {
+  const topics = (localStorage.getItem(changesKey) ?? '').split(' ').filter(Boolean)
+  localStorage.removeItem(changesKey)
+  return topics as Topic[]
+}
+export const keepChanges = (topics: Topic[]) =>
+  localStorage.setItem(changesKey, [...new Set([...takeChanges(), ...topics])].join(' '))

@@ -516,10 +516,13 @@ const mark = command({
   },
 })
 
-/** The unread articles of a list, without those that arrived after someone loaded it. */
-const unreadOf = (list: Scope, before: number, userId: string, put: Put) =>
+/**
+ * The unread articles of a list, without those that arrived after someone loaded it. What seems to come from the future
+ * was fetched while the clock was ahead.
+ */
+const unreadOf = (list: Scope, before: number, now: number, userId: string, put: Put) =>
   `FROM articles a ${joins(list, userId, put)} WHERE ${where(list, userId, put)}
-    AND ifnull(m.read, 0) = 0 AND a.fetched_at <= ${put(before)}`
+    AND ifnull(m.read, 0) = 0 AND (a.fetched_at <= ${put(before)} OR a.fetched_at > ${put(now)})`
 
 const before = z.number().int().optional().describe('Only articles fetched up to this time')
 
@@ -539,7 +542,7 @@ const countUnread = command({
       (count) => `count(*) FILTER (WHERE a.published_at > ${put(time - count * 86_400_000)})`,
     )
     const [row] = await db.all<{ total: number; recent: string }>(
-      `SELECT json_array(${recent}) AS recent, count(*) AS total ${unreadOf(list, before ?? time, userId, put)}`,
+      `SELECT json_array(${recent}) AS recent, count(*) AS total ${unreadOf(list, before ?? time, time, userId, put)}`,
       params,
     )
     const counts = JSON.parse(row?.recent ?? '[]') as number[]
@@ -568,7 +571,7 @@ const markAllRead = command({
     const list = { ...scope, isForOthers }
     const time = now()
     const { params, put } = parameters()
-    let sql = `SELECT a.id ${unreadOf(list, before ?? time, userId, put)}`
+    let sql = `SELECT a.id ${unreadOf(list, before ?? time, time, userId, put)}`
     if (olderThan) sql += ` AND a.published_at <= ${put(time - olderThan * 86_400_000)}`
     const rows = await db.all<{ id: string }>(sql, params)
     const ids = rows.map(({ id }) => id)

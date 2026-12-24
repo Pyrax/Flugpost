@@ -24,7 +24,9 @@ export function useTracking(id: string) {
       const shown = queries.getQueryData<Article>(['articles.get', { id }])
       const textAt = shown?.textAt
       // Another device may have a newer text than the one that was read here.
-      if (!isOpened && (shown?.editedAt ?? 0) <= (textAt ?? 0))
+      const isNewest = (shown?.editedAt ?? 0) <= (textAt ?? 0)
+      // An edit can also come while the article is open.
+      if (isNewest && (!isOpened || shown?.editedSinceRead))
         patchArticles([id], { editedSinceRead: false })
       isOpened = true
       seconds = 0

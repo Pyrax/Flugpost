@@ -4,6 +4,7 @@ import { excerpt, toLine } from '../content/text.ts'
 import type { System } from '../context.ts'
 import type { Statement } from '../db.ts'
 import { type Http, mayOpen } from '../http.ts'
+import { hostIn, isOnline } from '../online.ts'
 
 export interface Preview {
   imageUrl?: string
@@ -87,7 +88,8 @@ interface Row {
  * Returns whether there may be more to do.
  */
 export async function fillGaps(system: System, limit = 48): Promise<boolean> {
-  const { db, http, now } = system
+  const { db, http, host, now } = system
+  const begin = now()
   const rows = await db.all<Row>(
     `SELECT a.id, a.feed_id, a.url, f.url AS feed_url, a.excerpt, a.image_url, a.image_small
       FROM articles a JOIN feeds f ON f.id = a.feed_id
@@ -100,13 +102,20 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
   )
   if (rows.length === 0) return false
   const statements: Statement[] = []
+  /** The same for articles whose page gave no answer, and the websites of those. */
+  const unanswered: Statement[] = []
+  const silent = new Set<string | undefined>()
   const visits = rows.map((row) => async () => {
+    let list = statements
     const page = mayOpen(row.url, row.feed_url)
-      ? await visit(http, row.url).catch(() => undefined)
+      ? await visit(http, row.url).catch(() => {
+          list = unanswered
+          silent.add(hostIn(row.url))
+        })
       : undefined
     const found: Preview = page?.ok ? readPreview(page.text, page.url) : {}
     if (found.imageUrl && !mayOpen(found.imageUrl, row.feed_url)) found.imageUrl = undefined
-    statements.push({
+    list.push({
       sql: 'UPDATE articles SET looked_up = 1, image_url = ?, excerpt = ?, whole_words = ? WHERE id = ?',
       params: [
         (row.image_small ? found.imageUrl : undefined) ?? row.image_url ?? found.imageUrl ?? null,
@@ -117,6 +126,10 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
     })
   })
   await sideBySide(visits, 8)
+  // Without a network, they are asked again the next time.
+  const isOver =
+    silent.size > 0 && ((await host.wasAway?.(begin)) || (await isOnline(system, silent)) === false)
+  if (!isOver) statements.push(...unanswered)
   // The same picture on several articles is the logo of the site.
   for (const id of new Set(rows.map((row) => row.feed_id)))
     statements.push({
@@ -126,5 +139,5 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
     })
   await db.batch(statements)
   system.emit({ type: 'changed', topics: ['articles'] })
-  return rows.length === limit
+  return rows.length === limit && !isOver
 }

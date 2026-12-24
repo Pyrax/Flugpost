@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
-import { first } from '../db.ts'
+import { first, type Statement } from '../db.ts'
+import { retry } from '../deliver.ts'
 import { newId } from '../id.ts'
 import { mayAnnounce, saysOutside } from '../mail/privacy.ts'
 import { applyMutes, tryRule } from '../muting.ts'
@@ -122,9 +123,12 @@ const updateSettings = command({
   input: settingsPatch,
   async run({ db, userId, now, changed }, input) {
     const time = now()
-    const statements = settingRows(input).map(([key, value]) =>
+    const statements: Statement[] = settingRows(input).map(([key, value]) =>
       writeValue(userId, key, value, time),
     )
+    // Whoever chooses the folder again after a problem waits for the files that are missing.
+    if (input.markdown?.folder)
+      statements.push(retry(userId, `folder:${input.markdown.folder}`, time))
     if (statements.length > 0) await db.batch(statements)
     changed('settings', 'articles')
     return readSettings(db, userId)
@@ -266,11 +270,12 @@ const seeNotices = command({
     articleId: z.string().optional().describe('Only what is about this article'),
   }),
   async run({ db, userId, now, changed }, { before, articleId }) {
-    await db.run(
-      `UPDATE notices SET status = 'seen' WHERE user_id = ? AND status = 'new' AND created_at <= ?
-        ${articleId ? 'AND article_id = ?' : ''}`,
-      [userId, before ?? now(), ...(articleId ? [articleId] : [])],
-    )
+    // A later time than now is from a clock that was ahead.
+    const isMeant = `user_id = ? AND status = 'new' AND (created_at <= ? OR created_at > ?)
+      ${articleId ? 'AND article_id = ?' : ''}`
+    const values = [userId, before ?? now(), now(), ...(articleId ? [articleId] : [])]
+    if (!(await first(db, `SELECT 1 AS yes FROM notices WHERE ${isMeant}`, values))) return
+    await db.run(`UPDATE notices SET status = 'seen' WHERE ${isMeant}`, values)
     changed('notices')
   },
 })

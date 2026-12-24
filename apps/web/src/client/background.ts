@@ -1,12 +1,14 @@
 import type { Notice } from '@flugpost/core'
+import { followTimeZone } from '../app/zone.ts'
 import { startWorker } from './engine.ts'
 import { keepFront } from './front.ts'
 import { fetchOver } from './page.ts'
-import { workAndTell } from './tell.ts'
+import { inTurn, keepChanges, workAndTell } from './tell.ts'
 
 /**
- * One round of work while the app on Android is closed: looks for news and tells about them. Nobody sees this page, and
- * Tauri is not there, so Kotlin answers it, see BackgroundPage.kt in apps/desktop.
+ * One round of work while nobody sees the app on Android: looks for news and tells about them. If Android still keeps
+ * the window, its page sleeps. Nobody sees this page either, and Tauri is not there, so Kotlin answers it, see
+ * BackgroundPage.kt in apps/desktop.
  */
 interface Native {
   /** Calls `answer` with the same number when it is done. */
@@ -52,7 +54,11 @@ async function load(address: string, hops = 5): Promise<Response> {
 
 startWorker('background', invoke)
   .then(async ({ tick, client }) => {
-    await workAndTell(tick, client, note)
+    client.subscribe((event) => {
+      if (event.type === 'changed') keepChanges(event.topics)
+    })
+    await followTimeZone(client).catch(() => {})
+    await workAndTell(() => inTurn(30_000, tick), client, note)
     // So the next start of the app begins with what is new now.
     await keepFront(client, load)
   })
