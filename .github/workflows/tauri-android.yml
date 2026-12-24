@@ -13,6 +13,13 @@ concurrency: { group: tauri-android, cancel-in-progress: true }
 
 jobs:
   build:
+    # The second one is only for emulators, where the first one runs translated and therefore starts more slowly.
+    strategy:
+      matrix:
+        include:
+          - { name: build, targets: "--target aarch64 --target armv7", file: flugpost-tauri }
+          - { name: build-x86, targets: "--target x86_64", file: flugpost-tauri-x86_64 }
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -24,9 +31,9 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
         with: { cache-read-only: false }
-      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-linux-android armv7-linux-androideabi
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: apps/desktop/src-tauri }
+        with: { workspaces: apps/desktop/src-tauri, key: "${{ matrix.name }}" }
       - run: pnpm install --frozen-lockfile --filter @flugpost/desktop --filter @flugpost/web...
       # The same key for every build, so that the next one installs over the last one.
       - id: key
@@ -41,7 +48,7 @@ jobs:
         with: { path: ~/tauri-key, key: tauri-try-key-1 }
       - run: |
           export NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" ANDROID_KEY_FILE="$HOME/tauri-key/flugpost.jks"
-          pnpm --filter @flugpost/desktop tauri android build --apk --ci --target aarch64 --target armv7 2>&1 | tee build.txt
+          pnpm --filter @flugpost/desktop tauri android build --apk --ci ${{ matrix.targets }} 2>&1 | tee build.txt
           exit "${PIPESTATUS[0]}"
         env:
           ANDROID_KEY_PASSWORD: flugpost-test
@@ -53,11 +60,11 @@ jobs:
           mkdir out && tail -c 60000 build.txt > out/build.txt
           APK=$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
           [ -z "$APK" ] && exit 0
-          cp "$APK" out/flugpost-tauri.apk && unzip -lv "$APK" > out/files.txt
+          cp "$APK" out/${{ matrix.file }}.apk && unzip -lv "$APK" > out/files.txt
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" dump badging "$APK" > out/badging.txt
       - if: always()
         uses: actions/upload-artifact@v6
-        with: { name: build, path: out }
+        with: { name: "${{ matrix.name }}", path: out }
 
   try:
     needs: build
