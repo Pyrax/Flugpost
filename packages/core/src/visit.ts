@@ -1,6 +1,7 @@
 export const visitKey = 'device:visit'
 
-const visitGap = 30 * 60_000
+/** Whoever comes back after this long begins a new visit. */
+export const visitGap = 30 * 60_000
 
 export interface Visit {
   /** End of the visit before this one. Articles after it are new. The first visit has none before it. */

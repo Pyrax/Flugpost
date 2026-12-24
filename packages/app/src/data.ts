@@ -10,6 +10,7 @@ import type {
 import {
   type InfiniteData,
   keepPreviousData,
+  type Query,
   QueryClient,
   type UseQueryResult,
   useInfiniteQuery,
@@ -208,34 +209,36 @@ export function useMarks() {
   }
 }
 
-/** Loads again what an event from the engine touches. Several events in a row are handled together. */
-export function useLiveUpdates(client: Client): void {
+/** Whether the answer of a query may be another one after a change. */
+function isTouched({ queryKey: [name], state }: Query, topics: Set<Topic>): boolean {
+  // New settings and rules change what belongs into a list. New articles only announce themselves.
+  const isOther = topics.has('settings') || topics.has('rules')
+  if (name === 'head') return isOther || topics.has('articles')
+  if (name !== 'articles.list')
+    return readsFrom[name as CommandName]?.some((topic) => topics.has(topic)) ?? false
+  // Nobody is reading in an empty list, so it fills on its own.
+  const [page] = (state.data as InfiniteData<ListPage> | undefined)?.pages ?? []
+  return isOther || (topics.has('articles') && page?.articles.length === 0)
+}
+
+/**
+ * Loads again what an event from the engine touches. Several events in a row are handled together. `stays` tells what
+ * has to be left alone, because someone is reading it.
+ */
+export function useLiveUpdates(client: Client, stays?: (query: Query) => boolean): void {
   useEffect(() => {
     let topics = new Set<Topic>()
     const flush = () => {
       const now = topics
       topics = new Set()
       void queries.invalidateQueries({
-        predicate: ({ queryKey: [name] }) =>
-          readsFrom[name as CommandName]?.some((topic) => now.has(topic)) ?? false,
+        predicate: (query) => isTouched(query, now) && !stays?.(query),
       })
-      // New settings and rules change what belongs into a list. New articles only announce themselves.
-      if (now.has('settings') || now.has('rules'))
-        void queries.invalidateQueries({ queryKey: ['articles.list'] })
-      else if (now.has('articles')) {
-        void queries.invalidateQueries({ queryKey: ['head'] })
-        // Nobody is reading in an empty list, so it fills on its own.
-        void queries.invalidateQueries({
-          queryKey: ['articles.list'],
-          predicate: ({ state }) =>
-            (state.data as InfiniteData<ListPage> | undefined)?.pages[0]?.articles.length === 0,
-        })
-      }
     }
     return client.subscribe((event: EngineEvent) => {
       if (event.type !== 'changed') return
       if (topics.size === 0) setTimeout(flush, 150)
       for (const topic of event.topics) topics.add(topic)
     })
-  }, [client])
+  }, [client, stays])
 }

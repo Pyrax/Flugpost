@@ -155,6 +155,12 @@ class NativeModule(context: Context) : LynxModule(context) {
         app.getSharedPreferences(Page.KEPT, Context.MODE_PRIVATE).edit().putString(key, value).apply()
     }
 
+    @LynxMethod
+    fun keepFront(front: String, photos: String) = files.execute {
+        // Without it, the next start only takes longer.
+        runCatching { Front.keep(app, front, JSONArray(photos)) }
+    }
+
     /** The background work is finished. */
     @LynxMethod
     fun finished() = RefreshWorker.finish()

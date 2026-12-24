@@ -18,12 +18,14 @@ class FlugpostApp : Application() {
         val pictures = ImagePipelineConfig.newBuilder(this)
             .setPoolFactory(PoolFactory(PoolConfig.newBuilder().build()))
             .setDownsampleEnabled(true)
+            .setRequestListeners(setOf(Pictures))
             .build()
         Fresco.initialize(this, pictures)
         LynxServiceCenter.inst().registerService(LynxImageService.getInstance())
         LynxServiceCenter.inst().registerService(LynxLogService)
         LynxEnv.inst().init(this, null, null, null)
         LynxEnv.inst().registerModule("Flugpost", NativeModule::class.java)
+        Page.prepare(this)
         // The styles name a font like its file, such as "airship-head".
         val fonts = assets.list("fonts").orEmpty().toSet()
         TypefaceCache.addLazyProvider { name, _ ->

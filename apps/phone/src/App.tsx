@@ -8,13 +8,14 @@ import {
   useLiveUpdates,
 } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
-import { renewHome } from '@flugpost/app/home'
+import { isOnHome, renewHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { inputOf } from '@flugpost/app/lists'
 import { speech } from '@flugpost/app/speech'
 import { useSyncStopped } from '@flugpost/app/sync'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import { isHeld, type Plugin } from '@flugpost/core'
+import type { Query } from '@tanstack/react-query'
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 import { around, isDark, look, lookOf, rootSize, useColors, useMode } from './look.ts'
 import { bridge, listen } from './native.ts'
@@ -62,7 +63,11 @@ export function App({ children }: { children?: ReactNode }) {
   // The airship above an article is dark by day and by night.
   const above = !isOnPicture && isDark(isArticle ? ink : onScene)
   const below = isDark(ink)
-  useEffect(() => bridge().bars(above, below, bg), [above, below, bg])
+  useEffect(() => {
+    bridge().bars(above, below, bg)
+    // The next start begins with Home, which has the same colors as every screen that is not an article.
+    if (!isArticle) keep.write('flugpost:bars', JSON.stringify([above, below, bg]))
+  }, [above, below, bg, isArticle])
   return (
     <page
       className={cx('app bg-bg', `${palette ?? theme}-${mode}`, still && 'still')}
@@ -73,11 +78,15 @@ export function App({ children }: { children?: ReactNode }) {
   )
 }
 
+/** Home does not rearrange itself while someone reads there, or an article from there. New articles are offered. */
+const staysOnHome = (query: Query) =>
+  isOnHome(query) && places.get().every(({ view }) => view === 'home')
+
 /** Whoever skipped the first screen is not asked again. */
 const startedKey = 'flugpost:started'
 
-/** Before the engine is there: the picture of the theme, so that nothing flashes. */
-export function Start() {
+/** The very first start has nothing to show before the engine is there, only the picture of the theme. */
+function Start() {
   const { Scene } = useTheme()
   return (
     <view className="relative h-full overflow-hidden">
@@ -88,7 +97,7 @@ export function Start() {
 
 export function Main() {
   const client = useClient()
-  useLiveUpdates(client)
+  useLiveUpdates(client, staysOnHome)
   useChatEvents()
   useSurroundings()
   useLook()
@@ -101,7 +110,8 @@ export function Main() {
   usePreparation()
   const { data: feeds, error } = useData('feeds.list')
   // Someone without feeds sees the welcome screen until they are done there, also after they added the first one.
-  const [welcoming, setWelcoming] = useState<boolean>()
+  const isNew = feeds && feeds.feeds.length === 0 && keep.read(startedKey) !== 'yes'
+  const [welcoming, setWelcoming] = useState(isNew)
   // The way to a server lies over the first screen, so that going back leads there again.
   const [syncing, setSyncing] = useState(false)
   const isAtHome = places.use().length === 1
@@ -112,9 +122,8 @@ export function Main() {
   }, [syncing, isAtHome, feeds])
   const offer = serverOffer.use()
   useEffect(() => {
-    if (feeds && welcoming === undefined)
-      setWelcoming(feeds.feeds.length === 0 && keep.read(startedKey) !== 'yes')
-  }, [feeds, welcoming])
+    if (welcoming === undefined) setWelcoming(isNew)
+  }, [isNew, welcoming])
   const isReady = Boolean(error) || welcoming !== undefined
   useEffect(() => {
     if (isReady) bridge().ready()
