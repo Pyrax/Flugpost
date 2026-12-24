@@ -209,7 +209,9 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
           enabled={view !== 'bookmarks' && view !== 'search'}
           onRefresh={() => refresh(view === 'feed' ? id : undefined)}
         >
+          {/* A list stays where it is when rows come in, which would be below all of them here. So the rows get a new one. */}
           <list
+            key={articles.length > 0 ? 'articles' : 'state'}
             id={listId.current}
             className="h-full w-full"
             list-type="single"

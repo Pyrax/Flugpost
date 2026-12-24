@@ -66,7 +66,10 @@ object Page {
                 },
             ),
         )
-    }.build(context)
+    }.build(context).apply {
+        // With a keyboard, Android would lay a grey veil over the whole page to show that it has the focus.
+        defaultFocusHighlightEnabled = false
+    }
 
     fun start(view: LynxView, props: Map<String, Any>) {
         view.updateGlobalProps(props)
