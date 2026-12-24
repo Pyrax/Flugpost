@@ -12,7 +12,15 @@ export async function workAndTell(
   isHidden = () => true,
 ): Promise<void> {
   const tellHidden = async () => {
-    if (isHidden()) await tell(client, note)
+    if (!isHidden()) return
+    const [settings, notices] = await Promise.all([
+      client.call('settings.get', {}),
+      client.call('notices.list', { status: 'new' }),
+    ])
+    const { fresh, told } = sortNotices(notices, settings, toldBefore())
+    keepTold(told)
+    if (!settings.notifications.channels.includes('app')) return
+    for (const notice of fresh.slice(0, 8)) await note(notice, placeOf(notice))
   }
   const early = setTimeout(() => void tellHidden().catch(() => {}), 120_000)
   try {
@@ -21,18 +29,4 @@ export async function workAndTell(
     clearTimeout(early)
     await tellHidden()
   }
-}
-
-async function tell(
-  client: Client,
-  note: (notice: Notice, path: string) => unknown,
-): Promise<void> {
-  const [settings, notices] = await Promise.all([
-    client.call('settings.get', {}),
-    client.call('notices.list', { status: 'new' }),
-  ])
-  const { fresh, told } = sortNotices(notices, settings, toldBefore())
-  keepTold(told)
-  if (!settings.notifications.channels.includes('app')) return
-  for (const notice of fresh.slice(0, 8)) await note(notice, placeOf(notice))
 }

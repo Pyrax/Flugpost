@@ -4,7 +4,7 @@ import { useRun } from './data.ts'
 import { play } from './feedback.ts'
 import { clock, fullDate, plural, shortDate, t } from './language.ts'
 
-export const summaryNames: Record<SummaryKind, string> = {
+const summaryNames: Record<SummaryKind, string> = {
   visit: 'Briefing',
   day: 'Day',
   week: 'Week',
@@ -22,7 +22,7 @@ export const summaryFilters = (): [SummaryFilter, string][] => [
 ]
 
 /** The period a summary covers, such as Wednesday 23 December, or 17 Dec to 23 Dec. */
-function period({ kind, startsAt, endsAt }: Pick<Summary, 'kind' | 'startsAt' | 'endsAt'>): string {
+function period({ kind, startsAt, endsAt }: Summary): string {
   const days = (endsAt - startsAt) / 86_400_000
   return kind === 'day' || days <= 1.5
     ? fullDate(endsAt - 60_000)

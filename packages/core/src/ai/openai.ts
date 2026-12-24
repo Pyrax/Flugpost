@@ -1,6 +1,14 @@
 import { type System, UserError } from '../context.ts'
-import { type Answer, estimate, problemOf, type Question, type ToolCall } from './answer.ts'
-import type { Model } from './connections.ts'
+import {
+  type Answer,
+  estimate,
+  parseJson,
+  problemOf,
+  type Question,
+  reported,
+  type ToolCall,
+} from './answer.ts'
+import type { Model, Service } from './connections.ts'
 
 interface Delta {
   content?: string | { type?: string; text?: string }[] | null
@@ -21,22 +29,20 @@ interface Chunk {
     total_tokens?: number
     cost?: number
   } | null
-  error?: { message?: string } | string
+  error?: { message?: string | null } | string
 }
 
-export const headersOf = ({ connection }: Pick<Model, 'connection'>): Record<string, string> => ({
+export const headersOf = ({ connection }: Service): Record<string, string> => ({
   'Content-Type': 'application/json',
   ...(connection.key ? { Authorization: `Bearer ${connection.key}` } : {}),
 })
 
 /** The examples of many services show the whole address, so its end may be there already. */
-export const urlOf = (
-  { connection, provider }: Pick<Model, 'connection' | 'provider'>,
-  path: string,
-) => (connection.baseUrl || provider.baseUrl || '').replace(/(\/chat\/completions)?\/*$/, '') + path
+export const urlOf = ({ connection, provider }: Service, path: string) =>
+  (connection.baseUrl || provider.baseUrl || '').replace(/(\/chat\/completions)?\/*$/, '') + path
 
 /** Cloudflare, Ollama and LM Studio have more beside the address that is like the one of OpenAI. */
-export const urlBeside = (target: Pick<Model, 'connection' | 'provider'>, path: string) =>
+export const urlBeside = (target: Service, path: string) =>
   urlOf(target, '').replace(/\/v1$/, '') + path
 
 /** Models of OpenAI that think, also behind an address or a router of one's own. */
@@ -104,13 +110,13 @@ export async function askOpenAi(
   })
   if (!response.ok) throw problemOf(response.status, await detailOf(response))
 
-  const parts = new Parts(question)
+  const parts = new Parts()
   if (response.headers.get('content-type')?.includes('event-stream') && response.body) {
     for await (const line of linesOf(response.body)) {
       const data = line.startsWith('data:') ? line.slice(5).trim() : ''
-      if (data && data !== '[DONE]') parts.take(JSON.parse(data))
+      if (data && data !== '[DONE]') parts.take(JSON.parse(data), question.onText)
     }
-  } else parts.take((await response.json()) as Chunk)
+  } else parts.take((await response.json()) as Chunk, question.onText)
 
   const { text, thoughts, calls, usage } = parts
   return {
@@ -119,7 +125,7 @@ export async function askOpenAi(
       ({ id, name, json, extra }, index): ToolCall => ({
         id: id || `call-${index}`,
         name,
-        input: parse(json),
+        input: parseJson(json || '{}'),
         ...(extra ? { extra } : {}),
       }),
     ),
@@ -144,19 +150,9 @@ class Parts {
   thoughts: string | undefined
   usage: Chunk['usage']
   calls: { id: string; name: string; json: string; extra?: unknown }[] = []
-  private question: Question
 
-  constructor(question: Question) {
-    this.question = question
-  }
-
-  take({ error, usage, choices }: Chunk) {
-    if (error) {
-      const problem = typeof error === 'string' ? error : error.message
-      throw new UserError(
-        `The AI service reported a problem: ${problem?.slice(0, 200) ?? 'unknown'}`,
-      )
-    }
+  take({ error, usage, choices }: Chunk, onText: Question['onText']) {
+    if (error) throw reported('The AI service', typeof error === 'string' ? error : error.message)
     if (usage) this.usage = usage
     const choice = choices?.[0]
     // Mistral ends an answer like this when it had to break it off.
@@ -166,7 +162,7 @@ class Parts {
     const words = wordsOf(delta?.content)
     if (words) {
       this.text += words
-      this.question.onText?.(words)
+      onText?.(words)
     }
     if (typeof delta?.reasoning_content === 'string')
       this.thoughts = (this.thoughts ?? '') + delta.reasoning_content
@@ -253,17 +249,8 @@ export async function* linesOf(body: ReadableStream<Uint8Array>): AsyncGenerator
   }
 }
 
-const parse = (json: string): unknown => {
-  try {
-    return JSON.parse(json || '{}')
-  } catch {
-    return undefined
-  }
-}
-
 export async function detailOf(response: Response): Promise<string> {
-  const body = await response.text().catch(() => '')
-  const answer = parse(body)
+  const answer = parseJson(await response.text().catch(() => ''))
   // Gemini puts its error into a list.
   const parsed = (Array.isArray(answer) ? answer[0] : answer) as
     | {

@@ -92,7 +92,8 @@ function Remote() {
   )
 }
 
-const isDesktop = '__TAURI_INTERNALS__' in window
+/** The first half leaves everything for the desktop and Android app out of what a server delivers. */
+const isDesktop = __BUILD__ !== '' && '__TAURI_INTERNALS__' in window
 const isDemo = import.meta.env.MODE === 'demo'
 
 if (!isDesktop && !isDemo) {

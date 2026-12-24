@@ -1,5 +1,6 @@
 import type { Http } from '../http.ts'
-import { projectAtNpm } from './sources/development.ts'
+import { releasesAtNpm } from './sources/development.ts'
+import { safelyDecoded } from './sources/types.ts'
 import { addressAt, sources } from './sources.ts'
 
 /** Where packages come from, by the id of the service that announces new versions of them. */
@@ -151,18 +152,10 @@ function fromPurl(purl: string, project?: string): Found {
   const [, type = '', path = ''] = /^pkg:(?:\/\/)?([\w.+-]+)\/([^?#]+)/.exec(purl) ?? []
   const kind = kindOfPurl[type]
   // The @ of a scope is written as %40, so the last @ stands in front of the version.
-  const name = decode(path.replace(/(?<=.)@[^@/]*$/, ''))
+  const name = safelyDecoded(path.replace(/(?<=.)@[^@/]*$/, ''))
   if (kind && type !== 'golang') return { kind, name }
   const home = (type === 'golang' ? projectOf(name) : undefined) ?? project
   return home ? { kind: 'github', name: home } : (homes[type] ?? (type || 'other places'))
-}
-
-const decode = (text: string) => {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
-  }
 }
 
 const projectIn = (address: string) =>
@@ -288,11 +281,9 @@ function fromToml(lines: string[]): Found[] {
   return found
 }
 
-/** The feed that announces new versions of a package. npm has none, so it is the one of the project on GitHub. */
+/** The feed that announces new versions of a package. */
 export async function releasesOf({ kind, name }: Package, http: Http): Promise<string | undefined> {
+  if (kind === 'npm') return releasesAtNpm(name, http)
   const source = sources.find(({ id }) => id === kind)
-  if (!source) return undefined
-  if (kind !== 'npm') return addressAt(source, name)
-  const project = await projectAtNpm(name, http)
-  return project && `https://github.com/${project}/releases.atom`
+  return source && addressAt(source, name)
 }

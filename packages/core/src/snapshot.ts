@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { textOf } from './content/whole.ts'
+import { UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { realId } from './id.ts'
 import { pluginsKey } from './plugins.ts'
@@ -10,7 +11,7 @@ import { pluginsKey } from './plugins.ts'
  * entry, so the order in which devices sync does not matter.
  */
 const stamp = z.number().int().nonnegative()
-export const snapshotSchema = z.object({
+const snapshotSchema = z.object({
   format: z.literal('flugpost'),
   version: z.literal(1),
   savedAt: stamp,
@@ -125,6 +126,13 @@ export const snapshotSchema = z.object({
   ),
 })
 export type Snapshot = z.infer<typeof snapshotSchema>
+
+/** What came from elsewhere. `problem` tells the person what is wrong when it does not have this form. */
+export function checkSnapshot(data: unknown, problem: string): Snapshot {
+  const parsed = snapshotSchema.safeParse(data)
+  if (parsed.success) return parsed.data
+  throw new UserError(problem)
+}
 
 /** Kept on the device: secrets, times that only make sense here, and plugins, which are code a person allowed there. */
 export const isPrivate = (key: string) =>

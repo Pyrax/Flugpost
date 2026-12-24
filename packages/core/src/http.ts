@@ -69,13 +69,8 @@ export const mayOpen = (url: string, feed: string) => !isAtHome(url) || isAtHome
 export const mayShow = (url: string, feed: string, { pictures }: { pictures?: string }) =>
   mayOpen(url, feed) || Boolean(pictures && url.startsWith(pictures))
 
-const names = new Map<string, string>([
-  ['latin1', 'windows-1252'],
-  ['iso-8859-1', 'windows-1252'],
-])
-
 /** Decodes a body with the charset from the header, the byte order mark or the XML declaration. */
-export function decodeBody(bytes: Uint8Array, contentType?: string | null): string {
+function decodeBody(bytes: Uint8Array, contentType?: string | null): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 1024))
@@ -84,9 +79,8 @@ export function decodeBody(bytes: Uint8Array, contentType?: string | null): stri
     /<\?xml[^>]*encoding=["']([\w-]+)/i.exec(head)?.[1] ??
     /<meta[^>]*charset=["']?([\w-]+)/i.exec(head)?.[1] ??
     'utf-8'
-  const label = declared.toLowerCase()
   try {
-    return new TextDecoder(names.get(label) ?? label).decode(bytes)
+    return new TextDecoder(declared).decode(bytes)
   } catch {
     return new TextDecoder().decode(bytes)
   }
@@ -124,15 +118,12 @@ export const httpOver =
     let url = new URL(address)
     let permanent = true
     let turnedToGet = false
+    const init = { redirect: 'manual', signal, maxBytes, onlyStart, timeout } as const
     for (let hop = 0; hop < 7; hop++) {
       if (url.protocol !== 'https:' && url.protocol !== 'http:')
         throw new UserError('Only web addresses work here.')
       await check?.(url, own)
-      const limits = { maxBytes, onlyStart, timeout }
-      const response = await send(url.href, {
-        ...{ method, headers, body, redirect: 'manual', signal },
-        ...limits,
-      })
+      const response = await send(url.href, { ...init, method, headers, body })
       const location = redirects.has(response.status) ? response.headers.get('location') : null
       if (!location) {
         const text = decodeBody(

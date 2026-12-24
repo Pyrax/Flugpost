@@ -1,10 +1,7 @@
 import type { ArticleRow } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { guessLanguage, langOf } from '../src/content.ts'
-import { setKeep } from '../src/store.ts'
-
-setKeep({ read: () => undefined, write: () => {} })
-const { listen, pause, setVoice, skip, speech, split } = await import('../src/speech.ts')
+import { listen, pause, setVoice, skip, speech, split } from '../src/speech.ts'
 
 test('A text is read out in portions of whole sentences', () => {
   const long = 'This is a sentence. '.repeat(30)

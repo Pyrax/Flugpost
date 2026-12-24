@@ -9,7 +9,7 @@ import { catalog } from '../feed/catalog.ts'
 import { completeUrl } from '../feed/discover.ts'
 import { newId } from '../id.ts'
 import { readSettings } from '../settings.ts'
-import { type Message, noUse, type Tool, type ToolCall } from './answer.ts'
+import { type Message, noUse, parseJson, type Tool, type ToolCall } from './answer.ts'
 import { askFor } from './ask.ts'
 
 /** A command the assistant wants to run but may not without a yes. */
@@ -65,7 +65,7 @@ export const asksAlways = new Set([
 ])
 
 /** An article could talk the assistant into things, so what matters needs a yes from the person. */
-export function needsYes(name: string, command: Command, input: unknown, typed: string): boolean {
+function needsYes(name: string, command: Command, input: unknown, typed: string): boolean {
   if (command.effect === 'danger' || asksAlways.has(name)) return true
   const fields = (input ?? {}) as Record<string, unknown>
   if (name === 'articles.mark') return fields.bookmarked === false
@@ -86,8 +86,8 @@ const isHarmless = (value: unknown, typed: string) =>
  * True for the catalog and for what the person typed, or the usual place of a feed on that website. Any other address
  * could carry private data away.
  */
-function isKnownAddress(address: unknown, typed: string): boolean {
-  const target = typeof address === 'string' ? completeUrl(address) : undefined
+function isKnownAddress(address: string, typed: string): boolean {
+  const target = completeUrl(address)
   if (!target) return false
   if (catalog.some(({ url }) => url === target)) return true
   const { host, search, pathname } = new URL(target)
@@ -106,9 +106,9 @@ function isKnownAddress(address: unknown, typed: string): boolean {
 }
 
 /** One line for each command, such as: feeds.add {url, folderId?, title?}: Subscribe to a feed. */
-export function signature(name: string, { summary, input }: Command): string {
+function signature(name: string, { summary, input }: Command): string {
   const schema = z.toJSONSchema(input, { io: 'input' }) as {
-    properties?: Record<string, { enum?: string[]; type?: string }>
+    properties?: Record<string, { enum?: string[] }>
     required?: string[]
   }
   const fields = Object.entries(schema.properties ?? {}).map(([field, { enum: options }]) => {
@@ -269,29 +269,21 @@ async function settle(
 ): Promise<boolean> {
   const stored = await readStored(context, chatId)
   const last = stored.at(-1)
-  if (last?.role !== 'assistant' || !last.pending?.length) return false
+  if (last?.role !== 'assistant' || !last.pending) return false
   const { id, createdAt, pending, ...message } = last
   // Taken off first, so that a double click cannot run anything twice.
   await context.db.run('UPDATE chat_messages SET content = ? WHERE id = ?', [
     JSON.stringify(message),
     id,
   ])
+  const typed = typedIn(stored)
   for (const call of message.calls ?? []) {
-    const question = pending.find(({ callId }) => callId === call.id)
-    if (question && !allowed.includes(call.id)) {
-      await append(context, chatId, {
-        role: 'tool',
-        callId: call.id,
-        name: call.name,
-        text: saidNo,
-        failed: true,
-      })
-    } else
-      await append(
-        context,
-        chatId,
-        await execute(context, registry, call, typedIn(stored), Boolean(question)),
-      )
+    const isAsked = pending.some(({ callId }) => callId === call.id)
+    const answer =
+      isAsked && !allowed.includes(call.id)
+        ? refuse(call, saidNo)
+        : await execute(context, registry, call, typed, isAsked)
+    await append(context, chatId, answer)
   }
   context.changed('chats')
   return true
@@ -323,7 +315,7 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
     })
     const pending: Pending[] = []
     for (const call of answer.calls) {
-      const { command: name = '', input } = readCall(call)
+      const { command: name = '', input = {} } = readCall(call)
       const command = commandOf(registry, name)
       if (call.name !== 'run' || !command || !needsYes(name, command, input, typed)) continue
       const about = await namesIn(context, input)
@@ -387,17 +379,18 @@ const readCall = (call: ToolCall) => {
   // Some small models send the fields as text.
   return {
     command: input.command,
-    input: typeof input.input === 'string' ? safeParse(input.input) : (input.input ?? {}),
+    input: typeof input.input === 'string' ? parseJson(input.input) : (input.input ?? {}),
   }
 }
 
-const safeParse = (text: string): unknown => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return {}
-  }
-}
+const reply = ({ id, name }: ToolCall, text: string, failed = false): Stored => ({
+  role: 'tool',
+  callId: id,
+  name,
+  text,
+  failed,
+})
+const refuse = (call: ToolCall, text: string) => reply(call, text, true)
 
 async function execute(
   context: Context,
@@ -406,37 +399,27 @@ async function execute(
   typed: string,
   isAllowed = false,
 ): Promise<Stored> {
-  const reply = (text: string, failed = false): Stored => ({
-    role: 'tool',
-    callId: call.id,
-    name: call.name,
-    text,
-    failed,
-  })
   if (call.name !== 'run' && call.name !== 'describe')
-    return reply(`There is no tool named ${call.name}. Use run with the name of a command.`, true)
-  const { command: name = '', input } = readCall(call)
+    return refuse(call, `There is no tool named ${call.name}. Use run with the name of a command.`)
+  const { command: name = '', input = {} } = readCall(call)
   const command = commandOf(registry, name)
-  if (!command) return reply(`There is no command named ${name || call.name}.`, true)
+  if (!command) return refuse(call, `There is no command named ${name || call.name}.`)
   if (call.name === 'describe')
-    return reply(JSON.stringify(z.toJSONSchema(command.input, { io: 'input' })))
+    return reply(call, JSON.stringify(z.toJSONSchema(command.input, { io: 'input' })))
   // Whatever way a call took to get here, this is the last door before it runs.
   if (!isAllowed && needsYes(name, command, input, typed))
-    return reply('This needs the yes of the person first.', true)
+    return refuse(call, 'This needs the yes of the person first.')
   const parsed = command.input.safeParse(input)
   if (!parsed.success) {
-    return reply(
-      `The input is not valid: ${parsed.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`).join('; ')}`,
-      true,
-    )
+    const problems = parsed.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`)
+    return refuse(call, `The input is not valid: ${problems.join('; ')}`)
   }
   try {
-    const result = await command.run(context, parsed.data)
-    return reply(shorten(name, result))
+    return reply(call, shorten(name, await command.run(context, parsed.data)))
   } catch (error) {
-    return reply(
+    return refuse(
+      call,
       error instanceof UserError ? error.message : 'This failed for an unknown reason.',
-      true,
     )
   }
 }

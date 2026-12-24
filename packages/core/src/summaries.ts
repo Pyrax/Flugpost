@@ -3,11 +3,11 @@ import { askFor } from './ai/ask.ts'
 import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
 import { hasBudget } from './ai/usage.ts'
+import { firstLine } from './content/markdown.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
 import { noticeStatement } from './notices.ts'
-import { firstLine } from './saving.ts'
-import { readSettings, readValue, writeValue } from './settings.ts'
+import { readSettings, readValue, saveValue } from './settings.ts'
 
 const day = 86_400_000
 
@@ -85,7 +85,10 @@ async function collect(
   limit: number,
 ): Promise<{ stories: Story[]; total: number }> {
   const { db, userId, now } = context
-  const words = topic?.match(/[\p{L}\p{N}]+/gu) ?? []
+  const words = topic
+    ?.match(/[\p{L}\p{N}]+/gu)
+    ?.map((word) => `"${word}"`)
+    .join(' ')
   const rows = await db.all<{
     id: string
     storyId: string
@@ -104,16 +107,9 @@ async function collect(
       LEFT JOIN (SELECT b.feed_id, min(1.0, count(*) / 20.0) AS share FROM marks n JOIN articles b ON b.id = n.article_id
         WHERE n.user_id = ? AND n.opened_at > ? GROUP BY b.feed_id) p ON p.feed_id = a.feed_id
       WHERE ifnull(m.muted, 0) = 0 AND a.published_at > ? AND a.published_at <= ?
-      ${words.length > 0 ? 'AND a.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)' : ''}
+      ${words ? 'AND a.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)' : ''}
       ORDER BY a.published_at DESC LIMIT 1500`,
-    [
-      userId,
-      userId,
-      now() - 30 * day,
-      from,
-      to,
-      ...(words.length > 0 ? [words.map((word) => `"${word}"`).join(' ')] : []),
-    ],
+    [userId, userId, now() - 30 * day, from, to, ...(words ? [words] : [])],
   )
   const ranked = [...Map.groupBy(rows, (row) => row.storyId).values()]
     .map((articles, index) => {
@@ -149,11 +145,7 @@ async function mostImportant<T extends Story & { score: number }>(
     context,
     context.userId,
     'Is this one of the most important news of the day for a general reader, rather than an advert, a deal, a rumour or a minor item?',
-    stories.map(({ articles: [article] }) => ({
-      id: article?.id ?? '',
-      title: article?.title ?? '',
-      text: article?.excerpt ?? '',
-    })),
+    stories.flatMap(({ articles }) => articles.slice(0, 1)),
   ).catch(() => new Map<string, number>())
   const value = (story: T) => story.score + 3 * (answers.get(story.articles[0]?.id ?? '') ?? 0.5)
   return stories.sort((a, b) => value(b) - value(a)).slice(0, limit)
@@ -174,10 +166,10 @@ export async function makeSummary(
     story.articles.map(({ id, title, outlet, url }): Source => ({ id, title, outlet, url })),
   )
   const model = mayUseAi ? await modelFor(context, userId, 'chat') : undefined
-  const useAi = Boolean(model) && (await hasBudget(context, userId, model))
-  const written = useAi
-    ? await write(context, period, stories, ai)
-    : { content: outline(stories), model: null, prompt: null }
+  const written =
+    model && (await hasBudget(context, userId, model))
+      ? await write(context, period, stories, ai)
+      : { content: outline(stories), model: null, prompt: null }
   const summary: Summary = {
     id,
     ...written,
@@ -285,21 +277,16 @@ export function outline(stories: Story[]): string {
 function titleOf({ kind, from, to, topic }: Period, timeZone: string): string {
   if (topic) return topic
   if (kind === 'visit') return 'Since your last visit'
-  const format = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat('en-GB', { ...options, timeZone })
-  if (kind === 'day') return format({ weekday: 'long', day: 'numeric', month: 'long' }).format(to)
-  if (kind === 'month')
-    return format({ month: 'long', year: 'numeric' }).format(from + (to - from) / 2)
-  return `${format({ day: 'numeric', month: 'long' }).format(from)} to ${format({ day: 'numeric', month: 'long' }).format(to)}`
+  const show = (time: number, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-GB', { ...options, timeZone }).format(time)
+  if (kind === 'day') return show(to, { weekday: 'long', day: 'numeric', month: 'long' })
+  if (kind === 'month') return show(from + (to - from) / 2, { month: 'long', year: 'numeric' })
+  return [from, to].map((time) => show(time, { day: 'numeric', month: 'long' })).join(' to ')
 }
 
 const lengths = { day, week: 7 * day, month: 30 * day, topic: day }
 
-export const periodOf = (
-  kind: Exclude<SummaryKind, 'visit'>,
-  now: number,
-  topic?: string,
-): Period => ({
+export const periodOf = (kind: keyof typeof lengths, now: number, topic?: string): Period => ({
   kind,
   topic,
   from: now - lengths[kind],
@@ -307,7 +294,7 @@ export const periodOf = (
 })
 
 /** The date and time on the reader's clock. */
-export function localTime(now: number, timeZone: string) {
+function localTime(now: number, timeZone: string) {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone,
     year: 'numeric',
@@ -340,34 +327,23 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
   const { db, userId, now } = context
   const { digests, timeZone } = await readSettings(db, userId)
   const { date, time, weekday } = localTime(now(), timeZone)
+  const keep = (state: DigestState) => saveValue(context, 'device:digests', state)
   const before = await readValue<DigestState>(db, userId, 'device:digests')
-  // Someone who starts at noon gets the first one tomorrow, not a minute after the first feed.
   if (!before) {
-    const isDone = time >= digests.at
-    const { sql, params } = writeValue(
-      userId,
-      'device:digests',
-      { date, failures: 0, isDone },
-      now(),
-    )
-    await db.run(sql, params)
-    if (isDone) return false
+    // Someone who starts at noon gets the first one tomorrow, not a minute after the first feed.
+    await keep({ date, failures: 0, isDone: time >= digests.at })
+    return false
   }
-  const state = before?.date === date ? before : { date, failures: 0, isDone: false }
+  const state = before.date === date ? before : { date, failures: 0, isDone: false }
   if (time < digests.at || state.isDone) return false
-  const keep = async (change: Partial<DigestState>) => {
-    const { sql, params } = writeValue(userId, 'device:digests', { ...state, ...change }, now())
-    await db.run(sql, params)
-  }
-  const due: [SummaryKind & keyof typeof lengths, string?][] = [
-    ...(digests.daily ? ([['day']] as ['day'][]) : []),
-    ...(digests.weekly && weekday === 'Mon' ? ([['week']] as ['week'][]) : []),
-    ...(digests.monthly && date.endsWith('-01') ? ([['month']] as ['month'][]) : []),
-    ...digests.topics.map((topic): ['topic', string] => ['topic', topic]),
-  ]
+  const due: { kind: keyof typeof lengths; topic?: string }[] = []
+  if (digests.daily) due.push({ kind: 'day' })
+  if (digests.weekly && weekday === 'Mon') due.push({ kind: 'week' })
+  if (digests.monthly && date.endsWith('-01')) due.push({ kind: 'month' })
+  for (const topic of digests.topics) due.push({ kind: 'topic', topic })
   let wrote = false
   try {
-    for (const [kind, topic] of due) {
+    for (const { kind, topic } of due) {
       // The id is the same on every device, so two synced devices do not write the same summary twice.
       const id = [kind, topic?.toLowerCase(), date].filter(Boolean).join('-')
       const exists = 'SELECT 1 AS yes FROM summaries WHERE user_id = ? AND id = ?'
@@ -381,22 +357,23 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
       if (!summary) continue
       wrote = true
       if (!digests.notify) continue
-      const notice = noticeStatement({
-        userId,
-        kind: 'summary',
-        title: summary.title,
-        body: firstLine(summary.content),
-        summaryId: id,
-        status: 'new',
-        now: now(),
-      })
-      await db.run(notice.sql, notice.params)
+      await db.batch([
+        noticeStatement({
+          userId,
+          kind: 'summary',
+          title: summary.title,
+          body: firstLine(summary.content),
+          summaryId: id,
+          status: 'new',
+          now: now(),
+        }),
+      ])
       context.changed('notices')
     }
   } catch (error) {
-    await keep({ failures: state.failures + 1 })
+    await keep({ ...state, failures: state.failures + 1 })
     throw error
   }
-  await keep({ isDone: true })
+  await keep({ ...state, isDone: true })
   return wrote
 }

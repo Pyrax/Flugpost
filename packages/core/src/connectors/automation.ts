@@ -2,10 +2,7 @@ import { complete } from '../address.ts'
 import { UserError } from '../context.ts'
 import { bearer, detailOf, request } from './request.ts'
 import { asMarkdown, linkOf } from './texts.ts'
-import type { Connector } from './types.ts'
-
-const key = { id: 'key', label: 'Key', secret: true }
-const webhook = { id: 'url', label: 'Webhook address', secret: true }
+import { inGroup, key, type Listed, type Values, webhook } from './types.ts'
 
 /** Sends everything as JSON with its Markdown. What happens then is up to the program at that address. */
 const hook = ({
@@ -21,14 +18,12 @@ const hook = ({
   /** Some services want their key in a header of their own. */
   keyLabel?: string
   authorize?: (key: string) => Record<string, string>
-}): Connector => ({
+}): Listed => ({
   ...about,
-  group: 'more',
   fields: [
     { ...webhook, label: 'Address', placeholder: about.placeholder ?? 'https://' },
     { id: 'secret', label: keyLabel, secret: true, optional: true },
   ],
-  suggests: { bookmarks: true, summaries: true, alerts: true },
   updates: true,
   async send(context, { url = '', secret }, { file, markdown, publishedAt, ...item }) {
     // Some services insist on the slash at the end.
@@ -44,7 +39,9 @@ const hook = ({
   },
 })
 
-export const automation: Connector[] = [
+const suggests = { bookmarks: true, summaries: true, alerts: true }
+
+export const automation = inGroup({ group: 'more', suggests }, [
   hook({
     id: 'n8n',
     name: 'n8n',
@@ -84,7 +81,6 @@ export const automation: Connector[] = [
   {
     id: 'api',
     name: 'Any other service',
-    group: 'more',
     help: 'For everything with an API that is not in this list. Write the request the way the service wants it, as JSON or as a form such as title={title}&link={url}. These words are replaced in the address and the content: {title}, {url}, {text}, {markdown}, {note}, {outlet}, {tags} and {date}.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://api.example.com/items' },
@@ -114,7 +110,7 @@ export const automation: Connector[] = [
         throw new UserError('Write each header as a name, a colon and its value.')
       if (isJson(values.body)) {
         try {
-          JSON.parse(fill(values.body ?? '', () => 'a'))
+          JSON.parse(fill(values.body ?? '', {}, () => 'a'))
         } catch {
           throw new UserError('The content is not valid JSON. Put every {word} in quotation marks.')
         }
@@ -122,7 +118,7 @@ export const automation: Connector[] = [
       return { ...values, method }
     },
     async send(context, { url = '', method, header = '', body = '' }, item) {
-      const words: Record<string, string> = {
+      const words = {
         title: item.title,
         url: linkOf(item, context) || '',
         text: item.text,
@@ -132,35 +128,19 @@ export const automation: Connector[] = [
         tags: item.tags.join(', '),
         date: new Date(item.publishedAt ?? context.now()).toISOString(),
       }
-      const content = isJson(body) ? withTags(body, item.tags) : body
-      // Inside JSON a quotation mark or a line break in a title would end the text.
-      const quoted = isJson(body)
-        ? (text: string) => JSON.stringify(text).slice(1, -1)
-        : isForm(body)
-          ? encodeURIComponent
-          : String
-      const type = isJson(body)
-        ? 'application/json'
-        : isForm(body)
-          ? 'application/x-www-form-urlencoded'
-          : 'text/plain; charset=utf-8'
+      const [type, content] = contentOf(body, words, item.tags)
       const headers = linesOf(header).map((line) => {
         const colon = line.indexOf(':')
         return [line.slice(0, colon), line.slice(colon + 1).trim()]
       })
-      const address = complete(fill(url.trim(), (name) => encodeURIComponent(words[name] ?? '')))
+      const address = complete(fill(url.trim(), words, encodeURIComponent))
       const { text } = await request(context, address, {
         method: method as Method,
         headers: {
           ...(body && !/^content-type:/im.test(header) ? { 'Content-Type': type } : {}),
           ...Object.fromEntries(headers),
         },
-        body:
-          method === 'GET'
-            ? undefined
-            : fill(isForm(body) ? body.trim().replace(/ /g, '+') : content, (name) =>
-                quoted(words[name] ?? ''),
-              ),
+        body: method === 'GET' ? undefined : content,
       })
       if (isRefused(text))
         throw new UserError(`${new URL(address).host} did not accept this${detailOf(text)}`)
@@ -169,10 +149,9 @@ export const automation: Connector[] = [
   {
     id: 'ifttt',
     name: 'IFTTT',
-    group: 'more',
     help: 'Create an applet with "Receive a web request with a JSON payload" and enter the name of its event. This page shows the key under Documentation.',
     link: 'https://ifttt.com/maker_webhooks',
-    fields: [{ id: 'event', label: 'Event', value: 'flugpost' }, { ...key }],
+    fields: [{ id: 'event', label: 'Event', value: 'flugpost' }, key],
     suggests: { bookmarks: true },
     async send(context, { event = '', key = '' }, item) {
       const { title, url, text, tags, outlet } = item
@@ -185,7 +164,7 @@ export const automation: Connector[] = [
       )
     },
   },
-]
+])
 
 const methods = ['POST', 'PUT', 'PATCH', 'GET'] as const
 type Method = (typeof methods)[number]
@@ -221,5 +200,21 @@ const isForm = (body = '') =>
 const linesOf = (text = '') => text.split('\n').filter((line) => line.trim())
 
 /** Replaces words such as {title}. Everything else in braces stays, because JSON has them too. */
-const fill = (text: string, wordOf: (name: string) => string) =>
-  text.replace(/\{(title|url|text|markdown|note|outlet|tags|date)\}/g, (_, name) => wordOf(name))
+const fill = (text: string, words: Values, quoted: (word: string) => string) =>
+  text.replace(/\{(title|url|text|markdown|note|outlet|tags|date)\}/g, (_, name) =>
+    quoted(words[name] ?? ''),
+  )
+
+/** The type of a body, and the body with every word filled in the way this type needs it. */
+function contentOf(body: string, words: Values, tags: string[]): [type: string, content: string] {
+  if (isJson(body)) {
+    // A quotation mark or a line break in a title would end the text.
+    const quoted = (word: string) => JSON.stringify(word).slice(1, -1)
+    return ['application/json', fill(withTags(body, tags), words, quoted)]
+  }
+  if (isForm(body)) {
+    const form = body.trim().replace(/ /g, '+')
+    return ['application/x-www-form-urlencoded', fill(form, words, encodeURIComponent)]
+  }
+  return ['text/plain; charset=utf-8', fill(body, words, String)]
+}

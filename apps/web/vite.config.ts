@@ -35,6 +35,16 @@ const contentPolicy = (): Plugin => ({
   ],
 })
 
+/** The packages of the fonts bring an older format along, which no browser that runs this app ever asks for. */
+const onlyWoff2 = (): Plugin => ({
+  name: 'only-woff2',
+  enforce: 'pre',
+  transform: (code, id) =>
+    id.includes('@fontsource/')
+      ? code.replace(/,\s*url\([^)]+\.woff\)\s*format\('woff'\)/g, '')
+      : undefined,
+})
+
 /** Only the apps for Linux and Android get them. The web app is public, and its server has registrations of its own. */
 const clouds = process.env.TAURI_ENV_PLATFORM ? registrationsFrom(process.env) : {}
 /** Only the app asks for it. The files of the web app keep their names as long as nothing in them changes. */
@@ -43,7 +53,7 @@ const build = process.env.TAURI_ENV_PLATFORM ? Date.now().toString(36) : ''
 export default defineConfig({
   base: './',
   define: { __CLOUDS__: JSON.stringify(clouds), __BUILD__: JSON.stringify(build) },
-  plugins: [react(), tailwind(), contentPolicy()],
+  plugins: [react(), tailwind(), contentPolicy(), onlyWoff2()],
   resolve: {
     alias: {
       'cssomnom/parse': fileURLToPath(

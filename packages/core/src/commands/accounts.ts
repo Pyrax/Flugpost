@@ -11,7 +11,7 @@ import {
 } from '../accounts.ts'
 import { monthOf } from '../ai/usage.ts'
 import { command, UserError } from '../context.ts'
-import { first } from '../db.ts'
+import { type Db, first } from '../db.ts'
 import { readPushSubscriptions, savePushSubscriptions } from '../notices.ts'
 
 const name = z.string().trim().min(1, 'Enter a name.').max(60)
@@ -176,7 +176,7 @@ const reinvite = command({
   },
 })
 
-async function keepOneOwner(db: Parameters<typeof first>[0], id: string) {
+async function keepOneOwner(db: Db, id: string) {
   const row = await first<{ count: number }>(
     db,
     "SELECT count(*) AS count FROM users WHERE role = 'owner' AND password IS NOT NULL AND id <> ?",

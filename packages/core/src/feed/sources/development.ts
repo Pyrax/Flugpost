@@ -1,14 +1,17 @@
 import { complete } from '../../address.ts'
 import { UserError } from '../../context.ts'
 import type { Http } from '../../http.ts'
-import { encode, type FeedSource, json, safelyDecoded } from './types.ts'
+import { encode, inGroup, json, safelyDecoded } from './types.ts'
 
 /** Without https, a first part that looks like a server is one when an owner and a project follow. */
 const withServer = (text: string) =>
   /^[^/\s@]+[.:][^/\s@]*\/[^/\s]+\/[^/\s]/.test(text) ? complete(text) : text
 
-/** The project on GitHub that a package at npm names. Some write it as github:owner/name or only as owner/name. */
-export async function projectAtNpm(name: string, http: Http): Promise<string | undefined> {
+/**
+ * npm has no feeds, so new versions come from the project on GitHub that a package names. Some write it as
+ * github:owner/name or only as owner/name.
+ */
+export async function releasesAtNpm(name: string, http: Http): Promise<string | undefined> {
   const answer = await http(
     `https://registry.npmjs.org/${encode(name).replace(/^%40/, '@')}/latest`,
   )
@@ -16,17 +19,19 @@ export async function projectAtNpm(name: string, http: Http): Promise<string | u
     throw new UserError('npm did not answer. Try again later.')
   const { repository } = answer.ok ? JSON.parse(answer.text) : {}
   const address = String(repository?.url ?? repository ?? '')
-  return (/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/#]|$)/.exec(address) ??
-    /^(?:github:)?([\w.-]+\/[\w.-]+?)(?:\.git)?(?:#.*)?$/.exec(address))?.[1]
+  const [, project] =
+    /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/#]|$)/.exec(address) ??
+    /^(?:github:)?([\w.-]+\/[\w.-]+?)(?:\.git)?(?:#.*)?$/.exec(address) ??
+    []
+  return project && `https://github.com/${project}/releases.atom`
 }
 
 /** New versions, outages and articles for developers. */
-export const development: FeedSource[] = [
+export const development = inGroup('Development', [
   {
     id: 'github',
     name: 'GitHub',
     isPopular: true,
-    group: 'Development',
     about: 'New releases of a project, or what a person does',
     label: 'owner/project or person',
     example: 'tauri-apps/tauri',
@@ -50,7 +55,6 @@ export const development: FeedSource[] = [
   {
     id: 'gitlab',
     name: 'GitLab',
-    group: 'Development',
     about: 'New versions of a project',
     label: 'group/project or link',
     example: 'gitlab-org/gitlab-runner',
@@ -69,7 +73,6 @@ export const development: FeedSource[] = [
   {
     id: 'codeberg',
     name: 'Codeberg and Forgejo',
-    group: 'Development',
     about: 'New versions of a project',
     label: 'owner/project or link',
     example: 'forgejo/forgejo',
@@ -84,7 +87,6 @@ export const development: FeedSource[] = [
   {
     id: 'npm',
     name: 'npm',
-    group: 'Development',
     about: 'New releases of a JavaScript package',
     label: 'Package',
     example: 'react',
@@ -95,12 +97,12 @@ export const development: FeedSource[] = [
       const name = safelyDecoded(link ?? text)
       // A link means this one package. The search would offer others too, and it only takes 2 to 64 characters.
       if (link || name.length < 2 || name.length > 64) {
-        const project = await projectAtNpm(name, http)
-        if (!project)
+        const url = await releasesAtNpm(name, http)
+        if (!url)
           throw new UserError(
             'This package does not exist or names no project on GitHub, so its releases cannot be followed.',
           )
-        return [{ url: `https://github.com/${project}/releases.atom`, title: name }]
+        return [{ url, title: name }]
       }
       const { objects } = await json<{
         objects: {
@@ -108,18 +110,10 @@ export const development: FeedSource[] = [
         }[]
       }>(http, `https://registry.npmjs.org/-/v1/search?size=8&text=${encode(name)}`)
       return objects.flatMap(({ package: { name, description, links } }) => {
-        const project = /github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/#]|$)/.exec(
-          links?.repository ?? '',
-        )?.[1]
-        return project
-          ? [
-              {
-                url: `https://github.com/${project}/releases.atom`,
-                title: name,
-                about: description,
-              },
-            ]
-          : []
+        const [, project] =
+          /github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/#]|$)/.exec(links?.repository ?? '') ?? []
+        const url = `https://github.com/${project}/releases.atom`
+        return project ? [{ url, title: name, about: description }] : []
       })
     },
     note: 'npm has no feeds of its own, so the releases come from the project on GitHub.',
@@ -127,7 +121,6 @@ export const development: FeedSource[] = [
   {
     id: 'pypi',
     name: 'PyPI',
-    group: 'Development',
     about: 'New versions of a Python package',
     label: 'Package',
     example: 'requests',
@@ -144,7 +137,6 @@ export const development: FeedSource[] = [
   {
     id: 'crates',
     name: 'crates.io',
-    group: 'Development',
     about: 'New versions of a Rust crate',
     label: 'Crate',
     example: 'serde',
@@ -162,7 +154,6 @@ export const development: FeedSource[] = [
   {
     id: 'packagist',
     name: 'Packagist',
-    group: 'Development',
     about: 'New versions of a PHP package',
     label: 'vendor/package',
     example: 'symfony/console',
@@ -174,7 +165,6 @@ export const development: FeedSource[] = [
   {
     id: 'rubygems',
     name: 'RubyGems',
-    group: 'Development',
     about: 'New versions of a Ruby gem',
     label: 'Gem',
     example: 'rails',
@@ -190,7 +180,6 @@ export const development: FeedSource[] = [
   {
     id: 'nuget',
     name: 'NuGet',
-    group: 'Development',
     about: 'New versions of a .NET package',
     label: 'Package',
     example: 'Newtonsoft.Json',
@@ -205,7 +194,6 @@ export const development: FeedSource[] = [
     id: 'status-page',
     name: 'Status pages',
     isPopular: true,
-    group: 'Development',
     about: 'Outages of a service such as GitHub, Cloudflare, Claude, Discord or Zoom',
     label: 'Name of a well-known service, or the address of its status page',
     example: 'githubstatus.com',
@@ -239,7 +227,6 @@ export const development: FeedSource[] = [
   {
     id: 'stack-overflow',
     name: 'Stack Overflow',
-    group: 'Development',
     about: 'New questions about a topic, also from the other sites of Stack Exchange',
     label: 'Tag, or a link to one',
     example: 'rust',
@@ -258,7 +245,6 @@ export const development: FeedSource[] = [
   {
     id: 'dev-to',
     name: 'DEV Community',
-    group: 'Development',
     about: 'Articles by a person or about a topic',
     label: '@person or #topic',
     example: '#webdev',
@@ -270,4 +256,4 @@ export const development: FeedSource[] = [
       [/^@?([\w-]+)$/, 'https://dev.to/feed/$1'],
     ],
   },
-]
+])

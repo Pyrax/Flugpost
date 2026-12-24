@@ -1,7 +1,7 @@
 import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
-import { chunk, type Db, first, marks, type Statement } from './db.ts'
+import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { noticeStatement } from './notices.ts'
 import { matches, type RuleSpec, readSpec } from './rules.ts'
 
@@ -12,7 +12,7 @@ interface Fresh {
   id: string
   title: string
   text: string
-  author?: string
+  author?: string | null
   tags: string[]
   excerpt: string
   storyId: string
@@ -99,6 +99,22 @@ const bookmark = (rule: Rule, hit: Fresh, now: number): Statement => ({
   params: [rule.user_id, now, now, hit.id],
 })
 
+/** How many more alerts a rule may send today. */
+export async function alertsLeft(
+  db: Db,
+  userId: string,
+  ruleId: string,
+  { maxPerDay }: RuleSpec,
+  now: number,
+): Promise<number> {
+  const sent = await first<{ count: number }>(
+    db,
+    "SELECT count(*) AS count FROM notices WHERE user_id = ? AND rule_id = ? AND status IN ('new', 'seen') AND created_at > ?",
+    [userId, ruleId, now - day],
+  )
+  return maxPerDay - (sent?.count ?? 0)
+}
+
 async function alerts(
   db: Db,
   rule: Rule,
@@ -106,12 +122,7 @@ async function alerts(
   hits: Fresh[],
   now: number,
 ): Promise<Statement[]> {
-  const sent = await first<{ count: number }>(
-    db,
-    "SELECT count(*) AS count FROM notices WHERE user_id = ? AND rule_id = ? AND status IN ('new', 'seen') AND created_at > ?",
-    [rule.user_id, rule.id, now - day],
-  )
-  let left = spec.maxPerDay - (sent?.count ?? 0)
+  let left = await alertsLeft(db, rule.user_id, rule.id, spec, now)
   // One story is one alert, however many outlets report on it.
   const told = await toldStories(db, rule, hits)
   const statements: Statement[] = []
@@ -153,10 +164,10 @@ async function toldStories(db: Db, rule: Rule, hits: Fresh[]): Promise<Set<strin
  * Rules also count for what an AI wrote for one person, such as an English title for a Japanese article.
  * Whatever the original matched was already handled when the article arrived.
  */
-export async function rewrittenStatements(
+export async function judgeRewritten(
   { db, userId, now }: Pick<Context, 'db' | 'userId' | 'now'>,
   texts: { id: string; title: string | null; summary: string | null }[],
-): Promise<Statement[]> {
+): Promise<void> {
   const rows = await db.all<{
     id: string
     feedId: string
@@ -174,19 +185,13 @@ export async function rewrittenStatements(
     [userId, ...texts.map(({ id }) => id)],
   )
   const written = new Map(texts.map((text) => [text.id, text]))
-  const statements: Statement[] = []
-  for (const { feedId, isNews, content, author, ...row } of rows) {
-    const before: Fresh = {
-      ...row,
-      text: htmlToText(content),
-      author: author ?? undefined,
-      tags: JSON.parse(row.tags),
-    }
+  for (const { feedId, isNews, content, ...row } of rows) {
+    const before = { ...row, text: htmlToText(content), tags: JSON.parse(row.tags) }
     const { title, summary } = written.get(row.id) ?? {}
     const after = { ...before, title: title ?? row.title, text: summary ?? '', before }
     const feed = { id: feedId, fetched_at: isNews || null }
     const rules = await rulesFor(db, feedId, userId)
-    statements.push(...(await ruleStatements(db, feed, rules, [after], now())))
+    // One after the other, so that an alert counts for the next article: one for each story, and so many a day.
+    await runAll(db, await ruleStatements(db, feed, rules, [after], now()))
   }
-  return statements
 }
