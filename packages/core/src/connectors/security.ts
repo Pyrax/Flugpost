@@ -1,9 +1,7 @@
 import { UserError } from '../context.ts'
 import { at, basic, bearer, parsed, request } from './request.ts'
 import { cut, issueText, withNote } from './texts.ts'
-import type { Connector, Item } from './types.ts'
-
-const key = { id: 'key', label: 'Key', secret: true }
+import { type Connector, type Item, key } from './types.ts'
 
 /** For teams that watch over the security of others. */
 export const security: Connector[] = [

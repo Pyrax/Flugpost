@@ -16,11 +16,9 @@ import {
   withoutCalls,
   withoutSigns,
 } from './texts.ts'
-import type { Connector } from './types.ts'
+import { type Connector, key, webhook } from './types.ts'
 
 const suggests = { alerts: true, summaries: true }
-const key = { id: 'key', label: 'Key', secret: true }
-const webhook = { id: 'url', label: 'Webhook address', secret: true }
 
 /** Element copies a room as https://matrix.to/#/!id:server?via=server, and shows it as https://app.element.io/#/room/#name:server. */
 const roomOf = (text: string) => {

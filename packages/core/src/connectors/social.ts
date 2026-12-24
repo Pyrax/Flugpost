@@ -3,9 +3,7 @@ import { type Context, UserError } from '../context.ts'
 import { hashId } from '../id.ts'
 import { answerOf, at, bearer, request } from './request.ts'
 import { cut, withoutCalls } from './texts.ts'
-import type { Connector, Values } from './types.ts'
-
-const key = { id: 'key', label: 'Key', secret: true }
+import { type Connector, key, type Values } from './types.ts'
 
 /** People copy the address of their profile, but the API is always at the start of the server. */
 const mastodonAt = (url: string, path: string) => at(new URL(complete(url)).origin, path)

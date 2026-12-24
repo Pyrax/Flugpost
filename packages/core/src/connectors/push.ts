@@ -3,11 +3,9 @@ import { type Context, UserError } from '../context.ts'
 import { mailOf } from './mail.ts'
 import { answerOf, at, bearer, request } from './request.ts'
 import { bodyOf, cut, cutBytes, ifShort, linkOf, plain, shortOf } from './texts.ts'
-import type { Connector } from './types.ts'
+import { type Connector, key, webhook } from './types.ts'
 
 const suggests = { alerts: true, summaries: true }
-const key = { id: 'key', label: 'Key', secret: true }
-const webhook = { id: 'url', label: 'Webhook address', secret: true }
 
 /** The actions of Home Assistant that send a notification. Each phone has its own. */
 async function notifiersOf(context: Context, url: string, key?: string): Promise<string[]> {

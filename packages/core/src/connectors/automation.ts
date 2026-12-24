@@ -2,10 +2,7 @@ import { complete } from '../address.ts'
 import { UserError } from '../context.ts'
 import { bearer, detailOf, request } from './request.ts'
 import { asMarkdown, linkOf } from './texts.ts'
-import type { Connector } from './types.ts'
-
-const key = { id: 'key', label: 'Key', secret: true }
-const webhook = { id: 'url', label: 'Webhook address', secret: true }
+import { type Connector, key, webhook } from './types.ts'
 
 /** Sends everything as JSON with its Markdown. What happens then is up to the program at that address. */
 const hook = ({
@@ -172,7 +169,7 @@ export const automation: Connector[] = [
     group: 'more',
     help: 'Create an applet with "Receive a web request with a JSON payload" and enter the name of its event. This page shows the key under Documentation.',
     link: 'https://ifttt.com/maker_webhooks',
-    fields: [{ id: 'event', label: 'Event', value: 'flugpost' }, { ...key }],
+    fields: [{ id: 'event', label: 'Event', value: 'flugpost' }, key],
     suggests: { bookmarks: true },
     async send(context, { event = '', key = '' }, item) {
       const { title, url, text, tags, outlet } = item

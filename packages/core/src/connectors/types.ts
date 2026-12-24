@@ -41,6 +41,10 @@ export interface Field {
   isLong?: boolean
 }
 
+/** Fields that many services have, some with another label. */
+export const key: Field = { id: 'key', label: 'Key', secret: true }
+export const webhook: Field = { id: 'url', label: 'Webhook address', secret: true }
+
 export type Values = Record<string, string>
 
 export const groups = {

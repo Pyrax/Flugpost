@@ -2,10 +2,9 @@ import { type Context, UserError } from '../context.ts'
 import { asHtml } from './formats.ts'
 import { answerOf, at, basic, bearer, formOf, parsed, request } from './request.ts'
 import { cut, withNote } from './texts.ts'
-import type { Connector, Request } from './types.ts'
+import { type Connector, key, type Request } from './types.ts'
 
 const address = (placeholder: string) => ({ id: 'url', label: 'Address', placeholder })
-const key = { id: 'key', label: 'Key', secret: true }
 const suggests = { bookmarks: true }
 
 /** Cuts to what fits into an address, where a letter of Russian takes six characters and one of Japanese nine. */

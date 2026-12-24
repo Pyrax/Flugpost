@@ -3,11 +3,10 @@ import { type Context, UserError } from '../context.ts'
 import { asText, escapeMarkup, withoutHeadings } from './formats.ts'
 import { answerOf, ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
 import { asMarkdown, cut, cutBytes, toHtml } from './texts.ts'
-import type { Connector, Item } from './types.ts'
+import { type Connector, type Item, key } from './types.ts'
 
 const suggests = { bookmarks: true, summaries: true }
 const url = { id: 'url', label: 'Address' }
-const key = { id: 'key', label: 'Key', secret: true }
 
 const notion = (key = '') => ({ ...bearer(key), 'Notion-Version': '2026-03-11' })
 
@@ -491,7 +490,7 @@ export const notes: Connector[] = [
     group: 'notes',
     help: 'Create a private key with write access on this page. It also shows your user ID.',
     link: 'https://www.zotero.org/settings/keys',
-    fields: [{ id: 'user', label: 'User ID', placeholder: '1234567' }, { ...key }],
+    fields: [{ id: 'user', label: 'User ID', placeholder: '1234567' }, key],
     suggests: { bookmarks: true },
     async send(context, { user = '', key = '' }, item) {
       type Answer = { failed?: Record<string, { message?: string }> }

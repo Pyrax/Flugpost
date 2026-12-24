@@ -2,9 +2,8 @@ import { type Context, UserError } from '../context.ts'
 import { github, repoOf } from './files.ts'
 import { answerOf, at, basic, bearer, detailOf, parsed, pick, request } from './request.ts'
 import { asMarkdown, cut, issueText, linked, plain, said, toHtml } from './texts.ts'
-import type { Connector } from './types.ts'
+import { type Connector, key } from './types.ts'
 
-const key = { id: 'key', label: 'Key', secret: true }
 const labels = { id: 'labels', label: 'Labels', optional: true, placeholder: 'news, security' }
 
 /** Accepts the address of a project on this server as well as its path. */

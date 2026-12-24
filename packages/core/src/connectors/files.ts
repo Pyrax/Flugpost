@@ -1,10 +1,9 @@
 import { type Disk, type FileLog, writeCarefully } from '../careful.ts'
 import { type Context, UserError } from '../context.ts'
 import { ask, at, bearer, refusal, request, toBase64 } from './request.ts'
-import type { Connector, Item } from './types.ts'
+import { type Connector, type Item, key } from './types.ts'
 
 const suggests = { bookmarks: true, summaries: true }
-const key = { id: 'key', label: 'Key', secret: true }
 
 /** Files keep up with later notes, but one that a person changed stays as it is. */
 async function saveFile(
