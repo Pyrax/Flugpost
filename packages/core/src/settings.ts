@@ -40,7 +40,7 @@ const settingsSchema = z.object({
   theme: z
     .string()
     .default('altitude')
-    .describe('Theme: altitude, night-market, airship, station, archive or a plugin theme'),
+    .describe('Theme: the id of one in extras.list, such as altitude, nord or that of a plugin'),
   mode: z.enum(['system', 'light', 'dark']).default('system').describe('Light or dark appearance'),
   sounds: z.boolean().default(true).describe('Play the sounds of the theme'),
   volume: z.number().min(0).max(1).default(0.5),
