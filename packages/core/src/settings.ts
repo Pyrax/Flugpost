@@ -23,7 +23,7 @@ export const aiChoices = z.object({
 export type AiChoices = z.infer<typeof aiChoices>
 
 /** Every setting with its default. The settings page, the AI chat and sync all read this one definition. */
-export const settingsShape = {
+const settingsSchema = z.object({
   theme: z
     .string()
     .default('altitude')
@@ -175,9 +175,7 @@ export const settingsShape = {
     .string()
     .default('UTC')
     .describe('IANA time zone, used for quiet hours and summaries'),
-} as const
-
-export const settingsSchema = z.object(settingsShape)
+})
 export type Settings = z.infer<typeof settingsSchema>
 
 type DeepPartial<T> = T extends (infer Item)[]
@@ -218,7 +216,7 @@ export const settingRows = (settings: Record<string, unknown>): [key: string, va
     .filter(([, value]) => value !== undefined)
 
 const rowSchemas: Record<string, z.ZodType> = Object.fromEntries(
-  Object.entries(settingsShape).flatMap(([key, schema]): [string, z.ZodType][] =>
+  Object.entries(settingsSchema.shape).flatMap(([key, schema]): [string, z.ZodType][] =>
     schema instanceof z.ZodPrefault
       ? Object.entries(schema.unwrap().shape).map(([name, one]) => [`${key}.${name}`, one])
       : [[key, schema]],
