@@ -112,7 +112,7 @@
     padding-bottom: var(--inset-bottom);
     background: var(--panel);
     border-top: 1px solid var(--line);
-    font-size: min(0.75rem, 3.1vw);
+    font-size: min(0.75rem, 3.6vw);
     font-weight: 500;
   }
   .tabs svg {
@@ -145,6 +145,13 @@
   }
   .page {
     padding-bottom: 2rem;
+  }
+  /* What one needs every day stays at the edge under the thumb, also where a folder has one button more. */
+  .pane-head [data-mark-all] {
+    order: 2;
+  }
+  .pane-head > .contents + .icon-button {
+    order: 1;
   }
   .toasts,
   .speech {

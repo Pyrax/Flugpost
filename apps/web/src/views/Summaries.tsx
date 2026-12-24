@@ -66,7 +66,7 @@ export function Summaries({ id }: { id?: string }) {
             <Plus className="size-4" /> {t('New')}
           </Button>
         </header>
-        <div className="flex-none px-4 pt-3 pb-1">
+        <div className="flex-none px-5 pt-3 pb-1">
           <Segments<SummaryFilter>
             label={t('Which summaries')}
             value={filter}
@@ -75,7 +75,7 @@ export function Summaries({ id }: { id?: string }) {
             className="segments-small"
           />
           {settings && (
-            <p className="px-1 pt-2.5 pb-1.5 text-muted text-sm">
+            <p className="pt-2.5 pb-1.5 text-muted text-sm">
               {scheduleLine(settings.digests, filter)}{' '}
               <a className="link" href={pathOf({ view: 'settings', id: 'summaries' })}>
                 {t(nextSummary(settings.digests, filter, Date.now()) ? 'Change' : 'Switch on')}
@@ -84,7 +84,7 @@ export function Summaries({ id }: { id?: string }) {
           )}
         </div>
         <div className="pane-scroll">
-          {trouble && <p className="border-line border-b px-4 py-3 text-alert">{trouble}</p>}
+          {trouble && <p className="border-line border-b px-5 py-3 text-alert">{trouble}</p>}
           {error ? (
             <Problem error={error} retry={() => void refetch()} />
           ) : !data ? (

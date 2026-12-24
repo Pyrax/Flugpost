@@ -65,7 +65,7 @@ export function SettingsView({ id }: { id?: string }) {
               key={name}
               href={pathOf({ view: 'settings', id: name })}
               aria-current={name === current ? 'page' : undefined}
-              className={cx('tree-row !min-h-11 px-3', !open && 'settings-first')}
+              className={cx('tree-row !min-h-11 px-2.5', !open && 'settings-first')}
             >
               {t(label)}
               <ChevronRight className="ms-auto size-4 opacity-50 md:hidden" />

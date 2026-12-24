@@ -409,6 +409,13 @@
       margin: 0;
       height: 100%;
     }
+    .pane-scroll {
+      margin: 0;
+    }
+    /* The front page starts at the edge of its cards, and a list at the edge of its titles. */
+    .pane-head > .filters {
+      padding-inline-start: 1.25rem;
+    }
     .story-lead {
       min-height: 24rem;
     }

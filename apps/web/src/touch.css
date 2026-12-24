@@ -126,6 +126,20 @@
 
 /* Holding an article opens its menu, and not the one of the system or a selection. Buttons have nothing to select. */
 @media (pointer: coarse) {
+  /* A finger reaches them a little beside what one sees. */
+  .icon-button,
+  .filter {
+    position: relative;
+  }
+  .icon-button::after,
+  .filter::after {
+    content: "";
+    position: absolute;
+    inset: -0.25rem -1px;
+  }
+  .filter::after {
+    inset: -0.5rem -0.2rem;
+  }
   .row,
   .story,
   .filter,
