@@ -119,7 +119,7 @@ function normalize(item: RawItem, base: string, now: number): ParsedArticle | un
 /** "Phys.org - latest science and technology news stories" is a name with an advertisement behind it. */
 export function shortTitle(title: string): string {
   if (title.length <= 32) return title
-  const [name = ''] = title.split(/\s+[|–—:·»-]\s+|:\s/)
+  const [name = ''] = title.split(/\s+[|–—:·»\\-]\s+|:\s/)
   return name.length >= 3 ? name : title
 }
 

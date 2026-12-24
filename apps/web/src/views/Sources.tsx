@@ -79,7 +79,6 @@ function SourceForm({
           label={t(source.label)}
           placeholder={source.example}
           value={finder.text}
-          autoFocus
           autoCapitalize="none"
           spellCheck={false}
           onChange={(event) => finder.setText(event.target.value)}

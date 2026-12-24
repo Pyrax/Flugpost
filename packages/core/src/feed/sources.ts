@@ -40,6 +40,8 @@ export interface FeedSource {
   host?: RegExp
   /** What people write for a place in this service, such as r/linux. Understood everywhere too. */
   short?: RegExp
+  /** For links to anything else at this service: what to look for in the page, and the address it leads to. */
+  inside?: [pattern: RegExp, address: string]
   /** For services that need a search to find the address. */
   search?(text: string, http: Http): Promise<SourceHit[]>
   /** What a person should know before. */
@@ -187,7 +189,11 @@ export const sources: FeedSource[] = [
     about: 'New videos of a channel or a playlist, without an account',
     label: 'Channel or link',
     example: '@veritasium',
-    host: /(^|\.)youtube\.com$/,
+    host: /(^|\.)youtube\.com$|^youtu\.be$/,
+    inside: [
+      /"(?:externalId|channelId)":"(UC[\w-]{22})"/,
+      'https://www.youtube.com/feeds/videos.xml?channel_id=$1',
+    ],
     rules: [
       [/[?&]list=((?:PL|UU|OL)[\w-]+)/, 'https://www.youtube.com/feeds/videos.xml?playlist_id=$1'],
       [
@@ -246,20 +252,11 @@ export const sources: FeedSource[] = [
     label: 'Name or link',
     example: 'nasa',
     host: /^soundcloud\.com$/,
-    async search(text, http) {
-      const name = /^(?:.*soundcloud\.com\/)?@?([\w-]+)/.exec(text)?.[1]
-      if (!name) return []
-      const page = await http(`https://soundcloud.com/${name}`)
-      const id = /soundcloud:users:(\d+)/.exec(page.text)?.[1]
-      return id
-        ? [
-            {
-              url: `https://feeds.soundcloud.com/users/soundcloud:users:${id}/sounds.rss`,
-              title: name,
-            },
-          ]
-        : []
-    },
+    rules: [[/^(?:.*soundcloud\.com\/)?@?([\w-]+)/, 'https://soundcloud.com/$1']],
+    inside: [
+      /soundcloud:users:(\d+)/,
+      'https://feeds.soundcloud.com/users/soundcloud:users:$1/sounds.rss',
+    ],
   },
 
   // Social
@@ -618,6 +615,12 @@ export function addressAt(
     if (match) return fill(address, match, language)
   }
   return undefined
+}
+
+/** The address that is written somewhere in a page of the service. */
+export function addressInside({ inside }: FeedSource, page: string): string | undefined {
+  const match = inside?.[0].exec(page)
+  return inside && match ? fill(inside[1], match, 'en') : undefined
 }
 
 /** The service a pasted link belongs to. */

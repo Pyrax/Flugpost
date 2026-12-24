@@ -1,0 +1,23 @@
+name: Feed lab
+on:
+  push:
+    branches: [feed-lab]
+permissions: { contents: write }
+concurrency: { group: feedlab, cancel-in-progress: true }
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --filter @flugpost/core && mkdir -p /tmp/out
+      - run: node packages/core/scripts/catalog.ts > /tmp/out/catalog.txt 2>&1 || true
+      - run: node packages/core/scripts/catalog.ts $(cat sites.txt) > /tmp/out/sites.txt 2>&1 || true
+      - if: always()
+        run: |
+          git init -q /tmp/lab && cd /tmp/lab && git checkout -q -b feed-lab-out && cp -r /tmp/out/. . && git add -A
+          git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "Notes from the lab"
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git feed-lab-out

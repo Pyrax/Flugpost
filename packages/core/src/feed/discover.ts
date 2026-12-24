@@ -1,10 +1,11 @@
 import { Parser } from 'htmlparser2'
 import { safeUrl } from '../content/nodes.ts'
+import { UserError } from '../context.ts'
 import type { Http } from '../http.ts'
 import { catalog } from './catalog.ts'
 import { isPage, pageMark, parsePage, readFeed } from './page.ts'
 import { type ParsedFeed, parseFeed } from './parse.ts'
-import { addressAt, type FeedSource, sourceOf } from './sources.ts'
+import { addressAt, addressInside, type FeedSource, sourceOf } from './sources.ts'
 
 export interface FeedCandidate {
   url: string
@@ -45,14 +46,14 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
   })
   const direct = page.ok ? attempt(page.text, page.url) : undefined
   if (direct) return [describe(page.url, direct)]
-  const better = source ? await findAt(source, url, http).catch(() => []) : []
+  const better = source ? await findAt(source, url, http) : []
   if (better.length > 0) return better
 
   const links = feedLinks(page.text, page.url)
   const more = known.length > 0 ? known : guesses.map((path) => new URL(path, page.url).href)
   const urls = links.length > 0 ? links : more
   const feeds = await visit(urls, http)
-  if (feeds.length > 0 || !page.ok) return feeds
+  if (feeds.length > 0 || !page.ok || source) return feeds
   try {
     return [{ ...describe(url + pageMark, parsePage(page.text, page.url)), isPage: true }]
   } catch {
@@ -99,13 +100,19 @@ export async function findAt(
       title,
       description: about,
     }))
-  const url = addressAt(source, text, language)
+  const url = addressAt(source, text, language) ?? completeUrl(text)
   if (!url) return []
   const page = await http(url)
+  if (page.status === 403 || page.status === 429)
+    throw new UserError(
+      `${source.name} refuses to answer right now (${page.status}). Servers in data centers are often blocked there.`,
+    )
   if (!page.ok) return []
   const feed = attempt(page.text, page.url)
+  if (feed) return [describe(url, feed)]
   // Some addresses are pages that name their feed, such as a channel on YouTube.
-  return feed ? [describe(url, feed)] : visit(feedLinks(page.text, page.url), http)
+  const inside = addressInside(source, page.text)
+  return visit(inside ? [inside] : feedLinks(page.text, page.url), http)
 }
 
 function attempt(source: string, url: string): ParsedFeed | undefined {
