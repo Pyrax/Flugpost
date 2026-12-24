@@ -30,10 +30,8 @@ function useRenewal() {
     let left = Date.now()
     const onChange = () => {
       if (document.hidden) left = Date.now()
-      else if (Date.now() - left > 5 * 60_000 && !homePage()?.scrollTop) {
-        void client.call('home.visit', {}).catch(() => {})
+      else if (Date.now() - left > 5 * 60_000 && !homePage()?.scrollTop)
         void renewHome(client).catch(() => {})
-      }
     }
     document.addEventListener('visibilitychange', onChange)
     return () => document.removeEventListener('visibilitychange', onChange)

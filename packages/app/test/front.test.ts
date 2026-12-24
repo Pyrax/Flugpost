@@ -85,6 +85,7 @@ test('what arrives never moves Home, and a visit begins with it', async () => {
   expect(shown()).toEqual([['One', 'Two'], 2])
 
   const briefing = ['summaries.visit', {}]
+  const since = () => queries.getQueryData<{ since?: number }>(['home.get', {}])?.since
   queries.setQueryData(briefing, { id: 'visit-before', content: 'Old news.' })
   await renewHome(client)
   expect(shown()).toEqual([['Three', 'One', 'Two'], 3])
@@ -92,6 +93,14 @@ test('what arrives never moves Home, and a visit begins with it', async () => {
   expect(queries.getQueryData(['home.get', {}])).toMatchObject({ since: start, arrived: 1 })
   expect(queries.getQueryData(briefing)).toBeUndefined()
 
+  pass(5)
+  queries.setQueryData(briefing, { id: `visit-${start}`, content: 'New news.' })
+  await renewHome(client)
+  expect(since()).toBe(start)
+  expect(queries.getQueryData(briefing)).toBeDefined()
+  pass(40)
+  await renewHome(client)
+  expect(since()).toBe(start + 45 * 60_000)
   stop()
 })
 

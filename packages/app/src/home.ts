@@ -186,7 +186,10 @@ function renewBriefing(): void {
   void queries.invalidateQueries({ queryKey })
 }
 
-/** Brings the front page up to date, all of it in one step. Afterwards it stays as it is until the next visit. */
+/**
+ * Brings the front page up to date, all of it in one step. Afterwards it stays as it is until the next visit. Whoever
+ * sees the new stories was here, and only what comes after them is new the next time.
+ */
 export async function renewHome(client: Client): Promise<void> {
   const old = queries.getQueryData<Pages>(listKey)
   if (!old) return
@@ -194,6 +197,7 @@ export async function renewHome(client: Client): Promise<void> {
   const [{ page, top, sections, teaser }, counts] = await Promise.all([
     readStories(client),
     client.call('home.get', {}),
+    client.call('home.visit', {}).catch(() => {}),
   ])
   if (begun && begun.since !== counts.since) renewBriefing()
   begun = { since: counts.since }
