@@ -80,8 +80,10 @@ await writeFile('.flugpost', String(until))
 
 ## MCP
 
-A server is also an MCP server, so Claude, Codex or any other client can read your feeds, search, bookmark and write notes. For Claude Code:
+A server is also an MCP server, so Claude, Codex or any other client can read your feeds, search, bookmark, write notes and sort your feeds into folders. For Claude Code:
 
 ```sh
 claude mcp add --transport http flugpost https://news.example.org/mcp --header "Authorization: Bearer $KEY"
 ```
+
+Flugpost tells such a program which tools change something and that it should ask you first. Whether it does is up to the program: one that may run everything without asking does so here too. The [assistant in the app](ai.md#what-the-assistant-can-do-for-you) can never get around the question.

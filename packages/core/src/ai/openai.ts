@@ -225,7 +225,8 @@ function toMessage(message: Question['messages'][number], { provider, model }: M
           tool_calls: calls.map(({ id, name, input, extra }) => ({
             id,
             type: 'function',
-            function: { name, arguments: JSON.stringify(input) },
+            // A call that broke off has no input, but services refuse one without.
+            function: { name, arguments: JSON.stringify(input ?? {}) },
             // Nobody but Gemini knows this field.
             ...(provider.id === 'gemini' && extra ? { extra_content: extra } : {}),
           })),
