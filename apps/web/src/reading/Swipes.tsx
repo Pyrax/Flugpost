@@ -1,34 +1,43 @@
-import { useMarks } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import type { ArticleRow } from '@flugpost/core'
-import { Bookmark, BookmarkX, Mail, MailOpen } from 'lucide-react'
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { knowsSwipes, swipeHints, swipes } from '@flugpost/app/swipes'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { keepTaps } from '../ui/taps.ts'
+import { articleAt, useQuickActions } from './quick.tsx'
 
 const far = 84
 const slack = 14
 const back = 200
 
+type Quick = NonNullable<ReturnType<ReturnType<typeof useQuickActions>>['read']>
 interface Swipe {
-  article: ArticleRow
   isRight: boolean
-  top: number
-  height: number
+  /** What letting go would do. */
+  action: Quick
+  /** The place of the article in the page that scrolls. */
+  place: { top: number; left: number; width: number; height: number }
+}
+
+function placeIn(box: Element, row: Element): Swipe['place'] {
+  const outer = box.getBoundingClientRect()
+  const { top, left, width, height } = row.getBoundingClientRect()
+  return { top: top - outer.top + box.scrollTop, left: left - outer.left, width, height }
 }
 
 /**
- * Lets the rows around it move with the finger: to the right for read, to the left for a bookmark. What letting go
- * would do shows beside the row.
+ * Lets the articles around it move with the finger, in a list and on Home. What letting go would do shows beside the
+ * article. The settings say what each side does.
  */
-export function Swipes({ articles }: { articles: ArticleRow[] }) {
+export function Swipes() {
   const under = useRef<HTMLDivElement>(null)
-  const marks = useMarks()
   const [swipe, setSwipe] = useState<Swipe>()
-  const run = ({ article, isRight }: Swipe) =>
-    isRight
-      ? void marks.readStory(article, !article.read)
-      : void marks.bookmark(article.id, !article.bookmarked)
-  const latest = useRef({ articles, run })
-  latest.current = { articles, run }
+  const actionsOf = useQuickActions()
+  const actionOf = (row: Element, isRight: boolean) => {
+    const article = articleAt(row)
+    const name = swipes.get()[isRight ? 'right' : 'left']
+    return article && name !== 'nothing' ? actionsOf(article)[name] : undefined
+  }
+  const latest = useRef(actionOf)
+  latest.current = actionOf
 
   useEffect(() => {
     const box = under.current?.parentElement
@@ -54,7 +63,8 @@ export function Swipes({ articles }: { articles: ArticleRow[] }) {
     const onDown = (event: PointerEvent) => {
       if (event.pointerType !== 'touch' || !event.isPrimary) return
       if (row) clear()
-      row = event.target instanceof Element ? event.target.closest<HTMLElement>('.row') : null
+      row =
+        event.target instanceof Element ? event.target.closest<HTMLElement>('.row, .story') : null
       from = { x: event.clientX, id: event.pointerId }
     }
     const onMove = (event: PointerEvent) => {
@@ -63,9 +73,10 @@ export function Swipes({ articles }: { articles: ArticleRow[] }) {
       if (!now && Math.abs(moved) < slack) return
       const isRight = moved > 0
       if (now?.isRight !== isRight) {
-        const article = latest.current.articles.find(({ id }) => id === row?.dataset.id)
-        if (!article) return
-        now = { article, isRight, top: row.offsetTop, height: row.offsetHeight }
+        const action = latest.current(row, isRight)
+        // Nothing moves to a side that does nothing.
+        if (!action) return now ? move(0) : undefined
+        now = { action, isRight, place: now?.place ?? placeIn(box, row) }
         setSwipe(now)
       }
       // Beyond the point that counts, the row follows more slowly.
@@ -79,8 +90,12 @@ export function Swipes({ articles }: { articles: ArticleRow[] }) {
         row = null
         return
       }
-      if (event.type === 'pointerup' && Math.abs(event.clientX - from.x) >= far)
-        latest.current.run(now)
+      keepTaps()
+      const moved = event.clientX - from.x
+      if (event.type === 'pointerup' && Math.abs(moved) >= far && moved > 0 === now.isRight) {
+        now.action.run()
+        knowsSwipes.set(true)
+      }
       move(0, true)
       timer = setTimeout(() => {
         clear()
@@ -101,28 +116,45 @@ export function Swipes({ articles }: { articles: ArticleRow[] }) {
   }, [])
 
   // Letting go changes the article at once, but the sign keeps saying what happened.
-  const { article, isRight, top = 0, height = 0 } = swipe ?? {}
   return (
     <div
       ref={under}
       className="swipe"
-      data-side={isRight ? 'right' : 'left'}
-      hidden={!article}
+      data-side={swipe?.isRight ? 'right' : 'left'}
+      hidden={!swipe}
       aria-hidden="true"
-      style={{ top, height } as CSSProperties}
+      style={swipe?.place}
     >
-      {article &&
-        (isRight ? (
-          <>
-            {article.read ? <Mail /> : <MailOpen />}
-            {article.read ? t('Unread') : t('Read')}
-          </>
-        ) : (
-          <>
-            {article.bookmarked ? <BookmarkX /> : <Bookmark />}
-            {article.bookmarked ? t('Remove') : t('Bookmark')}
-          </>
+      {swipe?.action.icon}
+      {swipe?.action.short}
+    </div>
+  )
+}
+
+/** Says once what a finger can do, because nothing on the screen shows it. */
+export function SwipeHint() {
+  const choice = swipes.use()
+  const [isShown, setShown] = useState(false)
+  // It does not go away under the finger that just swiped, only with the next look at the page.
+  useLayoutEffect(() => setShown(!knowsSwipes.get() && matchMedia('(pointer: coarse)').matches), [])
+  if (!isShown) return null
+  return (
+    <div className="swipe-hint">
+      <p>
+        {swipeHints(choice).map((hint) => (
+          <span key={hint}>{hint}</span>
         ))}
+      </p>
+      <button
+        type="button"
+        className="link"
+        onClick={() => {
+          knowsSwipes.set(true)
+          setShown(false)
+        }}
+      >
+        {t('Got it')}
+      </button>
     </div>
   )
 }

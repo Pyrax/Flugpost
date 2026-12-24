@@ -1,10 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import { cameBack, pathOf, type Route, setMover } from './router.ts'
+import { cameBack, isHome, pathOf, type Route, setMover } from './router.ts'
 
 /** Lists and articles share the screen when there is room, and then nothing has to move. */
 const isAlone = ({ view }: Route) =>
   view === 'home' || matchMedia('(max-width: 820px)').matches || !document.querySelector('.reading')
+
+/** On a phone, the front page and the lists are one page that shows something else, see Filters.tsx. */
+const isSwitch = (before: Route, after: Route) =>
+  matchMedia('(max-width: 820px)').matches &&
+  [before, after].every(({ view, article }) => !article && isHome(view)) &&
+  before.view !== after.view
 
 /** The airship flies as a whole. In the other themes it is the photo of the story. */
 const pieces = [
@@ -99,6 +105,7 @@ async function move(
     await Promise.race([waiting, wait(patience)])
     if (turn !== latest) return
   }
+  if (isSwitch(before, after)) return softly(show)
   if (!isPair || isStill() || !isAlone(after)) return show()
   const from = find(story, !isOpening)
   from?.element.style.setProperty('view-transition-name', from.name)

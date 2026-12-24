@@ -29,6 +29,7 @@ import shipNight from '@flugpost/themes/pictures/airship/ship-night.webp'
 import shipNightSmall from '@flugpost/themes/pictures/airship/ship-night-small.webp'
 import { useLayoutEffect, useRef } from 'react'
 import { mode } from '../../app/theme.ts'
+import { HomeTools } from '../../reading/Filters.tsx'
 import { Briefing, Counts, Latest, Story, storyPath } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 import { height, showOnBoard, width } from './board.ts'
@@ -99,6 +100,7 @@ function Home({ home }: { home: HomeModel }) {
   const cards = take([...home.features, ...home.latest], 4 - alerts.length)
   return (
     <div className="home">
+      <HomeTools />
       <div className="deck">
         <Airship photo={lead?.imageUrl ?? null} className="airship" />
         <div className="deck-lead">

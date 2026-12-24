@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type Locator, type Page } from '@playwright/test'
 
 /** Every flow also fails when the page logs an error. */
 const test = base.extend<{ page: Page }>({
@@ -117,28 +117,64 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
 test.describe('with a finger', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 915 } })
 
-  test('swipes an article and holds it for its menu', async ({ page }) => {
-    await page.goto('/#/unread')
-    const row = page.locator('.list .row').nth(1)
-    await expect(row).toHaveAttribute('data-read', 'false')
-    const { x, y, width, height } = (await row.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
+  /** A finger on the middle of an article, which can move to one side. */
+  const fingerOn = async (page: Page, article: Locator) => {
+    await article.scrollIntoViewIfNeeded()
+    const { x, y, width, height } = (await article.boundingBox()) ?? {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+    }
     const finger = await page.context().newCDPSession(page)
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', by = 0) =>
       finger.send('Input.dispatchTouchEvent', {
         type,
         touchPoints: type === 'touchEnd' ? [] : [{ x: x + width / 2 + by, y: y + height / 2 }],
       })
-    await touch('touchStart')
-    for (const by of [30, 60, 90, 120]) await touch('touchMove', by)
-    await touch('touchEnd')
-    await expect(row).toHaveAttribute('data-read', 'true')
+    return {
+      down: () => touch('touchStart'),
+      up: () => touch('touchEnd'),
+      async swipe(by: number) {
+        await touch('touchStart')
+        for (const part of [0.25, 0.5, 0.75, 1]) await touch('touchMove', by * part)
+        await touch('touchEnd')
+      },
+    }
+  }
 
-    await touch('touchStart')
+  test('swipes an article on Home and holds it for its menu', async ({ page }) => {
+    await page.goto('/#/home')
+    const story = page.locator('.home .story').first()
+    const finger = await fingerOn(page, story)
+    await expect(story).toHaveAttribute('data-read', 'false')
+    await finger.swipe(120)
+    await expect(story).toHaveAttribute('data-read', 'true')
+
+    await finger.down()
     await page.getByRole('menuitem', { name: 'Bookmark' }).waitFor()
-    await touch('touchEnd')
+    await finger.up()
     await page.getByRole('menuitem', { name: 'Bookmark' }).tap()
+    await expect(story.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
+    await expect(page).toHaveURL(/home$/)
+  })
+
+  test('goes from the front page to everything unread, and Home remembers it', async ({ page }) => {
+    await page.goto('/#/home')
+    const choices = page.getByRole('navigation', { name: 'What to show' })
+    const tabs = page.getByRole('navigation', { name: 'Main' })
+    await choices.getByRole('link', { name: /^Unread/ }).tap()
+    const row = page.locator('.list .row').nth(1)
+    const finger = await fingerOn(page, row)
+    await finger.swipe(-120)
     await expect(row.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
+
+    await tabs.getByRole('link', { name: 'Bookmarks' }).tap()
+    await expect(page).toHaveURL(/bookmarks$/)
+    await tabs.getByRole('link', { name: 'Home' }).tap()
     await expect(page).toHaveURL(/unread$/)
+    await tabs.getByRole('link', { name: 'Home' }).tap()
+    await expect(page).toHaveURL(/home$/)
   })
 
   test('keeps an article as wide as the screen', async ({ page }) => {
