@@ -9,7 +9,7 @@ use std::{
         OnceLock,
         atomic::{AtomicU64, Ordering},
     },
-    thread,
+    thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
@@ -87,12 +87,10 @@ fn check(program: &str, args: &[String]) -> Result<(), String> {
         }
         after_prompt = arg == "--system-prompt";
     }
-    let is_safe = args.windows(needed.len()).any(|part| part == *needed);
-    if is_safe {
-        Ok(())
-    } else {
-        Err("This would run without its limits.".into())
+    if args.windows(needed.len()).any(|part| part == *needed) {
+        return Ok(());
     }
+    Err("This would run without its limits.".into())
 }
 
 /// Programs started from a desktop icon do not see the PATH of the terminal, so the shell is asked for it once.
@@ -137,6 +135,15 @@ fn find(program: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+/// Reads on a thread of its own, because a program stops when nobody takes what it writes.
+fn read_aside(mut pipe: impl Read + Send + 'static) -> JoinHandle<String> {
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = pipe.read_to_end(&mut bytes);
+        String::from_utf8_lossy(&bytes).into_owned()
+    })
+}
+
 fn finish(mut command: Command, input: &str, limit: Duration) -> Result<String, String> {
     let mut child = command
         .stdin(Stdio::piped())
@@ -145,20 +152,10 @@ fn finish(mut command: Command, input: &str, limit: Duration) -> Result<String, 
         .spawn()
         .map_err(|error| error.to_string())?;
     let mut stdin = child.stdin.take().expect("stdin was asked for");
-    let mut stdout = child.stdout.take().expect("stdout was asked for");
-    let mut stderr = child.stderr.take().expect("stderr was asked for");
     let input = input.to_owned();
     thread::spawn(move || stdin.write_all(input.as_bytes()));
-    let output = thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = stdout.read_to_end(&mut bytes);
-        String::from_utf8_lossy(&bytes).into_owned()
-    });
-    let problems = thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = stderr.read_to_end(&mut bytes);
-        String::from_utf8_lossy(&bytes).into_owned()
-    });
+    let output = read_aside(child.stdout.take().expect("stdout was asked for"));
+    let problems = read_aside(child.stderr.take().expect("stderr was asked for"));
     let start = Instant::now();
     loop {
         match child.try_wait().map_err(|error| error.to_string())? {
@@ -226,10 +223,7 @@ pub fn run_program(program: &str, args: Vec<String>, input: &str) -> Result<Stri
         find(program).ok_or_else(|| format!("{program} is not installed on this computer."))?;
     let folder = EmptyFolder::new().map_err(|error| error.to_string())?;
     let mut command = Command::new(&path);
-    command
-        .args(args)
-        .envs(ENVIRONMENT)
-        .current_dir(&folder.0);
+    command.args(args).envs(ENVIRONMENT).current_dir(&folder.0);
     // Programs written in JavaScript need to find node, which usually lies next to them.
     let mut places = search_path().clone();
     places.insert(0, path.parent().unwrap_or(Path::new("/")).into());
