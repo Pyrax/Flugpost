@@ -1,8 +1,9 @@
 # Development
 
-You need Node 22.19 or newer and pnpm.
+You need Node 22.19 or newer and pnpm 12. Newer versions of pnpm 10 and of Corepack fetch it by themselves, older ones fail or change `pnpm-lock.yaml`.
 
 ```sh
+npm install --global pnpm@12     # once
 pnpm install
 pnpm demo     # the web app with invented news, no server
 pnpm dev      # the web app with a real server
