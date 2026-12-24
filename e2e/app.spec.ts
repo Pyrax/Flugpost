@@ -140,4 +140,13 @@ test.describe('with a finger', () => {
     await expect(row.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
     await expect(page).toHaveURL(/unread$/)
   })
+
+  test('keeps an article as wide as the screen', async ({ page }) => {
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Linux update costs/ }).tap()
+    const isTooWide = (box: Element) => box.scrollWidth > box.clientWidth
+    // The code scrolls in its own box, and nothing around it does.
+    expect(await page.locator('.reader pre').evaluate(isTooWide)).toBe(true)
+    expect(await page.locator('.reader').evaluate(isTooWide)).toBe(false)
+  })
 })

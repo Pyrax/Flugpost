@@ -328,7 +328,7 @@ Tour operators object: visitors without a slot will simply crowd into other temp
           'It looked like a small update. Then the messages started to come in.',
           'Since the latest Linux update, many laptops run up to eight percent shorter on battery. The cause is a power setting that is now off by default, because it made a few older devices freeze.',
           'You can switch it back on with one line in the config file:',
-          '<pre><code>options power_save mode=balanced</code></pre>',
+          '<pre><code>options power_save mode=balanced timeout=300 devices=audio,wifi,bluetooth,usb</code></pre>',
           'The developers plan a list of devices on which the setting stays on. It should be part of the next release in five weeks.',
         ],
         ai: {
