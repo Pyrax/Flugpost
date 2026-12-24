@@ -4,10 +4,12 @@ import { chunk, marks, runAll, type Statement } from '../db.ts'
 import { readSpec } from '../rules.ts'
 import { alertsLeft, judgeRewritten } from '../rulings.ts'
 import { type AiChoices, readSettings, type Settings } from '../settings.ts'
-import { declined, noUse, readJson } from './answer.ts'
+import { declined, noAi, noUse, readJson } from './answer.ts'
 import { askFor } from './ask.ts'
 import { type Model, modelFor } from './connections.ts'
-import { decide } from './decide.ts'
+import { decide, decideOneByOne, unsure } from './decide.ts'
+import { isAboutText, isAsleep, isFromPhone, isResting, isSmall } from './device.ts'
+import { languageOf } from './language.ts'
 import { hasBudget, nameOf } from './usage.ts'
 
 const day = 86_400_000
@@ -31,14 +33,23 @@ interface Job {
  */
 export async function readForPerson(context: Context): Promise<boolean> {
   let useless: UserError | undefined
-  const answered = await answerAlerts(context).catch((error) => {
-    // Only the alerts wait for a better answer. Titles and summaries go on.
-    if (!(error instanceof UserError && error.message === noUse)) throw error
-    useless = error
-    return false
-  })
-  await improveTexts(context)
-  if (useless) throw useless
+  let answered = false
+  try {
+    answered = await answerAlerts(context).catch((error) => {
+      // Only the alerts wait for a better answer. Titles and summaries go on.
+      if (!(error instanceof UserError && (error.message === noUse || isFromPhone(error))))
+        throw error
+      useless = error
+      return false
+    })
+    await improveTexts(context)
+    if (useless) throw useless
+  } catch (error) {
+    // The person left the app in the middle of it, and the AI of a phone goes on the next time. Or they have switched
+    // the AI off.
+    const isOff = error instanceof UserError && error.message === noAi
+    if (!isAsleep(error) && !isOff) throw error
+  }
   return answered
 }
 
@@ -60,6 +71,7 @@ async function answerAlerts(context: Context): Promise<boolean> {
   if (waiting.length === 0) return false
   const model =
     (await modelFor(context, userId, 'decisions')) ?? (await modelFor(context, userId, 'texts'))
+  if (await isResting(context, model)) return false
   if (model && !(await hasBudget(context, userId, model))) return false
   let isUseless = false
   for (const [ruleId, notices] of Map.groupBy(waiting, (notice) => notice.ruleId)) {
@@ -88,10 +100,16 @@ async function answerAlerts(context: Context): Promise<boolean> {
     const ranked = notices
       .filter(({ id }) => answers.has(id))
       .sort((a, b) => (answers.get(b.id) ?? 0) - (answers.get(a.id) ?? 0))
+    const statusOf = (value = 0) => {
+      if (value < unsure) return 'rejected'
+      // With keywords there is a second reason for it. Without them, it takes the place of no other alert.
+      if (value === unsure && isSmall(model) && spec.terms.length === 0) return 'unsure'
+      return left-- > 0 ? 'new' : 'held'
+    }
     await db.batch(
       ranked.map(({ id }) => ({
         sql: 'UPDATE notices SET status = ? WHERE id = ?',
-        params: [(answers.get(id) ?? 0) < 0.6 ? 'rejected' : left-- > 0 ? 'new' : 'held', id],
+        params: [statusOf(answers.get(id)), id],
       })),
     )
   }
@@ -116,6 +134,9 @@ function choicesFor(
       .join('\n'),
   }
 }
+
+const wordsOf = ({ title, excerpt, content }: Pick<Job, 'title' | 'excerpt' | 'content'>) =>
+  `${title}\n${htmlToText(content.slice(0, 4000)) || excerpt}`
 
 const instructionsFor = ({ titles, summaries, language, instructions }: Choices): string =>
   [
@@ -144,7 +165,8 @@ const portion = 24
 async function improveTexts(context: Context): Promise<void> {
   const { db, userId, now } = context
   const model = await modelFor(context, userId, 'texts')
-  if (!model) return
+  const decider = await modelFor(context, userId, 'decisions')
+  if (!model || (await isResting(context, model))) return
   const { ai } = await readSettings(db, userId)
   const rows = await db.all<Omit<Job, 'choices'> & { feed: string; folder: string | null }>(
     `SELECT a.id, a.title, a.excerpt, substr(a.content, 1, 12000) AS content, coalesce(a.lang, f.lang) AS lang, s.options AS feed,
@@ -157,17 +179,19 @@ async function improveTexts(context: Context): Promise<void> {
       ORDER BY a.published_at DESC LIMIT ?`,
     [userId, now() - 2 * day, now() - 3 * day, portion * 4],
   )
-  const jobs = rows
+  const found = rows
     .map(({ feed, folder, ...row }): Job => {
       const choices = choicesFor(ai, JSON.parse(folder ?? '{}').ai, JSON.parse(feed).ai)
-      const language = speaks(row.lang, choices.language) ? '' : choices.language
+      // Feeds name the wrong language now and then. A large model sees that, a small one does what it is told.
+      const lang = isSmall(model) ? languageOf(wordsOf(row), row.lang) : row.lang
+      const language = speaks(lang, choices.language) ? '' : choices.language
       return { ...row, choices: { ...choices, language } }
     })
     .filter(({ choices }) => choices.titles !== 'never' || choices.summaries || choices.language)
-    .slice(0, portion)
-  if (jobs.length === 0) return
+    // A phone gets warm, and the person may leave at any moment.
+    .slice(0, isSmall(model) ? portion / 3 : portion)
+  const jobs = isSmall(model) ? await settleTitles(context, found, model) : found
 
-  const decider = await modelFor(context, userId, 'decisions')
   // An article could talk an AI into writing something else about the others in the same request. So what several
   // people get never shares a request with another feed.
   const bundle = ({ choices, feedId }: Job) => JSON.stringify([choices, model.shared && feedId])
@@ -177,6 +201,32 @@ async function improveTexts(context: Context): Promise<void> {
     // Whoever comes second finds the work done, so an administrator pays once for all who want the same.
     await (model.shared ? inLine(`${nameOf(model)} ${prompt}`, work) : work())
   }
+}
+
+/**
+ * A small model that may write a title anew does it with every title. So it says first which ones are clickbait, and
+ * after that nothing is left for it to choose. This costs nothing, so no model for decisions is asked.
+ */
+async function settleTitles(context: Context, jobs: Job[], model: Model): Promise<Job[]> {
+  const { db, userId, now } = context
+  const isOpen = ({ choices }: Job) => choices.titles === 'clickbait' && !choices.language
+  const answers = await decideOneByOne(context, userId, 'texts', clickbait, jobs.filter(isOpen))
+  const settled = jobs
+    // Without an answer the phone has stopped, and they wait for the next time.
+    .filter((job) => !isOpen(job) || answers.has(job.id))
+    .map((job): Job => {
+      const { choices } = job
+      if (choices.titles !== 'clickbait') return job
+      const isFine = isOpen(job) && (answers.get(job.id) ?? 0) <= unsure
+      return { ...job, choices: { ...choices, titles: isFine ? 'never' : 'always' } }
+    })
+  const isFine = ({ choices }: Job) =>
+    choices.titles === 'never' && !choices.summaries && !choices.language
+  await runAll(
+    db,
+    settled.filter(isFine).map(({ id }) => untouched(userId, id, nameOf(model), now())),
+  )
+  return settled.filter((job) => !isFine(job))
 }
 
 const lines = new Map<string, Promise<void>>()
@@ -206,9 +256,14 @@ async function improveGroup(
   let rest = isForAll ? await borrow(context, prompt, nameOf(model), group) : group
   // What others have paid for is free, also for someone whose share is used up.
   if (rest.length === 0 || !(await hasBudget(context, userId, model))) return
-  if (decider && choices.titles === 'clickbait' && !choices.summaries && !choices.language) {
+  const isOnlyTitles = choices.titles === 'clickbait' && !choices.summaries && !choices.language
+  // A phone that cannot answer now stops nobody else.
+  if (decider && isOnlyTitles && !(await isResting(context, decider).catch(() => true))) {
     // Most titles are fine. A decision model sorts those out, so only clickbait costs a text model.
-    const answers = await decide(context, userId, clickbait, rest)
+    const answers = await decide(context, userId, clickbait, rest).catch((error) => {
+      if (isSmall(decider) && isFromPhone(error)) return new Map<string, number>()
+      throw error
+    })
     const fine = rest.filter(({ id }) => (answers.get(id) ?? 1) < 0.5)
     await runAll(
       db,
@@ -231,7 +286,7 @@ async function improveGroup(
       db,
       jobs.map(({ id }) => untouched(userId, id, by, now())),
     )
-  for (const batch of chunk(rest, 8)) {
+  for (const batch of chunk(rest, isSmall(model) ? 1 : 8)) {
     const answer = await askFor(context, userId, 'texts', 'articles', {
       system: prompt,
       messages: [
@@ -248,21 +303,30 @@ async function improveGroup(
       ],
       maxTokens: 250 * batch.length + 500,
     }).catch(async (error) => {
-      if (error instanceof UserError && error.message === declined)
+      // One text that a phone refuses says nothing about the next one.
+      const isOver = !isAboutText(error)
+      if (!isOver || (error instanceof UserError && error.message === declined))
         await giveUp(batch, nameOf(model))
-      throw error
+      if (isOver) throw error
     })
+    if (!answer) continue
     const answers = readAnswers(answer.text)
     if (!answers) {
       await giveUp(batch, answer.model)
+      // A small model fails now and then. The next article may be easier.
+      if (isSmall(model)) continue
       throw new UserError(noUse)
     }
     // The person may have connected an AI of their own in the meantime.
     const origin = { model: answer.model, prompt, shared: isForAll && answer.shared }
+    // Small models also write what nobody asked for.
+    const takesTitle = choices.titles !== 'never' || choices.language
+    const takesSummary = choices.summaries || choices.language
     const written = batch.map((job, index) => {
       const found = answers.get(`a${index}`) ?? nothing
-      const title = found.title === job.title ? null : found.title
-      return { id: job.id, title, summary: found.summary, reason: title && found.reason }
+      const title = takesTitle && found.title !== job.title ? found.title : null
+      const summary = takesSummary ? found.summary : null
+      return { id: job.id, title, summary, reason: title && found.reason }
     })
     await runAll(
       db,
@@ -342,15 +406,18 @@ interface TextAnswer {
 function readAnswers(text: string): Map<string, TextAnswer> | undefined {
   const parsed = readJson(text)
   if (!parsed) return undefined
-  const list = Array.isArray(parsed) ? parsed : Object.values(parsed).find(Array.isArray)
+  // Small models forget the list around a single answer, or its name.
+  const list = Array.isArray(parsed)
+    ? parsed
+    : (Object.values(parsed).find(Array.isArray) ?? [parsed])
   const clean = (value: unknown, max: number) =>
     typeof value === 'string' && value.trim() && value.trim() !== 'null'
       ? value.replace(/\s+/g, ' ').trim().slice(0, max)
       : null
   const answers = new Map<string, TextAnswer>()
-  for (const entry of list ?? [])
-    if (typeof entry?.id === 'string')
-      answers.set(entry.id, {
+  for (const entry of list)
+    if (entry && (typeof entry.id === 'string' || list.length === 1))
+      answers.set(entry.id ?? 'a0', {
         title: clean(entry.title, 240),
         summary: clean(entry.summary, 700),
         reason: clean(entry.reason, 160),

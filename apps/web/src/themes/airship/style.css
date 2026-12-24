@@ -249,11 +249,13 @@
     padding: 3rem var(--gutter) 5rem;
     background: var(--panel);
   }
+  /* Without a briefing there is nothing beside the list. */
+  .hold:not(:has(.hold-side)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .hold-side {
     position: sticky;
     top: 3rem;
-    display: grid;
-    gap: 1.6rem;
   }
   .hold .latest {
     margin-inline: -1.25rem;

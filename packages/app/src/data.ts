@@ -55,10 +55,11 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'notices.list': ['notices'],
   'summaries.list': ['summaries'],
   'summaries.get': ['summaries'],
-  'summaries.visit': ['ai', 'summaries'],
+  'summaries.visit': ['ai', 'settings', 'summaries'],
   'chat.list': ['chats'],
   'chat.get': ['chats'],
   'ai.state': ['ai'],
+  'ai.device': ['ai'],
   'accounts.list': ['accounts'],
   'groups.list': ['accounts', 'feeds'],
   'sync.state': ['settings'],
@@ -66,7 +67,7 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'plugins.list': ['settings'],
   'connections.list': ['connections'],
   'discover.browse': ['feeds'],
-  'stats.reading': ['feeds'],
+  'stats.reading': ['articles', 'feeds', 'rules'],
 }
 
 /**
@@ -111,8 +112,8 @@ export async function changeSettings(
   return saved !== false
 }
 
-/** These change without telling, such as with every answer of an AI, so their pages load them each time they open. */
-const changing = new Set<CommandName>(['ai.state', 'accounts.list'])
+/** These change without telling, such as with every article that was read, so their pages load them each time they open. */
+const changing = new Set<CommandName>(['ai.state', 'ai.device', 'accounts.list', 'stats.reading'])
 
 export function useData<Name extends CommandName>(
   name: Name,
@@ -121,14 +122,22 @@ export function useData<Name extends CommandName>(
     enabled = true,
     keep = false,
     every,
-  }: { enabled?: boolean; keep?: boolean; every?: number } = {},
+  }: {
+    enabled?: boolean
+    keep?: boolean
+    /** Milliseconds until it is loaded again, 0 for never. It can depend on what is there. */
+    every?: number | ((now: Output<Name> | undefined) => number)
+  } = {},
 ): UseQueryResult<Output<Name>, Error> {
   const client = useClient()
   return useQuery<Output<Name>, Error>({
     queryKey: [name, input],
     queryFn: () => read(client, name, input),
     enabled,
-    refetchInterval: every,
+    refetchInterval:
+      typeof every === 'function'
+        ? ({ state }: Query<Output<Name>>) => every(state.data) || false
+        : every,
     refetchOnMount: changing.has(name) ? 'always' : undefined,
     ...(keep ? { placeholderData: keepPreviousData } : {}),
   } as Parameters<typeof useQuery<Output<Name>, Error>>[0])

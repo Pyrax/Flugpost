@@ -1,6 +1,6 @@
 # Privacy
 
-Flugpost is a program that runs on your own device or on a server of your own. There is no Flugpost company, no account with us and no server of ours, so nobody behind this project receives anything about you. The apps contain no analytics, no advertising and no crash reports.
+Flugpost is a program that runs on your own device or on a server of your own. There is no Flugpost company, no account with us and no server of ours, so nobody behind this project receives anything about you. The apps contain no analytics, no advertising and no crash reports, with one exception for the AI of Android phones, see below.
 
 ## What stays with you
 
@@ -10,6 +10,7 @@ Your feeds, folders, rules, settings, bookmarks, notes, summaries and what you h
 
 - **The websites you follow** and those you search under Discover. They see your IP address, as with any browser.
 - **Services you connect yourself**, such as an AI, a notes app or a chat. They get what you send them, and nothing before you connect them. [AI](ai.md) lists what goes to a model.
+- **Google, on an Android phone, once you open Settings, AI**, and after that whenever you use the app while Gemini Nano is switched on. The AI runs on the phone and your articles stay there, but the part from Google that Flugpost needs for it [reports figures about its speed and use](https://developers.google.com/ml-kit/terms) to Google. It never starts on a phone without AICore, the part of Android that Gemini Nano lives in.
 - **Plugins you install** reach only the websites they name, and you see those before installing.
 - **The place where you sync**, if you choose one.
 

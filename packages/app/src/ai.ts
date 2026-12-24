@@ -10,6 +10,7 @@ export type Provider = AiState['providers'][number]
 
 /** Where articles go when this service is used. Shown wherever a service is chosen. */
 export const privacyTexts: Record<Provider['privacy'], string> = {
+  device: 'Stays on this phone',
   local: 'Stays on your own computer',
   account: 'Goes to your own account',
   cloud: 'Articles and questions go to the provider',
@@ -46,13 +47,17 @@ export function modelOf(state: AiState, role: AiRole, shared: boolean): string {
 /** Chooses the connection and the model for a role. */
 export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
   const run = useRun()
-  const { roles, connections } = shared ? state.shared : state.own
+  const { roles, connections: all } = shared ? state.shared : state.own
+  // The AI of a phone is too small to be the assistant.
+  const connections = all.filter(({ isDevice }) => !isDevice || role !== 'chat')
   const [connection, setConnection] = useState(roles[role]?.connection ?? connections[0]?.id ?? '')
   const [model, setModel] = useState(roles[role]?.model ?? '')
+  /** It has only one. */
+  const isDevice = connections.find(({ id }) => id === connection)?.isDevice
   const { data, error, isFetching } = useData(
     'ai.models',
     { id: connection, shared },
-    { enabled: Boolean(connection) },
+    { enabled: Boolean(connection) && !isDevice },
   )
   const assign = async (next?: string) =>
     (await run('ai.assign', { role, connection: next, model, shared })) !== false
@@ -65,6 +70,7 @@ export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
     },
     model,
     setModel,
+    hasModels: !isDevice,
     models: [...(role === 'decisions' ? (data?.decisions ?? []) : []), ...(data?.models ?? [])],
     problem: error ? messageOf(error) : undefined,
     loading: isFetching,

@@ -88,6 +88,11 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
+    // Gemini Nano, see Ai.kt. The model itself belongs to Android.
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
+    // With the older ones that it asks for, it fails at the end of a download, and Guava has known holes.
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    constraints { implementation("com.google.guava:guava:33.7.2-android") }
 }
 
 apply(from = file("tauri.build.gradle.kts"))

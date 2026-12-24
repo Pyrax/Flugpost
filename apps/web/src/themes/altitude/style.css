@@ -77,7 +77,7 @@
   .scene img {
     object-position: 50% 12%;
   }
-  .app:is([data-kind="page"], [data-kind="welcome"]):has(.page) > .scene {
+  .app:is([data-view="feeds"], [data-view="welcome"]) > .scene {
     height: max(300px, 38vh);
   }
   .page-panel {
@@ -180,10 +180,6 @@
   }
   .sky-news span {
     display: block;
-  }
-  .sky .counts {
-    margin-top: auto;
-    font-weight: 500;
   }
   .briefing .prose {
     line-height: 1.5;

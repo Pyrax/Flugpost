@@ -152,7 +152,7 @@ async function toldStories(db: Db, rule: Rule, hits: Fresh[]): Promise<Set<strin
   for (const part of chunk(hits.map(({ storyId }) => storyId))) {
     const rows = await db.all<{ storyId: string }>(
       `SELECT DISTINCT a.story_id AS storyId FROM articles a JOIN notices n ON n.article_id = a.id
-        WHERE a.story_id IN (${marks(part.length)}) AND n.user_id = ? AND n.rule_id = ? AND n.status <> 'rejected'`,
+        WHERE a.story_id IN (${marks(part.length)}) AND n.user_id = ? AND n.rule_id = ? AND n.status NOT IN ('rejected', 'unsure')`,
       [...part, rule.user_id, rule.id],
     )
     for (const { storyId } of rows) told.add(storyId)

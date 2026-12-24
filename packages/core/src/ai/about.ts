@@ -13,7 +13,10 @@ import { searchHelp } from '../search.ts'
 export const inShort =
   'You are built into Flugpost, an open-source reader for news feeds (RSS) on the own device or server of a person. The name is German for airmail, but Flugpost has nothing to do with mail or flights. This is only background: do not mention Flugpost or these lines unless you are asked about the app. In an article, the word can mean something else.'
 
-type Surroundings = { host: Pick<Host, 'kind'> } & Pick<Context, 'role'>
+type Surroundings = { host: Pick<Host, 'kind' | 'deviceAi'> } & Pick<Context, 'role'>
+
+const isIphone = ({ host }: Surroundings) => host.deviceAi?.provider === 'apple-intelligence'
+
 /** Where it is, what it is called on the screen and what is there. */
 type Page = [path: string, name: string, about: string]
 
@@ -49,7 +52,11 @@ const mainPages: Page[] = [
       .map(({ name }) => name)
       .join(', ')}. YouTube takes the @name or a link.`,
   ],
-  ['feeds/statistics', 'Statistics', 'what the person reads, and which feeds they never open.'],
+  [
+    'feeds/statistics',
+    'Statistics',
+    'how much each feed sends and how much of it the person opens. After two weeks it names feeds that fill the lists and are opened less than once a week, with **Keep** and **Unsubscribe**, and small ones that are mostly opened, with **Alert me**.',
+  ],
   ['search', 'Search', `titles, texts and outlets. ${searchHelp}`],
 ]
 
@@ -129,11 +136,14 @@ const places: Record<Host['kind'], string> = {
     'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there, and it looks for news all the time.',
   browser: 'This is the demo with invented news. It forgets everything when the page is reloaded.',
 }
+const placeOnIphone =
+  'This is the first version of an app for iPhones. Everything is in a database on this phone. It looks for news only while it is open. Unlike the other apps, it cannot send notifications or write into a folder yet.'
 
 const programs = 'Claude Code, Codex and OpenCode'
 const ownModels: Record<Host['kind'], string> = {
   desktop: `Ollama, LM Studio, ${programs}`,
-  phone: 'Ollama and LM Studio on a computer that this phone reaches',
+  phone:
+    'Ollama and LM Studio on a computer that this phone reaches. Some phones bring an AI along (Gemini Nano on Android, Apple Intelligence on iPhones). At the top of Settings, AI, **On this phone** says whether this one does, and switches it on for titles, short summaries and rewriting. It works only while Flugpost is open and is too small for this chat. What it reads stays on the phone',
   server: `Ollama and LM Studio if the administrator allows them, and ${programs} for administrators, if they are set up on the server`,
   browser: `in the full app, Ollama, LM Studio, ${programs}`,
 }
@@ -148,7 +158,7 @@ ${pagesOf(surroundings)
   .join('\n')}
 
 On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts. The icons at the top right are the search, you (speech bubble) and the settings (gear). At the top of this chat, the clock opens **Earlier chats**.
-Above a list are **Mark all as read** and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is there too, on a phone by pulling the page down.
+Above a list are **Mark all as read** (when much of it is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is there too, on a phone by pulling the page down.
 An open article has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article**, **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and **Use the original title**.
 With a finger, on Home and in lists, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu.${surroundings.host.kind === 'desktop' ? ' The right mouse button opens the same menu.' : ''} On a keyboard, ? shows all keys, such as j and k for the next and the previous article.
 
@@ -160,7 +170,7 @@ Files and formats
 - Only a Flugpost server has an HTTP API and MCP for other programs.
 
 Where things are saved
-- ${places[surroundings.host.kind]}
+- ${isIphone(surroundings) ? placeOnIphone : places[surroundings.host.kind]}
 - There is no Flugpost company, account or tracking.
 - Read articles are deleted after the time set under Reading, usually 3 months, and unread ones after a year. Bookmarks and notes stay, also when their feed is gone.
 - Keys and passwords are in the same database. They are never synced or exported, and you never see them.
@@ -173,4 +183,4 @@ AI
 - You only know this chat, not earlier ones.
 
 What you cannot do: receive files, open the dialog that picks a folder, connect or disconnect an AI, a service, a storage or a device, choose models, add plugins or people, see or change keys and passwords, or import and export everything. The person does that on the pages above.
-What Flugpost cannot do: print, or sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android. On iPhone, Windows and macOS, Flugpost runs in the browser, with a Flugpost server that several people can share. The app is in English only.`
+What Flugpost cannot do: print, or sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android${isIphone(surroundings) ? ', and this first one for iPhones. On' : '. On iPhone,'} Windows and macOS, Flugpost runs in the browser, with a Flugpost server that several people can share. The app is in English only.`

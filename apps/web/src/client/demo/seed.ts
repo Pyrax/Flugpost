@@ -181,8 +181,9 @@ export async function startEngine({
   await client.call('feeds.refresh', {})
   await db.run('UPDATE articles SET fetched_at = published_at + 60000')
 
-  const { articles } = await client.call('articles.list', { limit: 200 })
-  const find = (title: string) => articles.find((article) => article.title === title)?.id
+  const articles = await db.all<{ id: string; title: string }>('SELECT id, title FROM articles')
+  const idOf = new Map(articles.map(({ id, title }) => [title, id]))
+  const find = (title: string) => idOf.get(title)
   await connectAi(db, now())
   await client.call('settings.update', { ai: { language: 'English' }, list: { image: true } })
   await readBefore(client, db, find, now())

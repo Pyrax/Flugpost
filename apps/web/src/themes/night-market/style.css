@@ -407,10 +407,15 @@
     margin-top: clamp(14px, 1.7vw, 26px);
     column-gap: clamp(14px, 1.7vw, 26px);
   }
+  /* Without a briefing there is nothing beside the list. */
+  .market-rest:not(:has(.machine)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .machine:empty {
+    visibility: hidden;
+  }
   .machine {
     --edge: color-mix(in oklab, var(--ai) 60%, transparent);
-    display: grid;
-    gap: 1.4rem;
     padding: 1.6rem 1.7rem 1.9rem;
   }
   .machine .briefing-by {

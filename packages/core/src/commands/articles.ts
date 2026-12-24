@@ -110,7 +110,7 @@ function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string
     view === 'unread' && `ifnull(${m}.read, 0) = 0`,
     view === 'bookmarks' && `${m}.bookmarked_at IS NOT NULL`,
     view === 'alerts' &&
-      `${a}.id IN (SELECT article_id FROM notices WHERE user_id = ${put(userId)} AND kind = 'alert' AND status IN ('new', 'seen', 'held'))`,
+      `${a}.id IN (SELECT article_id FROM notices WHERE user_id = ${put(userId)} AND kind = 'alert' AND status IN ('new', 'seen', 'held', 'unsure'))`,
     feedId && `${a}.feed_id = ${put(feedId)}`,
     folderId &&
       `${a}.feed_id IN (SELECT feed_id FROM subscriptions WHERE user_id = ${put(userId)} AND folder_id = ${put(folderId)} AND deleted = 0)`,
@@ -489,20 +489,59 @@ const mark = command({
   },
 })
 
-const markAllRead = command({
-  summary: 'Mark every article in a list as read. Returns the ids so that it can be undone.',
-  effect: 'write',
+/** The unread articles of a list, without those that arrived after someone loaded it. */
+const unreadOf = (list: Scope, before: number, userId: string, put: Put) =>
+  `FROM articles a ${joins(list, userId, put)} WHERE ${where(list, userId, put)}
+    AND ifnull(m.read, 0) = 0 AND a.fetched_at <= ${put(before)}`
+
+const before = z.number().int().optional().describe('Only articles fetched up to this time')
+
+const countUnread = command({
+  summary:
+    'Count the unread articles of a list, and how many of them were published in the last days. It tells what would stay after marking older ones as read.',
+  effect: 'read',
   input: scope.extend({
-    before: z.number().int().optional().describe('Only articles fetched up to this time'),
+    before,
+    days: z.array(z.number().int().min(1).max(365)).max(8).default([1, 3, 7]),
   }),
-  async run({ db, userId, now, changed }, { before, ...list }) {
+  async run({ db, userId, now }, { before, days, ...list }) {
     const time = now()
     const { params, put } = parameters()
-    const rows = await db.all<{ id: string }>(
-      `SELECT a.id FROM articles a ${joins(list, userId, put)} WHERE ${where(list, userId, put)}
-        AND ifnull(m.read, 0) = 0 AND a.fetched_at <= ${put(before ?? time)}`,
+    const recent = days.map(
+      (count) => `count(*) FILTER (WHERE a.published_at > ${put(time - count * 86_400_000)})`,
+    )
+    const [row] = await db.all<{ total: number; recent: string }>(
+      `SELECT json_array(${recent}) AS recent, count(*) AS total ${unreadOf(list, before ?? time, userId, put)}`,
       params,
     )
+    const counts = JSON.parse(row?.recent ?? '[]') as number[]
+    return {
+      total: row?.total ?? 0,
+      recent: days.map((count, index) => ({ days: count, unread: counts[index] ?? 0 })),
+    }
+  },
+})
+
+const markAllRead = command({
+  summary:
+    'Mark every article in a list as read, or only the older ones. Returns the ids so that it can be undone.',
+  effect: 'write',
+  input: scope.extend({
+    before,
+    olderThan: z
+      .number()
+      .int()
+      .min(1)
+      .max(365)
+      .optional()
+      .describe('Only articles published more than this many days ago'),
+  }),
+  async run({ db, userId, now, changed }, { before, olderThan, ...list }) {
+    const time = now()
+    const { params, put } = parameters()
+    let sql = `SELECT a.id ${unreadOf(list, before ?? time, userId, put)}`
+    if (olderThan) sql += ` AND a.published_at <= ${put(time - olderThan * 86_400_000)}`
+    const rows = await db.all<{ id: string }>(sql, params)
     const ids = rows.map(({ id }) => id)
     if (ids.length === 0) return { ids }
     await db.run(
@@ -538,6 +577,7 @@ export const articleCommands = {
   'articles.get': get,
   'articles.loadFull': loadFull,
   'articles.mark': mark,
+  'articles.countUnread': countUnread,
   'articles.markAllRead': markAllRead,
   'articles.track': track,
   'articles.showOriginal': showOriginal,

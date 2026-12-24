@@ -1,3 +1,4 @@
+import { articlesPerDay } from '../src/feed/amount.ts'
 import { catalog } from '../src/feed/catalog.ts'
 import { discover, findAt } from '../src/feed/discover.ts'
 import { readFeed } from '../src/feed/page.ts'
@@ -6,7 +7,8 @@ import { sources as known } from '../src/feed/sources.ts'
 import { httpOver, wantsFeed } from '../src/http.ts'
 
 /**
- * Visits every feed of the catalog and names those that are gone, empty or asleep. Then it tries the example of every
+ * Visits every feed of the catalog and names those that are gone, empty or asleep. It also says where a feed sends a
+ * very different amount each day than the catalog tells. Then it tries the example of every
  * service that can be followed by a name.
  * With addresses behind the command it looks for feeds there instead.
  */
@@ -30,7 +32,7 @@ for (const address of addresses) {
 if (addresses.length > 0) process.exit()
 
 const problems = await Promise.all(
-  catalog.map(async ({ title, url }) => {
+  catalog.map(async ({ title, url, perDay }) => {
     try {
       const { ok, status, url: end, text } = await http(url)
       if (!ok) return `${title}: ${url} answers with ${status}`
@@ -40,6 +42,14 @@ const problems = await Promise.all(
       if (newest < Date.now() - 4 * month)
         return `${title}: ${url} is silent since ${dayOf(newest)}`
       if (end !== url) console.log(`${title} moved to ${end}`)
+      const now = articlesPerDay(
+        articles.map(({ publishedAt }) => publishedAt),
+        Date.now(),
+      )
+      if (now && (!perDay || Math.max(now / perDay, perDay / now) >= 2))
+        console.log(
+          `${title} sends about ${now} a day, and the catalog says ${perDay ?? 'nothing'}`,
+        )
     } catch (error) {
       return `${title}: ${url} fails with ${reasonOf(error)}`
     }

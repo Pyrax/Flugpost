@@ -12,12 +12,13 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import type { Settings } from '@flugpost/core'
 import { useEffect, useState } from 'react'
+import { askToNotify } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
 import { Button, Choice, cx, Switch } from '../../ui/index.tsx'
 import { ConnectService, Services } from './Connections.tsx'
 import { Section } from './parts.tsx'
-import { askToNotify, Rules } from './Rules.tsx'
+import { Rules } from './Rules.tsx'
 
 type Channel = Settings['notifications']['channels'][number]
 
@@ -164,9 +165,11 @@ export function Permission() {
                 no: isPhone
                   ? 'Android blocks notifications of this app.'
                   : 'The browser blocks notifications for this page. Allow them in its settings, next to the address.',
-                never: isSecureContext
-                  ? 'This browser has no notifications. On an iPhone, add Flugpost to the Home Screen first.'
-                  : 'Browsers only allow notifications for addresses that start with https://. Until then, connect a messenger such as ntfy or Telegram below.',
+                never: isPhone
+                  ? 'The app for iPhones cannot send notifications yet.'
+                  : isSecureContext
+                    ? 'This browser has no notifications. On an iPhone, add Flugpost to the Home Screen first.'
+                    : 'Browsers only allow notifications for addresses that start with https://. Until then, connect a messenger such as ntfy or Telegram below.',
               }[state],
             )}
           </span>
@@ -352,6 +355,9 @@ function Recent() {
           <span className="text-end text-muted text-sm">
             {shortTime(notice.createdAt)}
             {notice.status === 'held' && <span className="block">{t('Over the daily limit')}</span>}
+            {notice.status === 'unsure' && (
+              <span className="block">{t('The AI was not sure')}</span>
+            )}
           </span>
         </a>
       ))}

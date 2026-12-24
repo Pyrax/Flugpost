@@ -31,6 +31,8 @@ export interface Question {
   messages: Message[]
   tools?: Tool[]
   maxTokens: number
+  /** The first word is all that counts, so the rest may be cut off. */
+  isBrief?: boolean
   onText?(chunk: string): void
 }
 
@@ -105,6 +107,7 @@ export function problemOf(status: number, detail: string): UserError {
 export const reported = (name: string, problem?: string | null) =>
   new UserError(`${name} reported a problem: ${(problem ?? 'unknown').slice(0, 200)}`)
 
+export const noAi = 'Connect an AI in the settings first.'
 export const noUse = 'The AI sent no usable answer. Another model may do better.'
 export const declined = 'Claude declined to answer this.'
 

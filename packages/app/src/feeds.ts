@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
-import { plural, t } from './language.ts'
+import { number, plural, t } from './language.ts'
 import { useVisit } from './lists.ts'
 import { toast } from './toast.ts'
 
@@ -147,6 +147,9 @@ export const foundTitle = (found: FeedCandidate[]) =>
 /** What helps to tell one feed from another. */
 export const foundAbout = ({ description, latest, isPage, url }: FeedCandidate) =>
   (isPage ? latest?.map(({ title }) => title).join(' · ') : description) || url
+/** What someone should know before following a feed that sends a lot. Most send few articles, and say nothing here. */
+export const amountOf = ({ perDay }: Pick<FeedCandidate, 'perDay'>) =>
+  perDay ? t('About {n} articles a day', { n: number(perDay) }) : ''
 
 /** The first feeds of someone new: a few topics, and from each the best known feeds. */
 export function useFirstFeeds(start: Language) {

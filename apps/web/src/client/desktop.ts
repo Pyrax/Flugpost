@@ -12,8 +12,10 @@ import { closeFront, keepFront, openFront } from './front.ts'
 import { onWork, startPhone } from './phone.ts'
 import { workAndTell } from './tell.ts'
 
+/** iPads call themselves Macs, but no Mac has a screen to touch. */
+const isIphone = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
 /** Android shows the same app in a window of its own, see MainActivity.kt. */
-const isPhone = Boolean(shell)
+const isPhone = Boolean(shell) || isIphone
 
 const openLink = (address: string) => {
   if (!/^(https?|mailto|obsidian):/i.test(address)) return
@@ -61,7 +63,7 @@ const isDrawn = () =>
  * engine starts right after that.
  */
 export async function startDesktop(): Promise<Client> {
-  if (isPhone) startPhone()
+  if (isPhone) startPhone(isIphone)
   else
     setPlatform({
       kind: 'desktop',

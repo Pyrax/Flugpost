@@ -1,4 +1,4 @@
-import { type Host, UserError } from '@flugpost/core'
+import { type DeviceAi, type DeviceState, type Host, UserError } from '@flugpost/core'
 import { invoke } from '@tauri-apps/api/core'
 
 /** Asks Android for something, see Phone.kt in apps/desktop. This works in the window and in the worker of the engine. */
@@ -17,4 +17,20 @@ export const files: Host['files'] = {
     (await ask<string | null>('read_file', { folder, path })) ?? undefined,
   write: (folder, path, content) => ask('write_file', { folder, path, content }),
   list: (folder) => ask('list_files', { folder }),
+}
+
+/** A phone may say nothing at all, for example while its AI gets an update. The engine never waits for that. */
+const silent = (patience: number) =>
+  new Promise<DeviceState>((done) =>
+    setTimeout(() => done({ state: 'later', isAwake: true }), patience),
+  )
+
+/** The AI that the phone brings along, see Ai.kt and Ai.swift in apps/desktop. */
+export const deviceAi: DeviceAi = {
+  provider: /Android/.test(navigator.userAgent) ? 'gemini-nano' : 'apple-intelligence',
+  look: () => Promise.race([ask<DeviceState>('ai_look'), silent(10_000)]),
+  load: () => ask('ai_load'),
+  stayAwake: (on) =>
+    ask<void>('stay_awake', { on }).catch((error) => console.error('Flugpost:', error)),
+  ask: (question) => ask('ai_ask', question),
 }

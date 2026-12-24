@@ -1,4 +1,4 @@
-import { queries, useMarks, useRun } from '@flugpost/app/data'
+import { queries, useClient, useMarks, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import type { ArticleRow } from '@flugpost/core'
@@ -10,14 +10,19 @@ export const canShare = () => 'share' in navigator
 
 /** Everything one can do with an article, used by the reader, the lists and the keyboard. */
 export function useArticleActions() {
+  const client = useClient()
   const run = useRun()
   const marks = useMarks()
   const files = useFiles('articleId')
   return {
     ...marks,
     ...files,
-    openOriginal: ({ url }: Pick<ArticleRow, 'url'>) => {
-      if (url) window.open(url, '_blank', 'noopener,noreferrer')
+    /** Reading on the website counts as reading, like here. */
+    openOriginal(article: Pick<ArticleRow, 'id' | 'url' | 'read' | 'others'>) {
+      if (!article.url) return
+      window.open(article.url, '_blank', 'noopener,noreferrer')
+      if (!article.read) void marks.readStory(article)
+      void client.call('articles.track', { id: article.id }).catch(() => {})
     },
     share({ title, url }: Pick<ArticleRow, 'title' | 'url'>) {
       if (url) void navigator.share({ title, url }).catch(() => {})
