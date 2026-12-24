@@ -229,6 +229,41 @@
   height: 100%;
   object-fit: cover;
 }
+.theme-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 0;
+  font-weight: 600;
+}
+.theme-about {
+  display: block;
+  padding: 0.125rem 3rem 0.875rem 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.375;
+}
+.theme-sound {
+  inset-inline-end: 0.375rem;
+  bottom: 0.375rem;
+}
+/* A phone shows how it looks there, and the picture says more than the words. */
+@media (max-width: 820px) {
+  .theme-thumb {
+    aspect-ratio: 3 / 4;
+  }
+  .theme-name {
+    min-height: 2.75rem;
+    padding: 0.25rem 2.75rem 0.25rem 0.75rem;
+  }
+  .theme-about {
+    display: none;
+  }
+  .theme-sound {
+    inset-inline-end: 0;
+    bottom: 0;
+  }
+}
 .plugin-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
