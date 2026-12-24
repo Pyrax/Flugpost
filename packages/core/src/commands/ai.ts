@@ -174,6 +174,13 @@ function connectionOf(
   }
 }
 
+/** The model that someone typed at first may be gone by now, so the one that has a job stands for it. */
+function connectionAtWork({ connections, roles }: AiConfig, id?: string): Connection | undefined {
+  const found = connections.find((entry) => entry.id === id)
+  const job = Object.values(roles).find((role) => role?.connection === id && role.model)
+  return found?.model && job ? { ...found, model: job.model } : found
+}
+
 /** Finds out whether a connection works, and which models it has. */
 async function tryConnection(context: Context, provider: Provider, connection: Connection) {
   const models = await listModels(context, provider, connection)
@@ -234,7 +241,7 @@ const addConnection = command({
     const { shared, id } = input
     // Otherwise, someone could send the key that everyone uses to an address of their own.
     assertMine(context, shared)
-    const old = (await configOf(context, shared)).connections.find((entry) => entry.id === id)
+    const old = connectionAtWork(await configOf(context, shared), id)
     if (id && !old) throw new UserError('This connection no longer exists.', 404)
     const provider = available(context).find((entry) => entry.id === input.provider)
     if (!provider || (old && old.provider !== provider.id))

@@ -583,11 +583,12 @@ test('changes the key or the address of a service and keeps its models', async (
 
 test('connects a service that does not list its models', async () => {
   const asked: unknown[] = []
+  let known = 'mine'
   const fetch: Host['fetch'] = async (_, init) => {
     if (init?.method !== 'POST') return Response.json({}, { status: 404 })
     const { model } = JSON.parse(String(init.body))
     asked.push(model)
-    return model === 'mine' ? Response.json(said('Ready.')) : Response.json({}, { status: 404 })
+    return model === known ? Response.json(said('Ready.')) : Response.json({}, { status: 404 })
   }
   const { client } = await setup({}, { fetch })
   const connect = (model?: string) =>
@@ -598,4 +599,11 @@ test('connects a service that does not list its models', async () => {
   expect((await client.call('ai.models', { id })).models).toEqual(['mine'])
   await client.call('chat.send', { text: 'Hello' })
   expect(asked).toEqual(['yours', 'mine', 'mine'])
+
+  // The service has another one by now, so nothing asks for the first one again.
+  known = 'next'
+  for (const role of ['texts', 'chat'] as const)
+    await client.call('ai.assign', { role, connection: id, model: known })
+  await client.call('ai.connect', { id, provider: 'custom', key: 'new' })
+  expect((await client.call('ai.models', { id })).models).toEqual(['next'])
 })
