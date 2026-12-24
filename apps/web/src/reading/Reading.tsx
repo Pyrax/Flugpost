@@ -9,6 +9,7 @@ import { cameBack, navigate, type Route } from '../app/router.ts'
 import { usePageTitle } from '../app/title.ts'
 import { PointedFeed } from '../mouse/late.tsx'
 import { ArticleList } from './List.tsx'
+import { ListEdge } from './ListEdge.tsx'
 import type { Hero } from './open.tsx'
 import { Tree, treeOpen } from './Tree.tsx'
 
@@ -51,6 +52,7 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
         route={route}
         title={titles[route.view] ?? ''}
       />
+      <ListEdge />
       {route.article ? (
         <Reader id={route.article} list={{ view: route.view, id: route.id }} hero={hero} />
       ) : (

@@ -58,6 +58,7 @@
     font-size: 1.75rem;
     letter-spacing: -0.02em;
   }
+  /* No text decoration, because it would leave out the name, which is a box of its own. */
   .nav > a[aria-current] {
     background:
       linear-gradient(currentColor, currentColor) 0 calc(100% - 0.3rem) / 100% 2px no-repeat;
@@ -76,7 +77,7 @@
     position: absolute;
     z-index: -1;
     /* Beside the headline: as large as the room above the cards allows. It is a little faster than the page. */
-    width: min(56vw, 85vh, 1100px);
+    width: min(56cqw, 85vh, 1100px);
     aspect-ratio: 710 / 460;
     right: calc(var(--gutter) * 0.2);
     top: 16px;
@@ -162,10 +163,10 @@
   .deck-lead {
     position: relative;
     z-index: 1;
-    width: min(44vw, 46rem);
+    width: min(44cqw, 46rem);
   }
   .story-lead .story-title {
-    font-size: clamp(2.6rem, 1rem + 4.1vw, 5.4rem);
+    font-size: clamp(2rem, 1rem + 4.1cqw, 5.4rem);
     line-height: 0.96;
     /* Room for the lower ends of letters, which reach out of such narrow lines. */
     padding-bottom: 0.14em;
@@ -283,9 +284,13 @@
     height: calc(460 * var(--unit));
   }
 
-  @media (max-width: 1100px) {
+  @container (max-width: 1100px) {
     .deck-cards {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    /* The cards begin below the board. */
+    .deck-lead {
+      min-height: min(32cqw, 48vh);
     }
     .hold {
       grid-template-columns: minmax(0, 1fr);
@@ -319,6 +324,7 @@
     }
     .deck-lead {
       width: auto;
+      min-height: 0;
     }
     .deck-board {
       inset: 0 0 auto;
