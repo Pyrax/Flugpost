@@ -11,7 +11,7 @@ import { newId } from '../id.ts'
 import { assertOpen, runForOthers, withoutHidden } from '../mail/privacy.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { guide } from './about.ts'
-import { type Message, noUse, parseJson, type Tool, type ToolCall } from './answer.ts'
+import { type Message, noUse, parseJson, stopped, type Tool, type ToolCall } from './answer.ts'
 import { askFor } from './ask.ts'
 import {
   chatCommands,
@@ -176,6 +176,14 @@ async function answerIn(
   }
 }
 
+/** Waits no longer when the answer is stopped. */
+const unlessStopped = <T>(signal: AbortSignal, work: Promise<T>) => {
+  const end = Promise.withResolvers<never>()
+  if (signal.aborted) end.reject(stopped())
+  signal.addEventListener('abort', () => end.reject(stopped()))
+  return Promise.race([work, end.promise])
+}
+
 export const stopAnswer = (context: Context, chatId: string) =>
   answering.get(keyOf(context, chatId))?.abort()
 
@@ -246,6 +254,8 @@ export async function send(
     await settle(context, registry, chatId, [])
     if (!isAgain) await append(context, chatId, { role: 'user', text })
     context.changed('chats')
+    // A new chat is known by this. It can be left or stopped then, however long its article takes to load.
+    context.emit({ type: 'chat', chatId, messageId: '', text: '', userId })
     await think(context, registry, chatId, signal)
   })
   return { chatId }
@@ -306,7 +316,7 @@ async function think(
   )
   const system =
     systemPrompt(context, registry, settings) +
-    (chat?.articleId ? await openArticle(context, chat.articleId) : '')
+    (chat?.articleId ? await unlessStopped(signal, openArticle(context, chat.articleId)) : '')
   for (let step = 0; step < maxSteps; step++) {
     const messages = trim(await withoutHidden(context, await readStored(context, chatId)))
     const typed = typedIn(messages)

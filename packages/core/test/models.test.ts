@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { problemOf } from '../src/ai/answer.ts'
 import type { Host } from '../src/index.ts'
-import { rss, setup } from './setup.ts'
+import { fakeAi, rss, setup } from './setup.ts'
 
 // Each AI service as its documentation describes it, and not as Flugpost would like it to be.
 
@@ -225,6 +225,25 @@ test('keeps what was read when somebody stops an answer, and says nothing about 
   })
   const remove = (id: string) => client.call('chat.remove', { id })
   await expect(sendUntil(true, remove)).rejects.toThrow('no longer exists')
+})
+
+test('knows a new chat at once, and stops it while its article is still loading', async () => {
+  const feed = 'https://alpha.example/feed'
+  const { fetch, bodies } = fakeAi(() => 'Fine.')
+  const pages = { [feed]: rss('Alpha', [{ title: 'Teaser' }]) }
+  let isSlow = false
+  const { client } = await setup(pages, { fetch }, () =>
+    isSlow ? new Promise(() => {}) : undefined,
+  )
+  await client.call('feeds.add', { url: feed })
+  await client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1' })
+  const [article] = (await client.call('articles.list', {})).articles
+  isSlow = true
+  client.subscribe((event) => {
+    if (event.type === 'chat') void client.call('chat.stop', { chatId: event.chatId })
+  })
+  await client.call('chat.send', { text: 'Hi', articleId: article?.id })
+  expect(bodies).toEqual([])
 })
 
 test('sends each service the history of a chat as it wants it', async () => {
