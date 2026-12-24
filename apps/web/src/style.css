@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./parts.css" layer(components);
+@import "./moves.css" layer(components);
 @import "./touch.css";
 
 @theme inline {
@@ -459,6 +460,43 @@
   [data-picture="false"] .scene {
     background: var(--scrim);
   }
+
+  /*
+   * Depth: what is further away moves less while the page scrolls. Nothing moves on its own, and nothing at all for
+   * people who asked for less motion. --deep says how far a layer has moved up when the page has gone --reach. These
+   * are lengths and no shares of the page, because lists grow while someone scrolls.
+   */
+  .app {
+    timeline-scope: --page;
+  }
+  .home,
+  .page {
+    scroll-timeline: --page;
+  }
+  .reader {
+    scroll-timeline: --article;
+  }
+  @supports (animation-timeline: --page) {
+    @media (prefers-reduced-motion: no-preference) {
+      .deep {
+        animation: deep linear both;
+        animation-timeline: --page;
+        animation-range: 0px var(--reach, 100vh);
+      }
+    }
+  }
+  /* A photo behind a window. The window goes with the page, the world outside stays behind a little. */
+  .window-frame {
+    display: block;
+    overflow: hidden;
+  }
+  .window-frame > .photo {
+    --deep: -8%;
+    position: absolute;
+    inset: -9% 0 0;
+    width: 100%;
+    height: 109%;
+  }
   [data-picture="false"] :is(.sky, .tree) {
     text-shadow: none;
   }
@@ -467,6 +505,9 @@
     display: none;
   }
   .top {
+    /* Clearly above the moving picture. Otherwise WebKitGTK loses parts of it when the theme changes. */
+    position: relative;
+    z-index: 1;
     grid-area: top;
     display: flex;
     align-items: center;
@@ -920,6 +961,11 @@
 @keyframes appear {
   from {
     opacity: 0;
+  }
+}
+@keyframes deep {
+  to {
+    translate: 0 calc(var(--deep) * -1);
   }
 }
 

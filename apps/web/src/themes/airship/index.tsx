@@ -11,10 +11,18 @@ import '@fontsource/barlow-condensed/latin-ext-600.css'
 import './style.css'
 import { type HomeModel, places } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
-import cityDay from '@flugpost/themes/pictures/airship/day.webp'
-import cityDaySmall from '@flugpost/themes/pictures/airship/day-small.webp'
-import cityNight from '@flugpost/themes/pictures/airship/night.webp'
-import cityNightSmall from '@flugpost/themes/pictures/airship/night-small.webp'
+import dayFar from '@flugpost/themes/pictures/airship/day-far.webp'
+import dayFarNarrow from '@flugpost/themes/pictures/airship/day-far-narrow.webp'
+import dayMiddle from '@flugpost/themes/pictures/airship/day-middle.webp'
+import dayMiddleNarrow from '@flugpost/themes/pictures/airship/day-middle-narrow.webp'
+import dayNear from '@flugpost/themes/pictures/airship/day-near.webp'
+import dayNearNarrow from '@flugpost/themes/pictures/airship/day-near-narrow.webp'
+import nightFar from '@flugpost/themes/pictures/airship/night-far.webp'
+import nightFarNarrow from '@flugpost/themes/pictures/airship/night-far-narrow.webp'
+import nightMiddle from '@flugpost/themes/pictures/airship/night-middle.webp'
+import nightMiddleNarrow from '@flugpost/themes/pictures/airship/night-middle-narrow.webp'
+import nightNear from '@flugpost/themes/pictures/airship/night-near.webp'
+import nightNearNarrow from '@flugpost/themes/pictures/airship/night-near-narrow.webp'
 import shipDay from '@flugpost/themes/pictures/airship/ship-day.webp'
 import shipDaySmall from '@flugpost/themes/pictures/airship/ship-day-small.webp'
 import shipNight from '@flugpost/themes/pictures/airship/ship-night.webp'
@@ -25,15 +33,33 @@ import { Briefing, Counts, Latest, Story, storyPath } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 import { height, showOnBoard, width } from './board.ts'
 
-const Scene = () => {
-  const night = mode.use() === 'dark'
-  const [large, small] = night ? [cityNight, cityNightSmall] : [cityDay, cityDaySmall]
-  return (
-    <div className="scene" aria-hidden="true">
-      <img src={large} srcSet={`${small} 1200w, ${large} 2400w`} sizes="max(100vw, 178vh)" alt="" />
-    </div>
-  )
+/**
+ * The city in three layers, from the horizon to the towers in front. The first one has the sky and the ground. Upright
+ * phones get the part that they show, which needs much less memory.
+ */
+const city = {
+  light: {
+    far: [dayFar, dayFarNarrow],
+    middle: [dayMiddle, dayMiddleNarrow],
+    near: [dayNear, dayNearNarrow],
+  },
+  dark: {
+    far: [nightFar, nightFarNarrow],
+    middle: [nightMiddle, nightMiddleNarrow],
+    near: [nightNear, nightNearNarrow],
+  },
 }
+
+const Scene = () => (
+  <div className="scene" aria-hidden="true">
+    {Object.entries(city[mode.use()]).map(([layer, [wide, narrow]]) => (
+      <picture key={layer}>
+        <source media="(max-width: 820px) and (orientation: portrait)" srcSet={narrow} />
+        <img className={`deep city-${layer}`} src={wide} alt="" />
+      </picture>
+    ))}
+  </div>
+)
 
 /** The airship with a photo on the billboard below it. The board stands at a slight angle, see style.css. */
 function Airship({ photo, className }: { photo: string | null; className: string }) {
@@ -50,7 +76,8 @@ function Airship({ photo, className }: { photo: string | null; className: string
   )
   const [large, small] = night ? [shipNight, shipNightSmall] : [shipDay, shipDaySmall]
   return (
-    <div className={className} aria-hidden="true">
+    // The frame goes with the page, and the ship in it floats.
+    <div className={`deep ${className}`} aria-hidden="true">
       <div className="ship">
         <div className="ship-board ship-glow">
           <canvas ref={glow} width="24" height="17" />
@@ -71,36 +98,34 @@ function Home({ home }: { home: HomeModel }) {
   const alerts = take(home.alerts, 1)
   const cards = take([...home.features, ...home.latest], 4 - alerts.length)
   return (
-    <>
-      <Airship photo={lead?.imageUrl ?? null} className="airship" />
-      <div className="home">
-        <div className="deck">
-          <div className="deck-lead">
-            <p className="deck-news">
-              {home.news.count} {home.news.since}
-            </p>
-            {lead && <Story article={lead} home={home} look="lead" photo={false} excerpt />}
-          </div>
-          {/* The board is a picture, so it needs its own way into the article. */}
-          {lead && (
-            // biome-ignore lint/a11y/useAnchorContent: the headline beside it is the same link
-            <a className="deck-board" href={storyPath(lead)} tabIndex={-1} aria-hidden="true" />
-          )}
-          <div className="deck-cards">
-            {[...alerts, ...cards].map((article) => (
-              <Story key={article.id} article={article} home={home} look="card" />
-            ))}
-          </div>
+    <div className="home">
+      <div className="deck">
+        <Airship photo={lead?.imageUrl ?? null} className="airship" />
+        <div className="deck-lead">
+          <p className="deck-news">
+            {home.news.count} {home.news.since}
+          </p>
+          {lead && <Story article={lead} home={home} look="lead" photo={false} excerpt />}
         </div>
-        <div className="hold">
-          <div className="hold-side">
-            <Briefing home={home} />
-            <Counts home={home} />
-          </div>
-          <Latest home={home} articles={rest()} title={t('Latest')} />
+        {/* The board is a picture, so it needs its own way into the article. */}
+        {lead && (
+          // biome-ignore lint/a11y/useAnchorContent: the headline beside it is the same link
+          <a className="deck-board" href={storyPath(lead)} tabIndex={-1} aria-hidden="true" />
+        )}
+        <div className="deck-cards">
+          {[...alerts, ...cards].map((article) => (
+            <Story key={article.id} article={article} home={home} look="card" />
+          ))}
         </div>
       </div>
-    </>
+      <div className="hold">
+        <div className="hold-side">
+          <Briefing home={home} />
+          <Counts home={home} />
+        </div>
+        <Latest home={home} articles={rest()} title={t('Latest')} />
+      </div>
+    </div>
   )
 }
 

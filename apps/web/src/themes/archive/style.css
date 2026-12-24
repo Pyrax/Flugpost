@@ -38,9 +38,12 @@
     --lamp: #ffffff;
     background: #e3e8e9;
   }
-  .hall {
+  .hall,
+  .hall-light {
     position: absolute;
     inset: 0;
+  }
+  .hall {
     overflow: hidden;
     perspective: calc(62 * var(--u));
     perspective-origin: var(--axis) var(--eye);
@@ -55,6 +58,21 @@
   .hall-room {
     transform: translateZ(calc(34 * var(--u) + var(--walk, 0) * 5 * var(--d)));
     transition: transform 1100ms cubic-bezier(0.3, 0.1, 0.1, 1);
+  }
+  /* Older news is further down the page, and further back in the hall. It gets paler behind the text that comes up. */
+  @supports (animation-timeline: --page) {
+    @media (prefers-reduced-motion: no-preference) {
+      .hall-light {
+        animation: pale linear both;
+        animation-timeline: --page;
+        animation-range: 0px 60vh;
+      }
+      .hall-room {
+        animation: walk linear both;
+        animation-timeline: --page;
+        animation-range: 0px 100vh;
+      }
+    }
   }
   .bay {
     transform: translateZ(calc(var(--bay) * -1 * var(--d)));
@@ -164,6 +182,12 @@
     gap: 1.4rem clamp(40px, 11vw, 220px);
     min-height: calc(100dvh - var(--top));
     padding: 1.4rem var(--gutter) 1.9rem;
+    /* The ground of the time bar goes with it, because the hall has bright photos further up. */
+    background: linear-gradient(
+      to top,
+      color-mix(in oklab, var(--bg) 88%, transparent) 4.5rem,
+      transparent 11rem
+    );
     color: var(--on-scene);
   }
   .front {
@@ -443,4 +467,16 @@
 
 :root[data-theme="archive"] {
   --fly: 500ms;
+}
+
+@keyframes walk {
+  to {
+    translate: 0 0 17vw;
+  }
+}
+
+@keyframes pale {
+  to {
+    opacity: 0.55;
+  }
 }

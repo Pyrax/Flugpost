@@ -21,6 +21,7 @@ export function Story({
   home,
   look,
   photo = true,
+  window: isWindow,
   excerpt,
   time,
   children,
@@ -29,6 +30,8 @@ export function Story({
   home: HomeModel
   look: string
   photo?: boolean
+  /** The photo stays behind a little while the page scrolls, like the world behind a window. */
+  window?: boolean
   excerpt?: boolean
   time?: boolean
   children?: ReactNode
@@ -41,7 +44,13 @@ export function Story({
       data-read={article.read}
       data-alert={home.isAlert(article) || undefined}
     >
-      {photo && <Photo src={article.imageUrl} />}
+      {isWindow ? (
+        <span className="window-frame">
+          <Photo src={article.imageUrl} className="deep" />
+        </span>
+      ) : (
+        photo && <Photo src={article.imageUrl} />
+      )}
       <span className="story-text">
         <span className="story-title" dir="auto" lang={langOf(article, 'title')}>
           {article.title || article.excerpt || t('Untitled')}

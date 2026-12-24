@@ -12,7 +12,7 @@ const isAlone = ({ view }: Route) =>
 const pieces = [
   {
     name: 'ship',
-    far: () => document.querySelector<HTMLElement>('.main > .airship'),
+    far: () => document.querySelector<HTMLElement>('.main .airship'),
     near: '.airship-near',
   },
   {
@@ -22,11 +22,12 @@ const pieces = [
   },
 ]
 
-/** The photo of a story where it was tapped, when it is on the screen. */
+/** The photo of a story where it was tapped, when it is on the screen. Behind a window, it is what the window shows. */
 function photoOf(route: Route): HTMLElement | undefined {
   const links = document.querySelectorAll(`#main a[href="${CSS.escape(pathOf(route))}"]`)
   return [...links]
     .flatMap((link) => [...link.querySelectorAll<HTMLElement>('.photo')])
+    .map((photo) => photo.closest<HTMLElement>('.window-frame') ?? photo)
     .find((photo) => {
       const { top, bottom, width } = photo.getBoundingClientRect()
       return width > 0 && bottom > 0 && top < innerHeight
@@ -40,6 +41,19 @@ function find(route: Route, isNear: boolean): { name: string; element: HTMLEleme
     if (element) return { name, element }
   }
   return undefined
+}
+
+/** What the page hides of it at the top and at the bottom. In flight, this comes out and goes away little by little. */
+function cutOf(element: HTMLElement | undefined): string {
+  const page = element?.closest('.home, .reader')
+  if (!element || !page) return 'inset(0)'
+  const seen = page.getBoundingClientRect()
+  const { top, bottom, height } = element.getBoundingClientRect()
+  // Where the edge of the page is soft, 8 pixels are about the middle of it.
+  const edge = getComputedStyle(page).maskImage === 'none' ? 0 : 8
+  const part = (hidden: number) =>
+    hidden > 0 ? `${(((hidden + edge) / height) * 100).toFixed(2)}%` : '0%'
+  return `inset(${part(seen.top - top)} 0 ${part(bottom - seen.bottom)})`
 }
 
 let latest = 0
@@ -67,13 +81,24 @@ async function move(client: Client, before: Route, after: Route, show: () => voi
   const from = find(story, !isOpening)
   from?.element.style.setProperty('view-transition-name', from.name)
   let to: ReturnType<typeof find>
-  document.documentElement.toggleAttribute('data-returns', !isOpening)
+  const root = document.documentElement
+  root.toggleAttribute('data-returns', !isOpening)
+  root.style.setProperty('--cut-from', cutOf(from?.element))
   const transition = document.startViewTransition(() => {
     from?.element.style.removeProperty('view-transition-name')
     flushSync(show)
     to = from && find(story, isOpening)
     to?.element.style.setProperty('view-transition-name', to.name)
+    // The photo flies to where it stays, so its story must not grow at the same time.
+    for (const motion of to?.element.closest('.story')?.getAnimations() ?? []) motion.finish()
   })
+  const measure = () => root.style.setProperty('--cut-to', cutOf(to?.element))
+  const measureTwice = () => {
+    measure()
+    // What moves with the page gets into its place two frames later.
+    requestAnimationFrame(() => requestAnimationFrame(measure))
+  }
+  transition.ready.then(measureTwice, () => {})
   await transition.finished.catch(() => {})
   to?.element.style.removeProperty('view-transition-name')
 }

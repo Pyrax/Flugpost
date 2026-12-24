@@ -135,6 +135,9 @@ export function useLayer(isOpen: boolean, close: () => void): void {
 const places = new Map<number, Map<string, number>>()
 const parts = { page: '.page, .home', list: '.list > .pane-scroll', reader: '.reader' }
 
+const boxOf = (part: string) =>
+  document.querySelector<HTMLElement>(parts[part as keyof typeof parts])
+
 /** A list stays where it is while its articles open one after the other. */
 function startPlaces(before: Route, after: Route): void {
   const isSame = before.view === after.view && before.id === after.id
@@ -162,15 +165,19 @@ export function useReturnToPlace(route: Route): void {
     if (!isReturn) return
     const wanted = new Map(places.get(entry.step))
     const isSameList = last.view === route.view && last.id === route.id
+    if (isSameList && (boxOf('list')?.scrollTop ?? 0) > 0) wanted.delete('list')
+    const still = new Map<string, number>()
     let frames = 0
     let frame = 0
     const restore = () => {
       for (const [part, top] of wanted) {
-        const box = document.querySelector<HTMLElement>(parts[part as keyof typeof parts])
-        if (!box) continue
-        const stays = part === 'list' && isSameList && box.scrollTop > 0
-        if (!stays) box.scrollTop = top
-        if (stays || Math.abs(box.scrollTop - top) < 2) wanted.delete(part)
+        const box = boxOf(part)
+        const isThere = box && Math.abs(box.scrollTop - top) < 2
+        if (box && !isThere) box.scrollTop = top
+        // What comes late can still move the page, so it has to be there for a moment.
+        const times = isThere ? (still.get(part) ?? 0) + 1 : 0
+        if (times < 4) still.set(part, times)
+        else wanted.delete(part)
       }
       if (wanted.size > 0 && ++frames < 90) frame = requestAnimationFrame(restore)
     }
