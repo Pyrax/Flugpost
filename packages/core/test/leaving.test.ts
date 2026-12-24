@@ -1,0 +1,216 @@
+import { expect, test } from 'vitest'
+import { explain, isGone } from '../src/feed/health.ts'
+import { rss, setup, start } from './setup.ts'
+
+const alpha = 'https://alpha.example/feed'
+const beta = 'https://beta.example/feed'
+const lost = 'https://lost.example/feed'
+const opml = (...urls: string[]) =>
+  `<opml version="2.0"><body>${urls.map((url) => `<outline text="${url}" xmlUrl="${url}"/>`).join('')}</body></opml>`
+
+/** The website of `lost` has no address, and without a connection no other one has. */
+const web = (net: { isOnline: boolean }) => (url: string) =>
+  net.isOnline && url !== lost
+    ? undefined
+    : Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }))
+
+test('tells feeds that are gone from those that are only down', async () => {
+  const net = { isOnline: false }
+  const { client, pass } = await setup({ [alpha]: rss('Alpha', [{ title: 'One' }]) }, {}, web(net))
+  await client.call('feeds.import', { opml: opml(alpha, beta, lost) })
+  const state = async () =>
+    (await client.call('feeds.list', {})).feeds.map(({ url, error, isGone }) => [
+      new URL(url).hostname.split('.')[0],
+      error,
+      isGone,
+    ])
+
+  // Nobody can say anything about a feed while the device is offline.
+  await client.call('feeds.refresh', {})
+  const noAnswer = 'The website could not be reached.'
+  expect(await state()).toEqual([
+    ['alpha', noAnswer, false],
+    ['beta', noAnswer, false],
+    ['lost', noAnswer, false],
+  ])
+
+  net.isOnline = true
+  await client.call('feeds.refresh', {})
+  const known = [
+    ['alpha', null, false],
+    ['beta', 'This feed no longer exists at its address.', true],
+    ['lost', 'The website could not be found.', true],
+  ]
+  expect((await state()).toSorted()).toEqual(known)
+
+  // A look at this one alone says nothing new.
+  const { feeds } = await client.call('feeds.list', {})
+  await client.call('feeds.refresh', { id: feeds.find(({ url }) => url === lost)?.id })
+  expect((await state()).toSorted()).toEqual(known)
+
+  // What has worked before is not given up at once, also not when the device was offline for long.
+  net.isOnline = false
+  pass(90 * 24 * 60)
+  await client.call('feeds.refresh', {})
+  expect((await state()).toSorted()[0]).toEqual(['alpha', noAnswer, false])
+})
+
+test('gives up on a feed when it is silent for a month while others work', () => {
+  const day = 86_400_000
+  const feed = { url: alpha, error: 'The website answered with error 500.', addedAt: start }
+  const silent = { ...feed, failures: 9, fetchedAt: start }
+  expect(isGone(silent, start + 31 * day)).toBe(true)
+  expect(isGone(silent, start + 5 * day)).toBe(false)
+  expect(isGone({ ...silent, failures: 2 }, start + 31 * day)).toBe(false)
+  expect(isGone({ ...silent, url: 'http://nas.local/feed' }, start + 31 * day)).toBe(false)
+  expect(isGone({ ...silent, error: null }, start + 31 * day)).toBe(false)
+  expect(explain('error sending request for url (https://a.example/)')).toBe(
+    'The website could not be reached.',
+  )
+})
+
+test('sets a feed aside and brings it back with everything that belongs to it', async () => {
+  const { client, engine, pages, requests, pass } = await setup({
+    [alpha]: rss('Alpha', [{ title: 'One' }, { title: 'Two' }]),
+    [beta]: rss('Beta', [{ title: 'Three' }]),
+  })
+  const folder = await client.call('folders.add', { name: 'News' })
+  const { id } = await client.call('feeds.add', { url: alpha, folderId: folder.id })
+  await client.call('feeds.add', { url: beta })
+  await client.call('feeds.update', { id, title: 'Mine', options: { fullText: true } })
+  const { articles } = await client.call('articles.list', { feedId: id })
+  const saved = articles.find(({ title }) => title === 'One')?.id ?? ''
+  await client.call('articles.mark', { ids: [saved], bookmarked: true })
+  await client.call('articles.note', { id: saved, text: 'Keep' })
+
+  await client.call('feeds.setAside', { id })
+  const list = await client.call('feeds.list', {})
+  expect(list.feeds.map(({ title }) => title)).toEqual(['Beta'])
+  expect(list.unread).toBe(1)
+  expect(list.aside).toMatchObject([
+    { id, title: 'Mine', folderId: folder.id, isAside: true, unread: 0 },
+  ])
+  expect((await client.call('articles.list', {})).articles.map(({ title }) => title)).toEqual([
+    'Three',
+  ])
+  expect((await client.call('articles.list', { view: 'bookmarks' })).articles).toHaveLength(1)
+  expect((await client.call('feeds.export', {})).opml).not.toContain(alpha)
+
+  // Nobody asks it for anything, and nothing of it is thrown away.
+  requests.length = 0
+  pass(800 * 24 * 60)
+  await client.call('feeds.refresh', {})
+  await engine.prune()
+  const asked = requests.map(({ url }) => new URL(url).hostname)
+  expect([...new Set(asked)]).toEqual(['beta.example'])
+
+  pages[alpha] = rss('Alpha', [{ title: 'Two' }, { title: 'Four', age: -799 * 24 }])
+  await client.call('feeds.restore', { id })
+  await client.call('feeds.refresh', { id })
+  const back = await client.call('feeds.list', {})
+  expect(back.aside).toEqual([])
+  expect(back.feeds.find((feed) => feed.id === id)).toMatchObject({
+    title: 'Mine',
+    folderId: folder.id,
+    isAside: false,
+    options: { fullText: true },
+  })
+  const all = await client.call('articles.list', { feedId: id, view: 'all' })
+  expect(all.articles.map(({ title }) => title).toSorted()).toEqual(['Four', 'One', 'Two'])
+  expect((await client.call('articles.get', { id: saved })).noteText).toBe('Keep')
+})
+
+test('a feed that never brought an article also waits for years', async () => {
+  const { client, engine, pass } = await setup()
+  await client.call('feeds.import', { opml: opml(alpha) })
+  const [feed] = (await client.call('feeds.list', {})).feeds
+  await client.call('feeds.setAside', { id: feed?.id ?? '' })
+  // The file of the old reader does not bring it back.
+  expect(await client.call('feeds.import', { opml: opml(alpha) })).toEqual({ added: 0, skipped: 1 })
+  pass(800 * 24 * 60)
+  await engine.prune()
+  expect((await client.call('feeds.list', {})).aside).toHaveLength(1)
+})
+
+test('what one device sets aside, brings back or removes, the other one does too', async () => {
+  const content = new Map<string, string>()
+  const files = {
+    read: async (_: string, path: string) => content.get(path),
+    write: async (_: string, path: string, text: string) => void content.set(path, text),
+    list: async () => [...content.keys()],
+  }
+  const pages = { [alpha]: rss('Alpha', [{ title: 'One' }]) }
+  const laptop = await setup({ ...pages }, { files, kind: 'desktop' })
+  const phone = await setup({ ...pages }, { files, kind: 'desktop' })
+  const { id } = await laptop.client.call('feeds.add', { url: alpha })
+  const sync = async () => {
+    for (const { client, pass } of [laptop, phone, laptop]) {
+      pass(1)
+      await client.call('sync.now', {})
+    }
+    const lists = [laptop, phone].map(async ({ client }) => {
+      const { feeds, aside } = await client.call('feeds.list', {})
+      return [feeds.length, aside.length]
+    })
+    return Promise.all(lists)
+  }
+  for (const { client } of [laptop, phone])
+    await client.call('sync.connect', { kind: 'folder', folder: 'sync' })
+  await laptop.client.call('feeds.setAside', { id })
+  expect(await sync()).toEqual([
+    [0, 1],
+    [0, 1],
+  ])
+  await phone.client.call('feeds.restore', { id })
+  expect(await sync()).toEqual([
+    [1, 0],
+    [1, 0],
+  ])
+  // Both decide before they hear of each other. Then the feed is kept.
+  await laptop.client.call('feeds.setAside', { id })
+  phone.pass(5)
+  await phone.client.call('feeds.remove', { id })
+  expect(await sync()).toEqual([
+    [0, 1],
+    [0, 1],
+  ])
+  await phone.client.call('feeds.remove', { id })
+  expect(await sync()).toEqual([
+    [0, 0],
+    [0, 0],
+  ])
+})
+
+test('looks where a feed is now, and moves it there', async () => {
+  const { client, pages } = await setup({ [alpha]: rss('Alpha', [{ title: 'One' }]) })
+  const { id } = await client.call('feeds.add', { url: alpha })
+  const [article] = (await client.call('articles.list', {})).articles
+  await client.call('articles.mark', { ids: [article?.id ?? ''], bookmarked: true })
+
+  // Someone else has the address now. The list of articles on their page is no feed.
+  delete pages[alpha]
+  pages['https://alpha.example/'] =
+    '<h2><a href="/casino">Win a lot of money today</a></h2>'.repeat(9)
+  await client.call('feeds.refresh', {})
+  await client.call('feeds.setAside', { id })
+  expect(await client.call('feeds.trace', { id })).toEqual({ works: false, feeds: [] })
+
+  const moved = 'https://alpha.example/blog/feed'
+  pages['https://alpha.example/'] =
+    `<link rel="alternate" type="application/rss+xml" href="${moved}">`
+  pages[moved] = rss('Alpha', [{ title: 'One' }, { title: 'New' }])
+  const found = await client.call('feeds.trace', { id })
+  expect(found).toMatchObject({ works: false, feeds: [{ url: moved, title: 'Alpha' }] })
+  await client.call('feeds.restore', { id })
+  await client.call('feeds.replace', { id, url: moved })
+  const list = await client.call('feeds.list', {})
+  expect([list.feeds.map(({ url }) => url), list.aside]).toEqual([[moved], []])
+  const saved = await client.call('articles.list', { view: 'bookmarks' })
+  expect(saved.articles.map(({ title, feedId }) => [title, feedId])).toEqual([
+    ['One', list.feeds[0]?.id],
+  ])
+
+  pages[alpha] = rss('Alpha', [{ title: 'One' }])
+  await client.call('feeds.setAside', { id })
+  expect(await client.call('feeds.trace', { id })).toEqual({ works: true, feeds: [] })
+})

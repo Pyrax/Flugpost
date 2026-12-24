@@ -1,10 +1,11 @@
 import type { System } from './context.ts'
-import type { Db } from './db.ts'
+import { chunk, type Db, marks } from './db.ts'
+import { explain, noAnswer, noWebsite, statusText } from './feed/health.ts'
 import { isPage, readCalmly } from './feed/page.ts'
 import { type ParsedFeed, shortTitle } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
 import { sourceOf } from './feed/sources.ts'
-import { type HttpResponse, mayOpen } from './http.ts'
+import { type HttpResponse, isAtHome, mayOpen } from './http.ts'
 import { sentDays } from './snapshot.ts'
 import { type Round, storeArticles } from './storing.ts'
 
@@ -20,6 +21,7 @@ export interface FeedRow {
   fetched_at: number | null
   last_article_at: number | null
   failures: number
+  error: string | null
 }
 
 const minute = 60_000
@@ -37,6 +39,9 @@ interface Desk {
   round: Round
   /** Looks for icons. That can wait until all articles are there. */
   icons: (() => Promise<void>)[]
+  /** Whether any website has answered, and the feeds whose website was not found, see `tellMissing`. */
+  isOnline: boolean
+  missing: string[]
   /** Feeds that were asked for since the desk was empty, and those of them that were visited. */
   total: number
   done: number
@@ -45,12 +50,15 @@ interface Desk {
 
 const desks = new WeakMap<Db, Desk>()
 
-async function atDesk<T>(db: Db, work: (desk: Desk) => Promise<T>): Promise<T> {
+async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Promise<T> {
+  const { db } = system
   const desk = desks.get(db) ?? {
     visits: new Map(),
     turn: Promise.resolve(),
     round: {},
     icons: [],
+    isOnline: false,
+    missing: [],
     total: 0,
     done: 0,
     users: 0,
@@ -59,11 +67,24 @@ async function atDesk<T>(db: Db, work: (desk: Desk) => Promise<T>): Promise<T> {
   desk.users++
   try {
     const result = await work(desk)
+    await tellMissing(system, desk)
     await sideBySide(() => desk.icons.shift())
     return result
   } finally {
     if (--desk.users === 0) desks.delete(db)
   }
+}
+
+/** Someone who is offline finds no website at all. One that is missing while another one answers is really not there. */
+async function tellMissing({ db, emit }: System, desk: Desk): Promise<void> {
+  if (!desk.isOnline || desk.missing.length === 0) return
+  for (const ids of chunk(desk.missing.splice(0)))
+    await db.run(`UPDATE feeds SET error = ? WHERE error = ? AND id IN (${marks(ids.length)})`, [
+      noWebsite,
+      noAnswer,
+      ...ids,
+    ])
+  emit({ type: 'changed', topics: ['feeds'] })
 }
 
 async function sideBySide(next: () => (() => Promise<unknown>) | undefined): Promise<void> {
@@ -89,7 +110,7 @@ export async function refreshDue(
     [system.now(), system.now() + day, limit],
   )
   if (due.length === 0) return 0
-  return atDesk(system.db, async (desk) => {
+  return atDesk(system, async (desk) => {
     let added = 0
     const visits = due.map((feed) => visitOf(system, desk, feed))
     await sideBySide(() => {
@@ -110,7 +131,7 @@ export async function refreshDue(
 
 /** Visits one feed now, also when it waits in a line. Never throws, see `visitNow`. */
 export const refreshFeed = (system: System, feed: FeedRow): Promise<number> =>
-  atDesk(system.db, (desk) => visitOf(system, desk, feed)())
+  atDesk(system, (desk) => visitOf(system, desk, feed)())
 
 /** The visit that waits or runs already, or a new one. */
 function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<number> {
@@ -147,6 +168,7 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     if (feed.etag) headers['If-None-Match'] = feed.etag
     if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
     const response = await http(feed.fetch_url, { headers })
+    if (!isAtHome(feed.url)) desk.isOnline = true
     if (response.status === 304) {
       await saveVisit(db, feed, response, undefined, now())
       return 0
@@ -157,12 +179,15 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds', 'notices'] })
     return added
   } catch (error) {
+    const problem = explain(error)
+    const isUnsure = problem === noWebsite && feed.error !== noWebsite
+    if (isUnsure) desk.missing.push(feed.id)
     const failures = feed.failures + 1
     const wait = Math.min(day, 15 * minute * 2 ** Math.min(failures, 7))
     // The visit does not count, so that the next one is still the first where none worked yet.
     await db.run('UPDATE feeds SET failures = ?, error = ?, next_fetch_at = ? WHERE id = ?', [
       failures,
-      explain(error),
+      isUnsure ? noAnswer : problem,
       now() + wait,
       feed.id,
     ])
@@ -290,23 +315,4 @@ async function shortestPause(db: Db, id: string): Promise<number> {
     [id],
   )
   return Math.min(...rows.map(({ value }) => (value === null ? 30 : Number(value) || 30)), 1440)
-}
-
-const statusText = (status: number) =>
-  status === 404 || status === 410
-    ? 'This feed no longer exists at its address.'
-    : status === 401 || status === 403
-      ? 'The website refuses access to this feed.'
-      : status === 429
-        ? 'The website asked us to slow down.'
-        : `The website answered with error ${status}.`
-
-export function explain(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  if (/Unrecognized feed format|DetectError|Malformed/i.test(message))
-    return 'The address no longer returns a feed.'
-  if (/abort|timeout|timed out/i.test(message)) return 'The website took too long to answer.'
-  if (/ENOTFOUND|EAI_AGAIN|getaddrinfo|dns/i.test(message)) return 'The website could not be found.'
-  if (/fetch failed|network|ECONN/i.test(message)) return 'The website could not be reached.'
-  return message.slice(0, 200)
 }

@@ -52,11 +52,17 @@ const host: Host = {
   clouds: __CLOUDS__,
 }
 
-const http = httpOver((url, init) => {
+const http = httpOver(async (url, init) => {
   const headers = new Headers(init.headers)
   // Without this, the plugin names the window as the origin, and Microsoft refuses to sign in a website this way.
   headers.set('Origin', '')
-  return send(url, { ...init, headers, maxRedirections: 0 })
+  try {
+    return await send(url, { ...init, headers, maxRedirections: 0 })
+  } catch (problem) {
+    const host = new URL(url).hostname
+    if (init.signal?.aborted || (await invoke<boolean>('has_address', { host }))) throw problem
+    throw new Error(`ENOTFOUND ${host}`)
+  }
 })
 
 const answer = answerFor(createEngine({ db, host, http }), (reply) => postMessage(reply))

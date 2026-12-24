@@ -5,6 +5,7 @@ import {
   type Output,
   topics,
 } from '@flugpost/core'
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
@@ -321,24 +322,71 @@ export function usePackages(pick: () => Promise<string | undefined>) {
   }
 }
 
-export function useUnsubscribe() {
+type Left = { id: string; title: string; isAside: boolean }
+
+/** Leaves one or more feeds. Undo brings each of them back to where it was. */
+function useLeaving(
+  command: 'feeds.remove' | 'feeds.setAside',
+  say: (count: number, name: string) => string,
+) {
   const run = useRun()
-  return async (...feeds: { id: string; title: string }[]) => {
-    const gone: typeof feeds = []
-    for (const feed of feeds)
-      if ((await run('feeds.remove', { id: feed.id })) !== false) gone.push(feed)
-    const [first] = gone
+  return async (...feeds: Left[]) => {
+    const left: Left[] = []
+    for (const feed of feeds) if ((await run(command, { id: feed.id })) !== false) left.push(feed)
+    const [first] = left
     if (!first) return
-    toast(
-      gone.length === 1
-        ? t('{name} removed', { name: first.title })
-        : t('{n} feeds removed', { n: gone.length }),
-      {
-        undo: async () => {
-          for (const { id } of gone) await run('feeds.restore', { id })
-        },
+    toast(say(left.length, first.title), {
+      undo: async () => {
+        for (const { id, isAside } of left)
+          await run(isAside ? 'feeds.setAside' : 'feeds.restore', { id })
       },
-    )
+    })
+  }
+}
+
+export const useUnsubscribe = () =>
+  useLeaving('feeds.remove', (n, name) =>
+    n === 1 ? t('{name} removed', { name }) : t('{n} feeds removed', { n }),
+  )
+
+export const useSetAside = () =>
+  useLeaving('feeds.setAside', (n, name) =>
+    n === 1 ? t('{name} set aside', { name }) : t('{n} feeds set aside', { n }),
+  )
+
+/** Looks where a feed that no longer works is now, and moves it there or brings it back. */
+export function useNewAddress({ id, title, isAside }: Left, onDone: () => void) {
+  const client = useClient()
+  const run = useRun()
+  const visit = useVisit()
+  const [busy, setBusy] = useState<string>()
+  const { data } = useQuery({
+    queryKey: ['feeds.trace', { id }],
+    queryFn: () => client.call('feeds.trace', { id }),
+    gcTime: 0,
+  })
+  return {
+    /** Empty while it is still looking. */
+    found: data,
+    /** The address that is being tried right now. */
+    busy,
+    async bringBack() {
+      if ((await run('feeds.restore', { id })) === false) return
+      onDone()
+      toast(t('{name} is back', { name: title }))
+      await visit(id)
+    },
+    async use(url: string) {
+      setBusy(url)
+      // Only a feed that is followed can move.
+      if (isAside) await run('feeds.restore', { id })
+      const moved = await run('feeds.replace', { id, url })
+      if (moved === false && isAside) await run('feeds.setAside', { id })
+      setBusy(undefined)
+      if (moved === false) return
+      toast(t('The address is changed'))
+      onDone()
+    },
   }
 }
 

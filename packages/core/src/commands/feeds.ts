@@ -1,8 +1,10 @@
 import { z } from 'zod'
+import { isKept } from '../aside.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, first, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
+import { isGone } from '../feed/health.ts'
 import { packageKinds, readPackages, releasesOf } from '../feed/packages.ts'
 import { feedId } from '../feed/parse.ts'
 import { sourceOfShort, sources } from '../feed/sources.ts'
@@ -12,6 +14,7 @@ import { readOpml, writeOpml } from '../opml.ts'
 import { type FeedRow, markOldRead, refreshDue, refreshFeed } from '../refresh.ts'
 import { aiChoices } from '../settings.ts'
 import { type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
+import { assertOwn, remove, restore, setAside, trace } from './leaving.ts'
 
 export interface Feed {
   id: string
@@ -24,9 +27,20 @@ export interface Feed {
   groupId: string | null
   unread: number
   error: string | null
+  /** The feed or its website no longer exists, as far as one can tell. */
+  isGone: boolean
+  /** Not visited or listed until the person brings it back. */
+  isAside: boolean
   fetchedAt: number | null
   lastArticleAt: number | null
   options: FeedOptions
+}
+
+type FeedAnswer = Omit<Feed, 'options' | 'isGone' | 'isAside'> & {
+  options: string
+  isAside: number
+  failures: number
+  addedAt: number
 }
 
 export interface Folder {
@@ -58,13 +72,13 @@ const list = command({
   input: z.object({}),
   async run({ db, userId }) {
     const [rows, folders] = await Promise.all([
-      db.all<Omit<Feed, 'options'> & { options: string }>(
+      db.all<FeedAnswer>(
         `SELECT f.id, f.url, f.site_url AS siteUrl, f.icon_url AS iconUrl, coalesce(s.title, f.title) AS title,
           s.folder_id AS folderId, s.group_id AS groupId, f.error, f.fetched_at AS fetchedAt,
-          f.last_article_at AS lastArticleAt, s.options,
+          f.last_article_at AS lastArticleAt, s.options, s.deleted AS isAside, f.failures, s.added_at AS addedAt,
           (SELECT count(*) FROM articles a LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
-            WHERE a.feed_id = f.id AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0) AS unread
-          FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND s.deleted = 0
+            WHERE a.feed_id = f.id AND s.deleted = 0 AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0) AS unread
+          FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND ${isKept('s')}
           ORDER BY coalesce(s.title, f.title) COLLATE NOCASE`,
         [userId],
       ),
@@ -74,13 +88,21 @@ const list = command({
       ),
     ])
     const known = new Set(folders.map((folder) => folder.id))
-    const feeds: Feed[] = rows.map((row) => ({
-      ...row,
-      folderId: row.folderId && known.has(row.folderId) ? row.folderId : null,
-      options: JSON.parse(row.options),
-    }))
+    const newest = Math.max(0, ...rows.map(({ fetchedAt }) => fetchedAt ?? 0))
+    const all = rows.map(({ failures, addedAt, ...row }): Feed => {
+      const { aside: _, ...chosen } = JSON.parse(row.options)
+      return {
+        ...row,
+        isGone: isGone({ ...row, failures, addedAt }, newest),
+        isAside: row.isAside === 1,
+        folderId: row.folderId && known.has(row.folderId) ? row.folderId : null,
+        options: chosen,
+      }
+    })
+    const feeds = all.filter(({ isAside }) => !isAside)
     return {
       feeds,
+      aside: all.filter(({ isAside }) => isAside),
       folders: folders.map(
         (folder): Folder => ({
           ...folder,
@@ -195,34 +217,6 @@ const update = command({
   },
 })
 
-/** Feeds that an administrator assigned are not the person's to remove. */
-async function assertOwn({ db, userId }: Context, id: string): Promise<void> {
-  const row = await first<{ name: string }>(
-    db,
-    'SELECT g.name FROM subscriptions s JOIN groups g ON g.id = s.group_id WHERE s.user_id = ? AND s.feed_id = ?',
-    [userId, id],
-  )
-  if (row)
-    throw new UserError(
-      `This feed comes from the group ${row.name}. An administrator can remove it.`,
-    )
-}
-
-const remove = command({
-  summary: 'Unsubscribe from a feed. Bookmarks from it are kept.',
-  effect: 'danger',
-  input: z.object({ id: z.string() }),
-  async run(context, { id }) {
-    const { db, userId, now, changed } = context
-    await assertOwn(context, id)
-    await db.run(
-      'UPDATE subscriptions SET deleted = 1, updated_at = ? WHERE user_id = ? AND feed_id = ?',
-      [now(), userId, id],
-    )
-    changed('feeds', 'articles')
-  },
-})
-
 const replace = command({
   summary:
     'Replace a feed by the one at another address, for one that has moved. Name, folder, options and what was read stay.',
@@ -309,19 +303,6 @@ async function moveMarks({ db, userId, now }: Context, from: string, to: string)
   for (const part of chunk(statements, 60)) await db.batch(part)
 }
 
-const restore = command({
-  summary: 'Undo unsubscribing from a feed',
-  effect: 'write',
-  input: z.object({ id: z.string() }),
-  async run({ db, userId, now, changed }, { id }) {
-    await db.run(
-      'UPDATE subscriptions SET deleted = 0, updated_at = ? WHERE user_id = ? AND feed_id = ?',
-      [now(), userId, id],
-    )
-    changed('feeds', 'articles')
-  },
-})
-
 const refresh = command({
   summary: 'Check feeds for new articles now',
   effect: 'write',
@@ -375,7 +356,9 @@ const importOpml = command({
     if (feeds.length === 0) throw new UserError('This file contains no feeds.')
     const here = await list.run(context, {})
     const folders = new Map(here.folders.map((folder) => [folder.name.toLowerCase(), folder.id]))
-    const known = new Map(here.feeds.map(({ url, folderId }) => [url, folderId]))
+    const known = new Map(
+      [...here.feeds, ...here.aside].map(({ url, folderId }) => [url, folderId]),
+    )
     const wanted: NewFeed[] = []
     for (const { title, folder, ...feed } of feeds) {
       if (known.get(feed.url)) continue // It stays where the person put it.
@@ -571,6 +554,8 @@ export const feedCommands = {
   'feeds.update': update,
   'feeds.remove': remove,
   'feeds.replace': replace,
+  'feeds.setAside': setAside,
+  'feeds.trace': trace,
   'feeds.restore': restore,
   'feeds.refresh': refresh,
   'feeds.import': importOpml,
