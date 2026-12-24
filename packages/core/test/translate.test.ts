@@ -1,7 +1,8 @@
 import { expect, test, vi } from 'vitest'
 import type { DeviceAi } from '../src/ai/device.ts'
-import { fieldIn } from '../src/ai/draft.ts'
+import { fieldIn, goOn } from '../src/ai/draft.ts'
 import { isForeign } from '../src/ai/language.ts'
+import { restOf } from '../src/ai/translate.ts'
 import type { EngineEvent, Host } from '../src/index.ts'
 import { type Item, rss, setup } from './setup.ts'
 
@@ -236,6 +237,21 @@ test('goes on when a model reaches its longest answer, and never saves half an a
   replies.push('{"text": "Een "zwembad" sluit"}')
   await expect(translate('Strecke gesperrt')).rejects.toThrow('no usable answer')
   expect((await read('Strecke gesperrt')).change).toBeUndefined()
+
+  // Null is no title, and a list has all of the text too.
+  replies.push(JSON.stringify({ title: null, text: ['Eins.', 'Zwei.'] }))
+  expect(await translate('Strecke gesperrt')).toMatchObject({
+    title: 'Strecke gesperrt',
+    change: { content: 'Eins.\n\nZwei.' },
+  })
+})
+
+test('leaves out what a model says a second time in other words', () => {
+  const before = 'Die Stadt schließt das alte Bad.\n\nIm Dach sind Risse.'
+  const anew = 'Die Stadt macht das alte Bad zu.\n\nDas Dach hat Risse.'
+  expect(goOn(before, anew)).toBe(before)
+  expect(goOn(before, `${anew}\n\nEs fehlt an Geld.`)).toBe(`${before}\n\nEs fehlt an Geld.`)
+  expect(goOn(before, 'Es fehlt an Geld.')).toBe(`${before}\n\nEs fehlt an Geld.`)
 })
 
 test('takes no title that a quotation mark has cut off, and none that stays the same', async () => {
@@ -281,12 +297,44 @@ test('translates the rest below a teaser when someone loads the whole article', 
   pages['https://site.example/Pool'] = page
   const id = idOf('Pool')
   const whole = await client.call('articles.loadFull', { id })
-  expect(whole).toMatchObject({ full: true, change: { content: 'Anfang.' } })
-  const { change } = await client.call('articles.translate', { id, rest: true })
-  expect(change?.content).toBe('Anfang.\n\nDer Rest.')
+  const missing = { translateInto: 'German', change: { content: 'Anfang.', lacksRest: true } }
+  expect(whole).toMatchObject({ full: true, ...missing })
+
+  // It is missing in another language. That one needs no second translation, so the original has the rest.
+  await client.call('settings.update', { ai: { language: 'Dutch' } })
+  const other = await translate('Pool')
+  expect(other.translateInto).toBeUndefined()
+  expect(other.change).toMatchObject({ content: 'Anfang.', lacksRest: true })
+  await client.call('settings.update', { ai: { language: 'German' } })
+
+  // However often someone asks for it, it comes once.
+  await Promise.all([translate('Pool'), translate('Pool')])
+  const { change, translateInto } = await translate('Pool')
+  expect(change).toMatchObject({ content: 'Anfang.\n\nDer Rest.', lacksRest: false })
+  expect(translateInto).toBeUndefined()
   expect(asked).toHaveLength(2)
   expect(asked[1]?.text).not.toContain('close the old pool')
   for (const text of texts()) expect('Anfang.\n\nDer Rest.'.startsWith(text)).toBe(true)
+})
+
+test('knows which paragraph a feed has cut off', () => {
+  const [one, two] = [
+    'The council has decided that the old pool closes in spring',
+    'Nobody knows when it opens again, because the money for the repair is missing.',
+  ]
+  const read = (teaser: string, content: string) => restOf({ teaser, content, url: null })
+  const whole = `<p>${one}, and that is final.</p><p>${two}</p>`
+  const end = `${one}, and that is final.\n${two}`
+  expect(read(`<p>${one} […]</p>`, whole)).toBe(end)
+  const footer = '<p>The post Old pool closes in spring appeared first on City News.</p>'
+  expect(read(`<p>${one} […]</p>${footer}`, whole)).toBe(end)
+  // A caption between two paragraphs is not the end of the second one.
+  const figure =
+    '<figure><img src="https://a.example/1.jpg"><figcaption>The old pool in winter</figcaption></figure>'
+  expect(
+    read(`<p>${one}.</p><p>${two}</p>`, `<p>${one}.</p>${figure}<p>${two}</p><p>${two}</p>`),
+  ).toBe(two)
+  expect(read(`<p>${one}.</p>`, `<p>${one}.</p><p>Share this</p>`)).toBe('')
 })
 
 test('translates a long article to its end, part by part', async () => {
@@ -375,6 +423,18 @@ test('knows when a text is surely in another language, and says no in doubt', ()
     'Januártól drágul a vasúti közlekedés. A tárca szerint az áremelésre a megnövekedett költségek miatt van szükség, a kormány a jövő héten dönt a részletekről.'
   const slovak =
     'Vláda na stredajšom rokovaní schválila návrh štátneho rozpočtu na budúci rok. Minister povedal, že sa deficit zníži a že viac peňazí pôjde do zdravotníctva.'
+  const polish =
+    'Prezydent podpisał w czwartek nowelizację ustawy o podatku dochodowym. Nowe przepisy wejdą w życie 1 stycznia przyszłego roku. Podwyższają kwotę wolną od podatku oraz wprowadzają ulgę dla rodzin.'
+  const danish =
+    'Regeringen vil bygge flere boliger i de store byer. Det siger ministeren, efter at priserne er steget i flere år. Kommunerne skal have hjælp til at finde plads til dem.'
+  const norwegian =
+    'Hytta der brannen startet, ligger i et område der det er mange hytter. Det er ikke meldt om personskader.'
+  const catalan =
+    "Els Mossos d'Esquadra investiguen les causes de l'incendi que ha cremat un pis del barri de Gràcia. L'incident ha deixat tres ferits lleus. Les flames han afectat l'habitatge i l'escala de l'edifici."
+  const filipino =
+    'Inaprubahan ng Kongreso ang bagong badyet para sa susunod na taon. Sinabi ng kalihim na mas malaki ang ilalaan sa edukasyon at kalusugan.'
+  const recipe =
+    'Zutaten: 250 g Linsen, 2 Karotten, 1 Zwiebel. Linsen waschen, Gemüse schneiden, kochen.'
   for (const [isIt, text, declared, language] of [
     [true, japanese, null, 'German'],
     [true, japanese, 'ja', 'German'],
@@ -398,6 +458,20 @@ test('knows when a text is surely in another language, and says no in doubt', ()
     [false, english, 'en', 'Plain English'],
     [false, german, 'de', 'Klingon'],
     [false, english, 'en-GB', 'English (US)'],
+    // Many feeds say that they are in English because nobody has changed it.
+    [false, polish, 'en-US', 'Polish'],
+    [false, recipe.repeat(3), 'en-US', 'German'],
+    [true, japanese, 'en-US', 'English'],
+    [true, polish, 'pl', 'German'],
+    // Close languages are told apart from all others.
+    [true, danish, null, 'German'],
+    [false, danish, null, 'Danish'],
+    [false, norwegian, 'nb-NO', 'Norwegian'],
+    [false, norwegian, null, 'Norwegian'],
+    [false, catalan, null, 'Catalan'],
+    [true, catalan, null, 'English'],
+    [false, filipino, 'fil-PH', 'Filipino'],
+    [true, filipino, 'fil-PH', 'English'],
     [false, 'Update dringend empfohlen', null, 'German'],
     [false, 'Regjeringen la fram et nytt forslag, og det er ikke klart.', 'nb-NO', 'Norwegian'],
   ] as const)
