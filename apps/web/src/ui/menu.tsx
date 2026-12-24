@@ -49,6 +49,7 @@ function put(menu: HTMLElement, from: Place, align: 'start' | 'end'): void {
 export function ActionList({
   label,
   title,
+  lang,
   items,
   open,
   place,
@@ -56,7 +57,9 @@ export function ActionList({
   onClose,
 }: {
   label: string
+  /** What the actions are for, in the language of the outlet. */
   title?: string
+  lang?: string
   items: MenuEntry[]
   open: boolean
   place: () => Place | undefined
@@ -117,7 +120,7 @@ export function ActionList({
     >
       <div role="menu" aria-label={label} tabIndex={-1} className="menu-body" onKeyDown={move}>
         {title && (
-          <p className="menu-title" dir="auto">
+          <p className="outside menu-title" dir="auto" lang={lang}>
             {title}
           </p>
         )}

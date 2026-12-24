@@ -1,4 +1,5 @@
 import { compare, lengthChange } from '@flugpost/app/changes'
+import { guessLanguage } from '@flugpost/app/content'
 import { useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
@@ -59,8 +60,11 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
         <span className="font-semibold text-ai">{hidden ? t('Original title') : what}</span>
         {!hidden && title && (
-          <span className="min-w-0 text-muted">
-            {t('Original:')} <q className="text-ink">{originalTitle}</q>
+          <span className="outside min-w-0 text-muted">
+            {t('Original:')}{' '}
+            <q className="text-ink" lang={guessLanguage(originalTitle)}>
+              {originalTitle}
+            </q>
           </span>
         )}
         <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>

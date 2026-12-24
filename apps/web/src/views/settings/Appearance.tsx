@@ -132,7 +132,7 @@ export function Appearance() {
         />
         <Switch
           label={t('Justified text')}
-          hint={t('Lines of equal length in articles')}
+          hint={t('Lines of equal length for titles and texts')}
           checked={settings.justify}
           onChange={(justify) => void set({ justify })}
         />
