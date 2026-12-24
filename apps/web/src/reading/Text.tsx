@@ -20,12 +20,13 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
   const note = translation && <Translating {...translation} />
   /** Without a single paragraph, there is only the original to read. Whoever reads it already is not disturbed. */
   const hasFailed = Boolean(translation?.problem && !translation.text && !isOriginal)
-  const isGrowing = whole.isComing || Boolean(translation && !translation.problem && !isOriginal)
+  const isWriting = translation && !translation.problem && !translation.isWaiting
+  const isGrowing = whole.isComing || Boolean(isWriting && !isOriginal)
   const [before] = useState(article)
   const { start } = useParts(before)
   const { change } = article
   // Its language was in doubt until the whole article came. By then, someone is reading what was there, so that stays.
-  const until = !before.translateInto && (
+  const until = !before.translateInto && !before.change?.content && (
     <EmailPictures article={before}>
       <Content nodes={start} lang={langOf(before)} />
     </EmailPictures>
