@@ -7,20 +7,19 @@ import { type InvokeArgs, type InvokeOptions, invoke } from '@tauri-apps/api/cor
 import { listen } from '@tauri-apps/api/event'
 import { fetch as send } from '@tauri-apps/plugin-http'
 import { openUrl } from '@tauri-apps/plugin-opener'
+import { arrive } from '../app/arrivals.ts'
 import { platform, setPlatform } from '../app/platform.ts'
 import { readRoute } from '../app/router.ts'
-import { shell } from '../app/shell.ts'
+import { isIphone, shell } from '../app/shell.ts'
 import { look, mode } from '../app/theme.ts'
+import { wait } from '../app/wait.ts'
+import { followTimeZone } from '../app/zone.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
-import { report, startPhone } from './phone.ts'
+import { onWork, report, startPhone, takePath } from './phone.ts'
 import { inTurn, takeChanges, workAndTell } from './tell.ts'
 
-/** iPads call themselves Macs, but no Mac has a screen to touch. */
-const isIphone = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
-/** Android shows the same app in a window of its own, see MainActivity.kt. */
-const isPhone = Boolean(shell) || isIphone
-
+const isPhone = Boolean(shell)
 const openLink = (address: string) => {
   if (!/^(https?|mailto|obsidian):/i.test(address)) return
   if (isPhone) platform().openLink?.(address)
@@ -55,19 +54,25 @@ async function startEngine(): Promise<Client> {
     hearBackground()
     return tick()
   }
-  const round = () =>
+  const round = (isShort: boolean) => {
+    if (!isPhone) return tick()
+    // Nothing else works in the background of an iPhone, and a round that stood still there keeps nobody waiting.
+    const turn = () => (isIphone ? tick(isShort) : inTurn(12_000, afterBackground))
     // The person may leave or come back in the middle of it.
-    isPhone
-      ? workAndTell(
-          () => inTurn(12_000, afterBackground),
-          client,
-          platform().notify,
-          () => document.hidden,
-        )
-      : tick()
-  const work = () => round().then(keep, report)
-  // On a phone that shows something else, Android says when to look for news, see background.ts.
-  await listen('tick', () => void (isPhone && document.hidden ? undefined : work()))
+    const isHidden = () => document.hidden
+    return workAndTell(turn, client, platform().notify, isHidden, isShort ? 20_000 : undefined)
+  }
+  const work = (isShort = false) =>
+    // In a short round, a slow photo comes later. The text is kept before the photos.
+    round(isShort).then(() => (isShort ? Promise.race([keep(), wait(3000)]) : keep()), report)
+  // On a phone that shows something else, the phone says when to look for news. On Android that is in background.ts.
+  const isAsleep = () => isPhone && document.hidden
+  if (isIphone)
+    onWork(async (isShort) => {
+      await followTimeZone(client).catch(report)
+      await work(isShort)
+    })
+  await listen('tick', () => void (isAsleep() || work()))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
   // What happened before this page was there is in what it loads anyway.
   takeChanges()
@@ -75,7 +80,7 @@ async function startEngine(): Promise<Client> {
     if (document.hidden) return void keep()
     hearBackground()
     // The clock may need another minute.
-    if (isPhone) setTimeout(work, 1000)
+    if (isPhone) setTimeout(() => void (isAsleep() || work()), 1000)
   })
   let timer: ReturnType<typeof setTimeout>
   client.subscribe(({ type }) => {
@@ -83,7 +88,7 @@ async function startEngine(): Promise<Client> {
     clearTimeout(timer)
     timer = setTimeout(keep, 1500)
   })
-  setTimeout(work, 2_000)
+  setTimeout(() => void (isAsleep() || work()), 2_000)
   setTimeout(() => void prune().catch(() => {}), 60_000)
   return client
 }
@@ -93,6 +98,14 @@ const isDrawn = () =>
   new Promise<void>((done) => {
     requestAnimationFrame(() => setTimeout(done))
     setTimeout(done, 1000)
+  })
+
+/** Resolves as soon as somebody sees the app. */
+const isSeen = () =>
+  new Promise<void>((done) => {
+    const look = () => document.hidden || done()
+    look()
+    document.addEventListener('visibilitychange', look)
   })
 
 /** Whether this computer cannot show any notifications. */
@@ -152,7 +165,7 @@ let silent: Promise<unknown> = Promise.resolve()
  * engine starts right after that.
  */
 export async function startDesktop(): Promise<Client> {
-  if (isPhone) startPhone(isIphone)
+  if (isPhone) startPhone()
   else
     setPlatform({
       kind: 'desktop',
@@ -195,14 +208,21 @@ export async function startDesktop(): Promise<Client> {
     return null
   }
 
-  await listen<string | null>('open', ({ payload }) => {
-    if (payload) location.hash = payload
-  })
+  await Promise.all([
+    listen<string | null>('open', ({ payload }) => {
+      if (payload) location.hash = payload
+    }),
+    isIphone && takePath().then(arrive, report),
+  ])
+
+  // iOS also starts the app to look for news. With its screens, that would count as a visit and ask the AI for a briefing.
+  const early = isIphone && document.hidden ? startEngine() : undefined
+  if (early) await isSeen()
 
   // A notification leads somewhere else, and there the engine has to answer first.
   const { view, article } = readRoute()
-  if (view !== 'home' || article || !openFront()) return startEngine()
-  const starting = isDrawn().then(startEngine)
+  if (view !== 'home' || article || !openFront()) return early ?? startEngine()
+  const starting = early ?? isDrawn().then(startEngine)
   // Without an engine, the last news would look as if everything worked. The next try shows what is wrong.
   starting.catch(() => {
     closeFront()

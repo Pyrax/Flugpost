@@ -78,6 +78,10 @@
   width: 100%;
   content-visibility: auto;
   contain-intrinsic-size: auto 6rem;
+  /* A row gets its height when it is drawn, and Safari kept the list still at that only with iOS 27. */
+  @supports not (overflow-anchor: auto) {
+    content-visibility: visible;
+  }
 }
 .row + .row::before {
   content: "";

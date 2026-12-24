@@ -3,7 +3,7 @@ import { chunk, first, marks } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
 import { applyMutes } from './muting.ts'
-import { markOldRead } from './refresh.ts'
+import { markOldRead } from './readers.ts'
 import { addedTime } from './snapshot.ts'
 
 /** Accounts exist only on servers. A single device has one person named "local" and no password. */

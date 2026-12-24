@@ -38,8 +38,8 @@ export function useFiles(of: 'articleId' | 'summaryId') {
   const markdown = (id: string) => run('markdown.get', { [of]: id })
   return {
     async copyMarkdown(id: string) {
-      const file = await markdown(id)
-      if (file) await copy(file.content, t('Copied as Markdown'))
+      const content = markdown(id).then((file) => (file ? file.content : undefined))
+      if (await toClipboard(content)) toast(t('Copied as Markdown'))
     },
     async saveMarkdown(id: string) {
       const file = await markdown(id)

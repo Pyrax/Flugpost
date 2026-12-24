@@ -72,7 +72,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves** is on at first. Without it, a button loads the rest, which saves mobile data), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. Title pictures always load, others with a tap. Only Android knows about Wi-Fi, so other devices always load them), how often to **Check feeds** (**Automatically** fits each feed) and how long read articles stay. With **Open articles on their website**, a click opens the website, and the menu of the article still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves** is on at first. Without it, a button loads the rest, which saves mobile data), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. Title pictures always load, others with a tap. Only Android and the iPhone app know about Wi-Fi, so others always load them), how often to **Check feeds** (**Automatically** fits each feed) and how long read articles stay. With **Open articles on their website**, a click opens the website, and the menu of the article still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
   ],
   [
     'notifications',
@@ -149,7 +149,7 @@ const places: Record<Host['kind'], string> = {
     'This is the demo with invented news. Changes stay in this browser, until they are reset under Settings, Demo.',
 }
 const placeOnIphone =
-  'This is the first version of an app for iPhones. Everything is in a database on this phone. It looks for news only while it is open. Unlike the other apps, it cannot send notifications or write into a folder yet.'
+  'This is the app for iPhones, which is still new. Everything is in a database on this phone. While it is closed, iOS decides when Flugpost may look for news. That can be hours apart, and never happens after the person swiped the app away or turned off Background App Refresh in the settings of the iPhone. **Read aloud** goes on while the phone is locked or shows another app.'
 
 const mails: Record<Host['kind'], string> = {
   desktop: 'This app can read emails from a mailbox as feeds, while it runs.',
