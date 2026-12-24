@@ -132,6 +132,7 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
         </Button>
       </form>
       <Found finder={finder} />
+      {!finder.found && <ServicesFor text={text} open={stay ? undefined : openFeed} />}
       {problem && !isAddress(text) && !text.includes('@') && (
         <NewsAbout
           finder={finder}
@@ -139,7 +140,6 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
           open={stay ? undefined : openFeed}
         />
       )}
-      {!finder.found && <ServicesFor text={text} open={stay ? undefined : openFeed} />}
     </div>
   )
 }
@@ -260,13 +260,15 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           ) : (
             <p className="py-3 text-muted text-sm">
               {t('This folder is empty.')}{' '}
-              <button
-                type="button"
-                className="link"
-                onClick={() => editedFolder.set({ id: folder.id })}
-              >
-                {t('Choose feeds')}
-              </button>
+              {data.feeds.length > 0 && (
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => editedFolder.set({ id: folder.id })}
+                >
+                  {t('Choose feeds')}
+                </button>
+              )}
             </p>
           )}
         </section>
@@ -565,6 +567,7 @@ function FeedAddress({
         if (moved === false) return
         toast(t('The address is changed'))
         onClose()
+        leavePage(feed.id, moved.id)
       }}
     >
       <Field

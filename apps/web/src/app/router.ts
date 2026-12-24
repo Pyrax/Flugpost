@@ -119,9 +119,10 @@ export const useRoute = (): Route => useSyncExternalStore(subscribe, () => seen.
 export const readRoute = () => current
 export const cameBack = () => isReturn
 
-/** After a feed or folder is gone, its page is not the right place any more. */
-export const leavePage = (id: string) => {
-  if (current.id === id) navigate({ view: 'home' }, { replace: true })
+/** After a feed or folder is gone, its page is not the right place any more. A feed that moved is another one, `next`. */
+export const leavePage = (id: string, next?: string) => {
+  if (current.id === id)
+    navigate(next ? { view: 'feed', id: next } : { view: 'home' }, { replace: true })
 }
 
 export function navigate(route: Route, { replace = false } = {}): void {

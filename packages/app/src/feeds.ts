@@ -375,7 +375,7 @@ export function useBringBack() {
 }
 
 /** Looks where a feed that no longer works is now, and moves it there or brings it back. */
-export function useNewAddress(feed: Left, onDone: () => void) {
+export function useNewAddress(feed: Left, onDone: (moved?: { id: string }) => void) {
   const { id, isAside } = feed
   const client = useClient()
   const run = useRun()
@@ -402,7 +402,7 @@ export function useNewAddress(feed: Left, onDone: () => void) {
       setBusy(undefined)
       if (moved === false) return
       toast(t('The address is changed'))
-      onDone()
+      onDone(moved)
     },
   }
 }
