@@ -324,6 +324,10 @@ function Body({
   // The line with the facts keeps its length, also when the whole article arrives later.
   const [minutes] = useState(article.minutes)
   const isWhole = whole.state === 'here'
+  shown.use()
+  const next = neighbor(article.id, 1)
+  const hasLink = Boolean(article.url) && whole.state !== 'refused'
+  const hasEnd = Boolean(next || hasLink || settings?.markdown.vault)
 
   const facts = [
     longTime(article.publishedAt),
@@ -364,8 +368,9 @@ function Body({
           )}
         </view>
         <Note article={article} />
-        <view className="mt-9 flex flex-col gap-3 border-line border-t pt-5">
-          <Next id={article.id} list={list} look={isWhole ? 'solid' : 'line'} />
+        <view className="mt-9 bg-line" style={{ height: hasEnd ? '1px' : '0px' }} />
+        <view className="flex flex-col gap-3 pt-5">
+          <Next id={next} list={list} look={isWhole ? 'solid' : 'line'} />
           {settings?.markdown.vault ? (
             <Button
               icon={NotebookPen}
@@ -374,7 +379,7 @@ function Body({
               {t('Open in Obsidian')}
             </Button>
           ) : null}
-          {article.url && whole.state !== 'refused' ? (
+          {hasLink ? (
             <Button icon={ExternalLink} onTap={() => actions.openOriginal(article)}>
               {t('Read on the website')}
             </Button>
@@ -505,15 +510,13 @@ function More({
   )
 }
 
-function Next({ id, list, look }: { id: string; list: Route; look: 'solid' | 'line' }) {
-  shown.use()
-  const next = neighbor(id, 1)
-  if (!next) return null
+function Next({ id, list, look }: { id: string | undefined; list: Route; look: 'solid' | 'line' }) {
+  if (!id) return null
   return (
     <Button
       look={look}
       icon={ArrowRight}
-      onTap={() => navigate({ ...list, article: next }, { replace: true })}
+      onTap={() => navigate({ ...list, article: id }, { replace: true })}
     >
       {t('Next article')}
     </Button>

@@ -388,11 +388,15 @@ const loadFull = command({
     ])
     if (!mayOpen(article.url, feed?.url ?? ''))
       throw new UserError('This article links to an address on your own network.')
+    const { host } = new URL(article.url)
     const response = await context.http(article.url).catch((error) => {
       if (error instanceof UserError) throw error
-      throw new UserError(`${new URL(article.url ?? '').host} could not be reached.`)
+      throw new UserError(`${host} could not be reached.`)
     })
-    const full = response.ok ? extractArticle(response.text, response.url) : undefined
+    if (response.status === 404 || response.status === 410)
+      throw new UserError('The website has taken this article down.')
+    if (!response.ok) throw new UserError(`${host} shows this article only in a browser.`)
+    const full = extractArticle(response.text, response.url)
     if (!full || full.words < Math.max(60, article.words))
       throw new UserError('The website does not offer more text than the feed.')
     await context.db.run(
