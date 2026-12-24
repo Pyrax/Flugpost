@@ -2,6 +2,7 @@
 @import "./parts.css" layer(components);
 @import "./article.css" layer(components);
 @import "./moves.css" layer(components);
+@import "./filters.css";
 @import "./touch.css";
 
 @theme inline {
@@ -1012,7 +1013,9 @@
     inset-inline: 1rem;
   }
   .app[data-article="true"] > .tabs,
-  .app[data-article="true"] > .top {
+  .app[data-article="true"] > .top,
+  /* The keyboard covers the tabs instead of pushing them up. */
+  :root[data-keyboard] .tabs {
     display: none;
   }
   /* Nothing is above and below an article, so it keeps away from the bars of the phone itself. */

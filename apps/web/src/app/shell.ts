@@ -30,7 +30,9 @@ if (shell) {
   // The keyboard makes the page smaller. The field that it writes in stays in sight.
   addEventListener('resize', () => {
     const field = document.activeElement
-    if (field?.matches('input, textarea')) field.scrollIntoView({ block: 'nearest' })
+    const isWriting = Boolean(field?.matches('input, textarea'))
+    root.toggleAttribute('data-keyboard', isWriting && innerHeight < screen.height * 0.75)
+    if (isWriting) field?.scrollIntoView({ block: 'nearest' })
   })
 }
 

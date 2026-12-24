@@ -6,6 +6,7 @@ import { clock, plural, t } from '@flugpost/app/language'
 import type { ArticleRow } from '@flugpost/core'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { navigate } from '../../app/router.ts'
+import { HomeTools } from '../../reading/Filters.tsx'
 import { Button, Photo } from '../../ui/index.tsx'
 import { Briefing, Counts, Latest, Story, storyPath, useCompare } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
@@ -161,6 +162,7 @@ function Home({ home }: { home: HomeModel }) {
   const compare = useCompare()
   return (
     <div className="home">
+      <HomeTools />
       <div className="deck" ref={box}>
         <svg className="lines" aria-hidden="true">
           {lines.map((path) => (

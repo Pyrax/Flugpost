@@ -107,6 +107,17 @@
   background: var(--raised);
   border-radius: var(--radius);
 }
+/* What comes later than the rest of its page. */
+.appear {
+  animation: appear 300ms;
+}
+/* Its button keeps its width when the word changes. */
+.tool-label {
+  display: inline-grid;
+  > * {
+    grid-area: 1 / 1;
+  }
+}
 .rest {
   display: flex;
   align-items: center;

@@ -140,7 +140,11 @@ export function ArticleText({
         </span>
       </div>
       {version === 'original' && content}
-      {version === 'ai' && <AiText text={change.content} />}
+      {version === 'ai' && (
+        <div className="appear">
+          <AiText text={change.content} />
+        </div>
+      )}
       {version === 'compare' && (
         <div className="grid grid-cols-1 gap-5">
           <Comparison before={original} after={change.content} />

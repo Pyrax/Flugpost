@@ -52,7 +52,11 @@ export function useArticleActions() {
       style: 'translate' | 'shorten' | 'simplify' | 'points',
       language?: string,
     ) {
-      const article = await run('articles.rewrite', { id, style, language })
+      const article = await run(
+        'articles.rewrite',
+        { id, style, language },
+        t('The AI is writing its version'),
+      )
       if (article) queries.setQueryData(['articles.get', { id }], article)
       return article
     },
