@@ -139,6 +139,10 @@ body:has([data-kind="welcome"]) .toasts {
     font-size: min(0.75rem, 3.6vw);
     font-weight: 500;
   }
+  /* These reach the edges of the screen, which would cut off a frame around them. */
+  :is(.tabs > a, .row) {
+    outline-offset: -2px;
+  }
   .tabs svg {
     width: 1.35rem;
     height: 1.35rem;
