@@ -7,7 +7,7 @@ import { plainRow } from '@flugpost/app/settings'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import type { ArticleRow } from '@flugpost/core'
 import { Volume2 } from 'lucide-react'
-import { Fragment, type ReactNode, useEffect, useRef } from 'react'
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import { navigate, pathOf } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Meta, Row } from '../reading/Row.tsx'
@@ -85,9 +85,22 @@ export function useCompare() {
 /** What happened since the last visit, in a few lines. Without AI it is a list of the biggest stories. */
 export function Briefing({ home, className }: { home: HomeModel; className?: string }) {
   const { briefing } = home
+  const box = useRef<HTMLElement>(null)
+  const isHere = Boolean(briefing?.content)
+  const wasHere = useRef(isHere)
+  // An AI may take a while to write it. Then it makes its room softly instead of pushing the page down.
+  useLayoutEffect(() => {
+    if (!isHere || wasHere.current) return
+    wasHere.current = true
+    const height = `${box.current?.offsetHeight}px`
+    box.current?.animate(
+      { height: ['0px', height], opacity: [0, 0, 1], overflow: ['clip', 'clip'] },
+      { duration: 480, easing: 'cubic-bezier(0.3, 0, 0.1, 1)' },
+    )
+  }, [isHere])
   if (!briefing?.content) return null
   return (
-    <section className={cx('briefing', className)} aria-label={t('Briefing')}>
+    <section ref={box} className={cx('briefing', className)} aria-label={t('Briefing')}>
       <AiText text={briefing.content} sources={briefing.sources} small />
       <p className="briefing-by flex gap-3">
         {briefing.model && <span>{t('Written by AI')}</span>}
@@ -121,6 +134,9 @@ export function Counts({ home, className }: { home: HomeModel; className?: strin
     </p>
   )
 }
+
+const homeList = { view: 'home' } as const
+const homeRow = { ...plainRow, image: true }
 
 /** Everything else, newest first. More arrives while someone scrolls. */
 export function Latest({
@@ -162,9 +178,9 @@ export function Latest({
             {heading && <h2 className="day">{name}</h2>}
             <Row
               article={article}
-              list={{ view: 'home' }}
+              list={homeList}
               outlet={home.outletOf(article)}
-              show={settings?.list ?? { ...plainRow, image: true }}
+              show={settings?.list ?? homeRow}
               fresh={home.isFresh(article)}
               alert={home.isAlert(article)}
               underDay

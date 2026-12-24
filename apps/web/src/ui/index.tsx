@@ -381,6 +381,9 @@ export function useDraft<Value extends string | number>(
   }
 }
 
+/** Photos that were on the screen before. They are there at once, and all others appear softly. */
+const known = new Set<string>()
+
 /** A photo from a feed. When it cannot be loaded it disappears instead of showing a broken picture. */
 export function Photo({
   src,
@@ -395,15 +398,21 @@ export function Photo({
 }) {
   const [broken, setBroken] = useState<string>()
   if (!src || broken === src) return null
+  const address = photoFrom(src)
+  const isKnown = known.has(address)
   return (
     <img
-      src={photoFrom(src)}
+      src={address}
       alt={alt}
-      loading={eager ? 'eager' : 'lazy'}
-      decoding="async"
+      loading={eager || isKnown ? 'eager' : 'lazy'}
+      decoding={isKnown ? 'sync' : 'async'}
       referrerPolicy="no-referrer"
       draggable={false}
       className={cx('photo', className)}
+      onLoad={({ currentTarget }) => {
+        if (!known.has(address)) currentTarget.animate({ opacity: [0.3, 1] }, 200)
+        known.add(address)
+      }}
       onError={() => setBroken(src)}
     />
   )

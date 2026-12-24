@@ -99,6 +99,7 @@ export function ArticleList({
   const unread = onlyUnread.use()
   // biome-ignore lint/correctness/useExhaustiveDependencies: an opened article does not change the list
   const input = useMemo(() => inputOf(route, unread), [route.view, route.id, unread])
+  const here = useMemo(() => ({ view: route.view, id: route.id }), [route.view, route.id])
   const { data: settings } = useData('settings.get')
   const { data: feeds } = useData('feeds.list')
   const { data: home } = useData('home.get')
@@ -128,11 +129,11 @@ export function ArticleList({
 
   useEffect(() => {
     shown.set({
-      list: { view: route.view, id: route.id },
+      list: here,
       ids: articles.map(({ id }) => id),
       times: articles.map(({ publishedAt }) => publishedAt),
     })
-  }, [articles, route.view, route.id])
+  }, [articles, here])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: another list starts at its top
   useEffect(() => {
@@ -245,7 +246,7 @@ export function ArticleList({
                 {heading && <h2 className="day">{name}</h2>}
                 <Row
                   article={article}
-                  list={{ view: route.view, id: route.id }}
+                  list={here}
                   outlet={route.view === 'feed' ? undefined : outlets.get(article.feedId)}
                   show={settings?.list ?? plainRow}
                   open={article.id === route.article}

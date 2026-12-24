@@ -15,11 +15,25 @@ const loaded = new Map<ThemeId, ThemeModule>()
 export function loadTheme(id: ThemeId): Promise<ThemeModule> {
   const known =
     loading.get(id) ??
-    loaders[id]().then(({ theme }) => {
+    loaders[id]().then(async ({ theme }) => {
+      await letters()
       loaded.set(id, theme)
       return theme
     })
   loading.set(id, known)
   return known
 }
+
+/** The letters come with their theme, so that no text changes its shape in front of someone. Slow ones come later. */
+const letters = () =>
+  Promise.race([
+    Promise.allSettled(
+      [...document.fonts]
+        .filter(
+          ({ unicodeRange, status }) => status === 'unloaded' && /^U\+0+-/i.test(unicodeRange),
+        )
+        .map((font) => font.load()),
+    ),
+    new Promise((done) => setTimeout(done, 500)),
+  ])
 export const loadedTheme = (id: ThemeId) => loaded.get(id)

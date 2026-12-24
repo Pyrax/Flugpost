@@ -26,6 +26,16 @@
 ::view-transition-old(photo):only-child {
   animation: 120ms linear reverse both appear;
 }
+/* The assistant comes from its side and leaves to it. */
+.chat-panel {
+  view-transition-name: chat;
+}
+::view-transition-new(chat):only-child {
+  animation: 240ms var(--ease) both slide;
+}
+::view-transition-old(chat):only-child {
+  animation: 180ms ease-in reverse both slide;
+}
 /* A page hides what is scrolled out of it. This keeps it hidden at the start and at the end, see moves.ts. */
 @keyframes cut {
   from {
