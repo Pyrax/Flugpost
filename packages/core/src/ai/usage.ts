@@ -1,5 +1,4 @@
-import type { System } from '../context.ts'
-import { UserError } from '../context.ts'
+import { type System, UserError } from '../context.ts'
 import { first, type Statement } from '../db.ts'
 import { readSettings } from '../settings.ts'
 import { type Model, readShared } from './connections.ts'
@@ -54,16 +53,16 @@ export async function tokensThisMonth(
 async function limitReached(
   system: System,
   userId: string,
-  target: Model | undefined,
+  target: Model,
 ): Promise<'own' | 'shared' | undefined> {
   const { ai } = await readSettings(system.db, userId)
   if (ai.monthlyTokens > 0 && (await tokensThisMonth(system, userId)) >= ai.monthlyTokens)
     return 'own'
-  const shared = target?.shared && (await readShared(system)).monthlyTokens
+  const shared = target.shared && (await readShared(system)).monthlyTokens
   return shared && (await tokensThisMonth(system, userId, true)) >= shared ? 'shared' : undefined
 }
 
-export const hasBudget = async (system: System, userId: string, target: Model | undefined) =>
+export const hasBudget = async (system: System, userId: string, target: Model) =>
   !(await limitReached(system, userId, target))
 
 export async function needBudget(system: System, userId: string, target: Model): Promise<void> {
