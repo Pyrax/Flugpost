@@ -100,8 +100,7 @@ const list = command({
           f.last_article_at AS lastArticleAt, s.options, f.mail, s.deleted AS isAside, f.failures, s.added_at AS addedAt,
           (SELECT count(*) FROM articles a WHERE a.feed_id = f.id AND s.deleted = 0 AND a.id NOT IN
             (SELECT article_id FROM marks WHERE user_id = ? AND (read = 1 OR muted = 1))) AS unread
-          FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND ${isKept('s')}
-          ORDER BY coalesce(s.title, f.title) COLLATE NOCASE`,
+          FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND ${isKept('s')}`,
         [userId, userId],
       ),
       db.all<{ id: string; name: string; options: string }>(
@@ -122,6 +121,8 @@ const list = command({
         mail: readChoice(row.mail),
       }
     })
+    // SQLite would put Ö behind Z.
+    all.sort((a, b) => a.title.localeCompare(b.title))
     const feeds = all.filter(({ isAside }) => !isAside)
     return {
       feeds,

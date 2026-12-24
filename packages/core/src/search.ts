@@ -100,6 +100,14 @@ export function searchSql(input: string, userId: string, put: Put, a: string, m:
   return groups.map((group) => `(${group.map(sqlOf).join(' OR ')})`).join(' AND ')
 }
 
+/** SQLite only knows from A to Z which capital belongs to which small letter. With any other, it looks for each way. */
+function waysToWrite(text: string): string[] {
+  const small = text.replace(/\P{ASCII}/gu, (letter) => letter.toLowerCase())
+  const inCapitals = text.replace(/\P{ASCII}/gu, (letter) => letter.toUpperCase())
+  const withCapitals = small.replace(/(?<!\p{L})\P{ASCII}/gu, (letter) => letter.toUpperCase())
+  return [...new Set([text, small, inCapitals, withCapitals])]
+}
+
 function termSql(
   { field, text }: Term,
   isUnfinished: boolean,
@@ -116,7 +124,10 @@ function termSql(
   // It takes a whole sentence without spaces for one word, so it does not help to find what stands inside.
   const isUnknown = words.length === 0 || new RegExp(`[${dense}]`).test(text)
 
-  const like = (what: string, pattern: string) => `${what} LIKE ${put(pattern)} ESCAPE '\\'`
+  const like = (what: string, pattern: string) =>
+    `(${waysToWrite(pattern)
+      .map((way) => `${what} LIKE ${put(way)} ESCAPE '\\'`)
+      .join(' OR ')})`
   const inFullText = (query: string) =>
     `+${a}.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ${put(query)})`
   const inAiText = (what: string) =>
