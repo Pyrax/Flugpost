@@ -21,8 +21,10 @@ interface Bridge {
   copy(text: string): void
   play(sound: string): void
   leave(): void
-  ready(isLight: boolean): void
-  bars(isLight: boolean): void
+  /** The first screen is there. */
+  ready(): void
+  /** Whether the symbols of Android at the top and at the bottom should be dark. */
+  bars(isDarkAbove: boolean, isDarkBelow: boolean): void
   remember(key: string, value: string): void
   finished(): void
 }

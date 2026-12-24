@@ -130,13 +130,13 @@ class NativeModule(context: Context) : LynxModule(context) {
     }
 
     @LynxMethod
-    fun ready(isLight: Boolean) {
-        MainActivity.get()?.ready(isLight)
+    fun ready() {
+        MainActivity.get()?.ready()
     }
 
     @LynxMethod
-    fun bars(isLight: Boolean) {
-        MainActivity.get()?.bars(isLight)
+    fun bars(isDarkAbove: Boolean, isDarkBelow: Boolean) {
+        MainActivity.get()?.bars(isDarkAbove, isDarkBelow)
     }
 
     /** Values that must be there before the first screen, such as the theme. */

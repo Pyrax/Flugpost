@@ -3,6 +3,7 @@ import { store } from '@flugpost/app/store'
 import type { Plugin, Settings } from '@flugpost/core'
 import {
   type Colors,
+  contrast,
   type Mode,
   paletteOf,
   type SoundName,
@@ -55,6 +56,9 @@ export function useColors(): Colors {
   const mode = useMode()
   return { ...themeOf(theme)[mode], ...paletteOf(palette)?.[mode] }
 }
+
+/** Whether a color is closer to black than to white. */
+export const isDark = (color: string) => contrast(color, '#FFFFFF') > contrast(color, '#000000')
 
 const sizes = { small: 14.5, medium: 16, large: 18, huge: 20.5 }
 

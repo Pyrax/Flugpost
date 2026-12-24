@@ -75,7 +75,7 @@ const variables = Object.fromEntries(
           '--soft': fade(ink, 0.08),
           '--softer': fade(ink, 0.05),
           '--edge': fade(muted, 0.5),
-          '--veil': fade(bg, 0.82),
+          '--veil': fade(scrim, 0.82),
           '--mist': fade(bg, 0),
           '--accent-soft': fade(accent, 0.12),
           '--ai-soft': fade(colors.ai, 0.12),

@@ -5,7 +5,7 @@ import { t } from '@flugpost/app/language'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import type { Plugin } from '@flugpost/core'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { around, look, lookOf, rootSize, useMode } from './look.ts'
+import { around, isDark, look, lookOf, rootSize, useColors, useMode } from './look.ts'
 import { bridge, listen } from './native.ts'
 import { surroundings } from './phone.ts'
 import { ArticleList } from './reading/List.tsx'
@@ -38,7 +38,12 @@ export function App({ children }: { children?: ReactNode }) {
   const { theme, palette, textSize } = look.use()
   const mode = useMode()
   around.use()
-  useEffect(() => bridge().bars(mode === 'light' && theme !== 'altitude'), [mode, theme])
+  const { ink, onScene } = useColors()
+  // An article begins with its panel, every other screen with the picture of the theme.
+  const isArticle = Boolean(places.use().at(-1)?.article)
+  const above = isDark(isArticle ? ink : onScene)
+  const below = isDark(ink)
+  useEffect(() => bridge().bars(above, below), [above, below])
   return (
     <page
       className={cx('app bg-bg', `${palette ?? theme}-${mode}`)}
@@ -76,7 +81,7 @@ export function Main() {
   }, [feeds, welcoming])
   const isReady = Boolean(error) || welcoming !== undefined
   useEffect(() => {
-    if (isReady) bridge().ready(false)
+    if (isReady) bridge().ready()
   }, [isReady])
   useEffect(() => {
     if (welcoming === false) openStartPath()
@@ -112,6 +117,7 @@ function Screens() {
     const timer = setTimeout(() => setLeaving(undefined), 190)
     return () => clearTimeout(timer)
   }, [pile])
+  const { insets } = around.use()
   const top = pile.at(-1) as Place
   const hasTabs = isTab(top)
   return (
@@ -138,6 +144,14 @@ function Screens() {
               <Screen route={leaving} />
             </PlaceContext>
           </view>
+        ) : null}
+        {/* Three buttons need a quiet ground. The thin line for gestures does not. */}
+        {!hasTabs && insets.bottom > 30 ? (
+          <view
+            className="absolute right-0 bottom-0 left-0 bg-panel"
+            style={{ height: `${insets.bottom}px`, opacity: 0.9 }}
+            user-interaction-enabled={false}
+          />
         ) : null}
       </view>
       {hasTabs ? <Tabs route={top} /> : null}

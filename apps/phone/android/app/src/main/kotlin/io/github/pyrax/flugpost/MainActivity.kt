@@ -55,6 +55,8 @@ class MainActivity : AppCompatActivity() {
         // The start picture stays until the first screen is there, but never for long.
         start.setKeepOnScreenCondition { !isReady }
         enableEdgeToEdge()
+        // The page itself lies below the buttons of Android, so they need no gray ground.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(state)
         current = WeakReference(this)
 
@@ -132,18 +134,17 @@ class MainActivity : AppCompatActivity() {
         return shared?.let { "add:$it" }.orEmpty()
     }
 
-    fun ready(isLight: Boolean) = runOnUiThread {
+    fun ready() = runOnUiThread {
         isReady = true
-        bars(isLight)
         // The page hears nothing before it is there.
         tell()
     }
 
-    /** Dark symbols in the status bar on a light page, and the other way around. */
-    fun bars(isLight: Boolean) = runOnUiThread {
+    /** Dark symbols in the bars of Android where the page is light. */
+    fun bars(isDarkAbove: Boolean, isDarkBelow: Boolean) = runOnUiThread {
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = isLight
-            isAppearanceLightNavigationBars = isLight
+            isAppearanceLightStatusBars = isDarkAbove
+            isAppearanceLightNavigationBars = isDarkBelow
         }
     }
 
