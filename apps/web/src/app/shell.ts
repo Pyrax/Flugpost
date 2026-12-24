@@ -67,7 +67,17 @@ async function show(shell: Shell): Promise<void> {
   shell.ready()
 }
 
-/** The symbols of Android have the color of the text beside them. */
+/** The symbols of Android have the color of the text beside them, and that is what lies on top of the page. */
+export function showBars(): void {
+  if (!shell) return
+  const above =
+    document.querySelector('.large[open]') ??
+    document.querySelector('.app[data-alone] .reader-tools') ??
+    document.querySelector('.top')
+  const ground = getComputedStyle(document.documentElement).getPropertyValue('--bg')
+  shell.bars(writesDark(above), writesDark(document.body), ground)
+}
+
 export function useShell(isReady: boolean): void {
   // Both change the colors on the page.
   useRoute()
@@ -76,10 +86,7 @@ export function useShell(isReady: boolean): void {
     if (!shell || !isReady) return
     // Waits for the styles of a new screen or theme.
     let frame = requestAnimationFrame(() => {
-      const above =
-        document.querySelector('.app[data-alone] .reader-tools') ?? document.querySelector('.top')
-      const ground = getComputedStyle(document.documentElement).getPropertyValue('--bg')
-      shell.bars(writesDark(above), writesDark(document.body), ground)
+      showBars()
       // The start picture goes when there is something to read, and not when the page still fetches it.
       const wait = () => {
         if (document.querySelector('.main .loading')) frame = requestAnimationFrame(wait)

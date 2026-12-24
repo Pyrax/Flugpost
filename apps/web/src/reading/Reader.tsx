@@ -50,6 +50,7 @@ import { canShare, useArticleActions } from './actions.ts'
 import { compare, Edited, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText } from './Content.tsx'
 import { isPrivate } from './Email.tsx'
+import { LargePicture } from './LargePicture.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { Rewrite } from './Rewrite.tsx'
 import { sendTo } from './SendTo.tsx'
@@ -106,6 +107,7 @@ export function Reader({
           <Loading />
         )}
       </section>
+      {article && <LargePicture photo={article.imageUrl} />}
     </article>
   )
 }
