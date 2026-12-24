@@ -33,6 +33,7 @@
 To look around first, start the demo with invented news:
 
 ```sh
+npm install --global pnpm@12
 pnpm install
 pnpm demo
 ```
