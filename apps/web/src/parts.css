@@ -494,9 +494,6 @@ body:has(.chat-panel) .toasts {
     text-underline-offset: 0.16em;
   }
 }
-.story[data-read="true"] .story-title {
-  opacity: 0.72;
-}
 .story-excerpt {
   display: -webkit-box;
   -webkit-box-orient: vertical;

@@ -253,6 +253,7 @@ function Home({ home }: { home: HomeModel }) {
               <span className="story-title" lang={langOf(front, 'title')}>
                 {front.title}
               </span>
+              {front.read && <span className="sr-only">{t('Already read')}</span>}
               {front.excerpt && (
                 <span className="story-excerpt" lang={langOf(front, 'excerpt')}>
                   {front.excerpt}

@@ -130,7 +130,7 @@ function useLines(times: number[], now: number) {
           const [px, py] = point(angleOf(times[index] ?? now, now), 436)
           const x = ring.left - from.left + (px + 24) * scale
           const y = ring.top - from.top + (py + 24) * scale
-          const endX = at.left - from.left - 10
+          const endX = at.left - from.left - 18
           const endY = at.top - from.top + Math.min(at.height / 2, 34)
           const bend = Math.max(x + 14, endX - 52)
           return `M${x.toFixed(1)} ${y.toFixed(1)}L${bend.toFixed(1)} ${endY.toFixed(1)}H${endX.toFixed(1)}`

@@ -98,10 +98,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 5;
 }
-/* Lighter letters would break into other lines, and the list would jump. */
-.row[data-read="true"] .row-title {
-  color: var(--muted);
-}
 .row-excerpt {
   margin-top: 0.3rem;
   color: var(--muted);
@@ -140,15 +136,6 @@
   width: 5.75rem;
   height: 4.1rem;
   border-radius: var(--radius);
-}
-.fresh {
-  position: absolute;
-  top: 1.35rem;
-  left: 0.5rem;
-  width: 6px;
-  height: 6px;
-  border-radius: 9px;
-  background: var(--accent);
 }
 .day {
   position: sticky;
