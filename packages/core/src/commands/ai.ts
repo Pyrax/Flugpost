@@ -188,7 +188,7 @@ const addConnection = command({
   },
 })
 
-/** What went wrong with the connections of before says nothing about the ones of now. */
+/** What went wrong with the connections and settings of before says nothing about the ones of now. */
 export async function forgetTrouble({ db, userId, now, changed }: Context) {
   await db.batch(
     ['ai', 'summaries'].map((step) => writeValue(userId, troubleKey(step), null, now())),
@@ -293,6 +293,7 @@ const assign = command({
     const config = await configOf(context, shared)
     const next = { ...config.roles, [role]: connection ? { connection, model: name } : undefined }
     await writeConfig(context, { ...config, roles: next }, shared)
+    await forgetTrouble(context)
   },
 })
 

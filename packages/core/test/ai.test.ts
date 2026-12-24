@@ -517,12 +517,17 @@ test('does not pay again and again for a summary that breaks off', async () => {
   await client.call('settings.update', { ai: { titles: 'never' } })
   await engine.tick()
   pass(19 * 60)
+  const trouble = async () => (await client.call('ai.state', {})).trouble
   for (let round = 0; round < 6; round++) {
     await engine.tick()
     pass(10)
   }
   expect(bodies).toHaveLength(2)
   expect((await client.call('summaries.list', {}))[0]).toMatchObject({ model: null })
+  expect(await trouble()).toContain('broke off')
+  // Whoever changes something about it has read this.
+  await client.call('settings.update', { digests: { daily: false } })
+  expect(await trouble()).toBeUndefined()
 })
 
 test('writes the first summary on the same day when its time is still to come', async () => {
