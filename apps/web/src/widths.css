@@ -69,6 +69,17 @@
   }
 }
 
+@media (min-width: 820.02px) and (max-width: 1080px) {
+  .top,
+  .nav {
+    gap: min(1rem, 16px);
+  }
+  /* With very large text, the last name would be cut off. */
+  .nav {
+    font-size: min(0.9688rem, 18px);
+  }
+}
+
 /* The names of the pages stay readable in a narrow window, with large letters and beside the assistant. */
 @media (min-width: 820.02px) {
   .top {
@@ -102,8 +113,10 @@
     .tools {
       gap: 0;
     }
-    .tools .icon-button {
-      min-width: 2.25rem;
+    @media (pointer: fine) {
+      .tools .icon-button {
+        min-width: 2.25rem;
+      }
     }
   }
   @container top (max-width: 29.5rem) {
@@ -131,17 +144,6 @@
     .tools {
       margin-inline-start: 0;
     }
-  }
-}
-
-@media (min-width: 820.02px) and (max-width: 1080px) {
-  .top,
-  .nav {
-    gap: min(1rem, 16px);
-  }
-  /* With very large text, the last name would be cut off. */
-  .nav {
-    font-size: min(0.9688rem, 18px);
   }
 }
 
