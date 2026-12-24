@@ -142,9 +142,11 @@ export const placeOf = (selector, text) =>
     selector,
     text,
   )
+/** On a slow emulator "input tap" can take so long that it holds instead. Only for fields, where Android shows its keyboard. */
 export const tap = async (selector, text) => {
   const { x, y } = await placeOf(selector, text)
-  shell(`input tap ${x} ${y}`)
+  if (/input|textarea/.test(selector)) shell(`input tap ${x} ${y}`)
+  else await swipe(x, y, x, y, 0)
 }
 /**
  * Moves a finger over the page. Commands like "input swipe" cannot do this on a slow emulator: they wait after each event,
@@ -160,8 +162,8 @@ export const swipe = async (fromX, fromY, toX, toY, steps = 8) => {
           ? []
           : [
               {
-                x: (fromX + ((toX - fromX) * step) / steps) / ratio,
-                y: (fromY + ((toY - fromY) * step) / steps) / ratio,
+                x: (fromX + ((toX - fromX) * step) / (steps || 1)) / ratio,
+                y: (fromY + ((toY - fromY) * step) / (steps || 1)) / ratio,
               },
             ],
     })

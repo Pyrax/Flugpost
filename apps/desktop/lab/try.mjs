@@ -24,15 +24,17 @@ import {
 /** Android has a thin bar for gestures or three buttons, which are twice as high. */
 const setBar = async (name) => {
   // Soon after its start Android sometimes ignores the first try.
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     for (const other of ['threebutton', 'gestural'])
       shell(
         `cmd overlay ${other === name ? 'enable-exclusive --category' : 'disable'} com.android.internal.systemui.navbar.${other}`,
       )
     await sleep(2000)
-    const mode = shell('settings get secure navigation_mode')
-    log('navigation', name, mode)
-    if (mode === (name === 'threebutton' ? '0' : '2')) return
+    // The height in pixels, which says more than the setting: the bar itself changes later.
+    const bar = shell('dumpsys window | grep "type=navigationBars" | head -1')
+    const [top, bottom] = [...bar.matchAll(/\[\d+,(\d+)\]/g)].map(([, edge]) => Number(edge))
+    log('navigation', name, bottom - top)
+    if (bottom - top > 0 && bottom - top > 90 === (name === 'threebutton')) return
   }
 }
 /** What can be tapped at the end of the first screen lies above that bar. */
@@ -55,10 +57,15 @@ for (const bar of ['threebutton', 'gestural'])
     await snap(`a0-${bar}`)
     check(height > (bar === 'threebutton' ? 40 : 10), 'the bar has the wrong height')
     check(room >= 0, 'the button lies below the bar')
-    // The finger of a person hits the button, and not the bar.
-    const { x, y } = await placeOf('.page-inner button', 'Design')
-    shell(`input tap ${x} ${y}`)
-    await sleep(700)
+    // The finger of a person hits the button, and not the bar. When the emulator is slow, it holds and has to try again.
+    const isChosen = () =>
+      [...document.querySelectorAll('.page-inner button')].at(-1).textContent.includes('Add')
+    for (let attempt = 0; attempt < 4 && (await ask(isChosen)); attempt++) {
+      const { x, y } = await placeOf('.page-inner button', 'Design')
+      shell(`input tap ${x} ${y}`)
+      await sleep(1500)
+    }
+    check(!(await ask(isChosen)), 'the button did nothing')
     await tap('.page-inner button', 'Continue')
     await until(() => document.querySelector('.page-inner')?.textContent.includes('Choose a look'))
     await sleep(1000)
@@ -139,11 +146,10 @@ await step('opens with news', async () => {
   await until(() => Boolean(document.querySelector('.home a')))
   await ask(() => {
     window.moves = 0
-    const start = document.startViewTransition.bind(document)
-    document.startViewTransition = (show) => {
-      window.moves++
-      return start(show)
-    }
+    // Each movement of an article says so there, see glide.ts.
+    new MutationObserver(() => {
+      if (document.documentElement.dataset.glide) window.moves++
+    }).observe(document.documentElement, { attributeFilter: ['data-glide'] })
   })
 })
 for (const [theme, mode] of [
@@ -215,6 +221,8 @@ for (const [theme, mode] of [
     const moves = (await ask(() => window.moves)) - before
     log(theme, mode, 'transitions', moves, 'of', stories.length * 2)
     check(moves === stories.length * 2, 'a transition is missing')
+    const left = await ask(() => document.querySelectorAll('.flight, .leaving, .veil').length)
+    check(left === 0, 'a transition left something behind')
   })
 }
 await step('a list scrolls, and keeps its place', async () => {
@@ -254,7 +262,7 @@ await step('a list scrolls, and keeps its place', async () => {
       y: Math.round((box.top + 24) * devicePixelRatio),
     }
   })
-  shell(`input tap ${at} ${y}`)
+  await swipe(at, y, at, y, 0)
   await until(() => Boolean(document.querySelector('.reader-text')))
   await sleep(1500)
   await swipe(x, from, x, to)
