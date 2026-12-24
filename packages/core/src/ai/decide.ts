@@ -1,17 +1,10 @@
 import type { System } from '../context.ts'
+import { chunk } from '../db.ts'
 import { problemOf, readJson } from './answer.ts'
 import { askFor } from './ask.ts'
 import { type Model, modelFor } from './connections.ts'
 import { detailOf, headersOf, urlBeside, urlOf } from './openai.ts'
 import { hasBudget, usageStatement } from './usage.ts'
-
-export interface Candidate {
-  id: string
-  title: string
-  text: string
-}
-
-const batchSize = 10
 
 /**
  * Asks the same yes or no question about many articles and returns how likely yes is, from 0 to 1.
@@ -22,15 +15,13 @@ export async function decide(
   system: System,
   userId: string,
   question: string,
-  candidates: Candidate[],
+  candidates: { id: string; title: string; text: string }[],
 ): Promise<Map<string, number>> {
   const answers = new Map<string, number>()
-  if (candidates.length === 0) return answers
   const model = await modelFor(system, userId, 'decisions')
   if (model && !(await hasBudget(system, userId, model))) return answers
   const judge = model && judgeOf(model)
-  for (let start = 0; start < candidates.length; start += batchSize) {
-    const batch = candidates.slice(start, start + batchSize)
+  for (const batch of chunk(candidates, 10)) {
     const state = Object.fromEntries(
       batch.map(({ title, text }, index) => [
         `article_${index}`,
@@ -103,8 +94,7 @@ async function askDecisionModel(
   })
   if (!response.ok) throw problemOf(response.status, await detailOf(response))
   const { usage, answers } = readDecisions(await response.json())
-  const { sql, params } = usageStatement(userId, target, 'decisions', usage, system.now())
-  await system.db.run(sql, params)
+  await system.db.batch([usageStatement(userId, target, 'decisions', usage, system.now())])
   return answers
 }
 

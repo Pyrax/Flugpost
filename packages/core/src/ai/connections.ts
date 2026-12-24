@@ -1,5 +1,4 @@
-import type { Context, System } from '../context.ts'
-import { UserError } from '../context.ts'
+import { type Context, type System, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { readValue, writeValue } from '../settings.ts'
 import { type Provider, providerOf } from './providers.ts'
@@ -15,7 +14,7 @@ export interface Connection {
 /** texts: titles and summaries. chat: the assistant and long summaries. decisions: quick yes or no questions. */
 export type AiRole = 'texts' | 'chat' | 'decisions'
 
-export interface Assignment {
+interface Assignment {
   connection: string
   model: string
 }
@@ -32,30 +31,31 @@ const everyone = '*'
 /** The prefix keeps keys out of every snapshot, export and AI chat. */
 const key = 'secret:ai'
 
-const empty: AiConfig = { connections: [], roles: {} }
-
 export const readConfig = async (system: System, userId: string): Promise<AiConfig> =>
-  (await readValue<AiConfig>(system.db, userId, key)) ?? empty
+  (await readValue<AiConfig>(system.db, userId, key)) ?? { connections: [], roles: {} }
 
 export const readShared = (system: System) => readConfig(system, everyone)
 
 export async function writeConfig(
   context: Context,
   config: AiConfig,
-  shared = false,
+  shared: boolean,
 ): Promise<void> {
   if (shared && context.role !== 'owner')
     throw new UserError('Only an administrator can do this.', 403)
-  const { sql, params } = writeValue(shared ? everyone : context.userId, key, config, context.now())
-  await context.db.run(sql, params)
+  const userId = shared ? everyone : context.userId
+  await context.db.batch([writeValue(userId, key, config, context.now())])
   // What is shared changes for everyone.
   if (shared) context.emit({ type: 'changed', topics: ['ai'] })
   else context.changed('ai')
 }
 
-export interface Model {
+export interface Service {
   provider: Provider
   connection: Connection
+}
+
+export interface Model extends Service {
   model: string
   /** The connection belongs to the administrator, who can limit it. */
   shared?: boolean

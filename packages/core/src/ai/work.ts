@@ -1,6 +1,6 @@
 import { htmlToText } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
-import { chunk, marks, type Statement } from '../db.ts'
+import { chunk, marks, runAll, type Statement } from '../db.ts'
 import { readSpec } from '../rules.ts'
 import { alertsLeft, rewrittenStatements } from '../rulings.ts'
 import { type AiChoices, readSettings, type Settings } from '../settings.ts'
@@ -29,7 +29,7 @@ interface Job {
  * Reads new articles for one person: answers their alert questions, then improves titles and summaries.
  * Tells whether there are answered alerts.
  */
-export async function readForPerson(context: Context, limit = 24): Promise<boolean> {
+export async function readForPerson(context: Context): Promise<boolean> {
   let useless: UserError | undefined
   const answered = await answerAlerts(context).catch((error) => {
     // Only the alerts wait for a better answer. Titles and summaries go on.
@@ -37,7 +37,7 @@ export async function readForPerson(context: Context, limit = 24): Promise<boole
     useless = error
     return false
   })
-  await improveTexts(context, limit)
+  await improveTexts(context)
   if (useless) throw useless
   return answered
 }
@@ -60,13 +60,12 @@ async function answerAlerts(context: Context): Promise<boolean> {
   if (waiting.length === 0) return false
   const model =
     (await modelFor(context, userId, 'decisions')) ?? (await modelFor(context, userId, 'texts'))
-  const hasAi = Boolean(model)
   if (model && !(await hasBudget(context, userId, model))) return false
   let isUseless = false
   for (const [ruleId, notices] of Map.groupBy(waiting, (notice) => notice.ruleId)) {
     const spec = readSpec(notices[0]?.spec ?? '{}')
     if (!spec) continue
-    const answers = hasAi
+    const answers = model
       ? await decide(
           context,
           userId,
@@ -78,7 +77,7 @@ async function answerAlerts(context: Context): Promise<boolean> {
     if (model && answers.size === 0 && (await hasBudget(context, userId, model))) {
       // One bad answer can be chance. After an hour, the same question would most likely fail and cost again.
       const old = notices.filter(({ createdAt }) => createdAt < now() - 3_600_000)
-      await store(
+      await runAll(
         db,
         old.map(({ id }) => ({
           sql: "UPDATE notices SET status = 'rejected' WHERE id = ?",
@@ -107,7 +106,7 @@ async function answerAlerts(context: Context): Promise<boolean> {
 }
 
 /** The closest choice wins: feed, then folder, then the general setting. */
-export function choicesFor(
+function choicesFor(
   general: Settings['ai'],
   folder?: AiChoices | null,
   feed?: AiChoices | null,
@@ -123,7 +122,7 @@ export function choicesFor(
   }
 }
 
-export const instructionsFor = ({ titles, summaries, language, instructions }: Choices): string =>
+const instructionsFor = ({ titles, summaries, language, instructions }: Choices): string =>
   [
     'You prepare news articles for one reader. For each article, answer with a title and a summary, or null where the original should stay.',
     titles === 'never'
@@ -144,7 +143,10 @@ export const instructionsFor = ({ titles, summaries, language, instructions }: C
     .filter(Boolean)
     .join('\n\n')
 
-async function improveTexts(context: Context, limit: number): Promise<void> {
+/** How many articles an AI improves in one go. */
+const portion = 24
+
+async function improveTexts(context: Context): Promise<void> {
   const { db, userId, now } = context
   const model = await modelFor(context, userId, 'texts')
   if (!model) return
@@ -158,22 +160,16 @@ async function improveTexts(context: Context, limit: number): Promise<void> {
       LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id
       WHERE t.article_id IS NULL AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > ? AND a.published_at > ?
       ORDER BY a.published_at DESC LIMIT ?`,
-    [userId, now() - 2 * day, now() - 3 * day, limit * 4],
+    [userId, now() - 2 * day, now() - 3 * day, portion * 4],
   )
   const jobs = rows
-    .map(
-      ({ feed, folder, ...row }): Job => ({
-        ...row,
-        choices: choicesFor(ai, JSON.parse(folder ?? '{}').ai, JSON.parse(feed).ai),
-      }),
-    )
-    .map((job) =>
-      speaks(job.lang, job.choices.language)
-        ? { ...job, choices: { ...job.choices, language: '' } }
-        : job,
-    )
+    .map(({ feed, folder, ...row }): Job => {
+      const choices = choicesFor(ai, JSON.parse(folder ?? '{}').ai, JSON.parse(feed).ai)
+      const language = speaks(row.lang, choices.language) ? '' : choices.language
+      return { ...row, choices: { ...choices, language } }
+    })
     .filter(({ choices }) => choices.titles !== 'never' || choices.summaries || choices.language)
-    .slice(0, limit)
+    .slice(0, portion)
   if (jobs.length === 0) return
 
   const decider = await modelFor(context, userId, 'decisions')
@@ -182,7 +178,7 @@ async function improveTexts(context: Context, limit: number): Promise<void> {
   const bundle = ({ choices, feedId }: Job) => JSON.stringify([choices, model.shared && feedId])
   for (const group of Map.groupBy(jobs, bundle).values()) {
     const prompt = instructionsFor((group[0] as Job).choices)
-    const work = () => improveGroup(context, { group, prompt, model, decider })
+    const work = () => improveGroup(context, group, prompt, model, decider)
     // Whoever comes second finds the work done, so an administrator pays once for all who want the same.
     await (model.shared ? inLine(`${nameOf(model)} ${prompt}`, work) : work())
   }
@@ -204,12 +200,10 @@ async function inLine(key: string, work: () => Promise<void>): Promise<void> {
 /** Improves articles for which a person wants the same. */
 async function improveGroup(
   context: Context,
-  {
-    group,
-    prompt,
-    model,
-    decider,
-  }: { group: Job[]; prompt: string; model: Model; decider: Model | undefined },
+  group: Job[],
+  prompt: string,
+  model: Model,
+  decider: Model | undefined,
 ): Promise<void> {
   const { db, userId, now } = context
   const { choices } = group[0] as Job
@@ -226,7 +220,7 @@ async function improveGroup(
       rest.map(({ id, title, excerpt }) => ({ id, title, text: excerpt })),
     )
     const fine = rest.filter(({ id }) => (answers.get(id) ?? 1) < 0.5)
-    await store(
+    await runAll(
       db,
       fine.map(({ id }) =>
         isForAll && decider.shared
@@ -260,41 +254,37 @@ async function improveGroup(
     }).catch(async (error) => {
       // The same articles would be declined and cost again every ten minutes, and hold up all the others.
       if (error instanceof UserError && error.message === declined)
-        await store(
+        await runAll(
           db,
           batch.map(({ id }) => untouched(userId, id, nameOf(model), now())),
         )
       throw error
     })
-    if (readJson(answer.text) === undefined) {
+    const answers = readAnswers(answer.text)
+    if (!answers) {
       // The same articles would most likely fail and cost again every ten minutes.
-      await store(
+      await runAll(
         db,
         batch.map(({ id }) => untouched(userId, id, answer.model, now())),
       )
       throw new UserError(noUse)
     }
-    const answers = readAnswers(answer.text)
     // The person may have connected an AI of their own in the meantime.
     const origin = { model: answer.model, prompt, shared: isForAll && answer.shared }
     const written = batch.map((job, index) => {
-      const found = answers.get(`a${index}`)
-      const title = found?.title && found.title !== job.title ? found.title : null
-      return { job, title, summary: found?.summary ?? null, reason: found?.reason ?? null }
+      const found = answers.get(`a${index}`) ?? nothing
+      const title = found.title === job.title ? null : found.title
+      return { id: job.id, title, summary: found.summary, reason: title && found.reason }
     })
-    await store(
+    await runAll(
       db,
-      written.map(({ job, title, summary, reason }) => {
-        const text = { id: job.id, title, summary, reason: title ? reason : null }
-        return title || summary || origin.shared
+      written.map((text) =>
+        text.title || text.summary || origin.shared
           ? improved(userId, text, origin, now())
-          : untouched(userId, job.id, origin.model, now())
-      }),
+          : untouched(userId, text.id, origin.model, now()),
+      ),
     )
-    await retell(
-      context,
-      written.map(({ job, title, summary }) => ({ id: job.id, title, summary })),
-    )
+    await retell(context, written)
   }
 }
 
@@ -312,7 +302,7 @@ async function borrow(
     [...jobs.map(({ id }) => id), prompt, model, userId],
   )
   if (found.length === 0) return jobs
-  await store(
+  await runAll(
     db,
     found.map((text) => improved(userId, text, { model, prompt, shared: true }, now())),
   )
@@ -327,15 +317,12 @@ async function retell(
   texts: { id: string; title: string | null; summary: string | null }[],
 ): Promise<void> {
   const better = texts.filter(({ title, summary }) => title || summary)
-  if (better.length > 0) await store(context.db, await rewrittenStatements(context, better))
+  if (better.length > 0) await runAll(context.db, await rewrittenStatements(context, better))
   context.changed('articles')
 }
 
 const clickbait =
   'Is the title clickbait? Yes if it holds back the point of the article, exaggerates or teases, so that a reader cannot tell what happened.'
-
-const store = (db: Context['db'], statements: Statement[]) =>
-  statements.length > 0 ? db.batch(statements) : undefined
 
 /** Remembers that an article was read, so it is never paid for twice. */
 const untouched = (userId: string, id: string, model: string, now: number): Statement => ({
@@ -363,35 +350,28 @@ interface TextAnswer {
   reason: string | null
 }
 
-export function readAnswers(text: string): Map<string, TextAnswer> {
+/** Nothing when the AI sent no JSON at all. */
+function readAnswers(text: string): Map<string, TextAnswer> | undefined {
   const parsed = readJson(text)
-  const list = Array.isArray(parsed)
-    ? parsed
-    : Object.values((parsed ?? {}) as object).find(Array.isArray)
+  if (!parsed) return undefined
+  const list = Array.isArray(parsed) ? parsed : Object.values(parsed).find(Array.isArray)
   const clean = (value: unknown, max: number) =>
     typeof value === 'string' && value.trim() && value.trim() !== 'null'
       ? value.replace(/\s+/g, ' ').trim().slice(0, max)
       : null
-  return new Map(
-    (Array.isArray(list) ? list : []).flatMap((entry) =>
-      entry && typeof entry.id === 'string'
-        ? [
-            [
-              entry.id,
-              {
-                title: clean(entry.title, 240),
-                summary: clean(entry.summary, 700),
-                reason: clean(entry.reason, 160),
-              },
-            ] as const,
-          ]
-        : [],
-    ),
-  )
+  const answers = new Map<string, TextAnswer>()
+  for (const entry of list ?? [])
+    if (typeof entry?.id === 'string')
+      answers.set(entry.id, {
+        title: clean(entry.title, 240),
+        summary: clean(entry.summary, 700),
+        reason: clean(entry.reason, 160),
+      })
+  return answers
 }
 
 /** True when an article with this language code is already in the wanted language. */
-export function speaks(code: string | null, language: string): boolean {
+function speaks(code: string | null, language: string): boolean {
   if (!code || !language) return false
   const base = code.slice(0, 2).toLowerCase()
   if (language.toLowerCase() === base) return true

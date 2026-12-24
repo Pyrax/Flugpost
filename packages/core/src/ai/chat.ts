@@ -48,7 +48,7 @@ const maxSteps = 10
 const saidNo = 'The person said no.'
 
 /** Everything the assistant may use. Keys, accounts, plugins and imports always stay with the person. */
-export const chatCommands = (registry: Registry) =>
+const chatCommands = (registry: Registry) =>
   Object.entries(registry).filter(([name, { access }]) => !access && !name.startsWith('chat.'))
 
 /** Besides everything that deletes, these change what the person sees or wrote, or carry data out of the app. */
@@ -65,7 +65,7 @@ export const asksAlways = new Set([
 ])
 
 /** An article could talk the assistant into things, so what matters needs a yes from the person. */
-export function needsYes(name: string, command: Command, input: unknown, typed: string): boolean {
+function needsYes(name: string, command: Command, input: unknown, typed: string): boolean {
   if (command.effect === 'danger' || asksAlways.has(name)) return true
   const fields = (input ?? {}) as Record<string, unknown>
   if (name === 'articles.mark') return fields.bookmarked === false
@@ -86,8 +86,8 @@ const isHarmless = (value: unknown, typed: string) =>
  * True for the catalog and for what the person typed, or the usual place of a feed on that website. Any other address
  * could carry private data away.
  */
-function isKnownAddress(address: unknown, typed: string): boolean {
-  const target = typeof address === 'string' ? completeUrl(address) : undefined
+function isKnownAddress(address: string, typed: string): boolean {
+  const target = completeUrl(address)
   if (!target) return false
   if (catalog.some(({ url }) => url === target)) return true
   const { host, search, pathname } = new URL(target)
@@ -106,9 +106,9 @@ function isKnownAddress(address: unknown, typed: string): boolean {
 }
 
 /** One line for each command, such as: feeds.add {url, folderId?, title?}: Subscribe to a feed. */
-export function signature(name: string, { summary, input }: Command): string {
+function signature(name: string, { summary, input }: Command): string {
   const schema = z.toJSONSchema(input, { io: 'input' }) as {
-    properties?: Record<string, { enum?: string[]; type?: string }>
+    properties?: Record<string, { enum?: string[] }>
     required?: string[]
   }
   const fields = Object.entries(schema.properties ?? {}).map(([field, { enum: options }]) => {
@@ -195,41 +195,28 @@ export async function readChat(
   let steps: ChatMessage['steps'] = []
   const byCall = new Map<string, ChatMessage['steps'][number]>()
   for (const message of await readStored(context, chatId)) {
-    if (message.role === 'user')
-      shown.push({
-        id: message.id,
-        role: 'user',
-        text: message.text,
-        steps: [],
-        createdAt: message.createdAt,
-      })
-    else if (message.role === 'assistant') {
-      for (const call of message.calls ?? []) {
-        const { command } = (call.input ?? {}) as { command?: string }
-        if (
-          call.name === 'run' &&
-          command &&
-          !message.pending?.some(({ callId }) => callId === call.id)
-        ) {
-          const step = { name: command, summary: inShort(registry[command]?.summary ?? command) }
-          byCall.set(call.id, step)
-          steps.push(step)
-        }
-      }
-      if (message.calls?.length && !message.pending?.length) continue
-      shown.push({
-        id: message.id,
-        role: 'assistant',
-        text: message.text,
-        steps,
-        pending: message.pending,
-        createdAt: message.createdAt,
-      })
-      steps = []
-    } else if (message.failed) {
-      const step = byCall.get(message.callId)
-      if (step) step.failed = message.text === saidNo ? 'refused' : 'problem'
+    const { id, text, createdAt } = message
+    if (message.role === 'user') {
+      shown.push({ id, role: 'user', text, steps: [], createdAt })
+      continue
     }
+    if (message.role === 'tool') {
+      const step = byCall.get(message.callId)
+      if (step && message.failed) step.failed = text === saidNo ? 'refused' : 'problem'
+      continue
+    }
+    const { calls = [], pending } = message
+    for (const call of calls) {
+      const { command } = readCall(call)
+      const isWaiting = pending?.some(({ callId }) => callId === call.id)
+      if (call.name !== 'run' || !command || isWaiting) continue
+      const step = { name: command, summary: inShort(registry[command]?.summary ?? command) }
+      byCall.set(call.id, step)
+      steps.push(step)
+    }
+    if (calls.length > 0 && !pending) continue
+    shown.push({ id, role: 'assistant', text, steps, pending, createdAt })
+    steps = []
   }
   return shown
 }
@@ -281,29 +268,21 @@ async function settle(
 ): Promise<boolean> {
   const stored = await readStored(context, chatId)
   const last = stored.at(-1)
-  if (last?.role !== 'assistant' || !last.pending?.length) return false
+  if (last?.role !== 'assistant' || !last.pending) return false
   const { id, createdAt, pending, ...message } = last
   // Taken off first, so that a double click cannot run anything twice.
   await context.db.run('UPDATE chat_messages SET content = ? WHERE id = ?', [
     JSON.stringify(message),
     id,
   ])
+  const typed = typedIn(stored)
   for (const call of message.calls ?? []) {
-    const question = pending.find(({ callId }) => callId === call.id)
-    if (question && !allowed.includes(call.id)) {
-      await append(context, chatId, {
-        role: 'tool',
-        callId: call.id,
-        name: call.name,
-        text: saidNo,
-        failed: true,
-      })
-    } else
-      await append(
-        context,
-        chatId,
-        await execute(context, registry, call, typedIn(stored), Boolean(question)),
-      )
+    const isAsked = pending.some(({ callId }) => callId === call.id)
+    const answer =
+      isAsked && !allowed.includes(call.id)
+        ? answerTo(call, saidNo, true)
+        : await execute(context, registry, call, typed, isAsked)
+    await append(context, chatId, answer)
   }
   return true
 }
@@ -405,6 +384,14 @@ const safeParse = (text: string): unknown => {
   }
 }
 
+const answerTo = ({ id, name }: ToolCall, text: string, failed = false): Stored => ({
+  role: 'tool',
+  callId: id,
+  name,
+  text,
+  failed,
+})
+
 async function execute(
   context: Context,
   registry: Registry,
@@ -412,38 +399,27 @@ async function execute(
   typed: string,
   isAllowed = false,
 ): Promise<Stored> {
-  const reply = (text: string, failed = false): Stored => ({
-    role: 'tool',
-    callId: call.id,
-    name: call.name,
-    text,
-    failed,
-  })
+  const reply = (text: string) => answerTo(call, text)
+  const refuse = (text: string) => answerTo(call, text, true)
   if (call.name !== 'run' && call.name !== 'describe')
-    return reply(`There is no tool named ${call.name}. Use run with the name of a command.`, true)
+    return refuse(`There is no tool named ${call.name}. Use run with the name of a command.`)
   const { command: name = '', input } = readCall(call)
   const command = commandOf(registry, name)
-  if (!command) return reply(`There is no command named ${name || call.name}.`, true)
+  if (!command) return refuse(`There is no command named ${name || call.name}.`)
   if (call.name === 'describe')
     return reply(JSON.stringify(z.toJSONSchema(command.input, { io: 'input' })))
   // Whatever way a call took to get here, this is the last door before it runs.
   if (!isAllowed && needsYes(name, command, input, typed))
-    return reply('This needs the yes of the person first.', true)
+    return refuse('This needs the yes of the person first.')
   const parsed = command.input.safeParse(input)
   if (!parsed.success) {
-    return reply(
-      `The input is not valid: ${parsed.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`).join('; ')}`,
-      true,
-    )
+    const problems = parsed.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`)
+    return refuse(`The input is not valid: ${problems.join('; ')}`)
   }
   try {
-    const result = await command.run(context, parsed.data)
-    return reply(shorten(name, result))
+    return reply(shorten(name, await command.run(context, parsed.data)))
   } catch (error) {
-    return reply(
-      error instanceof UserError ? error.message : 'This failed for an unknown reason.',
-      true,
-    )
+    return refuse(error instanceof UserError ? error.message : 'This failed for an unknown reason.')
   }
 }
 
