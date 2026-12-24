@@ -1,4 +1,4 @@
-import { dense } from './content/dense.ts'
+import { hasDense } from './content/dense.ts'
 import type { Put, Statement } from './db.ts'
 
 /** Shown to people and to AIs, so both know what a search can do. */
@@ -131,7 +131,7 @@ function termSql(
   // The index knows only letters and digits, so C++, C# and emoji are looked up in the text itself.
   const hasSigns = /[\p{L}\p{N}][+#]/u.test(text)
   // It takes a whole sentence without spaces for one word, so it does not help to find what stands inside.
-  const isUnknown = words.length === 0 || new RegExp(`[${dense}]`).test(text)
+  const isUnknown = words.length === 0 || hasDense(text)
 
   const like = (what: string, pattern: string) =>
     `(${waysToWrite(pattern)
