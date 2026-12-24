@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { textOf } from './content/whole.ts'
+import { isFullText } from './content/whole.ts'
 import { UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { realId } from './id.ts'
@@ -171,13 +171,18 @@ function readAll(db: Db, userId: string, now: number, days: number) {
     ),
     db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
     db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
-    db.all<Row>(
-      `SELECT * FROM marks WHERE user_id = ? AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL
-        OR bookmark_changed_at > 0 OR note_changed_at > 0)`,
+    // There are tens of thousands of them. In one row for a thousand, they are there much sooner.
+    db.all<{ marks: string }>(
+      `SELECT json_group_array(json(mark)) AS marks FROM (SELECT json_array(article_id, read, bookmarked_at, opened_at, seconds,
+        updated_at, note, bookmark_changed_at, note_changed_at) AS mark, row_number() OVER () / 1000 AS part
+        FROM marks INDEXED BY marks_changed WHERE user_id = ? AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL
+        OR bookmark_changed_at > 0 OR note_changed_at > 0)) GROUP BY part`,
       [userId, today - days * 86_400_000],
     ),
     db.all<Row>(
-      `SELECT a.*, f.url AS feed_url FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
+      `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
+        CASE WHEN ${isFullText('a')} THEN a.full_content ELSE a.content END AS content
+        FROM marks m INDEXED BY marks_changed JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
         WHERE m.user_id = ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
       [userId],
     ),
@@ -246,17 +251,9 @@ export async function takeSnapshot(
       updatedAt: row.updated_at,
       deleted: row.deleted === 1,
     })),
-    marks: states.map((row) => [
-      realId(row.article_id),
-      row.read,
-      row.bookmarked_at,
-      row.opened_at,
-      row.seconds,
-      row.updated_at,
-      row.note,
-      row.bookmark_changed_at,
-      row.note_changed_at,
-    ]),
+    marks: states
+      .flatMap(({ marks }) => JSON.parse(marks) as Snapshot['marks'])
+      .map(([id, ...mark]) => [realId(id), ...mark]),
     bookmarks: bookmarks.map((row) => ({
       id: realId(row.id),
       feedUrl: row.feed_url.replace(/#only-[^#]*$/, ''),
@@ -264,12 +261,7 @@ export async function takeSnapshot(
       url: row.url,
       title: row.title,
       excerpt: row.excerpt,
-      content: textOf({
-        content: row.content,
-        full: row.full_content,
-        isOutdated: row.full_outdated === 1,
-        words: row.words,
-      }),
+      content: row.content,
       author: row.author,
       imageUrl: row.image_url,
       words: row.words,

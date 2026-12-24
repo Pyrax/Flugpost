@@ -6,7 +6,7 @@ import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
 import { copyId, realId } from './id.ts'
 import { ruleSpec } from './rules.ts'
-import { indexStatement } from './search.ts'
+import { indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
 import { addedTime, isPrivate, type Snapshot } from './snapshot.ts'
 
@@ -30,9 +30,14 @@ export async function mergeSnapshot(
     ...folderStatements(userId, news.folders, restores),
     ...settingStatements(userId, news.settings),
     ...ruleStatements(userId, news.rules, restores),
-    ...markStatements(userId, news.marks, restores, now),
+  ])
+  for (const { sql, params } of markStatements(userId, news.marks, restores, now)) {
+    await breathe()
+    await db.run(sql, params)
+  }
+  await runAll(db, [
     ...(await bookmarkStatements(db, userId, news, isShared)),
-    ...aiTextStatements(userId, news.aiTexts),
+    ...(await aiTextStatements(db, userId, news.aiTexts)),
     ...summaryStatements(userId, news.summaries),
   ])
   await joinFolders(db, userId, now)
@@ -165,8 +170,8 @@ function markStatements(userId: string, all: Snapshot['marks'], restores: boolea
   const changedAt = (column: string, time: string) =>
     `${time} = max(excluded.${time}, marks.${time} + ${isBack(column)})`
   const sql = `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at, note,
-    bookmark_changed_at, note_changed_at, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (user_id, article_id) DO UPDATE SET
+    bookmark_changed_at, note_changed_at, saved_at) SELECT ?, ${Array.from({ length: 10 }, (_, index) => `value ->> ${index}`)}
+    FROM json_each(?) WHERE true ON CONFLICT (user_id, article_id) DO UPDATE SET
     read = CASE WHEN excluded.updated_at > marks.updated_at THEN excluded.read ELSE marks.read END,
     bookmarked_at = ${bookmark}, note = ${noteText},
     opened_at = coalesce(marks.opened_at, excluded.opened_at), seconds = max(marks.seconds, excluded.seconds),
@@ -176,7 +181,7 @@ function markStatements(userId: string, all: Snapshot['marks'], restores: boolea
     updated_at = max(excluded.updated_at, marks.updated_at),
     ${changedAt('bookmarked_at', 'bookmark_changed_at')}, ${changedAt('note', 'note_changed_at')}
     WHERE excluded.updated_at > marks.updated_at OR ${winsBookmark} OR ${winsNote}`
-  return all.map(
+  const rows = all.map(
     ([
       articleId,
       read,
@@ -187,25 +192,28 @@ function markStatements(userId: string, all: Snapshot['marks'], restores: boolea
       note,
       bookmarkChangedAt = bookmarkedAt === null ? 0 : updatedAt,
       noteChangedAt = note === null ? 0 : updatedAt,
-    ]) => ({
-      sql,
-      params: [
-        userId,
-        articleId,
-        read,
-        bookmarkedAt,
-        openedAt,
-        seconds,
-        updatedAt,
-        note,
-        bookmarkChangedAt,
-        noteChangedAt,
-        // The time of its arrival, so a folder on this device does not miss what was saved on another one.
-        bookmarkedAt !== null || note !== null ? now : null,
-        now,
-      ],
-    }),
+    ]) => [
+      articleId,
+      read,
+      bookmarkedAt,
+      openedAt,
+      seconds,
+      updatedAt,
+      note,
+      bookmarkChangedAt,
+      noteChangedAt,
+      // The time of its arrival, so a folder on this device does not miss what was saved on another one.
+      bookmarkedAt !== null || note !== null ? now : null,
+    ],
   )
+  // A person has tens of thousands of them, so many go in one statement. Notes can be long, and D1 takes only 2 MB.
+  const [noted = [], others = []] = [true, false].map((has) =>
+    rows.filter((row) => (row[6] !== null) === has),
+  )
+  return [...chunk(others, 1000), ...chunk(noted, 40)].map((part) => ({
+    sql,
+    params: [userId, JSON.stringify(part), now],
+  }))
 }
 
 async function bookmarkStatements(
@@ -218,16 +226,21 @@ async function bookmarkStatements(
   const isAlone = !isShared || (people?.count ?? 0) < 2
   const statements: Statement[] = []
   const add = (sql: string, params: Statement['params']) => statements.push({ sql, params })
+  const here = await articlesHere(
+    db,
+    bookmarks.flatMap(({ id }) => [id, realId(id)]),
+  )
   for (const saved of bookmarks) {
-    await breathe()
     const { id } = saved
     const original = realId(id)
     // Where the feed brought only a teaser, the text that was saved is the better one.
-    if (isAlone && saved.words >= teaserWords)
+    if (isAlone && saved.words >= teaserWords && !here.get(original)?.isLong)
       add(
         `UPDATE articles SET full_content = ?, full_outdated = 1 WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
         [saved.content, original],
       )
+    if (here.get(id)?.isFound) continue
+    await breathe()
     let source = feedId(saved.feedUrl)
     if (isShared) {
       // The feed brought it already.
@@ -258,13 +271,39 @@ async function bookmarkStatements(
         source,
       ],
     )
-    statements.push(indexStatement(id, saved.title, saved.excerpt, htmlToText(saved.content)))
+    statements.push(
+      indexMissingStatement(id, saved.title, saved.excerpt, htmlToText(saved.content)),
+    )
   }
   return statements
 }
 
-const aiTextStatements = (userId: string, texts: Snapshot['aiTexts']): Statement[] =>
-  texts.map((text) => ({
+/** Which of these are here with all that a bookmark from elsewhere could add. */
+async function articlesHere(db: Db, ids: string[]) {
+  type Here = { id: string; isLong: number; isFound: number }
+  const rows = await db.all<Here>(
+    `SELECT id, words >= ${teaserWords} OR full_content IS NOT NULL AS isLong,
+      n IN (SELECT rowid FROM articles_fts WHERE rowid = articles.n) AS isFound
+      FROM articles WHERE id IN (SELECT value FROM json_each(?))`,
+    [JSON.stringify(ids)],
+  )
+  return new Map(rows.map((row) => [row.id, row]))
+}
+
+async function aiTextStatements(
+  db: Db,
+  userId: string,
+  texts: Snapshot['aiTexts'],
+): Promise<Statement[]> {
+  const rows = await db.all<{ id: string; isWhole: number }>(
+    `SELECT article_id AS id, content IS NOT NULL AND content_model IS NOT NULL AND content_prompt IS NOT NULL AS isWhole
+      FROM ai_texts WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?))`,
+    [userId, JSON.stringify(texts.map(({ id }) => id))],
+  )
+  const here = new Map(rows.map(({ id, isWhole }) => [id, isWhole === 1]))
+  const adds = ({ id, content, contentModel, contentPrompt }: Snapshot['aiTexts'][number]) =>
+    !here.has(id) || (!here.get(id) && (content ?? contentModel ?? contentPrompt) !== null)
+  return texts.filter(adds).map((text) => ({
     sql: `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, content, content_model, content_prompt,
       created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
       content = coalesce(content, excluded.content), content_model = coalesce(content_model, excluded.content_model),
@@ -283,6 +322,7 @@ const aiTextStatements = (userId: string, texts: Snapshot['aiTexts']): Statement
       text.createdAt,
     ],
   }))
+}
 
 const summaryStatements = (userId: string, summaries: Snapshot['summaries']): Statement[] =>
   summaries.map((summary) => ({
@@ -410,7 +450,8 @@ async function newest(db: Db, userId: string): Promise<string> {
     `SELECT ${Object.entries(tables)
       .map(
         ([table, column]) =>
-          `(SELECT count(*) || ':' || ifnull(sum(${column}), 0) FROM ${table} WHERE user_id = ?)`,
+          `(SELECT count(*) || ':' || ifnull(sum(${column}), 0) FROM ${table}
+            ${table === 'marks' ? 'INDEXED BY marks_changed' : ''} WHERE user_id = ?)`,
       )
       .join(" || ' ' || ")} AS state`,
     Object.keys(tables).map(() => userId),
