@@ -297,6 +297,12 @@ function PickModel({
                   autoCapitalize="none"
                   hint={hint}
                   onChange={(event) => choice.type(event.target.value)}
+                  onKeyDown={(event) => {
+                    // A few letters only search. The list comes into sight when the keyboard of a phone goes.
+                    if (event.key !== 'Enter' || !isUnknown || rows.length === 0) return
+                    event.preventDefault()
+                    event.currentTarget.blur()
+                  }}
                 />
                 {rows.length > 0 && (
                   <div className="choices !p-1">
