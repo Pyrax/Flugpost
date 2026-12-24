@@ -2,6 +2,7 @@ import { type Context, UserError } from './context.ts'
 import { chunk, marks, runAll, type Statement } from './db.ts'
 import { completeUrl } from './feed/discover.ts'
 import { feedId, hostOf } from './feed/parse.ts'
+import { startAnew } from './prune.ts'
 import { markOldRead } from './refresh.ts'
 import { addedTime } from './snapshot.ts'
 
@@ -48,6 +49,11 @@ function statementsFor(userId: string, id: string, feed: NewFeed, time: number):
     {
       sql: 'INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) VALUES (?, ?, ?, ?, ?)',
       params: [id, feed.url, feed.url, feed.siteUrl ?? null, title],
+    },
+    {
+      // What happened before someone unsubscribed says nothing about it now.
+      sql: `${startAnew} WHERE id = ? AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = ? AND s.deleted = 0)`,
+      params: [id, id],
     },
     {
       // When it was followed before, this beats what it had then. But it is only a choice when that was one.

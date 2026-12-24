@@ -125,6 +125,37 @@ test('sets a feed aside and brings it back with everything that belongs to it', 
   expect((await client.call('articles.get', { id: saved })).noteText).toBe('Keep')
 })
 
+test('a feed that someone follows again starts like a new one', async () => {
+  const items = Array.from({ length: 9 }, (_, index) => ({
+    title: `Report ${index}`,
+    age: 24 * 20,
+  }))
+  const { client, engine, pages, pass } = await setup({ [alpha]: rss('Alpha', items) })
+  await client.call('rules.save', { kind: 'alert', name: 'Reports', spec: { terms: ['report'] } })
+  const state = async () => {
+    const [feed] = (await client.call('feeds.list', {})).feeds
+    const { articles } = await client.call('articles.list', { view: 'all' })
+    const alerts = await client.call('notices.list', {})
+    return [feed?.error, feed?.unread, articles.length, alerts.length]
+  }
+  const { id } = await client.call('feeds.add', { url: alpha })
+  const first = await state()
+  expect(first).toEqual([null, 5, 9, 0])
+
+  // It broke, and the clean-up took its articles away. Now it works again.
+  const file = pages[alpha] ?? ''
+  delete pages[alpha]
+  await client.call('feeds.refresh', { id })
+  await client.call('feeds.remove', { id })
+  pass(3 * 24 * 60)
+  await engine.prune()
+  pages[alpha] = file
+  await client.call('feeds.add', { url: alpha })
+  expect(await state()).toEqual(first)
+  await engine.tick()
+  expect(await state()).toEqual(first)
+})
+
 test('a feed that never brought an article also waits for years', async () => {
   const { client, engine, pass } = await setup()
   await client.call('feeds.import', { opml: opml(alpha) })
