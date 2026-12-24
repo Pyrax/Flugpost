@@ -28,6 +28,18 @@ test('puts paragraphs without changes together', () => {
   expect(editsBetween(before, { ...after, title: 'Heavy storm' }, article).title).toBeDefined()
 })
 
+test('finds the paragraphs that stayed, also when they look much alike', () => {
+  const rows = Array.from({ length: 9 }, (_, index) => `<p>Row ${index} of the table is full.</p>`)
+  const later = [...rows.slice(0, 3), '<p>The hall has been closed since.</p>', ...rows.slice(4)]
+  const edits = editsBetween(version(1, rows.join('')), version(2, later.join('')), article)
+  expect(words(edits)).toEqual([3, ['all'], 5])
+  const longer = [...rows, '<p>That is all.</p>'].join('')
+  expect(words(editsBetween(version(1, rows.join('')), version(2, longer), article))).toEqual([
+    9,
+    ['all'],
+  ])
+})
+
 test('compares the whole texts, or what the feed sent when only one of them is known', () => {
   const [teaser, news] = ['<p>The storm is here.</p>', '<p>The storm is gone.</p>']
   const whole = editsBetween(

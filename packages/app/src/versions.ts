@@ -50,8 +50,55 @@ export function editsBetween(before: Version, after: Version, article: Article):
   return { title: title.differs === 'not' ? undefined : title, blocks, isBeginning }
 }
 
+/** An edit leaves most paragraphs as they are. Only what is between those has to be compared. */
 function partsOf(before: Node[], after: Node[]): Part[] {
-  const [was, is] = [toText(before), toText(after)]
-  if (was && is) return compareTexts(before, after)
-  return was || is ? [{ before: was ? before : [], after: is ? after : [], differs: 'all' }] : []
+  const [a, b] = [before, after].map((nodes) =>
+    nodes.flatMap((node) => {
+      const text = toText([node]).replace(/\s+/g, ' ').trim()
+      return text ? [{ node, text }] : []
+    }),
+  ) as [Paragraph[], Paragraph[]]
+  const parts: Part[] = []
+  let [i, j] = [0, 0]
+  for (const [x, y] of [...sharedBy(a, b), [a.length, b.length] as const]) {
+    parts.push(...between(a.slice(i, x), b.slice(j, y)))
+    const [was, is] = [a[x], b[y]]
+    if (was && is) parts.push({ before: [was.node], after: [is.node], differs: 'not' })
+    ;[i, j] = [x + 1, y + 1]
+  }
+  return parts
+}
+
+interface Paragraph {
+  node: Node
+  text: string
+}
+
+function between(a: Paragraph[], b: Paragraph[]): Part[] {
+  const [before, after] = [a.map(({ node }) => node), b.map(({ node }) => node)]
+  if (a.length > 0 && b.length > 0) return compareTexts(before, after)
+  return a.length + b.length > 0 ? [{ before, after, differs: 'all' }] : []
+}
+
+/** The positions of the paragraphs that both texts have, in the same order: the longest common sequence. */
+function sharedBy(a: Paragraph[], b: Paragraph[]): [number, number][] {
+  // Nobody writes so much. The table would take too much memory on a phone.
+  if (a.length * b.length > 4_000_000) return []
+  const width = b.length + 1
+  const table = new Uint16Array((a.length + 1) * width)
+  const at = (i: number, j: number) => table[i * width + j] as number
+  const isSame = (i: number, j: number) => a[i]?.text === b[j]?.text
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      table[i * width + j] = isSame(i, j)
+        ? at(i + 1, j + 1) + 1
+        : Math.max(at(i + 1, j), at(i, j + 1))
+  const pairs: [number, number][] = []
+  let [i, j] = [0, 0]
+  while (i < a.length && j < b.length) {
+    if (isSame(i, j)) pairs.push([i++, j++])
+    else if (at(i + 1, j) >= at(i, j + 1)) i++
+    else j++
+  }
+  return pairs
 }

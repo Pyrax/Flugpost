@@ -111,7 +111,7 @@ export async function storeArticles(
     await runAll(db, statements)
     // On a device, nobody else can have brought one.
     if (fresh.length > 0 && host.kind === 'server') await adoptCopies(db, feed)
-    if (versions.length > 0) emit({ type: 'changed', topics: ['articles'] })
+    if (versions.length + redated.length > 0) emit({ type: 'changed', topics: ['articles'] })
     return fresh.length
   }
   const stored = store()
