@@ -1,8 +1,8 @@
-import type { Client } from '@flugpost/core'
-import { keepTold, placeOf, sortNotices, toldBefore } from '../app/notices.ts'
+import type { Notice } from '@flugpost/core'
 import { startWorker } from './engine.ts'
 import { keepFront } from './front.ts'
 import { fetchOver } from './page.ts'
+import { tell } from './tell.ts'
 
 /**
  * One round of work while the app on Android is closed: looks for news and tells about them. Nobody sees this page, and
@@ -38,20 +38,8 @@ const invoke = (command: string, args: unknown): Promise<unknown> => {
   return command === 'load_page' ? answer.promise.then(bytesOf) : answer.promise
 }
 
-async function tell(client: Client): Promise<void> {
-  const [settings, notices] = await Promise.all([
-    client.call('settings.get', {}),
-    client.call('notices.list', { status: 'new' }),
-  ])
-  const { fresh, told } = sortNotices(notices, settings, toldBefore())
-  keepTold(told)
-  if (!settings.notifications.channels.includes('app')) return
-  for (const notice of fresh.slice(0, 8)) {
-    const { id, title, body, kind } = notice
-    const path = placeOf(notice)
-    await invoke('plugin:phone|note', { id, title, body, path, alert: kind === 'alert' })
-  }
-}
+const note = ({ id, title, body, kind }: Notice, path: string) =>
+  invoke('plugin:phone|note', { id, title, body, path, alert: kind === 'alert' })
 
 const send = fetchOver(invoke)
 /** Many photos lie behind a redirect, and here nobody else follows it. */
@@ -64,7 +52,7 @@ async function load(address: string, hops = 5): Promise<Response> {
 startWorker('background', invoke)
   .then(async ({ tick, client }) => {
     await tick()
-    await tell(client)
+    await tell(client, note)
     // So the next start of the app begins with what is new now.
     await keepFront(client, load)
   })

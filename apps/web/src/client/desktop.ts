@@ -10,6 +10,7 @@ import { shell } from '../app/shell.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
 import { onWork, startPhone } from './phone.ts'
+import { tell } from './tell.ts'
 
 /** Android shows the same app in a window of its own, see MainActivity.kt. */
 const isPhone = Boolean(shell)
@@ -29,7 +30,13 @@ async function startEngine(): Promise<Client> {
   const report = (error: unknown) => console.error('Flugpost:', error)
   const keep = () => keepFront(client, (address) => send(address)).catch(report)
   const work = () => tick().then(keep, report)
-  if (isPhone) onWork(work)
+  if (isPhone)
+    onWork(async () => {
+      await tick().catch(report)
+      // Whoever opened the app in the meantime sees it by themselves.
+      if (document.hidden) await tell(client, platform().notify).catch(report)
+      await keep()
+    })
   // On a phone that shows something else, Android says when to look for news.
   await listen('tick', () => void (isPhone && document.hidden ? undefined : work()))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
@@ -77,7 +84,9 @@ export async function startDesktop(): Promise<Client> {
   // Links to websites open in the browser of the person, never inside this window.
   addEventListener('click', (event) => {
     const link = (event.target as Element | null)?.closest?.('a[href]')
-    if (!(link instanceof HTMLAnchorElement) || link.origin === location.origin) return
+    if (!(link instanceof HTMLAnchorElement)) return
+    // All places of the app are on this one page. An article could name another file of the app, such as plugin.html.
+    if (link.href.split('#')[0] === location.href.split('#')[0]) return
     event.preventDefault()
     openLink(link.href)
   })

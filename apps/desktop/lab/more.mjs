@@ -2,7 +2,6 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import {
   adb,
-  apk,
   app,
   ask,
   back,
@@ -20,6 +19,7 @@ import {
   step,
   tap,
   until,
+  use,
 } from './device.mjs'
 
 const main = `${app}/.MainActivity`
@@ -38,6 +38,18 @@ const spots = (pattern) =>
         .map(Number),
     }))
     .filter(({ words, box }) => box && pattern.test(words))
+const size = () => {
+  const [width, height] = shell('wm size')
+    .match(/(\d+)x(\d+)/)
+    .slice(1)
+    .map(Number)
+  return { width, height }
+}
+const words = () =>
+  spots(/^[^|]+\|/)
+    .map(({ words }) => words.split('|')[0])
+    .join(' / ')
+    .slice(0, 900)
 const press = async (pattern, times = 12) => {
   for (let attempt = 0; attempt < times; attempt++) {
     const [spot] = spots(pattern)
@@ -291,30 +303,123 @@ await step('larger text of Android', async () => {
   await snap('m17-large', 2500)
   shell('settings put system font_scale 1.0')
 })
+await step('Android makes the window anew', async () => {
+  // Another shape for the buttons changes the pictures of Android, and no app can keep its window then.
+  await go('#/bookmarks')
+  const before = shell(`pidof ${app}`)
+  shell('cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton')
+  await sleep(6000)
+  shell('cmd overlay disable com.android.internal.systemui.navbar.threebutton')
+  await sleep(8000)
+  await snap('w1-anew')
+  log('process', before, shell(`pidof ${app}`))
+  await connect()
+  await until(() => Boolean(document.querySelector('.app a')))
+  log(
+    await ask(() => [
+      location.hash,
+      document.documentElement.style.getPropertyValue('--inset-top'),
+    ]),
+  )
+  await go('#/unread')
+  await until(() => Boolean(document.querySelector('.list a[href*="unread/"]')))
+  shell('settings put secure font_weight_adjustment 300')
+  await sleep(3000)
+  await snap('w2-bold')
+  check(await ask(() => location.hash === '#/unread'), 'bold text started the page again')
+  shell('settings put secure font_weight_adjustment 0')
+  back()
+  await sleep(1000)
+  back()
+  await sleep(1500)
+  check(
+    !/flugpost/.test(shell('dumpsys activity activities | grep -E "ResumedActivity" | head -1')),
+    'the back button did not leave the app',
+  )
+})
+await step('what the person sees is not told as well', async () => {
+  shell(`am force-stop ${app}`)
+  fill()
+  shell(`rm -rf "/data/data/${app}/app_webview/Default/Local Storage"`)
+  await open()
+  await until(() => Boolean(document.querySelector('.home a')))
+  await sleep(5000)
+  log('notifications', shownNotes())
+  check(!shownNotes().some((title) => title && title !== 'Flugpost'), 'it told about something')
+})
 const old = process.env.LYNX
-if (old && existsSync(old))
-  await step('takes over the feeds of the old app', async () => {
+if (old && existsSync(old)) {
+  await step('the old app writes everything into a file', async () => {
     log(shell(`pm uninstall ${app}`))
     log('old app', adb(['install', old], 180_000).trim())
     shell(`am start -W -n ${main}`, 60_000)
     await sleep(12_000)
-    await snap('n1-old-first')
     fill()
     shell(`am start -W -n ${main}`, 60_000)
-    await sleep(15_000)
-    await snap('n2-old')
-    shell(`am force-stop ${app}`)
-    log(
-      'files of the old app',
-      shell(`ls -R /data/data/${app}/databases /data/data/${app}/shared_prefs`),
-    )
-    log('update', adb(['install', '-r', apk], 180_000).trim())
+    await sleep(12_000)
+    await snap('n1-old')
+    const { width, height } = size()
+    shell(`input tap ${width * 0.926} ${height * 0.0908}`)
+    await sleep(2500)
+    await snap('n2-settings')
+    log('words', words())
+    const isThere = () => spots(/^(Import and export|Data|Your data)\|/).length > 0
+    for (let turn = 0; turn < 5 && !isThere(); turn++) {
+      shell(`input swipe 500 ${height * 0.75} 500 ${height * 0.35} 400`)
+      await sleep(1500)
+    }
+    await snap('n3-settings')
+    log('words', words())
+    await press(/^(Import and export|Data|Your data)\|/)
+    await sleep(1500)
+    await snap('n4-data')
+    await press(/^Export everything\|/)
+    await sleep(3000)
+    await snap('n5-save')
+    await press(/^SAVE\|/i)
+    await sleep(3000)
+    const file = shell('find /sdcard/ -name "*.json" -size +0')
+    log('file', file, shell(`head -c 300 "${file.split('\n')[0]}"`))
+    check(file.includes('.json'), 'there is no file')
+    adb(['pull', file.split('\n')[0], `${out}/everything.json`])
+  })
+  await step('the new app lives beside it and takes that file', async () => {
+    use('io.github.pyrax.flugpost.tauri')
+    log('beside', adb(['install', '-r', process.env.BESIDE], 180_000).trim())
+    log(shell('pm list packages flugpost'))
     await open()
-    await until(() => Boolean(document.querySelector('.home a')))
-    await snap('n3-new', 2500)
+    await until(() => Boolean(document.querySelector('.page-inner button')))
+    await snap('n6-new')
+    await go('#/settings/data')
+    await until(() => Boolean(document.querySelector('.settings-section')))
+    const buttons = () =>
+      [...document.querySelectorAll('.settings-section button')].map(
+        ({ textContent }) => textContent,
+      )
+    log(await ask(buttons))
+    const spot = await ask(() => {
+      const button = [...document.querySelectorAll('.settings-section button')]
+        .filter(({ textContent }) => textContent.trim() === 'Import')
+        .at(-1)
+      button.scrollIntoView({ block: 'center' })
+      const { left, top, width, height } = button.getBoundingClientRect()
+      return [left + width / 2, top + height / 2].map((at) => Math.round(at * devicePixelRatio))
+    })
+    shell(`input tap ${spot.join(' ')}`)
+    await sleep(3500)
+    await snap('n8-choose')
+    await press(/^flugpost[^|]*\.json/)
+    await sleep(3000)
+    await snap('n9-asked')
+    await tap('dialog[open] button', 'Import')
+    await sleep(5000)
+    await snap('n10-taken')
     await go('#/feeds')
     await until(() => Boolean(document.querySelector('.feed-row')))
     log('feeds', await ask(() => document.querySelectorAll('.feed-row').length))
+    await go('#/bookmarks')
+    await snap('n11-bookmarks', 2500)
   })
+}
 writeFileSync(`${out}/packages.txt`, shell('pm list packages flugpost'))
 finish()

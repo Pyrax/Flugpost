@@ -23,17 +23,26 @@ export function useAlerts() {
       seen.current ?? new Set(notices.map(({ id }) => id)),
     )
     seen.current = told
-    if (platform().kind === 'phone') keepTold(told)
+    const isPhone = platform().kind === 'phone'
+    // What a phone finds out of sight is told at the end of that work, see client/tell.ts.
+    if (isPhone && document.hidden) return
+    if (isPhone) keepTold(told)
     if (isStart || fresh.length === 0) return
-    // Android has a sound of its own for what arrives while the app is out of sight.
-    if (platform().kind !== 'phone' || !document.hidden)
-      play(fresh.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
-    if (!channels.includes('app')) return
+    play(fresh.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
+    // On a phone, a notification would come with a second sound, for something that is on the screen already.
+    if (isPhone || !channels.includes('app')) return
     void (channels.includes('push') ? isPushedHere() : Promise.resolve(false)).then((isPushed) => {
       if (isPushed) return // Once is enough.
       for (const notice of fresh.slice(0, 3)) platform().notify(notice, placeOf(notice))
     })
   }, [notices, settings, isStale])
+  useEffect(() => {
+    if (platform().kind !== 'phone') return
+    // Whoever comes back sees by themselves what is new.
+    const onReturn = () => !document.hidden && seen.current && keepTold(seen.current)
+    document.addEventListener('visibilitychange', onReturn)
+    return () => document.removeEventListener('visibilitychange', onReturn)
+  }, [])
   useEffect(() => {
     if (route.view === 'alerts' && notices?.length)
       void client.call('notices.see', {}).catch(() => {})

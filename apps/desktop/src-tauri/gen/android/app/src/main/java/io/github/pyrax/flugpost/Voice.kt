@@ -19,12 +19,18 @@ object Voice {
         .build()
     private val waiting = HashMap<String, (Boolean) -> Unit>()
     private var next = 0
+
+    /** What was asked last. Android needs a moment to get its voices, and by then it may be something else. */
+    private var turn = 0
+    private val starting = ArrayList<(TextToSpeech?) -> Unit>()
     private var voice: TextToSpeech? = null
     private var focus: AudioFocusRequest? = null
 
     /** Answers with true when the text was spoken or stopped, and with false when there is no voice for it. */
     fun say(app: Context, text: String, lang: String, rate: Float, done: (Boolean) -> Unit) = main.post {
+        val mine = ++turn
         start(app) { voice ->
+            if (mine != turn) return@start done(true)
             val locale = if (lang.isEmpty()) Locale.getDefault() else Locale.forLanguageTag(lang)
             if (voice == null || voice.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) return@start done(false)
             quiet(app)
@@ -36,6 +42,7 @@ object Voice {
     }
 
     fun stop(app: Context) = main.post {
+        turn++
         voice?.stop()
         for (id in waiting.keys.toList()) finish(id, true)
         focus?.let { app.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
@@ -44,14 +51,17 @@ object Voice {
 
     private fun start(app: Context, run: (TextToSpeech?) -> Unit) {
         voice?.let { return run(it) }
+        starting += run
+        if (starting.size > 1) return
         var made: TextToSpeech? = null
         made = TextToSpeech(app) { status ->
             main.post {
-                if (status != TextToSpeech.SUCCESS) return@post run(null)
-                made?.setAudioAttributes(sound)
-                made?.setOnUtteranceProgressListener(Progress)
-                voice = made
-                run(made)
+                if (status == TextToSpeech.SUCCESS) voice = made
+                voice?.setAudioAttributes(sound)
+                voice?.setOnUtteranceProgressListener(Progress)
+                val waiting = starting.toList()
+                starting.clear()
+                for (run in waiting) run(voice)
             }
         }
     }

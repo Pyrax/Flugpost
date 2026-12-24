@@ -48,7 +48,7 @@ extern "system" fn Java_io_github_pyrax_flugpost_Engine_open(
     let mut open = || -> Answer<()> {
         if DB.get().is_none() {
             let file: String = env.get_string(&file)?.into();
-            let _ = DB.set(db::Db::open(Path::new(&file))?);
+            let _ = DB.set(db::Db::new(Path::new(&file)));
         }
         Ok(())
     };

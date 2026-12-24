@@ -4,7 +4,11 @@ import { execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 
 export const [apk, seed, out] = process.argv.slice(2)
-export const app = 'io.github.pyrax.flugpost'
+export let app = 'io.github.pyrax.flugpost'
+/** The build for Björn has another id, so that it can stay beside the old app. */
+export const use = (id) => {
+  app = id
+}
 mkdirSync(out, { recursive: true })
 const start = Date.now()
 export const log = (...parts) => {
@@ -150,7 +154,7 @@ export const go = async (hash) => {
 export const open = async () => {
   shell(`am force-stop ${app}`)
   const answer = shell(
-    `am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app}/.MainActivity`,
+    `am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app}/io.github.pyrax.flugpost.MainActivity`,
     60_000,
   )
   log('started', answer.match(/TotalTime: \d+/)?.[0] ?? answer.slice(0, 200))

@@ -23,5 +23,6 @@ export const fetchOver =
   (address: string | URL | Request, init?: RequestInit): Promise<Response> =>
     loadPage(invoke, String(address), {
       ...init,
-      ...{ maxBytes: 12_000_000, onlyStart: false, timeout: 120_000 },
+      // An AI may think for some minutes, see ai/ask.ts in packages/core.
+      ...{ maxBytes: 12_000_000, onlyStart: false, timeout: 300_000 },
     })

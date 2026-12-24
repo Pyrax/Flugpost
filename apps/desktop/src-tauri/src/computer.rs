@@ -159,7 +159,7 @@ pub fn run() {
                 None => app.path().app_data_dir()?,
             };
             fs::create_dir_all(&data)?;
-            app.manage(db::Db::open(&data.join("flugpost.db"))?);
+            app.manage(db::Db::new(&data.join("flugpost.db")));
             app.manage(Options::open(data.join("computer.json")));
             update_tray(app.handle());
 

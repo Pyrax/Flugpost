@@ -111,6 +111,20 @@ export function goBack(fallback: Route): void {
 
 const layers: { step: number; close: () => void }[] = []
 
+/** Closes everything that lies on top of the page, for someone who comes from outside and wants to see a page. */
+export function closeLayers(): void {
+  for (const { close } of layers.splice(0)) close()
+}
+
+/** The back button of Android. Says whether there was anything to go back to. */
+export function stepBack(): boolean {
+  // What was closed without this button has left its entry.
+  const isLeft = entry.isLayer && !layers.some(({ step }) => step === entry.step)
+  if (entry.step <= (isLeft ? 1 : 0)) return false
+  history.back()
+  return true
+}
+
 /** While something lies on top of the page, the back button closes it and leaves the page as it is. */
 export function useLayer(isOpen: boolean, close: () => void): void {
   const latest = useRef(close)

@@ -431,7 +431,12 @@ export const pickFile = async (accept: string): Promise<string | undefined> =>
 export const pickFiles = (accept: string) => choose(accept, true)
 
 const choose = (accept: string, several: boolean) =>
-  platform().files?.pick(several) ??
+  platform()
+    .files?.pick(several)
+    .catch((error) => {
+      toast(messageOf(error), { tone: 'error' })
+      return []
+    }) ??
   new Promise<{ name: string; text: string }[]>((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'

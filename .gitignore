@@ -10,5 +10,6 @@ data
 test-results
 playwright-report
 *.tsbuildinfo
+acl-manifests.json
 android-schema.json
 mobile-schema.json

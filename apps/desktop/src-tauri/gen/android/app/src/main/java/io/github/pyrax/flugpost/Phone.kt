@@ -157,6 +157,7 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         val several = result.data?.clipData
         val chosen = if (several == null) listOfNotNull(result.data?.data) else List(several.itemCount) { several.getItemAt(it).uri }
         chosen.map { uri ->
+            if ((DocumentFile.fromSingleUri(activity, uri)?.length() ?: 0) > MOST_BYTES) error("This file is too large.")
             val text = activity.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
             mapOf("name" to DocumentFile.fromSingleUri(activity, uri)?.name.orEmpty(), "text" to text.orEmpty())
         }
@@ -186,12 +187,14 @@ class Phone(private val activity: Activity) : Plugin(activity) {
                 null -> invoke.resolve()
                 else -> invoke.resolveObject(found)
             }
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
+            // Also when a file is too large for the memory of the app.
             invoke.reject(error.message ?: "This file cannot be used.")
         }
     }
 
     private companion object {
         const val ASKED = "asked to notify"
+        const val MOST_BYTES = 60_000_000
     }
 }

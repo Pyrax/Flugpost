@@ -3,10 +3,17 @@
 use rusqlite::{Connection, params_from_iter, types::Value as Sql, types::ValueRef};
 use serde::Deserialize;
 use serde_json::{Map, Number, Value};
-use std::{path::Path, sync::Mutex};
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 use tauri::State;
 
-pub struct Db(Mutex<Connection>);
+/// Opens with the first question. If that fails, the window can say why, and the next question tries it again.
+pub struct Db {
+    path: PathBuf,
+    connection: Mutex<Option<Connection>>,
+}
 
 #[derive(Deserialize)]
 pub struct Statement {
@@ -19,13 +26,35 @@ type Answer<T> = Result<T, String>;
 type Rows = Vec<Map<String, Value>>;
 
 impl Db {
-    pub fn open(path: &Path) -> rusqlite::Result<Self> {
-        let connection = Connection::open(path)?;
+    pub fn new(path: &Path) -> Self {
+        Self {
+            path: path.into(),
+            connection: Mutex::new(None),
+        }
+    }
+
+    fn open(&self) -> rusqlite::Result<Connection> {
+        let connection = Connection::open(&self.path)?;
         connection.execute_batch(
             "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000",
         )?;
         connection.set_prepared_statement_cache_capacity(200);
-        Ok(Self(Mutex::new(connection)))
+        Ok(connection)
+    }
+
+    fn with<T>(
+        &self,
+        work: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
+        // A panic in another command left the connection as it was, so it can still be used.
+        let mut kept = self
+            .connection
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match &mut *kept {
+            Some(connection) => work(connection),
+            empty => work(empty.insert(self.open()?)),
+        }
     }
 
     /// Answers several queries together. One that is wrong, such as a search with a mistake, leaves the others alone.
@@ -39,37 +68,32 @@ impl Db {
     }
 
     fn all(&self, sql: &str, params: Vec<Value>) -> rusqlite::Result<Rows> {
-        let connection = self.lock();
-        let mut statement = connection.prepare_cached(sql)?;
-        let names: Vec<String> = statement.column_names().map(Into::into).collect();
-        let mut rows = statement.query(params_from_iter(params.into_iter().map(to_sql)))?;
-        let mut found = Vec::new();
-        while let Some(row) = rows.next()? {
-            let mut entry = Map::with_capacity(names.len());
-            for (index, name) in names.iter().enumerate() {
-                entry.insert(name.clone(), to_json(row.get_ref(index)?));
+        self.with(|connection| {
+            let mut statement = connection.prepare_cached(sql)?;
+            let names: Vec<String> = statement.column_names().map(Into::into).collect();
+            let mut rows = statement.query(params_from_iter(params.into_iter().map(to_sql)))?;
+            let mut found = Vec::new();
+            while let Some(row) = rows.next()? {
+                let mut entry = Map::with_capacity(names.len());
+                for (index, name) in names.iter().enumerate() {
+                    entry.insert(name.clone(), to_json(row.get_ref(index)?));
+                }
+                found.push(entry);
             }
-            found.push(entry);
-        }
-        Ok(found)
+            Ok(found)
+        })
     }
 
     pub fn batch(&self, statements: Vec<Statement>) -> rusqlite::Result<()> {
-        let mut connection = self.lock();
-        let transaction = connection.transaction()?;
-        for Statement { sql, params } in statements {
-            let mut statement = transaction.prepare_cached(&sql)?;
-            let mut rows = statement.query(params_from_iter(params.into_iter().map(to_sql)))?;
-            while rows.next()?.is_some() {}
-        }
-        transaction.commit()
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
-        // A panic in another command left the connection as it was, so it can still be used.
-        self.0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.with(|connection| {
+            let transaction = connection.transaction()?;
+            for Statement { sql, params } in statements {
+                let mut statement = transaction.prepare_cached(&sql)?;
+                let mut rows = statement.query(params_from_iter(params.into_iter().map(to_sql)))?;
+                while rows.next()?.is_some() {}
+            }
+            transaction.commit()
+        })
     }
 }
 
@@ -112,7 +136,7 @@ mod tests {
 
     #[test]
     fn keeps_values_and_rolls_back_as_one() {
-        let db = Db::open(Path::new(":memory:")).unwrap();
+        let db = Db::new(Path::new(":memory:"));
         let run = |sql: &str, params| Statement {
             sql: sql.into(),
             params,
@@ -139,7 +163,7 @@ mod tests {
 
     #[test]
     fn has_the_full_text_search_the_engine_needs() {
-        let db = Db::open(Path::new(":memory:")).unwrap();
+        let db = Db::new(Path::new(":memory:"));
         db.all(
             "CREATE VIRTUAL TABLE f USING fts5 (a, content='', contentless_delete=1)",
             vec![],

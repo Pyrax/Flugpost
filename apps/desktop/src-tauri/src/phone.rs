@@ -38,7 +38,7 @@ pub fn run() {
             // Where Android keeps databases.
             let data = app.path().app_data_dir()?.join("databases");
             fs::create_dir_all(&data)?;
-            app.manage(db::Db::open(&data.join("flugpost.db"))?);
+            app.manage(db::Db::new(&data.join("flugpost.db")));
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
                 .on_navigation(is_own)
                 .build()?;

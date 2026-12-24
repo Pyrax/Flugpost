@@ -1,6 +1,6 @@
 import { parseRoute } from '@flugpost/app/route'
 import { store } from '@flugpost/app/store'
-import { navigate } from './router.ts'
+import { closeLayers, navigate, stepBack } from './router.ts'
 import { shell } from './shell.ts'
 
 /** A website that another app shared with Flugpost. The field for new feeds takes it and looks for a feed. */
@@ -19,6 +19,8 @@ function readServer(path: string) {
 
 /** Goes where a notification, a link or another app wants to, see Arrival.kt in apps/desktop. */
 function arrive(path: string): void {
+  if (!path) return
+  closeLayers()
   // As an own step, so that "Back" leads to Home. While the page loads, a new hash would take the place of the first one.
   if (path.startsWith('#/')) navigate(parseRoute(path))
   else if (path.startsWith('add:')) {
@@ -31,8 +33,8 @@ function arrive(path: string): void {
 }
 
 if (shell) {
-  const { takePath } = shell
-  const look = () => arrive(takePath.call(shell))
-  look()
-  addEventListener('arrival', look)
+  arrive(shell.takePath())
+  // Plugins can call the shell too, so what arrives later comes to this page alone.
+  addEventListener('arrival', (event) => arrive((event as CustomEvent<string>).detail))
+  Object.assign(window, { stepBack })
 }

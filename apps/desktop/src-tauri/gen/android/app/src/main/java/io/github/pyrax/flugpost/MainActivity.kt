@@ -24,6 +24,7 @@ import androidx.webkit.WebViewOutcomeReceiver
 import androidx.webkit.WebViewStartUpConfig
 import androidx.webkit.WebViewStartUpResult
 import androidx.webkit.WebViewStartupException
+import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 import kotlin.system.exitProcess
@@ -34,8 +35,8 @@ class MainActivity : TauriActivity() {
 
     @Volatile private var insets = "0 0 0 0"
 
-    /** Where the page still has to go, see Arrival.kt. */
-    @Volatile private var path = ""
+    /** Where the page has to go at the start, see Arrival.kt. Empty means nowhere, and null that it has asked. */
+    @Volatile private var path: String? = ""
 
     /** The page is at work. */
     @Volatile private var hasPage = false
@@ -137,24 +138,29 @@ class MainActivity : TauriActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (!isChangingConfigurations) exitProcess(0)
+        // Android makes this window anew, with a page and an engine of its own.
+        web?.destroy()
+        web = null
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        path = Arrival.of(intent)
-        if (path.isNotEmpty()) tell("arrival")
+        val next = Arrival.of(intent)
+        if (next.isEmpty()) return
+        // Plugins can call the shell too. A script that comes from here only runs in the page itself, so no plugin
+        // sees the key of a server.
+        if (path != null) path = next else tell("arrival", next)
     }
 
-    private fun tell(event: String) = web?.evaluateJavascript("dispatchEvent(new Event('$event'))", null)
+    private fun tell(event: String, detail: String = "") =
+        web?.evaluateJavascript("dispatchEvent(new CustomEvent('$event', { detail: ${JSONObject.quote(detail)} }))", null)
 
     override fun onWebViewCreate(webView: WebView) {
         web = webView
         onBackPressedDispatcher.addCallback(this) {
             // The web view itself would skip every place that nobody has touched yet, such as Home behind an article
             // from a notification. The page counts its steps, see apps/web/src/app/router.ts.
-            webView.evaluateJavascript("history.state?.step > 0 && (history.back(), true)") { hasMoved ->
-                if (hasMoved != "true") moveTaskToBack(true)
-            }
+            webView.evaluateJavascript("window.stepBack?.()") { if (it != "true") moveTaskToBack(true) }
         }
         webView.setBackgroundColor(getColor(R.color.start))
         webView.addJavascriptInterface(Shell(), "FlugpostShell")
@@ -189,7 +195,7 @@ class MainActivity : TauriActivity() {
         fun insets(): String = insets.also { hasPage = true }
 
         @JavascriptInterface
-        fun takePath(): String = path.also { path = "" }
+        fun takePath(): String = path.orEmpty().also { path = null }
 
         @JavascriptInterface
         fun ready() = runOnUiThread {

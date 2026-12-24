@@ -7,10 +7,12 @@ on:
     branches: [main]
     paths:
       [
-        apps/desktop/src-tauri/gen/android/**,
-        apps/desktop/src-tauri/src/background.rs,
-        apps/desktop/src-tauri/src/phone.rs,
-        apps/desktop/src-tauri/Cargo.lock,
+        apps/desktop/src-tauri/**,
+        "!apps/desktop/src-tauri/gen/schemas/**",
+        "!apps/desktop/src-tauri/src/computer.rs",
+        "!apps/desktop/src-tauri/src/files.rs",
+        "!apps/desktop/src-tauri/src/options.rs",
+        "!apps/desktop/src-tauri/src/programs.rs",
         .github/workflows/android.yml,
       ]
   workflow_dispatch:
@@ -33,7 +35,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-linux-android armv7-linux-androideabi
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: apps/desktop/src-tauri }
+        with: { workspaces: apps/desktop/src-tauri, key: android }
       - run: pnpm install --frozen-lockfile --filter @flugpost/desktop --filter @flugpost/web...
       # Without a key the app is signed with a throwaway one, and cannot update an app that is already installed.
       - run: |

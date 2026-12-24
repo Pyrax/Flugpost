@@ -6,7 +6,7 @@ import { mode } from './theme.ts'
 interface Shell {
   /** What the bars of Android cover: top, right, bottom and left. */
   insets(): string
-  /** Where the page has to go, once. An event "arrival" says that there is something new. */
+  /** Where the page has to go at the start. Later an event "arrival" brings it along. */
   takePath(): string
   /** Whether the symbols of Android above and below should be dark, and the color behind the page. */
   bars(isDarkAbove: boolean, isDarkBelow: boolean, ground: string): void
@@ -59,8 +59,11 @@ async function show(shell: Shell): Promise<void> {
     new Promise((done) => setTimeout(done, 400)),
   ])
   // Nobody could see how it all moved in, so it is in its place already.
-  for (const movement of document.getAnimations())
-    if (movement.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY) movement.finish()
+  for (const movement of document.getAnimations()) {
+    const isEndless = movement.effect?.getComputedTiming().endTime === Number.POSITIVE_INFINITY
+    // The depth of the pictures follows the page and not the clock.
+    if (movement.timeline === document.timeline && !isEndless) movement.finish()
+  }
   shell.ready()
 }
 

@@ -31,7 +31,7 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
         page = made
         made.settings.javaScriptEnabled = true
         made.settings.domStorageEnabled = true
-        made.webViewClient = Files
+        made.webViewClient = Files()
         made.addJavascriptInterface(Native(), "FlugpostWork")
         made.loadUrl("http://$HOST/background.html")
     }
@@ -67,7 +67,8 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
             (if (command in slow) network else storage).execute {
                 val (isDone, text) = try {
                     true to answer(command, JSONObject(args))
-                } catch (error: Exception) {
+                } catch (error: Throwable) {
+                    // Also when a page is too large for the memory of the app.
                     false to JSONObject.quote(error.message ?: error.toString())
                 }
                 main.execute { page?.evaluateJavascript("answer($id, $isDone, $text)", null) }
@@ -78,9 +79,7 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
         fun end() = main.execute(onEnd)
     }
 
-    private object Files : WebViewClient() {
-        private val types = mapOf("html" to "text/html", "js" to "text/javascript", "css" to "text/css")
-
+    private inner class Files : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
             val path = request.url.path.orEmpty()
             val file = if (request.url.host == HOST) Engine.asset(path) else null
@@ -90,12 +89,17 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
         }
 
         /** Android takes the memory back. Without an answer here, the whole app would end. */
-        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail) = true
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            onEnd()
+            return true
+        }
     }
 
     private companion object {
         /** The same as in the window, so that both share what they keep. */
         const val HOST = "tauri.localhost"
+
+        val types = mapOf("html" to "text/html", "js" to "text/javascript", "css" to "text/css")
 
         /** What waits for other computers and must not hold up the database. */
         val slow = setOf("load_page", "has_address")
