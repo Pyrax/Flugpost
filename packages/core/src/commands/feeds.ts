@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isKept } from '../aside.ts'
 import { type Context, command, UserError } from '../context.ts'
-import { chunk, first, type Statement } from '../db.ts'
+import { chunk, first, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
 import { isGone } from '../feed/health.ts'
@@ -300,7 +300,7 @@ async function moveMarks({ db, userId, now }: Context, from: string, to: string)
       },
     ]
   })
-  for (const part of chunk(statements, 60)) await db.batch(part)
+  await runAll(db, statements)
 }
 
 const refresh = command({
@@ -522,7 +522,7 @@ const sortFolders = command({
       sql: 'UPDATE folders SET position = ?, updated_at = ? WHERE user_id = ? AND id = ?',
       params: [index, now(), userId, id],
     }))
-    for (const part of chunk(statements)) await db.batch(part)
+    await runAll(db, statements)
     changed('feeds')
   },
 })

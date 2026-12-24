@@ -1,6 +1,7 @@
+import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
-import { chunk } from './db.ts'
+import { runAll } from './db.ts'
 import { matches, type RuleSpec, readSpec } from './rules.ts'
 
 const day = 86_400_000
@@ -52,7 +53,11 @@ async function* recent(
         cursor.id,
       ],
     )
-    yield* rows
+    for (const row of rows) {
+      yield row
+      // Reading a whole article takes a while, and it can be thousands.
+      await breathe()
+    }
     const last = rows.at(-1)
     if (!last || rows.length < 250) return
     cursor = last
@@ -122,15 +127,15 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
   // Without its rule, even something that was hidden long ago comes back.
   for await (const article of recent(context, always, { isHidden: true }))
     if (!seen.has(article.id)) check(article)
-  for (const part of chunk(changes))
-    await db.batch(
-      part.map(({ id, muted }) => ({
-        // The time stays, because hiding is not something other devices need to hear about.
-        sql: `INSERT INTO marks (user_id, article_id, muted, updated_at) VALUES (?, ?, ?, 0)
-          ON CONFLICT (user_id, article_id) DO UPDATE SET muted = excluded.muted`,
-        params: [userId, id, Number(muted)],
-      })),
-    )
+  await runAll(
+    db,
+    changes.map(({ id, muted }) => ({
+      // The time stays, because hiding is not something other devices need to hear about.
+      sql: `INSERT INTO marks (user_id, article_id, muted, updated_at) VALUES (?, ?, ?, 0)
+        ON CONFLICT (user_id, article_id) DO UPDATE SET muted = excluded.muted`,
+      params: [userId, id, Number(muted)],
+    })),
+  )
   if (changes.length > 0) changed('articles', 'feeds')
   const hidden = changes.filter(({ muted }) => muted).length
   return { hidden, back: changes.length - hidden }

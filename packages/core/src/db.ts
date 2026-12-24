@@ -1,3 +1,5 @@
+import { breathe } from './breathe.ts'
+
 /** The only thing the engine needs from a SQLite database. Implemented for Node, D1, Tauri and Android. */
 export type Value = string | number | null
 
@@ -24,4 +26,15 @@ export function chunk<T>(items: T[], size = 80): T[][] {
   const chunks: T[][] = []
   for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size))
   return chunks
+}
+
+/**
+ * Runs any number of statements. Each portion is one question to the database, which takes a phone longer than the work
+ * itself. Between two of them, others get their turn.
+ */
+export async function runAll(db: Db, statements: Statement[]): Promise<void> {
+  for (const part of chunk(statements, 250)) {
+    await breathe()
+    await db.batch(part)
+  }
 }

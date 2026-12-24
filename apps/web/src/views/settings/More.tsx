@@ -18,7 +18,7 @@ import {
   syncPlaces,
   useCloud,
 } from '@flugpost/app/sync'
-import { toast } from '@flugpost/app/toast'
+import { during, toast } from '@flugpost/app/toast'
 import type { Output } from '@flugpost/core'
 import { Copy, FolderOpen, Plus, RefreshCw, Smartphone, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -280,7 +280,7 @@ function BrowserFolder() {
           small
           onClick={async () => {
             if (await choose()) {
-              const count = await saveToBrowserFolder(client)
+              const count = await during(t('Saving the files'), saveToBrowserFolder(client))
               toast(t('{n} files saved', { n: count }))
             }
           }}
@@ -851,7 +851,7 @@ export function Data() {
         <div className="flex flex-wrap gap-2 py-3">
           <Button
             onClick={async () => {
-              const data = await run('data.export', {})
+              const data = await run('data.export', {}, t('Collecting everything'))
               if (data)
                 saveFile(
                   `flugpost-${new Date().toISOString().slice(0, 10)}.json`,
@@ -877,7 +877,7 @@ export function Data() {
                 action: t('Import'),
               })
               if (!yes) return
-              const result = await run('data.import', { data })
+              const result = await run('data.import', { data }, t('Importing the file'))
               if (result) toast(imported(result))
             }}
           >

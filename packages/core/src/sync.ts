@@ -1,7 +1,8 @@
+import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
-import { chunk, type Db, marks, type Statement } from './db.ts'
+import { chunk, type Db, marks, runAll, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
 import { copyId, realId } from './id.ts'
 import { ruleSpec } from './rules.ts'
@@ -153,6 +154,7 @@ export async function mergeSnapshot(
   const isAlone = !isShared || (people?.count ?? 0) < 2
   for (const saved of snapshot.bookmarks) {
     if (isForeign(saved.id)) continue
+    await breathe()
     const id = idHere(saved.id)
     // Where the feed brought only a teaser, the text that was saved is the better one.
     if (isAlone && saved.words >= teaserWords)
@@ -240,7 +242,7 @@ export async function mergeSnapshot(
       ],
     )
   }
-  for (const part of chunk(statements, 60)) await db.batch(part)
+  await runAll(db, statements)
   await joinFolders(db, userId, now)
   return (await newest(db, userId)) !== before
 }

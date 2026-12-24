@@ -26,11 +26,11 @@ export function useConnections() {
     services: catalog?.connectors,
     serviceOf: (id: string) => catalog?.connectors.find((service) => service.id === id),
     async test({ id, name }: Connection) {
-      const result = await run('connections.test', { id })
+      const result = await run('connections.test', { id }, t('Trying {name}', { name }))
       if (result) toast(tested(result, name))
     },
     async retry({ id, name }: Connection) {
-      const result = await run('connections.retry', { id })
+      const result = await run('connections.retry', { id }, t('Sending to {name}', { name }))
       if (result && !result.error) toast(t('{name} got everything.', { name }))
     },
     toggle: ({ id }: Connection, wish: keyof Sends, on: boolean) =>

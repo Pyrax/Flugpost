@@ -1,5 +1,5 @@
 import type { System } from './context.ts'
-import { chunk, type Db, marks } from './db.ts'
+import { chunk, type Db, marks, type Statement } from './db.ts'
 import { explain, noAnswer, noWebsite, statusText } from './feed/health.ts'
 import { isPage, readCalmly } from './feed/page.ts'
 import { type ParsedFeed, shortTitle } from './feed/parse.ts'
@@ -7,7 +7,7 @@ import { findIcon } from './feed/previews.ts'
 import { sourceOf } from './feed/sources.ts'
 import { type HttpResponse, isAtHome, isOpenRss, mayOpen, wantsFeed } from './http.ts'
 import { sentDays } from './snapshot.ts'
-import { type Round, storeArticles } from './storing.ts'
+import { compareArticles, type Round, storeArticles } from './storing.ts'
 
 export interface FeedRow {
   id: string
@@ -34,8 +34,8 @@ const parallel = 6
 interface Desk {
   /** Feeds that wait for their visit or are visited now. */
   visits: Map<string, () => Promise<number>>
-  /** The feed that is read and stored now, see `inTurn`. */
-  turn: Promise<unknown>
+  /** The feed that is read now and the one that is stored now, see `inTurn`. */
+  turns: { read: Promise<unknown>; store: Promise<unknown> }
   round: Round
   /** Looks for icons. That can wait until all articles are there. */
   icons: (() => Promise<void>)[]
@@ -54,7 +54,7 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
   const { db } = system
   const desk = desks.get(db) ?? {
     visits: new Map(),
-    turn: Promise.resolve(),
+    turns: { read: Promise.resolve(), store: Promise.resolve() },
     round: {},
     icons: [],
     isOnline: false,
@@ -162,12 +162,12 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
 }
 
 /**
- * Feeds are loaded side by side but read and stored one after the other. Otherwise two that bring the same story at once
- * would not see each other, and each could use up the daily maximum of an alert.
+ * Feeds are loaded side by side, but only one at a time is read, because more would hold up everything else for longer.
+ * Why only one is stored at a time, see `storeArticles`.
  */
-function inTurn<T>(desk: Desk, work: () => Promise<T>): Promise<T> {
-  const mine = desk.turn.catch(() => {}).then(work)
-  desk.turn = mine
+function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promise<T>): Promise<T> {
+  const mine = turns[part].catch(() => {}).then(work)
+  turns[part] = mine
   return mine
 }
 
@@ -181,11 +181,12 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     const response = await http(feed.fetch_url, { headers })
     if (!isAtHome(feed.url)) desk.isOnline = true
     if (response.status === 304) {
-      await saveVisit(db, feed, response, undefined, now())
+      const readers = await readersOf(db, feed.id)
+      await db.batch([visitStatement(feed, response, undefined, readers, now())])
       return 0
     }
     if (!response.ok) throw new Error(sourceOf(feed.url)?.gone ?? statusText(response.status))
-    const added = await inTurn(desk, () => take(system, desk, feed, response))
+    const added = await take(system, desk, feed, response)
     // Rules may have raised an alert for one of them.
     if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds', 'notices'] })
     return added
@@ -215,14 +216,23 @@ async function take(
 ): Promise<number> {
   const { db, now } = system
   const address = isPage(feed.url) ? feed.url : feed.fetch_url
-  const parsed = await readCalmly(response.text, address, now())
-  const added = await storeArticles(system, feed, parsed, desk.round)
-  // Pages often have no dates, so only the top of the list counts as new there.
-  if (!feed.fetched_at) {
-    await markOldRead(system, feed.id, undefined, isPage(feed.url) ? 0 : 7)
-    await forgetOldNames(db, feed.id, parsed.title)
-  }
-  await saveVisit(db, feed, response, parsed, now())
+  const parsed = await inTurn(desk, 'read', () => readCalmly(response.text, address, now()))
+  const [found, readers] = await Promise.all([
+    compareArticles(system, feed, parsed, desk.round),
+    readersOf(db, feed.id),
+  ])
+  const added = await inTurn(desk, 'store', () =>
+    storeArticles(system, feed, found, desk.round, [
+      ...(feed.fetched_at
+        ? []
+        : [
+            // Pages often have no dates, so only the top of the list counts as new there.
+            oldRead(now(), feed.id, undefined, isPage(feed.url) ? 0 : 7),
+            ...forgetOldNames(readers, feed.id, parsed.title),
+          ]),
+      visitStatement(feed, response, parsed, readers, now()),
+    ]),
+  )
   if (!feed.icon_url && !parsed.iconUrl)
     desk.icons.push(() => saveIcon(system, feed, parsed).catch(() => {}))
   return added
@@ -237,66 +247,72 @@ async function saveIcon({ db, http, emit }: System, feed: FeedRow, parsed: Parse
   emit({ type: 'changed', topics: ['feeds'] })
 }
 
-/** Another reader exports the title of a feed also when nobody gave it a name. */
-async function forgetOldNames(db: Db, id: string, title: string): Promise<void> {
-  const named = await db.all<{ user_id: string; title: string }>(
-    'SELECT user_id, title FROM subscriptions WHERE feed_id = ? AND title IS NOT NULL',
+interface Reader {
+  user_id: string
+  title: string | null
+  minutes: string | null
+}
+
+const readersOf = (db: Db, id: string) =>
+  db.all<Reader>(
+    `SELECT s.user_id, s.title, x.value AS minutes FROM subscriptions s
+      LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'refreshMinutes' WHERE s.feed_id = ? AND s.deleted = 0`,
     [id],
   )
-  for (const { user_id, title: name } of named)
-    if (shortTitle(name) === title)
-      await db.run(
-        `UPDATE subscriptions SET title = NULL, title_changed_at = title_changed_at + 1 WHERE feed_id = ? AND user_id = ?`,
-        [id, user_id],
-      )
-}
+
+/** Another reader exports the title of a feed also when nobody gave it a name. */
+const forgetOldNames = (readers: Reader[], id: string, title: string): Statement[] =>
+  readers
+    .filter((reader) => reader.title !== null && shortTitle(reader.title) === title)
+    .map(({ user_id }) => ({
+      sql: 'UPDATE subscriptions SET title = NULL, title_changed_at = title_changed_at + 1 WHERE feed_id = ? AND user_id = ?',
+      params: [id, user_id],
+    }))
 
 /**
  * A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. One
  * that came from another device was new when it was added there. The person did not read any of them, so such a mark has
  * no time and never counts on another device.
  */
-export async function markOldRead(
-  { db, now }: System,
-  id: string,
-  userId?: string,
-  days = 7,
-): Promise<void> {
-  await db.run(
-    `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT s.user_id, a.id, 1, 0 FROM
+const oldRead = (now: number, id: string, userId?: string, days = 7): Statement => ({
+  sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT s.user_id, a.id, 1, 0 FROM
       (SELECT id, published_at, row_number() OVER (ORDER BY published_at DESC) AS place FROM articles WHERE feed_id = ?) a
       JOIN subscriptions s ON s.feed_id = ? AND s.deleted = 0 ${userId ? 'AND s.user_id = ?' : ''}
       WHERE a.place > 5 AND a.published_at < min(?, max(s.added_at, ?) - ?) ON CONFLICT DO NOTHING`,
-    [
-      id,
-      id,
-      ...(userId ? [userId] : []),
-      now(),
-      // Pages have no dates of their own, so there the time of this visit counts.
-      days === 0 ? now() : now() - (sentDays - days) * day,
-      days * day,
-    ],
-  )
-}
+  params: [
+    id,
+    id,
+    ...(userId ? [userId] : []),
+    now,
+    // Pages have no dates of their own, so there the time of this visit counts.
+    days === 0 ? now : now - (sentDays - days) * day,
+    days * day,
+  ],
+})
 
-async function saveVisit(
-  db: Db,
+export const markOldRead = ({ db, now }: System, id: string, userId: string): Promise<void> =>
+  db.batch([oldRead(now(), id, userId)])
+
+function visitStatement(
   feed: FeedRow,
   response: HttpResponse,
   parsed: ParsedFeed | undefined,
+  readers: Reader[],
   now: number,
-) {
+): Statement {
   const latest = Math.max(
     feed.last_article_at ?? 0,
     ...(parsed?.articles.map((article) => article.publishedAt ?? 0) ?? []),
   )
-  await db.run(
-    `UPDATE feeds SET failures = 0, error = NULL, fetched_at = ?, next_fetch_at = ?, etag = ?, last_modified = ?,
+  // The reader who wants this feed most often decides.
+  const wishes = readers.map(({ minutes }) => (minutes === null ? 30 : Number(minutes) || 30))
+  return {
+    sql: `UPDATE feeds SET failures = 0, error = NULL, fetched_at = ?, next_fetch_at = ?, etag = ?, last_modified = ?,
       last_article_at = ?, fetch_url = ?, title = ?, site_url = ?, description = coalesce(?, description),
       icon_url = coalesce(icon_url, ?), lang = coalesce(?, lang) WHERE id = ?`,
-    [
+    params: [
       now,
-      now + pause(latest, now, await shortestPause(db, feed.id), parsed?.ttl),
+      now + pause(latest, now, Math.min(...wishes, 1440), parsed?.ttl),
       response.headers.get('etag') ?? feed.etag,
       response.headers.get('last-modified') ?? feed.last_modified,
       latest || null,
@@ -308,7 +324,7 @@ async function saveVisit(
       parsed?.lang ?? null,
       feed.id,
     ],
-  )
+  }
 }
 
 /** Quiet feeds are visited less often, which saves traffic on both sides. */
@@ -316,14 +332,4 @@ function pause(latest: number, now: number, wish: number, ttl = 0): number {
   const age = now - latest
   const base = age > 30 * day ? 12 * 60 : age > 7 * day ? 180 : 15
   return Math.max(base, wish, Math.min(ttl, 1440)) * minute
-}
-
-/** The reader who wants this feed most often decides. */
-async function shortestPause(db: Db, id: string): Promise<number> {
-  const rows = await db.all<{ value: string | null }>(
-    `SELECT DISTINCT x.value FROM subscriptions s LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'refreshMinutes'
-      WHERE s.feed_id = ? AND s.deleted = 0`,
-    [id],
-  )
-  return Math.min(...rows.map(({ value }) => (value === null ? 30 : Number(value) || 30)), 1440)
 }

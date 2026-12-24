@@ -166,15 +166,17 @@ export function tellMuted({ hidden, back }: { hidden: number; back: number }): v
   else if (back > 0) toast(plural(back, '{n} article is back', '{n} articles are back'))
 }
 
+const looking = () => t('Looking through your articles')
+
 export function useRuleActions() {
   const run = useRun()
   return {
     async pause(rule: Rule) {
-      const result = await run('rules.save', { ...rule, enabled: !rule.enabled })
+      const result = await run('rules.save', { ...rule, enabled: !rule.enabled }, looking())
       if (result) tellMuted(result)
     },
     async remove({ id }: Rule) {
-      const result = await run('rules.remove', { id })
+      const result = await run('rules.remove', { id }, looking())
       if (result) tellMuted(result)
     },
   }

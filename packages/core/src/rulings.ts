@@ -25,7 +25,7 @@ interface Feed {
   fetched_at: number | null
 }
 
-interface Rule {
+export interface Rule {
   user_id: string
   id: string
   kind: string
@@ -35,21 +35,23 @@ interface Rule {
   outlet: string
 }
 
+/** The rules of everyone who reads this feed, or only those of one person. */
+export const rulesFor = (db: Db, feedId: string, userId?: string) =>
+  db.all<Rule>(
+    `SELECT r.user_id, r.id, r.kind, r.name, r.spec, s.folder_id, coalesce(s.title, f.title) AS outlet FROM rules r
+      JOIN subscriptions s ON s.user_id = r.user_id AND s.feed_id = ? AND s.deleted = 0 JOIN feeds f ON f.id = s.feed_id
+      WHERE r.enabled = 1 AND r.deleted = 0 ${userId ? 'AND r.user_id = ?' : ''}`,
+    userId ? [feedId, userId] : [feedId],
+  )
+
 /** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed. */
 export async function ruleStatements(
   db: Db,
   feed: Feed,
+  rules: Rule[],
   fresh: Judged[],
   now: number,
-  onlyFor?: string,
 ): Promise<Statement[]> {
-  if (fresh.length === 0) return []
-  const rules = await db.all<Rule>(
-    `SELECT r.user_id, r.id, r.kind, r.name, r.spec, s.folder_id, coalesce(s.title, f.title) AS outlet FROM rules r
-      JOIN subscriptions s ON s.user_id = r.user_id AND s.feed_id = ? AND s.deleted = 0 JOIN feeds f ON f.id = s.feed_id
-      WHERE r.enabled = 1 AND r.deleted = 0 ${onlyFor ? 'AND r.user_id = ?' : ''}`,
-    onlyFor ? [feed.id, onlyFor] : [feed.id],
-  )
   const statements: Statement[] = []
   for (const rule of rules) {
     // A damaged rule of one person must not stop the feed for everyone.
@@ -183,7 +185,8 @@ export async function rewrittenStatements(
     const { title, summary } = written.get(row.id) ?? {}
     const after = { ...before, title: title ?? row.title, text: summary ?? '', before }
     const feed = { id: feedId, fetched_at: isNews || null }
-    statements.push(...(await ruleStatements(db, feed, [after], now(), userId)))
+    const rules = await rulesFor(db, feedId, userId)
+    statements.push(...(await ruleStatements(db, feed, rules, [after], now())))
   }
   return statements
 }

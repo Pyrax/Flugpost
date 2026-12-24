@@ -1,5 +1,5 @@
 import { type Context, UserError } from './context.ts'
-import { chunk, marks, type Statement } from './db.ts'
+import { chunk, marks, runAll, type Statement } from './db.ts'
 import { completeUrl } from './feed/discover.ts'
 import { feedId, hostOf } from './feed/parse.ts'
 import { markOldRead } from './refresh.ts'
@@ -38,7 +38,7 @@ export async function subscribeAll(context: Context, feeds: NewFeed[]): Promise<
   }
   const time = now()
   const statements = [...wanted].flatMap(([id, feed]) => statementsFor(userId, id, feed, time))
-  for (const part of chunk(statements, 60)) await db.batch(part)
+  await runAll(db, statements)
   return [...wanted.keys()]
 }
 
