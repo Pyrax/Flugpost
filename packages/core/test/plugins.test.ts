@@ -137,9 +137,14 @@ test('settings of a plugin survive an update', async () => {
   const install = () =>
     client.call('plugins.install', { source: JSON.stringify(manifestOf('cite')) })
   await install()
-  await client.call('plugins.configure', { id: 'cite', values: { style: 'din' } })
+  // Both at once, as when someone types a text and taps a switch next.
+  await Promise.all(
+    [{ style: 'din' }, { short: true }].map((values) =>
+      client.call('plugins.configure', { id: 'cite', values }),
+    ),
+  )
   await install()
-  expect((await client.call('plugins.list', {}))[0]?.values).toEqual({ style: 'din' })
+  expect((await client.call('plugins.list', {}))[0]?.values).toEqual({ style: 'din', short: true })
 })
 
 test('a stranger with the same id gets neither the keys nor the memory of a plugin', async () => {

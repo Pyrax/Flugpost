@@ -12,6 +12,7 @@ import {
   pluginsKey,
 } from '../plugins.ts'
 import { readValue, saveValue } from '../settings.ts'
+import { inTurn } from '../turns.ts'
 
 export type Registry = Record<string, Command>
 
@@ -38,11 +39,6 @@ export async function installedPlugins(
     })
     return [{ ...data, commands }]
   })
-}
-
-async function write(context: Context, list: Plugin[]): Promise<void> {
-  await saveValue(context, pluginsKey, list)
-  context.changed('settings')
 }
 
 const forget = ({ db, userId }: Context, id: string) =>
@@ -230,11 +226,16 @@ async function callFor(
 /** Plugins use the full list of commands, which contains these here. The engine passes it in. */
 export const pluginCommandsOf = (registry: () => Registry) => {
   const read = (context: Context) => installedPlugins(context, registry())
-  const change = async (context: Context, id: string, changed: (plugin: Plugin) => Plugin) => {
-    const list = await read(context)
-    const next = list.map((plugin) => (plugin.id === id ? changed(plugin) : plugin))
-    await write(context, next)
-  }
+  /** The plugins are one value, and one tap can leave a text and press a switch. */
+  const change = (context: Context, next: (list: Plugin[]) => Promise<Plugin[]>) =>
+    inTurn(context, pluginsKey, async () => {
+      await saveValue(context, pluginsKey, await next(await read(context)))
+      context.changed('settings')
+    })
+  const changeOne = (context: Context, id: string, next: (plugin: Plugin) => Plugin) =>
+    change(context, async (list) =>
+      list.map((plugin) => (plugin.id === id ? next(plugin) : plugin)),
+    )
   return {
     'plugins.list': command({
       summary: 'List the installed plugins and themes',
@@ -257,21 +258,22 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       input: origin,
       async run(context, input) {
         const { main: _, ...manifest } = await load(context, input, registry())
-        const list = await read(context)
         const source = sourceOf(input)
-        const same = list.find(({ id }) => id === manifest.id)
-        const old = same && isUpdate(same, manifest, source, registry()) ? same : undefined
-        if (same && !old) await forget(context, manifest.id)
-        await write(context, [
-          ...list.filter(({ id }) => id !== manifest.id),
-          {
-            ...manifest,
-            source,
-            enabled: true,
-            values: old?.values ?? {},
-            installedAt: context.now(),
-          },
-        ])
+        await change(context, async (list) => {
+          const same = list.find(({ id }) => id === manifest.id)
+          const old = same && isUpdate(same, manifest, source, registry()) ? same : undefined
+          if (same && !old) await forget(context, manifest.id)
+          return [
+            ...list.filter(({ id }) => id !== manifest.id),
+            {
+              ...manifest,
+              source,
+              enabled: true,
+              values: old?.values ?? {},
+              installedAt: context.now(),
+            },
+          ]
+        })
         return { id: manifest.id }
       },
     }),
@@ -280,7 +282,8 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       effect: 'write',
       access: 'person',
       input: z.object({ id: z.string(), enabled: z.boolean() }),
-      run: (context, { id, enabled }) => change(context, id, (plugin) => ({ ...plugin, enabled })),
+      run: (context, { id, enabled }) =>
+        changeOne(context, id, (plugin) => ({ ...plugin, enabled })),
     }),
     'plugins.configure': command({
       summary: 'Change the settings of a plugin',
@@ -288,7 +291,10 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       access: 'person',
       input: z.object({ id: z.string(), values: installedSchema.shape.values }),
       run: (context, { id, values }) =>
-        change(context, id, (plugin) => ({ ...plugin, values: { ...plugin.values, ...values } })),
+        changeOne(context, id, (plugin) => ({
+          ...plugin,
+          values: { ...plugin.values, ...values },
+        })),
     }),
     'plugins.memory': command({
       summary: 'Read what a plugin kept',
@@ -330,8 +336,7 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       access: 'person',
       input: z.object({ id: z.string() }),
       async run(context, { id }) {
-        const others = (await read(context)).filter((plugin) => plugin.id !== id)
-        await write(context, others)
+        await change(context, async (list) => list.filter((plugin) => plugin.id !== id))
         await forget(context, id)
       },
     }),
