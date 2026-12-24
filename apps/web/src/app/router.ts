@@ -8,8 +8,6 @@ interface Entry {
   step: number
   /** Such an entry only exists so that the back button closes something on top of a page. This is the step of that page. */
   page?: number
-  /** This page took the place of the one before, whose entry is still there. Nobody goes back to that. */
-  replaces?: boolean
 }
 
 /** Lists of what came in. On a phone they are a part of Home, see Filters.tsx. */
@@ -59,6 +57,9 @@ const update = (hasMoved = false) => {
   else show()
 }
 
+/** What to do once a closed layer has given up its entry, see navigate. */
+let afterwards: (() => void) | undefined
+
 /** Called for links and for the buttons of the browser. */
 const arrive = (event: PopStateEvent | HashChangeEvent) => {
   // Some browsers move the page themselves while a finger swipes back.
@@ -74,6 +75,11 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
   }
   if (to.step === from.step) return
   entry = to
+  if (afterwards) {
+    const go = afterwards
+    afterwards = undefined
+    return go()
+  }
   isReturn = true
   let closed = false
   for (let top = layers.at(-1); top && top.step > to.step; top = layers.at(-1)) {
@@ -82,8 +88,7 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
     closed = true
   }
   // What was on top is closed already, so nobody would see that something happened.
-  const isLeftOver = from.page !== undefined && !closed && address === location.hash
-  if (to.step === from.step - 1 && (isLeftOver || (from.replaces && to.step > 0)))
+  if (from.page !== undefined && !closed && to.step === from.step - 1 && address === location.hash)
     return history.back()
   update(hasMoved)
 }
@@ -126,9 +131,14 @@ export const leavePage = (id: string) => {
 export function navigate(route: Route, { replace = false } = {}): void {
   const path = pathOf(route)
   if (path === location.hash) return
-  const { step, page, replaces } = entry
-  // What was closed on top of this page has left its entry, and that is the one that changes.
-  entry = replace ? { step, replaces: replaces || page !== undefined } : { step: step + 1 }
+  // A menu or a question that was closed has left its entry above the page. That page is the one to replace, or the back
+  // button would lead to it.
+  if (replace && entry.page !== undefined && layers.length === 0) {
+    afterwards = () => navigate(route, { replace })
+    history.go(entry.page - entry.step)
+    return
+  }
+  entry = { step: entry.step + (replace ? 0 : 1) }
   isReturn = false
   if (replace) history.replaceState(entry, '', path)
   else history.pushState(entry, '', path)
