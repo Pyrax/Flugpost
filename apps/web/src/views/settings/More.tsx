@@ -376,6 +376,7 @@ export function Data() {
 
 export const shortcuts: [string[], string][] = [
   [['j', 'k'], 'Next and previous article'],
+  [['↓', '↑'], 'Through a list without opening'],
   [['Enter'], 'Open'],
   [['Esc'], 'Back to the list'],
   [['Space'], 'Scroll, then the next article'],

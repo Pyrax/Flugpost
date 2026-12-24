@@ -33,6 +33,11 @@ export function undoLast(id = last?.id): boolean {
   return true
 }
 
+/** Keeps a change that everybody can see, so that it can be taken back without a message about it. */
+export const rememberUndo = (undo: () => void): void => {
+  last = { id: next++, undo, at: Date.now() }
+}
+
 export function toast(
   text: string,
   { tone = 'plain', undo, action }: Partial<Pick<Toast, 'tone' | 'undo' | 'action'>> = {},

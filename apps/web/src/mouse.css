@@ -1,4 +1,4 @@
-/* What only a mouse needs. */
+/* What only a mouse or a keyboard needs. */
 
 /* The buttons at the article below the mouse. */
 .pointed {
@@ -32,4 +32,13 @@
 .pointed svg {
   width: 1.05rem;
   height: 1.05rem;
+}
+
+/* The focus goes there for the keys that scroll, see app/keys.ts. */
+:is(.home, .page, .pane-scroll:not(.reader)):focus-visible {
+  outline: none;
+}
+/* The day at the top of a list lies above its rows. */
+.list .row {
+  scroll-margin-block: 2.5rem 1rem;
 }

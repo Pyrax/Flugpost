@@ -149,6 +149,19 @@ fn notify(app: AppHandle, title: &str, body: &str, path: Option<String>) -> Resu
     Ok(())
 }
 
+/// WebKit crashes when one page moves into the next while its usual way of drawing is turned off. People often do that
+/// for graphics cards of NVIDIA. The app then changes its pages without a movement.
+fn drawing_script() -> &'static str {
+    let is_off = ["WEBKIT_DISABLE_DMABUF_RENDERER", "WEBKIT_DISABLE_COMPOSITING_MODE"]
+        .iter()
+        .any(|name| env::var_os(name).is_some_and(|value| value != "0"));
+    if is_off {
+        "delete Document.prototype.startViewTransition"
+    } else {
+        ""
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
@@ -202,6 +215,7 @@ pub fn run() {
                 .min_inner_size(360.0, 480.0)
                 .visible(false)
                 .on_navigation(is_own)
+                .initialization_script(drawing_script())
                 .on_page_load(|window, load| {
                     // Started together with the computer, Flugpost stays out of the way.
                     let is_quiet = env::args().any(|arg| arg == "--hidden")

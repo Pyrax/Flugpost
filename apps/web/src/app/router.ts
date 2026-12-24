@@ -165,6 +165,11 @@ const parts = { page: '.page, .home', list: '.list > .pane-scroll', reader: '.re
 const isOpen = (box: HTMLElement) => box.checkVisibility() && !box.closest('.leaving')
 const boxOf = (part: string) =>
   [...document.querySelectorAll<HTMLElement>(parts[part as keyof typeof parts])].find(isOpen)
+/** What the keys scroll. What someone has opened stands last, after the feeds and the list. */
+export const pageBox = () =>
+  [...document.querySelectorAll<HTMLElement>('#main :is(.home, .page, .pane-scroll)')].findLast(
+    isOpen,
+  )
 
 /** A list stays where it is while its articles open one after the other. */
 function startPlaces(before: Route, after: Route): void {

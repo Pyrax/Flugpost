@@ -3,9 +3,13 @@ import { neighborOf } from '@flugpost/app/shown'
 import type { Article } from '@flugpost/core'
 import { navigate, readRoute } from '../app/router.ts'
 
+/** The one in a list or on Home that has the focus. */
+export const focused = (): string | undefined =>
+  document.activeElement?.closest<HTMLElement>(':is(.row, .story)[data-id]')?.dataset.id
+
 export const neighbor = (step: 1 | -1): string | undefined =>
   neighborOf(
-    readRoute().article,
+    readRoute().article ?? focused(),
     step,
     (id) => queries.getQueryData<Article>(['articles.get', { id }])?.publishedAt,
   )

@@ -4,22 +4,61 @@ import { queries, queryOf, useClient } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
 import { canListen, pause, speech } from '@flugpost/app/speech'
-import { toast, undoLast } from '@flugpost/app/toast'
+import { rememberUndo, toast, undoLast } from '@flugpost/app/toast'
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { useArticleActions } from '../reading/actions.ts'
 import { noteEditor } from '../reading/Reader.tsx'
 import { sendTo } from '../reading/SendTo.tsx'
-import { openNeighbor } from '../reading/shown.ts'
+import { focused, openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder } from '../reading/Tree.tsx'
 import { openFeeds } from '../reading/trouble.tsx'
 import { closeChat } from '../views/Chat.tsx'
 import { platform } from './platform.ts'
-import { goBack, isList, navigate, type Route, useRoute } from './router.ts'
+import { goBack, isList, navigate, pageBox, type Route, useRoute } from './router.ts'
+
+/** Whether a field takes this key itself. A switch only takes those that change it. */
+const needsKey = (field: HTMLElement, key: string) =>
+  field.isContentEditable ||
+  (field.matches('input:is([type="checkbox"], [type="radio"], [type="range"])')
+    ? key === ' ' || key.startsWith('Arrow')
+    : field.matches('input, textarea, select'))
+
+/** What waits for an answer and gets the keys until then. */
+const asking = 'dialog[open], [popover]:popover-open:not(.toasts)'
+
+const nameOf = ({ key, ctrlKey, metaKey, altKey }: KeyboardEvent) =>
+  `${ctrlKey || metaKey ? 'Ctrl+' : altKey ? 'Alt+' : ''}${key === ' ' ? 'Space' : key}`
+
+const scrolling = new Set(['PageDown', 'PageUp', 'Home', 'End', 'ArrowDown', 'ArrowUp', ' '])
+
+/** Each page scrolls inside of itself, and a browser scrolls only what has the focus. So it goes there first. */
+function focusPage({ key, target }: KeyboardEvent): void {
+  if (!scrolling.has(key) || !(target instanceof HTMLElement) || needsKey(target, key)) return
+  const isOutside = target.matches('body, #main') || target.closest('.top, .row[aria-current]')
+  if (!isOutside || (key === ' ' && target.closest('button, a'))) return
+  const page = pageBox()
+  if (!page || document.querySelector(asking)) return
+  page.tabIndex = Math.max(page.tabIndex, -1)
+  page.focus({ preventScroll: true })
+}
+
+/** Goes through the rows of a list without opening one. */
+function focusRow(event: KeyboardEvent, step: 1 | -1): void {
+  const rows = [...document.querySelectorAll<HTMLElement>('.list .row')]
+  const at = rows.findIndex((row) => row === document.activeElement)
+  if (at < 0 && document.querySelector('.reader')) return
+  const isInSight = (row: HTMLElement) => row.getBoundingClientRect().bottom > 160
+  const next = at < 0 ? rows.find(isInSight) : rows[at + step]
+  if (!next) return
+  event.preventDefault()
+  next.focus({ preventScroll: true })
+  next.scrollIntoView({ block: 'nearest' })
+}
 
 /**
- * Keys that work anywhere, except while typing. Two keys in a row are written as "g h". Those with Ctrl or Alt belong to
- * the window, also while typing.
+ * Keys that work anywhere, except while typing. Two keys in a row are written as "g h". Those with Ctrl or Alt and
+ * the ones like F5 belong to the window, also while typing.
  */
 function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void {
   const latest = useRef(bindings)
@@ -29,16 +68,13 @@ function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void
     let timer: ReturnType<typeof setTimeout> | undefined
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
-      const held = event.ctrlKey || event.metaKey ? 'Ctrl+' : event.altKey ? 'Alt+' : ''
-      if (held) {
-        const run = latest.current[held + event.key]
+      const key = nameOf(event)
+      if (/^(Ctrl\+|Alt\+|F\d)/.test(key)) {
+        const run = latest.current[key]
         if (run) event.preventDefault()
         return run?.(event)
       }
-      const target = event.target as HTMLElement
-      if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
-      if (document.querySelector('dialog[open], [popover]:popover-open:not(.toasts)')) return
-      const key = event.key === ' ' ? 'Space' : event.key
+      if (needsKey(event.target as HTMLElement, event.key) || document.querySelector(asking)) return
       const both = before && latest.current[`${before} ${key}`]
       const run = both || latest.current[key]
       before = both ? '' : key
@@ -48,8 +84,10 @@ function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void
       }, 900)
       if (run) run(event)
     }
+    addEventListener('keydown', focusPage, { capture: true })
     addEventListener('keydown', onKey)
     return () => {
+      removeEventListener('keydown', focusPage, { capture: true })
       removeEventListener('keydown', onKey)
       clearTimeout(timer)
     }
@@ -84,9 +122,7 @@ export function useShortcuts(help: () => void) {
   const actions = useArticleActions()
   const refresh = useRefresh(openFeeds)
   /** The open article, or the one that has the focus in a list. */
-  const here = () =>
-    route.article ??
-    document.activeElement?.closest<HTMLElement>(':is(.row, .story)[data-id]')?.dataset.id
+  const here = () => route.article ?? focused()
   const article = async () => {
     const id = here()
     if (!id) return undefined
@@ -112,13 +148,17 @@ export function useShortcuts(help: () => void) {
     )
   }
   const search = () => {
-    flushSync(() => navigate({ view: 'search' }))
-    document.getElementById('search')?.focus()
+    const field = () => document.querySelector<HTMLInputElement>('#search')
+    // On the page of the search, the words stay and can be changed.
+    if (!field()?.checkVisibility()) flushSync(() => navigate({ view: 'search' }))
+    field()?.select()
   }
   useKeys({
     ...windowKeys(() => void refresh(), search),
     j: () => openNext(1),
     k: () => openNext(-1),
+    ArrowDown: (event) => focusRow(event, 1),
+    ArrowUp: (event) => focusRow(event, -1),
     ArrowRight: () => route.article && openNeighbor(1),
     ArrowLeft: () => route.article && openNeighbor(-1),
     Escape: () => {
@@ -129,11 +169,13 @@ export function useShortcuts(help: () => void) {
       const box = document.querySelector('.reader')
       if (!box || (event.target as HTMLElement).closest('button, a, summary')) return
       event.preventDefault()
+      const page = box.clientHeight * 0.85
+      if (event.shiftKey) return box.scrollBy({ top: -page, behavior: 'smooth' })
       const isEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4
       const more = box.querySelector<HTMLButtonElement>('[data-whole]')
       if (isEnd && more) more.click()
       else if (isEnd) openNext(1)
-      else box.scrollBy({ top: box.clientHeight * 0.85, behavior: 'smooth' })
+      else box.scrollBy({ top: page, behavior: 'smooth' })
     },
     n: (event) => {
       event.preventDefault()
@@ -142,7 +184,9 @@ export function useShortcuts(help: () => void) {
     o: () => sendTo.set(here()),
     m: async () => {
       const now = await article()
-      if (now) await actions.readStory(now, !now.read)
+      if (!now) return
+      await actions.readStory(now, !now.read)
+      rememberUndo(() => void actions.readStory(now, now.read))
     },
     s: async () => {
       const now = await article()

@@ -68,17 +68,25 @@ export function Pointed() {
     // The keyboard has a key for each of them, and a mouse that clicks here leaves the focus where it was.
     <div
       ref={bar}
+      role="toolbar"
+      aria-label={t('Article')}
       className="pointed"
       data-corner={place?.corner}
       hidden={!article}
       style={place && { right: place.right, top: place.y }}
-      onPointerDown={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
     >
       {(['read', 'bookmark'] as const).map((name) => {
         const { label, icon, run } = actions[name] ?? {}
         return (
-          <button key={name} type="button" tabIndex={-1} aria-label={label} title={label} onClick={run}>
+          <button
+            key={name}
+            type="button"
+            tabIndex={-1}
+            aria-label={label}
+            title={label}
+            onClick={run}
+          >
             {icon}
           </button>
         )
