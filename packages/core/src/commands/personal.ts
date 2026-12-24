@@ -30,8 +30,8 @@ const home = command({
       WHERE user_id = ? AND key = '${visitKey}')`
     const mine = `FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id WHERE ifnull(m.muted, 0) = 0`
-    // A feed that was just added brings its past along, which is not news.
-    const isNew = '(a.fetched_at > s.added_at + 60000 OR a.published_at > v.since)'
+    // A feed that was just added brings its past along, which is not news, and neither is anything two days older.
+    const isNew = `(a.fetched_at > s.added_at + 60000 OR a.published_at > v.since) AND a.published_at > v.since - ${2 * day}`
     const [unread, counts, stories] = await Promise.all([
       first<{ count: number }>(
         db,

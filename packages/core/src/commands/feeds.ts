@@ -31,6 +31,7 @@ export interface Feed {
   isGone: boolean
   /** Not visited or listed until the person brings it back. */
   isAside: boolean
+  addedAt: number
   fetchedAt: number | null
   lastArticleAt: number | null
   options: FeedOptions
@@ -40,7 +41,6 @@ type FeedAnswer = Omit<Feed, 'options' | 'isGone' | 'isAside'> & {
   options: string
   isAside: number
   failures: number
-  addedAt: number
 }
 
 export interface Folder {
@@ -103,11 +103,11 @@ const list = command({
     ])
     const known = new Set(folders.map((folder) => folder.id))
     const newest = Math.max(0, ...rows.map(({ fetchedAt }) => fetchedAt ?? 0))
-    const all = rows.map(({ failures, addedAt, ...row }): Feed => {
+    const all = rows.map(({ failures, ...row }): Feed => {
       const { aside: _, ...chosen } = JSON.parse(row.options)
       return {
         ...row,
-        isGone: isGone({ ...row, failures, addedAt }, newest),
+        isGone: isGone({ ...row, failures }, newest),
         isAside: row.isAside === 1,
         folderId: row.folderId && known.has(row.folderId) ? row.folderId : null,
         options: chosen,
