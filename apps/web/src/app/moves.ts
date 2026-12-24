@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { glide, settle, veil } from './glide.ts'
 import { isNarrow } from './platform.ts'
 import { cameBack, isHome, pathOf, type Route, setMover } from './router.ts'
+import { drawn, wait } from './wait.ts'
 
 /** Its WebView needs movements of its own, see glide.ts. */
 const isAndroid = () => document.documentElement.dataset.shell === 'android'
@@ -67,8 +68,11 @@ function cutOf(element: HTMLElement | undefined): string {
   return `inset(${part(seen.top - top)} 0 ${part(bottom - seen.bottom)})`
 }
 
-/** Milliseconds that a tap may take until the next page is there. A slow page shows itself how far it is. */
-const patience = 400
+/**
+ * Milliseconds that a tap may take until the next page is there. A slow page shows itself how far it is. The Android app
+ * has everything on the phone, so it is there soon, and an empty page before it would only flash.
+ */
+const patience = () => (isAndroid() ? 1000 : 400)
 let latest = 0
 
 /** What moves in by itself is in its place at once. The depth of the pictures follows the page and not the clock. */
@@ -81,7 +85,6 @@ export function finishMoves(part: Element | null | undefined): void {
 
 const isStill = () =>
   matchMedia('(prefers-reduced-motion: reduce)').matches || !('startViewTransition' in document)
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 /** Changes the page in one soft step. `ready` tells what it still needs then, and the old one stays for so long. */
 export function softly(change: () => void, ready?: () => Promise<unknown>): void {
@@ -114,7 +117,7 @@ async function move(
   const isPair =
     before.view === after.view && before.id === after.id && Boolean(before.article) !== isOpening
   if (waiting) {
-    await Promise.race([waiting, wait(patience)])
+    await Promise.race([waiting, wait(patience())])
     if (turn !== latest) return
   }
   if (isSwitch(before, after)) return softly(show)
@@ -143,8 +146,8 @@ async function move(
   const measure = () => root.style.setProperty('--cut-to', cutOf(to?.element))
   const measureTwice = () => {
     measure()
-    // What moves with the page gets into its place two frames later.
-    requestAnimationFrame(() => requestAnimationFrame(measure))
+    // What moves with the page gets into its place a little later.
+    void drawn().then(measure)
   }
   transition.ready.then(measureTwice, () => {})
   await transition.finished.catch(() => {})

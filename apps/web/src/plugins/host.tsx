@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { asData } from '../app/photos.ts'
 import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
+import { wait } from '../app/wait.ts'
 import { Button, Empty, saveFile, toClipboard } from '../ui/index.tsx'
 
 /** What people type as an address, made complete, so that code can add a path to it. */
@@ -230,7 +231,7 @@ async function runHidden(
   const connection = connect(frame, plugin, client, place, payload)
   document.body.append(frame)
   try {
-    await Promise.race([connection.isDone, new Promise((resolve) => setTimeout(resolve, 60_000))])
+    await Promise.race([connection.isDone, wait(60_000)])
   } finally {
     connection.close()
     frame.remove()

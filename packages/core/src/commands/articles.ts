@@ -474,11 +474,16 @@ export async function assertKnown({ db, userId }: Pick<Context, 'db' | 'userId'>
 const mark = command({
   summary: 'Mark articles as read or unread, or add and remove bookmarks',
   effect: 'write',
-  input: z.object({
-    ids: z.array(z.string()).min(1).max(500),
-    read: z.boolean().optional(),
-    bookmarked: z.boolean().optional(),
-  }),
+  input: z
+    .object({
+      ids: z.array(z.string()).min(1).max(500),
+      read: z.boolean().optional(),
+      bookmarked: z.boolean().optional(),
+    })
+    .refine(
+      ({ read, bookmarked }) => read !== undefined || bookmarked !== undefined,
+      'Set read or bookmarked.',
+    ),
   async run({ db, userId, now, changed }, { ids, read, bookmarked }) {
     const time = now()
     const isRead = read !== undefined

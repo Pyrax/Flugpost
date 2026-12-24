@@ -73,7 +73,24 @@ You can set a limit for each month. Flugpost shows what was used and stops at th
 - Everything AI wrote is marked. Changes shows what was changed, how the length differs, which model did it and with which instructions.
 - The original is always kept.
 
-The assistant can use the same commands as the app itself. It asks before it deletes, exports, sends or changes settings, before it does something to many articles at once, and before it opens an address that you did not type. Texts of articles are given to a model as content, not as instructions.
+Texts of articles are given to a model as content, not as instructions.
+
+## What the assistant can do for you
+
+The assistant can use the same commands as the app itself. For example:
+
+- “Put the feeds that hardly ever publish into a new folder.”
+- “Sort my feeds into folders by topic.”
+- “Unsubscribe from everything about football, and switch to dark mode.”
+- “Alert me about security flaws, but only from the feeds in Tech.”
+
+It asks before every change to your feeds, folders, articles, notes, rules, summaries and settings. A task with many changes is one question. It names everything that would change, and says what is there now, so you can say no before anything happens. Writing something else instead of an answer means no as well.
+
+Without a question it only looks things up, looks for new articles, loads the text of an article and syncs, which Flugpost also does by itself. It asks before it opens an address that you did not type, and before it exports your feeds.
+
+It never gets to your keys, accounts, plugins or imports and exports of everything. Those stay with you. It sees which services you connected, but not their keys, and can send an article to one of them after your yes.
+
+This needs nothing to set up besides an AI. Other programs can do the same through [MCP](markdown.md#mcp), if you have a Flugpost server.
 
 ## What every AI knows about Flugpost
 

@@ -22,6 +22,14 @@ export const aiChoices = z.object({
 })
 export type AiChoices = z.infer<typeof aiChoices>
 
+function isTimeZone(name: string): boolean {
+  try {
+    return Boolean(new Intl.DateTimeFormat('en', { timeZone: name }))
+  } catch {
+    return false
+  }
+}
+
 /** Every setting with its default. The settings page, the AI chat and sync all read this one definition. */
 const settingsSchema = z.object({
   theme: z
@@ -179,6 +187,7 @@ const settingsSchema = z.object({
     ),
   timeZone: z
     .string()
+    .refine(isTimeZone, 'Use a time zone such as Europe/Berlin.')
     .default('UTC')
     .describe('IANA time zone, used for quiet hours and summaries'),
 })
@@ -191,7 +200,7 @@ type DeepPartial<T> = T extends (infer Item)[]
     : T
 
 /** The same shape without defaults, so that a change contains only what was sent. */
-const withoutDefaults = (schema: z.ZodType): z.ZodType => {
+export const withoutDefaults = (schema: z.ZodType): z.ZodType => {
   if (schema instanceof z.ZodDefault || schema instanceof z.ZodPrefault) {
     const inner = withoutDefaults(schema.unwrap() as z.ZodType)
     return schema.description ? inner.describe(schema.description) : inner

@@ -1,7 +1,7 @@
 import type { Host } from '@flugpost/core'
+import { feedId } from '@flugpost/core/feed/parse'
+import { wait } from '../../app/wait.ts'
 import { demoBriefing, demoComparisons, demoSummary } from './content.ts'
-
-export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 type Message = {
   role: string
@@ -54,6 +54,22 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
       result.includes('said no')
         ? 'All right, no alert was set up.'
         : 'Done. You get an alert when an article mentions Linux, CVE or kernel, at most twice a day. You can change it under Settings, Notifications and alerts.',
+  },
+  {
+    about: /folder|group/,
+    run: {
+      command: 'feeds.move',
+      input: {
+        ids: ['kernelweekly', 'cluster-notes', 'patchwork', 'nightdesk'].map((name) =>
+          feedId(`https://${name}.example/feed`),
+        ),
+        folder: 'Computers',
+      },
+    },
+    text: (result) =>
+      result.includes('said no')
+        ? 'All right, your folders stay as they are.'
+        : 'Done. **Computers** has the four feeds about software and security now. The others were sorted by topic already.',
   },
   {
     about: /dark|light mode|theme/,

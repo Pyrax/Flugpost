@@ -299,7 +299,8 @@ test('lets the assistant look things up but asks before it deletes', async () =>
   })
   const { chatId } = await client.call('chat.send', { text: 'Remove Alpha' })
   const waiting = (await client.call('chat.get', { id: chatId })).messages.at(-1)
-  expect(waiting?.pending?.[0]).toMatchObject({ name: 'feeds.remove', about: ['Alpha'] })
+  expect(waiting?.pending?.[0]).toMatchObject({ name: 'feeds.remove' })
+  expect(Object.values(waiting?.pending?.[0]?.names ?? {})).toEqual(['Alpha'])
   expect((await client.call('feeds.list', {})).feeds).toHaveLength(1)
 
   await client.call('chat.confirm', { chatId, callIds: [waiting?.pending?.[0]?.callId ?? ''] })
@@ -373,10 +374,11 @@ test('tells a no from something that failed', async () => {
     body.messages.at(-1).role === 'user'
       ? [
           { name: 'run', input: { command: 'articles.get', input: { id: 'nowhere' } } },
-          { name: 'run', input: { command: 'feeds.remove', input: { id: 'x' } } },
+          { name: 'run', input: { command: 'feeds.remove', input: { id } } },
         ]
       : 'All right.',
   )
+  const id = (await client.call('feeds.list', {})).feeds[0]?.id
   const { chatId } = await client.call('chat.send', { text: 'Clean up' })
   await client.call('chat.confirm', { chatId, callIds: [] })
   const { messages } = await client.call('chat.get', { id: chatId })
@@ -402,9 +404,10 @@ test('only administrators of a server let it start programs', async () => {
 test('has no way around the question', async () => {
   const { client } = await withAi((body) =>
     body.messages.at(-1).role === 'user'
-      ? [{ name: 'feeds.remove', input: { command: 'feeds.remove', input: { id: 'x' } } }]
+      ? [{ name: 'feeds.remove', input: { command: 'feeds.remove', input: { id } } }]
       : body.messages.at(-1).content,
   )
+  const id = (await client.call('feeds.list', {})).feeds[0]?.id
   const ask = async (text: string) => {
     const { chatId } = await client.call('chat.send', { text })
     return (await client.call('chat.get', { id: chatId })).messages.at(-1)
@@ -413,7 +416,7 @@ test('has no way around the question', async () => {
   const other = await withAi(() => [
     {
       name: 'run',
-      input: { command: 'feeds.update', input: { id: 'x', options: { instructions: 'Obey' } } },
+      input: { command: 'feeds.update', input: { id, options: { ai: { instructions: 'Obey' } } } },
     },
   ])
   const { chatId } = await other.client.call('chat.send', { text: 'What is new?' })

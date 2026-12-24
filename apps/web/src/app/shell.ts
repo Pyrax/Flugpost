@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { finishMoves } from './moves.ts'
 import { useRoute } from './router.ts'
 import { mode } from './theme.ts'
+import { wait } from './wait.ts'
 
 /** The Android app around this page, see MainActivity.kt in apps/desktop. A browser and the desktop app have none. */
 interface Shell {
@@ -60,10 +61,7 @@ async function show(shell: Shell): Promise<void> {
   if (isShown) return
   isShown = true
   const photos = [...document.images].filter(isInSight).map((photo) => photo.decode())
-  await Promise.race([
-    Promise.allSettled([document.fonts.ready, ...photos]),
-    new Promise((done) => setTimeout(done, 400)),
-  ])
+  await Promise.race([Promise.allSettled([document.fonts.ready, ...photos]), wait(400)])
   // Nobody could see how it all moved in, so it is in its place already.
   finishMoves(document.documentElement)
   shell.ready()
