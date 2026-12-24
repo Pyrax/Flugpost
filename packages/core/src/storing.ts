@@ -2,6 +2,7 @@ import { breathe } from './breathe.ts'
 import { teaserWords } from './content/whole.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, marks, runAll, type Statement } from './db.ts'
+import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { hashId, realId } from './id.ts'
@@ -63,12 +64,13 @@ export async function compareArticles(
     }),
   )
   await keepOldIds(db, feed, incoming)
+  const undated = incoming.filter((_, index) => !parsed.articles[index]?.publishedAt)
+  const ids = undated.map(({ id }) => id)
   const [changes, rules] = await Promise.all([
     compare(db, feed, incoming, now, round),
     rulesFor(db, feed.id),
   ])
-  const undated = incoming.filter((_, index) => !parsed.articles[index]?.publishedAt)
-  return { ...changes, undated: undated.map(({ id }) => id), rules, lang: parsed.lang }
+  return { ...changes, undated: ids, rules, lang: parsed.lang }
 }
 
 /**
@@ -132,12 +134,14 @@ interface Known {
  * has here. Returns what is known about these.
  */
 async function recognize(db: Db, feed: Target, incoming: Incoming[], strange: Incoming[]) {
+  // A page has at best the dates of some articles. But there the link was the id.
+  const needsDate = !isPage(feed.url)
   const lists = await Promise.all(
     chunk(strange).map((part) =>
       db.all<Known & { publishedAt: number }>(
         `SELECT id, title, excerpt, content, feed_id AS feedId, url, published_at AS publishedAt FROM articles
-          WHERE feed_id = ? AND url IS NOT NULL AND published_at IN (${marks(part.length)})`,
-        [feed.id, ...part.map(({ publishedAt }) => publishedAt)],
+          WHERE feed_id = ? AND url IS NOT NULL AND ${needsDate ? 'published_at' : 'title'} IN (${marks(part.length)})`,
+        [feed.id, ...part.map(({ publishedAt, title }) => (needsDate ? publishedAt : title))],
       ),
     ),
   )
@@ -145,7 +149,7 @@ async function recognize(db: Db, feed: Target, incoming: Incoming[], strange: In
   const others = lists.flat().filter(({ id }) => !listed.has(id))
   // The place on the website stays the same, also when the website has another name.
   const keyOf = ({ url, title, publishedAt }: Pick<Incoming, 'url' | 'title' | 'publishedAt'>) =>
-    url && `${publishedAt} ${url.replace(/^\w+:\/\/[^/]*/, '')} ${title}`
+    url && `${needsDate && publishedAt} ${url.replace(/^\w+:\/\/[^/]*/, '')} ${title}`
   const known = new Map(others.map((article) => [keyOf(article), article]))
   return strange.flatMap((article) => {
     const old = article.url && known.get(keyOf(article))

@@ -95,11 +95,12 @@ test('finds the feed behind a website and explains what went wrong', async () =>
 test('follows a redirect at every visit, and reads links from where it leads', async () => {
   const village = '<h2><a href="news/1234">What the village talks about</a></h2>'
   const page = [1, 2, 3].map((number) => village.replace('1234', `story-${number}`)).join('')
-  const { client } = await setup({}, {}, (url) =>
+  let home = 'https://village.example/de/'
+  const { client, engine, pass } = await setup({}, {}, (url) =>
     url === alpha
       ? redirected('https://files.example/feed?key=1', pages()[alpha])
       : url.startsWith('https://village.example/')
-        ? redirected('https://village.example/de/', page)
+        ? redirected(home, page)
         : undefined,
   )
   const { id } = await client.call('feeds.add', { url: alpha })
@@ -107,8 +108,18 @@ test('follows a redirect at every visit, and reads links from where it leads', a
   await client.call('feeds.remove', { id })
 
   await client.call('feeds.add', { url: 'village.example' })
-  const { articles } = await client.call('articles.list', {})
-  expect(articles[0]?.url).toBe('https://village.example/de/news/story-1')
+  const state = async () => {
+    const { articles } = await client.call('articles.list', {})
+    return [articles.length, articles[0]?.url, articles[0]?.read]
+  }
+  expect(await state()).toEqual([3, 'https://village.example/de/news/story-1', false])
+
+  // It is the same article when the website moves.
+  await client.call('articles.markAllRead', {})
+  home = 'https://www.village.example/de/'
+  pass(60)
+  await engine.tick()
+  expect(await state()).toEqual([3, 'https://www.village.example/de/news/story-1', true])
 })
 
 test('knows the feeds of sites that hide them', async () => {
