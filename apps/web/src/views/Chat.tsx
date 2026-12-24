@@ -14,7 +14,7 @@ import { useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
-import { ArrowUp, Check, History, Maximize2, Plus, Trash2, X } from 'lucide-react'
+import { ArrowUp, Check, History, Maximize2, Plus, Square, Trash2, X } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Confirm } from '../app/parts.tsx'
 import { isTouch, useNarrow } from '../app/platform.ts'
@@ -38,6 +38,7 @@ function Chat({ page }: { page?: boolean }) {
     { enabled: Boolean(about) },
   )
   const send = useSend()
+  const run = useRun()
   const text = draft.use()
   const talk = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -161,15 +162,29 @@ function Chat({ page }: { page?: boolean }) {
               }
             }}
           />
-          <Button
-            look="solid"
-            type="submit"
-            aria-label={t('Send')}
-            disabled={!text.trim() || isBusy}
-            className="!px-2.5"
-          >
-            <ArrowUp className="size-5" />
-          </Button>
+          {isBusy ? (
+            <Button
+              key="stop"
+              look="solid"
+              aria-label={t('Stop')}
+              disabled={!chatId}
+              className="!px-2.5"
+              // The second half of a double click on Send does not mean this.
+              onClick={({ detail }) => detail < 2 && void run('chat.stop', { id: chatId ?? '' })}
+            >
+              <Square className="size-5 scale-75 fill-current" />
+            </Button>
+          ) : (
+            <Button
+              look="solid"
+              type="submit"
+              aria-label={t('Send')}
+              disabled={!text.trim()}
+              className="!px-2.5"
+            >
+              <ArrowUp className="size-5" />
+            </Button>
+          )}
         </div>
       </form>
     </div>

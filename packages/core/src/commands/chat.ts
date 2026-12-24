@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { type Chat, confirm, readChat, send } from '../ai/chat.ts'
+import { type Chat, confirm, readChat, send, stop } from '../ai/chat.ts'
 import { type Command, command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 
@@ -50,12 +50,20 @@ export const chatCommandsOf = (registry: () => Record<string, Command>) => ({
     input: z.object({ chatId: z.string(), callIds: z.array(z.string()) }),
     run: (context, { chatId, callIds }) => confirm(context, registry(), chatId, callIds),
   }),
+  'chat.stop': command({
+    summary: 'Stop the answer that the assistant writes. What it has written so far stays.',
+    effect: 'write',
+    access: 'person',
+    input: z.object({ id: z.string() }),
+    run: async ({ userId }, { id }) => stop(userId, id),
+  }),
   'chat.remove': command({
     summary: 'Delete a chat',
     effect: 'danger',
     access: 'person',
     input: z.object({ id: z.string() }),
     async run({ db, userId, changed }, { id }) {
+      stop(userId, id)
       await db.batch([
         {
           sql: 'DELETE FROM chat_messages WHERE chat_id IN (SELECT id FROM chats WHERE id = ? AND user_id = ?)',

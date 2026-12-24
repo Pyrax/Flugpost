@@ -421,6 +421,57 @@ test('takes a question back that got no answer, so that it can be asked again', 
   expect(messages.map(({ text }) => text)).toEqual(['Hi', 'Hello.'])
 })
 
+test('stops an answer and keeps what is written so far, also for a chat that gets deleted', async () => {
+  let words: string[] = []
+  const ended: string[] = []
+  const { client, engine } = await setup(
+    {},
+    {
+      fetch: async (url, init) => {
+        if (url.endsWith('/models')) return Response.json({ data: [{ id: 'small' }] })
+        // It never comes to an end by itself.
+        const body = new ReadableStream({
+          start(stream) {
+            for (const content of words) {
+              const line = `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`
+              stream.enqueue(new TextEncoder().encode(line))
+            }
+          },
+        })
+        init?.signal?.addEventListener('abort', () => ended.push(words.join('')))
+        return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
+      },
+    },
+  )
+  await client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1' })
+  const during = async (next: string[], then: (id: string) => Promise<unknown>) => {
+    words = next
+    let heard = ''
+    const stop = engine.subscribe((event) => {
+      if (event.type !== 'chat') return
+      heard += event.text
+      if (heard !== words.join('')) return
+      stop()
+      setTimeout(() => void then(event.chatId))
+    })
+    return (await client.call('chat.send', { text: 'Tell me' })).chatId
+  }
+  const textsOf = async (id: string) =>
+    (await client.call('chat.get', { id })).messages.map(({ text }) => text)
+  const end = (id: string) => client.call('chat.stop', { id })
+  expect(await textsOf(await during(['One ', 'two'], end))).toEqual(['Tell me', 'One two'])
+  expect(await textsOf(await during([], end))).toEqual(['Tell me', 'You stopped this answer.'])
+  // A second question in the same chat, while the first one still gets its answer.
+  const both = await during(['Three'], async (id) => {
+    setTimeout(() => void end(id), 20)
+    await client.call('chat.send', { chatId: id, text: 'And this?' })
+  })
+  await expect.poll(() => textsOf(both)).toEqual(['Tell me', 'Three', 'And this?', 'Three'])
+  const gone = await during(['Four'], (id) => client.call('chat.remove', { id }))
+  await expect(textsOf(gone)).rejects.toThrow('no longer exists')
+  expect(ended).toEqual(['One two', '', 'Three', 'Three', 'Four'])
+})
+
 test('only administrators of a server let it start programs', async () => {
   const ran: string[] = []
   const runProgram: Host['runProgram'] = async (program) => {

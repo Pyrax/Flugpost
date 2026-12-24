@@ -42,7 +42,14 @@ export function ask(system: System, target: Model, question: Question): Promise<
     }
     wait()
   })
-  const { onText } = question
+  const { onText, signal } = question
+  signal?.throwIfAborted()
+  const stopped = new Promise<never>((_, reject) => {
+    signal?.addEventListener('abort', () => {
+      reject(signal.reason)
+      ending.abort()
+    })
+  })
   const asked: Question = {
     ...question,
     // Added here and not where the instructions are written, because people can read those beside a text.
@@ -51,9 +58,8 @@ export function ask(system: System, target: Model, question: Question): Promise<
     onSign: () => ending.signal.aborted || wait(),
     signal: ending.signal,
   }
-  return Promise.race([askOne[target.provider.kind](system, target, asked), tooLong]).finally(() =>
-    clearTimeout(timer),
-  )
+  const answer = askOne[target.provider.kind](system, target, asked)
+  return Promise.race([answer, tooLong, stopped]).finally(() => clearTimeout(timer))
 }
 
 /** Asks the model a person chose for a job, within their monthly limit, and records what it used. */

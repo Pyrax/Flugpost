@@ -12,7 +12,7 @@ import { newId } from '../id.ts'
 import { assertOpen, runForOthers, withoutHidden } from '../mail/privacy.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { guide } from './about.ts'
-import { type Message, noUse, parseJson, type Tool, type ToolCall } from './answer.ts'
+import { type Answer, type Message, noUse, parseJson, type Tool, type ToolCall } from './answer.ts'
 import { askFor } from './ask.ts'
 import {
   chatCommands,
@@ -134,8 +134,9 @@ async function append(
   const time = context.now()
   await context.db.batch([
     {
-      sql: 'INSERT INTO chat_messages (id, chat_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)',
-      params: [id, chatId, message.role, JSON.stringify(message), time],
+      // Someone may have deleted the chat while the answer was on its way.
+      sql: 'INSERT INTO chat_messages (id, chat_id, role, content, created_at) SELECT ?, id, ?, ?, ? FROM chats WHERE id = ?',
+      params: [id, message.role, JSON.stringify(message), time, chatId],
     },
     { sql: 'UPDATE chats SET updated_at = ? WHERE id = ?', params: [time, chatId] },
   ])
@@ -260,7 +261,30 @@ async function settle(
   return true
 }
 
+/** The answers that the assistant is at work on. A chat can have two, when someone asks for a comparison meanwhile. */
+const working = new Set<{ userId: string; chatId: string; end: AbortController }>()
+
+/** What it has written so far stays. */
+export function stop(userId: string, chatId: string): void {
+  for (const work of working) if (work.userId === userId && work.chatId === chatId) work.end.abort()
+}
+
 async function think(context: Context, registry: Registry, chatId: string): Promise<void> {
+  const work = { userId: context.userId, chatId, end: new AbortController() }
+  working.add(work)
+  try {
+    await takeSteps(context, registry, chatId, work.end.signal)
+  } finally {
+    working.delete(work)
+  }
+}
+
+async function takeSteps(
+  context: Context,
+  registry: Registry,
+  chatId: string,
+  signal: AbortSignal,
+): Promise<void> {
   const settings = await readSettings(context.db, context.userId)
   const chat = await first<{ articleId: string | null }>(
     context.db,
@@ -274,16 +298,19 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
     const messages = trim(await withoutHidden(context, await readStored(context, chatId)))
     const typed = typedIn(messages)
     const messageId = newId(context.now())
-    const say = (text: string) =>
+    let said = ''
+    const say = (text: string) => {
+      said += text
       context.emit({ type: 'chat', chatId, messageId, text, userId: context.userId })
+    }
     say('')
-    const answer = await askFor(context, context.userId, 'chat', 'chat', {
-      system,
-      messages,
-      tools,
-      maxTokens: 4000,
-      onText: say,
-    })
+    const question = { system, messages, tools, maxTokens: 4000, onText: say, signal }
+    const answer = await askFor(context, context.userId, 'chat', 'chat', question).catch(
+      (error): Pick<Answer, 'text' | 'calls' | 'raw'> => {
+        if (!signal.aborted) throw error
+        return { text: said.trim() ? said : 'You stopped this answer.', calls: [] }
+      },
+    )
     const pending = await questionsIn(context, registry, answer.calls, typed)
     const message: Stored = {
       role: 'assistant',
