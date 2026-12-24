@@ -181,6 +181,8 @@ export const migrations: string[][] = [
     `CREATE INDEX articles_with_gaps ON articles (published_at)
       WHERE looked_up = 0 AND (image_url IS NULL OR image_small = 1 OR excerpt = '')`,
   ],
+  // AI had only what the feed sent when it wrote the content. The website may have more by now.
+  ['ALTER TABLE ai_texts ADD COLUMN content_is_start INTEGER NOT NULL DEFAULT 0'],
 ]
 
 export async function migrate(db: Db): Promise<void> {
