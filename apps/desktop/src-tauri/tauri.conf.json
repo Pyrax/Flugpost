@@ -21,6 +21,10 @@
     "longDescription": "An open-source RSS reader with summaries, alerts and an AI of your choice.",
     "homepage": "https://github.com/Pyrax/Flugpost",
     "license": "MIT",
+    "linux": {
+      "deb": { "recommends": ["speech-dispatcher"] },
+      "rpm": { "recommends": ["speech-dispatcher"] }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { useEffect } from 'react'
 import { usePlugins } from '../plugins/host.tsx'
+import { CheckNow } from '../reading/trouble.tsx'
 import { Count, IconButton } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { useAlertCount } from './alerts.ts'
@@ -69,6 +70,7 @@ export function Top({ route }: { route: Route }) {
             <span className="absolute end-1.5 top-1.5 size-2.5 rounded-full bg-scene-accent" />
           </IconButton>
         )}
+        <CheckNow className="check-all" />
         <IconButton label={t('Search')} shortcut="/" onClick={() => navigate({ view: 'search' })}>
           <Search className="size-[1.2rem]" />
         </IconButton>
