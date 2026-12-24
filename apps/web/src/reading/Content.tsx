@@ -25,6 +25,9 @@ const render = (nodes: Node[], options: Options): ReactNode =>
 
 const roomFor = (cell: Node[]) => (toText(cell).length > 30 ? 'sentence' : undefined)
 
+/** What has a sign, a line or its beginning at one side. In an article of the other direction, it is on the other one. */
+const sided = new Set<Element['tag']>(['ul', 'ol', 'blockquote', 'pre'])
+
 /** Links to a place in the same article lead there, see jumps.ts. */
 function renderLink({ href, goal, id, lang }: Element, inside: ReactNode, options: Options) {
   const target = href && options.link?.(href)
@@ -53,7 +56,11 @@ function renderLink({ href, goal, id, lang }: Element, inside: ReactNode, option
 function renderElement(element: Element, options: Options): ReactNode {
   const { tag, children, src, alt, title, lang, start, width, height } = element
   const inside = render(children, options)
-  const common = { lang, 'data-place': options.trusted ? element.id : undefined }
+  const common = {
+    lang,
+    dir: sided.has(tag) ? 'auto' : undefined,
+    'data-place': options.trusted ? element.id : undefined,
+  }
   switch (tag) {
     case 'a':
       return renderLink(element, inside, options)

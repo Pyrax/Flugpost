@@ -9,6 +9,10 @@
 .prose > * + * {
   margin-top: 1.1em;
 }
+/* A quote in Arabic begins at the right in an English article, and the other way round. */
+.prose :is(p, h2, h3, h4, figcaption, td, th) {
+  unicode-bidi: plaintext;
+}
 .prose h2,
 .prose h3,
 .prose h4 {
