@@ -108,6 +108,9 @@ export interface Rule {
   enabled: boolean
 }
 
+const isEmpty = ({ terms, feeds, folders }: RuleSpec) =>
+  terms.length + feeds.length + folders.length === 0
+
 const listRules = command({
   summary: 'List the rules that mute, bookmark or alert',
   effect: 'read',
@@ -139,9 +142,8 @@ const saveRule = command({
     const { db, userId, now, changed } = context
     const broken = spec.terms.find((term) => !isUsable(term))
     if (broken) throw new UserError(`This pattern does not work: ${broken}`)
-    if (spec.terms.length + spec.feeds.length + spec.folders.length === 0 && !spec.question) {
+    if (isEmpty(spec) && !spec.question)
       throw new UserError('Add at least one word, feed or folder.')
-    }
     await db.run(
       `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,
@@ -158,9 +160,7 @@ const tryOutRule = command({
   effect: 'read',
   input: z.object({ spec: ruleSpec }),
   run: (context, { spec }) =>
-    spec.terms.length + spec.feeds.length + spec.folders.length === 0
-      ? Promise.resolve({ count: 0, titles: [] })
-      : tryRule(context, spec),
+    isEmpty(spec) ? Promise.resolve({ count: 0, titles: [] }) : tryRule(context, spec),
 })
 
 const removeRule = command({
@@ -218,7 +218,7 @@ const seeNotices = command({
   },
 })
 
-export interface FeedStats {
+interface FeedStats {
   feedId: string
   received: number
   opened: number

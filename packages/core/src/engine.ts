@@ -65,7 +65,7 @@ export interface Client {
   subscribe(listener: (event: EngineEvent) => void): () => void
 }
 
-export interface EngineOptions {
+interface EngineOptions {
   db: Db
   http: Http
   host: Host
@@ -74,8 +74,6 @@ export interface EngineOptions {
 
 export type Engine = Awaited<ReturnType<typeof createEngine>>
 
-const localUser = 'local'
-
 export async function createEngine({ db, http, host, now = Date.now }: EngineOptions) {
   await migrate(db)
   const listeners = new Set<(event: EngineEvent) => void>()
@@ -83,6 +81,13 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     for (const listener of listeners) listener(event)
   }
   const system: System = { db, http, host, now, emit }
+
+  function subscribe(listener: (event: EngineEvent) => void) {
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }
 
   async function call<Name extends CommandName>(
     who: { userId: string; role: Role; id?: string },
@@ -155,26 +160,14 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     /** Called on a timer by the host, about once a minute. Returns the number of new articles. */
     tick: work,
     prune: () => prune(system),
-    subscribe(listener: (event: EngineEvent) => void) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    client(userId = localUser, role: Role = 'owner'): Client {
-      return {
-        call: (name, input) => call({ userId, role }, name, input),
-        subscribe(listener) {
-          const mine = (event: EngineEvent) => {
-            if (!event.userId || event.userId === userId) listener(event)
-          }
-          listeners.add(mine)
-          return () => {
-            listeners.delete(mine)
-          }
-        },
-      }
-    },
+    subscribe,
+    client: (userId = 'local', role: Role = 'owner'): Client => ({
+      call: (name, input) => call({ userId, role }, name, input),
+      subscribe: (listener) =>
+        subscribe((event) => {
+          if (!event.userId || event.userId === userId) listener(event)
+        }),
+    }),
   }
 }
 
