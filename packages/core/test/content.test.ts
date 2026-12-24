@@ -18,6 +18,8 @@ test('drops everything from article HTML that could run or track', () => {
     { tag: 'p', children: ['Hi ', { tag: 'a', children: ['you'] }] },
     { tag: 'img', children: [], src: 'https://site.example/a.jpg' },
   ])
+  // Some feeds cut their text off in the middle of a tag.
+  expect(parseContent('Hi <div class="')).toEqual([{ tag: 'p', children: ['Hi '] }])
 })
 
 test('writes Markdown that reads back the same', () => {

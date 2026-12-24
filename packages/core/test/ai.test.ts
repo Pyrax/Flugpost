@@ -421,6 +421,20 @@ test('writes a daily summary with and without an AI', async () => {
   })
 })
 
+test('writes the first summary on the same day when its time is still to come', async () => {
+  const { client, engine, pass } = await setup({
+    [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]),
+  })
+  await client.call('feeds.add', { url: feed })
+  await client.call('settings.update', { digests: { at: '20:00', topics: ['Budget', 'Rockets'] } })
+  await engine.tick()
+  expect(await client.call('summaries.list', {})).toEqual([])
+  pass(9 * 60)
+  await engine.tick()
+  const written = await client.call('summaries.list', {})
+  expect(written.map(({ title }) => title).sort()).toEqual(['Budget', 'Wednesday 23 December'])
+})
+
 test('reads the answers of all three kinds of decision models', () => {
   expect(
     readDecisions({ answers: { a: { noul: 0.2 } }, usage: { input_tokens: 5 } }),
