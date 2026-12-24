@@ -39,6 +39,7 @@ export const Feeds = part(() => import('../views/Feeds.tsx').then((m) => m.Feeds
 export const FeedTools = part(() => import('../views/Feeds.tsx').then((m) => m.FeedTools))
 export const FolderDialog = part(() => import('../views/Folder.tsx').then((m) => m.FolderDialog))
 export const FolderTools = part(() => import('../views/Folder.tsx').then((m) => m.FolderTools))
+export const MailWindow = part(() => import('../views/Mail.tsx').then((m) => m.MailWindow))
 export const SettingsView = part(() =>
   import('../views/settings/index.tsx').then((m) => m.SettingsView),
 )

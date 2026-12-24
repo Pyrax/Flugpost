@@ -6,6 +6,7 @@ import { escapeText, firstLine, toMarkdown } from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
+import { assertAllOpen, isMail, mayLeave, mayTell } from './mail/privacy.ts'
 import { readSettings, type Settings } from './settings.ts'
 import { getSummary } from './summaries.ts'
 
@@ -109,7 +110,7 @@ export async function articleItem(
     publishedAt,
     file: {
       path: `${name}.md`,
-      otherPath: `${name} (${cut(fileName(feedTitle), 60)}, ${id.slice(0, 4)}).md`,
+      otherPath: `${name} (${cut(fileName(feedTitle), 60)}, ${isMail(id) ? id.slice(-4) : id.slice(0, 4)}).md`,
       content: `${paragraphs(
         front,
         `# ${escapeText(title)}`,
@@ -130,6 +131,7 @@ export async function summaryItem(
 ): Promise<Item & { file: MarkdownFile }> {
   const { markdown, timeZone } = settings ?? (await readSettings(context.db, context.userId))
   const summary = await getSummary(context, id)
+  if (context.isForOthers) await assertAllOpen(context, summary.sources)
   const { title, content, topic, kind } = summary
   const day = isoDay(summary.endsAt, timeZone)
   const tags = tagsOf(markdown.tags, ['summary'])
@@ -192,8 +194,9 @@ export async function filesSince(
   const read = (from: string, time: number, end: string) =>
     context.db.all<{ kind: 'article' | 'summary'; id: string; time: number }>(
       `SELECT 'article' AS kind, m.article_id AS id, m.saved_at AS time FROM marks m JOIN articles a ON a.id = m.article_id
-        WHERE m.user_id = ? AND m.saved_at ${from} ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)
-      UNION ALL SELECT 'summary', id, created_at FROM summaries WHERE user_id = ? AND created_at ${from} ? AND deleted = 0 AND kind <> 'visit'
+        WHERE ${mayLeave('a', 'm.user_id')} AND m.user_id = ? AND m.saved_at ${from} ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)
+      UNION ALL SELECT 'summary', y.id, y.created_at FROM summaries y WHERE ${mayTell('y', 'y.user_id')} AND y.user_id = ?
+        AND y.created_at ${from} ? AND y.deleted = 0 AND y.kind <> 'visit'
       ORDER BY time ${end}`,
       [context.userId, time, context.userId, time],
     )

@@ -17,9 +17,11 @@ const teaserNames: Record<SummaryKind, string> = {
   day: 'Summary of the day',
   week: 'Summary of the week',
   month: 'Summary of the month',
-  topic: 'Summary about a topic',
+  topic: 'Summary about a topic, {date}',
 }
-export const teaserName = (kind: SummaryKind) => t(teaserNames[kind])
+/** The title of the others says already when they are from. */
+export const teaserName = ({ kind, endsAt }: Pick<Summary, 'kind' | 'endsAt'>) =>
+  t(teaserNames[kind], { date: shortDate(endsAt - 60_000) })
 
 export type SummaryFilter = 'every' | Exclude<SummaryKind, 'visit'>
 export const summaryFilters = (): [SummaryFilter, string][] => [

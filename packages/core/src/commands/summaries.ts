@@ -8,9 +8,9 @@ import {
   getSummary,
   listSummaries,
   makeSummary,
+  markSummary,
   periodOf,
   type Summary,
-  seeSummaries,
   teaseSummary,
 } from '../summaries.ts'
 import { sinceOf, type Visit, visitKey } from '../visit.ts'
@@ -55,18 +55,17 @@ const create = command({
 })
 
 const teaser = command({
-  summary:
-    'The beginning of the newest summary by an AI, as long as nobody has looked at the summaries since and it is not old',
+  summary: 'The beginning of the newest summary by an AI, and whether it was read',
   effect: 'read',
   input: z.object({}),
   run: teaseSummary,
 })
 
-const see = command({
-  summary: 'Record that someone looked at the summaries',
+const mark = command({
+  summary: 'Record that someone opened a summary',
   effect: 'write',
-  input: z.object({ upTo: z.number().describe('When the newest one of them was written') }),
-  run: (context, { upTo }) => seeSummaries(context, upTo),
+  input: z.object({ id: z.string() }),
+  run: (context, { id }) => markSummary(context, id),
 })
 
 const remove = command({
@@ -131,7 +130,7 @@ export const summaryCommands = {
   'summaries.get': get,
   'summaries.create': create,
   'summaries.remove': remove,
-  'summaries.see': see,
+  'summaries.mark': mark,
   'summaries.teaser': teaser,
   'summaries.visit': visit,
 }

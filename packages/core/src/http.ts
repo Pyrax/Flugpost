@@ -45,6 +45,8 @@ export const wantsFeed = (url: string): Record<string, string> =>
 
 /** Whether an address names this device or the network at home. */
 export function isAtHome(url: string): boolean {
+  // Anyone can write an email.
+  if (url.startsWith('mail:')) return false
   const host = (/^\w+:\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)/.exec(url)?.[1] ?? '')
     .toLowerCase()
     .replace(/\.$/, '')

@@ -7,6 +7,7 @@ import { hasBudget } from './ai/usage.ts'
 import { firstLine } from './content/markdown.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
+import { mayLeave, mayTell } from './mail/privacy.ts'
 import { noticeStatement } from './notices.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
 
@@ -67,38 +68,38 @@ export async function listSummaries(
   return rows.map(toSummary)
 }
 
-/** The beginning of a summary, for those who have not seen it yet. */
+/** The beginning of a summary. */
 export interface Teaser extends Omit<Summary, 'content' | 'sources' | 'model' | 'prompt'> {
   text: string
-  /** When it is too old to be shown. */
-  until: number
+  read: boolean
 }
 
-/** When the newest summary was written that the person had in front of them, on any device. */
-const seenKey = 'summaries-seen'
+/** The summaries that were opened last, on any device. Only the newest one of all is asked for. */
+const readKey = 'summaries-read'
+const readSummaries = async ({ db, userId }: Context) =>
+  (await readValue<string[]>(db, userId, readKey)) ?? []
 
-export async function seeSummaries(context: Context, upTo: number): Promise<void> {
-  const seen = await readValue<number>(context.db, context.userId, seenKey)
-  if (upTo > (seen ?? 0)) await saveValue(context, seenKey, upTo)
+export async function markSummary(context: Context, id: string): Promise<void> {
+  const known = await readSummaries(context)
+  if (!known.includes(id)) await saveValue(context, readKey, [id, ...known].slice(0, 20))
 }
 
 /**
- * The newest one that AI wrote and nobody has seen. What happened on a day is old after another one, and a week or a
- * month stay a little longer. One about everything comes before one about a topic.
+ * The newest one that AI wrote. It stays until another one takes its place, whether it was read or not. In the morning,
+ * several are written one after the other. Then one about everything comes before those about a topic.
  */
-export async function teaseSummary({ db, userId, now }: Context): Promise<Teaser | null> {
-  const row = await first<Omit<Teaser, 'text'> & { content: string }>(
-    db,
+export async function teaseSummary(context: Context): Promise<Teaser | null> {
+  const row = await first<Omit<Teaser, 'text' | 'read'> & { content: string }>(
+    context.db,
     `SELECT id, kind, topic, title, substr(content, 1, 2000) AS content, articles, starts_at AS startsAt, ends_at AS endsAt,
-      created_at AS createdAt, created_at + CASE kind WHEN 'week' THEN 3 WHEN 'month' THEN 7 ELSE 1 END * ${day} AS until
-      FROM summaries WHERE user_id = ? AND deleted = 0 AND kind <> 'visit' AND model IS NOT NULL
-      AND created_at > ifnull((SELECT CAST(value AS INTEGER) FROM settings WHERE user_id = ? AND key = '${seenKey}'), 0)
-      AND until > ? ORDER BY kind = 'topic', created_at DESC LIMIT 1`,
-    [userId, userId, now()],
+      created_at AS createdAt FROM summaries y WHERE user_id = ? AND deleted = 0 AND kind <> 'visit' AND model IS NOT NULL
+      ${context.isForOthers ? `AND ${mayTell('y', 'y.user_id')}` : ''} ORDER BY created_at - (kind = 'topic') * ${day / 2} DESC LIMIT 1`,
+    [context.userId],
   )
   if (!row) return null
   const { content, ...teaser } = row
-  return { ...teaser, text: firstLine(content) }
+  const known = await readSummaries(context)
+  return { ...teaser, text: firstLine(content), read: known.includes(row.id) }
 }
 
 interface Story {
@@ -141,7 +142,7 @@ async function collect(
       LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id AND t.hidden = 0
       LEFT JOIN (SELECT b.feed_id, min(1.0, count(*) / 20.0) AS share FROM marks n JOIN articles b ON b.id = n.article_id
         WHERE n.user_id = ? AND n.opened_at > ? GROUP BY b.feed_id) p ON p.feed_id = a.feed_id
-      WHERE ifnull(m.muted, 0) = 0 AND a.published_at > ? AND a.published_at <= ?
+      WHERE ifnull(m.muted, 0) = 0 AND ${mayLeave('a', 's.user_id')} AND a.published_at > ? AND a.published_at <= ?
       ${words ? 'AND a.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)' : ''}
       ORDER BY a.published_at DESC LIMIT 1500`,
     [userId, userId, now() - 30 * day, from, to, ...(words ? [words] : [])],

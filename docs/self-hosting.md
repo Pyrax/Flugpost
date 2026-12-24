@@ -92,7 +92,7 @@ docker compose cp flugpost:/data/backup.db . && docker compose exec flugpost rm 
 node apps/server/dist/server.js backup backup.db
 ```
 
-The file contains the keys of connected services, so keep it as safe as a password. To restore it, stop the server first:
+The file contains the keys of connected services and the passwords of mailboxes, so keep it as safe as a password. To restore it, stop the server first:
 
 ```sh
 # With Docker
@@ -131,6 +131,7 @@ On Cloudflare, set the secret `FLUGPOST_RESET` to the name, open the page once, 
 - Feeds and links cannot reach your private network, not even through a redirect.
 - Articles are cleaned: no scripts, no frames, no forms. Pictures come from the outlets directly. An outlet sees your IP address and when you looked, but not which page you were on. When a feed sends only a teaser, the server loads the rest from the website when you open the article. With Settings, Reading, “Load whole articles on demand” it waits until you ask for it.
 - Keys for scripts and MCP clients can read and change what their owner can, but not accounts, groups or passwords.
-- Keys of AI and other services are never synced and never leave the server.
+- Keys of AI and other services are never synced and never leave the server. The same holds for passwords of mailboxes, which go to their mail server only. They are not encrypted in the database, because the server has to use them.
+- Mail servers in your private network are out of reach, unless `FLUGPOST_ALLOW_PRIVATE_NETWORK` names them.
 - Plugins are not synced. Each device and each account installs its own.
 - When you remove a person, their account goes at once. The Markdown files they saved in `people/<name>` stay until you delete the folder.

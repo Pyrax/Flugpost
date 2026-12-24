@@ -8,6 +8,7 @@ import { first } from '../db.ts'
 import { hostOf } from '../feed/parse.ts'
 import { isRecord } from '../fields.ts'
 import { newId } from '../id.ts'
+import { assertOpen, runForOthers, withoutHidden } from '../mail/privacy.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { guide } from './about.ts'
 import { type Message, noUse, parseJson, type Tool, type ToolCall } from './answer.ts'
@@ -255,7 +256,7 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
     systemPrompt(context, registry, settings) +
     (chat?.articleId ? await openArticle(context, chat.articleId) : '')
   for (let step = 0; step < maxSteps; step++) {
-    const messages = trim(await readStored(context, chatId))
+    const messages = trim(await withoutHidden(context, await readStored(context, chatId)))
     const typed = typedIn(messages)
     const messageId = newId(context.now())
     const say = (text: string) =>
@@ -356,7 +357,10 @@ async function execute(
     if (needsYes(name, command, input, typed)) return refuse(call, notAsked)
   }
   try {
-    return reply(call, shorten(name, await command.run(context, command.input.parse(input))))
+    return reply(
+      call,
+      shorten(name, await runForOthers(context, command, command.input.parse(input))),
+    )
   } catch (error) {
     return refuse(
       call,
@@ -437,6 +441,12 @@ function trim(messages: Stored[]): Message[] {
 }
 
 async function openArticle(context: Context, id: string): Promise<string> {
+  const isClosed = await assertOpen(context, id).then(
+    () => false,
+    () => true,
+  )
+  if (isClosed)
+    return '\n\nThe person has a private email open. You cannot read it. They can allow that in the settings of its feed.'
   // The assistant answers from the whole text, even when the person has only the teaser open.
   const article = await wholeArticle(context, id).catch(() => undefined)
   return article

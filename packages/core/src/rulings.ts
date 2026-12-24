@@ -2,6 +2,7 @@ import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
+import { isMail } from './mail/privacy.ts'
 import { noticeStatement } from './notices.ts'
 import { matches, type RuleSpec, readSpec } from './rules.ts'
 
@@ -33,12 +34,14 @@ export interface Rule {
   spec: string
   folder_id: string | null
   outlet: string
+  /** Whether an AI may read a feed of emails. */
+  outside: number | null
 }
 
 /** The rules of everyone who reads this feed, or only those of one person. */
 export const rulesFor = (db: Db, feedId: string, userId?: string) =>
   db.all<Rule>(
-    `SELECT r.user_id, r.id, r.kind, r.name, r.spec, s.folder_id, coalesce(s.title, f.title) AS outlet FROM rules r
+    `SELECT r.user_id, r.id, r.kind, r.name, r.spec, s.folder_id, coalesce(s.title, f.title) AS outlet, s.options ->> 'outside' AS outside FROM rules r
       JOIN subscriptions s ON s.user_id = r.user_id AND s.feed_id = ? AND s.deleted = 0 JOIN feeds f ON f.id = s.feed_id
       WHERE r.enabled = 1 AND r.deleted = 0 ${userId ? 'AND r.user_id = ?' : ''}`,
     userId ? [feedId, userId] : [feedId],
@@ -63,7 +66,11 @@ export async function ruleStatements(
     // The first visit brings old articles. Those are not news.
     else if (!feed.fetched_at) continue
     else if (rule.kind === 'save') statements.push(...hits.map((hit) => bookmark(rule, hit, now)))
-    else statements.push(...(await alerts(db, rule, spec, hits, now)))
+    else if (!isMail(feed.id) || rule.outside)
+      statements.push(...(await alerts(db, rule, spec, hits, now)))
+    // No AI may be asked about a private email. So the words decide alone, and without any, nothing does.
+    else if (!spec.question || spec.terms.length > 0)
+      statements.push(...(await alerts(db, rule, { ...spec, question: undefined }, hits, now)))
   }
   return statements
 }

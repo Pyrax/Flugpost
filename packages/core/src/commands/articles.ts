@@ -9,6 +9,7 @@ import { teaserWords, textOf } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
 import { mayOpen, mayShow } from '../http.ts'
+import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
 import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings, type Settings } from '../settings.ts'
 
@@ -49,6 +50,8 @@ export interface Article extends ArticleRow {
   siteUrl: string | null
   noteText: string
   bookmarkedAt: number | null
+  /** For an email: whether an AI and connected services may have it, and whether its pictures are loaded at once. */
+  mail?: { outside: boolean; pictures: boolean }
   /** Everything needed to compare the AI version with the original. */
   change?: AiChange
   /** The language it is to be translated into as soon as someone opens it, see articles.translate. */
@@ -123,12 +126,13 @@ const scope = z.object({
     .optional()
     .describe(`Search in titles, texts and names of outlets. ${searchHelp}`),
 })
-type Scope = z.output<typeof scope> & { savedSince?: number }
+type Scope = z.output<typeof scope> & { savedSince?: number; isForOthers?: boolean }
 
 /** The WHERE part of a list, for the article alias `a` and its marks alias `m`. */
 function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string {
-  const { view, feedId, folderId, query } = input
+  const { view, feedId, folderId, query, isForOthers } = input
   return [
+    isForOthers && mayLeave(a, put(userId)),
     `ifnull(${m}.muted, 0) = 0`,
     findsKept(input) &&
       `(s_${a}.feed_id IS NOT NULL OR ${m}.bookmarked_at IS NOT NULL OR ${m}.note IS NOT NULL)`,
@@ -195,7 +199,8 @@ const list = command({
     'List articles, newest first. Bookmarks begin with what was saved last. Returns titles and excerpts, not full texts.',
   effect: 'read',
   input: listInput,
-  async run({ db, userId, now }, input) {
+  async run({ db, userId, now, isForOthers }, sent) {
+    const input = { ...sent, isForOthers }
     const known = wishes.get(db) ?? new Map<string, Wishes>()
     wishes.set(db, known)
     // Settings rarely change, so the list is asked for together with them. If they did, it is asked for again.
@@ -220,7 +225,7 @@ const list = command({
 function readPage(
   db: Db,
   userId: string,
-  input: z.output<typeof listInput>,
+  input: z.output<typeof listInput> & Scope,
   { order, mergeStories }: Wishes,
 ): Promise<RawRow[]> {
   const [way, past] = order === 'oldest' ? (['ASC', '>'] as const) : (['DESC', '<'] as const)
@@ -259,7 +264,8 @@ const top = command({
     const { params, put } = parameters()
     const best =
       () => `SELECT a.id, max(a.published_at) AS newest FROM articles a ${joins({ view: 'all' }, userId, put)}
-      WHERE ifnull(m.muted, 0) = 0 AND a.n IN (SELECT n FROM articles WHERE published_at > ${put(now() - 2 * 86_400_000)}) GROUP BY +a.story_id
+      WHERE ifnull(m.muted, 0) = 0 AND ${isNoMail('a.feed_id')}
+      AND a.n IN (SELECT n FROM articles WHERE published_at > ${put(now() - 2 * 86_400_000)}) GROUP BY +a.story_id
       ORDER BY (1 + 0.55 * (count(DISTINCT a.feed_id) - 1)) * (1 + 0.6 * (count(a.image_url) > 0))
         * (1 - 0.65 * (sum(ifnull(m.read, 0)) = count(*))) / (1 + (${put(now())} - newest) / 36000000.0) DESC, a.story_id LIMIT ${put(limit)}`
     const page =
@@ -303,7 +309,7 @@ const get = command({
     const found =
       () => `SELECT ${columns}, a.content, a.full_content AS fullContent, a.full_outdated AS isOutdated, a.is_whole AS isWhole,
       f.without_more AS withoutMore, a.tags, coalesce(s.title, f.title) AS feedTitle,
-      f.site_url AS siteUrl, f.url AS feedUrl, m.note AS noteText, m.bookmarked_at AS bookmarkedAt
+      f.site_url AS siteUrl, f.url AS feedUrl, s.options, m.note AS noteText, m.bookmarked_at AS bookmarkedAt
       FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ${put(userId)} AND s.feed_id = f.id
       LEFT JOIN marks m ON m.user_id = ${put(userId)} AND m.article_id = a.id ${aiJoin(put(userId))}
       WHERE a.id = ${put(id)} AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) LIMIT 1`
@@ -321,6 +327,7 @@ const get = command({
           noteText: string | null
           bookmarkedAt: number | null
           feedUrl: string
+          options: string | null
         }
       >(db, withOthers(userId, put, found), params),
       changeOf(db, userId, id),
@@ -337,6 +344,7 @@ const get = command({
       feedTitle,
       siteUrl,
       feedUrl,
+      options,
       noteText,
       bookmarkedAt,
       ...rest
@@ -357,12 +365,17 @@ const get = command({
       teaser: text === content ? undefined : clean(content),
       full: isFull,
       more:
-        isFull || isWhole === 1 ? 'no' : withoutMore >= enoughWithoutMore ? 'unlikely' : 'likely',
+        isFull || isWhole === 1 || !rest.url
+          ? 'no'
+          : withoutMore >= enoughWithoutMore
+            ? 'unlikely'
+            : 'likely',
       tags: JSON.parse(tags),
       feedTitle,
       siteUrl,
       noteText: noteText ?? '',
       bookmarkedAt,
+      mail: isMail(id) ? allowedBy(options) : undefined,
       change,
       translateInto: translation?.language,
     }
@@ -384,21 +397,6 @@ async function changeOf(db: Db, userId: string, id: string): Promise<AiChange | 
     isTranslation: isTranslation(row.contentPrompt),
   }
 }
-
-const showOriginal = command({
-  summary:
-    'Show the original title and summary of an article instead of the AI version, or the other way round',
-  effect: 'write',
-  input: z.object({ id: z.string(), original: z.boolean() }),
-  async run({ db, userId, changed }, { id, original }) {
-    await db.run('UPDATE ai_texts SET hidden = ? WHERE user_id = ? AND article_id = ?', [
-      Number(original),
-      userId,
-      id,
-    ])
-    changed('articles')
-  },
-})
 
 const loadFull = command({
   summary: 'Load the full text of an article from its website, for feeds that only send a teaser',
@@ -539,7 +537,8 @@ const countUnread = command({
     before,
     days: z.array(z.number().int().min(1).max(365)).max(8).default([1, 3, 7]),
   }),
-  async run({ db, userId, now }, { before, days, ...list }) {
+  async run({ db, userId, now, isForOthers }, { before, days, ...scope }) {
+    const list = { ...scope, isForOthers }
     const time = now()
     const { params, put } = parameters()
     const recent = days.map(
@@ -571,7 +570,8 @@ const markAllRead = command({
       .optional()
       .describe('Only articles published more than this many days ago'),
   }),
-  async run({ db, userId, now, changed }, { before, olderThan, ...list }) {
+  async run({ db, userId, now, changed, isForOthers }, { before, olderThan, ...scope }) {
+    const list = { ...scope, isForOthers }
     const time = now()
     const { params, put } = parameters()
     let sql = `SELECT a.id ${unreadOf(list, before ?? time, userId, put)}`
@@ -589,23 +589,6 @@ const markAllRead = command({
   },
 })
 
-const track = command({
-  summary:
-    'Remember that an article was opened and how long it was read. Used only for your own statistics.',
-  effect: 'write',
-  input: z.object({ id: z.string(), seconds: z.number().min(0).max(3600).default(0) }),
-  async run(context, { id, seconds }) {
-    await assertKnown(context, id)
-    const { db, userId, now } = context
-    await db.run(
-      `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, article_id) DO UPDATE SET opened_at = coalesce(marks.opened_at, excluded.opened_at),
-        seconds = marks.seconds + excluded.seconds, updated_at = excluded.updated_at`,
-      [userId, id, now(), Math.round(seconds), now()],
-    )
-  },
-})
-
 export const articleCommands = {
   'articles.list': list,
   'articles.top': top,
@@ -614,6 +597,4 @@ export const articleCommands = {
   'articles.mark': mark,
   'articles.countUnread': countUnread,
   'articles.markAllRead': markAllRead,
-  'articles.track': track,
-  'articles.showOriginal': showOriginal,
 }

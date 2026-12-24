@@ -1,7 +1,15 @@
 import { messageOf, useClient, useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { during, toast } from '@flugpost/app/toast'
-import { type Client, type CommandName, type Plugin, parseContent, toText } from '@flugpost/core'
+import {
+  type Client,
+  type CommandName,
+  type Input,
+  type Output,
+  type Plugin,
+  parseContent,
+  toText,
+} from '@flugpost/core'
 import { complete } from '@flugpost/core/address'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { asData } from '../app/photos.ts'
@@ -74,6 +82,12 @@ function fontsOf(style: CSSStyleDeclaration): Promise<string> {
   return loading
 }
 const firstFont = (list: string) => (list.split(',')[0] ?? '').replace(/["']/g, '').trim()
+
+/** Everything a plugin learns or changes goes through this, so that the engine can leave out what is private. */
+const callFor =
+  (client: Client, { id }: Plugin) =>
+  <Name extends CommandName>(name: Name, input: Input<Name>): Promise<Output<Name>> =>
+    client.call('plugins.call', { id, name, input }) as Promise<Output<Name>>
 
 /** Where a plugin runs, and what its code is called with there. */
 const hookAt = {
@@ -175,7 +189,7 @@ function connect(
         throw new Error(`This plugin may not use ${name}.`)
       const result =
         type === 'call'
-          ? await client.call(name as CommandName, input as never)
+          ? await callFor(client, plugin)(name as CommandName, input as never)
           : await client.call(type === 'keep' ? 'plugins.keep' : 'plugins.fetch', {
               ...(input as object),
               id: plugin.id,
@@ -244,10 +258,11 @@ export function usePlugins(): Plugin[] {
 }
 
 /** What the code of a plugin learns about an article. */
-async function describe(client: Client, id: string) {
+async function describe(client: Client, plugin: Plugin, id: string) {
+  const call = callFor(client, plugin)
   // This may load the whole text, which then counts for everything.
-  const file = await client.call('markdown.get', { articleId: id })
-  const article = await client.call('articles.get', { id })
+  const file = await call('markdown.get', { articleId: id })
+  const article = await call('articles.get', { id })
   const { title, url, excerpt, author, publishedAt, feedTitle, lang, words, tags } = article
   return {
     ...{ id, title, url, excerpt, author, publishedAt, feedTitle, lang, words, tags },
@@ -258,7 +273,7 @@ async function describe(client: Client, id: string) {
 
 export async function runArticleAction(client: Client, plugin: Plugin, action: string, id: string) {
   try {
-    const article = await describe(client, id)
+    const article = await describe(client, plugin, id)
     await during(
       t('{name} is working', { name: plugin.name }),
       runHidden(client, plugin, 'action', { action, article }),
@@ -308,8 +323,9 @@ export function PluginPage({ id }: { id: string }) {
 export function ArticlePanels({ id }: { id: string }) {
   const client = useClient()
   const plugins = usePlugins().filter(({ hooks }) => hooks.articlePanel)
-  const isUsed = plugins.length > 0
-  const about = useMemo(() => (isUsed ? describe(client, id) : undefined), [client, id, isUsed])
+  const [first] = plugins
+  // biome-ignore lint/correctness/useExhaustiveDependencies: all of them learn the same
+  const about = useMemo(() => first && describe(client, first, id), [client, id, first?.id])
   return (
     about && plugins.map((plugin) => <ArticlePanel key={plugin.id} about={about} plugin={plugin} />)
   )
@@ -364,7 +380,9 @@ export function useNewArticleHooks(): void {
     let timer: ReturnType<typeof setTimeout> | undefined
     const run = async () => {
       timer = undefined
-      const { articles, loadedAt } = await client.call('articles.list', {
+      const [first] = list.current
+      if (!first) return
+      const { articles, loadedAt } = await callFor(client, first)('articles.list', {
         arrivedSince: since,
         // A feed that was just added brings its whole past along.
         since: since - 2 * 86_400_000,

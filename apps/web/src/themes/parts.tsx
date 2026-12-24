@@ -135,11 +135,11 @@ export function SummaryTeaser({
 }) {
   const box = useSoftRoom<HTMLAnchorElement>(teaser !== null)
   if (!teaser) return null
-  const { id, kind, title, text, read } = teaser
+  const { id, title, text, read } = teaser
   const link = (
     <a ref={box} href={pathOf({ view: 'summaries', id })} className="teaser" data-read={read}>
       <span className="teaser-kind">
-        <ScrollText aria-hidden="true" /> {teaserName(kind)}
+        <ScrollText aria-hidden="true" /> {teaserName(teaser)}
       </span>
       <span className="story-title" dir="auto" lang={guessLanguage(text)}>
         {title}

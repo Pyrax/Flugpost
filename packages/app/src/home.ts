@@ -32,8 +32,8 @@ export interface HomeModel {
   alerts: ArticleRow[]
   /** Empty when there is none, and unknown while the AI may still write it. */
   briefing: Summary | null | undefined
-  /** The newest summary, when nobody had seen it before this visit. */
-  teaser: Seen<Teaser> | null
+  /** The newest summary, whether it was read or not. */
+  teaser: Teaser | null
   outletOf(article: ArticleRow): string | undefined
   /** Came since the last visit, whether it was read by now or not. */
   isNew(article: ArticleRow): boolean
@@ -45,8 +45,6 @@ export interface HomeModel {
   /** Every story of the page by its id, for whoever reads one after the other. */
   ids: string[]
 }
-
-type Seen<What> = What & { read?: boolean }
 
 export interface HomeSection {
   /** The id of the folder. */
@@ -159,8 +157,7 @@ export function showStories({ page, top, sections, teaser }: Stories): void {
   cache.build(queries, { queryKey: topKey, initialData: top })
   // What was kept by an older version does not have them.
   cache.build(queries, { queryKey: sectionsKey, initialData: sections ?? [] })
-  const isFresh = teaser && teaser.until > Date.now()
-  cache.build(queries, { queryKey: teaserKey, initialData: isFresh ? teaser : null })
+  cache.build(queries, { queryKey: teaserKey, initialData: teaser ?? null })
   cache.build(queries, {
     queryKey: listKey,
     initialData: { pages: [page], pageParams: [undefined] },
@@ -191,7 +188,7 @@ export async function renewHome(client: Client): Promise<void> {
   ])
   begun = { since: counts.since }
   queries.setQueryData(countsKey, counts)
-  queries.setQueryData(teaserKey, teaser)
+  showTeaser(teaser)
   queries.setQueryData(sectionsKey, sections)
   // A folder may have come to the page while these answers were on their way.
   void fillSections(client)?.catch(() => {})
@@ -287,7 +284,7 @@ export async function checkHome(client: Client): Promise<void> {
     ...(queries.getQueryData<Stories['sections']>(sectionsKey)?.flatMap(storiesOf) ?? []),
   ])
   const { page, top, sections, teaser } = await readStories(client)
-  if (teaser !== undefined) showTeaser(teaser)
+  showTeaser(teaser)
   const rows = new Map(
     [...sections.flatMap(storiesOf), ...top, ...page.articles].map((article) => [
       article.id,
@@ -323,29 +320,24 @@ export const reloadHome = () =>
     [listKey, topKey, sectionsKey].map((queryKey) => queries.invalidateQueries({ queryKey })),
   )
 
-/**
- * Takes in what the engine says about the newest summary while the page is open. One that was seen stays until the next
- * visit, like an article that was read, because everything below would move up without it.
- */
-const showTeaser = (now: Teaser | null) =>
+/** Changes the newest summary on Home. Nothing happens where it is not known. */
+const changeTeaser = (change: (old: Teaser) => Teaser | null) =>
+  queries.setQueryData<HomeModel['teaser']>(teaserKey, (old) => old && change(old))
+
+/** Takes in what the engine says about the newest summary. It may not know yet that this one was opened just now. */
+const showTeaser = (now: Teaser | null | undefined) =>
   queries.setQueryData<HomeModel['teaser']>(teaserKey, (old) =>
-    now && now.id !== old?.id ? now : old && { ...old, read: old.read || !now },
+    now && old?.id === now.id ? { ...now, read: now.read || old.read } : now,
   )
 
-/** Someone has these summaries in front of them. */
-export async function seeSummaries(client: Client, summaries: Summary[]): Promise<void> {
-  if (summaries.length === 0) return
-  const upTo = Math.max(...summaries.map(({ createdAt }) => createdAt))
-  queries.setQueryData<HomeModel['teaser']>(
-    teaserKey,
-    (old) => old && { ...old, read: old.read || old.createdAt <= upTo },
-  )
-  await client.call('summaries.see', { upTo }).catch(() => {})
+/** Someone has the text of this summary in front of them. On Home, it steps back like an article that was read. */
+export async function markSummary(client: Client, id: string): Promise<void> {
+  changeTeaser((old) => (old.id === id ? { ...old, read: true } : old))
+  await client.call('summaries.mark', { id }).catch(() => {})
 }
 
 /** A summary was deleted, and its teaser would lead nowhere. */
-export const dropTeaser = (id: string) =>
-  queries.setQueryData<HomeModel['teaser']>(teaserKey, (old) => (old?.id === id ? null : old))
+export const dropTeaser = (id: string) => changeTeaser((old) => (old.id === id ? null : old))
 
 /** The stories that someone looks at on Home. */
 export function isOnHome({ queryKey }: Query): boolean {

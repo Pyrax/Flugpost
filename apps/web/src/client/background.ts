@@ -18,6 +18,8 @@ const page = window as unknown as {
   answer(id: number, isDone: boolean, result: unknown): void
 }
 
+/** Kotlin can only answer with text, also where Rust answers with bytes. */
+const inBytes = new Set(['load_page', 'mail'])
 const bytesOf = (text: unknown) =>
   Uint8Array.from(atob(String(text)), (letter) => letter.charCodeAt(0)).buffer
 
@@ -34,8 +36,7 @@ const invoke = (command: string, args: unknown): Promise<unknown> => {
   const answer = Promise.withResolvers<unknown>()
   waiting.set(id, answer)
   page.FlugpostWork.run(id, command, JSON.stringify(args ?? {}))
-  // Kotlin can only answer with text.
-  return command === 'load_page' ? answer.promise.then(bytesOf) : answer.promise
+  return inBytes.has(command) ? answer.promise.then(bytesOf) : answer.promise
 }
 
 const note = ({ id, title, body, kind }: Notice, path: string) =>

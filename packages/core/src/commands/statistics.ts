@@ -3,6 +3,7 @@ import { command } from '../context.ts'
 import { readSpec } from '../rules.ts'
 import { isoDay } from '../saving.ts'
 import { readSettings } from '../settings.ts'
+import { assertKnown } from './articles.ts'
 
 const day = 86_400_000
 
@@ -152,4 +153,21 @@ const reading = command({
   },
 })
 
-export const statisticsCommands = { 'stats.reading': reading }
+const track = command({
+  summary:
+    'Remember that an article was opened and how long it was read. Used only for your own statistics.',
+  effect: 'write',
+  input: z.object({ id: z.string(), seconds: z.number().min(0).max(3600).default(0) }),
+  async run(context, { id, seconds }) {
+    await assertKnown(context, id)
+    const { db, userId, now } = context
+    await db.run(
+      `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, article_id) DO UPDATE SET opened_at = coalesce(marks.opened_at, excluded.opened_at),
+        seconds = marks.seconds + excluded.seconds, updated_at = excluded.updated_at`,
+      [userId, id, now(), Math.round(seconds), now()],
+    )
+  },
+})
+
+export const statisticsCommands = { 'stats.reading': reading, 'articles.track': track }

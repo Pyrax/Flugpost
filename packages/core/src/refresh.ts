@@ -1,6 +1,6 @@
 import { sideBySide } from './breathe.ts'
 import type { System } from './context.ts'
-import { chunk, type Db, marks, type Statement } from './db.ts'
+import { chunk, type Db, first, marks, type Statement } from './db.ts'
 import { explain, noAnswer, noWebsite, statusText } from './feed/health.ts'
 import { takePage } from './feed/kept.ts'
 import { isPage, readCalmly } from './feed/page.ts'
@@ -9,6 +9,9 @@ import { findIcon } from './feed/previews.ts'
 import { sourceOf } from './feed/sources.ts'
 import { type HttpResponse, isAtHome, isOpenRss, mayOpen, userAgent, wantsFeed } from './http.ts'
 import { hashId } from './id.ts'
+import { openPost, type Post } from './mail/post.ts'
+import { isMail } from './mail/privacy.ts'
+import { visitMail } from './mail/visit.ts'
 import { longestKeep } from './prune.ts'
 import { sentDays } from './snapshot.ts'
 import { compareArticles, type Round, storeArticles } from './storing.ts'
@@ -28,6 +31,7 @@ export interface FeedRow {
   last_article_at: number | null
   failures: number
   error: string | null
+  mail: string | null
 }
 
 const minute = 60_000
@@ -43,6 +47,8 @@ interface Desk {
   /** The feed that is read now and the one that is stored now, see `inTurn`. */
   turns: { read: Promise<unknown>; store: Promise<unknown> }
   round: Round
+  /** The mailboxes that are open. */
+  post: Post
   /** Looks for icons. That can wait until all articles are there. */
   icons: (() => Promise<void>)[]
   /** Whether any website has answered, and the feeds whose website was not found, see `tellMissing`. */
@@ -57,11 +63,12 @@ interface Desk {
 const desks = new WeakMap<Db, Desk>()
 
 async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Promise<T> {
-  const { db } = system
+  const { db, host } = system
   const desk = desks.get(db) ?? {
     visits: new Map(),
     turns: { read: Promise.resolve(), store: Promise.resolve() },
     round: {},
+    post: openPost(host),
     icons: [],
     isOnline: false,
     missing: [],
@@ -77,7 +84,10 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
     await sideBySide(desk.icons, parallel)
     return result
   } finally {
-    if (--desk.users === 0) desks.delete(db)
+    if (--desk.users === 0) {
+      desks.delete(db)
+      desk.post.close()
+    }
   }
 }
 
@@ -142,6 +152,28 @@ export const refreshFeed = (system: System, feed: FeedRow): Promise<number> =>
     atDesk(system, async (desk) => resolve(await visitOf(system, desk, feed)())).catch(reject)
   })
 
+/**
+ * Changes something about a feed while nothing visits it. When that returns true, the feed is visited afterwards, and
+ * nobody else can come first.
+ */
+export const changeFeed = (
+  system: System,
+  id: string,
+  change: () => Promise<boolean>,
+): Promise<number> =>
+  atDesk(system, async (desk) => {
+    for (let known = desk.visits.get(id); known; known = desk.visits.get(id)) await known()
+    const work = async () => {
+      const feed = (await change()) && (await rowOf(system.db, id))
+      return feed ? visitNow(system, desk, feed) : 0
+    }
+    const mine = work().finally(() => desk.visits.delete(id))
+    desk.visits.set(id, () => mine.catch(() => 0))
+    return mine
+  })
+
+const rowOf = (db: Db, id: string) => first<FeedRow>(db, 'SELECT * FROM feeds WHERE id = ?', [id])
+
 /** The visit that waits or runs already, or a new one. */
 function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<number> {
   const known = desk.visits.get(feed.id)
@@ -175,6 +207,7 @@ function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promi
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const { db, http, now } = system
   try {
+    if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
     const headers = wantsFeed(feed.fetch_url)
     if (feed.etag) headers['If-None-Match'] = feed.etag
     if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
@@ -195,10 +228,9 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
       return 0
     }
     if (!response.ok) throw new Error(sourceOf(feed.url)?.gone ?? statusText(response.status))
-    const added = await take(system, desk, { ...feed, print }, response)
-    // Rules may have raised an alert for one of them.
-    if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds', 'notices'] })
-    return added
+    const address = isPage(feed.url) ? feed.url : feed.fetch_url
+    const parsed = await inTurn(desk, 'read', () => readCalmly(response.text, address, now()))
+    return await take(system, desk, { ...feed, print }, response, parsed)
   } catch (error) {
     const problem = explain(error)
     const isUnsure = problem === noWebsite && feed.error !== noWebsite
@@ -217,15 +249,27 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
   }
 }
 
+/** What a visit leaves behind besides the articles. */
+type Answer = Pick<HttpResponse, 'status' | 'movedTo' | 'headers'>
+
+/** A mailbox knows nothing of all this, but how far it was read is the same as the mark of a file. */
+async function takeMail(system: System, desk: Desk, id: string): Promise<number> {
+  // While this visit waited, the person may have chosen other emails or disconnected the mailbox.
+  const feed = await rowOf(system.db, id)
+  if (!feed?.mail) return 0
+  const { parsed, position } = await visitMail(system, desk.post, feed)
+  const answer = { status: 200, headers: new Headers({ etag: position }) }
+  return take(system, desk, feed, answer, parsed)
+}
+
 async function take(
   system: System,
   desk: Desk,
   feed: FeedRow,
-  response: HttpResponse,
+  response: Answer,
+  parsed: ParsedFeed,
 ): Promise<number> {
   const { db, now } = system
-  const address = isPage(feed.url) ? feed.url : feed.fetch_url
-  const parsed = await inTurn(desk, 'read', () => readCalmly(response.text, address, now()))
   const [found, readers] = await Promise.all([
     compareArticles(system, feed, parsed, desk.round),
     readersOf(db, feed.id),
@@ -243,8 +287,10 @@ async function take(
     ]),
   )
   const added = await stored
-  if (!feed.icon_url && !parsed.iconUrl)
+  if (!feed.icon_url && !parsed.iconUrl && !feed.mail)
     desk.icons.push(() => saveIcon(system, feed, parsed).catch(() => {}))
+  // Rules may have raised an alert for one of them.
+  if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds', 'notices'] })
   return added
 }
 
@@ -305,7 +351,7 @@ export const markOldRead = ({ db, now }: System, id: string, userId: string): Pr
 
 function visitStatement(
   feed: FeedRow,
-  response: HttpResponse,
+  response: Answer,
   parsed: ParsedFeed | undefined,
   readers: Reader[],
   now: number,
@@ -323,7 +369,14 @@ function visitStatement(
       icon_url = coalesce(icon_url, ?), lang = coalesce(?, lang) WHERE id = ?`,
     params: [
       now,
-      now + pause(latest, now, Math.min(...wishes, 1440), (response.status !== 304 && ttl) || 0),
+      // Mail servers are there for being asked often, and one visit serves all feeds of a mailbox.
+      now +
+        pause(
+          feed.mail ? now : latest,
+          now,
+          Math.min(...wishes, 1440),
+          (response.status !== 304 && ttl) || 0,
+        ),
       response.headers.get('etag') ?? feed.etag,
       response.headers.get('last-modified') ?? feed.last_modified,
       // The new address may change what links in the file mean.

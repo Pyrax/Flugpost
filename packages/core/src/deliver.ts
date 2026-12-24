@@ -12,6 +12,7 @@ import {
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
 import { hashId } from './id.ts'
+import { mayAnnounce, mayLeave, mayTell, saysOutside } from './mail/privacy.ts'
 import { pushOut } from './notices.ts'
 import { isHeld } from './quiet.ts'
 import { articleItem, folderOf, summaryItem } from './saving.ts'
@@ -187,14 +188,15 @@ function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): P
       // Old news is no news. After a day, a message is only sent when it was tried before.
       params.push(now() - day, userId, since, what)
       return `SELECT 'notice' AS kind, id, created_at AS time, (created_at > ?${isUnseen ? " AND status = 'new'" : ''}) AS is_new
-        FROM notices WHERE user_id = ? AND created_at > ? AND status IN ('new', 'seen') AND kind = ?`
+        FROM notices n WHERE user_id = ? AND created_at > ? AND status IN ('new', 'seen') AND kind = ?
+        ${id === 'push' ? '' : `AND ${mayAnnounce('n', 'n.user_id')}`}`
     }
     params.push(userId, since)
     if (what === 'bookmarks')
       return `SELECT 'article' AS kind, m.article_id AS id, m.saved_at AS time, 1 AS is_new FROM marks m JOIN articles a ON a.id = m.article_id
-        WHERE m.user_id = ? AND m.saved_at > ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
-    return `SELECT 'summary' AS kind, id, created_at AS time, 1 AS is_new FROM summaries
-        WHERE user_id = ? AND created_at > ? AND deleted = 0 AND kind <> 'visit'`
+        WHERE ${mayLeave('a', 'm.user_id')} AND m.user_id = ? AND m.saved_at > ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
+    return `SELECT 'summary' AS kind, id, created_at AS time, 1 AS is_new FROM summaries y
+        WHERE ${mayTell('y', 'y.user_id')} AND user_id = ? AND created_at > ? AND deleted = 0 AND kind <> 'visit'`
   })
   return db.all<Due>(
     `SELECT x.kind, x.id, x.time, ifnull(d.tries, 0) AS tries, d.version IS NOT NULL AS isAgain, ifnull(d.error LIKE '%answered with error 424%', 0) AS wasPartial
@@ -214,7 +216,7 @@ async function noticeItem(context: Context, id: string): Promise<Item> {
     rule: string | null
   }>(
     context.db,
-    `SELECT n.kind, n.title, n.body, n.article_id AS articleId, r.name AS rule FROM notices n
+    `SELECT n.kind, n.title, ${saysOutside('n', 'n.user_id')} AS body, n.article_id AS articleId, r.name AS rule FROM notices n
       LEFT JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id WHERE n.user_id = ? AND n.id = ?`,
     [context.userId, id],
   )

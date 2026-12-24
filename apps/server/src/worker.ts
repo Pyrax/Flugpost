@@ -1,8 +1,10 @@
+import { connect } from 'cloudflare:sockets'
 import { DurableObject, type ObjectState, type Storage } from 'cloudflare:workers'
 import {
   createEngine,
   type Db,
   type Engine,
+  type Host,
   httpOver,
   registrationsFrom,
   type Value,
@@ -37,6 +39,20 @@ const minute = 60_000
 /** The free plan allows 50 requests to other servers in one go. */
 const visitsAtOnce = 15
 
+/** Cloudflare itself keeps connections out of private networks. */
+const openMail: Host['openMail'] = async ({ host: hostname, port }) => {
+  const socket = connect({ hostname, port }, { secureTransport: 'on' })
+  const patience = setTimeout(() => void socket.close().catch(() => {}), 15_000)
+  await socket.opened.finally(() => clearTimeout(patience))
+  const reader = socket.readable.getReader()
+  const writer = socket.writable.getWriter()
+  return {
+    send: (text) => writer.write(new TextEncoder().encode(text)),
+    receive: async () => (await reader.read()).value ?? new Uint8Array(0),
+    close: () => void socket.close().catch(() => {}),
+  }
+}
+
 export default {
   // Files of the web app are served before this runs, see wrangler.jsonc.
   fetch: (request: Request, env: Env) => env.FLUGPOST.getByName('main').fetch(request),
@@ -64,6 +80,7 @@ export class Flugpost extends DurableObject<Env> {
         visitsAtOnce,
         url: env.FLUGPOST_URL,
         fetch: send,
+        openMail,
         sendMail: createMailer(env.SMTP_URL, env.MAIL_FROM),
         sendPush: push.send,
         clouds: registrationsFrom({ ...env }),

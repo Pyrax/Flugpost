@@ -1,0 +1,333 @@
+import { UserError } from '../context.ts'
+import { type Part, readStructure } from './structure.ts'
+import { inTime, Lines, lettersOf, type Piece, readTokens, type Token, type Wire } from './wire.ts'
+import { bytesOf, folderName, inLine, quoted, readHeader } from './words.ts'
+
+/**
+ * Reads a mailbox over IMAP and can do nothing else. It opens folders with EXAMINE and takes parts of emails with PEEK,
+ * so the server itself refuses changes, and nothing is marked as read. There are no commands here that move, answer or
+ * delete an email, and none may be added.
+ */
+export interface Mailbox {
+  folders(): Promise<MailFolder[]>
+  open(folder: string): Promise<OpenFolder>
+  /** The emails with a number of at least this one. */
+  since(uid: number): Promise<number[]>
+  /** Lets the server look through all emails of the folder. Many only find whole words. */
+  find(choice: { from: string[]; subject: string[] }): Promise<number[]>
+  heads(emails: { uids: number[] } | { newest: number; count: number }): Promise<Head[]>
+  structures(uids: number[]): Promise<Map<number, Part | undefined>>
+  /** The part with this path of several emails, or at least its beginning. */
+  parts(uids: number[], path: string, size: number): Promise<Map<number, Uint8Array>>
+  close(): void
+}
+
+export interface MailFolder {
+  /** What the server calls it. */
+  id: string
+  name: string
+}
+
+export interface OpenFolder {
+  count: number
+  /** The numbers of emails stay the same for as long as this does. */
+  validity: string
+}
+
+export interface Head {
+  uid: number
+  /** What tells it apart from all others and is the same in every folder. The first line is the address of the sender. */
+  sign: string
+  subject: string
+  from: { name: string; address: string }
+  sentAt: number
+  arrivedAt: number
+}
+
+/** Folders that nobody wants to read news from. */
+const useless = /\\(noselect|nonexistent|drafts|sent|trash|junk)\b/i
+
+export async function openMailbox(wire: Wire, user: string, password: string): Promise<Mailbox> {
+  const run = talkOver(wire)
+  try {
+    await run.greeting()
+    await signIn(run, user, password)
+  } catch (error) {
+    wire.close()
+    throw error
+  }
+  return {
+    async folders() {
+      const answers = await run('LIST "" "*"')
+      return answers.flatMap(({ name, tokens }): MailFolder[] => {
+        const [flags, , id] = name === 'LIST' ? tokens() : []
+        if (!Array.isArray(flags) || flags.some((flag) => useless.test(String(flag)))) return []
+        const own = id instanceof Uint8Array ? lettersOf(id) : id
+        return typeof own === 'string' && own && own.length < 500
+          ? [{ id: own, name: folderName(own) }]
+          : []
+      })
+    },
+    async open(folder) {
+      const answers = await run('EXAMINE ', quoted(folder)).catch((error) => {
+        if (error instanceof Refusal)
+          throw new UserError('The mailbox no longer has this folder. Choose another one.')
+        throw error
+      })
+      const lines = answers.map(({ line }) => line)
+      const find = (pattern: RegExp) =>
+        lines.map((line) => pattern.exec(line)?.[1]).find((found) => found !== undefined)
+      return {
+        count: Number(find(/^\* (\d+) EXISTS/i) ?? 0),
+        validity: find(/\[UIDVALIDITY (\d+)\]/i) ?? '0',
+      }
+    },
+    since: async (uid) =>
+      // The server names the last email also when its number is lower.
+      numbersIn(await run(`UID SEARCH UID ${uid}:*`)).filter((found) => found >= uid),
+    async find({ from, subject }) {
+      const pieces = [...anyOf('FROM', from), ...anyOf('SUBJECT', subject)]
+      const isPlain = pieces.every((piece) => typeof piece === 'string')
+      return numbersIn(await run(`UID SEARCH ${isPlain ? '' : 'CHARSET UTF-8 '}`, ...pieces))
+    },
+    async heads(emails) {
+      const wanted = '(UID INTERNALDATE RFC822.SIZE ENVELOPE)'
+      if ('uids' in emails) {
+        if (emails.uids.length === 0) return []
+        return headsIn(await run(`UID FETCH ${rangesOf(emails.uids)} ${wanted}`))
+      }
+      const { newest, count } = emails
+      if (count === 0) return []
+      return headsIn(await run(`FETCH ${Math.max(1, count - newest + 1)}:* ${wanted}`))
+    },
+    async structures(uids) {
+      if (uids.length === 0) return new Map()
+      const answers = await run(`UID FETCH ${rangesOf(uids)} (UID BODYSTRUCTURE)`)
+      return new Map(
+        factsIn(answers).map((facts) => [
+          Number(facts.get('UID')),
+          readStructure(facts.get('BODYSTRUCTURE')),
+        ]),
+      )
+    },
+    async parts(uids, path, size) {
+      const answers = await run(`UID FETCH ${rangesOf(uids)} (UID BODY.PEEK[${path}]<0.${size}>)`)
+      return new Map(
+        factsIn(answers).flatMap((facts) => {
+          const [, content = null] = [...facts].find(([name]) => name.startsWith('BODY[')) ?? []
+          return content === null || Array.isArray(content)
+            ? []
+            : [[Number(facts.get('UID')), bytesOf(content)] as const]
+        }),
+      )
+    },
+    close() {
+      // Politeness that nobody waits for.
+      void inTime(run('LOGOUT'), 2000)
+        .catch(() => {})
+        .then(() => wire.close())
+    },
+  }
+}
+
+/** What the server says no to. The words of the server are in the message. */
+class Refusal extends UserError {}
+
+interface Answer {
+  /** The kind of answer, such as FETCH. */
+  name: string
+  /** All of it up to the first announced piece. */
+  line: string
+  /** Its values. Only read when wanted, because some answers are sentences. */
+  tokens(): Token[]
+}
+
+type Run = ((...command: (string | { long: string })[]) => Promise<Answer[]>) & {
+  greeting(): Promise<void>
+}
+
+/** Sends one command after the other and collects what the server says to each. */
+function talkOver(wire: Wire): Run {
+  const lines = new Lines(wire)
+  let count = 0
+  let last: Promise<unknown> = Promise.resolve()
+
+  async function ask(command: (string | { long: string })[]): Promise<Answer[]> {
+    const tag = `a${++count}`
+    const answers: Answer[] = []
+    lines.begin()
+    /** Reads until the server is done or waits for more. */
+    const listen = async (isWaiting: boolean) => {
+      for (;;) {
+        const pieces = await lines.next()
+        const line = String(pieces[0])
+        if (line.startsWith('+') && isWaiting) return
+        if (line.startsWith(`${tag} `)) {
+          const [, state = '', ...text] = line.split(' ', 500)
+          if (state.toUpperCase() !== 'OK') throw new Refusal(text.join(' ').slice(0, 2000))
+          return
+        }
+        if (/^\* BYE\b/i.test(line) && command[0] !== 'LOGOUT')
+          throw new UserError('The mail server ended the connection.')
+        answers.push(answerOf(line, pieces))
+      }
+    }
+    let text = `${tag} `
+    for (const part of command) {
+      if (typeof part === 'string') {
+        text += part
+        continue
+      }
+      await wire.send(`${text}{${new TextEncoder().encode(part.long).length}}\r\n`)
+      await listen(true)
+      text = part.long
+    }
+    await wire.send(`${text}\r\n`)
+    await listen(false)
+    return answers
+  }
+
+  const run = (...command: (string | { long: string })[]) => {
+    const mine = last.catch(() => {}).then(() => ask(command))
+    last = mine
+    return mine
+  }
+  return Object.assign(run, {
+    async greeting() {
+      const [line] = await lines.next()
+      if (!/^\* OK\b/i.test(String(line)))
+        throw new UserError('This server does not speak the language of mail servers.')
+    },
+  })
+}
+
+function answerOf(line: string, pieces: Piece[]): Answer {
+  const [, name = '', other = ''] = /^\* (\S+)(?: (\S+))?/.exec(line) ?? []
+  const isCounted = /^\d+$/.test(name)
+  return {
+    name: (isCounted ? other : name).toUpperCase(),
+    line,
+    tokens: () => readTokens(pieces).slice(isCounted ? 3 : 2),
+  }
+}
+
+async function signIn(run: Run, user: string, password: string): Promise<void> {
+  const [answer] = (await run('CAPABILITY')).filter(({ name }) => name === 'CAPABILITY')
+  const abilities = answer?.line.toUpperCase().split(' ') ?? []
+  if (abilities.includes('LOGINDISABLED')) throw noPassword
+  try {
+    await run('LOGIN ', quoted(user), ' ', quoted(password))
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error
+    throw explain(error.message, password)
+  }
+}
+
+const noPassword = new UserError(
+  'This mail server does not let programs in with a password. Flugpost cannot read this mailbox yet.',
+)
+
+function explain(answer: string, password: string): UserError {
+  // Google and Microsoft name the way in that is left.
+  if (/application-specific|app.?(specific )?password/i.test(answer))
+    return new UserError(
+      'This mailbox needs a password that is made only for Flugpost. Create an app password in the settings of your mail account and enter it here.',
+    )
+  if (/basic ?auth|oauth|xoauth2|authenticat\w+ (method|mechanism)/i.test(answer)) return noPassword
+  // Some servers repeat what they were told, in the form in which it went over the wire.
+  const forms = [lettersOf(new TextEncoder().encode(password)), password]
+  const secrets = forms.flatMap((form) => [form.replace(/["\\]/g, '\\$&'), form])
+  const words = inLine(
+    secrets.reduce(
+      (text, secret) => text.replaceAll(secret, '…'),
+      answer.replace(/^\[[^\]]*\]\s*/, ''),
+    ),
+  )
+    .replace(/\.$/, '')
+    .slice(0, 160)
+  return new UserError(
+    `The mail server did not let Flugpost in. Check the address and the password.${words ? ` It said: “${words}”.` : ''}`,
+  )
+}
+
+/** Any of these texts, such as: OR FROM "a" OR FROM "b" FROM "c" */
+const anyOf = (field: string, texts: string[]) =>
+  texts.flatMap((text, index) => [
+    `${index < texts.length - 1 ? 'OR ' : ''}${field} `,
+    quoted(text),
+    ' ',
+  ])
+
+const numbersIn = (answers: Answer[]): number[] =>
+  answers.flatMap(({ name, line }) =>
+    name === 'SEARCH' ? line.split(' ').slice(2).map(Number).filter(Number.isInteger) : [],
+  )
+
+/** 3,4,5,9 becomes 3:5,9. Servers limit how long a command may be. */
+export function rangesOf(uids: number[]): string {
+  const ranges: [number, number][] = []
+  for (const uid of uids.toSorted((a, b) => a - b)) {
+    const last = ranges.at(-1)
+    if (last && uid <= last[1] + 1) last[1] = uid
+    else ranges.push([uid, uid])
+  }
+  return ranges.map(([from, to]) => (from === to ? `${from}` : `${from}:${to}`)).join(',')
+}
+
+/** What the server says about each email, by the names of the facts. */
+const factsIn = (answers: Answer[]): Map<string, Token>[] =>
+  answers.flatMap(({ name, tokens }) => {
+    const [list] = name === 'FETCH' ? valuesOf(tokens) : []
+    if (!Array.isArray(list)) return []
+    const facts = new Map<string, Token>()
+    for (let at = 0; at + 1 < list.length; at += 2)
+      facts.set(String(list[at]).toUpperCase(), list[at + 1] as Token)
+    // The server may also tell in between what someone else does in the mailbox.
+    return Number(facts.get('UID')) > 0 ? [facts] : []
+  })
+
+/** An email that is built in a strange way must not keep all others away. */
+function valuesOf(tokens: Answer['tokens']): Token[] {
+  try {
+    return tokens()
+  } catch {
+    return []
+  }
+}
+
+const headsIn = (answers: Answer[]): Head[] =>
+  factsIn(answers).flatMap((facts) => {
+    const envelope = facts.get('ENVELOPE')
+    const uid = Number(facts.get('UID'))
+    if (!Array.isArray(envelope) || !uid) return []
+    const [date, subject, from, sender, , , , , , messageId] = envelope
+    const [first] = [from, sender].flatMap((list) => (Array.isArray(list) ? [list[0]] : []))
+    const [name, , mailbox, host] = Array.isArray(first) ? first : []
+    const address = inLine([readHeader(mailbox), readHeader(host)].filter(Boolean).join('@'))
+    const came = readHeader(facts.get('INTERNALDATE')).trim()
+    const sent = inLine(readHeader(date))
+    const title = inLine(readHeader(subject)).slice(0, 1000)
+    // Some programs give all of their emails the same id, and some give none.
+    const id = inLine(readHeader(messageId)) || inLine(readHeader(facts.get('RFC822.SIZE')))
+    const arrivedAt = Date.parse(came.replace(/^(\d+)-(\w+)-(\d+)/, '$1 $2 $3'))
+    return [
+      {
+        uid,
+        sign: [address.toLowerCase(), id, sent || came, title].join('\n'),
+        subject: title,
+        from: { name: inLine(readHeader(name)), address: address.toLowerCase() },
+        ...timesOf(arrivedAt, Date.parse(sent.replace(/\([^()]*\)\s*$/, ''))),
+      },
+    ]
+  })
+
+const longAgo = Date.UTC(1995, 0)
+
+/**
+ * When a mailbox moved to another server, all of its emails came there on the same day, so the time of the sender is the
+ * better one. But a sender can write any date. One after the arrival or before there were such emails is a mistake.
+ */
+function timesOf(came: number, sent: number): Pick<Head, 'sentAt' | 'arrivedAt'> {
+  if (Number.isNaN(came)) return { sentAt: sent || 0, arrivedAt: sent || 0 }
+  return { sentAt: sent > longAgo && sent < came ? sent : came, arrivedAt: came }
+}
