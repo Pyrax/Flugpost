@@ -14,6 +14,7 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
+import { useTranslation } from '@flugpost/app/translation'
 import type { Article, Input } from '@flugpost/core'
 import {
   ALargeSmall,
@@ -47,11 +48,19 @@ import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx
 import { Button, cx, IconButton, Loading, Photo, Problem, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
-import { ArticleText, compare, preferOriginal, TitleChange, useIsComparing } from './Change.tsx'
+import {
+  ArticleText,
+  compare,
+  preferOriginal,
+  TitleChange,
+  useIsComparing,
+  useIsOriginal,
+} from './Change.tsx'
 import { AiText, Content } from './Content.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor } from './shown.ts'
+import { Translating } from './Translating.tsx'
 
 export type Hero = ComponentType<{ article: Article }>
 
@@ -117,13 +126,23 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
   const [isLate] = useState(!article.minutes && whole.isComing)
   const [minutes] = useState(article.minutes)
 
+  const isOriginal = useIsOriginal(article.id)
+  const translation = useTranslation(article, whole.state !== 'loading' && !isOriginal)
+  const note = translation && <Translating {...translation} />
+  /** Without a single paragraph, there is only the original to read. */
+  const hasFailed = Boolean(translation?.problem && !translation.text)
+  const isGrowing = whole.isComing || Boolean(translation && !translation.problem && !isOriginal)
+  // A title that is translated together with the text would move the original while someone reads it.
+  const [before] = useState(article)
+  const head = isOriginal && !before.change ? before : article
+
   return (
     <div className="reader-body">
       {article.imageUrl && <Hero article={article} />}
       <div className="reader-text">
         <header>
-          <h1 className="reader-title head" lang={langOf(article, 'title')} dir="auto">
-            {article.title || t('Untitled')}
+          <h1 className="reader-title head" lang={langOf(head, 'title')} dir="auto">
+            {head.title || t('Untitled')}
           </h1>
           <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
             <a
@@ -142,17 +161,21 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
               </span>
             )}
           </div>
-          {article.change && <TitleChange article={article} change={article.change} />}
+          {head.change && <TitleChange article={head} change={head.change} />}
           <Others article={article} list={list} />
         </header>
         <div className="mt-7">
-          <ArticleText article={article}>
+          <ArticleText
+            article={article}
+            coming={translation && !hasFailed ? { text: translation.text, note } : undefined}
+          >
+            {hasFailed && note}
             <Text article={article} whole={whole} showsMinutes={!minutes && !isLate} />
           </ArticleText>
         </div>
-        {whole.state !== 'loading' && <ArticlePanels id={article.id} />}
+        {whole.state !== 'loading' && !isGrowing && <ArticlePanels id={article.id} />}
         <Note article={article} />
-        {!whole.isComing && (
+        {!isGrowing && (
           <footer className="reader-end flex flex-wrap items-center gap-x-6 border-line border-t pt-2 text-[0.9375rem] text-muted">
             {article.url && (
               <a href={article.url} target="_blank" rel="noopener noreferrer" className={way}>
@@ -318,11 +341,11 @@ function Note({ article }: { article: Article }) {
   const run = useRun()
   const open = noteEditor.use() === article.id
   const [draft, setDraft] = useState<string>()
-  const [wasOpen, setWasOpen] = useState(open)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    // Not when it closes, because the text is saved after that.
-    if (open) setDraft(undefined)
+  const [known, setKnown] = useState(article.noteText)
+  if (known !== article.noteText) {
+    setKnown(article.noteText)
+    // The article has the draft now, or something newer. Until then, without a connection, it is only here.
+    if (!open) setDraft(undefined)
   }
   const text = draft ?? article.noteText
   const box = useRef<HTMLTextAreaElement>(null)
@@ -467,12 +490,13 @@ function Rewrite({ article: { id } }: { article: Article }) {
 }
 
 /** In reach wherever someone is in the text. The switch above it does the same. */
-function Compare({ id }: { id: string }) {
+function Compare({ id, isReady }: { id: string; isReady: boolean }) {
   const isOn = useIsComparing(id)
   return (
     <IconButton
       label={t('Compare with the original')}
       aria-pressed={isOn}
+      disabled={!isReady}
       onClick={() => void compare(id, !isOn)}
     >
       <Columns2 className="size-[1.1rem]" />
@@ -519,7 +543,10 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             <MessageCircle className="size-[1.1rem] text-ai" />
             <span className="tool-label">{t('Ask')}</span>
           </Button>
-          {article.change?.content && <Compare id={article.id} />}
+          {/* There from the start of a translation, so that the buttons beside it stay in their place. */}
+          {(article.change?.content || article.translateInto) && (
+            <Compare id={article.id} isReady={Boolean(article.change?.content)} />
+          )}
           <Rewrite article={article} />
           <Menu
             label={t('More')}

@@ -205,35 +205,3 @@ del {
   background: var(--accent);
   transition: width 200ms;
 }
-.toasts {
-  position: fixed;
-  z-index: 60;
-  inset: auto 0 calc(1.25rem + var(--inset-bottom)) 0;
-  display: grid;
-  justify-items: center;
-  gap: 0.5rem;
-  padding-inline: 1rem;
-  pointer-events: none;
-  background: none;
-  width: auto;
-  height: max-content;
-  overflow: visible;
-}
-.toast {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  max-width: 34rem;
-  padding: 0.7rem 0.7rem 0.7rem 1.1rem;
-  background: var(--ink);
-  color: var(--panel);
-  border-radius: calc(var(--radius) + 2px);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
-  font-size: 0.9375rem;
-  pointer-events: auto;
-  animation: rise 220ms var(--ease);
-}
-.toast-error {
-  background: var(--alert-fill);
-  color: var(--on-alert-fill);
-}

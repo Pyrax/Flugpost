@@ -46,6 +46,9 @@ test('keeps every mark made without a connection until the server has it', async
   for (const id of ['a', 'b', 'c', 'd'])
     await client.call('articles.mark', { ids: [id], id, read: true } as never)
   expect(waiting()).toEqual(['a', 'b', 'c', 'd'])
+  // The server itself has a reason, which the person should read.
+  reply = () => Response.json({ error: 'Google has a problem.' }, { status: 503 })
+  await expect(client.call('sync.now', {})).rejects.toThrow('Google has a problem.')
 
   // The page is closed while b is on its way, and the server refuses a for good.
   const sent: string[] = []

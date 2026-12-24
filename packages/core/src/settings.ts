@@ -19,6 +19,10 @@ export const aiChoices = z.object({
     .describe(
       'Rewrite titles and summaries from other languages into this one, such as English. Empty for never.',
     ),
+  articles: z
+    .boolean()
+    .nullish()
+    .describe('Translate whole articles into this language as soon as they are opened'),
   instructions: z.string().max(2000).nullish().describe('Extra wishes for the AI, in plain words'),
 })
 export type AiChoices = z.infer<typeof aiChoices>
@@ -127,6 +131,7 @@ const settingsSchema = z.object({
       titles: z.enum(['never', 'clickbait', 'always']).default('clickbait'),
       summaries: z.boolean().default(false),
       language: z.string().max(40).default(''),
+      articles: z.boolean().default(false),
       instructions: z.string().max(2000).default(''),
       briefing: z
         .boolean()

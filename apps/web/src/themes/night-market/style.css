@@ -141,6 +141,8 @@
   .story-lead .story-text,
   .story-alert,
   .hero-cut,
+  .toast::before,
+  .toast::after,
   .row .photo,
   :is(.story-small, .story-brief) .photo,
   .button-solid {
@@ -457,6 +459,51 @@
       margin: 0;
     }
   }
+
+  /* A message is cut like the stalls, and its edge glows. One about a problem is as yellow as an alert. */
+  .toast {
+    --cut: 13px;
+    --c: var(--cut);
+    --edge: var(--accent);
+    padding-inline: 1.3rem;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.35));
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      background: var(--edge);
+    }
+    &::after {
+      --c: calc(var(--cut) - 0.9px);
+      inset: 1.5px;
+      background: var(--panel);
+    }
+  }
+  &[data-mode="dark"] .toast {
+    filter: drop-shadow(0 0 9px rgb(255 45 99 / 0.5)) drop-shadow(0 8px 14px rgb(0 0 0 / 0.6));
+  }
+  .toast-time {
+    inset: auto 1.3rem 0.45rem;
+  }
+  .toast[data-tone="error"] {
+    --edge: var(--alert-fill);
+    --alert: var(--on-alert-fill);
+    --toast-accent: var(--on-alert-fill);
+    color: var(--on-alert-fill);
+    filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.4));
+
+    &::after {
+      background: var(--alert-fill);
+    }
+  }
 }
 
 /* A photo that grows into its article trembles a little, like a screen that is switched on. */
@@ -472,7 +519,7 @@
 }
 :root[data-theme="night-market"]::view-transition-new(photo) {
   animation:
-    tremble var(--fly, 380ms) linear both,
+    tremble var(--fly) linear both,
     appear 95ms linear both;
 }
 :root[data-theme="night-market"]::view-transition-old(photo) {

@@ -4,18 +4,17 @@ import { chunk, marks, runAll, type Statement } from '../db.ts'
 import { mayLeave } from '../mail/privacy.ts'
 import { readSpec } from '../rules.ts'
 import { alertsLeft, judgeRewritten } from '../rulings.ts'
-import { type AiChoices, readSettings, type Settings } from '../settings.ts'
+import { readSettings } from '../settings.ts'
 import { declined, noAi, noUse, readJson } from './answer.ts'
 import { askFor } from './ask.ts'
+import { type Choices, choicesFor } from './choices.ts'
 import { type Model, modelFor } from './connections.ts'
 import { decide, decideOneByOne, unsure } from './decide.ts'
 import { isAboutText, isAsleep, isFromPhone, isResting, isSmall } from './device.ts'
-import { languageOf } from './language.ts'
+import { languageOf, speaks } from './language.ts'
 import { hasBudget, nameOf } from './usage.ts'
 
 const day = 86_400_000
-
-type Choices = Pick<Settings['ai'], 'titles' | 'summaries' | 'language' | 'instructions'>
 
 interface Job {
   id: string
@@ -119,23 +118,6 @@ async function answerAlerts(context: Context): Promise<boolean> {
   return true
 }
 
-/** The closest choice wins: feed, then folder, then the general setting. */
-function choicesFor(
-  general: Settings['ai'],
-  folder?: AiChoices | null,
-  feed?: AiChoices | null,
-): Choices {
-  return {
-    titles: feed?.titles ?? folder?.titles ?? general.titles,
-    summaries: feed?.summaries ?? folder?.summaries ?? general.summaries,
-    language: feed?.language ?? folder?.language ?? general.language,
-    // Wishes add up, because "keep it short" and "mention the price" can both be true.
-    instructions: [general.instructions, folder?.instructions, feed?.instructions]
-      .filter(Boolean)
-      .join('\n'),
-  }
-}
-
 const wordsOf = ({ title, excerpt, content }: Pick<Job, 'title' | 'excerpt' | 'content'>) =>
   `${title}\n${htmlToText(content.slice(0, 4000)) || excerpt}`
 
@@ -186,7 +168,8 @@ async function improveTexts(context: Context): Promise<void> {
       // Feeds name the wrong language now and then. A large model sees that, a small one does what it is told.
       const lang = isSmall(model) ? languageOf(wordsOf(row), row.lang) : row.lang
       const language = speaks(lang, choices.language) ? '' : choices.language
-      return { ...row, choices: { ...choices, language } }
+      // Whole articles are none of the work here, so that choice keeps no two articles apart.
+      return { ...row, choices: { ...choices, language, articles: false } }
     })
     .filter(({ choices }) => choices.titles !== 'never' || choices.summaries || choices.language)
     // A phone gets warm, and the person may leave at any moment.
@@ -424,19 +407,4 @@ function readAnswers(text: string): Map<string, TextAnswer> | undefined {
         reason: clean(entry.reason, 160),
       })
   return answers
-}
-
-/** True when an article with this language code is already in the wanted language. */
-function speaks(code: string | null, language: string): boolean {
-  if (!code || !language) return false
-  const base = code.slice(0, 2).toLowerCase()
-  if (language.toLowerCase() === base) return true
-  try {
-    const names = ['en', base].map((locale) =>
-      new Intl.DisplayNames([locale], { type: 'language' }).of(base)?.toLowerCase(),
-    )
-    return names.includes(language.toLowerCase())
-  } catch {
-    return false
-  }
 }

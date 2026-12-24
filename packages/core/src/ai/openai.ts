@@ -1,11 +1,13 @@
 import { type System, UserError } from '../context.ts'
 import {
   type Answer,
+  brokenOff,
   estimate,
   parseJson,
   problemOf,
   type Question,
   reported,
+  send,
   type ToolCall,
 } from './answer.ts'
 import type { Model, Service } from './connections.ts'
@@ -96,7 +98,7 @@ export async function askOpenAi(
   target: Model,
   question: Question,
 ): Promise<Answer> {
-  const response = await system.host.fetch(urlOf(target, '/chat/completions'), {
+  const response = await send(system, urlOf(target, '/chat/completions'), {
     method: 'POST',
     headers: headersOf(target),
     body: JSON.stringify({
@@ -156,8 +158,7 @@ class Parts {
     if (usage) this.usage = usage
     const choice = choices?.[0]
     // Mistral ends an answer like this when it had to break it off.
-    if (choice?.finish_reason === 'error')
-      throw new UserError('The AI service broke off its answer. Try again.')
+    if (choice?.finish_reason === 'error') throw new UserError(brokenOff)
     const delta = choice?.delta ?? choice?.message
     const words = wordsOf(delta?.content)
     if (words) {
@@ -241,7 +242,9 @@ export async function* linesOf(body: ReadableStream<Uint8Array>): AsyncGenerator
   const decoder = new TextDecoder()
   let rest = ''
   for (;;) {
-    const { done, value } = await reader.read()
+    const { done, value } = await reader.read().catch(() => {
+      throw new UserError(brokenOff)
+    })
     rest += done ? '\n' : decoder.decode(value, { stream: true })
     const lines = rest.split(/\r?\n/)
     rest = lines.pop() ?? ''

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { translationFor } from '../ai/translate.ts'
 import { extractArticle } from '../content/extract.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
@@ -52,6 +53,8 @@ export interface Article extends ArticleRow {
   mail?: { outside: boolean; pictures: boolean }
   /** Everything needed to compare the AI version with the original. */
   change?: AiChange
+  /** The language it is to be translated into as soon as someone opens it, see articles.translate. */
+  translateInto?: string
 }
 
 export interface AiChange {
@@ -297,7 +300,8 @@ const get = command({
   summary: 'Read one article with its full text',
   effect: 'read',
   input: z.object({ id: z.string() }),
-  async run({ db, userId, host }, { id }): Promise<Article> {
+  async run(context, { id }): Promise<Article> {
+    const { db, userId, host } = context
     const { params, put } = parameters()
     const found =
       () => `SELECT ${columns}, a.content, a.full_content AS fullContent, a.full_outdated AS isOutdated, a.is_whole AS isWhole,
@@ -306,7 +310,7 @@ const get = command({
       FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ${put(userId)} AND s.feed_id = f.id
       LEFT JOIN marks m ON m.user_id = ${put(userId)} AND m.article_id = a.id ${aiJoin(put(userId))}
       WHERE a.id = ${put(id)} AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) LIMIT 1`
-    const [row, change] = await Promise.all([
+    const [row, change, translation] = await Promise.all([
       first<
         RawRow & {
           content: string
@@ -324,6 +328,7 @@ const get = command({
         }
       >(db, withOthers(userId, put, found), params),
       changeOf(db, userId, id),
+      translationFor(context, id),
     ])
     if (!row) throw new UserError('This article is no longer available.', 404)
     const {
@@ -369,6 +374,7 @@ const get = command({
       bookmarkedAt,
       mail: isMail(id) ? allowedBy(options) : undefined,
       change,
+      translateInto: translation?.language,
     }
   },
 })
@@ -456,6 +462,8 @@ const loadFull = command({
       minutes: readingMinutes(full.words),
       full: true,
       more: 'no',
+      // More text tells its language better, and some feeds send none at all.
+      translateInto: (await translationFor(context, id))?.language,
     }
   },
 })
@@ -601,23 +609,6 @@ const markAllRead = command({
   },
 })
 
-const track = command({
-  summary:
-    'Remember that an article was opened and how long it was read. Used only for your own statistics.',
-  effect: 'write',
-  input: z.object({ id: z.string(), seconds: z.number().min(0).max(3600).default(0) }),
-  async run(context, { id, seconds }) {
-    await assertKnown(context, id)
-    const { db, userId, now } = context
-    await db.run(
-      `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, article_id) DO UPDATE SET opened_at = coalesce(marks.opened_at, excluded.opened_at),
-        seconds = marks.seconds + excluded.seconds, updated_at = excluded.updated_at`,
-      [userId, id, now(), Math.round(seconds), now()],
-    )
-  },
-})
-
 export const articleCommands = {
   'articles.list': list,
   'articles.top': top,
@@ -626,6 +617,5 @@ export const articleCommands = {
   'articles.mark': mark,
   'articles.countUnread': countUnread,
   'articles.markAllRead': markAllRead,
-  'articles.track': track,
   'articles.showOriginal': showOriginal,
 }
