@@ -2,6 +2,7 @@ import type { Article, Input, Rule } from '@flugpost/core'
 import { topicsOf } from '@flugpost/core/stories'
 import { useEffect, useState } from 'react'
 import { useClient, useData, useRun } from './data.ts'
+import { reloadHome } from './home.ts'
 import { plural, t } from './language.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
@@ -160,6 +161,7 @@ export const perDayChoices = [1, 2, 3, 5, 10, 25, 100].map((n): [number, string]
 
 /** Says how many articles a change of the mute rules has hidden or brought back. */
 export function tellMuted({ hidden, back }: { hidden: number; back: number }): void {
+  if (hidden + back > 0) void reloadHome()
   if (hidden > 0) toast(plural(hidden, '{n} article is hidden now', '{n} articles are hidden now'))
   else if (back > 0) toast(plural(back, '{n} article is back', '{n} articles are back'))
 }

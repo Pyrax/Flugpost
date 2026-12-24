@@ -95,7 +95,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun expectFront() {
         getSharedPreferences(Page.KEPT, MODE_PRIVATE).getString("flugpost:bars", null)?.let(::JSONArray)?.run {
-            bars(getBoolean(0), getBoolean(1), getString(2))
+            if (isNull(3) || getBoolean(3) == Page.isDark(this@MainActivity)) bars(getBoolean(0), getBoolean(1), getString(2))
         }
         page.addLynxViewClient(object : LynxViewClient() {
             override fun onFirstScreen() {

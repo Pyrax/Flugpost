@@ -266,22 +266,36 @@ function isTouched({ queryKey: [name], state }: Query, topics: Set<Topic>): bool
 
 /**
  * Loads again what an event from the engine touches. Several events in a row are handled together. `stays` tells what
- * has to be left alone, because someone is reading it.
+ * has to be left alone, because someone is reading it, and `check` what to do instead when another device may have
+ * changed it.
  */
-export function useLiveUpdates(client: Client, stays?: (query: Query) => boolean): void {
+export function useLiveUpdates(
+  client: Client,
+  stays?: (query: Query) => boolean,
+  check?: (client: Client) => Promise<void>,
+): void {
   useEffect(() => {
     let topics = new Set<Topic>()
     const flush = () => {
       const now = topics
       topics = new Set()
+      let isHeldBack = false
       void queries.invalidateQueries({
-        predicate: (query) => isTouched(query, now) && !stays?.(query),
+        predicate: (query) => {
+          if (!isTouched(query, now)) return false
+          const isStaying = stays?.(query) ?? false
+          isHeldBack ||= isStaying
+          return !isStaying
+        },
       })
+      // Data from other devices always comes with these two.
+      if (isHeldBack && (now.has('settings') || now.has('rules')))
+        void check?.(client).catch(() => {})
     }
     return client.subscribe((event: EngineEvent) => {
       if (event.type !== 'changed') return
       if (topics.size === 0) setTimeout(flush, 150)
       for (const topic of event.topics) topics.add(topic)
     })
-  }, [client, stays])
+  }, [client, stays, check])
 }

@@ -8,7 +8,7 @@ import {
   useLiveUpdates,
 } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
-import { isOnHome, renewHome } from '@flugpost/app/home'
+import { checkHome, isOnHome, renewHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { inputOf } from '@flugpost/app/lists'
 import { speech } from '@flugpost/app/speech'
@@ -55,8 +55,9 @@ import { Welcome } from './views/Welcome.tsx'
 export function App({ children }: { children?: ReactNode }) {
   const { theme, palette, textSize } = look.use()
   const mode = useMode()
-  const { still } = around.use()
+  const { still, dark } = around.use()
   const { ink, onScene, bg } = useColors()
+  const isLikePhone = look.use().mode === 'system'
   // An article begins with its panel, every other screen with the picture of the theme.
   const isArticle = Boolean(places.use().at(-1)?.article)
   const isOnPicture = onPicture.use()
@@ -66,8 +67,10 @@ export function App({ children }: { children?: ReactNode }) {
   useEffect(() => {
     bridge().bars(above, below, bg)
     // The next start begins with Home, which has the same colors as every screen that is not an article.
-    if (!isArticle) keep.write('flugpost:bars', JSON.stringify([above, below, bg]))
-  }, [above, below, bg, isArticle])
+    // They fit as long as the phone is as bright or dark as now, unless the app does not care about that.
+    if (!isArticle)
+      keep.write('flugpost:bars', JSON.stringify([above, below, bg, isLikePhone ? dark : null]))
+  }, [above, below, bg, isArticle, isLikePhone, dark])
   return (
     <page
       className={cx('app bg-bg', `${palette ?? theme}-${mode}`, still && 'still')}
@@ -97,7 +100,7 @@ function Start() {
 
 export function Main() {
   const client = useClient()
-  useLiveUpdates(client, staysOnHome)
+  useLiveUpdates(client, staysOnHome, checkHome)
   useChatEvents()
   useSurroundings()
   useLook()

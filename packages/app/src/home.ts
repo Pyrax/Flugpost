@@ -1,4 +1,4 @@
-import type { ArticleRow, Client, Output, Summary } from '@flugpost/core'
+import type { ArticleRow, Client, Output, Settings, Summary } from '@flugpost/core'
 import { hashKey, type InfiniteData, type Query } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { queries, useArticles, useClient, useData } from './data.ts'
@@ -110,11 +110,16 @@ export async function renewHome(client: Client): Promise<void> {
 }
 
 /** Takes over what was read or changed elsewhere. Which stories the page shows and where they are stays the same. */
-async function checkHome(client: Client): Promise<void> {
+export async function checkHome(client: Client): Promise<void> {
   isEarly = false
+  const before = new Set([
+    ...(queries.getQueryData<Pages>(listKey)?.pages.flatMap(({ articles }) => articles) ?? []),
+    ...(queries.getQueryData<Stories['top']>(topKey) ?? []),
+  ])
   const { page, top } = await readStories(client)
   const rows = new Map([...top, ...page.articles].map((article) => [article.id, article]))
-  const renew = (article: ArticleRow) => rows.get(article.id) ?? article
+  // A story that was opened or marked in the meantime is another object by now, and newer than the answer.
+  const renew = (article: ArticleRow) => (before.has(article) && rows.get(article.id)) || article
   queries.setQueryData<Pages>(
     listKey,
     (old) =>
@@ -126,10 +131,17 @@ async function checkHome(client: Client): Promise<void> {
   queries.setQueryData<Stories['top']>(topKey, (old) => old?.map(renew))
 }
 
+/** Loads the stories of Home again after a change that hides some of them or brings some back. */
+export const reloadHome = () =>
+  Promise.all([listKey, topKey].map((queryKey) => queries.invalidateQueries({ queryKey })))
+
 /** The stories that someone looks at on Home. On the first visit, they still come in one feed after the other. */
 export function isOnHome({ queryKey }: Query): boolean {
   const key = hashKey(queryKey)
   if (key !== hashKey(listKey) && key !== hashKey(topKey)) return false
+  // A list that begins with the oldest articles cannot offer new ones, so they appear among the top stories.
+  const settings = queries.getQueryData<Settings>(['settings.get', {}])
+  if (key === hashKey(topKey) && settings?.order === 'oldest') return false
   const counts = queries.getQueryData<Output<'home.get'>>(['home.get', {}])
   const [page] = queries.getQueryData<Pages>(listKey)?.pages ?? []
   return Boolean(counts?.since && page?.articles.length)

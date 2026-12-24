@@ -20,10 +20,10 @@ export async function packFront(client: Client): Promise<{ text: string; photos:
   ]
   const now = Date.now()
   const next = await client.call('home.get', { at: now + visitGap + 1 })
-  const [stories, counts, ...answers] = await Promise.all([
+  const [stories, counts, settings, ...answers] = await Promise.all([
     readStories(client),
-    ask('home.get', {}),
-    ask('settings.get', {}),
+    client.call('home.get', {}),
+    client.call('settings.get', {}),
     ask('plugins.list', {}),
     ask('notices.list', {}),
     ask('notices.list', { status: 'new' }),
@@ -31,12 +31,17 @@ export async function packFront(client: Client): Promise<{ text: string; photos:
   ])
   if (stories.page.articles.length === 0) return { text: '', photos: [] }
   // An AI would write the briefing when it is asked for, so only one that is there already comes along.
-  const briefing = queries.getQueryData(['summaries.visit', {}])
-  const visit = {
+  const briefing =
+    settings.ai.briefing && counts.since
+      ? await client.call('summaries.get', { id: `visit-${counts.since}` }).catch(() => undefined)
+      : undefined
+  answers.push(['settings.get', {}, settings])
+  const visit: Front['visit'] = {
     until: (next.since ?? now) + visitGap,
-    now: [counts, ...(briefing ? [['summaries.visit', {}, briefing] as Answer] : [])],
-    next: [['home.get', {}, next] as Answer],
+    now: [['home.get', {}, counts]],
+    next: [['home.get', {}, next]],
   }
+  if (briefing) visit.now.push(['summaries.visit', {}, briefing])
   const front: Front = { answers, visit, stories }
   return { text: JSON.stringify(front), photos: firstPhotos(stories) }
 }

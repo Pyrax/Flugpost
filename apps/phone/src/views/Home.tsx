@@ -3,6 +3,7 @@ import { useClient, useData } from '@flugpost/app/data'
 import { type HomeModel, homeInput, places, renewHome, useHome } from '@flugpost/app/home'
 import { plural, t } from '@flugpost/app/language'
 import { useNewer, useRefresh } from '@flugpost/app/lists'
+import { speech } from '@flugpost/app/speech'
 import { useMainThreadRef } from '@lynx-js/react'
 import type { MainThread } from '@lynx-js/types'
 import { Bell, MessageCircle, Search, Settings } from 'lucide'
@@ -17,6 +18,7 @@ import { useTheme } from '../themes/index.ts'
 import {
   Below,
   Button,
+  cx,
   Empty,
   IconButton,
   Loading,
@@ -128,7 +130,9 @@ function FrontPage({ home: model }: { home: HomeModel }) {
   const refresh = useRefresh(openFeeds)
   const { outlets, handlers, show, settings } = useRows(home)
   const client = useClient()
-  const newer = useNewer(homeInput, model.latest[0], settings?.order !== 'oldest')
+  // The bar for reading aloud lies above the tabs.
+  const isReading = Boolean(speech.use())
+  const newer = useNewer(homeInput, model.latest[0], settings?.order !== 'oldest', model.latest)
   const veil = useMainThreadRef<MainThread.Element>(null)
   const { lines, picks } = useMemo(() => {
     const { take, rest } = places(model)
@@ -204,7 +208,7 @@ function FrontPage({ home: model }: { home: HomeModel }) {
         user-interaction-enabled={false}
       />
       <Newer
-        className="appear bottom-3"
+        className={cx('appear', isReading ? 'bottom-20' : 'bottom-3')}
         count={newer}
         onTap={() => {
           toTop(listId)

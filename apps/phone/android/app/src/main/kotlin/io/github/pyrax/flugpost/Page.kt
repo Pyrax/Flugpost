@@ -86,6 +86,9 @@ object Page {
         view.loadTemplate(page.build())
     }
 
+    fun isDark(context: Context) =
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
     /** What the page needs to know about the phone. Lynx has no Intl, so the way to write dates comes from here. */
     fun surroundings(context: Context): Map<String, Any> {
         val config = context.resources.configuration
@@ -105,7 +108,7 @@ object Page {
             .put("weekdays", JSONArray(names.weekdays.drop(1)))
             .put("shortWeekdays", JSONArray(names.shortWeekdays.drop(1)))
         return mapOf(
-            "dark" to (config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES),
+            "dark" to isDark(context),
             "fontScale" to config.fontScale.toDouble(),
             "still" to (Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f),
             "language" to region.language,

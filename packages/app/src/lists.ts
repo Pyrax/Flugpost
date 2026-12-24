@@ -101,8 +101,16 @@ export function useMarkAll() {
   }
 }
 
-/** Tells whether something newer than the list has arrived, without moving the list under the reader. */
-export function useNewer(input: ListInput, top: ArticleRow | undefined, newest: boolean) {
+/**
+ * Tells whether something newer than the list has arrived, without moving the list under the reader. With `all` of its
+ * articles, late ones count too: a slow feed may bring something that is older than the first article.
+ */
+export function useNewer(
+  input: ListInput,
+  top: ArticleRow | undefined,
+  newest: boolean,
+  all?: ArticleRow[],
+) {
   const client = useClient()
   const { data } = useQuery({
     queryKey: ['head', input],
@@ -111,6 +119,10 @@ export function useNewer(input: ListInput, top: ArticleRow | undefined, newest: 
     staleTime: Number.POSITIVE_INFINITY,
   })
   if (!data || !top) return 0
+  if (all) {
+    const known = new Set(all.flatMap(({ id, others }) => [id, ...others.map(({ id }) => id)]))
+    return data.articles.filter(({ id }) => !known.has(id)).length
+  }
   return data.articles.filter(
     ({ fetchedAt, publishedAt }) => fetchedAt > top.fetchedAt && publishedAt > top.publishedAt,
   ).length

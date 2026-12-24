@@ -3,9 +3,9 @@ import { rss, setup, start } from '../../core/test/setup.ts'
 import { setKeep } from '../src/store.ts'
 
 setKeep({ read: () => undefined, write: () => {} })
-const { queries } = await import('../src/data.ts')
+const { patchArticles, queries } = await import('../src/data.ts')
 const { packFront, unpackFront } = await import('../src/front.ts')
-const { homeInput, isOnHome, renewHome } = await import('../src/home.ts')
+const { checkHome, homeInput, isOnHome, renewHome } = await import('../src/home.ts')
 
 const feed = 'https://alpha.example/feed'
 const titles = () =>
@@ -80,4 +80,22 @@ test('the stories stay while someone reads them, but not on the first visit', as
   expect(titles()).toEqual(['One', 'Two'])
   await renewHome(client)
   expect(titles()).toEqual(['Three', 'One', 'Two'])
+})
+
+test('Home takes over what was read elsewhere, but never undoes a tap that came in between', async () => {
+  const { client } = await visited()
+  unpackFront((await packFront(client)).text)
+  const { articles } = await client.call('articles.list', homeInput)
+  const [one = '', two = ''] = articles.map(({ id }) => id)
+  const read = () =>
+    queries
+      .getQueryData<{ id: string; read: boolean }[]>(['articles.top', {}])
+      ?.filter((article) => article.read)
+      .map(({ id }) => id)
+  await client.call('articles.mark', { ids: [one], read: true })
+  const check = checkHome(client)
+  patchArticles([two], { read: true })
+  await check
+  expect(read()?.toSorted()).toEqual([one, two].toSorted())
+  expect(titles()).toEqual(['One', 'Two'])
 })
