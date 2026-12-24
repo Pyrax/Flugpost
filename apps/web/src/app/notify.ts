@@ -1,10 +1,17 @@
 import { t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import { platform } from './platform.ts'
 
+/** Another number whenever `noticeState` may have changed, because many places can ask. */
+export const noticeChanges = store(0)
+export const noticeChange = () => noticeChanges.set((last) => last + 1)
+
 /** Asks the browser or Android for permission and explains what to do when it says no. */
 export async function askToNotify(): Promise<boolean> {
-  if (await platform().mayNotify()) return true
+  const isAllowed = await platform().mayNotify()
+  noticeChange()
+  if (isAllowed) return true
   // Where they are not possible at all, the settings say what to do instead.
   if (platform().noticeState() !== 'never')
     toast(
