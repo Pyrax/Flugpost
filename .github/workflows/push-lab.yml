@@ -1,0 +1,100 @@
+# Only on this branch, and gone before anything is merged: tries push in an emulator.
+name: Push lab
+
+on:
+  push:
+    branches: [claude/project-thread-21caq1]
+    paths: [apps/desktop/lab/**, apps/desktop/src-tauri/**, .github/workflows/push-lab.yml]
+
+permissions:
+  contents: read
+
+concurrency: { group: push-lab, cancel-in-progress: true }
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - id: apk
+        uses: actions/cache@v5
+        with: { path: build, key: "push-apk-${{ hashFiles('apps/desktop/src-tauri/**', 'apps/web/src/**', 'packages/**') }}" }
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: pnpm/action-setup@v6
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm }
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v5
+        with: { cache-read-only: false }
+      - if: steps.apk.outputs.cache-hit != 'true'
+        run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add x86_64-linux-android
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/desktop/src-tauri, key: push-lab, cache-on-failure: true }
+      - if: steps.apk.outputs.cache-hit != 'true'
+        run: |
+          pnpm install --frozen-lockfile --filter @flugpost/desktop --filter @flugpost/web...
+          mkdir -p ~/lab-key build
+          keytool -genkeypair -keystore ~/lab-key/flugpost.jks -storetype PKCS12 -alias flugpost -storepass flugpost-test -keypass flugpost-test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Flugpost push test"
+          export NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" ANDROID_KEY_FILE="$HOME/lab-key/flugpost.jks"
+          pnpm --filter @flugpost/desktop tauri android build --apk --ci --target x86_64 2>&1 | tail -n 250
+          [ "${PIPESTATUS[0]}" = 0 ] || exit 1
+          APK=$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
+          cp "$APK" build/flugpost.apk && ls -l build
+          TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$TOOLS/aapt2" dump permissions build/flugpost.apk > build/permissions.txt
+          "$TOOLS/aapt2" dump xmltree --file AndroidManifest.xml build/flugpost.apk > build/manifest.txt
+        env:
+          ANDROID_KEY_PASSWORD: flugpost-test
+          FLUGPOST_TEST: "yes"
+      - run: cat build/permissions.txt; ls -l build; grep -E 'E: (service|receiver|provider|activity|queries)|unifiedpush|c2dm|exported' build/manifest.txt
+      - uses: actions/upload-artifact@v7
+        with: { name: apk, path: build }
+
+  try:
+    needs: build
+    strategy: { fail-fast: false, matrix: { api: [35, 30] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/download-artifact@v8
+        with: { name: apk, path: build }
+      - run: |
+          pnpm install --frozen-lockfile --filter @flugpost/server...
+          pnpm --filter @flugpost/server build
+          sudo ip addr add 10.0.2.2/32 dev lo
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p /tmp/out /tmp/data
+          (FLUGPOST_ALLOW_PRIVATE_NETWORK=yes FLUGPOST_SETUP_CODE=ABCD1234 FLUGPOST_DATA=/tmp/data nohup node apps/server/dist/server.js > /tmp/out/server.txt 2>&1 &)
+          sleep 3; curl -s http://127.0.0.1:4400/api/door; cat /tmp/out/server.txt
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim
+          script: timeout -k 5 1200 node apps/desktop/lab/push.mjs build/flugpost.apk - /tmp/out
+      - if: always()
+        run: |
+          tail -c 4000 /tmp/out/server.txt; echo; echo LOGCAT; grep -iE 'AndroidRuntime|FATAL|unifiedpush|flugpost.*(error|exception)' /tmp/out/logcat.txt | tail -n 60
+      # Small pictures as text, because nothing else of a run can be read from everywhere.
+      - if: always()
+        run: |
+          cd /tmp/out; shopt -s nullglob
+          for f in *.png; do ffmpeg -v error -i "$f" -vf scale=400:-1 -q:v 6 "${f%.png}.jpg"; echo "PICTURE ${f%.png} $(base64 -w0 "${f%.png}.jpg")"; done
