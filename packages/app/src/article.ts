@@ -117,7 +117,8 @@ const isBare = (nodes: Node[]) => countWords(toText(nodes)) < 4
 /** What the feed sent, or the summary in its place when that is only a title. */
 function teaserOf(article: Article): Node[] {
   const nodes = read(article.teaser ?? article.content, article)
-  if (!isBare(nodes) || !article.excerpt) return nodes
+  // The summary may be made from those few words.
+  if (!isBare(nodes) || toText(nodes).includes(article.excerpt)) return nodes
   return [...nodes, { tag: 'p', children: [article.excerpt] }]
 }
 
