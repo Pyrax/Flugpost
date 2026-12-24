@@ -460,7 +460,6 @@ const importOpml = command({
     }
     const added = await subscribeAll(context, wanted)
     await startCalmly(context, added)
-    await applyMutes(context)
     context.changed('feeds')
     return { added: added.length, skipped: feeds.length - added.length }
   },
