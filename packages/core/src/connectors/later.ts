@@ -1,8 +1,8 @@
-import { UserError } from '../context.ts'
+import { type Context, UserError } from '../context.ts'
 import { asHtml } from './formats.ts'
 import { answerOf, at, basic, bearer, formOf, parsed, request } from './request.ts'
 import { cut, withNote } from './texts.ts'
-import type { Connector } from './types.ts'
+import type { Connector, Request } from './types.ts'
 
 const address = (placeholder: string) => ({ id: 'url', label: 'Address', placeholder })
 const key = { id: 'key', label: 'Key', secret: true }
@@ -23,6 +23,10 @@ const fitting = (text: string, most: number) => {
 /** A comma starts the next tag there, and the names of rules have some. */
 const inOneWord = (tag: string) => tag.replace(/[\s,]+/g, '-')
 
+/** Changes an entry that was saved before, and tells whether it is still there. */
+const changeEntry = async (context: Context, address: string, change: Request) =>
+  (await request(context, address, { method: 'PATCH', expects: 404, ...change })).ok
+
 /**
  * Services that keep articles for later. They get the address and load the article on their own. A later note changes the
  * entry that is there already, and what a person deleted there is saved anew.
@@ -41,16 +45,10 @@ export const later: Connector[] = [
     async send(context, { key }, item, log) {
       const headers = { Authorization: `Token ${key}` }
       const known = (await log.find(item.id))?.path
-      if (known) {
-        const { ok } = await request(context, `https://readwise.io/api/v3/update/${known}/`, {
-          method: 'PATCH',
-          headers,
-          // Tags would replace the ones that the person gave it there.
-          json: { notes: item.note ?? '' },
-          expects: 404,
-        })
-        if (ok) return
-      }
+      const entry = `https://readwise.io/api/v3/update/${known}/`
+      // Tags would replace the ones that the person gave it there.
+      const change = { headers, json: { notes: item.note ?? '' } }
+      if (known && (await changeEntry(context, entry, change))) return
       const { id } = await answerOf<{ id?: string }>(context, 'https://readwise.io/api/v3/save/', {
         headers,
         json: {
@@ -99,20 +97,14 @@ export const later: Connector[] = [
     suggests,
     updates: true,
     async send(context, { key }, item, log) {
+      const headers = bearer(key)
       const address = 'https://api.raindrop.io/rest/v1/raindrop'
       const note = cut(item.note ?? '', 10_000)
       const known = (await log.find(item.id))?.path
-      if (known) {
-        const { ok } = await request(context, `${address}/${known}`, {
-          method: 'PUT',
-          headers: bearer(key),
-          json: { note },
-          expects: 404,
-        })
-        if (ok) return
-      }
+      const change: Request = { method: 'PUT', headers, json: { note } }
+      if (known && (await changeEntry(context, `${address}/${known}`, change))) return
       const { item: saved } = await answerOf<{ item?: { _id?: number } }>(context, address, {
-        headers: bearer(key),
+        headers,
         json: {
           link: item.url,
           title: cut(item.title, 1000),
@@ -165,22 +157,16 @@ export const later: Connector[] = [
     updates: true,
     async send(context, { url = '', key }, item, log) {
       const headers = bearer(key)
+      const bookmarks = at(url, '/api/v1/bookmarks')
       const known = (await log.find(item.id))?.path
-      if (known) {
-        const { ok } = await request(context, at(url, `/api/v1/bookmarks/${known}`), {
-          method: 'PATCH',
-          headers,
-          json: { note: item.note ?? '' },
-          expects: 404,
-        })
-        if (ok) return
-      }
-      const { id } = await answerOf<{ id: string }>(context, at(url, '/api/v1/bookmarks'), {
+      const change = { headers, json: { note: item.note ?? '' } }
+      if (known && (await changeEntry(context, `${bookmarks}/${known}`, change))) return
+      const { id } = await answerOf<{ id: string }>(context, bookmarks, {
         headers,
         json: { type: 'link', url: item.url, title: cut(item.title, 250), note: item.note },
       })
       if (item.tags.length > 0)
-        await request(context, at(url, `/api/v1/bookmarks/${id}/tags`), {
+        await request(context, `${bookmarks}/${id}/tags`, {
           headers,
           json: { tags: item.tags.map((tagName) => ({ tagName })) },
         })
@@ -202,19 +188,14 @@ export const later: Connector[] = [
     },
     async send(context, { url = '', key }, item, log) {
       const headers = { Authorization: `Token ${key}` }
+      const bookmarks = at(url, '/api/bookmarks/')
       const known = await log.find(item.id)
+      // Sending everything again would undo what the person changed there.
+      const change = { headers, json: { notes: item.note ?? '' } }
       // The numbers of another server mean other bookmarks.
-      if (known?.hash === url) {
-        // Sending everything again would undo what the person changed there.
-        const { ok } = await request(context, at(url, `/api/bookmarks/${known.path}/`), {
-          method: 'PATCH',
-          headers,
-          json: { notes: item.note ?? '' },
-          expects: 404,
-        })
-        if (ok) return
-      }
-      const { id } = await answerOf<{ id?: number }>(context, at(url, '/api/bookmarks/'), {
+      const isKnown = known?.hash === url
+      if (isKnown && (await changeEntry(context, `${bookmarks}${known.path}/`, change))) return
+      const { id } = await answerOf<{ id?: number }>(context, bookmarks, {
         headers,
         json: {
           url: item.url,
@@ -239,16 +220,11 @@ export const later: Connector[] = [
     addsTwice: true,
     async send(context, { url = '', key }, item, log) {
       const headers = bearer(key)
-      const write = (id: string) =>
-        request(context, at(url, `/api/bookmarks/${id}`), {
-          method: 'PATCH',
-          headers,
-          json: { note: item.note ?? '' },
-          expects: 404,
-        })
+      const bookmarks = at(url, '/api/bookmarks')
       const known = (await log.find(item.id))?.path
-      if (known && (await write(known)).ok) return
-      const answer = await request(context, at(url, '/api/bookmarks'), {
+      const change = { headers, json: { note: item.note ?? '' } }
+      if (known && (await changeEntry(context, `${bookmarks}/${known}`, change))) return
+      const answer = await request(context, bookmarks, {
         headers,
         json: { url: item.url, title: cut(item.title, 1024), labels: item.tags },
       })
@@ -256,7 +232,7 @@ export const later: Connector[] = [
       if (!id) return
       await log.keep(item.id, id, '')
       // A new bookmark takes no note, only a change does.
-      if (item.note) await write(id)
+      if (item.note) await changeEntry(context, `${bookmarks}/${id}`, change)
     },
   },
   {
@@ -270,10 +246,11 @@ export const later: Connector[] = [
     async send(context, { url = '', key }, item, log) {
       type Answer = { response?: { id?: number } }
       const headers = bearer(key)
+      const links = at(url, '/api/v1/links')
       const description = cut(withNote(item), 2000)
       const known = (await log.find(item.id))?.path
       if (known) {
-        const link = at(url, `/api/v1/links/${known}`)
+        const link = `${links}/${known}`
         const there = await request(context, link, { headers, expects: 404 })
         // It wants the whole entry back and not only what is new.
         if (there.ok) {
@@ -286,7 +263,7 @@ export const later: Connector[] = [
           return
         }
       }
-      const { response } = await answerOf<Answer>(context, at(url, '/api/v1/links'), {
+      const { response } = await answerOf<Answer>(context, links, {
         headers,
         json: {
           url: item.url,
