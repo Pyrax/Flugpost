@@ -1,0 +1,264 @@
+import { expect, test } from 'vitest'
+import { describeCommands, type Pending } from '../src/index.ts'
+import { fakeAi, rss, setup } from './setup.ts'
+
+const address = (name: string) => `https://${name.toLowerCase()}.example/feed`
+
+type Reply = Parameters<typeof fakeAi>[0]
+type Run = [command: string, input: object]
+const calls = (...runs: Run[]) =>
+  runs.map(([command, input]) => ({ name: 'run', input: { command, input } }))
+
+/** Someone who follows these feeds and has an assistant that answers with the next reply each time. */
+async function withAssistant(names: string[], ...replies: (Run[] | string | Reply)[]) {
+  const ai = fakeAi((body, url) => {
+    const reply = replies.shift() ?? 'Done.'
+    if (typeof reply === 'function') return reply(body, url)
+    return typeof reply === 'string' ? reply : calls(...reply)
+  })
+  const pages = Object.fromEntries(
+    names.map((name) => [address(name), rss(name, [{ title: `News of ${name}` }])]),
+  )
+  const world = await setup(pages, { fetch: ai.fetch })
+  const { client } = world
+  const ids: Record<string, string> = {}
+  for (const name of names) ids[name] = (await client.call('feeds.add', { url: address(name) })).id
+  await client.call('ai.connect', {
+    provider: 'custom',
+    baseUrl: 'https://ai.example/v1',
+    key: 'k',
+  })
+  const read = async (chatId: string) => (await client.call('chat.get', { id: chatId })).messages
+  return {
+    ...world,
+    ...ai,
+    ids,
+    replies,
+    read,
+    /** Sends a message and returns what the assistant asks then. */
+    async ask(text = 'Please'): Promise<{ chatId: string; questions: Pending[] }> {
+      const { chatId } = await client.call('chat.send', { text })
+      return { chatId, questions: (await read(chatId)).at(-1)?.pending ?? [] }
+    },
+    allow: (chatId: string, questions: Pending[]) =>
+      client.call('chat.confirm', { chatId, callIds: questions.map(({ callId }) => callId) }),
+    /** The folders with the names of their feeds. */
+    async folders() {
+      const { feeds, folders } = await client.call('feeds.list', {})
+      return folders.map(({ id, name }) => [
+        name,
+        ...feeds.filter(({ folderId }) => folderId === id).map(({ title }) => title),
+      ])
+    },
+  }
+}
+
+test('asks before everything that changes something, also when a command is new', () => {
+  const all = describeCommands()
+  // Flugpost does these by itself all day. Whatever joins them can be started by an article.
+  expect(
+    all.filter(({ effect, asks }) => effect !== 'read' && !asks).map(({ name }) => name),
+  ).toEqual(['articles.loadFull', 'feeds.refresh', 'sync.now'])
+  expect(
+    all.filter(({ effect, asks }) => effect === 'read' && asks).map(({ name }) => name),
+  ).toEqual(['feeds.export'])
+})
+
+test('puts several feeds into a new folder after one question', async () => {
+  const world = await withAssistant(['Alpha', 'Beta', 'Gamma'])
+  const { ids, replies, client, ask, allow, folders } = world
+  await client.call('feeds.move', { ids: [ids.Beta ?? ''], folder: 'News' })
+  replies.push([['feeds.move', { ids: [ids.Alpha, ids.Beta], folder: 'Rarely updated' }]])
+  const { chatId, questions } = await ask()
+  expect(questions).toMatchObject([
+    {
+      name: 'feeds.move',
+      names: { [ids.Alpha ?? '']: 'Alpha', [ids.Beta ?? '']: 'Beta' },
+      before: { [ids.Beta ?? '']: 'News' },
+      isNewFolder: true,
+    },
+  ])
+  expect(await folders()).toEqual([['News', 'Beta']])
+
+  await allow(chatId, questions)
+  expect(await folders()).toEqual([['News'], ['Rarely updated', 'Alpha', 'Beta']])
+
+  // The same name in other letters is the same folder.
+  replies.push([
+    ['feeds.move', { ids: [ids.Gamma], folder: 'rarely Updated' }],
+    ['feeds.move', { ids: [ids.Alpha], folder: '' }],
+  ])
+  const next = await ask()
+  expect(next.questions.map(({ isNewFolder }) => isNewFolder)).toEqual([false, undefined])
+  await allow(next.chatId, next.questions)
+  expect(await folders()).toEqual([['News'], ['Rarely updated', 'Beta', 'Gamma']])
+
+  // Nor is a folder new that gets this name in the same answer.
+  const { folders: known } = await client.call('feeds.list', {})
+  replies.push([
+    ['folders.update', { id: known[0]?.id, name: 'Letters' }],
+    ['feeds.move', { ids: [ids.Alpha], folder: 'letters' }],
+    ['packages.follow', { packages: [{ kind: 'npm', name: 'react' }] }],
+  ])
+  expect((await ask()).questions).toMatchObject([
+    {},
+    { isNewFolder: false },
+    { input: { folder: 'Releases' }, isNewFolder: true },
+  ])
+})
+
+test('subscribes to a feed and puts it into a folder by its name', async () => {
+  const { client, pages, folders } = await withAssistant(['Alpha'])
+  pages[address('Delta')] = rss('Delta', [{ title: 'One' }])
+  await client.call('feeds.add', { url: address('Delta'), folder: 'Greek' })
+  await client.call('feeds.add', { url: address('Alpha'), folder: 'greek' })
+  // A feed that is there already stays where the person has it.
+  expect(await folders()).toEqual([['Greek', 'Delta']])
+  await expect(
+    client.call('feeds.add', { url: 'nothing.example', folder: 'Empty' }),
+  ).rejects.toThrow()
+  expect(await folders()).toHaveLength(1)
+})
+
+test('asks about a task as a whole, and not before all of it can work', async () => {
+  const { ids, replies, client, ask, allow, read, bodies, folders } = await withAssistant(['Alpha'])
+  const move: Run = ['feeds.move', { ids: [ids.Alpha], folder: 'Tech' }]
+  for (const wrong of [
+    ['feeds.update', { id: 'made-up', title: 'Beta' }],
+    ['settings.update', { darkMode: true }],
+    ['settings.update', { mode: 'black' }],
+    ['folders.create', { name: 'Tech' }],
+  ] satisfies Run[]) {
+    replies.push([move, wrong], [move, ['settings.update', { mode: 'dark' }]], 'All done.')
+    const { chatId, questions } = await ask()
+    expect(questions).toMatchObject([
+      { name: 'feeds.move' },
+      { name: 'settings.update', input: { mode: 'dark' }, before: { mode: 'system' } },
+    ])
+    expect(await folders()).toEqual([])
+    const [first, second] = bodies.at(-1).messages.slice(-2)
+    expect(first.content).toContain('the person was not asked yet')
+    expect(second.content).toMatch(
+      /no field darkMode|not valid|has the id made-up|no command named/,
+    )
+    // What was only held back is nothing that a person has to know.
+    const steps = (await read(chatId)).flatMap(({ steps }) => steps)
+    expect(steps.map(({ name, failed }) => [name, failed])).toEqual([[wrong[0], 'problem']])
+
+    await client.call('chat.confirm', { chatId, callIds: [] })
+    expect(await folders()).toEqual([])
+  }
+  replies.push([move])
+  const { chatId, questions } = await ask()
+  await allow(chatId, questions)
+  expect(await folders()).toEqual([['Tech', 'Alpha']])
+})
+
+test('says what a change replaces, with names instead of ids', async () => {
+  const { ids, replies, client, ask } = await withAssistant(['Alpha'])
+  const { id: tech } = await client.call('folders.add', { name: 'Tech' })
+  const rule = { kind: 'alert' as const, name: 'Flaws', spec: { terms: ['CVE'] } }
+  const { id } = await client.call('rules.save', rule)
+  replies.push([
+    ['feeds.update', { id: ids.Alpha, title: 'First', folderId: tech }],
+    ['folders.update', { id: tech, options: { ai: { titles: 'always' } } }],
+    ['rules.save', { ...rule, id, spec: { terms: ['CVE', 'exploit'], folders: [tech] } }],
+    ['settings.update', { digests: { topics: ['Space'] }, keepDays: 30 }],
+  ])
+  const { questions } = await ask()
+  expect(questions.map(({ before }) => before)).toEqual([
+    { id: ids.Alpha, title: 'Alpha', folderId: null },
+    { id: tech, options: { ai: { titles: null } } },
+    { ...rule, id, spec: { terms: ['CVE'], folders: [], feeds: [] } },
+    { digests: { topics: [] }, keepDays: 90 },
+  ])
+  expect(questions[2]?.names).toEqual({ [id]: 'Flaws', [tech]: 'Tech' })
+})
+
+test('keeps what the assistant leaves out when it changes a rule', async () => {
+  const { client, replies, bodies, ask, allow } = await withAssistant(['Alpha'])
+  const { id: tech } = await client.call('folders.add', { name: 'Tech' })
+  const spec = { terms: ['CVE'], match: 'all' as const, folders: [tech], question: 'Is it bad?' }
+  const rule = { kind: 'mute' as const, name: 'Flaws', enabled: false }
+  const { id } = await client.call('rules.save', { ...rule, spec: { ...spec, maxPerDay: 7 } })
+  replies.push(
+    [['rules.list', {}]],
+    [['rules.save', { id, spec: { terms: ['CVE', 'exploit'] } }]],
+    'Done.',
+  )
+  const { chatId, questions } = await ask()
+  expect(JSON.parse(bodies.at(-1).messages.at(-1).content)).toMatchObject([{ enabled: false }])
+  await allow(chatId, questions)
+  expect(await client.call('rules.list', {})).toMatchObject([
+    { ...rule, id, spec: { ...spec, terms: ['CVE', 'exploit'], maxPerDay: 7 } },
+  ])
+
+  // The folder is gone, but a rule that names it can still be changed.
+  await client.call('folders.remove', { id: tech })
+  replies.push([['rules.save', { id, enabled: true, spec: { folders: [tech] } }]])
+  const next = await ask()
+  expect(next.questions).toMatchObject([
+    { input: { enabled: true }, before: { enabled: false }, names: { [tech]: 'Tech' } },
+  ])
+  await allow(next.chatId, [])
+
+  await client.call('rules.save', { id, spec: { question: '' } })
+  expect((await client.call('rules.list', {}))[0]?.spec.question).toBe('')
+  await expect(client.call('rules.save', { name: 'New' })).rejects.toThrow('needs a kind')
+})
+
+test('asks nothing that would do nothing, and tells the assistant why', async () => {
+  const { ids, client, replies, bodies, ask } = await withAssistant(['Alpha'])
+  const { id: tech } = await client.call('folders.add', { name: 'Tech' })
+  const run = (input: unknown) => () => [{ name: 'run', input }]
+  // Services end an answer that gets too long in the middle.
+  const cut = { id: 'c', function: { name: 'run', arguments: '{"command": "feeds.mo' } }
+  const cutOff = { choices: [{ message: { tool_calls: [cut] } }] }
+  const wrong: [reply: Run[] | Reply, reason: string][] = [
+    [[['folders.remove', { id: ids.Alpha }]], 'None of the folders has the id'],
+    [[['rules.save', { id: ids.Alpha, enabled: true }]], 'None of the rules has the id'],
+    [[['feeds.update', { id: ids.Alpha, folderId: ids.Alpha }]], 'None of the folders has the id'],
+    [[['settings.update', { mode: 'system' }]], 'would change nothing'],
+    [[['settings.update', {}]], 'would change nothing'],
+    [[['feeds.move', { ids: [ids.Alpha], folder: '' }]], 'would change nothing'],
+    [[['articles.mark', { ids: [ids.Alpha] }]], 'Set read or bookmarked'],
+    [[['rules.save', { kind: 'mute', name: 'All', spec: {} }]], 'Add at least one word'],
+    [run({ command: 'settings.update', input: "{mode: 'dark'}" }), 'not valid JSON'],
+    [() => cutOff, 'send only a part of the changes now'],
+    [run({ command: { name: 'feeds.list' } }), 'no command named'],
+  ]
+  for (const [reply, reason] of wrong) {
+    replies.push(reply, 'Oh.')
+    expect((await ask()).questions).toEqual([])
+    expect(bodies.at(-1).messages.at(-1).content).toContain(reason)
+  }
+  // Fields beside the input count as well, and the question shows them the way they are used.
+  replies.push(run({ command: 'folders.update', id: tech, name: ' Space ' }))
+  expect((await ask()).questions).toMatchObject([
+    { input: { id: tech, name: 'Space' }, before: { name: 'Tech' }, names: { [tech]: 'Tech' } },
+  ])
+})
+
+test('shows the assistant every feed of someone who has hundreds', async () => {
+  let seen = ''
+  const { client, replies, ask } = await withAssistant(['Alpha'], [['feeds.list', {}]], (body) => {
+    seen = body.messages.at(-1).content
+    return 'Seen.'
+  })
+  const outline = (index: number) =>
+    `<outline type="rss" text="Outlet ${index}" xmlUrl="https://www.outlet-${index}.example/blog/feed.xml"/>`
+  await client.call('feeds.import', {
+    opml: `<opml><body>${Array.from({ length: 500 }, (_, index) => outline(index)).join('')}</body></opml>`,
+  })
+  await client.call('folders.add', { name: 'Tech' })
+  await ask()
+  expect(replies).toEqual([])
+  const { feeds, folders } = JSON.parse(seen)
+  expect(folders).toMatchObject([{ name: 'Tech' }])
+  expect(feeds).toHaveLength(501)
+  expect(feeds[0]).toMatchObject({
+    title: 'Alpha',
+    site: 'alpha.example',
+    lastArticle: '2026-12-23',
+  })
+})

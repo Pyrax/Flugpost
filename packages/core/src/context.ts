@@ -111,7 +111,10 @@ export const forUser = (
  */
 export interface Command<Input extends z.ZodType = z.ZodType, Output = unknown> {
   summary: string
-  /** read: changes nothing. write: can be undone. danger: needs a person's yes when an AI asks for it. */
+  /**
+   * read: changes nothing. write: can be undone. danger: deletes something, so plugins cannot use it. An AI needs a
+   * person's yes for the last two, see ai/permission.ts.
+   */
   effect: 'read' | 'write' | 'danger'
   /** person: only through an interface, never offered to an AI or a plugin. owner: also needs that role. */
   access?: 'person' | 'owner'
@@ -121,6 +124,8 @@ export interface Command<Input extends z.ZodType = z.ZodType, Output = unknown> 
    */
   opens?: string
   input: Input
+  /** Throws what can be known before it runs, so that an AI asks nobody for a yes to something that then fails. */
+  check?(context: Context, input: z.output<Input>): Promise<unknown>
   run(context: Context, input: z.output<Input>): Promise<Output>
 }
 

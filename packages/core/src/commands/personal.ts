@@ -11,6 +11,7 @@ import {
   saveValue,
   settingRows,
   settingsPatch,
+  withoutDefaults,
   writeValue,
 } from '../settings.ts'
 import { checkSnapshot, takeSnapshot } from '../snapshot.ts'
@@ -129,23 +130,42 @@ const listRules = command({
   },
 })
 
+type RuleChange = Partial<Omit<Rule, 'spec'>> & { spec?: Partial<RuleSpec> }
+
+/** The whole rule after a change. What the change leaves out stays as it is. */
+async function changedRule(context: Context, { id, spec: change, ...rest }: RuleChange) {
+  const old = id ? (await listRules.run(context, {})).find((rule) => rule.id === id) : undefined
+  const { kind = old?.kind, name = old?.name, enabled = old?.enabled ?? true } = rest
+  if (!kind || !name) throw new UserError('This rule no longer exists.', 404)
+  const sent = Object.entries(change ?? {}).filter(([, value]) => value !== undefined)
+  const spec = ruleSpec.parse({ ...old?.spec, ...Object.fromEntries(sent) })
+  const broken = spec.terms.find((term) => !isUsable(term))
+  if (broken) throw new UserError(`This pattern does not work: ${broken}`)
+  if (isEmpty(spec) && !spec.question) throw new UserError('Add at least one word, feed or folder.')
+  return { kind, name, spec, enabled }
+}
+
 const saveRule = command({
   summary:
-    'Create or change a rule for matching articles: mute hides them, save bookmarks them, alert notifies you about them. The spec holds words or phrases without quotation marks, such as {"terms": ["solar power"]}.',
+    'Create or change a rule for matching articles: mute hides them, save bookmarks them, alert notifies you about them. The spec holds words or phrases without quotation marks, such as {"terms": ["solar power"]}. For a change, send only what changes.',
   effect: 'write',
-  input: z.object({
-    id: z.string().optional().describe('Leave out to create a rule'),
-    kind: ruleKind,
-    name: z.string().trim().min(1, 'Enter a name.').max(80),
-    spec: ruleSpec,
-    enabled: z.boolean().default(true),
-  }),
-  async run(context, { id = newId(context.now()), kind, name, spec, enabled }) {
+  input: z
+    .object({
+      id: z
+        .string()
+        .optional()
+        .describe('Leave out to create a rule, which needs a kind and a name'),
+      kind: ruleKind.optional(),
+      name: z.string().trim().min(1, 'Enter a name.').max(80).optional(),
+      spec: (withoutDefaults(ruleSpec) as z.ZodType<Partial<RuleSpec>>).optional(),
+      enabled: z.boolean().optional(),
+    })
+    .refine(({ id, kind, name }) => id || (kind && name), 'A new rule needs a kind and a name.'),
+  check: changedRule,
+  async run(context, change) {
     const { db, userId, now, changed } = context
-    const broken = spec.terms.find((term) => !isUsable(term))
-    if (broken) throw new UserError(`This pattern does not work: ${broken}`)
-    if (isEmpty(spec) && !spec.question)
-      throw new UserError('Add at least one word, feed or folder.')
+    const { kind, name, spec, enabled } = await changedRule(context, change)
+    const { id = newId(now()) } = change
     await db.run(
       `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,

@@ -1,5 +1,5 @@
+import { askText, useAskLines } from '@flugpost/app/asking'
 import {
-  askText,
   chatPanel,
   type Panel,
   type Step,
@@ -7,7 +7,6 @@ import {
   stepText,
   type Turn,
   useAnswer,
-  useAskLines,
   useChat,
   useSend,
 } from '@flugpost/app/chat'
@@ -67,7 +66,7 @@ function Chat({ page }: { page?: boolean }) {
         <p className="head text-xl">{t('Connect an AI to use the assistant')}</p>
         <p className="text-muted leading-relaxed">
           {t(
-            'It answers questions about your articles, compares outlets, and can set up feeds, alerts and settings for you. There are free ways to connect one.',
+            'It answers questions about your articles, compares outlets, and can set up feeds, folders, alerts and settings for you. It asks before every change. There are free ways to connect one.',
           )}
         </p>
         <Button

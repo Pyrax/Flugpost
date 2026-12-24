@@ -1,5 +1,5 @@
-import type { ChatMessage, Output, Pending } from '@flugpost/core'
-import { useEffect, useState } from 'react'
+import type { ChatMessage, Output } from '@flugpost/core'
+import { useEffect } from 'react'
 import { queries, useClient, useData, useRun } from './data.ts'
 import { t } from './language.ts'
 import { store } from './store.ts'
@@ -151,6 +151,7 @@ export const starters = (hasArticle: boolean) =>
         t('What happened today that I should know?'),
         t('Which of my feeds do I hardly read?'),
         t('Alert me about security flaws in Linux, at most twice a day.'),
+        t('Sort my feeds into folders by topic.'),
         t('Find and add a good feed about astronomy.'),
         t('How do I save articles to Obsidian?'),
       ]
@@ -174,13 +175,16 @@ const done: Record<string, string> = {
   'articles.markAllRead': 'Marked articles as read',
   'articles.note': 'Wrote a note',
   'articles.rewrite': 'Rewrote an article',
+  'articles.top': 'Looked at the most reported stories',
   'connections.catalog': 'Looked at the services you can connect',
   'connections.list': 'Looked at your connections',
   'connections.send': 'Sent it',
   'discover.browse': 'Looked through the suggested feeds',
+  'discover.find': 'Looked for a feed',
   'feeds.add': 'Subscribed to a feed',
   'feeds.find': 'Looked for a feed',
   'feeds.list': 'Looked at your feeds',
+  'feeds.move': 'Moved feeds',
   'feeds.refresh': 'Checked your feeds',
   'feeds.remove': 'Unsubscribed from a feed',
   'feeds.replace': 'Replaced a feed',
@@ -190,9 +194,11 @@ const done: Record<string, string> = {
   'feeds.update': 'Changed a feed',
   'folders.add': 'Created a folder',
   'folders.remove': 'Deleted a folder',
+  'folders.sort': 'Sorted your folders',
   'folders.update': 'Changed a folder',
   'home.get': 'Looked at your home page',
   'notices.list': 'Looked at your alerts',
+  'packages.follow': 'Subscribed to new versions',
   'rules.list': 'Looked at your rules',
   'rules.remove': 'Deleted a rule',
   'rules.save': 'Saved a rule',
@@ -206,95 +212,26 @@ const done: Record<string, string> = {
   'summaries.remove': 'Deleted a summary',
 }
 
+/** The same for what did not happen, where the description of a command says too much. */
+const wishes: Record<string, string> = {
+  'articles.mark': 'Mark articles',
+  'articles.markAllRead': 'Mark articles as read',
+  'feeds.add': 'Subscribe to a feed',
+  'feeds.move': 'Move feeds',
+  'feeds.update': 'Change a feed',
+  'folders.update': 'Change a folder',
+  'rules.save': 'Save a rule',
+  'settings.update': 'Change your settings',
+  'summaries.create': 'Write a summary',
+}
+
 export type Step = ChatMessage['steps'][number]
 
 /** What did not happen must not sound as if it did. */
 export function stepText({ name, summary, failed }: Step): string {
   if (!failed) return t(done[name] ?? summary)
-  const what = wishOf(name, summary)
+  const what = t(wishes[name] ?? summary)
   return failed === 'refused'
     ? t('You said no: {what}', { what })
     : t('This did not work: {what}', { what })
 }
-
-const wishOf = (name: string, summary: string) =>
-  t(name === 'settings.update' ? 'Change your settings' : summary)
-
-/** What the assistant wants to do, with the names of what it is about. */
-export function askText({ name, summary, about = [] }: Pending): string {
-  const names = about.slice(0, namesInText).join(', ')
-  const rest = about.length - namesInText
-  return [wishOf(name, summary), rest > 0 ? t('{names} and {n} more', { names, n: rest }) : names]
-    .filter(Boolean)
-    .join(': ')
-}
-const namesInText = 5
-
-const words = (name: string) => {
-  const text = name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
-/** The same words as in the forms, so that a person knows what they agree to. */
-const fieldNames: Record<string, string> = {
-  kind: 'What to do',
-  terms: 'Words',
-  match: 'How many of the words',
-  fields: 'Where to look',
-  maxPerDay: 'At most each day',
-  question: 'Question to the AI',
-  enabled: 'Switched on',
-  url: 'Address',
-  sort: 'Order',
-}
-const valueNames: Record<string, Record<string, string>> = {
-  kind: { alert: 'Alert you', mute: 'Hide the articles', save: 'Bookmark the articles' },
-  match: { any: 'One is enough', all: 'All of them' },
-}
-const nameOf = (path: string[]) =>
-  path
-    // Only the engine knows this part.
-    .filter((key) => key !== 'spec')
-    .map((key, index, { length }) =>
-      fieldNames[key] && index === length - 1 ? t(fieldNames[key]) : words(key),
-    )
-    .join(', ')
-
-const inWords = (value: unknown): string =>
-  Array.isArray(value)
-    ? value.map(inWords).join(', ')
-    : value === true
-      ? t('on')
-      : value === false
-        ? t('off')
-        : String(value)
-
-/** What exactly would be sent, as pairs of a name and a value instead of code. */
-function askLines({ input, about = [] }: Pending): [name: string, value: string][] {
-  const lines: [string, string][] = []
-  const walk = (value: unknown, path: string[]) => {
-    if (typeof value === 'object' && value !== null && !Array.isArray(value))
-      for (const [key, inner] of Object.entries(value)) {
-        // The names of what the ids stand for are already in the question.
-        if (!/^ids?$|Ids?$/.test(key)) walk(inner, [...path, key])
-      }
-    else if (value !== null && !(Array.isArray(value) && value.length === 0)) {
-      const named = valueNames[path.at(-1) ?? '']?.[String(value)]
-      lines.push([nameOf(path), named ? t(named) : inWords(value)])
-    }
-  }
-  walk(input, [])
-  const names: typeof lines = about.length > namesInText ? [[t('All'), about.join(', ')]] : []
-  return [...names, ...(lines[0]?.[0] ? lines : [])]
-}
-
-/** A long question starts short, but says so. Nobody should agree to something they were not shown. */
-export function useAskLines(question: Pending) {
-  const [isOpen, setOpen] = useState(false)
-  const all = askLines(question)
-  const isLong = all.length > 12 || all.some(([, value]) => value.length > 240)
-  const lines =
-    isLong && !isOpen ? all.slice(0, 12).map(([name, value]) => [name, cut(value)]) : all
-  return { lines, more: isLong && !isOpen ? () => setOpen(true) : undefined }
-}
-const cut = (text: string) => (text.length > 240 ? `${text.slice(0, 240)}…` : text)

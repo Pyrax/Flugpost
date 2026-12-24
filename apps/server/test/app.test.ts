@@ -148,6 +148,12 @@ describe('keys and MCP', () => {
     const names = tools.map(({ name }: { name: string }) => name)
     expect(names).toContain('articles_list')
     expect(names.some((name: string) => name.startsWith('accounts'))).toBe(false)
+    // So that programs ask a person first, like the assistant of the app does.
+    const hintsOf = (wanted: string) =>
+      tools.find(({ name }: { name: string }) => name === wanted).annotations
+    for (const change of ['folders_add', 'feeds_move', 'feeds_add', 'settings_update'])
+      expect(hintsOf(change)).toMatchObject({ readOnlyHint: false, destructiveHint: true })
+    expect(hintsOf('feeds_list')).toMatchObject({ readOnlyHint: true, destructiveHint: false })
     const { result } = await ask('tools/call', { name: 'folders_add', arguments: { name: 'Tech' } })
     expect(result.isError).toBeUndefined()
     const list = await (await post('/api/call/feeds.list', {}, auth)).json()

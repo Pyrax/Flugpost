@@ -10,7 +10,7 @@
 - **Alerts** tell you at once when something matters, by words or by a question to an AI, up to a limit for each day.
 - **Summaries** of a day, week, month or topic compare what the outlets say and link to every article.
 - **AI you choose**: a free model, a program on your computer, the AI that some phones bring along or your own API key. It can replace clickbait titles, rewrite foreign articles and answer questions. Everything it writes is marked, and the original is one click away.
-- **An assistant** that finds feeds, changes settings and asks before it deletes something.
+- **An assistant** that finds feeds, sorts them into folders, changes settings and asks before every change.
 - **Markdown**: bookmarks, notes and summaries become files in your Obsidian vault or go to any other program.
 - **More than websites**: 41 services to follow by name, from YouTube and Bluesky to Telegram channels, status pages and new CVE numbers. A `package.json`, SBOM or `requirements.txt` follows the releases of a whole project.
 - **Connections** to 77 services: Notion, Slack, Matrix, Raindrop, Jira, Home Assistant, n8n, Zapier and [many more](docs/connectors.md).

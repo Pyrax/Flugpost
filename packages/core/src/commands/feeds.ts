@@ -77,6 +77,9 @@ const options = shared.extend({
 })
 type FeedOptions = z.infer<typeof options>
 
+/** Two folders that differ only in this way would be a mistake. */
+export const isSameName = (one: string, other: string) => one.toLowerCase() === other.toLowerCase()
+
 const list = command({
   summary: 'List all feeds and folders with their unread counts',
   effect: 'read',
@@ -130,6 +133,8 @@ const list = command({
 })
 
 const howToAdd = 'Enter the address of a website or feed, such as example.com.'
+/** An import may have made longer ones than a person can type. */
+const folderName = z.string().trim().max(500)
 const website = z.string().trim().min(1, howToAdd).max(2000, howToAdd)
 
 const find = command({
@@ -171,6 +176,9 @@ const add = command({
   input: z.object({
     url: website,
     folderId: z.string().nullish(),
+    folder: folderName
+      .optional()
+      .describe('Or the name of a folder. A new one is made. A feed that is in the list stays.'),
     title: z.string().trim().max(200).optional(),
   }),
   async run(context, input) {
@@ -188,6 +196,7 @@ const add = command({
     const { id, isNew } = await subscribe(context, { ...target, name, folderId: input.folderId })
     await firstVisit(context, id)
     if (isNew) await markOldRead(context, id, context.userId)
+    if (isNew && input.folder) await move.run(context, { ids: [id], folder: input.folder })
     context.changed('feeds', 'articles')
     return { id, isNew }
   },
@@ -226,12 +235,45 @@ const update = command({
   },
 })
 
+/** The folder with this name, which is made if there is none yet. */
+async function folderNamed(context: Context, name: string): Promise<string> {
+  const { db, userId } = context
+  const folders = await db.all<{ id: string; name: string }>(
+    'SELECT id, name FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY position',
+    [userId],
+  )
+  const folder = folders.find((folder) => isSameName(folder.name, name))
+  return folder?.id ?? (await addFolder.run(context, { name })).id
+}
+
+const move = command({
+  summary:
+    'Move any number of feeds to a folder by its name. A new name makes a new folder, an empty one takes the feeds out of theirs.',
+  effect: 'write',
+  input: z.object({
+    ids: z.array(z.string()).min(1).max(1000),
+    folder: folderName.describe('Its name, new or not. Empty for no folder.'),
+  }),
+  async run(context, { ids, folder }) {
+    const { db, userId, now, changed } = context
+    const folderId = folder ? await folderNamed(context, folder) : null
+    await db.run(
+      `UPDATE subscriptions SET folder_id = ?, folder_changed_at = ?, updated_at = ?
+        WHERE user_id = ? AND feed_id IN (SELECT value FROM json_each(?))`,
+      [folderId, now(), now(), userId, JSON.stringify(ids)],
+    )
+    changed('feeds')
+    return { folderId }
+  },
+})
+
 const replace = command({
   summary:
     'Replace a feed by the one at another address, for one that has moved. Name, folder, options and what was read stay.',
   effect: 'danger',
   opens: 'url',
   input: z.object({ id: z.string(), url: website }),
+  check: (context, { id }) => assertOwn(context, id),
   async run(context, input) {
     const { db, userId, now } = context
     const old = await first<{ title: string | null; folder_id: string | null; options: string }>(
@@ -446,10 +488,7 @@ const followPackages = command({
       )
     if (!isReachable) throw new UserError('npm could not be reached. Try again later.')
     if (known.length === 0) return { added: 0, unknown }
-    const { folders } = await list.run(context, {})
-    const { id: folderId } =
-      folders.find(({ name }) => name.toLowerCase() === folder.toLowerCase()) ??
-      (await addFolder.run(context, { name: folder }))
+    const folderId = await folderNamed(context, folder)
     const added = await subscribeAll(
       context,
       known.map((feed) => ({ ...feed, folderId })),
@@ -489,7 +528,7 @@ const exportOpml = command({
 })
 
 const addFolder = command({
-  summary: 'Create a folder for feeds',
+  summary: 'Create an empty folder for feeds',
   effect: 'write',
   input: z.object({ name: z.string().trim().min(1, 'Enter a name.').max(80) }),
   async run({ db, userId, now, changed }, { name }) {
@@ -560,6 +599,7 @@ export const feedCommands = {
   'feeds.find': find,
   'feeds.add': add,
   'feeds.update': update,
+  'feeds.move': move,
   'feeds.remove': remove,
   'feeds.replace': replace,
   'feeds.setAside': setAside,
