@@ -519,7 +519,7 @@
 }
 :root[data-theme="night-market"]::view-transition-new(photo) {
   animation:
-    tremble var(--fly, 380ms) linear both,
+    tremble var(--fly) linear both,
     appear 95ms linear both;
 }
 :root[data-theme="night-market"]::view-transition-old(photo) {
