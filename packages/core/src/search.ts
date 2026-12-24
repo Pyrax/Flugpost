@@ -68,13 +68,22 @@ const otherNames: Record<string, string> = { feed: 'site', intitle: 'title' }
 
 const days: Record<string, number> = { today: 0, yesterday: 1, week: 7, month: 30, year: 365 }
 
-/** A date such as 2026-12-01, or a word such as yesterday. */
-function dayOf(text: string): number {
+/**
+ * When the day begins that a date such as 2026-12-01 or 1.12.2026 means, a month such as 2026-12, or a word such as
+ * yesterday. JavaScript would take 1.12.2026 for the 12th of January, and 2026-12-01 for a day in London.
+ */
+export function dayOf(text: string): number {
   const back = days[text.toLowerCase()]
-  if (back === undefined) return Date.parse(text)
-  const day = new Date()
-  day.setHours(0, 0, 0, 0)
-  return day.getTime() - back * 86_400_000
+  if (back !== undefined) {
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime()
+  }
+  const date = text.replace(/^(\d\d?)\.(\d\d?)\.(\d{4})$/, '$3-$2-$1')
+  if (!/^\d{4}(?:-\d\d?){0,2}$/.test(date)) return Number.NaN
+  const [year = 0, month = 1, day = 1] = date.split('-').map(Number)
+  const start = new Date(year, month - 1, day)
+  // The 31st of November would be in December.
+  return start.getMonth() === month - 1 ? start.getTime() : Number.NaN
 }
 
 /** Whether a search can only find what the person kept. That stays, also after its feed is gone. */
