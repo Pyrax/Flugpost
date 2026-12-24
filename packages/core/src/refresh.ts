@@ -286,16 +286,20 @@ async function take(
     compareArticles(system, feed, parsed, desk.round),
     readersOf(db, feed.id),
   ])
+  // An article without a date is from now when it is new here.
+  const dates = [...parsed.articles, ...found.fresh].map(({ publishedAt }) => publishedAt ?? 0)
+  const latest = Math.max(feed.last_article_at ?? 0, ...dates) || null
+  const isDated = !isPage(feed.url) && parsed.articles.some(({ publishedAt }) => publishedAt)
   const { stored } = await inTurn(desk, 'store', () =>
     storeArticles(system, feed, found, desk.round, [
       ...(feed.fetched_at
         ? []
         : [
-            // Pages often have no dates, so only the top of the list counts as new there.
-            oldRead(now(), feed.id, undefined, isPage(feed.url) ? 0 : 7),
+            // Without dates, only the top of the list counts as new. Pages have them at best for some articles.
+            oldRead(now(), feed.id, undefined, isDated ? 7 : 0),
             ...forgetOldNames(readers, feed.id, parsed.title),
           ]),
-      visitStatement(feed, response, parsed, readers, now()),
+      visitStatement({ ...feed, last_article_at: latest }, response, parsed, readers, now()),
     ]),
   )
   const added = await stored
@@ -352,7 +356,7 @@ const oldRead = (now: number, id: string, userId?: string, days = 7): Statement 
     id,
     ...(userId ? [userId] : []),
     now,
-    // Pages have no dates of their own, so there the time of this visit counts.
+    // Without dates, the time of this visit counts.
     days === 0 ? now : now - (sentDays - days) * day,
     days * day,
   ],
@@ -368,10 +372,6 @@ function visitStatement(
   readers: Reader[],
   now: number,
 ): Statement {
-  const latest = Math.max(
-    feed.last_article_at ?? 0,
-    ...(parsed?.articles.map((article) => article.publishedAt ?? 0) ?? []),
-  )
   const { ttl } = parsed ?? feed
   // The reader who wants this feed most often decides.
   const wishes = readers.map(({ minutes }) => Number(minutes) || 30)
@@ -384,7 +384,7 @@ function visitStatement(
       // Mail servers are there for being asked often, and one visit serves all feeds of a mailbox.
       now +
         pause(
-          feed.mail ? now : latest,
+          feed.mail ? now : (feed.last_article_at ?? 0),
           now,
           Math.min(...wishes, 1440),
           (response.status !== 304 && ttl) || 0,
@@ -394,7 +394,7 @@ function visitStatement(
       // The new address may change what links in the file mean.
       response.movedTo ? null : feed.print,
       ttl ?? null,
-      latest || null,
+      feed.last_article_at,
       response.movedTo ?? feed.fetch_url,
       parsed?.title ?? feed.title,
       parsed?.siteUrl ?? feed.site_url,

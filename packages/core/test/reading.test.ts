@@ -351,6 +351,27 @@ test('reads a file that did not change only when something else did', async () =
   expect(all).not.toContain('Spoiled')
 })
 
+test('visits a feed without dates as often as any other while it brings something new', async () => {
+  const file = (count: number) =>
+    rss(
+      'Alpha',
+      Array.from({ length: count }, (_, index) => ({ title: `Story ${count - index}` })),
+    ).replace(/<pubDate>.*?<\/pubDate>/g, '')
+  const web = { [alpha]: file(9) }
+  const { client, engine, pass } = await setup(web)
+  await client.call('feeds.add', { url: alpha })
+  const state = async () => {
+    const { articles } = await client.call('articles.list', { view: 'unread' })
+    return articles.map(({ title }) => title)
+  }
+  // Nobody knows how old they are, so only the first ones count as new.
+  expect(await state()).toEqual(['Story 9', 'Story 8', 'Story 7', 'Story 6', 'Story 5'])
+  web[alpha] = file(10)
+  pass(31)
+  await engine.tick()
+  expect((await state())[0]).toBe('Story 10')
+})
+
 test('suggests words of a headline for a rule', () => {
   expect(topicsOf('EU will fine Apple over the App Store rules in 2026', ['Tech'])).toEqual([
     'Tech',
