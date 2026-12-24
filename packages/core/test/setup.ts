@@ -41,6 +41,7 @@ export async function setup(
   pages: Record<string, string> = {},
   host: Partial<Host> = {},
   service?: (...request: Parameters<Http>) => ReturnType<Http> | undefined,
+  db = openNodeDb(':memory:'),
 ) {
   let now = start
   const requests: { url: string; body?: string }[] = []
@@ -59,7 +60,7 @@ export async function setup(
   }
   const noAi = async () => new Response('{}', { status: 500 })
   const engine = await createEngine({
-    db: openNodeDb(':memory:'),
+    db,
     http,
     host: { kind: 'server', fetch: noAi, ...host },
     now: () => now,
