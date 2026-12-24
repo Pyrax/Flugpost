@@ -60,13 +60,14 @@ test('read articles stay readable in all colors, and differ from unread ones', (
     [
       { mode: 'light', colors: light, part: partOf(id === 'airship' ? airship : ':root') },
       { mode: 'dark', colors: dark, part: partOf('[data-mode="dark"]') },
-    ].flatMap(({ mode, colors: { ink, muted, panel, bg }, part }) => {
+    ].flatMap(({ mode, colors: { ink, muted, panel, bg, accent }, part }) => {
       const read = mix(muted, panel, part)
-      const [onPanel, onPage, toUnread] = [panel, bg, ink].map((color) =>
+      const [onPanel = 0, onPage = 0, toUnread = 0] = [panel, bg, ink].map((color) =>
         contrast(read, lightOf(color)),
       )
-      const isFine = Math.min(onPanel ?? 0, onPage ?? 0) >= 4.5 && (toUnread ?? 0) >= 1.8
-      return isFine ? [] : [{ id, mode, onPanel, onPage, toUnread }]
+      const whenOpen = contrast(lightOf(muted), mix(accent, bg, 0.1))
+      const isFine = Math.min(onPanel, onPage, whenOpen) >= 4.5 && toUnread >= 1.8
+      return isFine ? [] : [{ id, mode, onPanel, onPage, whenOpen, toUnread }]
     }),
   )
   expect(weak).toEqual([])

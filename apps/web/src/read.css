@@ -13,6 +13,10 @@
 [data-theme="airship"][data-mode="light"][data-picture="true"] {
   --read: color-mix(in oklab, var(--muted) 85%, var(--panel));
 }
+/* The open one lies on a color of its own. */
+.row[data-read="true"][aria-current] {
+  --read: var(--muted);
+}
 .row[data-read="true"] :is(.row-title, .row-excerpt, .meta),
 .story[data-read="true"]:not(.story-lead, .story-alert, .story-line)
   :is(.story-title, .story-excerpt, .meta) {
@@ -51,6 +55,12 @@
 .story[data-read="true"] .story-title::before {
   top: calc(0.5lh - 0.34rem);
   inset-inline-start: 0.33rem;
+}
+/* On a phone, these cards leave little room at their edge. */
+@media (max-width: 820px) {
+  .story-card .story-title::before {
+    inset-inline-start: 0.45rem;
+  }
 }
 
 /* New since the last visit. */
