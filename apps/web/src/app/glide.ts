@@ -1,5 +1,6 @@
 import { store } from '@flugpost/app/store'
 import { flushSync } from 'react-dom'
+import { drawn, wait } from './wait.ts'
 
 /*
  * Movements in the Android app. While its WebView has much to draw, a view transition there shows an empty page, or the
@@ -116,8 +117,6 @@ function keep(article: HTMLElement) {
 /** Home stays below an article that comes. */
 export const homeStays = store(false)
 
-/** Two frames later, what has changed is on the screen. */
-const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
 const ease = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
 const fading = { duration: 200, easing: 'ease-out', fill: 'both' } as const
 
@@ -183,8 +182,6 @@ export async function glide(
   await Promise.allSettled([flown?.finished, ...fades.map((fade) => fade?.finished)])
   end()
 }
-
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 /** Changes how everything looks behind a veil. `ready` tells what the new look still needs. */
 export async function veil(change: () => void, ready: () => Promise<unknown>): Promise<void> {

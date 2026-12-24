@@ -1,8 +1,7 @@
 import type { Host } from '@flugpost/core'
 import { feedId } from '@flugpost/core/feed/parse'
+import { wait } from '../../app/wait.ts'
 import { demoBriefing, demoComparisons, demoSummary } from './content.ts'
-
-export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 type Message = {
   role: string
