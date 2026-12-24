@@ -38,12 +38,16 @@ test('an hour without a network does not keep the news away afterwards', async (
 })
 
 /** Feeds of so many websites. `net` says which of them give no answer. */
-async function follow(count: number, net: { isSilent: (host: string) => boolean }) {
+async function follow(
+  count: number,
+  net: { isSilent: (host: string) => boolean; isFrozen?: (isGlance: boolean) => boolean },
+) {
   const names = Array.from({ length: count }, (_, index) => `paper${index}`)
   const pages = Object.fromEntries(
     names.map((name) => [site(name), rss(name, [{ title: `News of ${name}` }])]),
   )
-  const app = await setup(pages, {}, (url) => {
+  const app = await setup(pages, {}, (url, options) => {
+    if (net.isFrozen?.(options?.method === 'HEAD')) return new Promise(() => {})
     if (net.isSilent(new URL(url).host)) throw new Error('ENOTFOUND')
     return undefined
   })
@@ -135,6 +139,26 @@ test('a network that ends in the middle of a round breaks no feed', async () => 
   expect((await states()).filter(({ error }) => error)).toEqual([])
 })
 
+test('a round that Android ends after the network leaves the feeds due', async () => {
+  let isOffline = false
+  let isFrozen = false
+  const { client, engine, names, states, wait } = await follow(3, {
+    isSilent: () => isOffline,
+    isFrozen: (isGlance) => isFrozen && isGlance,
+  })
+  for (const name of names) await client.call('feeds.add', { url: site(name) })
+  await wait(60)
+  await engine.system.db.run('UPDATE feeds SET next_fetch_at = 0')
+  isOffline = isFrozen = true
+  // The question whether the network is still there never gets an answer.
+  void engine.tick()
+  await expect
+    .poll(async () =>
+      (await states()).map(({ failures, error, wait }) => [failures, error, wait < 0]),
+    )
+    .toEqual(names.map(() => [0, 'The website could not be reached.', true]))
+})
+
 test('newsletters from a mailbox come right after a flight too', async () => {
   const letters = [
     { from: 'news@paper.example', name: 'The Paper', subject: 'Issue 1', text: 'One.', at: start },
@@ -182,7 +206,7 @@ test('newsletters from a mailbox come right after a flight too', async () => {
 
 test('a page that could not be asked for a picture is asked again', async () => {
   let isOffline = false
-  const { client, engine, pass } = await setup(
+  const { client, engine, pass, requests } = await setup(
     {
       [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
       'https://site.example/One': '<meta property="og:image" content="https://site.example/a.jpg">',
@@ -194,10 +218,22 @@ test('a page that could not be asked for a picture is asked again', async () => 
     },
   )
   await client.call('feeds.add', { url: site('alpha') })
+  // The icon comes a moment later.
+  await new Promise((done) => setTimeout(done))
   isOffline = true
-  await engine.tick()
+  requests.length = 0
+  let changes = 0
+  client.subscribe(({ type }) => {
+    if (type === 'changed') changes++
+  })
+  for (let minute = 0; minute < 5; minute++) {
+    await engine.tick()
+    pass(1)
+  }
+  // Not every minute, because that is work for nothing and for the screen too.
+  expect(requests.filter(({ url }) => url === 'https://site.example/One')).toHaveLength(1)
+  expect(changes).toBe(0)
   isOffline = false
-  pass(1)
   await engine.tick()
   const { articles } = await client.call('articles.list', {})
   expect(articles[0]?.imageUrl).toBe('https://site.example/a.jpg')

@@ -130,11 +130,16 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     return work
   }
 
+  /** Without a network, the pages of new articles are not asked again every minute. */
+  let offlineAt = Number.NEGATIVE_INFINITY
   async function lookUp(): Promise<void> {
     const { visitsAtOnce } = host
+    if (Math.abs(system.now() - offlineAt) < 5 * 60_000) return
     try {
-      for (let round = 0; round < (visitsAtOnce ? 1 : 6); round++)
-        if (!(await fillGaps(system, visitsAtOnce))) return
+      let state = 'more'
+      for (let round = 0; state === 'more' && round < (visitsAtOnce ? 1 : 6); round++)
+        state = await fillGaps(system, visitsAtOnce)
+      if (state === 'offline') offlineAt = system.now()
     } catch (error) {
       console.error('Flugpost: looking up pictures failed.', error)
     }
@@ -153,7 +158,18 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     return added
   }
 
-  const sendTo = (userId: string) => once(`send ${userId}`, () => sendFor(forUser(system, userId)))
+  const syncFor = (userId: string) =>
+    once(`sync ${userId}`, () => {
+      const context = forUser(system, userId)
+      return quietly(context, 'sync', () => syncIfDue(context))
+    })
+
+  const sendTo = (userId: string) =>
+    once(`send ${userId}`, async () => {
+      // What was read on another device is no news here. But a slow storage does not hold up messages.
+      await isDoneIn(syncFor(userId), 30_000)
+      await sendFor(forUser(system, userId))
+    })
 
   /** Messages go first and people do not wait for each other, because an AI can take minutes to answer. */
   async function workFor(userId: string): Promise<void> {
@@ -179,11 +195,15 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
 
   async function work(): Promise<number> {
     isWaiting = true
+    // The feeds can take minutes, and until this is done, all that was read elsewhere looks new.
+    const syncing = forEveryone(syncFor)
+    // Whoever waits for it hears of a failure, also when the feeds fail first.
+    syncing.catch(() => {})
     const fetching = once('fetch', fetchNews)
     // A phone ends all this after some minutes, so what is there by then does not wait for the slowest websites.
     if (host.wakesRarely && !(await isDoneIn(fetching, 3 * 60_000))) await forEveryone(sendTo)
     const added = await fetching
-    await forEveryone(workFor)
+    await Promise.all([forEveryone(workFor), syncing])
     return added
   }
 
@@ -220,7 +240,6 @@ async function isDoneIn(work: Promise<unknown>, time: number): Promise<boolean> 
 async function sendFor(context: Context): Promise<void> {
   await quietly(context, 'news', () => announceNews(context))
   await quietly(context, 'messages', () => deliver(context))
-  await quietly(context, 'sync', () => syncIfDue(context))
 }
 
 /** Tells whether there is something new to send. */

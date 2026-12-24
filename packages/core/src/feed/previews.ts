@@ -85,9 +85,9 @@ interface Row {
 
 /**
  * Many feeds leave out the picture or the teaser. The page of a new article is asked for them, once.
- * Returns whether there may be more to do.
+ * Tells whether there may be more to do, and whether there is a network for it.
  */
-export async function fillGaps(system: System, limit = 48): Promise<boolean> {
+export async function fillGaps(system: System, limit = 48): Promise<'done' | 'more' | 'offline'> {
   const { db, http, host, now } = system
   const begin = now()
   const rows = await db.all<Row>(
@@ -100,7 +100,7 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
       ORDER BY a.published_at DESC LIMIT ?`,
     [now() - 48 * hour, limit],
   )
-  if (rows.length === 0) return false
+  if (rows.length === 0) return 'done'
   const statements: Statement[] = []
   /** The same for articles whose page gave no answer, and the websites of those. */
   const unanswered: Statement[] = []
@@ -130,6 +130,7 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
   const isOver =
     silent.size > 0 && ((await host.wasAway?.(begin)) || (await isOnline(system, silent)) === false)
   if (!isOver) statements.push(...unanswered)
+  else if (statements.length === 0) return 'offline'
   // The same picture on several articles is the logo of the site.
   for (const id of new Set(rows.map((row) => row.feed_id)))
     statements.push({
@@ -139,5 +140,6 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
     })
   await db.batch(statements)
   system.emit({ type: 'changed', topics: ['articles'] })
-  return rows.length === limit && !isOver
+  if (isOver) return 'offline'
+  return rows.length === limit ? 'more' : 'done'
 }

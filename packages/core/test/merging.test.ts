@@ -63,6 +63,25 @@ const stateOf = async ({ client }: Device, id: string) => {
   return { read, bookmarked, noteText }
 }
 
+test('what was read on another device is no news on this one', async () => {
+  const { laptop, phone, passAll } = await pair()
+  await phone.client.call('settings.update', {
+    notifications: { enabled: true, quiet: false },
+    digests: { daily: false },
+  })
+  await phone.engine.tick()
+  const items = [{ title: 'Four', age: -30 }, { title: 'Five', age: -30 }, { title: 'One' }]
+  laptop.pages[alpha] = rss('Alpha', items)
+  passAll(31 * hour)
+  await laptop.client.call('feeds.refresh', {})
+  await laptop.client.call('articles.markAllRead', {})
+  await laptop.sync()
+  // A website that gives no answer holds up neither the sync nor what comes after it.
+  await phone.engine.tick()
+  expect(await phone.titles('unread')).toEqual([])
+  expect(await phone.client.call('notices.list', {})).toEqual([])
+})
+
 test('reading an article on one device leaves the bookmark and the note of another alone', async () => {
   const { laptop, phone, rounds, passAll } = await pair()
   const [one, two] = [await laptop.idOf('One'), await laptop.idOf('Two')]
