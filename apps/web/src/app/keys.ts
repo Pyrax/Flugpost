@@ -11,7 +11,7 @@ import { noteEditor, useTextSize } from '../reading/Reader.tsx'
 import { sendTo } from '../reading/SendTo.tsx'
 import { focused, openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder } from '../reading/Tree.tsx'
-import { useCheck } from '../reading/trouble.tsx'
+import { useRefreshHere } from '../reading/trouble.tsx'
 import { closeChat } from '../views/Chat.tsx'
 import { platform } from './platform.ts'
 import { goBack, isList, navigate, pageBox, type Route, useRoute } from './router.ts'
@@ -121,7 +121,7 @@ export function useShortcuts(help: () => void) {
   const route = useRoute()
   const client = useClient()
   const actions = useArticleActions()
-  const refresh = useCheck()
+  const refresh = useRefreshHere()
   const textSize = useTextSize()
   /** The open article, or the one that has the focus in a list. */
   const here = () => route.article ?? focused()

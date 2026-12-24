@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect } from 'react'
 import { finishMoves } from '../app/moves.ts'
 import { cameBack, navigate, returnTo } from '../app/router.ts'
 import { PullToRefresh } from '../reading/Pulls.tsx'
-import { Broken, Fetching, Newer, useCheck } from '../reading/trouble.tsx'
+import { Broken, Fetching, Newer, useRefreshHere } from '../reading/trouble.tsx'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, Empty, Loading, Problem } from '../ui/index.tsx'
 
@@ -124,7 +124,7 @@ export function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
 }
 
 function Nothing() {
-  const refresh = useCheck()
+  const refresh = useRefreshHere()
   const { isWaiting, broken } = useEmptyReason({ view: 'home' })
   const { data: feeds } = useData('feeds.list')
   const hasFeeds = feeds?.feeds.length !== 0

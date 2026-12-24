@@ -11,7 +11,7 @@ import { Button, Empty, Spinner } from '../ui/index.tsx'
  * Checks the feeds of the page that someone looks at. It takes in what came as long as they wait at its top. Whoever has
  * gone on reading keeps the page, and is offered the new articles.
  */
-export function useCheck() {
+export function useRefreshHere() {
   const client = useClient()
   const showBroken = () => navigate({ view: 'feeds' })
   return useRefresh(showBroken, async () => {
@@ -53,7 +53,7 @@ export function Fetching() {
 
 /** Says that nothing could be loaded and why, instead of pretending that there is no news. */
 export function Broken({ broken }: { broken: { id: string; title: string; error: string }[] }) {
-  const refresh = useCheck()
+  const refresh = useRefreshHere()
   const [first, ...others] = broken
   if (!first) return null
   const isOne = others.length === 0

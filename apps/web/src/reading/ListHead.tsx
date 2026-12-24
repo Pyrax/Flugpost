@@ -13,7 +13,7 @@ import { Menu } from '../ui/menu.tsx'
 import { Filters } from './Filters.tsx'
 import { MarkAll } from './MarkAll.tsx'
 import { treeOpen } from './Tree.tsx'
-import { useCheck } from './trouble.tsx'
+import { useRefreshHere } from './trouble.tsx'
 
 /** What stands above a list: what it shows, and what one can do with all of it. */
 export function ListHead({
@@ -29,7 +29,7 @@ export function ListHead({
   const feed = view === 'feed' ? id : undefined
   const tree = treeOpen.use()
   const busy = refreshing.use()
-  const refresh = useCheck()
+  const refresh = useRefreshHere()
   const unread = onlyUnread.use()
   const input = useMemo(() => inputOf({ view, id }, unread), [view, id, unread])
   const check = () => void refresh(feed)

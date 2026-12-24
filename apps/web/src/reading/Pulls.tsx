@@ -3,7 +3,7 @@ import { ArrowUp, RefreshCw } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { wait } from '../app/wait.ts'
 import { usePull } from '../ui/pull.ts'
-import { useCheck } from './trouble.tsx'
+import { useRefreshHere } from './trouble.tsx'
 
 /** Checks the feeds for whoever pulls a page down over its top. */
 export function PullToRefresh({
@@ -17,7 +17,7 @@ export function PullToRefresh({
   feed?: string
 }) {
   const sign = useRef<HTMLDivElement>(null)
-  const refresh = useCheck()
+  const refresh = useRefreshHere()
   const [busy, setBusy] = useState(false)
   usePull({
     sign,
