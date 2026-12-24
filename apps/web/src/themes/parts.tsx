@@ -141,7 +141,8 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
   }, [hasMore])
   if (articles.length === 0) return null
   let day = dayName(Date.now())
-  const firstOld = home.news > 0 ? articles.findIndex((article) => !home.isNew(article)) : -1
+  // The new ones stand first. A list that begins with the oldest articles has no such place.
+  const count = settings?.order === 'oldest' ? 0 : articles.findIndex((it) => !home.isNew(it))
   return (
     <section className="latest">
       <div className="latest-title">
@@ -155,7 +156,7 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
         day = name
         return (
           <Fragment key={article.id}>
-            {index === firstOld && <NewUntilHere home={home} />}
+            {index > 0 && index === count && <NewUntilHere count={count} from={home.since} />}
             {heading && <h2 className="day">{name}</h2>}
             <Row
               article={article}
@@ -174,11 +175,11 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
   )
 }
 
-/** Stands in the list below everything that came since the last visit. */
-const NewUntilHere = ({ home }: { home: HomeModel }) => (
+/** Stands in the list below everything that came since the last visit, and counts what is above it. */
+const NewUntilHere = ({ count, from = 0 }: { count: number; from?: number }) => (
   <p className="new-until-here">
     <ArrowUp aria-hidden="true" />
-    {t('{n} new', { n: home.news })} {since(home.since ?? 0)}
+    {t('{n} new', { n: count })} {since(from)}
   </p>
 )
 

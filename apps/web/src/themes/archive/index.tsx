@@ -111,7 +111,7 @@ function TimeBar({
 }) {
   const now = Date.now()
   const list = home.latest
-  const { since, news } = home
+  const { since } = home
   const current = list[at]
   const go = (place: number) => {
     let best = 0
@@ -184,7 +184,7 @@ function TimeBar({
             aria-hidden="true"
             onClick={() => go(index / (steps.length - 1))}
           >
-            {index === 0 && news > 0 ? t('{n} new', { n: news }) : name()}
+            {name()}
           </button>
         ))}
       </div>

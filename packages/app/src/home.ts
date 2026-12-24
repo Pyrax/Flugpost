@@ -16,15 +16,16 @@ import { store } from './store.ts'
 export interface HomeModel {
   /** The end of the last visit. The first visit has none before it. */
   since: number | undefined
-  /** How many articles have come since then. Nothing when there are none. */
-  news: number
   /** The most important story right now, preferably one with a photo. */
   lead: ArticleRow | undefined
   /** Good stories with photos, best first. */
   features: ArticleRow[]
   /** Everything, newest first. */
   latest: ArticleRow[]
-  /** The same for reading from top to bottom: first everything that came since the last visit, then the rest. */
+  /**
+   * The same for reading from top to bottom: first everything that came since the last visit, then the rest. Whoever
+   * wants the oldest first gets them in that order.
+   */
   list: ArticleRow[]
   /** The folders that someone gave a place of their own here, each with its first unread stories. */
   sections: HomeSection[]
@@ -162,10 +163,10 @@ let renewedAt = 0
  * What the page counts as new. It stays the same as long as the page does: for the engine, a new visit begins after a
  * break, also when someone has only read a long article.
  */
-let begun: Counts | undefined
-function visitOf(counts: Counts | undefined): Partial<Counts> {
-  if (counts && (!begun || counts.since === begun.since)) begun = counts
-  return begun ?? {}
+let begun: { since?: number } | undefined
+function sinceOf(counts: Counts | undefined): number | undefined {
+  if (counts) begun ??= { since: counts.since }
+  return begun?.since
 }
 
 /** Brings the front page up to date, all of it in one step. Afterwards it stays as it is until the next visit. */
@@ -177,13 +178,14 @@ export async function renewHome(client: Client): Promise<void> {
     readStories(client),
     client.call('home.get', {}),
   ])
-  begun = counts
+  begun = { since: counts.since }
   queries.setQueryData(countsKey, counts)
   queries.setQueryData(sectionsKey, sections)
   // A folder may have come to the page while these answers were on their way.
   void fillSections(client)?.catch(() => {})
-  // Whoever has scrolled far down keeps the place as long as there is nothing new above it.
-  if (old.pages.length > 1 && old.pages[0]?.articles[0]?.id === page.articles[0]?.id) return
+  // Whoever has scrolled far down keeps the place as long as there is nothing new. That may also come further down.
+  const known = new Set(old.pages.flatMap(storiesOf).map(({ id }) => id))
+  if (old.pages.length > 1 && page.articles.every(({ id }) => known.has(id))) return
   queries.setQueryData<Pages>(listKey, { pages: [page], pageParams: [undefined] })
   queries.setQueryData(topKey, top)
 }
@@ -331,7 +333,7 @@ export function useHome(
 ): HomeModel & { isPending: boolean; error: Error | null; retry(): void } {
   const client = useClient()
   const { data: counts } = useData('home.get')
-  const { since: from, arrived = 0 } = visitOf(counts)
+  const from = sinceOf(counts)
   const { data: visit, isError: hasNoVisit } = useData('summaries.visit')
   const { data: feeds } = useData('feeds.list')
   const { data: notices } = useData('notices.list')
@@ -373,7 +375,11 @@ export function useHome(
     () => list.data?.pages.flatMap(({ articles }) => articles) ?? [],
     [list.data],
   )
-  const inOrder = useMemo(() => newFirst(list.data?.pages ?? [], isNew), [list.data, isNew])
+  const isOldestFirst = settings?.order === 'oldest'
+  const inOrder = useMemo(
+    () => (isOldestFirst ? latest : newFirst(list.data?.pages ?? [], isNew)),
+    [list.data, latest, isNew, isOldestFirst],
+  )
   const best = useMemo(() => {
     const byId = new Map([...(top ?? []), ...latest].map((article) => [article.id, article]))
     const key = [...(top ?? []), ...latest.slice(0, 60)].map(({ id }) => id).join()
@@ -387,7 +393,7 @@ export function useHome(
     return chosen.ids.flatMap((id) => byId.get(id) ?? [])
   }, [latest, top])
 
-  const newer = useNewer(homeInput, latest[0], settings?.order !== 'oldest', latest)
+  const newer = useNewer(homeInput, latest[0], !isOldestFirst, latest)
 
   const outlets = useMemo(() => new Map(feeds?.feeds.map(({ id, title }) => [id, title])), [feeds])
   const alertIds = useMemo(
@@ -422,7 +428,6 @@ export function useHome(
 
   return {
     since: from,
-    news: arrived,
     lead,
     features: front.filter((article) => article.imageUrl && article.id !== lead?.id),
     latest,

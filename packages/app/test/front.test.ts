@@ -90,6 +90,29 @@ test('the stories stay while someone reads them', async () => {
   expect(queries.getQueryData(['home.get', {}])).toMatchObject({ since: start, arrived: 1 })
 })
 
+test('whoever has scrolled far down keeps the list, unless something new has come', async () => {
+  const { client, pages, pass } = await visited()
+  pass(40)
+  unpackFront((await packFront(client)).text)
+  type Page = Pick<Output<'articles.list'>, 'articles'>
+  type Pages = { pages: Page[]; pageParams: undefined[] }
+  const listKey = ['articles.list', homeInput]
+  queries.setQueryData<Pages>(listKey, (old) => ({
+    pages: [...(old?.pages ?? []), { articles: [] }],
+    pageParams: [undefined, undefined],
+  }))
+  const count = () => queries.getQueryData<Pages>(listKey)?.pages.length
+  await renewHome(client)
+  expect(count()).toBe(2)
+
+  // It was published before the first one, so it comes further down.
+  pages[feed] = rss('Alpha', [{ title: 'One' }, { title: 'Late', age: 1.5 }])
+  await client.call('feeds.refresh', {})
+  await renewHome(client)
+  expect(count()).toBe(1)
+  expect(titles()).toEqual(['One', 'Late', 'Two'])
+})
+
 test('Home takes over what was read elsewhere, but never undoes a tap that came in between', async () => {
   const { client } = await visited()
   unpackFront((await packFront(client)).text)
