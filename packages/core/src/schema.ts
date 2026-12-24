@@ -194,18 +194,27 @@ export const migrations: string[][] = [
   ]),
 ]
 
-export async function migrate(db: Db): Promise<void> {
-  await db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
+async function versionOf(db: Db): Promise<number> {
   const [row] = await db.all<{ version: number | null }>(
     'SELECT max(version) AS version FROM schema_version',
   )
-  const current = row?.version ?? 0
+  return row?.version ?? 0
+}
+
+export async function migrate(db: Db): Promise<void> {
+  await db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
+  const current = await versionOf(db)
   for (const [index, statements] of migrations.entries()) {
     const version = index + 1
     if (version <= current) continue
-    await db.batch([
-      ...statements.map((sql) => ({ sql })),
-      { sql: 'INSERT INTO schema_version (version) VALUES (?)', params: [version] },
-    ])
+    try {
+      await db.batch([
+        ...statements.map((sql) => ({ sql })),
+        { sql: 'INSERT INTO schema_version (version) VALUES (?)', params: [version] },
+      ])
+    } catch (error) {
+      // After an update, the app and its page in the background can both begin with this, and one of them is first.
+      if ((await versionOf(db)) < version) throw error
+    }
   }
 }
