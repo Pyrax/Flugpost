@@ -43,3 +43,4 @@ jobs:
         with:
           name: flugpost-android
           path: apps/phone/android/app/build/outputs/apk/release/*.apk
+      - run: node scripts/measure.ts android

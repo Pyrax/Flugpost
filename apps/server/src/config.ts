@@ -53,4 +53,3 @@ export const readConfig = (env: NodeJS.ProcessEnv = process.env) => {
     clouds: registrationsFrom(env),
   }
 }
-export type Config = ReturnType<typeof readConfig>

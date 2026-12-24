@@ -4,7 +4,7 @@ import { longTime, t } from '@flugpost/app/language'
 import { type AiChange, type Article, type Change, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
-import { Button, cx, Segments } from '../ui/index.tsx'
+import { cx, Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
 
 /** Shows what was added and removed. Two texts without common ground are shown one after the other instead. */
@@ -168,12 +168,4 @@ function Comparison({ before, after }: { before: string; after: string }) {
       </div>
     )
   return <div className={cx('prose whitespace-pre-line')}>{changes.map(renderChange)}</div>
-}
-
-export function RewriteHint({ onOpen }: { onOpen: () => void }) {
-  return (
-    <Button small onClick={onOpen}>
-      {t('Connect an AI')}
-    </Button>
-  )
 }

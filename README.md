@@ -45,7 +45,7 @@ pnpm demo
 - [AI](docs/ai.md): what can be connected, what it costs and what leaves your device
 - [Plugins and themes](docs/plugins.md)
 - [Privacy](docs/privacy.md)
-- [Development](docs/development.md) and [releasing](docs/releasing.md)
+- [Development](docs/development.md), [size and complexity](docs/quality.md) and [releasing](docs/releasing.md)
 
 ## License
 

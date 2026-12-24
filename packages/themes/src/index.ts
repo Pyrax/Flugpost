@@ -1,7 +1,7 @@
 import { type Recipe, type SoundName, sounds } from './sounds.ts'
 
-export { type Palette, paletteOf, palettes } from './palettes.ts'
-export { type Recipe, type SoundName, sounds, type Tone } from './sounds.ts'
+export { paletteOf, palettes } from './palettes.ts'
+export type { Recipe, SoundName } from './sounds.ts'
 
 export type ThemeId = 'altitude' | 'night-market' | 'airship' | 'station' | 'archive'
 export type Mode = 'light' | 'dark'

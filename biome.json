@@ -35,13 +35,35 @@
     "rules": {
       "preset": "recommended",
       "style": {
+        "noExcessiveLinesPerFile": {
+          "level": "error",
+          "options": {
+            "maxLines": 600
+          }
+        },
         "noDescendingSpecificity": "off"
       },
       "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": {
+            "maxAllowedComplexity": 25
+          }
+        },
+        "noExcessiveLinesPerFunction": {
+          "level": "error",
+          "options": {
+            "maxLines": 100,
+            "skipBlankLines": true
+          }
+        },
         "noImportantStyles": "off"
       },
       "a11y": {
         "useAriaPropsForRole": "off"
+      },
+      "suspicious": {
+        "noImportCycles": "error"
       }
     }
   },
@@ -50,8 +72,15 @@
       "includes": ["**/test/**"],
       "linter": {
         "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": "off",
+            "noExcessiveLinesPerFunction": "off"
+          },
           "suspicious": {
             "noExplicitAny": "off"
+          },
+          "style": {
+            "noExcessiveLinesPerFile": "off"
           }
         }
       }
@@ -70,6 +99,97 @@
                 "ignore": ["tailwind"]
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/phone/src/reading/List.tsx",
+        "apps/phone/src/web/dates.ts",
+        "apps/phone/src/web/text.ts",
+        "apps/phone/src/web/url.ts",
+        "apps/web/src/client/demo/ai.ts",
+        "apps/web/src/client/demo/seed.ts",
+        "apps/web/src/plugins/host.tsx",
+        "apps/web/src/views/Door.tsx",
+        "packages/core/src/ai/chat.ts",
+        "packages/core/src/commands/plugins.ts",
+        "packages/core/src/connectors/formats.ts",
+        "packages/core/src/content/nodes.ts",
+        "packages/core/src/http.ts",
+        "packages/core/src/places.ts",
+        "packages/core/src/refresh.ts",
+        "packages/core/src/search.ts",
+        "packages/core/src/stories.ts",
+        "packages/core/src/sync.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/phone/src/reading/List.tsx",
+        "apps/phone/src/reading/Reader.tsx",
+        "apps/server/src/app.ts",
+        "apps/web/public/plugin.html",
+        "apps/web/src/client/demo/ai.ts",
+        "apps/web/src/client/demo/seed.ts",
+        "apps/web/src/reading/List.tsx",
+        "apps/web/src/reading/Reader.tsx",
+        "apps/web/src/views/Feeds.tsx",
+        "apps/web/src/views/settings/Plugins.tsx",
+        "packages/core/src/commands/plugins.ts",
+        "packages/core/src/refresh.ts",
+        "packages/core/src/sync.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveLinesPerFunction": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/phone/src/reading/Reader.tsx",
+        "apps/web/src/app/App.tsx",
+        "apps/web/src/style.css",
+        "apps/web/src/views/settings/More.tsx",
+        "packages/core/src/commands/feeds.ts",
+        "packages/core/src/connectors/messages.ts",
+        "packages/core/src/connectors/work.ts",
+        "packages/core/src/feed/sources.ts",
+        "packages/core/src/refresh.ts",
+        "packages/core/src/sync.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noExcessiveLinesPerFile": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/core/src/ai/anthropic.ts",
+        "packages/core/src/ai/ask.ts",
+        "packages/core/src/ai/openai.ts",
+        "packages/core/src/ai/program.ts",
+        "packages/core/src/saving.ts",
+        "packages/core/src/summaries.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noImportCycles": "off"
           }
         }
       }

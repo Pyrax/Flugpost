@@ -38,7 +38,7 @@ import {
   Volume2,
   WandSparkles,
 } from 'lucide'
-import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { around } from '../look.ts'
 import {
   arrived,
@@ -77,8 +77,6 @@ import { ArticleText, TitleChange } from './Change.tsx'
 import { AiText, Content } from './Content.tsx'
 import { useFiles } from './files.ts'
 import { useSendTo } from './SendTo.tsx'
-
-export type Hero = ComponentType<{ article: Article }>
 
 /** The article whose rewrite is being written right now. */
 const rewriting = store<string | undefined>(undefined)
