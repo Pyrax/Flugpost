@@ -72,7 +72,7 @@ The folder is called `gen`, but only `buildSrc` and the settings of Gradle come 
 
 ## iPhone app
 
-There is a first version to try things out, and no release. So far it has only run in the simulator, which has no Apple Intelligence on the computers of GitHub. Notifications, news in the background and folders for files are missing.
+There is a first version to try things out, and no release. So far it has only run in the simulator. On the computers of GitHub, Apple Intelligence says there that it is ready, but answers nothing. Notifications, news in the background and folders for files are missing.
 
 Only a Mac with Xcode 26 can build it. Without one, start the workflow "iPhone" on GitHub and download the result.
 
