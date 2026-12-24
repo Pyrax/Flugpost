@@ -122,7 +122,11 @@ async function follow<T>(start: Pick<Live, 'chatId' | 'question'>, work: () => P
   const before = turnsOf(readChat(start.chatId)).length
   live.set({ ...start, before, answers: [], isBusy: true })
   const result = await work()
+  const { chatId } = live.get() ?? start
   live.set((now) => (result === false ? undefined : now && { ...now, isBusy: false }))
+  // The question is back in its field then, so a new chat starts anew. Whoever went on to another chat stays there.
+  if (result === false)
+    chatPanel.set((panel) => (panel.chatId === chatId ? { ...panel, chatId: start.chatId } : panel))
   return result
 }
 
@@ -133,8 +137,6 @@ export function useSend() {
     const input = { chatId, articleId: chatId ? undefined : articleId, text }
     const result = await follow({ chatId, question: text }, () => run('chat.send', input))
     if (result) nameChat(result.chatId)
-    // The question is back in its field then, so a new chat starts anew as well.
-    else chatPanel.set((panel) => ({ ...panel, chatId }))
     return Boolean(result)
   }
 }

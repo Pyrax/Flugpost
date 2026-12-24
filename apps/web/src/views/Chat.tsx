@@ -67,7 +67,7 @@ function Chat({ page }: { page?: boolean }) {
     draft.set('')
     // The keyboard of a phone would cover the answer.
     if (isTouch() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (!(await send(value.trim()))) draft.set(value)
+    if (!(await send(value.trim()))) draft.set((now) => now || value)
   }
 
   if (ai && !ready)
