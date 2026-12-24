@@ -104,6 +104,37 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await expect(page).toHaveURL(/connections$/)
 })
 
+test('works with a mouse: buttons at an article, a feed into another folder, a list that gets wider', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto('/#/unread')
+  const row = page.locator('.list .row').first()
+  const bookmark = page.locator('.pointed').getByRole('button', { name: 'Bookmark' })
+  // What is only for a mouse arrives a moment after the page.
+  await expect(async () => {
+    await page.mouse.move(0, 0)
+    await row.hover()
+    await expect(bookmark).toBeVisible({ timeout: 200 })
+  }).toPass()
+  await bookmark.click()
+  await expect(row.getByLabel('Bookmarked')).toBeVisible()
+
+  const folder = (name: string) => page.locator('[data-folder]').filter({ hasText: name })
+  const feed = page.locator('.tree').getByRole('link', { name: /Hafenpost/ })
+  await feed.dragTo(folder('Science'))
+  await expect(folder('Science')).toContainText('Hafenpost')
+  await page.keyboard.press('z')
+  await expect(folder('World')).toContainText('Hafenpost')
+
+  const before = (await row.boundingBox())?.width ?? 0
+  await page.getByRole('separator').hover()
+  await page.mouse.down()
+  await page.mouse.move(800, 400)
+  await page.mouse.up()
+  expect((await row.boundingBox())?.width).toBeGreaterThan(before + 50)
+})
+
 test('follows something by its name on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto('/#/feeds/discover')
