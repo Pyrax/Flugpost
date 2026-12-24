@@ -38,6 +38,40 @@ test('the assistant changes a setting only after a yes', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark')
 })
 
+test('no word of an answer moves while the assistant writes on', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/#/chat')
+  await page.getByRole('textbox').fill('What happened today that I should know?')
+  await page.keyboard.press('Enter')
+  const moved = await page.evaluate(async () => {
+    const places = new Map<string, string>()
+    const moved: string[] = []
+    for (const end = performance.now() + 5000; performance.now() < end; ) {
+      await new Promise(requestAnimationFrame)
+      const texts = document.createTreeWalker(
+        document.querySelector('.talk .prose') ?? document.createElement('p'),
+        NodeFilter.SHOW_TEXT,
+      )
+      let count = 0
+      for (let node = texts.nextNode(); node; node = texts.nextNode())
+        for (const { 0: word, index } of (node.textContent ?? '').matchAll(/\S+/g)) {
+          const range = new Range()
+          range.setStart(node, index)
+          range.setEnd(node, index + word.length)
+          const { x, y } = range.getBoundingClientRect()
+          const name = `${count++} ${word}`
+          const place = `${Math.round(x)}, ${Math.round(y)}`
+          if (places.has(name) && places.get(name) !== place) moved.push(name)
+          places.set(name, place)
+        }
+      if (texts.root.textContent?.endsWith('since 1986.')) return { count, moved }
+    }
+    return { count: 0, moved }
+  })
+  expect(moved.moved).toEqual([])
+  expect(moved.count).toBeGreaterThan(40)
+})
+
 test('goes back to the same place, and closes what is on top first', async ({ page }) => {
   await page.goto('/#/home')
   const home = page.locator('.home')
@@ -105,5 +139,14 @@ test.describe('with a finger', () => {
     await page.getByRole('menuitem', { name: 'Bookmark' }).tap()
     await expect(row.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
     await expect(page).toHaveURL(/unread$/)
+  })
+
+  test('keeps an article as wide as the screen', async ({ page }) => {
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Linux update costs/ }).tap()
+    const isTooWide = (box: Element) => box.scrollWidth > box.clientWidth
+    // The code scrolls in its own box, and nothing around it does.
+    expect(await page.locator('.reader pre').evaluate(isTooWide)).toBe(true)
+    expect(await page.locator('.reader').evaluate(isTooWide)).toBe(false)
   })
 })

@@ -199,7 +199,7 @@ function Text({
   const lang = langOf(article)
   const [wasWhole] = useState(state === 'here')
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <Content nodes={start} lang={lang} />
       {isComing ? (
         <p className="rest" role="status">
@@ -215,7 +215,7 @@ function Text({
         )
       )}
       {rest.length > 0 && (
-        <div className={cx('grid gap-5', !wasWhole && 'appear')}>
+        <div className={cx('grid grid-cols-1 gap-5', !wasWhole && 'appear')}>
           <Content nodes={rest} lang={lang} />
         </div>
       )}
