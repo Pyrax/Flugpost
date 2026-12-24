@@ -31,7 +31,7 @@ Complexity is [cognitive complexity](https://redirect.sonarsource.com/doc/cognit
 
 ## Exceptions
 
-Some files were above a limit before there was one. They are at the end of [biome.json](../biome.json), and `known` in [scripts/measure.ts](../scripts/measure.ts) counts what is in them, so that they cannot get more either. Take a file off the list and lower the number once it is within the limits. No file should join them.
+Some files were above a limit before there was one. They are at the end of [biome.json](../biome.json), and `known` in [scripts/measure.ts](../scripts/measure.ts) counts what is in them, so that they cannot get more either. Once a file is within the limits, take it off the list and lower the number, the table says when. No file should join them.
 
 ## How it grew
 

@@ -26,7 +26,7 @@ const sizes = {
 const known = {
   complex: { name: 'Functions above complexity 25', limit: 18 },
   long: { name: 'Functions above 100 lines', limit: 14 },
-  files: { name: 'Files above 600 lines', limit: 10 },
+  files: { name: 'Files above 600 lines', limit: 9 },
   circles: { name: 'Imports in a circle', limit: 8 },
 }
 const highestComplexity = 50
@@ -43,6 +43,8 @@ interface Row {
   now: string
   limit?: string
   isTooMuch?: boolean
+  /** An exception went away, so the limit can follow. */
+  canSink?: boolean
 }
 
 interface Finding {
@@ -71,9 +73,10 @@ const parts: Record<string, () => Row[]> = {
         'Lines, server and desktop': ['apps/server/', 'apps/desktop/'],
       }).map(([name, folders]) => count(name, linesIn(folders))),
       count('Highest complexity of a function', Math.max(0, ...complexity), highestComplexity),
-      ...Object.entries(known).map(([key, { name, limit }]) =>
-        count(name, found[key as keyof typeof known].length, limit),
-      ),
+      ...Object.entries(known).map(([key, { name, limit }]) => {
+        const now = found[key as keyof typeof known].length
+        return { ...count(name, now, limit), canSink: now < limit }
+      }),
       duplicated(),
       count(
         'Packages in pnpm-lock.yaml',
@@ -203,7 +206,10 @@ const rows = names.flatMap((name) => parts[name]?.() ?? [])
 const table = [
   '| | Now | Limit |',
   '| --- | ---: | ---: |',
-  ...rows.map((r) => `| ${r.name} | ${r.now} | ${r.limit ?? ''}${r.isTooMuch ? ' ❌' : ''} |`),
+  ...rows.map(({ name, now, limit = '', isTooMuch, canSink }) => {
+    const note = isTooMuch ? ' ❌' : canSink ? ' ↓ can be lower now' : ''
+    return `| ${name} | ${now} | ${limit}${note} |`
+  }),
 ].join('\n')
 console.log(table)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n`)

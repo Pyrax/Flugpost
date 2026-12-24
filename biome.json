@@ -166,8 +166,7 @@
         "packages/core/src/connectors/messages.ts",
         "packages/core/src/connectors/work.ts",
         "packages/core/src/feed/sources.ts",
-        "packages/core/src/refresh.ts",
-        "packages/core/src/sync.ts"
+        "packages/core/src/refresh.ts"
       ],
       "linter": {
         "rules": {
