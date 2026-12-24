@@ -68,6 +68,10 @@ function useHold(): void {
     const onMove = ({ clientX, clientY }: PointerEvent) => {
       if (from && Math.hypot(clientX - from.clientX, clientY - from.clientY) > steady) stop()
     }
+    // The finger may slide on to the menu that has just opened. That is no swipe, and does not pull the page behind it.
+    const onHeld = (event: Event) => {
+      if (wasHeld) event.stopPropagation()
+    }
     // Letting go is not a tap on the article.
     const onClick = (event: MouseEvent) => {
       if (!wasHeld) return
@@ -88,6 +92,8 @@ function useHold(): void {
     const { signal } = listeners
     document.addEventListener('pointerdown', onDown, { signal })
     document.addEventListener('pointermove', onMove, { signal })
+    for (const move of ['pointermove', 'touchmove'])
+      document.addEventListener(move, onHeld, { signal, capture: true, passive: true })
     document.addEventListener('pointerup', onUp, { signal })
     document.addEventListener('pointercancel', stop, { signal })
     document.addEventListener('click', onClick, { signal, capture: true })

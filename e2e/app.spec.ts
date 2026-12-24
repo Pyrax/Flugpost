@@ -302,6 +302,9 @@ test.describe('with a finger', () => {
     return {
       down: () => touch('touchStart'),
       up: () => touch('touchEnd'),
+      slide: async (by: number, down: number) => {
+        for (const part of [0.25, 0.5, 0.75, 1]) await touch('touchMove', by * part, down * part)
+      },
       async swipe(by: number, down = 0) {
         await touch('touchStart')
         for (const part of [0.25, 0.5, 0.75, 1]) await touch('touchMove', by * part, down * part)
@@ -325,7 +328,10 @@ test.describe('with a finger', () => {
       const init = { bubbles: true, cancelable: true, pointerType: 'touch' }
       menu.dispatchEvent(new PointerEvent('contextmenu', init))
     })
+    // Sliding on to the menu is no swipe.
+    await finger.slide(-120, 30)
     await finger.up()
+    await expect(story.getByRole('img', { name: 'Bookmarked' })).toHaveCount(0)
     await page.getByRole('menuitem', { name: 'Bookmark' }).tap()
     await expect(story.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
     await expect(page).toHaveURL(/home$/)
