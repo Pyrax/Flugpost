@@ -11,10 +11,10 @@ import type { FeedCandidate } from '@flugpost/core'
 import { CircleAlert } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { navigate } from '../app/router.ts'
-import { Button, Dialog, Field } from '../ui/index.tsx'
+import { Button, cx, Dialog, Field } from '../ui/index.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
 
-const openFeed = (id: string) => navigate({ view: 'feed', id })
+export const openFeed = (id: string) => navigate({ view: 'feed', id })
 
 /** Services such as YouTube, Bluesky or GitHub, where a name is enough to follow something. */
 export function Sources({ query, language }: { query: string; language: Language }) {
@@ -131,28 +131,55 @@ export function Found({
     )
   if (!found) return null
   return (
-    <div ref={answer} className="scroll-mb-28 rounded-ui border border-line">
-      <p className="px-4 pt-3 pb-1 font-semibold text-[0.9375rem]">{foundTitle(found)}</p>
-      {found.map((feed) => (
+    <div ref={answer} className="scroll-mb-28">
+      <FoundFeeds
+        title={foundTitle(found)}
+        feeds={found}
+        action={t('Add')}
+        busy={adding}
+        onChoose={async (feed) => {
+          if (await add(feed)) onAdded?.()
+        }}
+      />
+    </div>
+  )
+}
+
+/** Feeds of a website, to choose one. `busy` is the address of the one that was chosen. */
+export function FoundFeeds({
+  title,
+  feeds,
+  action,
+  busy,
+  onChoose,
+}: {
+  title: string
+  feeds: FeedCandidate[]
+  action: string
+  busy: string | undefined
+  onChoose: (feed: FeedCandidate) => Promise<void>
+}) {
+  return (
+    <div className="rounded-ui border border-line">
+      <p className="px-4 pt-3 pb-1 font-semibold text-[0.9375rem]">{title}</p>
+      {feeds.map((feed) => (
         <div
           key={feed.url}
           className="flex items-center gap-3 border-line px-4 py-2.5 not-first:border-t"
         >
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{feed.title}</div>
-            <div className={feed.isPage ? 'text-muted text-sm' : 'truncate text-muted text-sm'}>
+            <div className={cx('text-muted text-sm', !feed.isPage && 'truncate')}>
               {foundAbout(feed)}
             </div>
           </div>
           <Button
             small
-            busy={adding === feed.url}
-            disabled={Boolean(adding)}
-            onClick={async () => {
-              if (await add(feed)) onAdded?.()
-            }}
+            busy={busy === feed.url}
+            disabled={Boolean(busy)}
+            onClick={() => void onChoose(feed)}
           >
-            {t('Add')}
+            {action}
           </Button>
         </div>
       ))}

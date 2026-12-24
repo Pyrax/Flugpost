@@ -13,13 +13,10 @@ import { t } from '@flugpost/app/language'
 import { languages, topics } from '@flugpost/core'
 import { Check, Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
-import { navigate } from '../app/router.ts'
 import { Button, cx, Loading, SearchField, Segments, Select } from '../ui/index.tsx'
-import { Found, Sources } from './Sources.tsx'
+import { Found, openFeed, Sources } from './Sources.tsx'
 
 type Choice = Language | 'every'
-
-const openFeed = (id: string) => navigate({ view: 'feed', id })
 
 export function Discover() {
   const [topic, setTopic] = useState<FeedTopic>()
@@ -86,14 +83,13 @@ export function Discover() {
           className="segments-small"
         />
       )}
-      {!data ? (
-        <Loading />
-      ) : data.length === 0 &&
-        (isWebsite || (words && services.length > 0)) ? null : data.length === 0 ? (
+      {!data && <Loading />}
+      {data?.length === 0 && !isWebsite && !(words && services.length > 0) && (
         <p className="py-6 text-muted">
           {t('No feed matches. You can also type the address of any website.')}
         </p>
-      ) : (
+      )}
+      {data && data.length > 0 && (
         <div className="grid gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">
           {data.map((feed) => (
             <div key={feed.url} className="feed-row">

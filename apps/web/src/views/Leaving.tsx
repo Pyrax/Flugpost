@@ -1,4 +1,4 @@
-import { foundAbout, useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
+import { useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
 import type { Feed } from '@flugpost/core'
@@ -7,8 +7,9 @@ import { useState } from 'react'
 import { FeedIcon } from '../reading/Tree.tsx'
 import { Button, Dialog, Field, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
+import { FoundFeeds } from './Sources.tsx'
 
-const lastArticle = ({ lastArticleAt }: Feed) =>
+export const lastArticle = ({ lastArticleAt }: Feed) =>
   lastArticleAt
     ? t('Last article {time}', { time: shortTime(lastArticleAt) })
     : t('No articles yet')
@@ -187,30 +188,13 @@ export function NewAddress({ feed, onClose }: { feed: Feed; onClose: () => void 
         <p>{t('Neither the feed nor a new address was found.')}</p>
       )}
       {found && found.feeds.length > 0 && (
-        <div className="rounded-ui border border-line">
-          <p className="px-4 pt-3 pb-1 font-semibold text-[0.9375rem]">
-            {t('This is on its website now:')}
-          </p>
-          {found.feeds.map((entry) => (
-            <div
-              key={entry.url}
-              className="flex items-center gap-3 border-line px-4 py-2.5 not-first:border-t"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{entry.title}</div>
-                <div className="truncate text-muted text-sm">{foundAbout(entry)}</div>
-              </div>
-              <Button
-                small
-                busy={busy === entry.url}
-                disabled={Boolean(busy)}
-                onClick={() => void use(entry.url)}
-              >
-                {t('Use this one')}
-              </Button>
-            </div>
-          ))}
-        </div>
+        <FoundFeeds
+          title={t('This is on its website now:')}
+          feeds={found.feeds}
+          action={t('Use this one')}
+          busy={busy}
+          onChoose={(entry) => use(entry.url)}
+        />
       )}
       <form
         className="flex items-end gap-2"
