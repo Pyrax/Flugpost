@@ -1,0 +1,356 @@
+import { createHmac } from 'node:crypto'
+import { createEngine, type Http } from '@flugpost/core'
+import { openNodeDb } from '@flugpost/core/sqlite-node'
+import { expect, it } from 'vitest'
+import { createApp } from '../src/app.ts'
+import { createHubs } from '../src/hubs.ts'
+
+const minute = 60_000
+const hour = 60 * minute
+const day = 24 * hour
+const start = Date.UTC(2026, 11, 23, 12)
+
+const site = 'https://site.example/feed'
+const other = 'https://other.example/feed'
+const hubUrl = 'https://hub.example/'
+const news = 'https://news.example'
+
+const rss = (address: string, titles: string[], hub = 'http://hub.example/') =>
+  `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>${address}</title>
+    ${hub && `<atom:link rel="hub" href="${hub}"/>`}<atom:link rel="self" href="${address}"/>
+    ${titles
+      .map(
+        (title) =>
+          `<item><title>${title}</title><guid>${title}</guid><pubDate>${new Date(start - hour).toUTCString()}</pubDate></item>`,
+      )
+      .join('')}</channel></rss>`
+
+const rest = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+/** A server with its address, two feeds and the hub that both name. */
+async function open(url: string | undefined = news) {
+  let time = start
+  const now = () => time
+  const pages: Record<string, string> = {
+    [site]: rss(site, ['One']),
+    [other]: rss(other, ['Eins']),
+  }
+  const visits: string[] = []
+  const asked: URLSearchParams[] = []
+  const http: Http = async (address, options) => {
+    if (address === hubUrl) asked.push(new URLSearchParams(options?.body))
+    else visits.push(address)
+    const text = pages[address]
+    const status = address === hubUrl ? 202 : text ? 200 : 404
+    return { ok: status < 400, status, url: address, text: text ?? '', headers: new Headers() }
+  }
+  const real = openNodeDb(':memory:')
+  let questions = 0
+  const db: typeof real = {
+    ...real,
+    all: (...question) => {
+      questions++
+      return real.all(...question)
+    },
+  }
+  const createEverything = async () => {
+    const engine = await createEngine({ db, http, now, host: { kind: 'server', fetch } })
+    const hubs = await createHubs({ db, http, url, now })
+    engine.system.host.askHub = hubs.ask
+    const app = createApp({ engine, hubs, addressOf: () => '203.0.113.5' })
+    return { engine, hubs, app }
+  }
+  const { engine, hubs, app } = await createEverything()
+  const client = engine.client()
+  for (const address of [site, other]) await client.call('feeds.add', { url: address })
+  // Hubs are asked after the articles are there.
+  await rest()
+
+  const wishFor = (topic: string) => {
+    const wish = asked.findLast((wish) => wish.get('hub.topic') === topic)
+    return {
+      path: wish?.get('hub.callback')?.replace(/^https:\/\/[^/]+/, '') ?? '',
+      secret: wish?.get('hub.secret') ?? '',
+    }
+  }
+  const verify = async (topic: string, change: Record<string, string> = {}, path = '') => {
+    const query = new URLSearchParams({
+      'hub.mode': 'subscribe',
+      'hub.topic': topic,
+      'hub.challenge': 'a+b/c=',
+      'hub.lease_seconds': '864000',
+      ...change,
+    })
+    return app.request(`${path || wishFor(topic).path}?${query}`)
+  }
+  const tell = async (
+    topic: string,
+    { body = 'anything', method = 'sha256', secret = wishFor(topic).secret, path = '' } = {},
+  ) => {
+    const signature = createHmac(method, secret).update(body).digest('hex')
+    const answer = await app.request(path || wishFor(topic).path, {
+      method: 'POST',
+      headers: { 'X-Hub-Signature': `${method}=${signature}` },
+      body,
+    })
+    // The visit goes on behind the answer.
+    await rest()
+    return answer.status
+  }
+  const planOf = async (address: string) => {
+    const [row] = await real.all<{ at: number; until: number | null; tries: number }>(
+      'SELECT next_fetch_at AS at, hub_until AS until, hub_tries AS tries FROM feeds WHERE url = ?',
+      [address],
+    )
+    if (!row) throw new Error(`There is no feed at ${address}.`)
+    return { ...row, minutes: (row.at - time) / minute }
+  }
+  const titles = async () =>
+    (await client.call('articles.list', {})).articles.map(({ title }) => title).sort()
+  const changes = async () =>
+    (await real.all<{ n: number }>('SELECT total_changes() AS n'))[0]?.n ?? 0
+  return {
+    ...{ app, engine, hubs, client, pages, visits, asked, wishFor, verify, tell, planOf, titles },
+    ...{ changes, db: real, createEverything, questions: () => questions },
+    pass: (minutes: number) => {
+      time += minutes * minute
+    },
+  }
+}
+
+it('asks the hub, proves that it was us, and has an article as soon as the hub tells', async () => {
+  const { asked, verify, tell, planOf, pages, titles, visits, pass, engine } = await open()
+  expect(asked.map((wish) => wish.get('hub.topic')).sort()).toEqual([other, site])
+  expect(asked[0]?.get('hub.callback')).toMatch(
+    /^https:\/\/news\.example\/api\/hub\/[\da-z]+\.[\da-f]{64}$/,
+  )
+  expect(new Set(asked.map((wish) => wish.get('hub.secret'))).size).toBe(2)
+
+  const answer = await verify(site)
+  expect([answer.status, await answer.text()]).toEqual([200, 'a+b/c='])
+  expect(answer.headers.get('content-type')).toBe('application/octet-stream')
+  expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(await planOf(site)).toMatchObject({ until: start + 10 * day, tries: 0 })
+
+  pass(10)
+  pages[site] = rss(site, ['Two', 'One'])
+  visits.length = 0
+  expect(await tell(site)).toBe(202)
+  expect(await titles()).toEqual(['Eins', 'One', 'Two'])
+  expect(visits).toEqual([site])
+  // One more look soon, and then the hub is trusted.
+  expect((await planOf(site)).minutes).toBe(5)
+  pass(5)
+  await engine.tick()
+  expect((await planOf(site)).minutes).toBeGreaterThanOrEqual(60)
+})
+
+it('looks again when the website still shows the old copy', async () => {
+  const { verify, tell, planOf, pages, titles, pass, engine } = await open()
+  await verify(site)
+  pass(30)
+  await tell(site)
+  const waits: number[] = []
+  for (let round = 0; round < 4; round++) {
+    const { minutes } = await planOf(site)
+    waits.push(minutes)
+    pass(minutes)
+    if (round === 3) pages[site] = rss(site, ['Late', 'One'])
+    await engine.tick()
+  }
+  expect(waits).toEqual([1, 1, 2, 4])
+  expect(await titles()).toContain('Late')
+  expect((await planOf(site)).minutes).toBeGreaterThanOrEqual(60)
+})
+
+it('goes back to its own visits when the hub falls silent', async () => {
+  const { verify, tell, planOf, pages, pass, engine } = await open()
+  await verify(site)
+  for (const [round, title] of ['Two', 'Three'].entries()) {
+    pass(12 * 60)
+    pages[site] = rss(site, [title, 'One'])
+    if (round === 0) await tell(site)
+    else await engine.tick()
+  }
+  expect((await planOf(site)).minutes).toBeLessThan(60)
+})
+
+it('takes nothing from anyone but the hub', async () => {
+  const world = await open()
+  const { app, verify, tell, wishFor, pages, visits, pass, questions, changes, planOf } = world
+  await verify(site)
+  await verify(other)
+  pass(10)
+  pages[site] = rss(site, ['Two', 'One'])
+  visits.length = 0
+
+  // Without a code of ours, not even the database is asked.
+  const { path, secret } = wishFor(site)
+  const before = { questions: questions(), changes: await changes() }
+  const last = path.at(-1) === '0' ? '1' : '0'
+  const wrong = [
+    `${path.slice(0, -1)}${last}`,
+    path.slice(0, -1),
+    `${path}0`,
+    '/api/hub/x',
+    '/api/hub/',
+  ]
+  const foreign = wishFor(other).path.split('/').at(-1)?.split('.')
+  wrong.push(path.replace(/[^/.]+(?=\.)/, foreign?.[0] ?? ''))
+  for (const path of wrong) {
+    expect(await tell(site, { path }), path).toBe(404)
+    expect((await verify(site, {}, path)).status, path).toBe(404)
+  }
+  expect({ questions: questions(), changes: await changes() }).toEqual(before)
+
+  // With the address but without the key, nothing happens, and nobody learns why.
+  const post = (headers: HeadersInit) =>
+    app.request(path, { method: 'POST', headers, body: 'anything' })
+  const unsigned: Record<string, string>[] = [
+    {},
+    { 'X-Hub-Signature': '' },
+    { 'X-Hub-Signature': 'sha256=' },
+    { 'X-Hub-Signature': 'md5=00' },
+    { 'X-Hub-Signature': `sha256=${'0'.repeat(64)}` },
+    { 'X-Hub-Signature': `sha256=${'zz'.repeat(32)}` },
+    { 'X-Hub-Signature': `sha1=${createHmac('sha256', secret).update('anything').digest('hex')}` },
+    { 'X-Hub-Signature': `sha256=${createHmac('sha256', secret).update('else').digest('hex')}` },
+  ]
+  for (const headers of unsigned) expect((await post(headers)).status).toBe(202)
+  expect(await tell(site, { secret: wishFor(other).secret })).toBe(202)
+  expect(visits).toEqual([])
+  expect(await changes()).toBe(before.changes)
+  const large = 'x'.repeat(5_000_001)
+  expect(await tell(site, { body: large })).toBe(413)
+
+  // Nobody can start or change a subscription that we did not ask for, or make a page out of the answer.
+  const bad: Record<string, string>[] = [
+    { 'hub.topic': other },
+    { 'hub.mode': 'unsubscribe' },
+    { 'hub.mode': 'publish' },
+    { 'hub.challenge': '' },
+    { 'hub.challenge': 'a b' },
+    { 'hub.challenge': 'x'.repeat(1001) },
+  ]
+  for (const change of bad)
+    expect((await verify(site, change)).status, JSON.stringify(change)).toBe(404)
+  // A hub cannot promise for ever.
+  await verify(site, { 'hub.lease_seconds': '99999999999' })
+  expect((await planOf(site)).until).toBe(start + 10 * minute + 30 * day)
+
+  // All four kinds of signature work.
+  for (const method of ['sha1', 'sha256', 'sha384', 'sha512']) {
+    pass(2)
+    visits.length = 0
+    expect(await tell(site, { method })).toBe(202)
+    expect(visits, method).toEqual([site])
+  }
+})
+
+it('visits a feed at most once a minute, however often its hub calls', async () => {
+  const { verify, tell, visits, pass, changes, engine } = await open()
+  await verify(site)
+  pass(10)
+  visits.length = 0
+  const before = await changes()
+  for (let call = 0; call < 30; call++) await tell(site)
+  expect(visits).toEqual([site])
+  expect((await changes()) - before).toBeLessThanOrEqual(3)
+  pass(1)
+  await engine.tick()
+  expect(visits.filter((url) => url === site)).toHaveLength(2)
+})
+
+it('hears about something that comes during a visit', async () => {
+  const { verify, tell, pages, planOf, pass, db } = await open()
+  await verify(site)
+  pass(10)
+  await tell(site)
+  pass(60)
+  // The website answers with what it had before the message arrived.
+  const old = pages[site] as string
+  Object.defineProperty(pages, site, {
+    get() {
+      db.run('UPDATE feeds SET told_at = told_at + 1 WHERE url = ?', [site])
+      return old
+    },
+  })
+  await tell(site)
+  expect((await planOf(site)).minutes).toBe(1)
+})
+
+it('ends with the last reader, and asks again in time as long as there is one', async () => {
+  const { client, verify, tell, asked, pass, engine, planOf } = await open()
+  await verify(site)
+  await verify(other)
+  const { feeds } = await client.call('feeds.list', {})
+  await client.call('feeds.remove', { id: feeds.find(({ url }) => url === other)?.id ?? '' })
+  expect(await tell(other)).toBe(410)
+  expect((await verify(other)).status).toBe(404)
+  expect((await verify(other, { 'hub.mode': 'unsubscribe' })).status).toBe(200)
+
+  asked.length = 0
+  for (let hours = 0; hours < 7 * 24; hours += 6) {
+    pass(6 * 60)
+    await engine.tick()
+  }
+  expect(asked).toEqual([])
+  for (let hours = 0; hours < 2 * 24; hours += 6) {
+    pass(6 * 60)
+    await engine.tick()
+  }
+  // It does not answer, so it is asked less often: now, after a day and after two more.
+  expect(asked.length).toBeGreaterThan(0)
+  expect(asked.length).toBeLessThanOrEqual(2)
+  await verify(site)
+  expect((await planOf(site)).tries).toBe(0)
+})
+
+it('gives up on a hub that refuses, and on one that the feed no longer names', async () => {
+  const { verify, tell, planOf, asked, pass, engine, pages, visits } = await open()
+  await verify(site)
+  expect((await verify(site, { 'hub.mode': 'denied' })).status).toBe(200)
+  expect((await planOf(site)).until).toBeNull()
+  asked.length = 0
+  pass(20 * 24 * 60)
+  await engine.tick()
+  expect(asked.filter((wish) => wish.get('hub.topic') === site)).toEqual([])
+
+  await verify(other)
+  pages[other] = rss(other, ['Zwei', 'Eins'], '')
+  pass(24 * 60)
+  await engine.tick()
+  visits.length = 0
+  expect(await tell(other)).toBe(410)
+  expect(visits).toEqual([])
+})
+
+it('keeps its address from hubs when they could not reach it', async () => {
+  const from = async (url: string) => (await open(url)).asked.length
+  expect(await from('https://flugpost.tail1234.ts.net')).toBe(0)
+  expect(await from('http://news.example')).toBe(0)
+  expect(await from('https://192.168.1.20')).toBe(0)
+  expect(await from('https://news.example:8443')).toBe(2)
+})
+
+it('learns its address from the first page that someone opens, and keeps its codes', async () => {
+  const { hubs, asked, pass, engine, wishFor, createEverything, verify } = await open('')
+  expect(asked).toEqual([])
+  await hubs.learnAddress('http://localhost:8787')
+  await hubs.learnAddress('https://flugpost.ada.workers.dev')
+  await hubs.learnAddress('https://news.example')
+  pass(24 * 60)
+  await engine.tick()
+  expect(asked[0]?.get('hub.callback')).toMatch(
+    /^https:\/\/flugpost\.ada\.workers\.dev\/api\/hub\//,
+  )
+  const next = await createEverything()
+  const { path } = wishFor(site)
+  const query = new URLSearchParams({
+    'hub.mode': 'subscribe',
+    'hub.topic': site,
+    'hub.challenge': 'x',
+  })
+  expect((await next.app.request(`${path}?${query}`)).status).toBe(200)
+  expect((await verify(site)).status).toBe(200)
+})

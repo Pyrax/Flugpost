@@ -13,6 +13,7 @@ import { hasUsers } from '@flugpost/core/accounts'
 import { migrate } from '@flugpost/core/schema'
 import { readValue, writeValue } from '@flugpost/core/settings'
 import { createApp } from './app.ts'
+import { createHubs, type Hubs } from './hubs.ts'
 import { createMailer } from './mail.ts'
 import { createPush } from './push.ts'
 import { resetLink } from './reset.ts'
@@ -59,7 +60,7 @@ export default {
 }
 
 export class Flugpost extends DurableObject<Env> {
-  readonly #ready: Promise<{ engine: Engine; app: ReturnType<typeof createApp> }>
+  readonly #ready: Promise<{ engine: Engine; hubs: Hubs; app: ReturnType<typeof createApp> }>
 
   constructor(ctx: ObjectState, env: Env) {
     super(ctx, env)
@@ -72,9 +73,11 @@ export class Flugpost extends DurableObject<Env> {
     await migrate(db)
     const send = (url: string, init?: RequestInit) => fetch(url, init)
     const push = await createPush(db, send, env.FLUGPOST_URL)
+    const http = httpOver(send)
+    const hubs = await createHubs({ db, http, url: env.FLUGPOST_URL?.replace(/\/+$/, '') })
     const engine = await createEngine({
       db,
-      http: httpOver(send),
+      http,
       host: {
         kind: 'server',
         visitsAtOnce,
@@ -83,6 +86,7 @@ export class Flugpost extends DurableObject<Env> {
         openMail,
         sendMail: createMailer(env.SMTP_URL, env.MAIL_FROM),
         sendPush: push.send,
+        askHub: hubs.ask,
         clouds: registrationsFrom({ ...env }),
       },
     })
@@ -90,6 +94,7 @@ export class Flugpost extends DurableObject<Env> {
       engine,
       setupCode: env.FLUGPOST_SETUP_CODE?.trim() || (await ownSetupCode(engine)),
       pushKey: push.key,
+      hubs,
       addressOf: (c) => c.req.header('cf-connecting-ip') ?? 'unknown',
     })
     if (env.FLUGPOST_RESET)
@@ -102,11 +107,13 @@ export class Flugpost extends DurableObject<Env> {
         ).catch((error: Error) => error.message),
       )
     if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + minute)
-    return { engine, app }
+    return { engine, hubs, app }
   }
 
   async fetch(request: Request): Promise<Response> {
-    const { app } = await this.#ready
+    const { app, hubs } = await this.#ready
+    // Cloudflare only lets requests in that came to an address of this account.
+    await hubs.learnAddress(new URL(request.url).origin)
     return app.fetch(request)
   }
 

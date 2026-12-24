@@ -29,7 +29,7 @@ interface Target {
 type Incoming = ParsedArticle & { id: string; publishedAt: number }
 
 /** What a visit brought, next to what is here already. */
-interface Found {
+export interface Found {
   fresh: Incoming[]
   edited: Incoming[]
   rules: Rule[]

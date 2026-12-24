@@ -1,3 +1,4 @@
+import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { tellsNetwork } from '@flugpost/app/pictures'
 import { choices, rowParts, useSettings } from '@flugpost/app/settings'
@@ -10,8 +11,14 @@ import { Section } from './parts.tsx'
 /** Computers have no need to tell. On a phone it matters. */
 const cannotTell = !tellsNetwork() && isTouch()
 
+const hintFor = (minutes: number, isOnServer: boolean) =>
+  minutes > 0
+    ? t('Rarely updated feeds are checked less often.')
+    : t('When they usually have news, up to every {n} minutes.', { n: isOnServer ? 5 : 30 })
+
 export function Reading() {
   const { settings, set } = useSettings()
+  const { data: me } = useData('accounts.me')
   if (!settings) return null
   const { list } = settings
   return (
@@ -88,7 +95,7 @@ export function Reading() {
         />
         <Choice
           label={t('Check feeds')}
-          hint={t('Rarely updated feeds are checked less often.')}
+          hint={hintFor(settings.refreshMinutes, me?.host === 'server')}
           value={settings.refreshMinutes}
           options={choices.refresh()}
           onChange={(refreshMinutes) => void set({ refreshMinutes })}

@@ -89,10 +89,13 @@ const settingsSchema = z.object({
   refreshMinutes: z
     .number()
     .int()
-    .min(15)
+    .min(0)
     .max(1440)
-    .default(30)
-    .describe('Shortest time between two visits to a feed'),
+    .refine((minutes) => minutes === 0 || minutes >= 15, 'Use 0 or at least 15 minutes.')
+    .default(0)
+    .describe(
+      'Shortest time between two visits to a feed. 0 lets Flugpost decide: each feed is checked when it usually has news, on a server up to every 5 minutes, in an app up to every 30',
+    ),
   keepDays: z
     .number()
     .int()

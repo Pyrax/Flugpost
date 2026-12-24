@@ -175,6 +175,20 @@ export const migrations: string[][] = [
     'ALTER TABLE notices ADD COLUMN mails TEXT',
     'ALTER TABLE notices ADD COLUMN outside TEXT',
   ],
+  [
+    // Every visit plans the next one, and an index would make that two changes. There are only some hundred feeds.
+    'DROP INDEX feeds_due',
+    // The hub that tells this server about news, and its name for the feed, see feed/hub.ts.
+    'ALTER TABLE feeds ADD COLUMN hub TEXT',
+    'ALTER TABLE feeds ADD COLUMN hub_topic TEXT',
+    // When the hub was asked, how often in vain since its last yes, and until when it promised to tell.
+    'ALTER TABLE feeds ADD COLUMN hub_asked_at INTEGER',
+    'ALTER TABLE feeds ADD COLUMN hub_tries INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE feeds ADD COLUMN hub_until INTEGER',
+    // When it last told something, and when a visit last found something new.
+    'ALTER TABLE feeds ADD COLUMN told_at INTEGER',
+    'ALTER TABLE feeds ADD COLUMN found_at INTEGER',
+  ],
 ]
 
 export async function migrate(db: Db): Promise<void> {

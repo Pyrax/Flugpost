@@ -2,6 +2,7 @@ import { parseFeed as parse } from 'feedsmith'
 import { type Node, parseContent, safeUrl } from '../content/nodes.ts'
 import { countWords, escapeHtml, excerpt, firstImage, toLine, toText } from '../content/text.ts'
 import { hashId } from '../id.ts'
+import type { HubLinks } from './hub.ts'
 
 export interface ParsedFeed {
   title: string
@@ -13,6 +14,7 @@ export interface ParsedFeed {
   lang?: string
   /** Minutes the publisher asks readers to wait between visits. */
   ttl?: number
+  links?: HubLinks
   articles: ParsedArticle[]
 }
 
@@ -101,8 +103,16 @@ export function openFeed(source: string, feedUrl: string, now = Date.now()): Ope
     logoUrl: safeUrl(feed.logo ?? feed.image?.url, feedUrl),
     lang: (feed.language ?? feed.xml?.lang ?? feed.dc?.languages?.[0])?.toLowerCase(),
     ttl: feed.ttl,
+    links: hubLinks(feed),
     articles: articles(),
   }
+}
+
+function hubLinks({ links, atom, hubs, feed_url }: Loose): HubLinks {
+  // Atom has these itself, RSS borrows them from there, and JSON has words of its own.
+  const all: Loose[] = [atom?.links ?? links ?? []].flat()
+  const find = (rel: string) => all.find((link) => link.rel === rel)?.href
+  return { hub: find('hub') ?? hubs?.[0]?.url, self: find('self') ?? feed_url }
 }
 
 function titleOf({ title }: Loose, feedUrl: string): string {
