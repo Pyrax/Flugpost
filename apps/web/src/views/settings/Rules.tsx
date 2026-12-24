@@ -228,7 +228,7 @@ function EditRule({
             label={t('At most each day')}
             hint={t('More matches wait under Alerts.')}
             value={form.perDay}
-            options={perDayChoices}
+            options={perDayChoices(form.perDay)}
             onChange={(perDay) => change({ perDay })}
           />
         )}

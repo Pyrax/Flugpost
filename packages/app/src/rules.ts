@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useClient, useData, useRun } from './data.ts'
 import { reloadHome } from './home.ts'
 import { plural, t } from './language.ts'
+import { numbers } from './settings.ts'
 import { toast } from './toast.ts'
 
 export type RuleKind = Rule['kind']
@@ -181,7 +182,12 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
   }
 }
 
-export const perDayChoices = [1, 2, 3, 5, 10, 25, 100].map((n): [number, string] => [n, String(n)])
+export const perDayChoices = (now: number) =>
+  numbers(
+    [1, 2, 3, 5, 10, 25, 100].map((n) => [n, String(n)]),
+    now,
+    String,
+  )
 
 /** Says how many articles a change of the mute rules has hidden or brought back. */
 function tellMuted({ hidden, back }: { hidden: number; back: number }, undo?: () => void): void {

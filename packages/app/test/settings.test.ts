@@ -31,7 +31,8 @@ test('a theme that was just chosen is not taken back by an answer from before', 
 })
 
 test('a number that the assistant has set is among the choices', () => {
-  expect(choices.refresh(45)[0]).toEqual([45, 'Every 45 minutes'])
-  expect(choices.keep(60)[0]).toEqual([60, '60 days'])
+  expect(choices.refresh(45)[2]).toEqual([45, 'Every 45 minutes'])
+  expect(choices.keep(60)).toContainEqual([60, '60 days'])
+  expect(choices.keep(60).at(-1)).toEqual([0, 'Forever'])
   expect(choices.keep(90)).toEqual(choices.keep())
 })

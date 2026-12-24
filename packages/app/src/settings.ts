@@ -22,12 +22,17 @@ const tokens = (n: number): [number, string] => [
  * The assistant and scripts can set a number that is not among the usual ones. It is offered as well, because otherwise
  * the first one would seem to be chosen.
  */
-const numbers = (
+export const numbers = (
   usual: Choices<number>,
   now: number | undefined,
   name: (now: number) => string,
 ): Choices<number> =>
-  now === undefined || usual.some(([value]) => value === now) ? usual : [[now, name(now)], ...usual]
+  now === undefined || usual.some(([value]) => value === now)
+    ? usual
+    : // Zero stands for no end, so it comes last.
+      usual
+        .concat([[now, name(now)]])
+        .sort(([a], [b]) => (a || Number.POSITIVE_INFINITY) - (b || Number.POSITIVE_INFINITY))
 const minutes = (n: number) => t('Every {n} minutes', { n })
 
 /** What can be chosen in the settings. Numbers want to know what is set `now`. */
