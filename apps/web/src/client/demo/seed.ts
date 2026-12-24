@@ -1,11 +1,21 @@
-import { type Client, createEngine, type Db, forUser, type Http, type Input } from '@flugpost/core'
+import {
+  type Client,
+  createEngine,
+  type Db,
+  type Engine,
+  forUser,
+  type Http,
+  UserError,
+} from '@flugpost/core'
 import { escapeHtml } from '@flugpost/core/content/text'
 import type { Context } from '@flugpost/core/context'
+import { hashId } from '@flugpost/core/id'
 import { writeOpml } from '@flugpost/core/opml'
 import { saveValue } from '@flugpost/core/settings'
 import { wait } from '../../app/wait.ts'
 import { demoAi } from './ai.ts'
 import { type DemoItem, feeds as today } from './content.ts'
+import type { Kept } from './keep.ts'
 import { interest, pastItems } from './past.ts'
 
 const photos = import.meta.glob<string>('./photos/*.webp', { eager: true, import: 'default' })
@@ -57,13 +67,22 @@ function rss(
       .join('')}</channel></rss>`
 }
 
+const aiAddress = 'https://ai.demo.example/v1'
+const noWeb = () =>
+  new UserError(
+    'The demo has no connection to the web. The full app has one, see Settings, Demo.',
+    501,
+  )
+/** Shows that they can be chosen, although nothing leaves the demo. */
+export const cloudId = 'demo'
+
 /** The demo has an AI from the start, so that nobody has to connect one. */
 async function connectAi(context: Context): Promise<void> {
   const connection = {
     id: 'demo',
     provider: 'custom',
     name: 'Demo AI',
-    baseUrl: 'https://ai.demo.example/v1',
+    baseUrl: aiAddress,
   }
   const role = (model: string) => ({ connection: 'demo', model })
   const roles = { texts: role('demo-small'), chat: role('demo-large') }
@@ -116,37 +135,41 @@ async function readBefore(
   await client.call('articles.mark', { ids: read, read: true })
 }
 
+/** Changes with everything that the outlets send, also with the addresses of their photos. */
+export const content = hashId(
+  JSON.stringify(
+    feeds.map((feed) => [feedUrl(feed.host), rss(feed, 0, Number.POSITIVE_INFINITY), feed]),
+  ),
+)
+
+/** What all ages in content.ts count from, and how far the clock of the engine is from the real one. */
+interface Times {
+  started: number
+  clock: number
+}
+
 /** Someone reads an article, and then its outlet edits it. */
-async function readEarly(client: Client, setClock: (hours: number) => void): Promise<void> {
+async function readEarly(client: Client, times: Times): Promise<void> {
   const { articles } = await client.call('articles.list', { limit: 100 })
   const titles = feeds.flatMap(({ items }) => items.flatMap(({ before }) => before?.title ?? []))
   for (const { id, title, feedId } of articles) {
     if (!titles.includes(title)) continue
-    setClock(-11)
+    times.clock = -11 * hour
     await client.call('articles.mark', { ids: [id], read: true })
     await client.call('articles.track', { id, seconds: 50 })
-    setClock(-editedAge)
+    times.clock = -editedAge * hour
     await client.call('feeds.refresh', { id: feedId })
   }
 }
 
-/** Fills an empty database with a day of invented news, read by the real engine. */
-export async function startEngine({
-  db,
-  empty,
-  settings,
-}: {
-  db: Db
-  /** Without any feeds, to see the first start. */
-  empty: boolean
-  settings: Input<'settings.update'>
-}): Promise<Client> {
-  const started = Date.now()
-  let clock = 0
-  const now = () => Date.now() + clock
-  const outlets = new Map(feeds.map((feed) => [feedUrl(feed.host), feed]))
+const outlets = new Map(feeds.map((feed) => [feedUrl(feed.host), feed]))
+
+/** The real engine, among invented outlets and with an invented AI. */
+async function createDemo(db: Db, times: Times, pause: (ms: number) => Promise<unknown>) {
+  const now = () => Date.now() + times.clock
   const http: Http = async (url) => {
-    await wait(120)
+    await pause(120)
+    if (!new URL(url).hostname.endsWith('.example')) throw noWeb()
     const feed = outlets.get(url)
     // Only the articles have a page. A front page would lead to an icon that is not there.
     const isThere = feed || new URL(url).pathname !== '/'
@@ -155,27 +178,32 @@ export async function startEngine({
       status: isThere ? 200 : 404,
       url,
       // The feeds of the demo send whole articles, so their websites have nothing to add.
-      text: feed ? rss(feed, started, now()) : '',
+      text: feed ? rss(feed, times.started, now()) : '',
       headers: new Headers(),
     }
   }
-  const engine = await createEngine({
+  return createEngine({
     db,
     http,
     host: {
       kind: 'browser',
-      fetch: demoAi,
+      async fetch(url, init) {
+        if (!url.startsWith(aiAddress)) throw noWeb()
+        return demoAi(url, init, pause)
+      },
       pictures: location.origin,
-      // To show the choice. Nothing leaves the demo.
-      clouds: { drive: { id: 'demo' }, dropbox: { id: 'demo' }, onedrive: { id: 'demo' } },
+      clouds: { drive: { id: cloudId }, dropbox: { id: cloudId }, onedrive: { id: cloudId } },
     },
     now,
   })
+}
+
+/** Two weeks of invented news, read by the real engine. */
+async function fill(engine: Engine, times: Times): Promise<void> {
+  const { db, now } = engine.system
+  const { started } = times
   const client = engine.client()
   const context = forUser(engine.system, 'local', 'owner')
-  await client.call('settings.update', settings)
-  if (empty) return client
-
   const list = feeds.map(({ title, host, folder }) => ({ title, url: feedUrl(host), folder }))
   await client.call('feeds.import', { opml: writeOpml(list, new Date(started)) })
   await client.call('rules.save', {
@@ -185,13 +213,11 @@ export async function startEngine({
   })
 
   // The visit before this one was yesterday evening, so there is something new.
-  clock = -13 * hour
+  times.clock = -13 * hour
   await client.call('feeds.refresh', {})
   await client.call('home.visit', {})
-  await readEarly(client, (hours) => {
-    clock = hours * hour
-  })
-  clock = 0
+  await readEarly(client, times)
+  times.clock = 0
   await client.call('feeds.refresh', {})
   await db.run('UPDATE articles SET fetched_at = published_at + 60000')
 
@@ -217,8 +243,83 @@ export async function startEngine({
   const { timeZone } = await client.call('settings.get', {})
   const date = new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' }).format(now())
   await saveValue(context, 'device:digests', { date, failures: 0, isDone: true })
-  context.changed('articles', 'feeds', 'settings', 'ai')
-  setInterval(() => void engine.tick().catch(() => {}), 60_000)
-  void engine.tick()
-  return client
+}
+
+/** The tables whose times count from the same moment as the news. */
+const moving = ['feeds', 'articles', 'versions', 'marks', 'gone']
+
+/** Between two visits, the time of the demo stands still. After a week, nobody would read its news otherwise. */
+async function moveTimes(db: Db, by: number): Promise<void> {
+  const columns = await db.all<{ place: string; time: string }>(
+    `SELECT t.value AS place, c.name AS time FROM json_each(?) t, pragma_table_info(t.value) c
+      WHERE c.name = 'at' OR c.name GLOB '*_at'`,
+    [JSON.stringify(moving)],
+  )
+  // Zero stands for never, and one for a bookmark that a rule has set.
+  await db.batch(
+    columns.map(({ place, time }) => ({
+      sql: `UPDATE ${place} SET ${time} = ${time} + ? WHERE ${time} > 1`,
+      params: [by],
+    })),
+  )
+}
+
+/** Everything the first page asks for. A saved demo that cannot answer is of no use. */
+const isAlive = (client: Client) =>
+  Promise.all([
+    client.call('settings.get', {}),
+    client.call('plugins.list', {}),
+    client.call('feeds.list', {}),
+    client.call('home.get', {}),
+    client.call('articles.list', { limit: 20 }),
+  ])
+
+export interface Demo {
+  client: Client
+  /** The moment that all ages count from. It belongs to the database and is kept with it. */
+  times: Times
+  /** Fills an empty database with invented news. */
+  fill(): Promise<void>
+  /** Loads everything on the screen again. */
+  renew(): void
+  /** Lets the engine work from now on, once a minute. */
+  run(): void
+}
+
+/** The demo on an empty database, or on one that was kept. */
+export async function openDemo(db: Db, kept?: Pick<Kept, 'started' | 'saved'>): Promise<Demo> {
+  const pause = kept ? Math.max(0, Date.now() - kept.saved) : 0
+  const times = { started: kept ? kept.started + pause : Date.now(), clock: 0 }
+  let isRunning = false
+  // The answers take as long as real ones, but nobody waits for them before there is something to see.
+  const engine = await createDemo(db, times, async (ms) => isRunning && wait(ms))
+  const client = engine.client()
+  if (kept) {
+    await moveTimes(db, pause)
+    await isAlive(client)
+  }
+  const { changed } = forUser(engine.system, 'local', 'owner')
+  const tick = () => void (document.hidden || engine.tick().catch(() => {}))
+  return {
+    client,
+    times,
+    fill: () => fill(engine, times),
+    renew: () =>
+      changed(
+        'articles',
+        'feeds',
+        'rules',
+        'notices',
+        'summaries',
+        'settings',
+        'connections',
+        'chats',
+        'ai',
+      ),
+    run() {
+      isRunning = true
+      setInterval(tick, 60_000)
+      tick()
+    },
+  }
 }
