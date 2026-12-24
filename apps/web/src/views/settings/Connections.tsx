@@ -21,10 +21,10 @@ import {
   Field,
   IconButton,
   Loading,
-  Menu,
   TextArea,
   useConfirm,
 } from '../../ui/index.tsx'
+import { Menu } from '../../ui/menu.tsx'
 import { Section, useSettings } from './parts.tsx'
 
 export function Connections() {

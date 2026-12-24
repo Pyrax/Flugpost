@@ -1,7 +1,8 @@
 import { t } from '@flugpost/app/language'
 import { pause, setSpeed, skip, speech, speed, speeds, stopListening } from '@flugpost/app/speech'
 import { Pause, Play, SkipBack, SkipForward, X } from 'lucide-react'
-import { IconButton, Menu } from '../ui/index.tsx'
+import { IconButton } from '../ui/index.tsx'
+import { Menu } from '../ui/menu.tsx'
 
 /** Stays on every page while something is read out. */
 export function SpeechBar() {

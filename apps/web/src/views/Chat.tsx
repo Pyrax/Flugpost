@@ -17,7 +17,8 @@ import { ArrowUp, Check, History, Maximize2, Plus, ShieldQuestion, Trash2, X } f
 import { useEffect, useRef, useState } from 'react'
 import { navigate, useLayer } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
-import { Button, cx, IconButton, Menu, Spinner, useConfirm } from '../ui/index.tsx'
+import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
+import { Menu } from '../ui/menu.tsx'
 
 export function Chat({ page }: { page?: boolean }) {
   const { chatId, articleId, send: waiting } = chatPanel.use()

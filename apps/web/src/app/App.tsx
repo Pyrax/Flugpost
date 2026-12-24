@@ -33,6 +33,7 @@ import {
 import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PluginPage, useNewArticleHooks, usePlugins } from '../plugins/host.tsx'
+import { ArticleMenu } from '../reading/ArticleMenu.tsx'
 import { useArticleActions } from '../reading/actions.ts'
 import { ArticleList, treeOpen } from '../reading/List.tsx'
 import { noteEditor, Reader } from '../reading/Reader.tsx'
@@ -43,7 +44,8 @@ import { feedsInOrder, Tree } from '../reading/Tree.tsx'
 import { Broken, Checking, Fetching, openFeeds } from '../reading/trouble.tsx'
 import { loadedTheme, loadTheme } from '../themes/index.ts'
 import type { ThemeModule } from '../themes/types.ts'
-import { Button, cx, Dialog, Empty, IconButton, Loading, Menu, Problem } from '../ui/index.tsx'
+import { Button, cx, Dialog, Empty, IconButton, Loading, Problem } from '../ui/index.tsx'
+import { Menu } from '../ui/menu.tsx'
 import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { HomeScreen, rememberOpened } from '../views/Home.tsx'
 import { serverOffer } from './arrivals.ts'
@@ -254,6 +256,7 @@ function Main({ theme }: { theme: ThemeModule }) {
       <SpeechBar />
       <ChatPanel />
       <SendTo />
+      <ArticleMenu />
       {isRule && (
         <Careful place="rule">
           <Suspense>
@@ -448,7 +451,7 @@ function NothingHere({ route }: { route: Route }) {
         <Empty title={t('No bookmarks yet')}>
           {t(
             matchMedia('(pointer: coarse)').matches
-              ? 'Tap the bookmark while you read. Bookmarks stay, even when their feed is gone.'
+              ? 'Swipe an article to the left, or tap the bookmark while you read. Bookmarks stay, even when their feed is gone.'
               : 'Press s or the bookmark button in an article. Bookmarks stay, even when their feed is gone.',
           )}
         </Empty>
