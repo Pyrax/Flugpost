@@ -1,9 +1,10 @@
+import { useData } from '@flugpost/app/data'
 import { useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
 import type { Feed } from '@flugpost/core'
 import { CircleAlert, Ellipsis, ExternalLink, Trash2, Undo2 } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { leavePage } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import { Button, Dialog, Field, Spinner } from '../ui/index.tsx'
@@ -15,6 +16,16 @@ export const lastArticle = ({ lastArticleAt }: Feed) =>
     ? t('Last article {time}', { time: shortTime(lastArticleAt) })
     : t('No articles yet')
 
+const Notice = ({ actions, children }: { actions: ReactNode; children: ReactNode }) => (
+  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-ui bg-alert-fill px-4 py-3 text-[0.9375rem] text-on-alert-fill">
+    <p className="flex flex-1 basis-56 items-start gap-2">
+      <CircleAlert className="mt-0.5 size-4 flex-none" />
+      <span>{children}</span>
+    </p>
+    <div className="flex gap-2">{actions}</div>
+  </div>
+)
+
 /** Says how many feeds do not work, and offers to clean up. */
 export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
   const refresh = useRefresh()
@@ -23,25 +34,53 @@ export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
   const others = feeds.length - gone
   if (feeds.length === 0) return null
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-ui bg-alert-fill px-4 py-3 text-[0.9375rem] text-on-alert-fill">
-      <p className="flex flex-1 basis-56 items-start gap-2">
-        <CircleAlert className="mt-0.5 size-4 flex-none" />
-        <span>
-          {gone > 0 && plural(gone, '{n} feed no longer exists.', '{n} feeds no longer exist.')}{' '}
-          {others > 0 &&
-            plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')}
-        </span>
-      </p>
-      <div className="flex gap-2">
-        <Button small onClick={() => setOpen(true)}>
-          {t(gone > 0 ? 'Clean up' : 'Show them')}
-        </Button>
-        <Button small onClick={() => void refresh()}>
-          {t('Try again')}
-        </Button>
-      </div>
+    <>
+      <Notice
+        actions={
+          <>
+            <Button small onClick={() => setOpen(true)}>
+              {t(gone > 0 ? 'Clean up' : 'Show them')}
+            </Button>
+            <Button small onClick={() => void refresh()}>
+              {t('Try again')}
+            </Button>
+          </>
+        }
+      >
+        {gone > 0 && plural(gone, '{n} feed no longer exists.', '{n} feeds no longer exist.')}{' '}
+        {others > 0 &&
+          plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')}
+      </Notice>
       {isOpen && <CleanUp feeds={feeds} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+const useFeed = (id: string) => useData('feeds.list').data?.feeds.find((feed) => feed.id === id)
+
+/** For the page of a feed that sends nothing any more. Its old articles stand below, so nobody would notice. */
+export function StoppedFeed({ id }: { id: string }) {
+  const feed = useFeed(id)
+  if (!feed?.isGone) return null
+  return (
+    <div className="px-5 pt-3 pb-1">
+      <Notice actions={<FindFeed id={id} small />}>{feed.error}</Notice>
     </div>
+  )
+}
+
+/** Emails and the feeds of a group have no address that the person could change. */
+export function FindFeed({ id, small }: { id: string; small?: boolean }) {
+  const feed = useFeed(id)
+  const [isOpen, setOpen] = useState(false)
+  if (!feed || feed.mail || feed.groupId) return null
+  return (
+    <>
+      <Button small={small} onClick={() => setOpen(true)}>
+        {t('Look for a new address')}
+      </Button>
+      {isOpen && <NewAddress feed={feed} onClose={() => setOpen(false)} />}
+    </>
   )
 }
 
