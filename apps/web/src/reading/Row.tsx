@@ -79,9 +79,20 @@ export const Row = memo(function Row({
   underDay?: boolean
 }) {
   const title = article.title || article.excerpt || t('Untitled')
+  // Rows far below are not drawn, and a screen reader would find links without a name there.
+  const name = [
+    fresh && !article.read && t('New'),
+    title,
+    alert && t('Alert'),
+    outlet,
+    shortTime(article.publishedAt),
+    article.bookmarked && t('Bookmarked'),
+    article.note && t('Has a note'),
+  ]
   return (
     <a
       href={pathOf({ ...list, article: article.id })}
+      aria-label={name.filter(Boolean).join(', ')}
       className="row"
       data-id={article.id}
       data-read={article.read}

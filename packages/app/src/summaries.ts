@@ -1,4 +1,4 @@
-import type { Summary, SummaryKind } from '@flugpost/core'
+import type { Settings, Summary, SummaryKind } from '@flugpost/core'
 import { useState } from 'react'
 import { useRun } from './data.ts'
 import { play } from './feedback.ts'
@@ -39,6 +39,64 @@ export function factsOf(summary: Summary): string[] {
     ...(summary.kind === 'day' ? [clock(summary.createdAt)] : []),
     plural(summary.articles, '{n} article', '{n} articles'),
   ]
+}
+
+/** Whether a summary of this kind comes on a day. */
+const isDue = ({ daily, weekly, monthly, topics }: Settings['digests'], day: Date) => ({
+  day: daily,
+  week: weekly && day.getDay() === 1,
+  month: monthly && day.getDate() === 1,
+  topic: topics.length > 0,
+})
+
+/** When the next summary writes itself, or nothing when none does. */
+export function nextSummary(
+  digests: Settings['digests'],
+  filter: SummaryFilter,
+  now: number,
+): Date | undefined {
+  const [hours = 0, minutes = 0] = digests.at.split(':').map(Number)
+  const today = new Date(now)
+  // No month is longer than this, so everything that is switched on is among these days.
+  for (let ahead = 0; ahead <= 31; ahead++) {
+    const day = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() + ahead,
+      hours,
+      minutes,
+    )
+    const due = isDue(digests, day)
+    const isMeant = filter === 'every' ? Object.values(due).includes(true) : due[filter]
+    if (isMeant && day.getTime() > now) return day
+  }
+  return undefined
+}
+
+/** One line about the schedule, for the page with the summaries. */
+export function scheduleLine(
+  digests: Settings['digests'],
+  filter: SummaryFilter,
+  now = Date.now(),
+): string {
+  const next = nextSummary(digests, filter, now)
+  if (!next)
+    return t(
+      {
+        every: 'None write themselves.',
+        day: 'Daily ones are off.',
+        week: 'Weekly ones are off.',
+        month: 'Monthly ones are off.',
+        topic: 'No topic has its own summary yet.',
+      }[filter],
+    )
+  const days = Math.round(
+    (next.setHours(12, 0, 0, 0) - new Date(now).setHours(12, 0, 0, 0)) / 86_400_000,
+  )
+  const at = digests.at
+  if (days === 0) return t('The next one comes today at {at}.', { at })
+  if (days === 1) return t('The next one comes tomorrow at {at}.', { at })
+  return t('The next one comes on {day} at {at}.', { day: fullDate(next.getTime()), at })
 }
 
 export const lengths = (): ['day' | 'week' | 'month', string][] => [

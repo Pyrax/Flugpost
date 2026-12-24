@@ -114,8 +114,7 @@ export function Appearance() {
   if (!settings) return null
   return (
     <>
-      <Section title={t('Theme')}>
-        <ThemePicker />
+      <Section title={t('Text and brightness')}>
         <div className="setting">
           <span className="font-semibold text-[0.9375rem]">{t('Brightness')}</span>
           <Segments
@@ -137,6 +136,9 @@ export function Appearance() {
           checked={settings.justify}
           onChange={(justify) => void set({ justify })}
         />
+      </Section>
+      <Section title={t('Theme')}>
+        <ThemePicker />
       </Section>
       <Section title={t('Sounds')}>
         <Switch

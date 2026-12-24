@@ -37,8 +37,8 @@ export function SettingsView({ id }: { id?: string }) {
   const sections: Page[] = [
     ['appearance', 'Appearance', Appearance],
     ['reading', 'Reading', Reading],
-    ['notifications', 'Notifications', Notifications],
-    ['filters', 'Filters', Filters],
+    ['notifications', 'Notifications and alerts', Notifications],
+    ['filters', 'Muting and filters', Filters],
     ['summaries', 'Summaries', SummarySettings],
     ['ai', 'AI', Ai],
     ['connections', 'Connections', Connections],

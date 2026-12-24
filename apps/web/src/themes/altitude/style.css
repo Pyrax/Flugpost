@@ -63,6 +63,12 @@
     }
   }
 
+  @media (min-width: 820.02px) and (max-width: 940px) {
+    .brand {
+      display: none;
+    }
+  }
+
   /* A band above lists and pages */
   .scene {
     bottom: auto;
@@ -246,7 +252,7 @@
         --on-scene-accent: var(--on-scene);
       }
     }
-    .app[data-article="true"] .reader-tools {
+    .app[data-alone] .reader-tools {
       color: var(--on-scene);
       --focus: var(--on-scene);
       --accent: var(--on-scene);

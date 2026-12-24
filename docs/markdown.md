@@ -34,7 +34,7 @@ Choose a folder under Settings, Markdown and Obsidian. New bookmarks, notes and 
 - **Logseq, Zettlr, Hugo, a Git repository**: the same files work everywhere.
 - In the browser the folder is on your computer (Chrome and Edge) or on the server, if it has `FLUGPOST_FOLDER`.
 
-A rule under Settings, Filters can bookmark articles for you, so that everything about a topic ends up in your notes.
+A rule under Settings, Muting and filters can bookmark articles for you, so that everything about a topic ends up in your notes.
 
 Flugpost never touches a file you changed, moved or deleted. It belongs to you from then on.
 

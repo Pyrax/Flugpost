@@ -2,9 +2,10 @@ import { useClient, useData } from '@flugpost/app/data'
 import { keepStill, renewHome, useHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { useEmptyReason, useRefresh } from '@flugpost/app/lists'
+import { shown } from '@flugpost/app/shown'
 import { useEffect, useLayoutEffect } from 'react'
 import { finishMoves } from '../app/moves.ts'
-import { cameBack, navigate, pathOf } from '../app/router.ts'
+import { cameBack, navigate, returnTo } from '../app/router.ts'
 import { PullToRefresh } from '../reading/Pulls.tsx'
 import { Broken, Fetching, Newer, openFeeds } from '../reading/trouble.tsx'
 import type { ThemeModule } from '../themes/types.ts'
@@ -35,24 +36,50 @@ function useRenewal() {
   }, [client])
 }
 
+/** The article on the page. A theme may show other links to it, such as the dots in Station, but those are not read. */
+const storyOf = (id: string) =>
+  homePage()?.querySelector<HTMLElement>(`:is(.story, .row)[data-id="${CSS.escape(id)}"]`)
+
+/** Whoever reads one story after the other goes through the page the way it looks, wherever a theme puts something. */
+function useReadingOrder(all: string[]) {
+  // The alerts and other things come a little later and move stories, so this looks again whenever the page has changed.
+  useEffect(() => {
+    const places = [...(homePage()?.querySelectorAll<HTMLElement>('[data-id]') ?? [])].map(
+      (story) => {
+        const { top, left } = story.getBoundingClientRect()
+        return { id: story.dataset.id ?? '', line: Math.round(top / 16), left }
+      },
+    )
+    places.sort((a, b) => a.line - b.line || a.left - b.left)
+    const ids = [...new Set([...places.map(({ id }) => id), ...all])]
+    const { list, ids: before } = shown.get()
+    if (list.view === 'home' && before.join() === ids.join()) return
+    shown.set({ list: { view: 'home' }, ids })
+  })
+}
+
 export function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   const { isPending, error, retry, ...home } = useHome(cameBack)
   const client = useClient()
   useRenewal()
+  useReadingOrder(home.ids)
   // Runs each time Home comes to the front again.
   useLayoutEffect(() => {
-    if (cameBack()) finishMoves(homePage())
-    else homePage()?.scrollTo({ top: 0, behavior: 'instant' })
+    if (!cameBack()) {
+      homePage()?.scrollTo({ top: 0, behavior: 'instant' })
+      return
+    }
+    finishMoves(homePage())
+    // Whoever went on from one article to the next comes back to the last one.
+    if (opened) returnTo('page', storyOf(opened))
   }, [])
   useEffect(() => {
     if (isPending || !cameBack() || !opened) return
-    const path = pathOf({ view: 'home', article: opened })
+    const story = storyOf(opened)
     // The page scrolls to its old place first.
     const timer = setTimeout(() => {
       if (document.activeElement && document.activeElement !== document.body) return
-      document
-        .querySelector<HTMLElement>(`#main a[href="${CSS.escape(path)}"]:not([tabindex="-1"])`)
-        ?.focus({ preventScroll: true })
+      story?.focus({ preventScroll: true })
     }, 150)
     return () => clearTimeout(timer)
   }, [isPending])

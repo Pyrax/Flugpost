@@ -58,7 +58,7 @@ export function Ai() {
   return (
     <>
       <Section
-        title={t('Connections')}
+        title={t('Your AI')}
         about={t(
           ai.shared.connections.length > 0
             ? 'You can use what your administrator shares, or connect an AI of your own. Keys stay on this server or device.'
@@ -94,7 +94,9 @@ export function Ai() {
           <Section title={t('Limit')}>
             <Choice
               label={t('Stop for the month after')}
-              hint={t('{n} tokens used this month', { n: number(ai.used) })}
+              hint={t('{n} tokens used this month. A long article is a few thousand.', {
+                n: number(ai.used),
+              })}
               value={settings.ai.monthlyTokens}
               options={choices.tokens()}
               onChange={(monthlyTokens) => void set({ ai: { monthlyTokens } })}
@@ -336,6 +338,8 @@ function Wishes() {
 
 function Usage({ rows }: { rows: AiState['usage'] }) {
   if (rows.length === 0) return null
+  // Models on the own computer and free ones say nothing about a price.
+  const hasCosts = rows.some(({ cost }) => cost > 0)
   return (
     <table className="stats-table mt-3">
       <thead>
@@ -343,7 +347,7 @@ function Usage({ rows }: { rows: AiState['usage'] }) {
           <th scope="col">{t('Model')}</th>
           <th scope="col">{t('For')}</th>
           <th scope="col">{t('Tokens')}</th>
-          <th scope="col">{t('Cost')}</th>
+          {hasCosts && <th scope="col">{t('Cost')}</th>}
         </tr>
       </thead>
       <tbody>
@@ -354,7 +358,9 @@ function Usage({ rows }: { rows: AiState['usage'] }) {
             </th>
             <td>{t(row.purpose)}</td>
             <td>{number(row.input + row.output)}</td>
-            <td>{row.cost > 0 ? `$${row.cost.toFixed(row.cost < 0.1 ? 4 : 2)}` : ''}</td>
+            {hasCosts && (
+              <td>{row.cost > 0 ? `$${row.cost.toFixed(row.cost < 0.1 ? 4 : 2)}` : ''}</td>
+            )}
           </tr>
         ))}
       </tbody>

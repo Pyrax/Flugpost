@@ -123,13 +123,16 @@ export function useNewer(
   all?: ArticleRow[],
 ) {
   const client = useClient()
+  // Bookmarks stand in the order in which they were saved, and only the person adds any.
+  const isWatched = newest && !input.query && input.view !== 'bookmarks'
   const { data } = useQuery({
     queryKey: ['head', input],
     queryFn: () => client.call('articles.list', { ...input, limit: 20 }),
-    enabled: Boolean(top) && newest && !input.query,
+    enabled: Boolean(top) && isWatched,
     staleTime: Number.POSITIVE_INFINITY,
   })
-  if (!data || !top) return 0
+  // An answer from before the order was changed would still be here.
+  if (!isWatched || !data || !top) return 0
   if (all) {
     const known = new Set(all.flatMap(({ id, others }) => [id, ...others.map(({ id }) => id)]))
     return data.articles.filter(({ id }) => !known.has(id)).length
@@ -160,6 +163,13 @@ export function useEmptyReason({ view, id }: Route): {
 /** Why a search found nothing, when a part of it cannot match anything. */
 export function useSearchHint(search = ''): string | undefined {
   const { data } = useData('feeds.list')
+  const [, date] = /(?:^|\s)-?(?:after|before):(\S+)/i.exec(search) ?? []
+  if (
+    date &&
+    !/^(?:today|yesterday|week|month|year)$/i.test(date) &&
+    Number.isNaN(Date.parse(date))
+  )
+    return t('Write a date such as 2026-12-01, or yesterday, week or month.')
   const [, phrase, word] = /(?:^|\s)folder:(?:"([^"]+)"|(\S+))/i.exec(search) ?? []
   const name = phrase ?? word
   if (!data || !name) return

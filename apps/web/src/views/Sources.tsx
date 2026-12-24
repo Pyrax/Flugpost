@@ -2,6 +2,7 @@ import {
   foundAbout,
   foundTitle,
   type Language,
+  languageFrom,
   type Source,
   useSource,
   useSources,
@@ -20,12 +21,11 @@ export const openFeed = (id: string) => navigate({ view: 'feed', id })
 export function Sources({ query, language }: { query: string; language: Language }) {
   const sources = useSources(query)
   const [all, setAll] = useState(false)
-  const [open, setOpen] = useState<Source>()
   const packages = usePackageFile()
   if (sources.length === 0) return null
-  const shown = all || query ? sources : sources.filter(({ isPopular }) => isPopular)
+  const isAll = all || Boolean(query)
   return (
-    <section className="grid gap-3">
+    <section className="grid gap-3" data-all={isAll}>
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="head text-xl">{t('Follow by name')}</h2>
         {!query && (
@@ -34,45 +34,74 @@ export function Sources({ query, language }: { query: string; language: Language
           </button>
         )}
       </div>
-      <div className="services">
-        {shown.map((source) => (
-          <button
-            key={source.id}
-            type="button"
-            className="service"
-            title={t(source.about)}
-            onClick={() => setOpen(source)}
-          >
-            {source.name}
-          </button>
-        ))}
-      </div>
-      <p className="text-muted text-sm">
+      <Services
+        sources={isAll ? sources : sources.filter(({ isPopular }) => isPopular)}
+        language={language}
+        open={openFeed}
+      />
+      <p className="packages text-muted text-sm">
         {t('Building something? Follow the new versions of all its packages.')}{' '}
         <button type="button" className="link" onClick={() => void packages.load()}>
           {t('Choose its package.json, SBOM or requirements.txt')}
         </button>
       </p>
       <PackagesDialog packages={packages} />
-      {open && (
-        <Dialog title={open.name} open onClose={() => setOpen(undefined)}>
-          <SourceForm source={open} language={language} onDone={() => setOpen(undefined)} />
+    </section>
+  )
+}
+
+/** Whoever types “youtube” where an address belongs finds the way to a channel below it. */
+export function ServicesFor({ text, open }: { text: string; open?: (id: string) => void }) {
+  const name = text.trim().toLowerCase()
+  const sources = useSources().filter((source) => source.name.toLowerCase().includes(name))
+  if (name.length < 3 || sources.length === 0) return null
+  return (
+    <div className="grid gap-2">
+      <p className="text-muted text-sm">{t('Follow by name')}</p>
+      <Services sources={sources} language={languageFrom(navigator.languages)} open={open} />
+    </div>
+  )
+}
+
+interface Where {
+  language: Language
+  /** Where a new feed can be opened. */
+  open?: (id: string) => void
+}
+
+/** One button for each service. It asks what to follow there. */
+function Services({ sources, ...where }: Where & { sources: Source[] }) {
+  const [chosen, setChosen] = useState<Source>()
+  const close = () => setChosen(undefined)
+  return (
+    <div className="services">
+      {sources.map((source) => (
+        <button
+          key={source.id}
+          type="button"
+          className="service"
+          title={t(source.about)}
+          onClick={() => setChosen(source)}
+        >
+          {source.name}
+        </button>
+      ))}
+      {chosen && (
+        <Dialog title={chosen.name} open onClose={close}>
+          <SourceForm source={chosen} {...where} onDone={close} />
         </Dialog>
       )}
-    </section>
+    </div>
   )
 }
 
 function SourceForm({
   source,
   language,
+  open,
   onDone,
-}: {
-  source: Source
-  language: Language
-  onDone: () => void
-}) {
-  const finder = useSource(source, language, openFeed)
+}: Where & { source: Source; onDone: () => void }) {
+  const finder = useSource(source, language, open)
   return (
     <div className="grid gap-4">
       <p className="text-muted leading-relaxed">{t(source.about)}</p>
