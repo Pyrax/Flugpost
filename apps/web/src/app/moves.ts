@@ -70,19 +70,15 @@ const isStill = () =>
   matchMedia('(prefers-reduced-motion: reduce)').matches || !('startViewTransition' in document)
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
-/** Changes how the page looks in one soft step, as soon as the pictures behind it are here. */
-export function softly(change: () => void): void {
+/** Changes the page in one soft step. `ready` tells what it still needs then, and the old one stays for so long. */
+export function softly(change: () => void, ready?: () => Promise<unknown>): void {
   if (isStill() || document.hidden) {
     change()
     return
   }
   const transition = document.startViewTransition(async () => {
     flushSync(change)
-    const pictures = [...document.querySelectorAll<HTMLImageElement>('.scene img')]
-    await Promise.race([
-      Promise.allSettled(pictures.map((picture) => picture.complete || picture.decode())),
-      wait(600),
-    ])
+    if (ready) await Promise.race([ready(), wait(600)])
   })
   // Another movement may begin before this one is over.
   transition.ready.catch(() => {})

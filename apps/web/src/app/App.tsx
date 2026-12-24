@@ -92,6 +92,14 @@ const lists = new Set<Route['view']>([
 /** Whoever skipped the first screen is not asked again on this device. */
 const startedKey = 'flugpost:started'
 
+/** The pictures behind the page. */
+const scenery = () =>
+  Promise.allSettled(
+    [...document.querySelectorAll<HTMLImageElement>('.scene img')]
+      .filter((picture) => picture.checkVisibility())
+      .map((picture) => picture.decode()),
+  )
+
 /** The theme of the settings, once its code and pictures are here. Until then the old one stays. */
 function useTheme(): ThemeModule | undefined {
   const { data: settings, isStale } = useData('settings.get')
@@ -117,7 +125,7 @@ function useTheme(): ThemeModule | undefined {
       }
       // At the start there is nothing yet that could change.
       if (now === shown.current) change()
-      else softly(change)
+      else softly(change, scenery)
       shown.current = now
     })
     return () => {
