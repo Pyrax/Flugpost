@@ -199,6 +199,31 @@ test('Home takes over what was read elsewhere, but never undoes a tap that came 
   ])
 })
 
+test('the lists follow another device in what it chose, and not in what it read', async () => {
+  const here = await visited()
+  const there = await visited()
+  const unread = { view: 'unread' } as const
+  await Promise.all([prepareHome(here.client, true), prepareArticles(here.client, unread, false)])
+  const stop = follow(here.client, checkHome)
+  const sync = async () => {
+    there.pass(1)
+    await here.client.call('sync.exchange', { data: await there.client.call('data.export', {}) })
+  }
+  const [one] = (await there.client.call('articles.list', {})).articles
+  await there.client.call('articles.mark', { ids: [one?.id ?? ''], read: true })
+  await sync()
+  await vi.waitFor(() => expect(rowsIn(unread)?.map(({ read }) => read)).toEqual([true, false]))
+
+  await there.client.call('settings.update', { order: 'oldest' })
+  await sync()
+  await vi.waitFor(() => expect(titles(unread)).toEqual(['Two']))
+  const [{ id } = { id: '' }] = (await there.client.call('feeds.list', {})).feeds
+  await there.client.call('feeds.remove', { id })
+  await sync()
+  await vi.waitFor(() => expect([titles(), titles(unread)]).toEqual([[], []]))
+  stop()
+})
+
 test('the newest summary is there from the start, and stays until there is another one', async () => {
   const db = openNodeDb(':memory:')
   const { client } = await visited(db)

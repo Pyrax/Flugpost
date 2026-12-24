@@ -229,6 +229,8 @@ const follow = command({
       return true
     })
     changed('feeds', 'articles', 'notices')
+    // Emails that do not fit the new choice are gone.
+    if (old) changed('lists')
     return { id }
   },
 })

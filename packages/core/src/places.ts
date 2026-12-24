@@ -15,7 +15,7 @@ import { type Db, first } from './db.ts'
 import { hashId, newId } from './id.ts'
 import { applyMutes } from './muting.ts'
 import { markOldRead } from './refresh.ts'
-import { readValue, saveValue, writeValue } from './settings.ts'
+import { readSettings, readValue, saveValue, writeValue } from './settings.ts'
 import { checkSnapshot, type Snapshot, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
 
@@ -351,7 +351,10 @@ async function fileName(context: Context, anew = false): Promise<string> {
   return `flugpost-${id}.json`
 }
 
-/** Takes over what changed elsewhere. New mute rules then also count for the articles that are here. */
+/**
+ * Takes over what changed elsewhere. New mute rules then also count for the articles that are here. Lists are only
+ * loaded again when something else belongs into them, not when an article was read.
+ */
 export async function bringIn(
   context: Context,
   snapshot: Snapshot,
@@ -373,12 +376,17 @@ export async function bringIn(
       [userId],
     )
   const before = await rules()
+  const old = await readSettings(db, userId)
   const known = new Set(await visited())
   if (!(await mergeSnapshot(context, snapshot, restores))) return
   // Someone else on this server follows the feed for long, so its first visit is over.
-  for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
+  const followed = new Set(await visited())
+  for (const id of followed) if (!known.has(id)) await markOldRead(context, id, userId)
   const after = await rules()
   if (before?.state !== after?.state) await applyMutes(context)
+  const { order, mergeStories } = await readSettings(db, userId)
+  const isGone = [...known].some((id) => !followed.has(id))
+  if (isGone || order !== old.order || mergeStories !== old.mergeStories) changed('lists')
   changed('feeds', 'articles', 'settings', 'rules', 'summaries')
 }
 

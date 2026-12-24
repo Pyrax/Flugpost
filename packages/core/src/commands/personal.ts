@@ -162,13 +162,6 @@ const listRules = command({
   },
 })
 
-/** Hides or brings back what the rules say by now. */
-async function mute(context: Context) {
-  const result = await applyMutes(context)
-  if (result.hidden + result.back > 0) context.changed('lists')
-  return result
-}
-
 type RuleChange = Partial<Omit<Rule, 'spec'>> & { spec?: Partial<RuleSpec> }
 
 /** The whole rule after a change. What the change leaves out stays as it is. */
@@ -212,7 +205,7 @@ const saveRule = command({
       [id, userId, kind, name, JSON.stringify(spec), Number(enabled), now()],
     )
     changed('rules')
-    return { id, ...(kind === 'mute' ? await mute(context) : { hidden: 0, back: 0 }) }
+    return { id, ...(kind === 'mute' ? await applyMutes(context) : { hidden: 0, back: 0 }) }
   },
 })
 
@@ -236,7 +229,7 @@ const removeRule = command({
       id,
     ])
     changed('rules')
-    return mute(context)
+    return applyMutes(context)
   },
 })
 

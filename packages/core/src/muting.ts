@@ -147,7 +147,7 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
       params: [userId, id, Number(muted)],
     })),
   )
-  if (changes.length > 0) changed('articles', 'feeds')
+  if (changes.length > 0) changed('articles', 'feeds', 'lists')
   const hidden = changes.filter(({ muted }) => muted).length
   return { hidden, back: changes.length - hidden }
 }
