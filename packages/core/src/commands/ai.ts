@@ -96,6 +96,24 @@ function addressOf(provider: Provider, typed?: string, account = ''): string | u
     : typed
 }
 
+/** Gives a service all jobs that nobody does. */
+function withRoles(
+  { texts, chat, decisions }: AiConfig['roles'],
+  { id }: Connection,
+  provider: Provider,
+  models: string[],
+): AiConfig['roles'] {
+  const pick = (role: AiRole) => ({ connection: id, model: usual(provider, models, role) })
+  return {
+    texts: texts ?? pick('texts'),
+    chat: chat ?? pick('chat'),
+    // Decision models cost money at some services, so a free setup is not changed without asking.
+    decisions:
+      decisions ??
+      (provider.decisions && provider.id !== 'openrouter' ? pick('decisions') : undefined),
+  }
+}
+
 const addConnection = command({
   summary: 'Connect an AI service or an AI program on this computer',
   effect: 'write',
@@ -141,10 +159,7 @@ const addConnection = command({
       throw new UserError(`${provider.name} has no model yet that can write. Load one in it first.`)
     if (provider.kind === 'program') await tryOut(context, provider, connection)
     const config = await configOf(context, shared)
-    const pick = (role: AiRole) => ({
-      connection: connection.id,
-      model: usual(provider, models, role),
-    })
+    const roles = withRoles(config.roles, connection, provider, models)
     const { texts } = config.roles
     const isPhone = config.connections.some(
       (entry) => entry.id === texts?.connection && isOfPhone(entry),
@@ -156,15 +171,10 @@ const addConnection = command({
         // Someone pays for what everyone uses, so it starts with a limit.
         monthlyTokens: config.monthlyTokens ?? (shared ? 1_000_000 : undefined),
         connections: [...config.connections, connection],
-        roles: {
-          texts: texts ?? pick('texts'),
-          chat: config.roles.chat ?? pick('chat'),
-          // Decision models cost money at some services, so a free setup is not changed without asking.
-          decisions:
-            config.roles.decisions ??
-            (provider.decisions && provider.id !== 'openrouter' ? pick('decisions') : undefined),
-        },
-        textsWithoutPhone: config.textsWithoutPhone ?? (isPhone ? pick('texts') : undefined),
+        roles,
+        textsWithoutPhone:
+          config.textsWithoutPhone ??
+          (isPhone ? withRoles({}, connection, provider, models).texts : undefined),
       },
       shared,
     )
@@ -214,8 +224,29 @@ const removeConnection = command({
     }
     await writeConfig(context, next, shared)
     await forgetTrouble(context)
+    const jobs = Object.keys(config.roles) as AiRole[]
+    await takeOver(
+      context,
+      shared,
+      jobs.filter((job) => !roles[job]),
+    )
   },
 })
+
+/** Whoever changes to another service connects it first. It gets the jobs of the one that is disconnected then. */
+async function takeOver(context: Context, shared: boolean, jobs: AiRole[]): Promise<void> {
+  const { connections } = await configOf(context, shared)
+  const heir = connections.findLast((entry) => !isOfPhone(entry))
+  const provider = heir && providerOf(heir.provider)
+  if (!provider || jobs.length === 0) return
+  // When it does not answer, the person chooses on the page of the settings.
+  const models = await listModels(context, provider, heir).catch(() => undefined)
+  if (!models) return
+  const config = await configOf(context, shared)
+  const all = withRoles(config.roles, heir, provider, models)
+  const roles = { ...config.roles, ...Object.fromEntries(jobs.map((job) => [job, all[job]])) }
+  await writeConfig(context, { ...config, roles }, shared)
+}
 
 const models = command({
   summary: 'List the models of a connected AI service',

@@ -62,6 +62,7 @@ export function Ai() {
   const isCounted = [...ai.own.connections, ...ai.shared.connections].some(
     ({ isDevice }) => !isDevice,
   )
+  const hasOwn = ai.own.connections.some(({ isDevice }) => !isDevice)
   return (
     <>
       <DeviceAi />
@@ -72,7 +73,9 @@ export function Ai() {
             ? 'You can use what your administrator shares, or connect an AI of your own. Keys stay on this server or device.'
             : ready && !isCounted
               ? 'The assistant and the big summaries need a larger AI: a free service, a program on your computer or your own API key. Keys stay on this server or device.'
-              : 'AI is off until you connect one. You can use a free service, a program on your computer or your own API key. Keys stay on this server or device.',
+              : hasOwn && !ready
+                ? 'AI is off. Choose below which model does what.'
+                : 'AI is off until you connect one. You can use a free service, a program on your computer or your own API key. Keys stay on this server or device.',
         )}
       >
         <Connections state={ai} shared={false} />
@@ -93,13 +96,15 @@ export function Ai() {
           <Plus className="size-4" /> {t('Connect an AI')}
         </Button>
       </Section>
+      {(ready || hasOwn) && (
+        <Section title={t('Which model does what')}>
+          {aiRoles.map((entry) => (
+            <RolePicker key={entry.role} {...entry} state={ai} shared={false} />
+          ))}
+        </Section>
+      )}
       {ready && (
         <>
-          <Section title={t('Which model does what')}>
-            {aiRoles.map((entry) => (
-              <RolePicker key={entry.role} {...entry} state={ai} shared={false} />
-            ))}
-          </Section>
           <Wishes hasChat={Boolean(ai.ready.chat)} />
           {isCounted && (
             <Section title={t('Limit')}>

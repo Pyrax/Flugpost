@@ -242,6 +242,22 @@ test('asks the models of Cloudflare each in their own way', async () => {
   expect(Object.keys(roles).sort()).toEqual(['chat', 'decisions'])
 })
 
+test('gives the jobs of a disconnected AI to the one that is left', async () => {
+  const { client } = await withAi(() => '')
+  const { id } = await client.call('ai.connect', {
+    provider: 'custom',
+    baseUrl: 'https://new.example/v1',
+  })
+  const read = async () => (await client.call('ai.state', {})).own
+  const [old] = (await read()).connections
+  // What somebody switched off stays off.
+  await client.call('ai.assign', { role: 'texts' })
+  await client.call('ai.disconnect', { id: old?.id ?? '' })
+  expect((await read()).roles).toEqual({ chat: { connection: id, model: 'small' } })
+  await client.call('ai.disconnect', { id })
+  expect((await read()).roles).toEqual({})
+})
+
 test('tells when an AI sends nothing usable, and does not pay for it again', async () => {
   const { client, engine, bodies, pass } = await withAi(() => '')
   await client.call('settings.update', { digests: { daily: false } })
