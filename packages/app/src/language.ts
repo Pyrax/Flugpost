@@ -98,12 +98,3 @@ export function since(time: number): string {
   if (days < 7) return t('since {time}', { time: write('weekday', time) })
   return t('since {time}', { time: shortTime(time) })
 }
-
-export function duration(seconds: number): string {
-  const minutes = Math.round(seconds / 60)
-  if (seconds < 1) return t('{n} min', { n: 0 })
-  if (minutes < 1) return t('under 1 min')
-  return minutes < 60
-    ? t('{n} min', { n: minutes })
-    : t('{h} h {m} min', { h: Math.floor(minutes / 60), m: minutes % 60 })
-}

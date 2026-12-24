@@ -8,6 +8,7 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "android": "tauri android build --apk --ci --target aarch64 --target armv7",
+    "iphone": "sh iphone.sh --target aarch64",
     "tauri": "tauri"
   },
   "devDependencies": {

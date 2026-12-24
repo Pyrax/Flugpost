@@ -13,6 +13,8 @@ on:
         "!apps/desktop/src-tauri/src/files.rs",
         "!apps/desktop/src-tauri/src/options.rs",
         "!apps/desktop/src-tauri/src/programs.rs",
+        "!apps/desktop/src-tauri/ios/**",
+        "!apps/desktop/src-tauri/*ios*",
         .github/workflows/android.yml,
       ]
   workflow_dispatch:

@@ -63,6 +63,10 @@ const options = folderOptions.extend({
     .boolean()
     .optional()
     .describe('Load full articles from the website when they are opened'),
+  keep: z
+    .boolean()
+    .optional()
+    .describe('True when the person wants to keep a feed that they hardly open. Ends the advice.'),
 })
 type FeedOptions = z.infer<typeof options>
 

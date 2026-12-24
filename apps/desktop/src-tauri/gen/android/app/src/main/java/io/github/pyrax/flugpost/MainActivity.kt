@@ -124,6 +124,7 @@ class MainActivity : TauriActivity() {
 
     override fun onPause() {
         isVisible = false
+        timesAway++
         super.onPause()
     }
 
@@ -222,6 +223,10 @@ class MainActivity : TauriActivity() {
 
     companion object {
         var current: WeakReference<MainActivity>? = null
+            private set
+
+        /** How often the app has left the screen. */
+        @Volatile var timesAway = 0
             private set
     }
 }

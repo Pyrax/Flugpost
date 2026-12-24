@@ -14,7 +14,7 @@ import { languages, topics } from '@flugpost/core'
 import { Check, Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Button, cx, Loading, SearchField, Segments, Select } from '../ui/index.tsx'
-import { Found, openFeed, Sources } from './Sources.tsx'
+import { Amount, Found, openFeed, Sources } from './Sources.tsx'
 
 type Choice = Language | 'every'
 
@@ -96,7 +96,10 @@ export function Discover() {
             <div key={feed.url} className="feed-row">
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{feed.title}</div>
-                <div className="text-muted text-sm leading-snug">{feed.about}</div>
+                <div className="text-muted text-sm leading-snug">
+                  {feed.about}
+                  <Amount feed={feed} />
+                </div>
               </div>
               {feed.subscribed ? (
                 <span className="flex items-center gap-1.5 text-muted text-sm">

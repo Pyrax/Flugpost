@@ -1,4 +1,5 @@
 import {
+  amountOf,
   foundAbout,
   foundTitle,
   type Language,
@@ -174,6 +175,12 @@ export function Found({
   )
 }
 
+/** How much a loud feed sends, in a line of its own. */
+export function Amount({ feed }: { feed: Parameters<typeof amountOf>[0] }) {
+  const text = amountOf(feed)
+  return text ? <span className="block text-ink text-sm">{text}</span> : null
+}
+
 /** Feeds of a website, to choose one. `busy` is the address of the one that was chosen. */
 export function FoundFeeds({
   title,
@@ -201,6 +208,7 @@ export function FoundFeeds({
             <div className={cx('text-muted text-sm', !feed.isPage && 'truncate')}>
               {foundAbout(feed)}
             </div>
+            <Amount feed={feed} />
           </div>
           <Button
             small

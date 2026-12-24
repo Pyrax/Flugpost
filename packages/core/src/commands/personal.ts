@@ -29,41 +29,27 @@ const home = command({
     const mine = `FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id WHERE ifnull(m.muted, 0) = 0`
     // A feed that was just added brings its past along, which is not news.
-    const isNew =
-      '(a.fetched_at > v.since AND (a.fetched_at > s.added_at + 60000 OR a.published_at > v.since))'
-    const [unread, counts, stories, readToday] = await Promise.all([
+    const isNew = '(a.fetched_at > s.added_at + 60000 OR a.published_at > v.since)'
+    const [unread, counts, stories] = await Promise.all([
       first<{ count: number }>(
         db,
         `SELECT count(*) AS count FROM subscriptions s JOIN articles a ON a.feed_id = s.feed_id WHERE s.user_id = ? AND s.deleted = 0
           AND a.id NOT IN (SELECT article_id FROM marks WHERE user_id = ? AND (read = 1 OR muted = 1))`,
         [userId, userId],
       ),
-      first<{
-        before: number | null
-        fresh: number
-        arrived: number
-        today: number
-        feeds: number
-      }>(
+      first<{ before: number | null; fresh: number; arrived: number }>(
         db,
         `WITH v AS MATERIALIZED (SELECT before, ifnull(before, ?) AS since FROM (SELECT ${visit} AS before))
-          SELECT v.before, n.* FROM v, (SELECT ifnull(sum(${isNew} AND ifnull(m.read, 0) = 0), 0) AS fresh, ifnull(sum(${isNew}), 0) AS arrived,
-          ifnull(sum(a.published_at > ?), 0) AS today, count(DISTINCT CASE WHEN a.published_at > ? THEN a.feed_id END) AS feeds
+          SELECT v.before, n.* FROM v, (SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS fresh, count(*) AS arrived
           FROM v CROSS JOIN subscriptions s CROSS JOIN articles a ON a.feed_id = s.feed_id
           LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
-          WHERE s.user_id = ? AND s.deleted = 0 AND ifnull(m.muted, 0) = 0 AND (a.fetched_at > v.since OR a.published_at > ?)) n`,
-        [at - day, at, userId, at - day, at - day, userId, at - day],
+          WHERE s.user_id = ? AND s.deleted = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > v.since AND ${isNew}) n`,
+        [at - day, at, userId, userId],
       ),
       db.all<{ storyId: string; id: string; title: string; outlets: number; publishedAt: number }>(
         `SELECT a.story_id AS storyId, a.id, a.title, count(DISTINCT a.feed_id) AS outlets, max(a.published_at) AS publishedAt
           ${mine} AND a.published_at > ? GROUP BY a.story_id HAVING outlets > 1 ORDER BY outlets DESC, publishedAt DESC LIMIT 5`,
         [userId, at - 1.5 * day],
-      ),
-      first<{ count: number }>(
-        db,
-        // Nothing changes before it is opened, and changes have an index.
-        'SELECT count(*) AS count FROM marks WHERE user_id = ? AND opened_at > ? AND updated_at > ?',
-        [userId, at - day, at - day],
       ),
     ])
     const before = counts?.before ?? undefined
@@ -73,9 +59,6 @@ const home = command({
       fresh: before ? (counts?.fresh ?? 0) : 0,
       /** New since the last visit, read or not. */
       arrived: before ? (counts?.arrived ?? 0) : 0,
-      today: counts?.today ?? 0,
-      feedsToday: counts?.feeds ?? 0,
-      readToday: readToday?.count ?? 0,
       stories,
     }
   },
@@ -219,7 +202,7 @@ const listNotices = command({
   run: ({ db, userId }, { status, limit }) =>
     db.all<Notice>(
       `SELECT id, kind, title, body, article_id AS articleId, summary_id AS summaryId, status, created_at AS createdAt FROM notices
-        WHERE user_id = ? AND status IN (${status === 'new' ? "'new'" : "'new', 'seen', 'held'"}) ORDER BY created_at DESC LIMIT ?`,
+        WHERE user_id = ? AND status IN (${status === 'new' ? "'new'" : "'new', 'seen', 'held', 'unsure'"}) ORDER BY created_at DESC LIMIT ?`,
       [userId, limit],
     ),
 })
@@ -238,58 +221,6 @@ const seeNotices = command({
       [userId, before ?? now(), ...(articleId ? [articleId] : [])],
     )
     changed('notices')
-  },
-})
-
-interface FeedStats {
-  feedId: string
-  received: number
-  opened: number
-  bookmarked: number
-  seconds: number
-  advice?: 'drop' | 'favor'
-}
-
-const reading = command({
-  summary: 'Your own reading statistics for each feed, with advice on feeds to drop or favor',
-  effect: 'read',
-  input: z.object({ days: z.number().int().min(1).max(365).default(30) }),
-  async run({ db, userId, now }, { days }) {
-    const since = now() - days * day
-    const [rows, daily] = await Promise.all([
-      db.all<FeedStats & { addedAt: number }>(
-        `SELECT s.feed_id AS feedId, s.added_at AS addedAt, count(a.id) AS received, ifnull(sum(m.opened_at IS NOT NULL), 0) AS opened,
-          ifnull(sum(m.bookmarked_at IS NOT NULL), 0) AS bookmarked, ifnull(sum(m.seconds), 0) AS seconds
-          FROM subscriptions s LEFT JOIN articles a ON a.feed_id = s.feed_id AND a.published_at > ?
-          LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
-          WHERE s.user_id = ? AND s.deleted = 0 GROUP BY s.feed_id ORDER BY opened DESC, received DESC`,
-        [since, userId],
-      ),
-      db.all<{ day: number; opened: number; seconds: number }>(
-        `SELECT cast((? - opened_at) / 86400000 AS INTEGER) AS day, count(*) AS opened, sum(seconds) AS seconds FROM marks
-          WHERE user_id = ? AND opened_at > ? AND updated_at > ? GROUP BY 1 ORDER BY 1`,
-        [now(), userId, since, since],
-      ),
-    ])
-    const opened = rows.reduce((sum, row) => sum + row.opened, 0)
-    const received = rows.reduce((sum, row) => sum + row.received, 0)
-    const average = received > 0 ? opened / received : 0
-    return {
-      feeds: rows.map(({ addedAt, ...row }): FeedStats => {
-        const rate = row.received > 0 ? row.opened / row.received : 0
-        // Advice needs evidence: enough reading overall, enough articles and a feed that has been there for two weeks.
-        const known = opened >= 10 && row.received >= 8 && now() - addedAt > 14 * day
-        const advice = !known
-          ? undefined
-          : row.opened + row.bookmarked === 0
-            ? 'drop'
-            : rate > average * 2 && row.opened >= 5
-              ? 'favor'
-              : undefined
-        return { ...row, advice }
-      }),
-      daily,
-    }
   },
 })
 
@@ -336,7 +267,6 @@ export const personalCommands = {
   'rules.try': tryOutRule,
   'notices.list': listNotices,
   'notices.see': seeNotices,
-  'stats.reading': reading,
   'data.export': exportData,
   'data.import': importData,
 }

@@ -12,6 +12,7 @@ import { play } from '../app/sound.ts'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, cx, Segments } from '../ui/index.tsx'
 import { AddFeed, useOpmlFiles } from './Feeds.tsx'
+import { Amount } from './Sources.tsx'
 import { ThemePicker } from './settings/Appearance.tsx'
 
 /** Two questions, both can be left as they are: what to read, and how it should look. */
@@ -173,7 +174,10 @@ function ChooseFeeds({ onNext, onSync }: { onNext: () => void; onSync: () => voi
                 />
                 <span className="min-w-0">
                   <span className="block font-medium">{feed.title}</span>
-                  <span className="block text-muted text-sm leading-snug">{feed.about}</span>
+                  <span className="block text-muted text-sm leading-snug">
+                    {feed.about}
+                    <Amount feed={feed} />
+                  </span>
                 </span>
               </label>
             ))}

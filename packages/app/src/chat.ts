@@ -166,6 +166,7 @@ export function useAnswer() {
 const done: Record<string, string> = {
   'ai.assign': 'Chose a model',
   'ai.state': 'Looked at your AI connections',
+  'articles.countUnread': 'Counted your unread articles',
   'articles.get': 'Read an article',
   'articles.list': 'Looked through your articles',
   'articles.loadFull': 'Loaded a whole article',

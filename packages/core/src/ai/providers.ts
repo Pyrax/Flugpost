@@ -2,7 +2,8 @@
 export interface Provider {
   id: string
   name: string
-  kind: 'openai' | 'ollama' | 'anthropic' | 'program'
+  /** "device" is the AI that a phone brings along, see device.ts. */
+  kind: 'openai' | 'ollama' | 'anthropic' | 'program' | 'device'
   /** With ACCOUNT_ID in it when every account has an address of its own. */
   baseUrl?: string
   /** Where a person gets a key. */
@@ -14,7 +15,7 @@ export interface Provider {
   /** An address that only answers to a valid key, when the list of models is public. */
   checkUrl?: string
   /** What people should know before they send articles there. */
-  privacy: 'local' | 'account' | 'cloud' | 'training'
+  privacy: 'device' | 'local' | 'account' | 'cloud' | 'training'
   hint: string
   /** Programs only: the command that must be installed. */
   program?: string
@@ -25,6 +26,22 @@ export interface Provider {
 }
 
 export const providers: Provider[] = [
+  {
+    id: 'gemini-nano',
+    name: 'Gemini Nano',
+    kind: 'device',
+    privacy: 'device',
+    hint: 'The AI that Android brings along on some phones. It is free and works without a connection.',
+    prefer: { texts: [], chat: [] },
+  },
+  {
+    id: 'apple-intelligence',
+    name: 'Apple Intelligence',
+    kind: 'device',
+    privacy: 'device',
+    hint: 'The AI that newer iPhones bring along. It is free and works without a connection.',
+    prefer: { texts: [], chat: [] },
+  },
   {
     id: 'openrouter',
     name: 'OpenRouter',

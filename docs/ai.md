@@ -4,16 +4,18 @@ AI is off until you connect one under Settings, AI. Feeds, alerts by words, sear
 
 ## What can be connected
 
-| Connection                          | Where it works  | Costs                                 | What leaves your device                              |
-| ----------------------------------- | --------------- | ------------------------------------- | ---------------------------------------------------- |
-| Ollama, LM Studio                   | desktop, server | nothing                               | nothing                                              |
-| Claude Code, Codex, OpenCode        | desktop, server | what your subscription or model costs | the text goes to the provider of the program         |
-| OpenRouter                          | everywhere      | many free models                      | the provider of a free model may learn from the text |
-| Google Gemini                       | everywhere      | has a free tier                       | on the free tier Google may learn from the text      |
-| Mistral                             | everywhere      | has a free plan                       | on the free plan Mistral may learn from the text     |
-| Cloudflare Workers AI               | everywhere      | a free allowance each day             | the text goes to Cloudflare                          |
-| Anthropic, OpenAI                   | everywhere      | by use                                | the text goes to the provider                        |
-| Any OpenAI-compatible API or router | everywhere      | depends                               | the text goes to that service                        |
+| Connection                          | Where it works      | Costs                                 | What leaves your device                              |
+| ----------------------------------- | ------------------- | ------------------------------------- | ---------------------------------------------------- |
+| Apple Intelligence                  | some iPhones        | nothing                               | nothing                                              |
+| Gemini Nano                         | some Android phones | nothing                               | no text, but Google gets figures about speed and use |
+| Ollama, LM Studio                   | desktop, server     | nothing                               | nothing                                              |
+| Claude Code, Codex, OpenCode        | desktop, server     | what your subscription or model costs | the text goes to the provider of the program         |
+| OpenRouter                          | everywhere          | many free models                      | the provider of a free model may learn from the text |
+| Google Gemini                       | everywhere          | has a free tier                       | on the free tier Google may learn from the text      |
+| Mistral                             | everywhere          | has a free plan                       | on the free plan Mistral may learn from the text     |
+| Cloudflare Workers AI               | everywhere          | a free allowance each day             | the text goes to Cloudflare                          |
+| Anthropic, OpenAI                   | everywhere          | by use                                | the text goes to the provider                        |
+| Any OpenAI-compatible API or router | everywhere          | depends                               | the text goes to that service                        |
 
 A label at every connection says the same. Keys stay on the device or server where you typed them and are left out of sync and export.
 
@@ -26,6 +28,23 @@ Programs such as Claude Code have to be installed and signed in already. Flugpos
 - OpenCode gets no tool.
 
 It never asks for the login of such an account.
+
+### On a phone
+
+Some phones bring an AI along. Settings, AI says whether yours does, and switches it on for titles, short summaries and rewriting an article.
+
+|                       | Android: Gemini Nano                                                                        | iPhone: Apple Intelligence                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Phones                | [Google's list](https://developers.google.com/ml-kit/genai), such as Pixel 9 and Galaxy S25 | [Apple's list](https://support.apple.com/en-us/121115), from the iPhone 15 Pro on |
+| Before the first time | the phone downloads the model                                                               | it is switched on in the settings of the iPhone, with iOS 26 or newer             |
+
+- It answers only while Flugpost is open. New articles wait until then, and so do alerts with a question unless another AI is chosen for quick decisions.
+- It is a small model. It reads one article at a time, makes more mistakes than a large one, and cannot be the assistant or write the big summaries. An article of more than about 20,000 characters is too long for it.
+- Google has tested it with English and Korean only. Other languages work, but not always as well.
+- Phones limit how much an app may ask. Then the rest follows later.
+- When the phone has no clear answer to the question of an alert, the alert comes anyway if one of its words fits. Without words it is only listed, and there is no notification.
+- The screen stays on while the phone rewrites an article for you.
+- Google allows apps to use Gemini Nano only for people who are at least 18 years old, see its [terms](https://developers.google.com/ml-kit/genai-terms).
 
 ### On a server
 

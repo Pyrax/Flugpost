@@ -77,7 +77,7 @@
   .scene img {
     object-position: 50% 12%;
   }
-  .app:is([data-kind="page"], [data-kind="welcome"]):has(.page) > .scene {
+  .app:is([data-view="feeds"], [data-view="welcome"]) > .scene {
     height: max(300px, 38vh);
   }
   .page-panel {
@@ -181,10 +181,6 @@
   .sky-news span {
     display: block;
   }
-  .sky .counts {
-    margin-top: auto;
-    font-weight: 500;
-  }
   .briefing .prose {
     line-height: 1.5;
   }
@@ -240,11 +236,16 @@
     }
   }
   @media (max-width: 820px) {
-    /* The sheet with the news slides over the sky. */
-    .app[data-kind="home"] {
-      > .scene {
-        width: 100%;
+    /* The sheet with the news slides over the sky. An article leaves a piece of the same sky at the top. */
+    .app:is([data-kind="home"], [data-kind="article"]) > .scene {
+      width: 100%;
+      height: auto;
+      bottom: 0;
+      img {
+        object-position: 34% 50%;
       }
+    }
+    .app[data-kind="home"] {
       > .top {
         color: var(--on-scene);
         --focus: var(--on-scene);
@@ -256,6 +257,12 @@
       --focus: var(--on-scene);
       --accent: var(--on-scene);
       --ai: var(--on-scene);
+    }
+    .app[data-alone] .article {
+      background: none;
+    }
+    .app[data-alone] .reader {
+      background: var(--bg);
     }
     .home {
       display: block;

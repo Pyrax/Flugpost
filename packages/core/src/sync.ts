@@ -8,7 +8,14 @@ import { copyId, realId } from './id.ts'
 import { ruleSpec } from './rules.ts'
 import { indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
-import { addedTime, isPrivate, marksAtOnce, noteWeight, type Snapshot } from './snapshot.ts'
+import {
+  addedTime,
+  isLeftAlone,
+  isPrivate,
+  marksAtOnce,
+  noteWeight,
+  type Snapshot,
+} from './snapshot.ts'
 
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
@@ -303,31 +310,39 @@ async function aiTextStatements(
 ): Promise<Statement[]> {
   const rows = await db.all<{ id: string; isWhole: number }>(
     `SELECT article_id AS id, content IS NOT NULL AND content_model IS NOT NULL AND content_prompt IS NOT NULL AS isWhole
-      FROM ai_texts WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?))`,
+      FROM ai_texts WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?)) AND NOT ${isLeftAlone}`,
     [userId, JSON.stringify(texts.map(({ id }) => id))],
   )
   const here = new Map(rows.map(({ id, isWhole }) => [id, isWhole === 1]))
   const adds = ({ id, content, contentModel, contentPrompt }: Snapshot['aiTexts'][number]) =>
     !here.has(id) || (!here.get(id) && (content ?? contentModel ?? contentPrompt) !== null)
-  return texts.filter(adds).map((text) => ({
-    sql: `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, content, content_model, content_prompt,
+  const news = texts.filter(adds)
+  return [
+    {
+      // What another AI says about them is better.
+      sql: `DELETE FROM ai_texts WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?)) AND ${isLeftAlone}`,
+      params: [userId, JSON.stringify(news.map(({ id }) => id))],
+    },
+    ...news.map((text) => ({
+      sql: `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, content, content_model, content_prompt,
       created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
       content = coalesce(content, excluded.content), content_model = coalesce(content_model, excluded.content_model),
       content_prompt = coalesce(content_prompt, excluded.content_prompt)`,
-    params: [
-      userId,
-      text.id,
-      text.title,
-      text.excerpt,
-      text.reason,
-      text.model,
-      text.prompt,
-      text.content,
-      text.contentModel,
-      text.contentPrompt,
-      text.createdAt,
-    ],
-  }))
+      params: [
+        userId,
+        text.id,
+        text.title,
+        text.excerpt,
+        text.reason,
+        text.model,
+        text.prompt,
+        text.content,
+        text.contentModel,
+        text.contentPrompt,
+        text.createdAt,
+      ],
+    })),
+  ]
 }
 
 const summaryStatements = (userId: string, summaries: Snapshot['summaries']): Statement[] =>

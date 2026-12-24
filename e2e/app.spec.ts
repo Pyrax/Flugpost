@@ -131,27 +131,28 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
 test.describe('with a finger', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 915 } })
 
-  /** A finger on the middle of an article, which can move to one side. */
-  const fingerOn = async (page: Page, article: Locator) => {
-    await article.scrollIntoViewIfNeeded()
-    const { x, y, width, height } = (await article.boundingBox()) ?? {
+  /** A finger on the middle of something, which can move from there. */
+  const fingerOn = async (page: Page, place: Locator) => {
+    await place.scrollIntoViewIfNeeded()
+    const { x, y, width, height } = (await place.boundingBox()) ?? {
       x: 0,
       y: 0,
       width: 0,
       height: 0,
     }
     const finger = await page.context().newCDPSession(page)
-    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', by = 0) =>
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', by = 0, down = 0) =>
       finger.send('Input.dispatchTouchEvent', {
         type,
-        touchPoints: type === 'touchEnd' ? [] : [{ x: x + width / 2 + by, y: y + height / 2 }],
+        touchPoints:
+          type === 'touchEnd' ? [] : [{ x: x + width / 2 + by, y: y + height / 2 + down }],
       })
     return {
       down: () => touch('touchStart'),
       up: () => touch('touchEnd'),
-      async swipe(by: number) {
+      async swipe(by: number, down = 0) {
         await touch('touchStart')
-        for (const part of [0.25, 0.5, 0.75, 1]) await touch('touchMove', by * part)
+        for (const part of [0.25, 0.5, 0.75, 1]) await touch('touchMove', by * part, down * part)
         await touch('touchEnd')
       },
     }
@@ -173,6 +174,22 @@ test.describe('with a finger', () => {
     await expect(page).toHaveURL(/home$/)
   })
 
+  test('goes back in time in Archive, and only scrolls when the finger moves up', async ({
+    page,
+  }) => {
+    await page.goto('/#/settings/appearance')
+    await page.getByText('Archive', { exact: true }).tap()
+    await page.goto('/#/home')
+    const bar = page.getByRole('slider', { name: 'Go back in time' })
+    await (await fingerOn(page, bar)).swipe(10, -200)
+    await expect
+      .poll(() => page.locator('.home').evaluate((box) => box.scrollTop))
+      .toBeGreaterThan(50)
+    await expect(bar).toHaveAttribute('aria-valuenow', '0')
+    await (await fingerOn(page, bar)).swipe(90, 10)
+    await expect(bar).not.toHaveAttribute('aria-valuenow', '0')
+  })
+
   test('goes from the front page to everything unread, and Home remembers it', async ({ page }) => {
     await page.goto('/#/home')
     const choices = page.getByRole('navigation', { name: 'What to show' })
@@ -189,6 +206,47 @@ test.describe('with a finger', () => {
     await expect(page).toHaveURL(/unread$/)
     await tabs.getByRole('link', { name: 'Home' }).tap()
     await expect(page).toHaveURL(/home$/)
+  })
+
+  test.describe('in the Android app', () => {
+    test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+    test('opens an article over its page, and takes it away again', async ({ page }) => {
+      await page.addInitScript(() => {
+        const shell = { insets: () => '0 0 0 0', takePath: () => '', bars() {}, ready() {} }
+        Object.assign(window, { FlugpostShell: shell })
+      })
+      await page.goto('/#/home')
+      const home = page.locator('.home')
+      const source = home.locator('.cite').first()
+      await expect(source).toBeVisible()
+      await home.evaluate((box) => {
+        const isEndless = ({ effect }: Animation) =>
+          effect?.getComputedTiming().endTime === Infinity
+        const motions = box.getAnimations({ subtree: true })
+        const clock = motions.filter((it) => it.timeline === document.timeline && !isEndless(it))
+        return Promise.all(clock.map(({ finished }) => finished)).then(() => undefined)
+      })
+      const story = home.getByRole('link', { name: /Flamingos return/ }).first()
+      const place = () => home.evaluate((box) => box.scrollTop)
+      const goThereAndBack = async (link: Locator) => {
+        const before = await place()
+        await link.dispatchEvent('click')
+        await expect(page.locator('.reader-title')).toBeVisible()
+        await expect(home).toBeHidden()
+        await page.goBack()
+        await expect(page.locator('.article')).toHaveCount(0)
+        // While it moves, parts of both pages are there. Nothing of the old one may stay.
+        await expect(page.locator('[data-glide], .leaving, .flight')).toHaveCount(0)
+        await expect(link).toBeInViewport()
+        expect(await place()).toBe(before)
+      }
+      // The summary names stories that stand further down. Whoever comes back is still at the summary.
+      await goThereAndBack(source)
+      await story.scrollIntoViewIfNeeded()
+      await goThereAndBack(story)
+      await expect(story.locator('.photo')).toBeVisible()
+    })
   })
 
   test('keeps an article as wide as the screen', async ({ page }) => {

@@ -2,6 +2,7 @@ import { Parser } from 'htmlparser2'
 import { safeUrl } from '../content/nodes.ts'
 import { UserError } from '../context.ts'
 import { type Http, isAtHome, wantsFeed } from '../http.ts'
+import { articlesPerDay } from './amount.ts'
 import { catalog } from './catalog.ts'
 import { isPage, pageMark, parsePage, readFeed, siteOf } from './page.ts'
 import { hostOf, type ParsedFeed, parseFeed } from './parse.ts'
@@ -17,6 +18,8 @@ export interface FeedCandidate {
   isPage?: boolean
   /** How many articles it holds right now. Unknown for the results of a search. */
   articles?: number
+  /** About how many it sends each day, when that is a lot. */
+  perDay?: number
   latest?: { title: string; publishedAt?: number }[]
 }
 
@@ -203,6 +206,10 @@ const describe = (url: string, feed: ParsedFeed): FeedCandidate => ({
   description: feed.description,
   siteUrl: feed.siteUrl,
   articles: feed.articles.length,
+  perDay: articlesPerDay(
+    feed.articles.map(({ publishedAt }) => publishedAt),
+    Date.now(),
+  ),
   latest: feed.articles.slice(0, 3).map(({ title, publishedAt }) => ({ title, publishedAt })),
 })
 

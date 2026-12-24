@@ -1,9 +1,14 @@
 import { z } from 'zod'
+import { providers } from './ai/providers.ts'
 import { isFullText } from './content/whole.ts'
 import { UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { realId } from './id.ts'
 import { pluginsKey } from './plugins.ts'
+
+const phoneModels = providers.flatMap(({ kind, name }) => (kind === 'device' ? [`'${name}'`] : []))
+/** SQL for articles that the small AI of a phone left alone. A larger one on another device may still improve them. */
+export const isLeftAlone = `(prompt = '' AND content IS NULL AND model IN (${phoneModels}))`
 
 /**
  * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password or API key.
@@ -191,7 +196,7 @@ function readAll(db: Db, userId: string, now: number, days: number) {
       [userId],
     ),
     db.all<Row>(
-      'SELECT * FROM ai_texts WHERE user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1500',
+      `SELECT * FROM ai_texts WHERE user_id = ? AND created_at > ? AND NOT ${isLeftAlone} ORDER BY created_at DESC LIMIT 1500`,
       [userId, today - 14 * 86_400_000],
     ),
     db.all<Row>(

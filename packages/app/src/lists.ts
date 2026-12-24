@@ -91,17 +91,19 @@ export function useRefresh(showBroken?: () => void) {
   }
 }
 
+/** What a list holds. What arrived after it was loaded does not count, because the person has not seen it. */
+function seenIn(input: ListInput) {
+  const { limit: _, cursor: __, since: ___, ...scope } = input
+  const list = queries.getQueryData<InfiniteData<Output<'articles.list'>>>(['articles.list', input])
+  return { ...scope, before: list?.pages[0]?.loadedAt }
+}
+
+/** With `olderThan`, what was published in the last days stays unread. */
 export function useMarkAll() {
   const run = useRun()
   const marks = useMarks()
-  return async (input: ListInput) => {
-    const { limit: _, cursor: __, since: ___, ...scope } = input
-    // What arrived after the list was loaded is not marked, because the person has not seen it.
-    const before = queries.getQueryData<InfiniteData<Output<'articles.list'>>>([
-      'articles.list',
-      input,
-    ])?.pages[0]?.loadedAt
-    const result = await run('articles.markAllRead', { ...scope, before })
+  return async (input: ListInput, olderThan?: number) => {
+    const result = await run('articles.markAllRead', { ...seenIn(input), olderThan })
     if (!result) return
     const { ids } = result
     if (ids.length === 0) return toast(t('Everything was read already'))
@@ -109,6 +111,39 @@ export function useMarkAll() {
     toast(plural(ids.length, '{n} marked as read', '{n} marked as read'), {
       undo: () => void marks.read(ids, false),
     })
+  }
+}
+
+const ages = () => ({
+  1: t('Older than a day'),
+  3: t('Older than 3 days'),
+  7: t('Older than a week'),
+})
+
+/**
+ * How much of a list someone can mark as read, each with what that does. It is empty when there is nothing to choose,
+ * so whoever clears the list every day is not asked.
+ */
+export function useAges() {
+  const run = useRun()
+  return async (input: ListInput) => {
+    const counts = await run('articles.countUnread', seenIn(input), t('Counting the articles'))
+    if (!counts) return undefined
+    const { total, recent } = counts
+    const isWorthIt = (unread: number) => unread > 0 && total - unread >= Math.max(10, total / 10)
+    const names: Record<number, string> = ages()
+    const older = recent.flatMap(({ days, unread }, index) =>
+      isWorthIt(unread) && unread !== recent[index - 1]?.unread
+        ? {
+            label: names[days] ?? '',
+            hint: plural(unread, '{n} stays unread', '{n} stay unread'),
+            olderThan: days,
+          }
+        : [],
+    )
+    if (older.length === 0) return []
+    const all = plural(total, '{n} article', '{n} articles')
+    return [{ label: t('All'), hint: all, olderThan: undefined }, ...older]
   }
 }
 

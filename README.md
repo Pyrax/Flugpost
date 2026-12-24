@@ -9,14 +9,14 @@
 - **Home** shows what is new since your last visit, with the same story from several outlets in one place.
 - **Alerts** tell you at once when something matters, by words or by a question to an AI, up to a limit for each day.
 - **Summaries** of a day, week, month or topic compare what the outlets say and link to every article.
-- **AI you choose**: a free model, a program on your computer or your own API key. It can replace clickbait titles, rewrite foreign articles and answer questions. Everything it writes is marked, and the original is one click away.
+- **AI you choose**: a free model, a program on your computer, the AI that some phones bring along or your own API key. It can replace clickbait titles, rewrite foreign articles and answer questions. Everything it writes is marked, and the original is one click away.
 - **An assistant** that finds feeds, changes settings and asks before it deletes something.
 - **Markdown**: bookmarks, notes and summaries become files in your Obsidian vault or go to any other program.
 - **More than websites**: 41 services to follow by name, from YouTube and Bluesky to Telegram channels, status pages and new CVE numbers. A `package.json`, SBOM or `requirements.txt` follows the releases of a whole project.
 - **Connections** to 77 services: Notion, Slack, Matrix, Raindrop, Jira, Home Assistant, n8n, Zapier and [many more](docs/connectors.md).
 - **21 plugins** that take one tap, such as news about the software from your SBOM, or who owns the outlet of an article. [Writing one](docs/plugins.md) takes a small file.
 - **Sync** through Google Drive, Dropbox, OneDrive, Nextcloud, any other storage with WebDAV, a folder or your own server. Import and export with OPML.
-- **Statistics** for you alone: which feeds you read, and which you could drop.
+- **Statistics** for you alone: what each feed sends, how much of it you open, and which feeds you could drop.
 - **Five themes** in light and dark, with sounds that can be turned off.
 
 ## Get it

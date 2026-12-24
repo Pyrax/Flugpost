@@ -4,11 +4,9 @@ import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { checkHome, isOnHome } from '@flugpost/app/home'
 import { number, plural, t } from '@flugpost/app/language'
 import {
-  inputOf,
   onlyUnread,
   searchExamples,
   useEmptyReason,
-  useMarkAll,
   useRefresh,
   useSearchHint,
 } from '@flugpost/app/lists'
@@ -40,6 +38,7 @@ import { HomeScreen, rememberOpened } from '../views/Home.tsx'
 import { useAlerts } from './alerts.ts'
 import { serverOffer } from './arrivals.ts'
 import { saveToBrowserFolder } from './folder.ts'
+import { homeStays } from './glide.ts'
 import { useKeys } from './keys.ts'
 import { softly, useMoves } from './moves.ts'
 import {
@@ -234,6 +233,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   const isHome = route.view === 'home' && !route.article
   // Behind an article or another page, Home stays as it is. So whoever comes back finds the same place at once.
   const [hasHome, setHasHome] = useState(isHome)
+  const stays = homeStays.use() && route.view === 'home'
   if (isHome && !hasHome) setHasHome(true)
   const nav = useNav(route).find(({ on }) => on)?.label
   const tab =
@@ -282,7 +282,7 @@ function Main({ theme }: { theme: ThemeModule }) {
       <main className="main" id="main" tabIndex={-1}>
         {hasHome && (
           <Careful place={`home ${isHome}`}>
-            <Activity mode={isHome ? 'visible' : 'hidden'}>
+            <Activity mode={isHome || stays ? 'visible' : 'hidden'}>
               <HomeScreen theme={theme} />
             </Activity>
           </Careful>
@@ -681,7 +681,6 @@ function useShortcuts(help: () => void) {
   const route = useRoute()
   const client = useClient()
   const actions = useArticleActions()
-  const markAll = useMarkAll()
   const refresh = useRefresh(openFeeds)
   /** The open article, or the one that has the focus in a list. */
   const here = () =>
@@ -765,12 +764,7 @@ function useShortcuts(help: () => void) {
       event.preventDefault()
       openChat({ articleId: here() })
     },
-    A: () => {
-      // An empty search would mean every article there is.
-      const isEmpty = route.view === 'search' && !route.id
-      if (lists.has(route.view) && route.view !== 'bookmarks' && !isEmpty)
-        void markAll(inputOf(route))
-    },
+    A: () => document.querySelector<HTMLButtonElement>('[data-mark-all]')?.click(),
     r: () => void refresh(),
     z: () => {
       if (!undoLast()) toast(t('Nothing to undo'))

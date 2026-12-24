@@ -17,6 +17,7 @@ export interface HomeModel {
   /** Everything, newest first. */
   latest: ArticleRow[]
   alerts: ArticleRow[]
+  /** Empty when there is none, and unknown while the AI may still write it. */
   briefing: Summary | null | undefined
   outletOf(article: ArticleRow): string | undefined
   isFresh(article: ArticleRow): boolean
@@ -181,7 +182,7 @@ export function useHome(
 ): HomeModel & { isPending: boolean; error: Error | null; retry(): void } {
   const client = useClient()
   const { data: counts } = useData('home.get')
-  const { data: briefing } = useData('summaries.visit')
+  const { data: visit, isError: hasNoVisit } = useData('summaries.visit')
   const { data: feeds } = useData('feeds.list')
   const { data: notices } = useData('notices.list')
   const { data: settings } = useData('settings.get')
@@ -227,7 +228,7 @@ export function useHome(
     () =>
       new Set(
         notices
-          ?.filter(({ kind, status }) => kind === 'alert' && status !== 'held')
+          ?.filter(({ kind, status }) => kind === 'alert' && ['new', 'seen'].includes(status))
           .map(({ articleId }) => articleId),
       ),
     [notices],
@@ -251,7 +252,8 @@ export function useHome(
     latest,
     ids,
     alerts: latest.filter(({ id }) => alertIds.has(id) && !chosen.read.has(id)),
-    briefing,
+    // Without a text there will be none in this visit, and the page needs no room for it.
+    briefing: (visit ? !visit.content : hasNoVisit) ? null : visit,
     outletOf: ({ feedId }) => outlets.get(feedId),
     isFresh: ({ fetchedAt, publishedAt, read }) =>
       Boolean(from && fetchedAt > from && publishedAt > from - 48 * hour && !read),

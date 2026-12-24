@@ -25,7 +25,7 @@ packages/app      the logic of the screens: data, language, lists, reading aloud
 packages/themes   colors, sounds and pictures of the five themes
 apps/web          React and Tailwind
 apps/server       Hono on Node or Cloudflare, serves the web app, the API and MCP
-apps/desktop      Tauri around the web app, for Linux and Android
+apps/desktop      Tauri around the web app, for Linux, Android and the first try of an iPhone app
 ```
 
 **One engine everywhere.** It is TypeScript without any dependency on a platform and works on SQLite. The server runs it, the apps for Linux and Android run it themselves, and the demo runs it in the browser. Each host only brings a database, a way to fetch and a few abilities such as writing files.
@@ -62,9 +62,28 @@ It is the web app in a window of its own, with the engine and a database on the 
 
 - `MainActivity.kt` is the window. It tells the page how much the bars of Android cover, and shows the start picture until there is something to read.
 - `Phone.kt` answers the page: notifications, voices, folders and files, and passing something on to other apps. The other side of it is [`phone.ts`](../apps/web/src/client/phone.ts). A new command also needs its name in [`build.rs`](../apps/desktop/src-tauri/build.rs).
+- `Ai.kt` asks Gemini Nano, the AI of some Android phones, through [ML Kit](https://developers.google.com/ml-kit/genai/prompt/android/get-started). An emulator never has it.
 - `Arrival.kt` reads where someone wants to go who comes from a notification, a link or another app.
 - `RefreshJob.kt` looks for news about every 30 minutes while nobody uses the app. When Android has closed the app, `BackgroundPage.kt` runs [`background.ts`](../apps/web/src/client/background.ts) in a web view without a window. Tauri needs a window, so [`background.rs`](../apps/desktop/src-tauri/src/background.rs) gives this page its database and its network.
 
 To look into the page, build the app with `FLUGPOST_TEST=yes` and open `chrome://inspect`. While the app is not on the screen, `adb shell cmd jobscheduler run -f io.github.pyrax.flugpost 1` looks for news right away.
 
 The folder is called `gen`, but only `buildSrc` and the settings of Gradle come from Tauri. The rest is written by hand.
+
+## iPhone app
+
+There is a first version to try things out, and no release. So far it has only run in the simulator, which has no Apple Intelligence on the computers of GitHub. Notifications, news in the background and folders for files are missing.
+
+Only a Mac with Xcode 26 can build it. Without one, start the workflow "iPhone" on GitHub and download the result.
+
+```sh
+rustup target add aarch64-apple-ios
+pnpm --filter @flugpost/desktop iphone     # .ipa, in src-tauri/gen/apple/build/arm64
+```
+
+Nobody has signed this file, and an iPhone only opens signed apps. There are two ways:
+
+- **With a free Apple account:** a program such as [Sideloadly](https://sideloadly.io) signs it on a Windows computer or a Mac and puts it on the iPhone. Apple lets such an app run for 7 days, then it has to be done again.
+- **With the [Apple Developer Program](https://developer.apple.com/programs/)** for 99 US dollars a year: the app can go to TestFlight and the App Store. GitHub can sign it then, so it takes no Mac.
+
+Tauri makes the project for Xcode anew each time, in `gen/apple`. Our own part is in [`ios/Sources`](../apps/desktop/src-tauri/ios/Sources): `Phone.swift` answers the page and `Ai.swift` asks Apple Intelligence. `Info.ios.plist` and `tauri.ios.conf.json` hold the settings.

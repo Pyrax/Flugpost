@@ -13,7 +13,10 @@ import { Button, Empty, Loading, Problem } from '../ui/index.tsx'
 
 /** The story that was opened last on Home. Coming back puts the focus there again. */
 let opened: string | undefined
+/** The one that Home led to, before someone went on to others. */
+let first: string | undefined
 export const rememberOpened = (id: string) => {
+  first ??= id
   opened = id
 }
 
@@ -65,13 +68,15 @@ export function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   useReadingOrder(home.ids)
   // Runs each time Home comes to the front again.
   useLayoutEffect(() => {
+    const hasGoneOn = opened !== first
+    first = undefined
     if (!cameBack()) {
       homePage()?.scrollTo({ top: 0, behavior: 'instant' })
       return
     }
     finishMoves(homePage())
     // Whoever went on from one article to the next comes back to the last one.
-    if (opened) returnTo('page', storyOf(opened))
+    if (opened && hasGoneOn) returnTo('page', storyOf(opened))
   }, [])
   useEffect(() => {
     if (isPending || !cameBack() || !opened) return

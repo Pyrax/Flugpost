@@ -9,11 +9,10 @@ import {
   useRules,
 } from '@flugpost/app/rules'
 import { useSettings } from '@flugpost/app/settings'
-import { toast } from '@flugpost/app/toast'
 import type { Article, Rule } from '@flugpost/core'
 import { BellRing, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { platform } from '../../app/platform.ts'
+import { askToNotify } from '../../app/notify.ts'
 import {
   Button,
   Checkbox,
@@ -27,22 +26,6 @@ import {
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
 import { Section } from './parts.tsx'
-
-/** Asks the browser or Android for permission and explains what to do when it says no. */
-export async function askToNotify(): Promise<boolean> {
-  if (await platform().mayNotify()) return true
-  // Where they are not possible at all, the settings say what to do instead.
-  if (platform().noticeState() !== 'never')
-    toast(
-      t(
-        platform().kind === 'phone'
-          ? 'Android blocks notifications of this app. Allow them in its settings.'
-          : 'The browser blocks notifications for this page. Allow them in its settings.',
-      ),
-      { tone: 'error' },
-    )
-  return false
-}
 
 /** Opens when someone starts a rule from an article. */
 export function RuleAboutArticle() {

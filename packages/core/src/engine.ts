@@ -7,11 +7,13 @@ import { aiCommands } from './commands/ai.ts'
 import { articleCommands } from './commands/articles.ts'
 import { chatCommandsOf } from './commands/chat.ts'
 import { connectionCommands } from './commands/connections.ts'
+import { deviceCommands } from './commands/device.ts'
 import { discoverCommands } from './commands/discover.ts'
 import { feedCommands } from './commands/feeds.ts'
 import { personalCommands } from './commands/personal.ts'
 import { pluginCommandsOf } from './commands/plugins.ts'
 import { savingCommands } from './commands/saving.ts'
+import { statisticsCommands } from './commands/statistics.ts'
 import { summaryCommands } from './commands/summaries.ts'
 import { syncCommands } from './commands/sync.ts'
 import {
@@ -42,11 +44,13 @@ export const commands = {
   ...articleCommands,
   ...feedCommands,
   ...personalCommands,
+  ...statisticsCommands,
   ...savingCommands,
   ...connectionCommands,
   ...summaryCommands,
   ...discoverCommands,
   ...aiCommands,
+  ...deviceCommands,
   ...chatCommandsOf(registry),
   ...syncCommands,
   ...accountCommands,

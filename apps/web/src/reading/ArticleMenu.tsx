@@ -115,7 +115,6 @@ function useWebsites(isOn: boolean): void {
       if (!article?.url) return
       event.preventDefault()
       latest.current.openOriginal(article)
-      if (!article.read) void latest.current.readStory(article, true)
     }
     document.addEventListener('click', onClick, { capture: true })
     return () => document.removeEventListener('click', onClick, { capture: true })
