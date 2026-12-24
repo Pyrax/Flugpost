@@ -325,10 +325,10 @@ const player = (enclosures: Loose[] | undefined) => {
   return file ? `<${tag} src="${escapeHtml(file.url)}"></${tag}>` : ''
 }
 
-const fromPlain = (text: string) =>
-  withLinks(text.trim())
-    .replace(/(?:\r?\n){2,}/g, '<p>')
-    .replace(/\r?\n/g, '<br>')
+/** In Atom, a single end of a line is only a space. arXiv has many in the middle of a sentence. */
+const fromText = (text: string) => withLinks(text.trim()).replace(/(?:\r?\n){2,}/g, '<p>')
+
+const fromPlain = (text: string) => fromText(text).replace(/\r?\n/g, '<br>')
 
 function fromAtom(entry: Loose): RawItem {
   const description = entry.media?.groups?.[0]?.description?.value
@@ -337,7 +337,7 @@ function fromAtom(entry: Loose): RawItem {
     .map(({ href, type }: Loose) => ({ url: href, type }))
   const text = (value?: Loose) =>
     value && (value.type === undefined || value.type === 'text')
-      ? fromPlain(value.value ?? '')
+      ? fromText(value.value ?? '')
       : value?.value
   return {
     // arXiv gives each revision of a paper an id of its own, such as 2005.14124v2.

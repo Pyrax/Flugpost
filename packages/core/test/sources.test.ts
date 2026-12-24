@@ -529,7 +529,7 @@ test('finds the author, the number and the picture in every kind of feed', () =>
   )
   const { articles } = parseFeed(
     `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><title>Ada</title>
-     <entry><id>1</id><title>One</title><media:content url="https://i.example/2.jpg" medium="image"/>
+     <entry><id>1</id><title>One</title><summary>A long\nline</summary><media:content url="https://i.example/2.jpg" medium="image"/>
      <link rel="enclosure" href="https://i.example/2.mp3" type="audio/mpeg"/></entry>
      <entry><id>2</id><title>Two</title><link rel="enclosure" href="https://i.example/3.jpg" type="image/jpeg"/></entry></feed>`,
     'https://a.example/atom.xml',
@@ -537,7 +537,7 @@ test('finds the author, the number and the picture in every kind of feed', () =>
   expect(articles).toMatchObject([
     {
       imageUrl: 'https://i.example/2.jpg',
-      content: '<audio src="https://i.example/2.mp3"></audio>',
+      content: '<audio src="https://i.example/2.mp3"></audio>A long\nline',
     },
     { imageUrl: 'https://i.example/3.jpg' },
   ])
