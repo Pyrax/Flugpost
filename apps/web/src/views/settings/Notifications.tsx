@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react'
 import { askToNotify } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
+import { isIphone } from '../../app/shell.ts'
 import { Button, Choice, cx, Switch } from '../../ui/index.tsx'
 import { Services, useConnectWindow } from './Connections.tsx'
 import { Section } from './parts.tsx'
@@ -74,6 +75,10 @@ export function Notifications() {
             { desktop: 'On this computer', phone: 'On this phone' }[platform().kind as 'phone'] ??
               'In this browser while Flugpost is open',
           )}
+          hint={
+            isIphone &&
+            t('Your iPhone decides when Flugpost may look for news. It can take some hours.')
+          }
           checked={has('app')}
           onChange={(on) => {
             channel('app', on)
@@ -124,7 +129,7 @@ export function Notifications() {
   )
 }
 
-/** Without the permission of the browser or of Android, nothing would ever show up. */
+/** Without the permission of the browser or the phone, nothing would ever show up. */
 export function Permission() {
   const [state, setState] = useState(platform().noticeState())
   const { kind, openNoticeSettings } = platform()
@@ -159,16 +164,14 @@ export function Permission() {
             {t(
               {
                 ask: isPhone
-                  ? 'Android has not allowed notifications yet.'
+                  ? 'Your phone has not allowed notifications yet.'
                   : 'The browser has not allowed notifications yet.',
                 no: isPhone
-                  ? 'Android blocks notifications of this app.'
+                  ? 'Your phone blocks notifications of this app.'
                   : 'The browser blocks notifications for this page. Allow them in its settings, next to the address.',
-                never: isPhone
-                  ? 'The app for iPhones cannot send notifications yet.'
-                  : isSecureContext
-                    ? 'This browser has no notifications. On an iPhone, add Flugpost to the Home Screen first.'
-                    : 'Browsers only allow notifications for addresses that start with https://. Until then, connect a messenger such as ntfy or Telegram below.',
+                never: isSecureContext
+                  ? 'This browser has no notifications. On an iPhone, add Flugpost to the Home Screen first.'
+                  : 'Browsers only allow notifications for addresses that start with https://. Until then, connect a messenger such as ntfy or Telegram below.',
               }[state],
             )}
           </span>

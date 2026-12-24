@@ -1,7 +1,7 @@
 import { parseRoute } from '@flugpost/app/route'
 import { store } from '@flugpost/app/store'
 import { closeLayers, navigate, stepBack } from './router.ts'
-import { shell } from './shell.ts'
+import { androidShell, shell } from './shell.ts'
 
 /** A website that another app shared with Flugpost. The field for new feeds takes it and looks for a feed. */
 export const siteOffer = store<string | undefined>(undefined)
@@ -17,8 +17,8 @@ function readServer(path: string) {
   return /^https?:\/\//.test(url) && token ? { url, token } : undefined
 }
 
-/** Goes where a notification, a link or another app wants to, see Arrival.kt in apps/desktop. */
-function arrive(path: string): void {
+/** Goes where a notification, a link or another app wants to, see Arrival.kt and Arrival.swift in apps/desktop. */
+export function arrive(path: string): void {
   if (!path) return
   closeLayers()
   // As an own step, so that "Back" leads to Home. While the page loads, a new hash would take the place of the first one.
@@ -33,8 +33,13 @@ function arrive(path: string): void {
 }
 
 if (shell) {
-  arrive(shell.takePath())
+  // An iPhone cannot answer at once, so client/desktop.ts asks it.
+  if (androidShell) arrive(androidShell.takePath())
   // Plugins can call the shell too, so what arrives later comes to this page alone.
-  addEventListener('arrival', (event) => arrive((event as CustomEvent<string>).detail))
+  addEventListener('arrival', (event) => {
+    // An iPhone keeps the path until somebody has taken it.
+    event.preventDefault()
+    arrive((event as CustomEvent<string>).detail)
+  })
   Object.assign(window, { stepBack })
 }

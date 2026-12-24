@@ -33,13 +33,14 @@ export function removals(ids: string[]): Statement[] {
 }
 
 /**
- * Removes articles that everyone has read or left unread for a year, and feeds that nobody follows or has set aside.
+ * Removes articles that everyone has kept as long as they wanted, read or unread, and feeds that nobody follows or has set aside.
  * Bookmarks, notes and the newest articles of every feed stay.
  */
 export async function prune(system: System): Promise<void> {
   const { db, now } = system
   const time = now()
   const keep = `(ifnull(x.value, 90) + 0)`
+  const keepUnread = `(ifnull(y.value, 365) + 0)`
   const isWanted = `(${isKept('s')} OR s.updated_at > ? - ${day})`
   // Most articles are too new for anyone to lose them. The index knows that without reading the articles, which takes a
   // phone seconds.
@@ -56,8 +57,10 @@ export async function prune(system: System): Promise<void> {
     AND NOT EXISTS (SELECT 1 FROM subscriptions s
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays'
+      LEFT JOIN settings y ON y.user_id = s.user_id AND y.key = 'keepUnreadDays'
       WHERE s.feed_id = a.feed_id AND ${isWanted} AND (${keep} = 0 OR a.published_at >
-        ? - ${day} * CASE WHEN ifnull(m.read, 0) = 1 OR ifnull(m.muted, 0) = 1 THEN ${keep} ELSE max(365, ${keep}) END
+        ? - ${day} * CASE WHEN ifnull(m.read, 0) = 1 OR ifnull(m.muted, 0) = 1 THEN ${keep}
+          WHEN ${keepUnread} = 0 THEN 36500 ELSE max(${keepUnread}, ${keep}) END
         OR a.published_at >= ifnull((SELECT b.published_at FROM articles b WHERE b.feed_id = a.feed_id
           ORDER BY b.published_at DESC LIMIT 1 OFFSET 9), 0)))
     ORDER BY a.n LIMIT 500`

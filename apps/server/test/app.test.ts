@@ -11,8 +11,9 @@ import { createFetch, isPrivate } from '../src/network.ts'
 import { programs } from '../src/programs.ts'
 import { restore } from '../src/restore.ts'
 
-const open = async (setupCode?: string) => {
+const open = async (setupCode?: string, now?: () => number) => {
   const engine = await createEngine({
+    now,
     db: openNodeDb(':memory:'),
     http: async () => {
       throw new Error('No network in this test')
@@ -51,6 +52,22 @@ describe('the door of the server', () => {
     const me = await post('/api/call/accounts.me', {}, cookieOf(first))
     expect(await me.json()).toMatchObject({ name: 'Ada', role: 'owner', host: 'server' })
     expect((await post('/api/call/accounts.me', {})).status).toBe(401)
+  })
+
+  it('keeps a browser signed in for as long as it is used', async () => {
+    let time = Date.parse('2026-12-01T08:00:00Z')
+    const { post, cookieOf } = await open(undefined, () => time)
+    const cookie = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+    const visit = () => post('/api/call/feeds.list', {}, cookie)
+    expect((await visit()).headers.get('set-cookie')).toBeNull()
+    for (let month = 0; month < 6; month++) {
+      time += 30 * 86_400_000
+      const answer = await visit()
+      expect(answer.status).toBe(200)
+      // The browser forgets the cookie after its own time, so it gets it again.
+      expect(cookieOf(answer)).toEqual(cookie)
+      expect(answer.headers.get('set-cookie')).toMatch(/Max-Age=\d{7}/)
+    }
   })
 
   it('refuses requests from other websites', async () => {

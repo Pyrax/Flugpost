@@ -266,7 +266,7 @@ body:has([data-kind="welcome"]) .toasts {
   }
   /* No article stands beside it. */
   .list {
-    border-inline-end: 0;
+    border: 0;
   }
   .page {
     padding-bottom: 2rem;

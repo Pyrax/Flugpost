@@ -8,7 +8,7 @@ import { isTouch } from '../../app/platform.ts'
 import { Choice, Switch } from '../../ui/index.tsx'
 import { Section } from './parts.tsx'
 
-const cannotTell = !tellsNetwork()
+const cannotTell = () => !tellsNetwork()
 
 const hintFor = (minutes: number, isOnServer: boolean) =>
   minutes > 0
@@ -72,7 +72,7 @@ export function Reading() {
         <Choice
           label={t('Load pictures in articles')}
           hint={
-            settings.pictures === 'wifi' && cannotTell
+            settings.pictures === 'wifi' && cannotTell()
               ? t(
                   'This device does not tell whether it is on Wi-Fi, so pictures always load. To save data, choose Never.',
                 )
@@ -107,10 +107,17 @@ export function Reading() {
         />
         <Choice
           label={t('Keep read articles')}
-          hint={t('Unread articles stay for a year, bookmarks and notes always.')}
+          hint={t('Bookmarks and notes always stay.')}
           value={settings.keepDays}
           options={choices.keep(settings.keepDays)}
           onChange={(keepDays) => void set({ keepDays })}
+        />
+        <Choice
+          label={t('Keep unread articles')}
+          hint={t('At least as long as read ones. A shorter time saves space.')}
+          value={settings.keepUnreadDays}
+          options={choices.keep(settings.keepUnreadDays)}
+          onChange={(keepUnreadDays) => void set({ keepUnreadDays })}
         />
       </Section>
       {matchMedia('(any-pointer: coarse)').matches && <Gestures />}

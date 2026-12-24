@@ -578,9 +578,33 @@ export const pickFiles = (accept: string, several = true) =>
     input.click()
   })
 
-/** Copies a text. Browsers offer the new way only over https, but many people open their server at home over http. */
-export async function toClipboard(text: string): Promise<boolean> {
+/**
+ * Copies a text, or one that the engine still has to write, which may fail and be nothing then. Browsers offer the new
+ * way only over https, but many people open their server at home over http.
+ */
+export async function toClipboard(coming: string | Promise<string | undefined>): Promise<boolean> {
+  const { copy } = platform()
   try {
+    if (!copy && typeof coming !== 'string' && navigator.clipboard && 'ClipboardItem' in window) {
+      // Safari allows copying only in the moment of a tap, but the text itself may follow later. Without a text this has
+      // to fail, or it would empty the clipboard. Safari would copy a reason, so there is none.
+      const blob = coming.then((text) =>
+        text === undefined ? Promise.reject() : new Blob([text], { type: 'text/plain' }),
+      )
+      const isDone = await navigator.clipboard
+        .write([new ClipboardItem({ 'text/plain': blob })])
+        .then(
+          () => true,
+          () => false,
+        )
+      if (isDone) return true
+    }
+    const text = await coming
+    if (text === undefined) return false
+    if (copy) {
+      await copy(text)
+      return true
+    }
     if (navigator.clipboard) {
       await navigator.clipboard.writeText(text)
       return true

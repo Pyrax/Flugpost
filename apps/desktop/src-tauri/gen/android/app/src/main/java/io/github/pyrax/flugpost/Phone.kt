@@ -148,9 +148,6 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         null
     }
 
-    @Command
-    fun listFiles(invoke: Invoke) = inFolder(invoke) { folder, _ -> Folders.list(activity, folder) }
-
     private fun inFolder(invoke: Invoke, work: (String, JSObject) -> Any?) = later(invoke) {
         val args = invoke.getArgs()
         work(args.getString("folder"), args)
