@@ -70,42 +70,6 @@
   ],
   "plugins": [
     {
-      "id": "my-software",
-      "name": "My software",
-      "about": "Shows which news are about software you use. Takes a list, an SBOM file, or everything from Dependency-Track.",
-      "shows": "on a page of its own, below articles",
-      "readsAllArticles": true,
-      "contacts": "Your Dependency-Track"
-    },
-    {
-      "id": "vulnerabilities",
-      "name": "Vulnerabilities",
-      "about": "Finds CVE numbers in your articles and shows how likely an attack is and whether it already happens.",
-      "shows": "on a page of its own, below articles",
-      "readsAllArticles": true,
-      "contacts": "api.first.org, www.cisa.gov, cveawg.mitre.org"
-    },
-    {
-      "id": "indicators",
-      "name": "Indicators",
-      "about": "Collects addresses, domains and file hashes from reports about attacks, ready to copy or save.",
-      "shows": "below articles"
-    },
-    {
-      "id": "releases",
-      "name": "Releases",
-      "about": "New versions of software from your feeds on one page, the big ones and security fixes marked.",
-      "shows": "on a page of its own",
-      "readsAllArticles": true
-    },
-    {
-      "id": "repositories",
-      "name": "Repositories",
-      "about": "Shows the GitHub projects an article links to: what they do, how alive they are, their license.",
-      "shows": "below articles",
-      "contacts": "api.github.com"
-    },
-    {
       "id": "background",
       "name": "Background",
       "about": "Explains names in an article with Wikipedia, and shows what your feeds wrote about them before.",
@@ -212,6 +176,42 @@
       "name": "Blogroll",
       "about": "A list of the feeds you recommend, for your own site or for friends: HTML, Markdown or OPML.",
       "shows": "on a page of its own"
+    },
+    {
+      "id": "my-software",
+      "name": "My software",
+      "about": "Shows which news are about software you use. Takes a list, an SBOM file, or everything from Dependency-Track.",
+      "shows": "on a page of its own, below articles",
+      "readsAllArticles": true,
+      "contacts": "Your Dependency-Track"
+    },
+    {
+      "id": "vulnerabilities",
+      "name": "Vulnerabilities",
+      "about": "Finds CVE numbers in your articles and shows how likely an attack is and whether it already happens.",
+      "shows": "on a page of its own, below articles",
+      "readsAllArticles": true,
+      "contacts": "api.first.org, www.cisa.gov, cveawg.mitre.org"
+    },
+    {
+      "id": "indicators",
+      "name": "Indicators",
+      "about": "Collects addresses, domains and file hashes from reports about attacks, ready to copy or save.",
+      "shows": "below articles"
+    },
+    {
+      "id": "releases",
+      "name": "Releases",
+      "about": "New versions of software from your feeds on one page, the big ones and security fixes marked.",
+      "shows": "on a page of its own",
+      "readsAllArticles": true
+    },
+    {
+      "id": "repositories",
+      "name": "Repositories",
+      "about": "Shows the GitHub projects an article links to: what they do, how alive they are, their license.",
+      "shows": "below articles",
+      "contacts": "api.github.com"
     }
   ]
 }

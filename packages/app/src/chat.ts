@@ -150,10 +150,10 @@ export const starters = (hasArticle: boolean) =>
     : [
         t('What happened today that I should know?'),
         t('Which of my feeds do I hardly read?'),
-        t('Alert me about security flaws in Linux, at most twice a day.'),
+        t('Alert me about night trains.'),
         t('Sort my feeds into folders by topic.'),
         t('Find and add a good feed about astronomy.'),
-        t('How do I save articles to Obsidian?'),
+        t('Make the text bigger.'),
       ]
 
 /** Says yes or no to what the assistant wants to change. */
@@ -182,7 +182,7 @@ const done: Record<string, string> = {
   'connections.send': 'Sent it',
   'discover.browse': 'Looked through the suggested feeds',
   'discover.find': 'Looked for a feed',
-  'feeds.add': 'Subscribed to a feed',
+  'feeds.add': 'Added a feed',
   'feeds.find': 'Looked for a feed',
   'feeds.list': 'Looked at your feeds',
   'feeds.move': 'Moved feeds',
@@ -200,10 +200,10 @@ const done: Record<string, string> = {
   'home.get': 'Looked at your home page',
   'notices.list': 'Looked at your alerts',
   'packages.follow': 'Subscribed to new versions',
-  'rules.list': 'Looked at your rules',
-  'rules.remove': 'Deleted a rule',
-  'rules.save': 'Saved a rule',
-  'rules.try': 'Tried a rule',
+  'rules.list': 'Looked at your alerts and filters',
+  'rules.remove': 'Deleted an alert or filter',
+  'rules.save': 'Saved an alert or filter',
+  'rules.try': 'Tried an alert or filter',
   'settings.get': 'Looked at your settings',
   'settings.update': 'Changed your settings',
   'stats.reading': 'Looked at your statistics',
@@ -217,11 +217,11 @@ const done: Record<string, string> = {
 const wishes: Record<string, string> = {
   'articles.mark': 'Mark articles',
   'articles.markAllRead': 'Mark articles as read',
-  'feeds.add': 'Subscribe to a feed',
+  'feeds.add': 'Add a feed',
   'feeds.move': 'Move feeds',
   'feeds.update': 'Change a feed',
   'folders.update': 'Change a folder',
-  'rules.save': 'Save a rule',
+  'rules.save': 'Save an alert or filter',
   'settings.update': 'Change your settings',
   'summaries.create': 'Write a summary',
 }

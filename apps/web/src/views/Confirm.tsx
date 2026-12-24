@@ -33,11 +33,16 @@ export function Confirm({ chatId, pending }: { chatId: string; pending: Pending[
           </li>
         ))}
       </ul>
-      <div className="flex gap-2">
-        <Button look="solid" small disabled={busy} onClick={() => void answer(true)}>
+      <div className="grid grid-cols-2 gap-2 md:flex">
+        <Button
+          look="solid"
+          className="!min-h-11"
+          disabled={busy}
+          onClick={() => void answer(true)}
+        >
           {t('Yes, do it')}
         </Button>
-        <Button small disabled={busy} onClick={() => void answer(false)}>
+        <Button className="!min-h-11" disabled={busy} onClick={() => void answer(false)}>
           {t('No')}
         </Button>
       </div>

@@ -3,6 +3,19 @@ const rolling = 1200
 
 let stop: (() => void) | undefined
 
+// The page puts the focus on an article that someone comes back to. After a swipe, browsers take that for the work of a
+// key and draw a frame around it, so the styles know whether it was a finger.
+for (const kind of ['pointerdown', 'keydown'] as const)
+  addEventListener(
+    kind,
+    (event) =>
+      document.documentElement.toggleAttribute(
+        'data-touch',
+        event instanceof PointerEvent && event.pointerType === 'touch',
+      ),
+    { capture: true, passive: true },
+  )
+
 /**
  * Makes the next tap after a swipe count. The browser takes it for the tap that stops a rolling page and makes no click
  * of it, so for a moment every link and button gets its click from here.

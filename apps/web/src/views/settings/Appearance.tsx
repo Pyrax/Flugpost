@@ -4,10 +4,12 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { type Mode, palettes, themeOf, themes } from '@flugpost/themes'
 import { thumbs } from '@flugpost/themes/thumbs'
 import { Check, Volume2 } from 'lucide-react'
+import { isNarrow } from '../../app/platform.ts'
 import { preview } from '../../app/sound.ts'
 import { colorsOf, look, mode } from '../../app/theme.ts'
 import { Choice, cx, IconButton, Segments, Switch, soft } from '../../ui/index.tsx'
 import { Section } from './parts.tsx'
+import './appearance.css'
 
 /** Small pictures of the themes. Used here and when someone starts. */
 export function ThemePicker() {
@@ -40,7 +42,7 @@ export function ThemePicker() {
     }),
   ]
   return (
-    <fieldset className="grid grid-cols-1 gap-4 py-3 sm:grid-cols-2 lg:grid-cols-3">
+    <fieldset className="grid grid-cols-2 gap-3 py-3 min-[560px]:max-[820px]:grid-cols-3 min-[821px]:gap-4 lg:grid-cols-3">
       <legend className="sr-only">{t('Theme')}</legend>
       {options.map(({ id, name, about, theme, colors }) => {
         const chosen = settings.theme === id
@@ -55,18 +57,16 @@ export function ThemePicker() {
                 onChange={() => void set({ theme: id })}
               />
               <span className="theme-thumb" style={colorsOf({ ...theme[now], ...colors })}>
-                <img {...soft(thumbs[theme.id][now])} alt="" />
+                <img {...soft(thumbs[theme.id][now][isNarrow() ? 'phone' : 'wide'])} alt="" />
               </span>
-              <span className="flex items-center gap-2 px-4 pt-3 font-semibold">
+              <span className="theme-name">
                 {name} {chosen && <Check aria-hidden className="size-4 text-accent" />}
               </span>
-              <span className="block px-4 pt-0.5 pb-3.5 pe-12 text-muted text-sm leading-snug">
-                {about}
-              </span>
+              <span className="theme-about">{about}</span>
             </label>
             <IconButton
               label={t('Hear {name}', { name })}
-              className="!absolute end-1.5 bottom-1.5 text-muted"
+              className="theme-sound !absolute text-muted"
               onClick={() => preview(theme.id)}
             >
               <Volume2 className="size-[1.15rem]" />
