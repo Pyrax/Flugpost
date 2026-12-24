@@ -1,7 +1,10 @@
 import { type Article, type Client, UserError } from '@flugpost/core'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { messageOf, queries, useClient } from './data.ts'
+import { t } from './language.ts'
+import { isOriginal } from './original.ts'
 import { store } from './store.ts'
+import { during } from './toast.ts'
 
 /** A translation that is on its way. */
 interface Coming {
@@ -52,7 +55,8 @@ const articleOf = (id: string) => queries.getQueryData<Article>(['articles.get',
 function afterBreak(error: unknown, wasHidden: boolean, tries: number): Partial<Coming> {
   const status = error instanceof UserError ? error.status : 500
   if (status === 409) return { isPaused: true }
-  if (status === 503 && (wasHidden || (tries > 0 && tries < mostTries)))
+  const isCutOff = status === 503 || (status === 504 && wasHidden)
+  if (isCutOff && (wasHidden || (tries > 0 && tries < mostTries)))
     return { isPaused: true, tries: wasHidden ? 1 : tries + 1 }
   return { problem: messageOf(error) }
 }
@@ -60,14 +64,16 @@ function afterBreak(error: unknown, wasHidden: boolean, tries: number): Partial<
 /** Translates an article, or its rest, and shows each paragraph as soon as it is there. */
 async function translate(client: Client, id: string): Promise<void> {
   const tries = comingOf(id)?.tries ?? 0
-  const before = articleOf(id)?.change?.content ?? ''
+  const change = articleOf(id)?.change
+  const before = change?.content ?? ''
   let wasHidden = document.hidden
   const onHide = () => {
     wasHidden ||= document.hidden
   }
   document.addEventListener('visibilitychange', onHide)
   const show = (text: string, title?: string) => remember(id, { text, title, isRunning: true })
-  show(comingOf(id)?.text || before)
+  // One from before an edit is written anew.
+  show(comingOf(id)?.text || (change?.isOutdated ? '' : before))
   const stop = client.subscribe((event) => {
     if (event.type !== 'translation' || event.articleId !== id) return
     // After a break, it begins with what is on the screen already. Anything else would change what someone reads.
@@ -77,10 +83,15 @@ async function translate(client: Client, id: string): Promise<void> {
   try {
     const article = await client.call('articles.translate', { id })
     queries.setQueryData(['articles.get', { id }], article)
+    // The title in the lists belongs to the version that was chosen before there was a title to choose.
+    const original = isOriginal(id)
+    if (article.change?.title && article.change.hidden !== original)
+      void client.call('articles.showOriginal', { id, original }).catch(() => {})
     // The screen shows the article a moment later, and until then nothing may be missing.
     const text = article.change?.content ?? ''
-    // The whole text may have come in the meantime. Then its rest is next.
-    end = { text, isPaused: Boolean(article.translateInto) && text !== before }
+    // The whole text may have come in the meantime. Then its rest is next, unless the website has edited the article.
+    const isNext = article.translateInto && text !== before && !article.change?.isOutdated
+    end = { text, isPaused: Boolean(isNext) }
   } catch (error) {
     await seen()
     end = { text: comingOf(id)?.text ?? '', ...afterBreak(error, wasHidden, tries) }
@@ -92,10 +103,28 @@ async function translate(client: Client, id: string): Promise<void> {
   remember(id, open === id ? end : undefined)
 }
 
+/** The article as someone wants to read it, for whoever cannot follow while it is translated. */
+export async function translated(client: Client, article: Article): Promise<Article> {
+  const { id } = article
+  const now = articleOf(id) ?? article
+  const { translateInto: language, change } = now
+  // One from before an edit stays until someone wants another.
+  if (!language || (change?.content && change.isOutdated)) return now
+  const work = comingOf(id)?.isRunning
+    ? client.call('articles.translate', { id }).catch(() => now)
+    : translate(client, id).then(() => articleOf(id) ?? now)
+  const next = await during(t('Translating into {language}', { language }), work)
+  // The whole article may have come while its teaser was translated.
+  const isNext = next.translateInto && next.change?.content !== change?.content
+  return isNext ? translated(client, next) : next
+}
+
 export interface Translation extends Coming {
   language: string
   /** What the feed sent is translated already, and this is what the whole article adds. */
   isRest: boolean
+  /** The website has edited the article while someone reads the translation, so that one stays until they want another. */
+  isWaiting: boolean
   tryAgain: () => void
 }
 
@@ -107,7 +136,11 @@ export function useTranslation(article: Article, isReady: boolean): Translation 
   const client = useClient()
   const { id, translateInto: language, change } = article
   const now = coming.use().get(id)
-  const isDue = Boolean(language) && isReady && (!now || Boolean(now.isPaused))
+  const isOutdated = Boolean(change?.isOutdated)
+  const [isReading, setReading] = useState(false)
+  if (!isReading && (now?.text || (change?.content && !isOutdated))) setReading(true)
+  const isWaiting = isOutdated && isReading && !now?.isRunning && !now?.isPaused && !now?.problem
+  const isDue = Boolean(language) && isReady && !isWaiting && (!now || Boolean(now.isPaused))
   // Another version may have come in between, which ends this one as well.
   const isDone = !language && Boolean(now)
   useEffect(() => {
@@ -140,11 +173,17 @@ export function useTranslation(article: Article, isReady: boolean): Translation 
   if (!language) return undefined
   // A new title moves everything below it, so it comes first.
   const isTitled = !now?.title || now.title === change?.title
+  // One from before an edit is still better than none.
+  const old = !isOutdated || isWaiting || now?.problem ? change?.content : undefined
   return {
     ...now,
-    text: (isTitled && now?.text) || change?.content || '',
+    text: (isTitled && now?.text) || old || '',
     language,
-    isRest: Boolean(change?.content),
-    tryAgain: () => void translate(client, id),
+    isRest: Boolean(change?.content) && !isOutdated,
+    isWaiting,
+    tryAgain: () => {
+      if (isWaiting) remember(id)
+      void translate(client, id)
+    },
   }
 }

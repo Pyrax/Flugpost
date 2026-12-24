@@ -5,7 +5,7 @@ import { about, useSettings } from '@flugpost/app/settings'
 import { canListen } from '@flugpost/app/speech'
 import { during, toast } from '@flugpost/app/toast'
 import { FolderOpen, X } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
 import { askToNotify } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
@@ -13,7 +13,6 @@ import {
   Button,
   cx,
   Field,
-  Loading,
   pickFile,
   Switch,
   saveFile,
@@ -21,6 +20,7 @@ import {
   useDraft,
   WebLink,
 } from '../../ui/index.tsx'
+import { Waiting } from '../../ui/Waiting.tsx'
 import { useOpmlFiles } from '../Feeds.tsx'
 import { Permission } from './Notifications.tsx'
 import { Section } from './parts.tsx'
@@ -39,15 +39,11 @@ function Words({
   placeholder?: string
   onChange: (next: string[]) => void
 }) {
-  const [text, setText] = useState('')
-  const add = () => {
-    const words = text
-      .split(',')
-      .map((word) => word.trim())
-      .filter((word) => word && !value.includes(word))
-    if (words.length > 0) onChange([...value, ...words])
-    setText('')
-  }
+  const field = useDraft('', (text) => {
+    const words = new Set([...value, ...text.split(',').map((word) => word.trim())])
+    words.delete('')
+    onChange([...words])
+  })
   return (
     <div className="field py-3">
       <span className="font-semibold text-[0.9375rem]">{label}</span>
@@ -69,16 +65,15 @@ function Words({
           </span>
         ))}
         <input
-          className="input !w-52"
+          className="input !w-52 max-w-full"
           aria-label={label}
           placeholder={placeholder}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onBlur={add}
+          {...field}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' && event.key !== ',') return
             event.preventDefault()
-            add()
+            // The keyboard stays open for the next one.
+            field.onBlur()
           }}
         />
       </div>
@@ -167,7 +162,7 @@ export function MarkdownSettings() {
     (next) => void set({ markdown: { vault: next } }),
   )
   const browserFolder = useBrowserFolder()
-  if (!settings || !me) return <Loading />
+  if (!settings || !me) return <Waiting for={['settings.get', 'accounts.me']} />
   const { markdown } = settings
   const { kind, nameFolder, pickFolder } = platform()
   const canSave = me.can.folder || (kind !== 'phone' && browserFolder.supported)
@@ -330,7 +325,7 @@ export function Data() {
       <Section
         title={t('Everything')}
         about={t(
-          'Feeds, folders, rules, settings, bookmarks, notes and what you have read, in one file. Connections, plugins and all keys are left out.',
+          'Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries and what you have read, in one file. Connections, plugins, chats with the assistant and all keys are left out.',
         )}
       >
         <div className="flex flex-wrap gap-2 py-3">
@@ -381,7 +376,7 @@ export const shortcuts: [string[], string][] = [
   [['Enter'], 'Open'],
   [['Esc'], 'Back to the list'],
   [['Space'], 'Scroll, then the next article'],
-  [['m'], 'Read or unread'],
+  [['m'], 'Mark as read or unread'],
   [['s'], 'Bookmark'],
   [['n'], 'Write a note'],
   [['o'], 'Send to'],
@@ -389,6 +384,7 @@ export const shortcuts: [string[], string][] = [
   [['l'], 'Read aloud, pause'],
   [['+', '-'], 'Larger or smaller text'],
   [['c'], 'Compare with the original'],
+  [['e'], 'What the website has changed'],
   [['a'], 'Ask the assistant'],
   [['/'], 'Search'],
   [['r'], 'Check for new articles'],

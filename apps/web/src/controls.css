@@ -27,8 +27,12 @@
     border-color 120ms,
     opacity 120ms;
 }
-.button:disabled {
+.button:disabled,
+form[aria-busy] [type="submit"] {
   opacity: 0.55;
+}
+.button > svg {
+  flex: none;
 }
 .button-small {
   min-height: 2rem;
@@ -80,6 +84,23 @@
 }
 .link:hover {
   text-decoration: underline;
+}
+
+/* A line that opens its link wherever it is touched. A button at its end lies above the link. */
+.whole-line,
+.whole-line > button {
+  position: relative;
+}
+.whole-line a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.whole-line a:focus-visible {
+  outline: none;
+}
+.whole-line a:focus-visible::after {
+  outline: 2px solid var(--focus, var(--accent));
 }
 
 .menu {
@@ -181,7 +202,27 @@
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
-  padding: 1.4rem 1.5rem 1.5rem;
+  /* With very large letters on a small phone, the words need the room more. */
+  padding: 1.1rem min(1.5rem, 7.5vw) 1.5rem;
+}
+/* Its first line has the height of the cross beside it. */
+.dialog-body > header > .head {
+  margin-top: calc((2.5rem - 1lh) / 2);
+  font-size: min(1.5rem, 7.5vw);
+}
+/* The button at the end of a long window is in sight from the beginning. */
+.dialog-end {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: end;
+  margin: 0 -1.5rem -1.5rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.dialog:has(.dialog-end) {
+  scroll-padding-bottom: 5rem;
 }
 
 .field {
@@ -190,7 +231,7 @@
   gap: 0.35rem;
 }
 .field > label,
-.setting label {
+.setting label:not(.segment) {
   font-weight: 600;
   font-size: 0.9375rem;
 }
@@ -210,6 +251,10 @@
   border-radius: var(--radius);
   font-size: max(0.9375rem, 16px);
 }
+/* On light ground, the thin edge has to be darker to be seen. */
+[data-mode="light"] :is(.input, .select select) {
+  border-color: color-mix(in oklab, var(--muted) 72%, transparent);
+}
 @media (pointer: fine) {
   .input,
   .select select {
@@ -223,6 +268,24 @@ textarea.input {
 }
 .input::placeholder {
   color: var(--muted);
+}
+.input:placeholder-shown {
+  text-overflow: ellipsis;
+}
+/* The browser draws a small blue one. */
+.input::-webkit-search-cancel-button {
+  appearance: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: -0.75rem -0.75rem -0.75rem 0;
+  background: var(--muted);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
+    center / 1.15rem no-repeat;
+}
+/* An empty field keeps no room for it, so that its hint is not cut off. */
+.input:placeholder-shown::-webkit-search-cancel-button {
+  display: none;
 }
 .select {
   position: relative;
@@ -280,6 +343,25 @@ textarea.input {
   left: calc(100% - 1rem - 3px);
   background: var(--on-accent);
 }
+/* Rows to choose from, such as the feeds of a folder. */
+.choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  max-height: 14rem;
+  padding: 0.75rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+/* As many of them are visible when each is high enough for a finger. Half of the next one shows that more follow. */
+@media (pointer: coarse) {
+  .choices {
+    gap: 0;
+    max-height: min(21rem, 38dvh);
+    padding-block: 0.25rem;
+  }
+}
 .segments {
   display: inline-flex;
   flex-wrap: wrap;
@@ -296,9 +378,10 @@ textarea.input {
   align-items: center;
   gap: 0.4rem;
   min-height: 2.1rem;
-  padding: 0 0.85rem;
+  /* On a small phone with very large text, a few short words stay in one line. */
+  padding: 0 min(0.85rem, 3.4vw);
   border-radius: var(--radius);
-  font-size: 0.9375rem;
+  font-size: min(0.9375rem, 4.7vw);
   font-weight: 500;
   color: var(--muted);
 }
@@ -317,6 +400,45 @@ textarea.input {
 .segment:has(:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+@media (max-width: 520px) {
+  /* Always one line, also on a small phone and with large text. */
+  .segments-tabs {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    .segment {
+      flex: auto;
+      justify-content: center;
+      padding-inline: 0.25rem;
+      font-size: min(0.9375rem, 4.4vw);
+      white-space: nowrap;
+    }
+  }
+}
+@media (max-width: 820px) {
+  /* One line that moves sideways, with room for a finger. */
+  .segments-line {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    min-width: 0;
+    /* From edge to edge of the panel around it, see page-panel. */
+    --side: max(1.25rem, 3vw);
+    margin-inline: calc(var(--side) * -1);
+    padding: 3px var(--side);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    border: 0;
+    background: none;
+    .segment {
+      flex: none;
+      min-height: 2.6rem;
+      padding-inline: 1rem;
+      border: 1px solid color-mix(in oklab, var(--muted) 55%, transparent);
+      font-size: 0.9375rem;
+    }
+  }
 }
 
 .loading {

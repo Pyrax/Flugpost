@@ -2,7 +2,7 @@ import { parseHTML } from 'linkedom'
 import { toHtml } from '../content/html.ts'
 import { isSensible } from '../content/nesting.ts'
 import { parseContent } from '../content/nodes.ts'
-import { escapeHtml, htmlToText } from '../content/text.ts'
+import { escapeHtml, htmlToText, withLinks } from '../content/text.ts'
 import { isAtHome } from '../http.ts'
 
 /** Makes the content of an email fit to be read as an article. */
@@ -122,8 +122,6 @@ const plain = (text: string) =>
 /** A picture could name a device at home, and showing it would open that address. */
 const safe = (html: string) => toHtml(parseContent(html, undefined, (url) => !isAtHome(url)))
 
-const address = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]}'*_]/g
-
 /**
  * Some programs break long lines with a space at the end, which means that the text goes on, as long as the next line is
  * quoted as deeply.
@@ -156,21 +154,10 @@ export function readPlain(text: string): string {
     .map((part) => part.trim())
     .filter((part) => part && !/^[-=_*~#\s]+$/.test(part))
     .map((part) => {
-      const html = linked(part).replace(/\n/g, '<br>')
+      const html = withLinks(part).replace(/\n/g, '<br>')
       return `<p>${html}</p>`
     })
     .join('')
-}
-
-function linked(text: string): string {
-  let html = ''
-  let at = 0
-  for (const found of text.matchAll(address)) {
-    const [url] = found
-    html += `${escapeHtml(text.slice(at, found.index))}<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`
-    at = found.index + url.length
-  }
-  return html + escapeHtml(text.slice(at))
 }
 
 /** Newsletters begin with a link to their page on the web, which says nothing about them. */

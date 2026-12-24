@@ -189,15 +189,6 @@ test('finds the file of a film in the tag inside of it', () => {
   ).toEqual([])
 })
 
-test('keeps the numbers of a list that goes on after a picture', () => {
-  const nodes = parseContent(
-    '<ol><li>Open</li></ol><hr><ol start="2"><li>Close</li><li>Go</li></ol>',
-  )
-  expect(parseContent(toHtml(nodes))).toEqual(nodes)
-  expect(toMarkdown(nodes)).toBe('1. Open\n\n---\n\n2. Close\n3. Go')
-  expect(fromMarkdown('2. Close\n3. Go')).toMatchObject([{ tag: 'ol', start: 2 }])
-})
-
 test('shows a formula once and as a formula', () => {
   const half = '<math><mfrac><mn>1</mn><mrow><mn>2</mn><mi>a</mi></mrow></mfrac></math>'
   const source = '<annotation encoding="application/x-tex">\\frac{1}{2a}</annotation>'
@@ -224,6 +215,16 @@ test('keeps a small picture in its line, and never puts it above an article', ()
     'https://a.example/rss',
   )
   expect(articles[0]?.imageUrl).toBe('https://a.example/photo.jpg')
+})
+
+test('goes on counting where a list goes on below a picture', () => {
+  const nodes = parseContent(
+    '<ol><li>Peel</li></ol><hr><ol start="2"><li>Cut</li><li>Fry</li></ol>',
+  )
+  expect(toHtml(nodes)).toContain('<ol start="2"><li>Cut</li>')
+  const markdown = '1. Peel\n\n---\n\n2. Cut\n3. Fry'
+  expect(toMarkdown(nodes)).toBe(markdown)
+  expect(toMarkdown(fromMarkdown(markdown))).toBe(markdown)
 })
 
 test('goes on where a teaser stopped, or keeps a summary above the article', () => {

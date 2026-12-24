@@ -1,6 +1,7 @@
 package io.github.pyrax.flugpost
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -28,10 +29,12 @@ import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 import kotlin.system.exitProcess
+import kotlin.time.Duration.Companion.hours
 
 /** The window around the web app. What else Android does for the page is in Phone.kt. */
 class MainActivity : TauriActivity() {
     private var web: WebView? = null
+    private val fullScreen = FullScreen(this)
 
     @Volatile private var insets = "0 0 0 0"
 
@@ -59,7 +62,7 @@ class MainActivity : TauriActivity() {
         // The page itself lies below the buttons of Android, so they need no gray ground.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) path = Arrival.of(intent)
+        path = savedInstanceState?.let(::placeBefore) ?: Arrival.of(intent)
         current = WeakReference(this)
         RefreshJob.finish()
         RefreshJob.schedule(this)
@@ -122,24 +125,39 @@ class MainActivity : TauriActivity() {
         RefreshJob.finish()
     }
 
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        val place = web?.url?.substringAfter('#', "")?.takeIf { it.startsWith("/") } ?: return
+        state.putString(PLACE, "#$place")
+        state.putLong(TIME, System.currentTimeMillis())
+    }
+
+    /**
+     * Android may have ended the app in the background, and whoever comes back soon finds the same article. After a
+     * longer time the news on Home are worth more.
+     */
+    private fun placeBefore(state: Bundle): String {
+        val age = System.currentTimeMillis() - state.getLong(TIME)
+        return if (age in 0..1.hours.inWholeMilliseconds) state.getString(PLACE).orEmpty() else ""
+    }
+
+    /** The web view asks for the size of text only at its start. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        web?.settings?.textZoom = (newConfig.fontScale * 100).toInt()
+    }
+
     override fun onPause() {
         isVisible = false
         timesAway++
         super.onPause()
     }
 
-    /** Whether there is a page that can do it. It says when it is done, see Phone.kt. */
-    fun lookForNews(): Boolean {
-        if (web == null) return false
-        tell("work")
-        return true
-    }
-
     override fun onDestroy() {
         super.onDestroy()
         if (!isChangingConfigurations) exitProcess(0)
         // Android makes this window anew, with a page and an engine of its own. That page knows nothing of the voice.
-        Voice.stop(applicationContext)
+        Voice.stop()
         web?.destroy()
         web = null
     }
@@ -153,12 +171,15 @@ class MainActivity : TauriActivity() {
         if (path != null) path = next else tell("arrival", next)
     }
 
-    private fun tell(event: String, detail: String = "") =
+    /** Lets something happen in the page. It hears the detail as text. */
+    fun tell(event: String, detail: String = "") {
         web?.evaluateJavascript("dispatchEvent(new CustomEvent('$event', { detail: ${JSONObject.quote(detail)} }))", null)
+    }
 
     override fun onWebViewCreate(webView: WebView) {
         web = webView
         onBackPressedDispatcher.addCallback(this) {
+            if (fullScreen.leave()) return@addCallback
             // The web view itself would skip every place that nobody has touched yet, such as Home behind an article
             // from a notification. The page counts its steps, see apps/web/src/app/router.ts.
             webView.evaluateJavascript("window.stepBack?.()") { if (it != "true") moveTaskToBack(true) }
@@ -166,6 +187,11 @@ class MainActivity : TauriActivity() {
         webView.setBackgroundColor(getColor(R.color.start))
         webView.addJavascriptInterface(Shell(), "FlugpostShell")
         WebView.setWebContentsDebuggingEnabled(BuildConfig.IS_TEST)
+        if (isTooOld(webView)) {
+            // Otherwise the start picture of Android would wait for the page.
+            hasPage = true
+            askForUpdate(this)
+        }
     }
 
     /**
@@ -177,7 +203,7 @@ class MainActivity : TauriActivity() {
         val keyboard = all.getInsets(WindowInsetsCompat.Type.ime()).bottom
         val density = resources.displayMetrics.density
         view.setPadding(0, 0, 0, keyboard)
-        val next = listOf(bars.top, bars.right, if (keyboard > 0) 0 else bars.bottom, bars.left)
+        val next = listOf(bars.top, bars.right, if (keyboard > 0) 0 else bars.bottom, bars.left, keyboard)
             .joinToString(" ") { (it / density).toString() }
         if (next != insets) {
             insets = next
@@ -200,6 +226,7 @@ class MainActivity : TauriActivity() {
 
         @JavascriptInterface
         fun ready() = runOnUiThread {
+            web?.webChromeClient = fullScreen
             if (cover == null) return@runOnUiThread
             // What the page knows is not yet what it shows. Android says when that is drawn.
             val isDrawn = object : WebView.VisualStateCallback() {
@@ -222,6 +249,9 @@ class MainActivity : TauriActivity() {
     }
 
     companion object {
+        private const val PLACE = "place"
+        private const val TIME = "time"
+
         var current: WeakReference<MainActivity>? = null
             private set
 

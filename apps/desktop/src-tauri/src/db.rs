@@ -35,8 +35,10 @@ impl Db {
 
     fn open(&self) -> rusqlite::Result<Connection> {
         let connection = Connection::open(&self.path)?;
+        // After a large change, the file beside the database would keep its size for good without a limit.
         connection.execute_batch(
-            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000",
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; \
+             PRAGMA journal_size_limit = 4000000",
         )?;
         connection.set_prepared_statement_cache_capacity(200);
         Ok(connection)

@@ -1,4 +1,3 @@
-import type { Host } from '@flugpost/core'
 import { feedId } from '@flugpost/core/feed/parse'
 import { wait } from '../../app/wait.ts'
 import { demoBriefing, demoComparisons, demoRewrites, demoSummary } from './content.ts'
@@ -24,6 +23,16 @@ const cite = (template: string, listing: string) =>
     })
     .join('\n')
 
+/** The prepared summary with the parts that the articles are about. */
+function summarize(listing: string): string {
+  const [start = '', ...parts] = demoSummary.split('\n\n## ')
+  const known = parts.map((part) => cite(part, listing)).filter((part) => part.includes('\n'))
+  const isWhole = known.length === parts.length
+  const reason =
+    'This text was prepared for the demo and does not cover everything. In the full app, your AI writes it about your articles.'
+  return [isWhole ? start : reason, ...known].join('\n\n## ')
+}
+
 interface Topic {
   /** Words of a question that belong to it. */
   about: RegExp
@@ -46,14 +55,14 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
       command: 'rules.save',
       input: {
         kind: 'alert',
-        name: 'Linux security',
-        spec: { terms: ['Linux', 'CVE', 'kernel'], maxPerDay: 2 },
+        name: 'Night trains',
+        spec: { terms: ['night train', 'sleeper train'] },
       },
     },
     text: (result) =>
       result.includes('said no')
         ? 'All right, no alert was set up.'
-        : 'Done. You get an alert when an article mentions Linux, CVE or kernel, at most twice a day. You can change it under Settings, Notifications and alerts.',
+        : 'Done. You get an alert when an article mentions night trains or a sleeper train. You can change it under Settings, Notifications and alerts.',
   },
   {
     about: /folder|group/,
@@ -83,6 +92,14 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
         : 'Done, the appearance is changed.',
   },
   {
+    about: /text (bigger|larger)|(bigger|larger) text/,
+    run: { command: 'settings.update', input: { textSize: 'large' } },
+    text: (result) =>
+      result.includes('said no')
+        ? 'All right, the text stays as it is.'
+        : 'Done, the text is larger now. You can change it at any time under Settings, Appearance.',
+  },
+  {
     about: /hardly|drop|unsubscribe/,
     run: { command: 'stats.reading', input: {} },
     text: 'Of the 141 articles that **Ledger & Loom** sent in the last 90 days, you opened 2. Your favorite is **Kernel Weekly**, with 8 of 10.\n\nStatistics under Feeds shows all numbers. You can unsubscribe there, or tell me to do it.',
@@ -104,6 +121,10 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
       text,
     })),
   {
+    about: /flugpost|install|download|free|iphone|android|windows|privacy|private|reset|start over/,
+    text: '[Settings, Demo](page:settings/demo) says what Flugpost is, what the full app does and how to get it. You can also reset the demo there. Until then, your changes stay in this browser.',
+  },
+  {
     about: /today|happened|new|know/,
     run: { command: 'articles.list', input: { limit: 20 } },
     text: (result) =>
@@ -111,7 +132,7 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
   },
   {
     about: /^/,
-    text: 'This demo answers only a few questions, because no real AI is connected. Try "What happened today that I should know?" or "Alert me about security flaws in Linux, at most twice a day." In the full app you connect the AI of your choice.',
+    text: 'This demo answers only a few questions, because no real AI is connected. Try "What happened today that I should know?" or "Alert me about night trains." In the full app you connect the AI of your choice, see [Settings, Demo](page:settings/demo).',
   },
 ]
 
@@ -131,7 +152,11 @@ const rewriteOf = (system: string, user: string) => {
 }
 
 /** Stands in for an AI service, so the demo can show those parts without sending anything anywhere. */
-export const demoAi: Host['fetch'] = async (url, init) => {
+export const demoAi = async (
+  url: string,
+  init: RequestInit | undefined,
+  pause: (ms: number) => Promise<unknown>,
+): Promise<Response> => {
   if (url.endsWith('/models'))
     return Response.json({ data: [{ id: 'demo-small' }, { id: 'demo-large' }] })
   const body = JSON.parse(String(init?.body)) as {
@@ -146,18 +171,18 @@ export const demoAi: Host['fetch'] = async (url, init) => {
   if (body.tools) ({ text = '', run } = talk(body.messages))
   else if (system.includes('You prepare news')) text = '[]'
   else if (system.includes('You brief')) text = cite(demoBriefing, user)
-  else if (system.includes('You write a news summary')) text = cite(demoSummary, user)
+  else if (system.includes('You write a news summary')) text = summarize(user)
   else if (/main points|third of its length/.test(system) && rewriteOf(system, user))
     text = JSON.stringify({ text: rewriteOf(system, user) })
   else if (/main points/.test(system))
     text = JSON.stringify({
-      text: 'The demo has no real AI, so this text is always the same.\n\n- In the full app, the main points of the article appear here.\n- The original stays one click away.\n- "Compare" shows what was changed.',
+      text: 'The demo has no real AI, so this text is always the same.\n\n- In the full app, the main points of the article appear here.\n- You can always see the original.\n- "Compare" shows what was changed.',
     })
   else
     text = JSON.stringify({
-      text: 'The demo has no real AI, so this text is always the same. In the full app, your version of the article appears here: shorter, simpler or in another language. The original stays one click away, and "Compare" shows what was changed.',
+      text: 'The demo has no real AI, so this text is always the same. In the full app, your version of the article appears here: shorter, simpler or in another language. You can always see the original, and "Compare" shows what was changed.',
     })
-  await wait(run ? 500 : 900)
+  await pause(run ? 500 : 900)
   const usage = {
     prompt_tokens: Math.round((system.length + user.length) / 4),
     completion_tokens: Math.round(text.length / 4),
@@ -174,6 +199,8 @@ export const demoAi: Host['fetch'] = async (url, init) => {
   const chunks = calls
     ? [{ tool_calls: calls }]
     : (text.match(/[\s\S]{1,14}/g) ?? []).map((content) => ({ content }))
+  // Nobody watches how a summary is written.
+  const isSeen = !/You brief|You write a news summary/.test(system)
   const encoder = new TextEncoder()
   return new Response(
     new ReadableStream({
@@ -182,7 +209,7 @@ export const demoAi: Host['fetch'] = async (url, init) => {
           controller.enqueue(
             encoder.encode(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`),
           )
-          await wait(18)
+          if (isSeen) await wait(18)
         }
         controller.enqueue(
           encoder.encode(`data: ${JSON.stringify({ choices: [], usage })}\n\ndata: [DONE]\n\n`),

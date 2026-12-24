@@ -7,14 +7,15 @@ import '@fontsource/encode-sans-expanded/latin-ext-600.css'
 import '@fontsource-variable/hanken-grotesk'
 import './style.css'
 import { langOf } from '@flugpost/app/content'
-import { type HomeModel, outletCount, places } from '@flugpost/app/home'
-import { plural, shortTime, t } from '@flugpost/app/language'
+import { type HomeModel, places } from '@flugpost/app/home'
+import { shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow } from '@flugpost/core'
 import { useEffect, useRef, useState } from 'react'
 import { HomeTools } from '../../reading/Filters.tsx'
+import { Meta } from '../../reading/Row.tsx'
 import { Photo } from '../../ui/index.tsx'
-import { Hold, Story, storyPath } from '../parts.tsx'
+import { Hold, Story, storyPath, useBeginning } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 /** The photos on the walls. The hall stays the same while someone moves through the app. */
@@ -193,7 +194,7 @@ function TimeBar({
 }
 
 /** Where the time bar stands. At 0 the page shows the top story, further back the story of that time. */
-function useTravel() {
+function useTravel(home: HomeModel) {
   const [at, setAt] = useState(0)
   const [isNew, setNew] = useState(false)
   const [tall, setTall] = useState(0)
@@ -208,12 +209,16 @@ function useTravel() {
     setTall(Math.max(tall, front.current?.offsetHeight ?? 0))
     setAt(next)
   }
+  useBeginning(home, () => {
+    setAt(0)
+    setTall(0)
+  })
   // For whoever comes back to Home the story is there already, so it arrives only once.
   return { at, move, front, isNew, settle: () => setNew(false), tall }
 }
 
 function Home({ home }: { home: HomeModel }) {
-  const { at, move, front: place, isNew, settle, tall } = useTravel()
+  const { at, move, front: place, isNew, settle, tall } = useTravel(home)
   const { latest, lead: top } = home
   const { take, rest, sections } = places(home)
   const photos = [...new Set(home.features.flatMap(({ imageUrl }) => imageUrl ?? []))].slice(0, 16)
@@ -229,7 +234,6 @@ function Home({ home }: { home: HomeModel }) {
   const folders = sections()
   const front: ArticleRow | undefined = at === 0 ? first : latest[at]
   const list = at === 0 ? take(latest, 7) : latest.slice(at + 1, at + 8)
-  const outlets = front ? outletCount(front) : 0
   return (
     <div className="home">
       <HomeTools />
@@ -240,6 +244,7 @@ function Home({ home }: { home: HomeModel }) {
               key={front.id}
               href={storyPath(front)}
               className="story story-lead"
+              data-id={front.id}
               data-read={front.read}
               data-plain={!front.imageUrl}
               data-new={isNew}
@@ -259,14 +264,7 @@ function Home({ home }: { home: HomeModel }) {
                   {front.excerpt}
                 </span>
               )}
-              <span className="meta">
-                {home.isAlert(front) && <span className="alert">{t('Alert')}</span>}
-                <span>
-                  {home.outletOf(front)}, {shortTime(front.publishedAt)}
-                </span>
-                {outlets > 1 && <span>{plural(outlets, '{n} outlet', '{n} outlets')}</span>}
-                {front.ai.title && <span className="ai">{t('AI title')}</span>}
-              </span>
+              <Meta article={front} outlet={home.outletOf(front)} alert={home.isAlert(front)} />
             </a>
           )}
         </div>

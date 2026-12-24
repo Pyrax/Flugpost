@@ -43,20 +43,22 @@ export function Toasts() {
             {tone === 'busy' && <Spinner />}
             {tone === 'error' && <TriangleAlert className="size-4" />}
           </span>
-          <span className="toast-text">{text}</span>
-          {(undo || action) && (
-            <button
-              type="button"
-              className="toast-button"
-              onClick={() => {
-                if (undo) undoLast(id)
-                else dismiss(id)
-                action?.run()
-              }}
-            >
-              {undo ? t('Undo') : action?.label}
-            </button>
-          )}
+          <span className="toast-body">
+            <span className="toast-text">{text}</span>
+            {(undo || action) && (
+              <button
+                type="button"
+                className="toast-button"
+                onClick={() => {
+                  if (undo) undoLast(id)
+                  else dismiss(id)
+                  action?.run()
+                }}
+              >
+                {undo ? t('Undo') : action?.label}
+              </button>
+            )}
+          </span>
           <i className="toast-time" aria-hidden="true" />
         </div>
       ))}

@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { navigate } from '../../app/router.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Button, Photo } from '../../ui/index.tsx'
-import { Hold, Story, storyPath, useCompare } from '../parts.tsx'
+import { Hold, Story, storyPath, useBeginning, useCompare } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 const Scene = () => <div className="scene" aria-hidden="true" />
@@ -150,6 +150,7 @@ function useLines(times: number[], now: number) {
 function Home({ home }: { home: HomeModel }) {
   const [now, setNow] = useState(Date.now)
   const [pointed, setPointed] = useState<ArticleRow>()
+  useBeginning(home, () => setPointed(undefined))
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60_000)
     return () => clearInterval(timer)

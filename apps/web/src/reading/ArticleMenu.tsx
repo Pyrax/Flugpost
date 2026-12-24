@@ -5,7 +5,7 @@ import { useMarkAbove } from '@flugpost/app/lists'
 import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import type { ArticleRow } from '@flugpost/core'
-import { BookOpen, ListChecks, Rss } from 'lucide-react'
+import { BookOpen, Link, ListChecks, Rss } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { isTouch, platform } from '../app/platform.ts'
 import { isList, navigate, readRoute } from '../app/router.ts'
@@ -68,6 +68,10 @@ function useHold(): void {
     const onMove = ({ clientX, clientY }: PointerEvent) => {
       if (from && Math.hypot(clientX - from.clientX, clientY - from.clientY) > steady) stop()
     }
+    // The finger may slide on to the menu that has just opened. That is no swipe, and does not pull the page behind it.
+    const onHeld = (event: Event) => {
+      if (wasHeld) event.stopPropagation()
+    }
     // Letting go is not a tap on the article.
     const onClick = (event: MouseEvent) => {
       if (!wasHeld) return
@@ -88,6 +92,8 @@ function useHold(): void {
     const { signal } = listeners
     document.addEventListener('pointerdown', onDown, { signal })
     document.addEventListener('pointermove', onMove, { signal })
+    for (const move of ['pointermove', 'touchmove'])
+      document.addEventListener(move, onHeld, { signal, capture: true, passive: true })
     document.addEventListener('pointerup', onUp, { signal })
     document.addEventListener('pointercancel', stop, { signal })
     document.addEventListener('click', onClick, { signal, capture: true })
@@ -136,6 +142,7 @@ export function ArticleMenu() {
   if (now) latest.current = now
   const actionsOf = useQuickActions()
   const markAbove = useMarkAbove()
+  const { copyLink } = useArticleActions()
   const { data: feeds } = useData('feeds.list')
   const { article, x = 0, y = 0 } = latest.current ?? {}
   if (!article) return null
@@ -168,7 +175,10 @@ export function ArticleMenu() {
         ask,
         'line',
         send,
-        share,
+        share ??
+          (article.url
+            ? { label: t('Copy the link'), icon: <Link />, run: () => void copyLink(article) }
+            : undefined),
         site,
         {
           label: feeds?.feeds.find((feed) => feed.id === feedId)?.title ?? t('Feed'),

@@ -22,7 +22,9 @@ import { createContext, useContext, useEffect } from 'react'
 import { play } from './feedback.ts'
 import { t } from './language.ts'
 import { followChanges } from './pace.ts'
-import { during, rememberUndo, toast } from './toast.ts'
+
+import { pathOf } from './route.ts'
+import { during, rememberUndo, settle, toast } from './toast.ts'
 
 export const ClientContext = createContext<Client | undefined>(undefined)
 
@@ -48,12 +50,13 @@ export const queries = new QueryClient({
 /** What a command reads. When one of these topics changes, its answer is loaded again. */
 const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'articles.get': ['articles', 'settings'],
+  'articles.versions': ['articles'],
   // Not with every article that is read, because Home would then rearrange itself behind the open article.
   'articles.top': ['feeds', 'rules'],
   // Home itself looks for folders that have other feeds, see fillSections.
   'articles.sections': ['rules'],
   'home.get': ['articles', 'feeds', 'rules'],
-  'feeds.list': ['feeds', 'articles'],
+  'feeds.list': ['feeds', 'articles', 'notices'],
   'settings.get': ['settings'],
   'rules.list': ['rules'],
   'notices.list': ['notices'],
@@ -140,7 +143,13 @@ export const queryOf = <Name extends CommandName>(
 })
 
 /** These change without telling, such as with every article that was read, so their pages load them each time they open. */
-const changing = new Set<CommandName>(['ai.state', 'ai.device', 'accounts.list', 'stats.reading'])
+const changing = new Set<CommandName>([
+  'ai.state',
+  'ai.device',
+  'ai.models',
+  'accounts.list',
+  'stats.reading',
+])
 
 export function useData<Name extends CommandName>(
   name: Name,
@@ -230,10 +239,20 @@ export function useRun() {
   ): Promise<Output<Name> | false> => {
     try {
       const work = client.call(name, input)
-      return await (wait ? during(wait, work) : work)
+      const result = await (wait ? during(wait, work) : work)
+      settle(name)
+      return result
     } catch (error) {
       play('error')
-      toast(messageOf(error), { tone: 'error' })
+      // Only the settings of AI help when its limit is reached.
+      const isLimit = (error as { status?: number }).status === 402
+      const action = isLimit && {
+        label: t('Settings'),
+        run: () => {
+          location.hash = pathOf({ view: 'settings', id: 'ai' })
+        },
+      }
+      toast(messageOf(error), { tone: 'error', action: action || undefined, of: name })
       return false
     }
   }
@@ -289,14 +308,23 @@ export function knownArticle(id: string): ArticleRow | undefined {
   ].sort((a, b) => b.at - a.at)[0]?.row
 }
 
+/** Marks on their way to the engine. What it says about their articles may be older than the screen. */
+const marking = new Set<Input<'articles.mark'>>()
+
 export function useMarks() {
   const run = useRun()
+  const save = async (input: Input<'articles.mark'>) => {
+    marking.add(input)
+    const answer = await run('articles.mark', input)
+    marking.delete(input)
+    return answer
+  }
   const read = async (ids: string[], read = true) => {
     patchArticles(ids, { read })
     // One request takes 500 articles. A whole month of news can be more.
     for (let at = 0; at < ids.length; at += 500) {
       const part = ids.slice(at, at + 500)
-      if ((await run('articles.mark', { ids: part, read })) !== false) continue
+      if ((await save({ ids: part, read })) !== false) continue
       patchArticles(ids.slice(at), { read: !read })
       return
     }
@@ -315,16 +343,12 @@ export function useMarks() {
     async bookmark(id: string, bookmarked: boolean) {
       patchArticles([id], { bookmarked })
       play(bookmarked ? 'save' : 'done')
-      const done = await run('articles.mark', { ids: [id], bookmarked })
+      const done = await save({ ids: [id], bookmarked })
       if (done === false) return patchArticles([id], { bookmarked: !bookmarked })
       const undo = () => {
         patchArticles([id], { bookmarked: !bookmarked })
         // The bookmarks stand in the order in which they were saved, and this one goes back to where it was.
-        void run('articles.mark', {
-          ids: [id],
-          bookmarked: !bookmarked,
-          bookmarkedAt: done?.bookmarkedAt,
-        })
+        void save({ ids: [id], bookmarked: !bookmarked, bookmarkedAt: done?.bookmarkedAt })
       }
       if (bookmarked) rememberUndo(undo)
       else toast(t('Bookmark removed'), { undo })
@@ -353,6 +377,19 @@ export function useLiveUpdates(
   stays?: (query: Query) => boolean,
   check?: (client: Client) => Promise<void>,
 ): void {
+  useEffect(
+    () =>
+      client.subscribe((event) => {
+        if (event.type !== 'changed' || !event.marks) return
+        const { ids, ...patch } = event.marks
+        const own = new Set([...marking].flatMap(({ ids }) => ids))
+        patchArticles(
+          ids.filter((id) => !own.has(id)),
+          patch,
+        )
+      }),
+    [client],
+  )
   useEffect(
     () =>
       followChanges(client, (topics) => {

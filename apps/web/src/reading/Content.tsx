@@ -1,6 +1,6 @@
 import { guessLanguage, linkCitations, readLink } from '@flugpost/app/content'
 import { t } from '@flugpost/app/language'
-import { type Element, fromMarkdown, type Node, type Source } from '@flugpost/core'
+import { type Element, fromMarkdown, type Node, type Source, toText } from '@flugpost/core'
 import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, memo, type ReactNode, useMemo } from 'react'
 import { pathOf, readRoute } from '../app/router.ts'
@@ -22,6 +22,8 @@ const render = (nodes: Node[], options: Options): ReactNode =>
       {typeof node === 'string' ? node : renderElement(node, options)}
     </Fragment>
   ))
+
+const roomFor = (cell: Node[]) => (toText(cell).length > 30 ? 'sentence' : undefined)
 
 function renderElement(element: Element, options: Options): ReactNode {
   const { tag, children, href, src, alt, title, lang, start, width, height, linethickness } =
@@ -71,6 +73,12 @@ function renderElement(element: Element, options: Options): ReactNode {
         <table>
           <tbody>{inside}</tbody>
         </table>
+      )
+    case 'td':
+      return (
+        <td lang={lang} className={roomFor(children)}>
+          {inside}
+        </td>
       )
     default:
       return createElement(tag, { lang, linethickness }, inside)

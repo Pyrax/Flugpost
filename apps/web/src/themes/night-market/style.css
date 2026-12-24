@@ -80,7 +80,7 @@
   }
 
   @media (min-width: 1181px) {
-    .app:not([data-kind="reading"]) {
+    .app:not([data-kind="reading"], :has(> .chat-panel)) {
       > .main {
         padding-inline-start: 104px;
       }
@@ -180,7 +180,8 @@
   }
   .hero-cut {
     --c: 26px;
-    margin: 0 1.1rem;
+    width: min(100% - 2.2rem, 80rem);
+    margin: 0 auto;
   }
   .hero-cut .photo {
     width: 100%;
@@ -276,7 +277,7 @@
   }
   .story-stall:has(.photo) {
     display: grid;
-    grid-template-columns: 8.5rem minmax(0, 1fr);
+    grid-template-columns: min(8.5rem, 34vw) minmax(0, 1fr);
     align-items: center;
   }
   .story-stall .photo {
@@ -298,7 +299,7 @@
     }
   }
   /* Beside the lead they are higher, and have more room for the photo. */
-  @media (min-width: 1000.02px) {
+  @container (min-width: 940.02px) {
     .story-stall:has(.photo) {
       grid-template-columns: 2fr 3fr;
     }
@@ -318,9 +319,7 @@
     gap: 0.6rem;
   }
   .story-alert .meta {
-    justify-content: space-between;
     margin: 0;
-    padding-inline-end: 0.6rem;
     color: inherit;
     font-weight: 500;
     --alert: var(--on-alert-fill);
@@ -343,6 +342,11 @@
     align-items: start;
     gap: clamp(14px, 1.7vw, 26px);
     margin-top: clamp(14px, 1.7vw, 26px);
+  }
+  @container (min-width: 2000px) {
+    .market-rest {
+      grid-template-columns: minmax(0, 36rem) minmax(0, 1fr);
+    }
   }
   /* Without a briefing there is nothing beside the list. */
   .market-rest:has(.market-told[hidden]) {
@@ -374,16 +378,18 @@
     padding: 1.6rem 0.3rem;
   }
 
-  @media (max-width: 1000px) {
+  @container (max-width: 940px) {
     .market,
     .market-rest {
       grid-template-columns: minmax(0, 1fr);
       min-height: 0;
     }
     .story-lead {
-      min-height: min(68vw, 30rem);
+      min-height: min(68cqw, 30rem);
     }
-    /* The sign is enough where the links need the room. */
+  }
+  /* The sign is enough where the links need the room. */
+  @container top (max-width: 57rem) {
     .brand {
       gap: 0;
       font-size: 0;
@@ -396,7 +402,11 @@
     }
   }
   @media (max-width: 820px) {
-    --gutter: 14px;
+    --gutter: 0.875rem;
+    .brand {
+      gap: 0;
+      font-size: 0;
+    }
     .brand::before {
       font-size: min(1rem, 4vw);
     }
@@ -411,6 +421,13 @@
       margin: 0;
       height: 100%;
     }
+    .pane-scroll {
+      margin: 0;
+    }
+    /* The front page starts at the edge of its cards, and a list at the edge of its titles. */
+    .pane-head > .filters {
+      padding-inline-start: 1.25rem;
+    }
     .story-lead {
       min-height: 24rem;
     }
@@ -419,6 +436,7 @@
     }
     .hero-cut {
       --c: 0px;
+      width: auto;
       margin: 0;
     }
   }

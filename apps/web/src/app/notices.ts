@@ -32,7 +32,20 @@ export const placeOf = ({ articleId, summaryId }: Notice): string =>
 
 const key = 'flugpost:shown-notices'
 
-/** On a phone, the app and its work in the background tell about the same notices, but only one of them does. */
+/**
+ * Several tabs of a browser know the same notices, and so do the app on a phone and its work in the background. Only one
+ * of them tells.
+ */
 export const toldBefore = () => new Set((localStorage.getItem(key) ?? '').split(' '))
 export const keepTold = (told: ReadonlySet<string>) =>
   localStorage.setItem(key, [...told].join(' '))
+
+/** Tabs hear the same news at the same moment. One after the other, each of them sees what the last one told. */
+export function inTurn(tell: () => void) {
+  if (!navigator.locks) return tell() // Without https there are none.
+  void navigator.locks.request(key, async () => {
+    tell()
+    // What one tab stores reaches the others a moment later.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  })
+}

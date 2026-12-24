@@ -7,8 +7,8 @@
   --head-leading: 1.13;
   --row-weight: 530;
   --radius: 3px;
-  --tree: 264px;
-  --sky: clamp(320px, 31.5vw, 500px);
+  --tree: clamp(264px, 22vw, 16.5rem);
+  --sky: clamp(320px, 31.5vw, max(500px, 18vw));
 
   /* Both layers are a little higher than the scene, so that there is something to come up. */
   .scene img {
@@ -49,11 +49,6 @@
   .brand {
     font-weight: 700;
     font-size: 1.25rem;
-  }
-  @media (min-width: 820.02px) and (max-width: 940px) {
-    .brand {
-      display: none;
-    }
   }
 
   /* A band above lists and pages */
@@ -117,8 +112,21 @@
       --on-scene-accent: var(--accent);
     }
     .brand {
-      width: calc(var(--sky) - var(--gutter) + 0.6rem);
       color: var(--on-scene);
+      @media (min-width: 820.02px) {
+        width: calc(var(--sky) - var(--gutter) + 0.6rem);
+      }
+    }
+    /* Its name lies on the sky, and the names of the pages never do. */
+    @media (min-width: 820.02px) {
+      > .top {
+        padding-inline-start: calc(var(--sky) + 0.6rem);
+      }
+      .brand {
+        position: absolute;
+        inset-inline-start: var(--gutter);
+        display: block;
+      }
     }
   }
   /* Without articles, the message stands beside the sky, too. */
@@ -164,6 +172,8 @@
   }
   .ground {
     display: grid;
+    /* Rows that are out of sight keep the width they had before a phone was turned, and must not widen the page. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 2rem;
     max-width: 74rem;
     padding: 0.6rem var(--gutter) 4rem;
@@ -195,21 +205,101 @@
     padding-block: 0.9rem;
     border-top: 1px solid var(--line);
   }
+  .story-small .story-text {
+    flex: 1;
+    min-width: 0;
+  }
   .story-small .photo {
     flex: none;
-    width: 6.2rem;
+    width: min(6.2rem, 28vw);
     aspect-ratio: 4 / 3;
   }
   .section-stories {
     --column: 40%;
   }
   .latest {
-    margin-inline: -1.25rem;
+    margin-inline: max(-1.25rem, var(--gutter) * -1);
   }
 
-  @media (max-width: 1080px) {
+  @container (max-width: 1080px) {
     .ground-more {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  /* The buttons above an article stand on the sky, also on a phone that lies on its side. */
+  @media (max-width: 820px), (max-height: 500px) and (pointer: coarse) {
+    .app[data-alone] .reader-tools {
+      color: var(--on-scene);
+      --focus: var(--on-scene);
+      --accent: var(--on-scene);
+      --ai: var(--on-scene);
+    }
+    .app[data-alone] .article {
+      background: none;
+    }
+    .app[data-alone] .reader {
+      background: var(--bg);
+    }
+  }
+  /* A very wide window has everything of the first screen side by side. */
+  @container (min-width: 2000px) {
+    .ground {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: 2.5rem;
+      max-width: 180rem;
+      > * {
+        grid-column: 1 / -1;
+      }
+    }
+    .ground-main {
+      grid-column: span 2;
+      column-gap: 2.5rem;
+    }
+    .ground-more {
+      grid-template-columns: minmax(0, 1fr);
+      grid-auto-rows: 1fr;
+      grid-column: span 1;
+    }
+    .story-main .story-text {
+      display: block;
+      max-width: 38rem;
+    }
+    .section-stories {
+      --column: 22%;
+    }
+  }
+  /* Beside the assistant, the sky gives way, and in a narrow window it stands above the news like on a phone. */
+  @media (min-width: 820.02px) {
+    &:has(.chat-panel) {
+      --sky: clamp(320px, 31.5vw - 8.5rem, max(500px, 18vw - 5rem));
+    }
+  }
+  @media (min-width: 820.02px) and (max-width: 1250px) {
+    .app[data-kind="home"]:has(> .chat-panel) {
+      > .scene {
+        width: 100%;
+      }
+      > .top {
+        padding-inline-start: var(--gutter);
+        color: var(--on-scene);
+        --focus: var(--on-scene);
+        --on-scene-accent: var(--on-scene);
+      }
+      .brand {
+        display: none;
+      }
+      .home {
+        display: block;
+      }
+      .sky {
+        position: static;
+        height: auto;
+        padding-block: 1rem 1.6rem;
+      }
+      .ground {
+        padding-top: 1.4rem;
+        background: var(--panel);
+      }
     }
   }
   @media (max-width: 820px) {
@@ -228,18 +318,6 @@
         --focus: var(--on-scene);
         --on-scene-accent: var(--on-scene);
       }
-    }
-    .app[data-alone] .reader-tools {
-      color: var(--on-scene);
-      --focus: var(--on-scene);
-      --accent: var(--on-scene);
-      --ai: var(--on-scene);
-    }
-    .app[data-alone] .article {
-      background: none;
-    }
-    .app[data-alone] .reader {
-      background: var(--bg);
     }
     .home {
       display: block;

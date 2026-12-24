@@ -1,0 +1,417 @@
+import { expect, test } from 'vitest'
+import { pairPrefix } from '../src/accounts.ts'
+import { writeCarefully } from '../src/careful.ts'
+import { fakePost, password } from './post.ts'
+import { rss, setup, start } from './setup.ts'
+
+const day = 24 * 60
+const site = (name: string) => `https://${name}.example/feed`
+
+test('an hour without a network does not keep the news away afterwards', async () => {
+  let isOffline = false
+  const pages = {
+    [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
+    [site('beta')]: rss('Beta', [{ title: 'Two' }]),
+  }
+  const { client, engine, pass } = await setup(pages, {}, () => {
+    if (isOffline) throw new Error('ENOTFOUND')
+    return undefined
+  })
+  for (const url of Object.keys(pages)) await client.call('feeds.add', { url })
+  const failures = async () =>
+    (await engine.system.db.all<{ failures: number }>('SELECT failures FROM feeds')).map(
+      (feed) => feed.failures,
+    )
+  // The icons come a moment later.
+  await new Promise((done) => setTimeout(done))
+  isOffline = true
+  for (let look = 0; look < 12; look++) {
+    pass(30)
+    await engine.tick()
+  }
+  expect(await failures()).toEqual([0, 0])
+  isOffline = false
+  pages[site('alpha')] = rss('Alpha', [{ title: 'After the flight' }])
+  pass(6)
+  await engine.tick()
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ title }) => title)).toContain('After the flight')
+})
+
+/** Feeds of so many websites. `net` says which of them give no answer. */
+async function follow(
+  count: number,
+  net: { isSilent: (host: string) => boolean; isFrozen?: (isGlance: boolean) => boolean },
+) {
+  const names = Array.from({ length: count }, (_, index) => `paper${index}`)
+  const pages = Object.fromEntries(
+    names.map((name) => [site(name), rss(name, [{ title: `News of ${name}` }])]),
+  )
+  const app = await setup(pages, {}, (url, options) => {
+    if (net.isFrozen?.(options?.method === 'HEAD')) return new Promise(() => {})
+    if (net.isSilent(new URL(url).host)) throw new Error('ENOTFOUND')
+    return undefined
+  })
+  const states = () =>
+    app.engine.system.db.all<{ failures: number; error: string | null; wait: number }>(
+      'SELECT failures, error, (next_fetch_at - ?) / 60000.0 AS wait FROM feeds ORDER BY url',
+      [app.engine.system.now()],
+    )
+  /** Works for so many minutes, once in each. */
+  const wait = async (minutes: number) => {
+    for (let minute = 0; minute < minutes; minute++) {
+      app.pass(1)
+      await app.engine.tick()
+    }
+  }
+  return { ...app, names, states, wait }
+}
+
+test('a few feeds that are due at different times are forgiven too', async () => {
+  let isOffline = false
+  const { client, names, states, wait } = await follow(3, { isSilent: () => isOffline })
+  for (const name of names) {
+    await client.call('feeds.add', { url: site(name) })
+    await wait(3)
+  }
+  isOffline = true
+  await wait(6 * 60)
+  for (const { failures, wait } of await states()) {
+    expect(failures).toBe(0)
+    expect(wait).toBeLessThanOrEqual(5)
+  }
+})
+
+test('a website is not to blame when Android cuts off an app that was left', async () => {
+  let isAway = true
+  const alpha = site('alpha')
+  const pages = { [alpha]: rss('Alpha', [{ title: 'One' }]) }
+  const { client, engine, pass } = await setup(pages, { wasAway: async () => isAway }, () => {
+    if (isAway) throw new Error('ENOTFOUND')
+    return undefined
+  })
+  isAway = false
+  await client.call('feeds.add', { url: alpha })
+  isAway = true
+  pass(60)
+  pages[alpha] = rss('Alpha', [{ title: 'Two' }])
+  await engine.tick()
+  const [feed] = await engine.system.db.all('SELECT failures, error FROM feeds')
+  expect(feed).toEqual({ failures: 0, error: null })
+  isAway = false
+  await engine.tick()
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ title }) => title)).toContain('Two')
+})
+
+test('websites that are gone are not asked all the time', async () => {
+  const isGone = (host: string) => /^paper[01]\./.test(host)
+  let isLater = false
+  const { client, names, states, wait, requests } = await follow(5, {
+    isSilent: (host) => isLater && isGone(host),
+  })
+  for (const name of names) await client.call('feeds.add', { url: site(name) })
+  isLater = true
+  requests.length = 0
+  await wait(day)
+  const asked = requests.filter(({ url }) => isGone(new URL(url).host)).length
+  expect(asked).toBeLessThan(20)
+  const [first, second, third] = await states()
+  expect([first?.failures, second?.failures]).toEqual([6, 6])
+  expect(third?.failures).toBe(0)
+})
+
+test('a network that ends in the middle of a round breaks no feed', async () => {
+  let left = Number.POSITIVE_INFINITY
+  const { client, names, states, wait } = await follow(40, { isSilent: () => left-- <= 0 })
+  const urls = names.map((name) => `<outline text="${name}" xmlUrl="${site(name)}"/>`)
+  await client.call('feeds.import', {
+    opml: `<opml version="2.0"><body>${urls.join('')}</body></opml>`,
+  })
+  left = 12
+  await client.call('feeds.refresh', {})
+  const errors = (await states()).filter(({ error }) => error)
+  expect(errors.length).toBeGreaterThan(20)
+  expect(errors.every(({ error }) => error === 'The website could not be reached.')).toBe(true)
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds.filter(({ isGone }) => isGone)).toEqual([])
+  left = Number.POSITIVE_INFINITY
+  await wait(6)
+  expect((await states()).filter(({ error }) => error)).toEqual([])
+})
+
+test('a round that Android ends after the network leaves the feeds due', async () => {
+  let isOffline = false
+  let isFrozen = false
+  const { client, engine, names, states, wait } = await follow(4, {
+    isSilent: () => isOffline,
+    isFrozen: (isGlance) => isFrozen && isGlance,
+  })
+  for (const name of names) await client.call('feeds.add', { url: site(name) })
+  await wait(60)
+  await engine.system.db.run('UPDATE feeds SET next_fetch_at = 0 WHERE url <> ?', [site('paper3')])
+  isOffline = isFrozen = true
+  // The last website is asked whether the network is still there, and nobody hears the answer.
+  void engine.tick()
+  await expect
+    .poll(async () => (await states()).filter(({ error }) => error).length)
+    .toBe(names.length - 1)
+  // Long enough for whatever comes after that.
+  await new Promise((done) => setTimeout(done, 50))
+  for (const { failures, error, wait } of await states()) {
+    expect(failures).toBe(0)
+    if (error) expect(wait).toBeLessThan(0)
+  }
+})
+
+test('newsletters from a mailbox come right after a flight too', async () => {
+  const letters = [
+    { from: 'news@paper.example', name: 'The Paper', subject: 'Issue 1', text: 'One.', at: start },
+  ]
+  const post = fakePost({ INBOX: letters })
+  let isOffline = false
+  const { client, engine, pass } = await setup(
+    { [site('alpha')]: rss('Alpha', [{ title: 'One' }]) },
+    { openMail: post.openMail },
+    () => {
+      if (isOffline) throw new Error('ENOTFOUND')
+      return undefined
+    },
+  )
+  await client.call('feeds.add', { url: site('alpha') })
+  const { id: mailbox } = await client.call('mail.connect', {
+    address: 'me@mail.example',
+    password,
+    server: 'imap.mail.example',
+  })
+  await client.call('mail.follow', { mailbox, name: 'Paper' })
+  const state = async () => {
+    const [feed] = await engine.system.db.all<{ failures: number; wait: number }>(
+      'SELECT failures, (next_fetch_at - ?) / 60000 AS wait FROM feeds WHERE mail IS NOT NULL',
+      [engine.system.now()],
+    )
+    return feed ?? { failures: 0, wait: 0 }
+  }
+  const go = async (minutes: number) => {
+    for (let time = 0; time < minutes; time += 5) {
+      pass(5)
+      await engine.tick()
+    }
+  }
+  isOffline = post.state.isAway = true
+  await go(8 * 60)
+  expect((await state()).failures).toBe(0)
+  expect((await state()).wait).toBeLessThanOrEqual(5)
+
+  // A mail server that is away while everything else answers has to wait longer and longer.
+  isOffline = false
+  await go(8 * 60)
+  expect((await state()).failures).toBeGreaterThan(3)
+})
+
+test('a page that could not be asked for a picture is asked again', async () => {
+  let isOffline = false
+  const titles = Array.from({ length: 30 }, (_, index) => `Story${index}`)
+  const { client, engine, pass, requests } = await setup(
+    {
+      [site('alpha')]: rss(
+        'Alpha',
+        titles.map((title) => ({ title })),
+      ),
+      'https://site.example/Story7':
+        '<meta property="og:image" content="https://site.example/a.jpg">',
+    },
+    {},
+    () => {
+      if (isOffline) throw new Error('ENOTFOUND')
+      return undefined
+    },
+  )
+  await client.call('feeds.add', { url: site('alpha') })
+  // The icon comes a moment later.
+  await new Promise((done) => setTimeout(done))
+  isOffline = true
+  requests.length = 0
+  let changes = 0
+  client.subscribe(({ type }) => {
+    if (type === 'changed') changes++
+  })
+  for (let minute = 0; minute < 3; minute++) {
+    await engine.tick()
+    pass(1)
+  }
+  // This happens every minute, so a few pages have to be enough to see that there is no network.
+  expect(requests.length).toBeLessThan(30)
+  expect(changes).toBe(0)
+  isOffline = false
+  await engine.tick()
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.find(({ title }) => title === 'Story7')?.imageUrl).toBe(
+    'https://site.example/a.jpg',
+  )
+})
+
+test('articles of a clock that was ahead are marked as read with all others', async () => {
+  const items = [{ title: 'One' }]
+  const pages = { [site('alpha')]: rss('Alpha', items) }
+  const { client, engine, pass } = await setup(pages)
+  await client.call('feeds.add', { url: site('alpha') })
+  pass(30 * day)
+  items.push({ title: 'From the future' })
+  pages[site('alpha')] = rss('Alpha', items)
+  await engine.tick()
+  pass(-30 * day)
+  expect((await client.call('articles.countUnread', {})).total).toBe(2)
+  await client.call('articles.markAllRead', {})
+  expect((await client.call('articles.countUnread', {})).total).toBe(0)
+})
+
+test('a clock that was ahead for a while stops no news and no alerts', async () => {
+  const items = [{ title: 'One' }]
+  const pages = { [site('alpha')]: rss('Alpha', items) }
+  const { client, engine, pass } = await setup(pages)
+  await client.call('settings.update', {
+    notifications: { enabled: true, quietFrom: '00:00', quietTo: '00:00' },
+  })
+  await client.call('feeds.add', { url: site('alpha') })
+  await client.call('rules.save', {
+    kind: 'alert',
+    name: 'Trains',
+    spec: { terms: ['train'], maxPerDay: 1 },
+  })
+  const publish = async (title: string) => {
+    items.unshift({ title })
+    pages[site('alpha')] = rss('Alpha', items)
+    pass(day)
+    await engine.tick()
+  }
+  const told = async (kind: string) => {
+    const notices = await client.call('notices.list', { status: 'new', limit: 100 })
+    return notices.filter((notice) => notice.kind === kind).map(({ title }) => title)
+  }
+  pass(30 * day)
+  await publish('A train in the future')
+  expect(await told('alert')).toEqual(['A train in the future'])
+  const before = (await told('news')).length
+  expect(before).toBeGreaterThan(0)
+  pass(-30 * day)
+  await publish('A train of today')
+  expect(await told('alert')).toContain('A train of today')
+  expect((await told('news')).length).toBeGreaterThan(before)
+})
+
+test('half an emoji never reaches the database', async () => {
+  const half = '\ud83d'
+  const url = site('alpha')
+  const items = [{ id: '1', title: `Cut${half}`, content_html: `<p>Also here${half}</p>` }]
+  const { client, engine, pass } = await setup({
+    [url]: JSON.stringify({ version: 'https://jsonfeed.org/version/1.1', title: 'Alpha', items }),
+  })
+  await client.call('settings.update', {
+    notifications: { enabled: true, detail: 'summaries', quietFrom: '00:00', quietTo: '00:00' },
+  })
+  await client.call('feeds.add', { url })
+  const { articles } = await client.call('articles.list', {})
+  expect(articles[0]?.title.isWellFormed()).toBe(true)
+  expect(articles[0]?.excerpt.isWellFormed()).toBe(true)
+  // The same file again changes nothing.
+  pass(day)
+  await engine.tick()
+  const [row] = await engine.system.db.all<{ full_outdated: number }>(
+    'SELECT full_outdated FROM articles',
+  )
+  expect(row?.full_outdated).toBe(0)
+})
+
+test('a file that was cut off when Android ended the app is written again', async () => {
+  const files = new Map<string, string>()
+  const names = new Map<string, { path: string; hash: string }>()
+  const disk = {
+    read: async (path: string) => files.get(path),
+    write: async (path: string, content: string) => void files.set(path, content),
+  }
+  const log = {
+    find: async (id: string) => names.get(id),
+    keep: async (id: string, path: string, hash: string) => void names.set(id, { path, hash }),
+  }
+  const content = '---\nsource: https://site.example/1\n---\nThe whole text with an ü.'
+  const file = {
+    path: 'One.md',
+    otherPath: 'One 1.md',
+    content,
+    source: { kind: 'article' as const, id: '1' },
+  }
+  for (const rest of ['', content.slice(0, 50), `${content.slice(0, 20)}\ufffd`]) {
+    files.clear()
+    names.clear()
+    files.set('One.md', rest)
+    expect(await writeCarefully(disk, log, file)).toBe(true)
+    expect([...files]).toEqual([['One.md', content]])
+  }
+  // The same with a file that was complete once.
+  files.set('One.md', '')
+  const changed = `${content}\nA note.`
+  await writeCarefully(disk, log, { ...file, content: changed })
+  expect(files.get('One.md')).toBe(changed)
+  // What a person shortened stays theirs.
+  files.set('One.md', content.slice(0, 50))
+  expect(await writeCarefully(disk, log, file)).toBe(false)
+})
+
+test('the code of a server still works when the network fails right after it', async () => {
+  let isDown = true
+  const asked: string[] = []
+  const { client } = await setup({}, { kind: 'phone' }, async (url) => {
+    asked.push(url)
+    const text = url.endsWith('/api/pair')
+      ? JSON.stringify({ key: 'device-key-of-this-phone' })
+      : ''
+    if (!url.endsWith('/api/pair') && isDown) throw new Error('ECONNRESET')
+    return { ok: Boolean(text), status: text ? 200 : 401, url, text, headers: new Headers() }
+  })
+  const input = {
+    kind: 'server' as const,
+    url: 'https://home.example',
+    token: 'once-0123456789abcdef',
+  }
+  await expect(client.call('sync.connect', input)).rejects.toThrow()
+  await expect(client.call('sync.connect', input)).rejects.toThrow()
+  const pairs = () => asked.filter((url) => url.endsWith('/api/pair')).length
+  expect(pairs()).toBe(1)
+  // A server that no longer knows the key wants a new code.
+  isDown = false
+  await expect(client.call('sync.connect', input)).rejects.toThrow('does not accept the key')
+  await expect(client.call('sync.connect', input)).rejects.toThrow()
+  expect(pairs()).toBe(2)
+})
+
+test('says when an own server has a certificate that nobody knows', async () => {
+  const problem = 'error sending request: invalid peer certificate: UnknownIssuer'
+  const { client } = await setup({}, { kind: 'phone' }, () => Promise.reject(problem))
+  const connect = (place: Parameters<typeof client.call<'sync.connect'>>[1]) =>
+    client.call('sync.connect', place)
+  const expected = 'news.home has a certificate that Flugpost does not trust'
+  const url = 'https://news.home'
+  await expect(connect({ kind: 'server', url, token: `${pairPrefix}only-once` })).rejects.toThrow(
+    expected,
+  )
+  await expect(connect({ kind: 'server', url, token: 'the key of this phone' })).rejects.toThrow(
+    expected,
+  )
+  await expect(
+    connect({ kind: 'webdav', url, user: 'ada', password: 'app password' }),
+  ).rejects.toThrow(expected)
+})
+
+test('a phone does not look for the programs of a computer in itself', async () => {
+  const joplin = async (kind: 'phone' | 'desktop') => {
+    const { client } = await setup({}, { kind })
+    const { connectors } = await client.call('connections.catalog', {})
+    const found = connectors.find(({ id }) => id === 'joplin')
+    const { value, placeholder } =
+      found?.fields.find((field) => /41184/.test(JSON.stringify(field))) ?? {}
+    return [found?.isNearby, value, placeholder]
+  }
+  expect(await joplin('desktop')).toEqual([false, 'http://127.0.0.1:41184', undefined])
+  expect(await joplin('phone')).toEqual([true, undefined, 'http://192.168.1.20:41184'])
+})

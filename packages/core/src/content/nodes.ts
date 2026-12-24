@@ -237,7 +237,7 @@ function build(
   baseUrl?: string | null,
 ): Element | undefined {
   if (tag === 'img') return buildPicture(attributes, baseUrl)
-  const element: Element = { tag, children: [] }
+  const element: Element = { tag, children: [], ...firstNumber(attributes) }
   if (tag === 'a') {
     const href = safeUrl(attributes.href, baseUrl, ['http:', 'https:', 'mailto:'])
     if (href) element.href = href
@@ -247,8 +247,6 @@ function build(
     if (src) element.src = src
     else if (tag === 'embed') return undefined
   }
-  if (tag === 'ol' && /^\d{1,9}$/.test(attributes.start ?? ''))
-    element.start = Number(attributes.start)
   if (tag === 'mfrac' && /^0/.test(attributes.linethickness ?? '')) element.linethickness = '0'
   if (attributes.lang) element.lang = attributes.lang
   return element
@@ -280,6 +278,10 @@ function buildPicture(
 /** A sign or a formula, which belongs into the line and is too small to stand for the article. */
 export const isIcon = ({ width, height }: Pick<Element, 'width' | 'height'>) =>
   Number(width) <= 48 && Number(height) <= 48
+
+/** A list goes on counting below a picture that stands between its items. */
+const firstNumber = ({ start = '' }: Record<string, string>) =>
+  /^(0|[1-9]\d{0,5})$/.test(start) ? { start: Number(start) } : {}
 
 const isSize = (text: string) => /^[1-9]\d{1,4}$/.test(text)
 

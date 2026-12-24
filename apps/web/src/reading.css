@@ -37,6 +37,15 @@
   padding: 0 0.6rem 0 1.25rem;
   border-bottom: 1px solid var(--line);
 }
+/* An icon has empty room around it. A frame ends where the text below it does. */
+.pane-head:has(> .button-line:last-child) {
+  padding-inline-end: 1.25rem;
+}
+/* With very large text on a small phone, the icons move together. Otherwise the one that closes the chat is cut off. */
+.chat-panel > .pane-head > .icon-button {
+  flex: 0 1 2.5rem;
+  min-width: min(1.9rem, 9vw);
+}
 .tree-row {
   display: flex;
   align-items: center;
@@ -65,7 +74,6 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 1rem;
   padding: 0.95rem 1.25rem;
   width: 100%;
   content-visibility: auto;
@@ -91,6 +99,7 @@
   font-size: var(--row-size);
   line-height: 1.28;
   letter-spacing: calc(var(--head-tracking) * 0.4);
+  text-wrap: balance;
   overflow-wrap: anywhere;
   /* Some posts have no title and send all of their text as one. */
   display: -webkit-box;
@@ -125,6 +134,22 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* The first part keeps together. What has no room after it goes on in a second line that nobody sees. */
+.one-line {
+  /* A long name of an outlet would make the page wider than the screen. */
+  contain: inline-size;
+  height: 1lh;
+  overflow: clip;
+  white-space: nowrap;
+}
+.one-line > :first-child {
+  display: flex;
+  align-items: baseline;
+  gap: inherit;
+}
+.one-line .truncate + time {
+  margin-inline-start: -0.3rem;
+}
 .meta .ai {
   color: var(--ai);
 }
@@ -132,9 +157,15 @@
   color: var(--alert);
   font-weight: 600;
 }
+.meta .edited {
+  color: var(--accent);
+}
+/* With large letters or on a small phone, the words need the room more than the photo. */
 .row .photo {
-  width: 5.75rem;
-  height: 4.1rem;
+  width: min(5.75rem, 26vw, 100px);
+  height: auto;
+  aspect-ratio: 7 / 5;
+  margin-inline-start: 1rem;
   border-radius: var(--radius);
 }
 .day {
@@ -167,9 +198,12 @@
 .speech {
   position: fixed;
   z-index: 40;
-  inset: auto 1.25rem calc(1.25rem + var(--inset-bottom)) auto;
+  inset: auto calc(1.25rem + var(--inset-right)) calc(1.25rem + var(--inset-bottom)) auto;
   display: flex;
+  /* Where nothing would be left of the title beside the buttons, it stands above them. */
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: end;
   max-width: min(34rem, calc(100vw - 2rem));
   padding: 0.35rem 0.5rem 0.35rem 1rem;
   overflow: hidden;
@@ -180,14 +214,16 @@
   box-shadow: 0 12px 36px rgb(0 0 0 / 0.28);
 }
 .speech-title {
-  flex: 1;
+  display: flex;
+  flex: 1 1 4rem;
+  align-items: center;
+  align-self: stretch;
   min-width: 0;
   margin-inline-end: 0.5rem;
-  overflow: hidden;
+  padding-block: 0.15rem;
   font-weight: 600;
-  font-size: 0.9375rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 0.875rem;
+  line-height: 1.25;
 }
 .speech-progress {
   position: absolute;

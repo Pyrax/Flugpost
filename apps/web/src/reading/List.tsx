@@ -59,15 +59,17 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
   useReturnToRow(scroller, route.article)
 
   const { hasNextPage, fetchNextPage } = list
+  // biome-ignore lint/correctness/useExhaustiveDependencies: whoever is at the end again already gets the next ones too
   useEffect(() => {
     if (!hasNextPage || !end.current) return
     const observer = new IntersectionObserver(
-      ([entry]) => entry?.isIntersecting && void fetchNextPage(),
+      // A busy phone hands over several at once, and only the last one says where the end is now.
+      (entries) => entries.at(-1)?.isIntersecting && void fetchNextPage(),
       { root: scroller.current, rootMargin: '900px' },
     )
     observer.observe(end.current)
     return () => observer.disconnect()
-  }, [hasNextPage, fetchNextPage])
+  }, [hasNextPage, fetchNextPage, articles.length])
 
   // On a phone, the open article hides the list, whose end so never comes into sight. "Next article" goes on anyway.
   // Each of the last articles asks again, for when the connection was gone.
@@ -107,7 +109,7 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
         </div>
         {list.isPending && !isIdle ? (
           <Loading />
-        ) : list.isError ? (
+        ) : list.isError && !list.isFetchNextPageError ? (
           <Problem error={list.error} retry={() => void list.refetch()} />
         ) : (
           articles.length === 0 && <NothingHere route={route} />
@@ -122,7 +124,11 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
               <Row
                 article={article}
                 list={here}
-                outlet={route.view === 'feed' ? undefined : outlets.get(article.feedId)}
+                outlet={
+                  route.view === 'feed'
+                    ? undefined
+                    : (outlets.get(article.feedId) ?? article.feedTitle)
+                }
                 show={settings?.list ?? plainRow}
                 open={article.id === route.article}
                 fresh={Boolean(home?.since && article.fetchedAt > home.since)}
@@ -137,6 +143,10 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
           <div className="grid place-items-center p-5 text-muted">
             <Spinner />
           </div>
+        )}
+        {/* Here and not at the top, where nobody would see why the list goes no further. */}
+        {list.isFetchNextPageError && (
+          <Problem error={list.error} retry={() => void fetchNextPage()} />
         )}
         <div ref={end} />
       </div>

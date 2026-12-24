@@ -22,7 +22,7 @@ export const textOf = ({ content, full, isOutdated, words }: Texts): string =>
 
 /** The same choice within a statement. */
 export const isFullText = (a: string) =>
-  `(${a}.full_content IS NOT NULL AND (${a}.full_outdated = 0 OR ${a}.words < ${teaserWords}))`
+  `(${a}.full_content IS NOT NULL AND (${a}.full_outdated <> 1 OR ${a}.words < ${teaserWords}))`
 
 /** Only letters and digits count, so other quotation marks or a link in between make no difference. */
 const lettersOf = (nodes: Node[]) =>

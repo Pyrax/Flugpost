@@ -304,6 +304,16 @@ test('offers the feed of a WordPress site for the link of a post, not its commen
   expect(found).toMatchObject([{ title: 'A site' }])
 })
 
+test('finds an old website that only knows http, unless someone asks for https', async () => {
+  const { http } = web({ 'http://a.example/': rss('Old') })
+  const only: typeof http = async (url, options) => {
+    if (url.startsWith('https:')) throw new TypeError('fetch failed')
+    return http(url, options)
+  }
+  expect(await discover('a.example', only)).toMatchObject([{ url: 'http://a.example/' }])
+  await expect(discover('https://a.example', only)).rejects.toThrow('fetch failed')
+})
+
 test('does not offer the feed of a whole service for a link without a feed', async () => {
   const { http } = web({
     'https://github.com/features/actions': '<p>Nothing here</p>',
@@ -510,8 +520,63 @@ test('finds the author, the number and the picture in every kind of feed', () =>
   expect(video.articles).toMatchObject([
     { author: 'Ada', imageUrl: 'https://i.example/1.jpg', text: 'On snow' },
   ])
+  const note = {
+    ...json,
+    items: [{ id: 1, content_text: 'Shop:\nhttps://a.example/x?a=1&b=2。\n\nBye' }],
+  }
+  expect(parseFeed(JSON.stringify(note), 'https://a.example/feed.json').articles[0]?.content).toBe(
+    'Shop:<br><a href="https://a.example/x?a=1&amp;b=2">https://a.example/x?a=1&amp;b=2</a>。<p>Bye',
+  )
+  const { articles } = parseFeed(
+    `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><title>Ada</title>
+     <entry><id>1</id><title>One</title><summary>A long\nline</summary><media:content url="https://i.example/2.jpg" medium="image"/>
+     <link rel="enclosure" href="https://i.example/2.mp3" type="audio/mpeg"/></entry>
+     <entry><id>2</id><title>Two</title><link rel="enclosure" href="https://i.example/3.jpg" type="image/jpeg"/></entry></feed>`,
+    'https://a.example/atom.xml',
+  )
+  expect(articles).toMatchObject([
+    {
+      imageUrl: 'https://i.example/2.jpg',
+      content: '<audio src="https://i.example/2.mp3"></audio>A long\nline',
+    },
+    { imageUrl: 'https://i.example/3.jpg' },
+  ])
+  const episode = (name: string) =>
+    `<item><title>${name}</title><itunes:summary>About ${name}</itunes:summary><itunes:image href="/${name}.jpg"/></item>`
+  const podcast = rss(
+    'Podcast',
+    `<itunes:image href="/cover.jpg"/>${episode('one')}${episode('cover')}`,
+    ' xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"',
+  )
+  expect(parseFeed(podcast, 'https://p.example/feed').articles).toMatchObject([
+    { text: 'About one', imageUrl: 'https://p.example/one.jpg' },
+    // That of the whole podcast says nothing about an episode.
+    { text: 'About cover', imageUrl: undefined },
+  ])
   const timed = parseFeed(rss('Blog', undefined, '').replace('<item>', '<ttl>90</ttl><item>'), '')
   expect(timed.ttl).toBe(90)
+})
+
+test('keeps a tag that a title is about, and drops those that format it', () => {
+  const titleOf = (title: string) =>
+    parseFeed(rss('Blog', `<item><title>${title}</title></item>`), 'https://a.example/feed')
+      .articles[0]?.title
+  expect(titleOf('Use &lt;button&gt;, not &lt;/div&gt;')).toBe('Use <button>, not </div>')
+  expect(titleOf('What &lt;a&gt; is for')).toBe('What <a> is for')
+  expect(titleOf('&lt;b class="x"&gt;Bold&lt;/b&gt; &amp;amp; 1 &lt; 2')).toBe('Bold & 1 < 2')
+  expect(titleOf('&lt;h2&gt;Role of &lt;scp&gt;DNA&lt;/scp&gt;&lt;/h2&gt;')).toBe('Role of DNA')
+})
+
+test('reads dates with the zones that feeds name, and takes an impossible one for none', () => {
+  const dateOf = (date: string) =>
+    parseFeed(
+      rss('Blog', `<item><title>One</title><pubDate>${date}</pubDate></item>`),
+      'https://a.example/feed',
+      Date.UTC(2026, 11, 24),
+    ).articles[0]?.publishedAt
+  expect(dateOf('Wed, 23 Dec 2026 10:00:00 CET')).toBe(Date.UTC(2026, 11, 23, 9))
+  expect(dateOf('Wed, 23 Dec 2026 10:00:00 EST')).toBe(Date.UTC(2026, 11, 23, 15))
+  expect(dateOf('0001-01-01T00:00:00Z')).toBeUndefined()
 })
 
 test('knows an article without an id again, whatever its link counts', () => {
@@ -524,6 +589,21 @@ test('knows an article without an id again, whatever its link counts', () => {
     'https://a.example/1?page=2',
   )
   expect(guidOf('?utm_source=a&amp;utm_medium=b&amp;fbclid=c')).toBe('https://a.example/1')
+})
+
+test('takes an id for what it is, and tells articles apart that share one', () => {
+  const items = ['One', 'Two'].map(
+    (title) => `<item><title>${title}</title><link>/${title}</link><guid>/</guid></item>`,
+  )
+  const { articles } = parseFeed(
+    rss('Club', `${items.join('')}<item><title>Three</title><guid>4711</guid></item>`),
+    'https://a.example/feed',
+  )
+  expect(articles.map(({ title, url }) => [title, url])).toEqual([
+    ['One', 'https://a.example/One'],
+    ['Two', 'https://a.example/Two'],
+    ['Three', undefined],
+  ])
 })
 
 test('reads feeds in old encodings, whatever they call them', async () => {

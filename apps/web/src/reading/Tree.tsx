@@ -39,7 +39,7 @@ export function FeedIcon({
         className,
       )}
     >
-      <span className="text-current">{feed.title.trim()[0]?.toUpperCase()}</span>
+      <span className="text-current">{[...feed.title.trim()][0]?.toUpperCase()}</span>
     </span>
   )
 }
@@ -111,7 +111,7 @@ export function Tree({ route }: { route: Route }) {
         const isOpen = !closed.includes(folder.id)
         if (isShort && shown(feeds).length === 0 && !current('folder', folder.id)) return null
         return (
-          <div key={folder.id}>
+          <div key={folder.id} data-folder={folder.id}>
             <div className="relative">
               <button
                 type="button"
@@ -142,7 +142,9 @@ export function Tree({ route }: { route: Route }) {
         )
       })}
       {data.folders.length > 0 && <div className="h-2" />}
-      {shown(data.feeds.filter(({ folderId }) => !folderId)).map((feed) => link(feed))}
+      <div data-folder="">
+        {shown(data.feeds.filter(({ folderId }) => !folderId)).map((feed) => link(feed))}
+      </div>
     </nav>
   )
 }

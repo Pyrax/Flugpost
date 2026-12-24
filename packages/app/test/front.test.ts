@@ -6,9 +6,11 @@ import { knownArticle, patchArticles, queries } from '../src/data.ts'
 import { earlyClient, packFront, unpackFront } from '../src/front.ts'
 import {
   checkHome,
+  dropTeaser,
   type HomeModel,
   homeInput,
   isOnHome,
+  keepStill,
   markSummary,
   newFirst,
   places,
@@ -180,6 +182,23 @@ test('the newest summary is there from the start, and stays until there is anoth
   await client.call('summaries.remove', { id: 'next' })
   await checkHome(client)
   expect(teaser()).toMatchObject({ id: 'today', read: true })
+
+  // Whoever deletes one on its page comes back to the one before it.
+  await write('last', start + 25 * 3_600_000)
+  await renewHome(client)
+  await client.call('summaries.remove', { id: 'last' })
+  dropTeaser('last')
+  await queries.invalidateQueries({ queryKey: ['summaries.teaser', {}] })
+  await prepareHome(client, true)
+  expect(teaser()).toMatchObject({ id: 'today' })
+
+  // Where there was none, it waits for the next visit instead of moving what someone reads.
+  dropTeaser('today')
+  keepStill()
+  await checkHome(client)
+  expect(teaser()).toBeNull()
+  await renewHome(client)
+  expect(teaser()).toMatchObject({ id: 'today' })
 })
 
 const loadFeeds = async (client: Client) =>

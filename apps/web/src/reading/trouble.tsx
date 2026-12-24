@@ -1,11 +1,34 @@
-import { plural, t } from '@flugpost/app/language'
-import { refreshing, useRefresh } from '@flugpost/app/lists'
-import { ArrowUp } from 'lucide-react'
+import { t } from '@flugpost/app/language'
+import { newerLabel, refreshing, useRefresh } from '@flugpost/app/lists'
+import { ArrowUp, RefreshCw } from 'lucide-react'
 import type { CSSProperties } from 'react'
-import { navigate } from '../app/router.ts'
-import { Button, Empty, Spinner } from '../ui/index.tsx'
+import { navigate, useRoute } from '../app/router.ts'
+import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
 
 export const openFeeds = () => navigate({ view: 'feeds' })
+
+/** Checks the feed that is open, or all of them. */
+export function useCheck() {
+  const { view, id } = useRoute()
+  const refresh = useRefresh(openFeeds)
+  return () => void refresh(view === 'feed' ? id : undefined)
+}
+
+export function CheckNow({ className }: { className?: string }) {
+  const busy = refreshing.use()
+  const check = useCheck()
+  return (
+    <IconButton
+      label={t('Check for new articles')}
+      shortcut="r"
+      className={className}
+      disabled={Boolean(busy)}
+      onClick={check}
+    >
+      <RefreshCw className={cx('size-[1.1rem]', busy && 'animate-spin')} />
+    </IconButton>
+  )
+}
 
 /** Shows quietly how many feeds have been checked. Nobody has to wait for it. */
 export function Checking() {
@@ -59,9 +82,7 @@ export function Broken({ broken }: { broken: { id: string; title: string; error:
         </>
       }
     >
-      {isOne || others.every(({ error }) => error === first.error)
-        ? first.error
-        : t('Check your connection, or see what is wrong with each of them.')}
+      {isOne ? first.error : t('Check your connection, or see what is wrong with each of them.')}
     </Empty>
   )
 }
@@ -75,6 +96,6 @@ export const Newer = ({ count, onShow }: { count: number; onShow: () => void }) 
       onClick={onShow}
     >
       <ArrowUp className="size-4" />
-      {plural(count, '{n} new article', '{n} new articles')}
+      {newerLabel(count)}
     </button>
   )

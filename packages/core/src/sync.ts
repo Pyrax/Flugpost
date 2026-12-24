@@ -5,17 +5,12 @@ import type { Context } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
 import { copyId, realId } from './id.ts'
+import { namesOf, without } from './parts.ts'
 import { ruleSpec } from './rules.ts'
-import { indexMissingStatement } from './search.ts'
+import { indexAgainStatement, indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
-import {
-  addedTime,
-  isLeftAlone,
-  isPrivate,
-  marksAtOnce,
-  noteWeight,
-  type Snapshot,
-} from './snapshot.ts'
+import { addedTime, isLeftAlone, isPrivate, type Snapshot, takeSnapshot } from './snapshot.ts'
+import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
 
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
@@ -27,17 +22,21 @@ export async function mergeSnapshot(
   snapshot: Snapshot,
   restores: boolean,
 ): Promise<boolean> {
-  const before = await newest(db, userId)
   const now = clock()
   const isShared = host.kind === 'server'
-  const news = isShared ? await withCopies(db, userId, snapshot) : snapshot
+  const sent = isShared ? await withCopies(db, userId, snapshot) : snapshot
+  const news = snapshot.isPart ? sent : await withoutKnown(db, userId, sent, now)
+  const before = await newest(db, userId, news)
   await runAll(db, [
     // First, because this looks which folders are gone.
     ...feedStatements(userId, news.feeds, restores),
     ...folderStatements(userId, news.folders, restores),
     ...settingStatements(userId, news.settings),
   ])
-  for (const { sql, params } of markStatements(userId, news.marks, restores, now)) {
+  // First for the marks, which have to know of the edits, and below once more for those that are new.
+  const versions = await versionStatements(db, userId, news.versions ?? [], now)
+  await runAll(db, versions)
+  for (const { sql, params } of markStatements(userId, news, restores, now)) {
     await breathe()
     await db.run(sql, params)
   }
@@ -45,11 +44,19 @@ export async function mergeSnapshot(
     // Late, because a rule that is here already is not applied again when the app was closed in between.
     ...ruleStatements(userId, news.rules, restores),
     ...(await bookmarkStatements(db, userId, news, isShared)),
+    ...versions,
     ...(await aiTextStatements(db, userId, news.aiTexts)),
     ...summaryStatements(userId, news.summaries),
   ])
+  // The versions of an article may have come in a round before its mark.
+  for (const marks of chunk(news.marks, idsAtOnce)) {
+    await settleEdits(
+      db,
+      marks.map(([id]) => id),
+    )
+  }
   await joinFolders(db, userId, now)
-  return (await newest(db, userId)) !== before
+  return (await newest(db, userId, news)) !== before
 }
 
 /** SQL for whether an entry of the snapshot beats the one that is here. */
@@ -162,11 +169,21 @@ function ruleStatements(userId: string, rules: Snapshot['rules'], restores: bool
   })
 }
 
+/** Marks are written in portions of this size, in which so many characters of a note count as one more mark. */
+const marksAtOnce = 1000
+const noteWeight = 500
+
 /**
  * What was read, the bookmark and the note each have a time of their own, so that none of them undoes another.
  * From a backup, a bookmark or a note that is missing comes back as well.
  */
-function markStatements(userId: string, all: Snapshot['marks'], restores: boolean, now: number) {
+function markStatements(
+  userId: string,
+  { marks: all, readTexts }: Pick<Snapshot, 'marks' | 'readTexts'>,
+  restores: boolean,
+  now: number,
+) {
+  const texts = new Map(readTexts)
   const isBack = (column: string) =>
     restores ? `(marks.${column} IS NULL AND excluded.${column} IS NOT NULL)` : '0'
   const wins = (column: string, time: string) =>
@@ -177,18 +194,26 @@ function markStatements(userId: string, all: Snapshot['marks'], restores: boolea
   const noteText = `CASE WHEN ${winsNote} THEN excluded.note ELSE marks.note END`
   const changedAt = (column: string, time: string) =>
     `${time} = max(excluded.${time}, marks.${time} + ${isBack(column)})`
+  // Someone who read it on a device that knew of no edit read the text of that time. Marking it as read is no reading.
+  // The other device may have learned only later that there is another text than the one that was read there.
+  const isTextNews = `(excluded.text_at IS NOT NULL AND CASE WHEN marks.text_at IS NULL
+    THEN excluded.updated_at >= marks.updated_at ELSE excluded.text_at > marks.text_at END)`
+  const readText = `CASE WHEN ${isTextNews} THEN excluded.text_at
+    WHEN excluded.updated_at <= marks.updated_at OR excluded.text_at IS NOT NULL THEN marks.text_at
+    WHEN excluded.opened_at IS NULL OR excluded.seconds <= marks.seconds THEN ${sameTextAt} END`
   const sql = `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at, note,
-    bookmark_changed_at, note_changed_at, saved_at) SELECT ?, ${Array.from({ length: 10 }, (_, index) => `value ->> ${index}`)}
+    bookmark_changed_at, note_changed_at, saved_at, text_at) SELECT ?, ${Array.from({ length: 11 }, (_, index) => `value ->> ${index}`)}
     FROM json_each(?) WHERE true ON CONFLICT (user_id, article_id) DO UPDATE SET
     read = CASE WHEN excluded.updated_at > marks.updated_at THEN excluded.read ELSE marks.read END,
     bookmarked_at = ${bookmark}, note = ${noteText},
     opened_at = coalesce(marks.opened_at, excluded.opened_at), seconds = max(marks.seconds, excluded.seconds),
+    ${rememberKnown}, text_at = ${readText},
     saved_at = CASE WHEN marks.bookmarked_at IS ${bookmark} AND marks.note IS ${noteText} THEN marks.saved_at
       WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN NULL ELSE ? END,
     muted = CASE WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN marks.muted ELSE 0 END,
     updated_at = max(excluded.updated_at, marks.updated_at),
     ${changedAt('bookmarked_at', 'bookmark_changed_at')}, ${changedAt('note', 'note_changed_at')}
-    WHERE excluded.updated_at > marks.updated_at OR ${winsBookmark} OR ${winsNote}`
+    WHERE excluded.updated_at > marks.updated_at OR ${isTextNews} OR ${winsBookmark} OR ${winsNote}`
   const rows = all.map(
     ([
       articleId,
@@ -212,6 +237,7 @@ function markStatements(userId: string, all: Snapshot['marks'], restores: boolea
       noteChangedAt,
       // The time of its arrival, so a folder on this device does not miss what was saved on another one.
       bookmarkedAt !== null || note !== null ? now : null,
+      texts.get(articleId) ?? null,
     ],
   )
   // A person has tens of thousands of them, so many go in one statement. Cloudflare takes 8 MB, and a note can be long.
@@ -247,11 +273,15 @@ async function bookmarkStatements(
     const { id } = saved
     const original = realId(id)
     // Where the feed brought only a teaser, the text that was saved is the better one.
-    if (isAlone && saved.words >= teaserWords && !here.get(original)?.isLong)
+    if (isAlone && saved.words >= teaserWords && here.get(original)?.isLong === 0) {
+      // It may be from before an edit that this device has noticed.
       add(
-        `UPDATE articles SET full_content = ?, full_outdated = 1 WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
-        [saved.content, original],
+        `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
+          WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
+        [saved.content, saved.words, original],
       )
+      statements.push(indexAgainStatement(original, htmlToText(saved.content)))
+    }
     if (here.get(id)?.isFound) continue
     await breathe()
     let source = feedId(saved.feedUrl)
@@ -328,7 +358,8 @@ async function aiTextStatements(
       content_is_start, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
       content_is_start = CASE WHEN content IS NULL THEN excluded.content_is_start ELSE content_is_start END,
       content = coalesce(content, excluded.content), content_model = coalesce(content_model, excluded.content_model),
-      content_prompt = coalesce(content_prompt, excluded.content_prompt)`,
+      content_prompt = coalesce(content_prompt, excluded.content_prompt),
+      created_at = max(created_at, excluded.created_at)`,
       params: [
         userId,
         text.id,
@@ -421,6 +452,15 @@ async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
 }
 
 /**
+ * Most of a whole snapshot is here already, and finding that out takes less than merging it. Bookmarks stay, because
+ * the app may have been closed before one was in the search index.
+ */
+async function withoutKnown(db: Db, userId: string, sent: Snapshot, now: number) {
+  const here = await takeSnapshot(db, userId, now, undefined, (id) => id)
+  return { ...without(sent, namesOf(here)), bookmarks: sent.bookmarks }
+}
+
+/**
  * Articles that no feed of this server brought are one person's word, and their ids can be guessed. Everyone gets a
  * copy of their own, so nobody writes into the bookmarks of others.
  */
@@ -434,12 +474,27 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
     )
     for (const { id } of rows) known.add(id)
   }
-  const own = await db.all<{ id: string }>(
-    "SELECT article_id AS id FROM marks WHERE user_id = ? AND article_id LIKE '%~%'",
-    [userId],
+  const own = await Promise.all(
+    articlesOf(snapshot).map((articles) =>
+      db.all<{ id: string }>(
+        'SELECT article_id AS id FROM marks WHERE user_id = ? AND article_id IN (SELECT value || ? FROM json_each(?))',
+        [userId, copyId('', userId), articles],
+      ),
+    ),
   )
-  const copies = new Map(own.map(({ id }) => [realId(id), id]))
-  for (const { id } of snapshot.bookmarks) if (!known.has(id)) copies.set(id, copyId(id, userId))
+  const copies = new Map(own.flat().map(({ id }) => [realId(id), id]))
+  const fresh = snapshot.bookmarks.filter(({ id }) => !known.has(id) && !copies.has(id))
+  for (const { id } of fresh) copies.set(id, copyId(id, userId))
+  // What came before the bookmark belongs to the copy as well.
+  await runAll(
+    db,
+    fresh.flatMap(({ id }) =>
+      ['marks', 'ai_texts', 'versions'].map((table) => ({
+        sql: `UPDATE OR IGNORE ${table} SET article_id = ? WHERE user_id = ? AND article_id = ?`,
+        params: [copyId(id, userId), userId, id],
+      })),
+    ),
+  )
   // Nobody gets at the copies of others by naming them.
   const isForeign = (id: string) => id !== realId(id)
   const idHere = (id: string) => copies.get(id) ?? id
@@ -451,6 +506,8 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
       .filter(([id]) => !isForeign(id))
       .map(([id, ...rest]) => [idHere(id), ...rest]),
     bookmarks: translate(snapshot.bookmarks),
+    versions: translate(snapshot.versions ?? []),
+    readTexts: snapshot.readTexts?.map(([id, at]) => [idHere(id), at]),
     aiTexts: translate(snapshot.aiTexts),
   }
 }
@@ -458,29 +515,52 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
 /** A feed nobody can subscribe to, because no command takes such an address. It holds one person's bookmarks until the real feed brings those articles. */
 const privateFeed = (url: string, userId: string) => `${url}#only-${userId}`
 
-/** Changes whenever something personal changes, or a bookmarked article arrives after its mark. */
-async function newest(db: Db, userId: string): Promise<string> {
-  const tables = {
+/** Cloudflare takes 2 MB for one value. */
+const idsAtOnce = 20_000
+
+/** The ids of all articles that a snapshot says something about, as JSON. */
+const articlesOf = ({ marks, bookmarks, versions = [], aiTexts }: Snapshot) =>
+  chunk(
+    [...marks.map(([id]) => id), ...[...bookmarks, ...versions, ...aiTexts].map(({ id }) => id)],
+    idsAtOnce,
+  ).map((ids) => JSON.stringify(ids))
+
+/**
+ * Changes whenever something changes that the snapshot has a say in, or when a bookmarked article arrives after its
+ * mark. Marks and texts of other articles are left out, because there can be tens of thousands.
+ */
+async function newest(db: Db, userId: string, snapshot: Snapshot): Promise<string> {
+  const state = (tables: Record<string, string>, condition = '') =>
+    Object.entries(tables)
+      .map(
+        ([table, time]) =>
+          `(SELECT count(*) || ':' || ifnull(sum(${time}), 0) FROM ${table} WHERE user_id = ?${condition})`,
+      )
+      .join(" || ' ' || ")
+  const short = {
     folders: 'updated_at',
     subscriptions: 'updated_at + folder_changed_at + title_changed_at + options_changed_at',
     settings: 'updated_at',
     rules: 'updated_at',
-    marks: 'updated_at + bookmark_changed_at + note_changed_at',
     summaries: 'created_at',
-    ai_texts: 'created_at',
   }
-  const [row] = await db.all<{ state: string }>(
-    `SELECT ${Object.entries(tables)
-      .map(
-        ([table, column]) =>
-          `(SELECT count(*) || ':' || ifnull(sum(${column}), 0) FROM ${table}
-            ${table === 'marks' ? 'INDEXED BY marks_changed' : ''} WHERE user_id = ?)`,
-      )
-      .join(
-        " || ' ' || ",
-      )} || ' ' || (SELECT count(*) FROM marks m JOIN articles a ON a.id = m.article_id
-        WHERE m.user_id = ? AND m.saved_at IS NOT NULL) AS state`,
-    [...Object.keys(tables), 'saved articles'].map(() => userId),
-  )
-  return row?.state ?? ''
+  const long = {
+    marks: 'updated_at + bookmark_changed_at + note_changed_at',
+    ai_texts: 'created_at',
+    versions: 'at + ifnull(back_at, 0)',
+  }
+  const ids = 'IN (SELECT value FROM json_each(?))'
+  const rows = await Promise.all([
+    db.all(
+      `SELECT ${state(short)} AS state`,
+      Object.keys(short).map(() => userId),
+    ),
+    ...articlesOf(snapshot).map((articles) =>
+      db.all(
+        `SELECT ${state(long, ` AND article_id ${ids}`)} || ' ' || (SELECT count(*) FROM articles WHERE id ${ids}) AS state`,
+        [...Object.keys(long).flatMap(() => [userId, articles]), articles],
+      ),
+    ),
+  ])
+  return JSON.stringify(rows)
 }

@@ -1,8 +1,9 @@
 # Development
 
-You need Node 22.13 or newer and pnpm.
+You need Node 22.19 or newer and pnpm 12. Newer versions of pnpm 10 and of Corepack fetch it by themselves, older ones fail or change `pnpm-lock.yaml`.
 
 ```sh
+npm install --global pnpm@12     # once
 pnpm install
 pnpm demo     # the web app with invented news, no server
 pnpm dev      # the web app with a real server
@@ -20,7 +21,7 @@ pnpm dev      # the web app with a real server
 ## How it is built
 
 ```
-packages/core     the engine: feeds, search, rules, summaries, AI, sync, Markdown
+packages/core     the engine: feeds, search, alerts and filters, summaries, AI, sync, Markdown
 packages/app      the logic of the screens: data, language, lists, reading aloud
 packages/themes   colors, sounds and pictures of the five themes
 apps/web          React and Tailwind
@@ -32,11 +33,21 @@ apps/desktop      Tauri around the web app, for Linux, Android and the first try
 
 **The engine has a thread of its own.** Reading a hundred feeds keeps a processor busy for a while, and the app has to answer every tap in the meantime. So the apps run the engine in a worker ([`desktop-engine.ts`](../apps/web/src/client/desktop-engine.ts)), and [`apart.ts`](../packages/core/src/apart.ts) carries questions and answers between the two. Long work in the engine also calls [`breathe`](../packages/core/src/breathe.ts) between its steps, so that a question in between does not have to wait either.
 
+**News come at the right moment.** [`rhythm.ts`](../packages/core/src/rhythm.ts) decides when to visit a feed again: when it usually has news, but not more often than its website wants. Websites with a hub tell the server themselves, see [`hubs.ts`](../apps/server/src/hubs.ts). On the free plan of Cloudflare, each visit costs one of the 100,000 rows that may be written in a day, and 15 feeds are visited per minute.
+
 **One list of commands.** Everything the app can do is a [command](../packages/core/src/commands) with a description, an input and an effect (`read`, `write` or `danger`). The screens, the HTTP API, MCP, plugins and the assistant all use the same list, so a new command works everywhere at once.
 
 **The assistant knows the screens.** [`about.ts`](../packages/core/src/ai/about.ts) tells it where everything is. Whoever adds, moves or renames a page or button changes its line there too. A test fails when a name or page in it is no longer on the screen, or when a page of the settings is missing. [AGENTS.md](../AGENTS.md) says what belongs in there.
 
 **Themes are layouts.** A theme in `apps/web/src/themes` decides how Home looks, not only its colors. The rest of the app is built from shared parts.
+
+## Online demo
+
+The demo is the web app with the engine and two weeks of [invented news](../apps/web/src/client/demo) in the browser. At the end of its [check](../.github/workflows/check.yml), every push to main puts it on GitHub Pages. For that, "GitHub Actions" has to be chosen once as the source under Settings, Pages of the repository. Until then, nothing goes online.
+
+What visitors change is kept in their own browser, as one file in IndexedDB, and can be reset under Settings, Demo. Between two visits, the time of this file stands still, so its news does not get old. When the invented news or its photos change, a kept demo begins anew and takes only its settings along. After any other change it goes on, and the engine brings an older file up to date like any other database.
+
+`?theme=station` in the address starts with another theme, and `?empty` shows the first start of the app.
 
 ## Linux app
 
