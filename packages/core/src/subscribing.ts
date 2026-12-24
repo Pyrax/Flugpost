@@ -3,6 +3,7 @@ import { chunk, marks, runAll, type Statement } from './db.ts'
 import { completeUrl } from './feed/discover.ts'
 import { isPage, pageMark } from './feed/page.ts'
 import { feedId, hostOf } from './feed/parse.ts'
+import { applyMutes } from './muting.ts'
 import { startAnew } from './prune.ts'
 import { markOldRead } from './refresh.ts'
 import { addedTime } from './snapshot.ts'
@@ -95,7 +96,10 @@ function statementsFor(userId: string, id: string, feed: NewFeed, time: number):
   ]
 }
 
-/** On a server, others may have followed a feed for long. What it brought them is not all new for this person. */
+/**
+ * On a server, others may have followed a feed for long. What it brought them is not all new for this person, and their
+ * filters have not seen it.
+ */
 export async function startCalmly(context: Context, ids: string[]): Promise<void> {
   for (const part of chunk(ids)) {
     const visited = await context.db.all<{ id: string }>(
@@ -104,4 +108,5 @@ export async function startCalmly(context: Context, ids: string[]): Promise<void
     )
     for (const { id } of visited) await markOldRead(context, id, context.userId)
   }
+  await applyMutes(context)
 }

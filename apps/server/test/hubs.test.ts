@@ -457,7 +457,7 @@ it('believes only the hub that the website names now', async () => {
 })
 
 it('asks again after a new address, and when someone comes back', async () => {
-  const { client, engine, verify, tell, asked, pass, createEverything, wishFor } = await open()
+  const { client, verify, tell, asked, pass, createEverything, wishFor } = await open()
   await verify(site)
   await verify(other)
   const { feeds } = await client.call('feeds.list', {})

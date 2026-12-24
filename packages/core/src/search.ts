@@ -1,3 +1,4 @@
+import { hasDense } from './content/dense.ts'
 import { beginning } from './content/text.ts'
 import type { Put, Statement } from './db.ts'
 
@@ -68,13 +69,24 @@ const otherNames: Record<string, string> = { feed: 'site', intitle: 'title' }
 
 const days: Record<string, number> = { today: 0, yesterday: 1, week: 7, month: 30, year: 365 }
 
-/** A date such as 2026-12-01, or a word such as yesterday. */
-function dayOf(text: string): number {
+/**
+ * When the day begins that a date such as 2026-12-01 or 1.12.2026 means, a month such as 2026-12, or a word such as
+ * yesterday. JavaScript would take 1.12.2026 for the 12th of January, and 2026-12-01 for a day in London.
+ */
+export function dayOf(text: string): number {
   const back = days[text.toLowerCase()]
-  if (back === undefined) return Date.parse(text)
-  const day = new Date()
-  day.setHours(0, 0, 0, 0)
-  return day.getTime() - back * 86_400_000
+  if (back !== undefined) {
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime()
+  }
+  // Programs and assistants write the time as well.
+  if (/^\d{4}-\d\d-\d\dT/.test(text)) return Date.parse(text)
+  const date = text.replace(/^(\d\d?)\.(\d\d?)\.(\d{4})$/, '$3-$2-$1')
+  if (!/^\d{4}(?:-\d\d?){0,2}$/.test(date)) return Number.NaN
+  const [year = 0, month = 1, day = 1] = date.split('-').map(Number)
+  const start = new Date(year, month - 1, day)
+  // The 31st of November would be in December.
+  return start.getMonth() === month - 1 ? start.getTime() : Number.NaN
 }
 
 /** Whether a search can only find what the person kept. That stays, also after its feed is gone. */
@@ -100,6 +112,14 @@ export function searchSql(input: string, userId: string, put: Put, a: string, m:
   return groups.map((group) => `(${group.map(sqlOf).join(' OR ')})`).join(' AND ')
 }
 
+/** SQLite only knows from A to Z which capital belongs to which small letter. With any other, it looks for each way. */
+function waysToWrite(text: string): string[] {
+  const small = text.replace(/\P{ASCII}/gu, (letter) => letter.toLowerCase())
+  const inCapitals = text.replace(/\P{ASCII}/gu, (letter) => letter.toUpperCase())
+  const withCapitals = small.replace(/(?<!\p{L})\P{ASCII}/gu, (letter) => letter.toUpperCase())
+  return [...new Set([text, small, inCapitals, withCapitals])]
+}
+
 function termSql(
   { field, text }: Term,
   isUnfinished: boolean,
@@ -112,9 +132,14 @@ function termSql(
   const words = text.match(/[\p{L}\p{N}]+/gu) ?? []
   const phrase = `"${words.join(' ')}"${isUnfinished ? '*' : ''}`
   // The index knows only letters and digits, so C++, C# and emoji are looked up in the text itself.
-  const hasSigns = words.length === 0 || /[\p{L}\p{N}][+#]/u.test(text)
+  const hasSigns = /[\p{L}\p{N}][+#]/u.test(text)
+  // It takes a whole sentence without spaces for one word, so it does not help to find what stands inside.
+  const isUnknown = words.length === 0 || hasDense(text)
 
-  const like = (what: string, pattern: string) => `${what} LIKE ${put(pattern)} ESCAPE '\\'`
+  const like = (what: string, pattern: string) =>
+    `(${waysToWrite(pattern)
+      .map((way) => `${what} LIKE ${put(way)} ESCAPE '\\'`)
+      .join(' OR ')})`
   const inFullText = (query: string) =>
     `+${a}.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ${put(query)})`
   const inAiText = (what: string) =>
@@ -122,7 +147,7 @@ function termSql(
   const outlet = 'coalesce(x.title, f.title)'
   const inOutlet = () =>
     `+${a}.feed_id IN (SELECT f.id FROM feeds f LEFT JOIN subscriptions x ON x.feed_id = f.id AND x.user_id = ${put(userId)}
-      WHERE ${like(outlet, `${part}%`)} OR ${like(outlet, `% ${part}%`)}
+      WHERE ${like(outlet, `${isUnknown ? '%' : ''}${part}%`)} OR ${like(outlet, `% ${part}%`)}
       OR ${like('f.site_url', `%//${text.includes('.') ? '%' : ''}${part}%`)})`
 
   switch (field) {
@@ -130,8 +155,7 @@ function termSql(
       return `+${a}.feed_id IN (SELECT y.feed_id FROM subscriptions y JOIN folders g ON g.id = y.folder_id
         WHERE y.user_id = ${put(userId)} AND y.deleted = 0 AND ${like('g.name', `%${part}%`)})`
     case 'title':
-      if (hasSigns) return like(`${a}.title`, `%${part}%`)
-      return `(${inFullText(`title : ${phrase}`)} OR ${inAiText('title')})`
+      return `(${hasSigns || isUnknown ? like(`${a}.title`, `%${part}%`) : inFullText(`title : ${phrase}`)} OR ${inAiText('title')})`
     case 'site':
       return inOutlet()
     case 'author':
@@ -153,10 +177,10 @@ function termSql(
       return `${a}.published_at ${field === 'after' ? '>=' : '<'} ${put(time)}`
     }
   }
-  const whole = `(${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content)`
-  if (words.length === 0) return `(${like(whole, `%${part}%`)})`
-  if (hasSigns) return `(${inFullText(`"${words.join(' ')}"`)} AND ${like(whole, `%${part}%`)})`
-  return `(${inFullText(phrase)} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
+  const texts = `${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content || ifnull(${a}.full_content, '')`
+  const inText = () => like(`(${texts})`, `%${part}%`)
+  if (hasSigns && !isUnknown) return `(${inFullText(`"${words.join(' ')}"`)} AND ${inText()})`
+  return `(${isUnknown ? inText() : inFullText(phrase)} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
 }
 
 /**
@@ -173,6 +197,13 @@ export const indexStatement = (
   sql: `INSERT OR REPLACE INTO articles_fts (rowid, title, excerpt, content)
     VALUES (ifnull((SELECT n FROM articles WHERE id = ?), 0), ?, ?, ?)`,
   params: [id, title, excerpt, beginning(text, 50_000)],
+})
+
+/** The same for one that is here already and got its teaser or its whole text later. */
+export const indexAgainStatement = (id: string, text: string): Statement => ({
+  sql: `INSERT OR REPLACE INTO articles_fts (rowid, title, excerpt, content)
+    SELECT n, title, excerpt, ? FROM articles WHERE id = ?`,
+  params: [beginning(text, 50_000), id],
 })
 
 /** The same for one that may not be there, or that has another text there. */

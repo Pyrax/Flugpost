@@ -81,6 +81,7 @@ export interface StoryItem {
   id: string
   feedId: string
   storyId: string
+  url?: string
   terms: Terms
   publishedAt: number
 }
@@ -106,10 +107,18 @@ function compare(a: Terms, b: Terms, weigh: (terms: string[]) => number): number
   )
 }
 
+/**
+ * One article in two feeds of the same outlet, also when its title has too few words to compare. The address alone does
+ * not do, because some feeds have the same one for everything.
+ */
+const articleOf = ({ url, terms }: StoryItem) =>
+  url && terms.title.length > 0 ? `${url} ${terms.title.join(' ')}` : undefined
+
 /** Recent items by the words of their titles. It grows with every feed, so that nothing is sorted in twice. */
 export class Stories {
   private readonly frequency = new Map<string, number>()
   private readonly byTerm = new Map<string, StoryItem[]>()
+  private readonly byArticle = new Map<string, StoryItem>()
   private total = 0
 
   static async of(recent: Iterable<StoryItem>): Promise<Stories> {
@@ -122,11 +131,11 @@ export class Stories {
     return stories
   }
 
-  /** Gives each new item the story of its closest match from another feed, or a story of its own. */
+  /** Gives each new item the story of the same article or its closest match from another feed, or a story of its own. */
   async assign(fresh: StoryItem[]): Promise<void> {
     for (const item of fresh) this.count(item)
     for (const item of fresh.toSorted((a, b) => a.publishedAt - b.publishedAt)) {
-      item.storyId = this.closest(item)?.storyId ?? item.storyId
+      item.storyId = (this.sameArticle(item) ?? this.closest(item))?.storyId ?? item.storyId
       this.remember(item)
       await breathe()
     }
@@ -138,11 +147,18 @@ export class Stories {
   }
 
   private remember(item: StoryItem): void {
+    const article = articleOf(item)
+    if (article) this.byArticle.set(article, item)
     for (const term of item.terms.title) {
       const list = this.byTerm.get(term)
       if (list) list.push(item)
       else this.byTerm.set(term, [item])
     }
+  }
+
+  private sameArticle(item: StoryItem): StoryItem | undefined {
+    const known = this.byArticle.get(articleOf(item) ?? '')
+    return known?.feedId === item.feedId ? undefined : known
   }
 
   private closest(item: StoryItem): StoryItem | undefined {

@@ -7,7 +7,7 @@ import { feedId } from './feed/parse.ts'
 import { copyId, realId } from './id.ts'
 import { namesOf, without } from './parts.ts'
 import { ruleSpec } from './rules.ts'
-import { indexMissingStatement } from './search.ts'
+import { indexAgainStatement, indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
 import { addedTime, isLeftAlone, isPrivate, type Snapshot, takeSnapshot } from './snapshot.ts'
 import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
@@ -273,13 +273,15 @@ async function bookmarkStatements(
     const { id } = saved
     const original = realId(id)
     // Where the feed brought only a teaser, the text that was saved is the better one.
-    if (isAlone && saved.words >= teaserWords && !here.get(original)?.isLong)
+    if (isAlone && saved.words >= teaserWords && here.get(original)?.isLong === 0) {
       // It may be from before an edit that this device has noticed.
       add(
         `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
           WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
         [saved.content, saved.words, original],
       )
+      statements.push(indexAgainStatement(original, htmlToText(saved.content)))
+    }
     if (here.get(id)?.isFound) continue
     await breathe()
     let source = feedId(saved.feedUrl)

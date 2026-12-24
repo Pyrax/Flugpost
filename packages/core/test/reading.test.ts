@@ -148,12 +148,7 @@ test('offers first what most people read', async () => {
 })
 
 test('mutes, bookmarks and alerts, with a daily maximum', async () => {
-  const {
-    client,
-    engine,
-    pages: web,
-    pass,
-  } = await setup({ [alpha]: rss('Alpha', [{ title: 'Start' }]) })
+  const { client, pages: web, pass } = await setup({ [alpha]: rss('Alpha', [{ title: 'Start' }]) })
   await client.call('feeds.add', { url: alpha })
   await client.call('rules.save', { kind: 'mute', name: 'Football', spec: { terms: ['football'] } })
   await client.call('rules.save', { kind: 'save', name: 'Papers', spec: { terms: ['study'] } })
@@ -169,7 +164,7 @@ test('mutes, bookmarks and alerts, with a daily maximum', async () => {
     { title: 'CVE-2 found' },
   ])
   pass(60)
-  await engine.tick()
+  expect(await client.call('feeds.refresh', {})).toMatchObject({ added: 3 })
 
   const { articles } = await client.call('articles.list', {})
   expect(articles.some((article) => article.title === 'Football tonight')).toBe(false)
@@ -179,6 +174,14 @@ test('mutes, bookmarks and alerts, with a daily maximum', async () => {
   const alerts = (await client.call('notices.list', {})).filter(({ kind }) => kind === 'alert')
   expect(alerts.map(({ status }) => status).sort()).toEqual(['held', 'new'])
   expect((await client.call('articles.list', { view: 'alerts' })).articles).toHaveLength(2)
+})
+
+test('an article in two feeds of one outlet is shown once, however short its title is', async () => {
+  const items = ['Endspiel!', '北京大学宣布新的研究计划'].map((title) => ({ title }))
+  const { client } = await setup({ [alpha]: rss('Top', items), [beta]: rss('Sports', items) })
+  for (const url of [alpha, beta]) await client.call('feeds.add', { url })
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ others }) => others.length)).toEqual([1, 1])
 })
 
 test('one story is one alert, and marking alerts as read touches nothing else', async () => {
@@ -514,7 +517,16 @@ test('looks up what a feed leaves out on the website, once', async () => {
   }
   const { engine, client, requests, pass } = await setup(web)
   await client.call('feeds.add', { url: feed })
+  const { id } = await client.call('rules.save', {
+    kind: 'mute',
+    name: 'About',
+    spec: { terms: ['about'] },
+  })
   await engine.tick()
+  // What was looked up counts for rules and for a search.
+  expect((await client.call('articles.list', { query: 'about' })).articles).toHaveLength(0)
+  expect(await client.call('rules.remove', { id })).toEqual({ hidden: 0, back: 1 })
+  expect((await client.call('articles.list', { query: 'about' })).articles).toHaveLength(1)
   const { articles } = await client.call('articles.list', {})
   expect(articles.map(({ title, excerpt, imageUrl }) => [title, excerpt, imageUrl])).toEqual([
     ['One', 'About one & more', 'https://site.example/one.jpg?a=1&b=2'],
@@ -579,6 +591,30 @@ test('asks every minute what to look up without going through all articles', asy
   )
 })
 
+test('does not tell afterwards what came while notifications were off', async () => {
+  const { client, engine, pages: web, pass } = await setup({ [alpha]: rss('Alpha', []) })
+  await client.call('feeds.add', { url: alpha })
+  const titles: string[] = []
+  const goOn = async (enabled: boolean, title: string, hours: number) => {
+    await client.call('settings.update', { notifications: { enabled } })
+    await engine.tick()
+    titles.push(title)
+    web[alpha] = rss(
+      'Alpha',
+      titles.map((name) => ({ title: name })),
+    )
+    pass(hours * 60)
+    await engine.tick()
+  }
+  await goOn(true, 'One', 24)
+  await goOn(false, 'Two', 12)
+  // At midnight, in the quiet hours. What comes in this night is told in the morning.
+  await goOn(true, 'Three', 2)
+  await goOn(true, 'Four', 10)
+  const news = await client.call('notices.list', {})
+  expect(news.map(({ title }) => title)).toEqual(['2 new articles', '1 new article'])
+})
+
 test('a feed from the web cannot make the app open addresses at home', async () => {
   for (const url of [
     'http://localhost:4400/',
@@ -605,11 +641,53 @@ test('mute rules also count for articles that are already here, and can be taken
     count: 1,
     titles: ['Football tonight'],
   })
+  // A plural finds the singular here too.
+  expect(await client.call('rules.try', { spec: { terms: ['studies'] } })).toMatchObject({
+    count: 1,
+  })
   const { id, hidden } = await client.call('rules.save', { kind: 'mute', name: 'Football', spec })
   expect(hidden).toBe(1)
   expect((await client.call('articles.list', {})).articles).toHaveLength(1)
   expect(await client.call('rules.remove', { id })).toEqual({ hidden: 0, back: 1 })
   expect((await client.call('articles.list', {})).articles).toHaveLength(2)
+})
+
+test('a mute rule for a folder follows the feeds that move', async () => {
+  const { client } = await setup({ [alpha]: rss('Alpha', [{ title: 'One' }]) })
+  const { id } = await client.call('feeds.add', { url: alpha })
+  const loud = await client.call('folders.add', { name: 'Loud' })
+  const rule = { kind: 'mute' as const, name: 'Loud', spec: { folders: [loud.id] } }
+  await client.call('rules.save', rule)
+  const count = async () => (await client.call('feeds.list', {})).unread
+  expect(await count()).toBe(1)
+  await client.call('feeds.update', { id, folderId: loud.id })
+  expect(await count()).toBe(0)
+  await client.call('feeds.move', { ids: [id], folder: '' })
+  expect(await count()).toBe(1)
+  await client.call('feeds.move', { ids: [id], folder: 'Loud' })
+  expect(await count()).toBe(0)
+  await client.call('folders.remove', { id: loud.id })
+  expect(await count()).toBe(1)
+})
+
+test('a feed that comes back follows the rules of today', async () => {
+  const { client, engine } = await setup({ [alpha]: rss('Alpha', [{ title: 'One' }]) })
+  const rule = { kind: 'mute' as const, name: 'Ones', spec: { terms: ['one'] } }
+  const { id } = await client.call('feeds.add', { url: alpha })
+  const count = async (one = client) => (await one.call('feeds.list', {})).unread
+  await client.call('feeds.remove', { id })
+  const { id: ruleId } = await client.call('rules.save', rule)
+  await client.call('feeds.restore', { id })
+  expect(await count()).toBe(0)
+  await client.call('feeds.setAside', { id })
+  await client.call('rules.remove', { id: ruleId })
+  await client.call('feeds.restore', { id })
+  expect(await count()).toBe(1)
+  // For someone else on the same server, it was never away, and still brings old articles.
+  const other = engine.client('ada', 'member')
+  await other.call('rules.save', rule)
+  await other.call('feeds.add', { url: alpha })
+  expect(await count(other)).toBe(0)
 })
 
 test('each mute rule looks only where it should', async () => {
@@ -685,6 +763,10 @@ test('searches in texts and outlets, with exceptions and filters', async () => {
   expect(await search('python OR rust')).toEqual(['Rust', 'Python'])
   expect(await search('"new language"')).toEqual(['Rust'])
   expect(await search('site:alpha before:2026-12-22')).toEqual(['Python', 'C++'])
+  expect(await search('site:alpha before:22.12.2026')).toEqual(['Python', 'C++'])
+  expect(await search('site:alpha before:2026-12-22T00:00:00')).toEqual(['Python', 'C++'])
+  expect(await search('after:12.1.2026 before:2027')).toHaveLength(3)
+  expect(await search('before:31.11.2026 OR after:tuesday')).toEqual([])
   expect(await search('feed:alpha intitle:python')).toEqual(['Python'])
   expect(await search('is:unread nothing')).toEqual([])
   expect(await search('"new lang"')).toEqual([])
@@ -693,6 +775,26 @@ test('searches in texts and outlets, with exceptions and filters', async () => {
   expect(await search('🚀')).toEqual(['C++'])
   expect(await search('folder:code language')).toEqual(['Rust', 'Python'])
   expect(await search('"')).toHaveLength(3)
+})
+
+test('searches in other languages than English', async () => {
+  const { client } = await setup({
+    [alpha]: rss('朝日新聞', [
+      { title: '東京で大雪、交通に影響', text: '<p>AIの時代</p>', age: 1 },
+      { title: '北京大学宣布新的研究计划', age: 2 },
+    ]),
+    [beta]: rss('Über Österreich', [{ title: 'Die Alm', age: 3 }]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  await client.call('feeds.add', { url: beta, folder: 'Örtliches' })
+  const search = async (query: string) =>
+    (await client.call('articles.list', { query })).articles.map(({ title }) => title.slice(0, 2))
+  expect(await search('大雪')).toEqual(['東京'])
+  expect(await search('title:交通 時代')).toEqual(['東京'])
+  expect(await search('研究 -大雪')).toEqual(['北京'])
+  expect(await search('新聞')).toEqual(['東京', '北京'])
+  for (const query of ['site:über', 'österreich', 'folder:örtl', 'site:"ÜBER ÖSTERREICH"'])
+    expect(await search(query), query).toEqual(['Di'])
 })
 
 test('shows what was bookmarked last at the top, on every page of the list', async () => {
@@ -769,6 +871,8 @@ test('finds notes and bookmarks after their feed is gone, and marks only what so
   const titles = async (query: string) =>
     (await client.call('articles.list', { query })).articles.map(({ title }) => title)
   expect(await titles('has:note')).toEqual(['Old recipe for bread'])
+  const [kept] = (await client.call('articles.list', { query: 'has:note' })).articles
+  expect(kept?.feedTitle).toBe('Alpha')
   expect(await titles('')).toEqual([])
 
   const other = engine.client('ada', 'member')
@@ -791,18 +895,28 @@ test('puts the product in front of a bare version, and never opens the private f
 })
 
 test('a rule reaches every article, however many there are', async () => {
-  const { client } = await setup({
-    [alpha]: rss('Alpha', [
-      ...Array.from({ length: 4500 }, (_, index) => ({ title: `Story ${index}`, age: 1 })),
-      { title: 'Celebrity gossip', age: 300 },
-    ]),
+  const { client } = await setup(
+    {
+      [alpha]: rss('Alpha', [
+        ...Array.from({ length: 4500 }, (_, index) => ({ title: `Story ${index}`, age: 1 })),
+        { title: 'Celebrity gossip', age: 300 },
+        { title: '東京で大雪', age: 301 },
+      ]),
+    },
+    { kind: 'phone' },
+  )
+  const { id } = await client.call('feeds.add', { url: alpha })
+  const old = async () =>
+    (await client.call('articles.list', { query: 'gossip OR 大雪' })).articles.length
+  expect(await old()).toBe(2)
+  const rule = { kind: 'mute', name: 'Old', spec: { terms: ['gossip', '大雪'] } } as const
+  const { id: ruleId } = await client.call('rules.save', rule)
+  expect(await old()).toBe(0)
+  const everything = await client.call('rules.save', {
+    id: ruleId,
+    spec: { terms: [], feeds: [id] },
   })
-  await client.call('feeds.add', { url: alpha })
-  const gossip = async () =>
-    (await client.call('articles.list', { query: 'gossip' })).articles.length
-  expect(await gossip()).toBe(1)
-  await client.call('rules.save', { kind: 'mute', name: 'Gossip', spec: { terms: ['gossip'] } })
-  expect(await gossip()).toBe(0)
+  expect(everything.hidden).toBe(4500)
 })
 
 test('lists what was saved lately, and understands words in a search', async () => {
@@ -841,7 +955,9 @@ test('keeps the whole text of an article when its feed changes and the website i
   const loaded = await client.call('articles.loadFull', { id })
   expect(loaded).toMatchObject({ full: true, teaser: '<p>Points: 1</p>', minutes: 1 })
   expect(await client.call('articles.get', { id })).toMatchObject({ teaser: '<p>Points: 1</p>' })
-  expect((await client.call('articles.list', {})).articles[0]?.minutes).toBe(1)
+  const found = async (query: string) =>
+    (await client.call('articles.list', { query })).articles.map(({ minutes }) => minutes)
+  expect(await found('first version')).toEqual([1])
 
   // A counter that went up says nothing about the article.
   pages[alpha] = rss('Alpha', [{ title: 'One', text: 'Points: 2' }])
@@ -859,6 +975,7 @@ test('keeps the whole text of an article when its feed changes and the website i
   const later = await client.call('articles.get', { id })
   expect(later).toMatchObject({ full: false, excerpt: 'It has been corrected.' })
   expect(later.content).toContain('First version')
+  expect(await found('first version')).toHaveLength(1)
 
   // The website is asked again and wins as soon as it answers.
   pages[link] = whole('Second version')
