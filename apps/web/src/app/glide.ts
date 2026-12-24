@@ -152,9 +152,7 @@ export async function glide(
   const goal = () => look(photoOf(isOpening), from?.image)
   const near = goal()
   const flight = from && near && lift(from)
-  // Only one of them is on the screen.
-  const hidden = flight ? [from.image, near.image] : []
-  for (const image of hidden) image.style.visibility = 'hidden'
+  const originals = flight ? [from.image, near.image] : []
 
   let isOver = false
   const end = () => {
@@ -163,7 +161,7 @@ export async function glide(
     settle = () => {}
     removeEventListener('touchstart', end)
     flushSync(() => homeStays.set(false))
-    for (const image of hidden) image.style.removeProperty('visibility')
+    for (const image of originals) image.style.removeProperty('visibility')
     for (const fade of fades) fade?.cancel()
     delete root.dataset.glide
     old?.page.remove()
@@ -173,10 +171,12 @@ export async function glide(
   }
   settle = end
   addEventListener('touchstart', end, { passive: true })
-  await drawn()
+  await Promise.allSettled([drawn(), flight?.photo.decode()])
   if (isOver) return
   // By now, the page is where it was before.
   const to = goal()
+  // The one in flight covers the other two now, so nobody sees them go.
+  for (const image of originals) image.style.visibility = 'hidden'
   const duration = Number.parseFloat(getComputedStyle(root).getPropertyValue('--fly')) || 380
   for (const fade of fades) fade?.play()
   const flown = to && flight?.fly(to, { duration, easing: ease, fill: 'both' })
