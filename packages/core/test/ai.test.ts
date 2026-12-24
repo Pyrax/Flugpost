@@ -216,6 +216,10 @@ test('asks the models of Cloudflare each in their own way', async () => {
   }
   await client.call('ai.assign', { role: 'texts', connection: id })
   expect((await client.call('ai.state', {})).own.roles.texts?.model).toBe(gemma)
+  // Without a connection, nothing does this job, and the others go on.
+  await client.call('ai.assign', { role: 'texts' })
+  const { roles } = (await client.call('ai.state', {})).own
+  expect(Object.keys(roles).sort()).toEqual(['chat', 'decisions'])
 })
 
 test('tells when an AI sends nothing usable, and does not pay for it again', async () => {

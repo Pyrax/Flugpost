@@ -484,6 +484,24 @@ test('signs people in and forgets old sessions with a new password', async () =>
   expect(await readSession(system, token)).toBeUndefined()
 })
 
+test('a browser stays signed in while it is used, and an invitation ends on its day', async () => {
+  const { engine, pass } = await setup()
+  const { system } = engine
+  const id = await createUser(system, { name: 'Ada', role: 'member' })
+  const browser = await createSession(system, id, 'web', 'Browser')
+  const invitation = await createSession(system, id, 'invite', 'Invitation')
+  const day = 24 * 60
+  pass(6 * day)
+  expect(await readSession(system, invitation)).toMatchObject({ kind: 'invite' })
+  expect(await readSession(system, browser)).toMatchObject({ kind: 'web' })
+  pass(2 * day)
+  expect(await readSession(system, invitation)).toBeUndefined()
+  pass(87 * day)
+  expect(await readSession(system, browser)).toMatchObject({ kind: 'web' })
+  pass(91 * day)
+  expect(await readSession(system, browser)).toBeUndefined()
+})
+
 test('nobody writes into the bookmarks of someone else through sync', async () => {
   const { engine, pages: web } = await setup(pages())
   const people = await Promise.all(
