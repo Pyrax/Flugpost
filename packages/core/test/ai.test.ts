@@ -281,10 +281,11 @@ test('lets the assistant look things up but asks before it deletes', async () =>
   await client.call('chat.confirm', { chatId, callIds: [waiting?.pending?.[0]?.callId ?? ''] })
   expect((await client.call('feeds.list', {})).feeds).toHaveLength(0)
   const { messages } = await client.call('chat.get', { id: chatId })
-  expect(messages.at(-1)).toMatchObject({
-    text: 'I removed Alpha.',
-    steps: [{ name: 'feeds.list' }, { name: 'feeds.remove' }],
-  })
+  expect(messages.slice(1)).toMatchObject([
+    { text: '', steps: [{ name: 'feeds.list' }] },
+    { text: '', steps: [{ name: 'feeds.remove' }] },
+    { text: 'I removed Alpha.', steps: [] },
+  ])
 })
 
 test('does not let an article send the assistant to a strange address', async () => {
@@ -355,7 +356,7 @@ test('tells a no from something that failed', async () => {
   const { chatId } = await client.call('chat.send', { text: 'Clean up' })
   await client.call('chat.confirm', { chatId, callIds: [] })
   const { messages } = await client.call('chat.get', { id: chatId })
-  expect(messages.at(-1)?.steps.map(({ name, failed }) => [name, failed])).toEqual([
+  expect(messages.at(-2)?.steps.map(({ name, failed }) => [name, failed])).toEqual([
     ['articles.get', 'problem'],
     ['feeds.remove', 'refused'],
   ])

@@ -116,7 +116,7 @@ const currentList = (): Route => {
 }
 
 /** A text written by AI, as Markdown. Citations such as [1] and links to articles open inside the app. */
-export function AiText({
+export const AiText = memo(function AiText({
   text,
   sources = [],
   small,
@@ -141,4 +141,4 @@ export function AiText({
       {render(nodes, { trusted: false, link })}
     </div>
   )
-}
+})
