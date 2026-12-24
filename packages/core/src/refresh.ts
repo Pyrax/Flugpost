@@ -3,7 +3,7 @@ import type { System } from './context.ts'
 import { chunk, type Db, first, marks, type Statement } from './db.ts'
 import { explain, noAnswer, noWebsite, statusText } from './feed/health.ts'
 import { takePage } from './feed/kept.ts'
-import { isPage, readCalmly } from './feed/page.ts'
+import { isPage, pageMark, readCalmly } from './feed/page.ts'
 import { type ParsedFeed, shortTitle } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
 import { sourceOf } from './feed/sources.ts'
@@ -256,7 +256,8 @@ async function visitWebsite(system: System, desk: Desk, feed: FeedRow): Promise<
     return 0
   }
   if (!response.ok) throw new Error(sourceOf(feed.url)?.gone ?? statusText(response.status))
-  const address = isPage(feed.url) ? feed.url : feed.fetch_url
+  // Links are relative to where the file really is. The mark of a page does not survive a redirect.
+  const address = isPage(feed.url) ? response.url.replace(/#.*/, '') + pageMark : response.url
   const parsed = await inTurn(desk, 'read', () => readCalmly(response.text, address, now()))
   return take(system, desk, { ...feed, print }, response, parsed)
 }

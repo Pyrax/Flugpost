@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { explain, isGone } from '../src/feed/health.ts'
-import { rss, setup, start } from './setup.ts'
+import { redirected, rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -161,16 +161,7 @@ test('goes back to the own address of a feed when the one it moved to is gone', 
   let isMoved = true
   const web = { [moved]: rss('Alpha', [{ title: 'One' }]) }
   const { client, pages, pass } = await setup(web, {}, (url) =>
-    url === alpha && isMoved
-      ? Promise.resolve({
-          ok: true,
-          status: 200,
-          url: moved,
-          movedTo: moved,
-          text: pages[moved] ?? '',
-          headers: new Headers(),
-        })
-      : undefined,
+    url === alpha && isMoved ? redirected(moved, pages[moved], true) : undefined,
   )
   await client.call('feeds.import', { opml: opml(alpha) })
   await client.call('feeds.refresh', {})

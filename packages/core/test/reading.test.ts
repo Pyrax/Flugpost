@@ -3,7 +3,7 @@ import { mayOpen } from '../src/http.ts'
 import { readOpml } from '../src/opml.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { topicsOf } from '../src/stories.ts'
-import { hasTimes, rss, setup, start } from './setup.ts'
+import { hasTimes, redirected, rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -79,6 +79,25 @@ test('finds the feed behind a website and explains what went wrong', async () =>
     ['Sly', false],
   ])
   expect(articles.find(({ title }) => title === 'Sly')?.imageUrl).toBeNull()
+})
+
+test('follows a redirect at every visit, and reads links from where it leads', async () => {
+  const village = '<h2><a href="news/1234">What the village talks about</a></h2>'
+  const page = [1, 2, 3].map((number) => village.replace('1234', `story-${number}`)).join('')
+  const { client } = await setup({}, {}, (url) =>
+    url === alpha
+      ? redirected('https://files.example/feed?key=1', pages()[alpha])
+      : url.startsWith('https://village.example/')
+        ? redirected('https://village.example/de/', page)
+        : undefined,
+  )
+  const { id } = await client.call('feeds.add', { url: alpha })
+  expect((await client.call('feeds.list', {})).feeds[0]?.url).toBe(alpha)
+  await client.call('feeds.remove', { id })
+
+  await client.call('feeds.add', { url: 'village.example' })
+  const { articles } = await client.call('articles.list', {})
+  expect(articles[0]?.url).toBe('https://village.example/de/news/story-1')
 })
 
 test('knows the feeds of sites that hide them', async () => {
