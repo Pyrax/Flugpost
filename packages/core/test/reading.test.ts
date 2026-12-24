@@ -731,7 +731,7 @@ test('Home has the newest summary, and knows whether it was read', async () => {
         '**Trains** led the day. [1][2]\n\n## Travel\n- More [3]',
         model,
         start,
-        start,
+        start + hours * hour,
         start + hours * hour,
       ],
     )
