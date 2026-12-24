@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Context } from './context.ts'
 import { type Db, marks } from './db.ts'
 
 const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 07:30.')
@@ -253,6 +254,15 @@ export const writeValue = (userId: string, key: string, value: unknown, now: num
     ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
   params: [userId, key, JSON.stringify(value), now],
 })
+
+export function saveValue(
+  { db, userId, now }: Pick<Context, 'db' | 'userId' | 'now'>,
+  key: string,
+  value: unknown,
+): Promise<void> {
+  const { sql, params } = writeValue(userId, key, value, now())
+  return db.run(sql, params)
+}
 
 /** Why a step in the background failed the last time, and until when it rests. */
 export interface Trouble {

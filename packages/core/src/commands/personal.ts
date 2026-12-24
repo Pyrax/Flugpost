@@ -5,8 +5,15 @@ import { newId } from '../id.ts'
 import { applyMutes, tryRule } from '../muting.ts'
 import { bringIn } from '../places.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
-import { readSettings, readValue, settingRows, settingsPatch, writeValue } from '../settings.ts'
-import { snapshotSchema, takeSnapshot } from '../snapshot.ts'
+import {
+  readSettings,
+  readValue,
+  saveValue,
+  settingRows,
+  settingsPatch,
+  writeValue,
+} from '../settings.ts'
+import { checkSnapshot, takeSnapshot } from '../snapshot.ts'
 import { sinceOf, type Visit, visitKey } from '../visit.ts'
 
 const day = 86_400_000
@@ -59,12 +66,11 @@ const visit = command({
   summary: 'Record that the app is being used. After a longer break, a new visit starts.',
   effect: 'write',
   input: z.object({}),
-  async run({ db, userId, now }) {
-    const time = now()
-    const current = await readValue<Visit>(db, userId, visitKey)
+  async run(context) {
+    const time = context.now()
+    const current = await readValue<Visit>(context.db, context.userId, visitKey)
     const next: Visit = { since: current && sinceOf(current, time), last: time }
-    const { sql, params } = writeValue(userId, visitKey, next, time)
-    await db.run(sql, params)
+    await saveValue(context, visitKey, next)
     return { since: next.since }
   },
 })
@@ -288,10 +294,9 @@ const importData = command({
   access: 'person',
   input: z.object({ data: z.unknown() }),
   async run(context, { data }) {
-    const snapshot = snapshotSchema.safeParse(data)
-    if (!snapshot.success) throw new UserError('This is not a Flugpost export.')
+    const snapshot = checkSnapshot(data, 'This is not a Flugpost export.')
     const before = await countKept(context)
-    await bringIn(context, snapshot.data, true)
+    await bringIn(context, snapshot, true)
     const after = await countKept(context)
     return { feeds: after.feeds - before.feeds, bookmarks: after.bookmarks - before.bookmarks }
   },
