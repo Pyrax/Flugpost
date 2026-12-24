@@ -219,6 +219,40 @@ test('leaves a whole website alone when it asks for that, also when someone want
   expect(asked()).toBe(9)
 })
 
+test('lets nobody break the rest of a website: no slower visit, no other error, no person', async () => {
+  const names = Array.from({ length: 12 }, (_, index) => `https://tired.example/${index}`)
+  const pages = Object.fromEntries(names.map((url) => [url, rss(url, [{ title: url }])]))
+  const statuses: Record<string, number> = {}
+  const db = openNodeDb(':memory:')
+  const { client, engine, requests, pass } = await setup(
+    pages,
+    {},
+    (url) => {
+      const status = statuses[url]
+      if (!status) return undefined
+      const headers = new Headers(status === 429 ? { 'Retry-After': '7200' } : {})
+      return Promise.resolve({ ok: false, status, url, text: '', headers })
+    },
+    db,
+  )
+  for (const url of names) await client.call('feeds.add', { url })
+  // Some have failed before, some fail now, one hears that it is too much, and the others still get an answer.
+  await db.run("UPDATE feeds SET error = 'It answered with 503.' WHERE rowid > 8")
+  await db.run('UPDATE feeds SET next_fetch_at = ? + rowid', [start])
+  for (const [index, status] of [0, 429, 500, 0, 500].entries())
+    if (status) statuses[names[index] as string] = status
+  pass(24 * 60)
+  await engine.tick()
+  for (const url of names) statuses[url] = 429
+  requests.length = 0
+  for (let minutes = 0; minutes < 110; minutes += 10) {
+    pass(10)
+    await client.call('feeds.refresh', {})
+    await engine.tick()
+  }
+  expect(requests.filter(({ url }) => pages[url])).toEqual([])
+})
+
 test('follows the wish of a website, but not for a whole day when it has a cheap answer', async () => {
   const slow = (minutes: number) => rss('Slow', [{ title: 'One' }], `<ttl>${minutes}</ttl>`)
   const pages = { [feedAt('a')]: slow(600), [feedAt('b')]: slow(600) }

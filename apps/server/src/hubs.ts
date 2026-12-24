@@ -9,7 +9,10 @@ const day = 86_400_000
 
 /** For so long we want to be told, and then ask again. Some hubs forget us earlier. */
 const lease = 10 * day
-const largest = 5_000_000
+/** Some hubs send the whole feed, and no feed may be larger. */
+const largest = 12_000_000
+/** In place of the number of tries for a hub that does not want to tell us anything. */
+const refused = 100
 
 interface Options {
   db: Db
@@ -94,9 +97,18 @@ export async function createHubs({ db, http, url, now = Date.now, wake }: Option
   const seal = createSeal(secret)
 
   let address = await readValue<string>(db, 'server', 'hubs:address')
+  const moveTo = async (next: string) => {
+    // Until now, nobody looked for hubs. So each file is read once more, also when nothing in it is new. For a mailbox
+    // the mark says how far it was read.
+    if (!address)
+      await db.run(
+        'UPDATE feeds SET etag = NULL, last_modified = NULL, print = NULL WHERE hub IS NULL AND mail IS NULL',
+      )
+    address = next
+    await write('hubs:address', next)
+  }
   if (url && url !== address) {
-    address = url
-    await write('hubs:address', url)
+    await moveTo(url)
     // The hubs only know the old address, and some could not even reach that.
     await db.run(
       'UPDATE feeds SET hub_tries = 0, hub_asked_at = NULL, hub_until = NULL WHERE hub IS NOT NULL',
@@ -138,9 +150,7 @@ export async function createHubs({ db, http, url, now = Date.now, wake }: Option
       if (isKnown || !isPublic(origin)) return
       isKnown = true
       // People may use two addresses in turn, and hubs can reach both. So nothing is asked again.
-      if (origin === address) return
-      address = origin
-      await write('hubs:address', origin)
+      if (origin !== address) await moveTo(origin)
     },
   }
 }
@@ -164,8 +174,8 @@ function createDoor(
 
   /** The hub of a feed, if it is still the one that this address was made for. */
   const hubOf = async (id: string, name: string) => {
-    const [hub] = await db.all<Hub & { isFollowed: number }>(
-      `SELECT hub AS url, hub_topic AS topic, EXISTS (SELECT 1 FROM subscriptions WHERE feed_id = feeds.id AND deleted = 0)
+    const [hub] = await db.all<Hub & { tries: number; isFollowed: number }>(
+      `SELECT hub AS url, hub_topic AS topic, hub_tries AS tries, EXISTS (SELECT 1 FROM subscriptions WHERE feed_id = feeds.id AND deleted = 0)
         AS isFollowed FROM feeds WHERE id = ? AND hub IS NOT NULL`,
       [id],
     )
@@ -188,15 +198,13 @@ function createDoor(
     if (mode === 'unsubscribe' && !hub?.isFollowed) return confirm(c)
     if (!hub?.isFollowed || hub.topic !== c.req.query('hub.topic')) return c.body(null, 404)
     if (mode === 'denied') {
-      // It gets asked again after a month.
-      await db.run(
-        'UPDATE feeds SET hub_until = NULL, hub_tries = 6 WHERE id = ? AND (hub_until IS NOT NULL OR hub_tries <> 6)',
-        [id],
-      )
+      if (hub.tries !== refused)
+        await db.run('UPDATE feeds SET hub_until = NULL, hub_tries = ? WHERE id = ?', [refused, id])
       return c.body(null, 200)
     }
     const answer = confirm(c)
-    if (mode !== 'subscribe' || !answer.ok) return c.body(null, 404)
+    // After a no, it is asked again in a month, and only then can it say yes.
+    if (mode !== 'subscribe' || !answer.ok || hub.tries === refused) return c.body(null, 404)
     const promised = (Number(c.req.query('hub.lease_seconds')) || 0) * 1000
     const until = now() + Math.min(lease, Math.max(60 * minute, promised))
     await db.run(
@@ -233,7 +241,7 @@ function createDoor(
     const soon = `max(?1, ifnull(fetched_at, 0) + ${minute}, ifnull(rest_until, 0))`
     const [plan] = await db.all<{ at: number }>(
       `UPDATE feeds SET told_at = ?1, next_fetch_at = min(next_fetch_at, ${soon}) WHERE id = ?2
-        AND (next_fetch_at > ${soon} OR ifnull(told_at, 0) < ?1 - 20000) RETURNING next_fetch_at AS at`,
+        AND (next_fetch_at > ${soon} OR ifnull(told_at, 0) <= ?1 - ${minute}) RETURNING next_fetch_at AS at`,
       [time, id],
     )
     if (plan && plan.at <= time) wake?.()

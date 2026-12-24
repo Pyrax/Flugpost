@@ -140,9 +140,16 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     }
   }
 
+  /** A round that is running does not know what a hub has told since it began. So another one follows it. */
+  let isWaiting = false
   async function fetchNews(): Promise<number> {
-    const added = await refreshDue(system, host.visitsAtOnce)
-    await lookUp()
+    let added = 0
+    do {
+      isWaiting = false
+      added += await refreshDue(system, host.visitsAtOnce)
+      await lookUp()
+      // Cloudflare allows only so many requests in one go.
+    } while (isWaiting && !host.visitsAtOnce)
     return added
   }
 
@@ -156,6 +163,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 
   async function work(): Promise<number> {
+    isWaiting = true
     const added = await once('fetch', fetchNews)
     // Whoever used the shared AI least goes first. What they pay for, the others get for free.
     const users = await db.all<{ user_id: string }>(

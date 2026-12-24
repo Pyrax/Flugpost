@@ -47,7 +47,7 @@ Then set `FLUGPOST_URL=https://news.example.org` and `FLUGPOST_TRUST_PROXY=yes` 
 
 ## How soon new articles arrive
 
-Flugpost learns from the last articles of each feed how often and at what time of day something new comes. It checks busy feeds every five minutes and quiet ones less often, mostly at their usual time. A website that wants to be asked less often gets its wish, up to an hour where it can answer in a few bytes that nothing is new. Settings, Reading, “Check feeds” sets a longer pause for all feeds.
+Flugpost learns from the last articles of each feed how often and at what time of day something new comes. It checks busy feeds every five minutes, or every 15 when a website sends the whole file each time, and quiet ones less often, mostly at their usual time. A website that wants to be asked less often gets its wish, up to an hour where it can answer in a few bytes that nothing is new. Settings, Reading, “Check feeds” sets a longer pause for all feeds.
 
 Some websites tell Flugpost about a new article within moments ([WebSub](https://www.w3.org/TR/websub/)): YouTube, Medium, Vimeo and many blogs. That needs a server that the internet can reach, with its address in `FLUGPOST_URL`. On Cloudflare it works by itself and takes up to a minute. With Tailscale, or Cloudflare Access in front, it does not work. Such a message only makes Flugpost look at the feed, and only if it is signed.
 

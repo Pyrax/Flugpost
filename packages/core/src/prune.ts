@@ -7,9 +7,10 @@ const day = 86_400_000
 
 /** Days that whoever keeps articles the longest wants them for. */
 export async function longestKeep(db: Db): Promise<number> {
-  // Every minute with news asks this. Without a number of days, articles stay for ever.
+  // Every minute with news asks this. With 0 days, articles stay for ever.
   const [row] = await db.all<{ days: number | null }>(
-    "SELECT max(iif(value + 0 = 0, 36500, value + 0)) AS days FROM settings WHERE key = 'keepDays'",
+    `SELECT max(iif(value + 0 = 0, 36500, value + 0)) AS days FROM settings x WHERE key = 'keepDays'
+      AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = x.user_id AND s.deleted = 0)`,
   )
   return Math.max(90, row?.days ?? 0)
 }

@@ -25,7 +25,7 @@ const rss = (address: string, titles: string[], hub = 'http://hub.example/') =>
       )
       .join('')}</channel></rss>`
 
-const rest = () => new Promise((resolve) => setTimeout(resolve, 20))
+const rest = (time = 50) => new Promise((resolve) => setTimeout(resolve, time))
 
 /** A server with its address, two feeds and the hub that both name. */
 async function open(home = news) {
@@ -35,11 +35,16 @@ async function open(home = news) {
     [site]: rss(site, ['One']),
     [other]: rss(other, ['Eins']),
   }
+  /** What happens while a website works on its answer. */
+  const holds: Record<string, () => Promise<void>> = {}
   const visits: string[] = []
   const asked: URLSearchParams[] = []
   const http: Http = async (address, options) => {
     if (options?.method === 'POST') asked.push(new URLSearchParams(options.body))
     else if (address in pages) visits.push(address)
+    await holds[address]?.()
+    if (options?.headers?.['If-None-Match'])
+      return { ok: false, status: 304, url: address, text: '', headers: new Headers() }
     const text = pages[address] ?? ''
     // A number is the status of an error, with the seconds that the website wants to rest.
     const [status = 0, wait] = /^\d+( \d+)?$/.test(text)
@@ -57,9 +62,14 @@ async function open(home = news) {
       return real.all(...question)
     },
   }
+  /** What the last message has started. */
+  let round: Promise<unknown> = Promise.resolve()
   const createEverything = async (url = home) => {
     const engine = await createEngine({ db, http, now, host: { kind: 'server', fetch } })
-    const hubs = await createHubs({ db, http, url, now, wake: () => void engine.tick() })
+    const wake = () => {
+      round = engine.tick()
+    }
+    const hubs = await createHubs({ db, http, url, now, wake })
     engine.system.host.askHub = hubs.ask
     const app = createApp({ engine, hubs, addressOf: () => '203.0.113.5' })
     return { engine, hubs, app }
@@ -100,7 +110,7 @@ async function open(home = news) {
       body,
     })
     // The visit goes on behind the answer.
-    await rest()
+    await Promise.race([round, rest(500)])
     return answer.status
   }
   const planOf = async (address: string) => {
@@ -116,7 +126,21 @@ async function open(home = news) {
   const changes = async () =>
     (await real.all<{ n: number }>('SELECT total_changes() AS n'))[0]?.n ?? 0
   return {
-    ...{ app, engine, hubs, client, pages, visits, asked, wishFor, verify, tell, planOf, titles },
+    ...{
+      app,
+      engine,
+      hubs,
+      client,
+      pages,
+      holds,
+      visits,
+      asked,
+      wishFor,
+      verify,
+      tell,
+      planOf,
+      titles,
+    },
     ...{ changes, db: real, createEverything, questions: () => questions },
     pass: (minutes: number) => {
       time += minutes * minute
@@ -226,7 +250,7 @@ it('takes nothing from anyone but the hub', async () => {
   expect(await tell(site, { secret: wishFor(other).secret })).toBe(202)
   expect(visits).toEqual([])
   expect(await changes()).toBe(before.changes)
-  const large = 'x'.repeat(5_000_001)
+  const large = 'x'.repeat(12_000_001)
   expect(await tell(site, { body: large })).toBe(413)
 
   // Nobody can start or change a subscription that we did not ask for, or make a page out of the answer.
@@ -328,6 +352,54 @@ it('does not let a hub disturb a website that has trouble or wants to rest', asy
   expect(visits).toEqual([])
 })
 
+it('hears a message while something else is going on', async () => {
+  const { verify, tell, pages, visits, pass, planOf, db, engine, holds } = await open()
+  await verify(site)
+  await verify(other)
+  // It was down for days, and comes back during this visit.
+  await db.run('UPDATE feeds SET failures = 7, error = 1 WHERE url = ?', [site])
+  pass(10)
+  pages[site] = '500'
+  holds[site] = () => {
+    delete holds[site]
+    return db.run('UPDATE feeds SET told_at = told_at + 1 WHERE url = ?', [site])
+  }
+  await tell(site)
+  expect((await planOf(site)).minutes).toBe(15)
+
+  // One website takes long. The other one does not have to wait for the next round.
+  let answer = () => {}
+  pages[site] = rss(site, ['Two', 'One'])
+  holds[site] = () =>
+    new Promise<void>((resolve) => {
+      answer = resolve
+    })
+  pass(60)
+  await db.run('UPDATE feeds SET next_fetch_at = next_fetch_at + 36000000 WHERE url = ?', [other])
+  const round = engine.tick()
+  await rest()
+  visits.length = 0
+  await tell(other)
+  expect(visits).toEqual([])
+  answer()
+  await round
+  expect(visits).toEqual([other])
+})
+
+it('looks for hubs once more when the server gets its address later', async () => {
+  const { asked, pass, engine, createEverything, db } = await open('')
+  // All websites say that nothing is new, but only when they were asked before.
+  await db.run('UPDATE feeds SET hub = NULL, hub_topic = NULL, etag = 1')
+  pass(24 * 60)
+  await engine.tick()
+  expect(asked).toEqual([])
+  const next = await createEverything(news)
+  pass(24 * 60)
+  await next.engine.tick()
+  await rest()
+  expect(asked).toHaveLength(2)
+})
+
 it('keeps nothing of a message in memory', async () => {
   const { app, verify, wishFor, tell } = await open()
   await verify(site)
@@ -349,7 +421,7 @@ it('keeps nothing of a message in memory', async () => {
   expect((await post('nothing')).status).toBe(202)
   expect(sent).toBeLessThan(500_000)
   expect((await post(`sha256=${'0'.repeat(64)}`)).status).toBe(413)
-  expect(sent).toBeLessThan(6_000_000)
+  expect(sent).toBeLessThan(13_000_000)
   expect(await tell(site)).toBe(202)
 })
 
@@ -378,7 +450,7 @@ it('believes only the hub that the website names now', async () => {
     pages[site] = rss(site, ['Two', 'One'], `https://victim.example/${hours}`)
     pass(60)
     await engine.tick()
-    await rest()
+    await rest(5)
   }
   expect(wishes().length).toBeGreaterThan(1)
   expect(wishes().length).toBeLessThanOrEqual(5)
@@ -433,9 +505,16 @@ it('ends with the last reader, and asks again in time as long as there is one', 
 })
 
 it('gives up on a hub that refuses, and on one that the feed no longer names', async () => {
-  const { verify, tell, planOf, asked, pass, engine, pages, visits } = await open()
+  const world = await open()
+  const { verify, tell, planOf, asked, pass, engine, pages, visits, changes, wishFor } = world
   await verify(site)
-  expect((await verify(site, { 'hub.mode': 'denied' })).status).toBe(200)
+  const before = await changes()
+  for (let round = 0; round < 20; round++) {
+    expect((await verify(site, { 'hub.mode': 'denied' })).status).toBe(200)
+    // Its no counts until it is asked again. Otherwise each change of mind would be a change in the database.
+    expect((await verify(site)).status).toBe(404)
+  }
+  expect((await changes()) - before).toBe(1)
   expect((await planOf(site)).until).toBeNull()
   asked.length = 0
   pass(20 * 24 * 60)
@@ -444,10 +523,14 @@ it('gives up on a hub that refuses, and on one that the feed no longer names', a
 
   await verify(other)
   pages[other] = rss(other, ['Zwei', 'Eins'], '')
+  const { path } = wishFor(other)
+  asked.length = 0
   pass(24 * 60)
   await engine.tick()
+  await rest()
+  expect(asked.filter((wish) => wish.get('hub.topic') === other)).toEqual([])
   visits.length = 0
-  expect(await tell(other)).toBe(410)
+  expect(await tell(other, { path })).toBe(410)
   expect(visits).toEqual([])
 })
 
