@@ -38,13 +38,27 @@ const cssName = (name: string) =>
 export const colorsOf = (colors: object): React.CSSProperties =>
   Object.fromEntries(Object.entries(colors).map(([name, value]) => [cssName(name), value]))
 
+/** Another size makes the text above longer or shorter. The line that someone is reading stays at the top. */
+function resizeText(textSize: Look['textSize']): void {
+  const box = document.querySelector('.reader')
+  const top = box?.getBoundingClientRect().top ?? 0
+  const lines = box?.scrollTop ? [...box.querySelectorAll('.prose > *')] : []
+  const line = lines.find((it) => it.getBoundingClientRect().bottom > top)
+  const before = line?.getBoundingClientRect()
+  document.documentElement.dataset.text = textSize
+  const after = line?.getBoundingClientRect()
+  if (!box || !before || !after) return
+  const passed = (top - before.top) / (before.height || 1)
+  box.scrollTop += after.top + passed * after.height - top
+}
+
 export function applyLook(next: Look): void {
   const theme = themeOf(next.theme)
   const now: Mode = next.mode === 'system' ? (prefersDark.matches ? 'dark' : 'light') : next.mode
   const root = document.documentElement
   root.dataset.theme = theme.id
   root.dataset.mode = now
-  root.dataset.text = next.textSize
+  if (root.dataset.text !== next.textSize) resizeText(next.textSize)
   root.dataset.justify = String(next.justify)
   root.dataset.picture = String(next.colors?.picture ?? true)
   root.style.colorScheme = now
