@@ -1,30 +1,19 @@
-import { type Disk, type FileLog, writeCarefully } from '../careful.ts'
+import { type Disk, type FileLog, type MarkdownFile, writeCarefully } from '../careful.ts'
 import { type Context, UserError } from '../context.ts'
-import { ask, at, bearer, refusal, request, toBase64 } from './request.ts'
+import { at, bearer, request, toBase64 } from './request.ts'
 import { type Connector, type Item, key } from './types.ts'
 
 const suggests = { bookmarks: true, summaries: true }
 
 /** Files keep up with later notes, but one that a person changed stays as it is. */
-async function saveFile(
-  disk: Disk,
-  { file, id, title, markdown }: Item,
-  folder = '',
-  log: FileLog,
-): Promise<void> {
-  const inside = (path: string) =>
-    [...folder.split('/'), ...path.split('/')].filter(Boolean).join('/')
-  // A test is no article and has no file of its own.
-  const source = file ?? {
-    path: `${title}.md`,
-    otherPath: `${title} (${id.slice(-4)}).md`,
-    content: `# ${title}\n\n${markdown}\n`,
-    source: { kind: 'article' as const, id },
-  }
+async function saveFile(disk: Disk, item: Item, folder = '', log: FileLog): Promise<void> {
+  const inside = (path: string) => `${folder}/${path}`.split('/').filter(Boolean).join('/')
+  // Only articles and summaries are sent to files, and they always have one.
+  const file = item.file as MarkdownFile
   await writeCarefully(disk, log, {
-    ...source,
-    path: inside(source.path),
-    otherPath: inside(source.otherPath),
+    ...file,
+    path: inside(file.path),
+    otherPath: inside(file.otherPath),
   })
 }
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/')
@@ -122,15 +111,9 @@ export const files: Connector[] = [
 ]
 
 /** Undefined when nothing is there. Any other refusal must not look like an empty place. */
-async function readFile(
-  context: Context,
-  address: string,
-  headers: Record<string, string>,
-): Promise<string | undefined> {
-  const response = await ask(context, address, { headers })
-  if (response.ok) return response.text
-  if (response.status === 404) return undefined
-  throw refusal(address, response)
+async function readFile(context: Context, address: string, headers: Record<string, string>) {
+  const { ok, text } = await request(context, address, { headers, expects: 404 })
+  return ok ? text : undefined
 }
 
 const fromBase64 = (text: string) =>
