@@ -2,8 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { parseRoute, pathOf, views } from '../../app/src/route.ts'
+import { palettes, themes } from '../../themes/src/index.ts'
 import { guide, inShort, pagesOf } from '../src/ai/about.ts'
+import { aboutPlugin } from '../src/commands/extras.ts'
 import type { Host } from '../src/index.ts'
+import { manifestSchema } from '../src/plugins.ts'
 import { fakeAi, rss, setup } from './setup.ts'
 
 const root = join(import.meta.dirname, '../../..')
@@ -31,6 +34,8 @@ test('names only what is on the screen', () => {
     expect(names.length).toBeGreaterThan(30)
     // Did you rename or remove something? Then change its line in src/ai/about.ts too.
     expect(names.filter((name) => !onScreen.has(name))).toEqual([])
+    // It goes along with every answer of the assistant. Before you raise this, look for what can be left out.
+    expect(guide(surroundings).length).toBeLessThan(15_000)
   }
 })
 
@@ -69,6 +74,25 @@ test('knows every page and leads to no other', () => {
         .map(([path, name]) => `${path} ${name}`),
     ),
   ).toEqual(new Set(sections))
+})
+
+test('knows the themes and plugins that come with the app', async () => {
+  const folder = 'apps/web/public/plugins'
+  const about = ({ id, name, about }: { id: string; name: string; about: string }) => ({
+    id,
+    name,
+    about,
+  })
+  const ids = Object.values(JSON.parse(read(`${folder}/index.json`)) as Record<string, string[]>)
+  const extras = {
+    themes: themes.map(about),
+    colors: palettes.map(about),
+    plugins: ids
+      .flat()
+      .map((id) => aboutPlugin(manifestSchema.parse(JSON.parse(read(`${folder}/${id}.json`))))),
+  }
+  // Did you add or change one? Then `pnpm test -u` writes this file again, and the assistant knows it.
+  await expect(`${JSON.stringify(extras, null, 2)}\n`).toMatchFileSnapshot('../src/extras.json')
 })
 
 test('tells every AI about the app, and shows it to nobody', async () => {
