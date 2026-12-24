@@ -131,6 +131,13 @@ const migrations: string[][] = [
       BEGIN UPDATE marks SET ${time} = OLD.${time} + 1 WHERE rowid = NEW.rowid; END`,
     ],
   ),
+  // A row for each value of a group of settings, so that two devices can change different ones.
+  [
+    `INSERT INTO settings (user_id, key, value, updated_at)
+      SELECT s.user_id, s.key || '.' || j.key, s.value -> j.fullkey, s.updated_at FROM settings s, json_each(s.value) j
+      WHERE s.key IN ('list', 'notifications', 'ai', 'digests', 'markdown')`,
+    "DELETE FROM settings WHERE key IN ('list', 'notifications', 'ai', 'digests', 'markdown')",
+  ],
 ]
 
 export async function migrate(db: Db): Promise<void> {

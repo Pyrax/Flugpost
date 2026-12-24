@@ -65,11 +65,17 @@ export const dropbox: Cloud = {
       const all: SharedFile[] = []
       let cursor: string | undefined
       do {
-        const answer = await call(`${api}/list_folder${cursor ? '/continue' : ''}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(cursor ? { cursor } : { path: '' }),
-        })
+        const answer = await call(
+          `${api}/list_folder${cursor ? '/continue' : ''}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cursor ? { cursor } : { path: '' }),
+          },
+          cursor ? [] : [409],
+        )
+        // Somebody deleted the folder. It comes back with the first file.
+        if (!answer.ok) break
         const page = parsed<{ entries: Entry[]; cursor: string; has_more: boolean }>(answer)
         for (const { '.tag': tag, id, name, rev } of page.entries)
           if (tag === 'file') all.push({ id, name, version: rev })

@@ -119,6 +119,131 @@ test('a device that follows the same feed already takes nothing away', async () 
     })
 })
 
+test.each(['stays as it is', 'gets another name on the second one'])(
+  'a feed that two devices follow without knowing of each other: %s',
+  async (what) => {
+    const { device } = shared()
+    const [laptop, phone] = [await device('desktop'), await device()]
+    const follow = async ({ client }: Device, name: string) => {
+      const { id: folderId } = await client.call('folders.add', { name })
+      return client.call('feeds.add', { url: alpha, folderId })
+    }
+    const { id } = await follow(laptop, 'Football')
+    const options = { fullText: true, ai: { instructions: 'Only the results' } }
+    laptop.pass(5)
+    await laptop.client.call('feeds.update', { id, title: 'My name', options })
+    await laptop.connect()
+    for (const { pass } of [laptop, phone]) pass(60 * day)
+    await follow(phone, 'News')
+    phone.pass(5)
+    const isChanged = what !== 'stays as it is'
+    if (isChanged) await phone.client.call('feeds.update', { id, title: 'Another name' })
+    // The laptop is broken by now, or it is not.
+    await phone.connect()
+    const feedOf = async ({ client }: Device) => {
+      const { folders, feeds } = await client.call('feeds.list', {})
+      const [feed] = feeds
+      return {
+        title: feed?.title,
+        folder: folders.find((folder) => folder.id === feed?.folderId)?.name,
+        options: feed?.options,
+      }
+    }
+    const wanted = isChanged
+      ? { title: 'Another name', folder: 'News', options: {} }
+      : { title: 'My name', folder: 'Football', options }
+    expect(await feedOf(phone)).toMatchObject(wanted)
+    for (const one of [laptop, phone, laptop, phone]) await one.sync()
+    for (const one of [laptop, phone]) expect(await feedOf(one)).toMatchObject(wanted)
+  },
+)
+
+test('an export brings the names and folders of feeds that are followed already', async () => {
+  const { device } = shared()
+  const [old, fresh] = [await device(), await device()]
+  const { id } = await old.client.call('feeds.add', { url: alpha })
+  old.pass(5)
+  await old.client.call('feeds.update', { id, title: 'My name' })
+  const data = await old.client.call('data.export', {})
+  fresh.pass(60 * day)
+  await fresh.client.call('feeds.add', { url: alpha })
+  await fresh.client.call('data.import', { data })
+  expect((await fresh.client.call('feeds.list', {})).feeds[0]?.title).toBe('My name')
+})
+
+test('removing a folder leaves alone what another device did with its feeds', async () => {
+  const { device } = shared()
+  const [laptop, phone] = [await device('desktop'), await device()]
+  const [news, tech] = [
+    (await laptop.client.call('folders.add', { name: 'News' })).id,
+    (await laptop.client.call('folders.add', { name: 'Tech' })).id,
+  ]
+  const [first, second] = [
+    await laptop.client.call('feeds.add', { url: alpha, folderId: news }),
+    await laptop.client.call('feeds.add', { url: beta, folderId: news }),
+  ]
+  await laptop.connect()
+  await phone.connect()
+  for (const { pass } of [laptop, phone]) pass(5)
+  await phone.client.call('feeds.update', { id: first.id, folderId: tech, title: 'My name' })
+  await phone.client.call('feeds.remove', { id: second.id })
+  laptop.pass(3)
+  await laptop.client.call('folders.remove', { id: news })
+  for (const one of [laptop, phone, laptop, phone]) await one.sync()
+  for (const { client } of [laptop, phone]) {
+    const { folders, feeds } = await client.call('feeds.list', {})
+    expect(folders.map(({ name }) => name)).toEqual(['Tech'])
+    expect(feeds.map(({ id, folderId, title }) => ({ id, folderId, title }))).toEqual([
+      { id: first.id, folderId: tech, title: 'My name' },
+    ])
+  }
+})
+
+test('a rule does not bookmark again what was removed on another device', async () => {
+  const { laptop, phone, passAll } = await pair()
+  await laptop.client.call('rules.save', {
+    kind: 'save',
+    name: 'Offers',
+    spec: { terms: ['offer'] },
+  })
+  for (const one of [laptop, phone]) await one.sync()
+  // Without a date, it is as new as the visit.
+  const page = rss('Alpha', [{ title: 'New offer' }]).replace(/<pubDate>.*<\/pubDate>/, '')
+  for (const { pages } of [laptop, phone]) pages[alpha] = page
+  passAll(hour)
+  await laptop.client.call('feeds.refresh', {})
+  const id = await laptop.idOf('New offer')
+  expect(await stateOf(laptop, id)).toMatchObject({ bookmarked: true })
+  laptop.pass(1)
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: false })
+  await laptop.sync()
+  phone.pass(hour)
+  await phone.client.call('feeds.refresh', {})
+  expect(await stateOf(phone, id)).toMatchObject({ bookmarked: true })
+  for (const one of [phone, laptop, phone]) await one.sync()
+  for (const one of [laptop, phone])
+    expect(await stateOf(one, id)).toMatchObject({ bookmarked: false })
+})
+
+test('a first visit that fails does not make the past of a feed unread later', async () => {
+  const { device } = shared(stories)
+  const [laptop, phone] = [await device('desktop'), await device()]
+  await laptop.client.call('feeds.add', { url: alpha })
+  await laptop.connect()
+  const page = phone.pages[alpha]
+  phone.pages[alpha] = ''
+  await phone.connect()
+  await phone.engine.tick()
+  expect(await phone.client.call('feeds.list', {})).toMatchObject({
+    feeds: [{ error: expect.any(String), fetchedAt: null }],
+  })
+  phone.pages[alpha] = page as string
+  phone.pass(hour)
+  await phone.engine.tick()
+  expect(await phone.titles()).toHaveLength(12)
+  expect(await phone.titles('unread')).toEqual(await laptop.titles('unread'))
+})
+
 test('what is still unread stays so when another device connects, and is unread there as well', async () => {
   const { device } = shared([])
   const [laptop, phone] = [await device('desktop'), await device()]
@@ -280,6 +405,12 @@ test.each(['laptop', 'phone'])(
 test('a choice on one device keeps the others of the same group', async () => {
   const { laptop, phone, storage, rounds, passAll } = await pair()
   await laptop.client.call('settings.update', {
+    ai: { instructions: 'Old', summaries: false },
+    digests: { topics: [], at: '07:00' },
+  })
+  await rounds()
+  passAll(5)
+  await laptop.client.call('settings.update', {
     ai: { instructions: 'Short, please' },
     digests: { topics: ['Space'] },
   })
@@ -377,7 +508,15 @@ test('takes a backup from the first days', async () => {
   await old.client.call('articles.mark', { ids: [id], bookmarked: true, read: true })
   const data = await old.client.call('data.export', {})
   await fresh.client.call('data.import', {
-    data: { ...data, marks: data.marks.map((mark) => mark.slice(0, 7)) },
+    data: {
+      ...data,
+      marks: data.marks.map((mark) => mark.slice(0, 7)),
+      settings: [{ key: 'ai', value: { instructions: 'Short, please' }, updatedAt: 1 }],
+    },
   })
   expect(await stateOf(fresh, id)).toMatchObject({ read: true, bookmarked: true })
+  expect((await fresh.client.call('settings.get', {})).ai).toMatchObject({
+    instructions: 'Short, please',
+    titles: 'clickbait',
+  })
 })

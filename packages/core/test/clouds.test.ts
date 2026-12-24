@@ -197,6 +197,7 @@ test('says what is wrong with a storage, and goes on later', async () => {
   expect(await errorWith(403, { error: { errors: [{ reason: 'storageQuotaExceeded' }] } })).toBe(
     'Google Drive is full. Make some room there.',
   )
+  expect((await phone.client.call('sync.state', {})).isFull).toBe(true)
   expect(
     await errorWith(403, {
       error: { message: 'Google Drive API has not been used in project 1.' },
@@ -208,6 +209,7 @@ test('says what is wrong with a storage, and goes on later', async () => {
   expect(await phone.client.call('sync.now', {})).toMatchObject({
     error: 'Google Drive could not be reached.',
     signedOut: undefined,
+    isFull: undefined,
   })
   google.isOffline = false
   expect((await phone.client.call('sync.now', {})).error).toBeUndefined()
@@ -349,12 +351,13 @@ test('never sends a password where the address only leads somewhere else', async
     url: 'https://cloud.example/dav',
   })
   await client.call('sync.now', {})
-  expect(seen.filter((line) => line.startsWith('PROPFIND http:'))).toEqual([])
   expect(seen).toContain('PROPFIND https://cloud.example with the password')
   for (const host of ['example.com', 'www.example.com'])
-    await expect(connect(`https://${host}/dav`)).rejects.toThrow(
-      `${host} leads to another address: https://cloud.example. Enter that one.`,
-    )
+    for (const protocol of ['https', 'http'])
+      await expect(connect(`${protocol}://${host}/dav`)).rejects.toThrow(
+        `${host} leads to another address: https://cloud.example. Enter that one.`,
+      )
+  expect(seen.filter((line) => / http:.* with the password/.test(line))).toEqual([])
 })
 
 test('a new password is enough, and a wrong one changes nothing', async () => {

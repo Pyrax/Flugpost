@@ -595,8 +595,9 @@ const removeFolder = command({
         params: [now(), userId, id],
       },
       {
-        sql: 'UPDATE subscriptions SET folder_id = NULL, updated_at = ? WHERE user_id = ? AND folder_id = ?',
-        params: [now(), userId, id],
+        // Only a little later, because nobody chose anything for these feeds. What another device did with them wins.
+        sql: 'UPDATE subscriptions SET folder_id = NULL, updated_at = updated_at + 1 WHERE user_id = ? AND folder_id = ?',
+        params: [userId, id],
       },
     ])
     changed('feeds')
