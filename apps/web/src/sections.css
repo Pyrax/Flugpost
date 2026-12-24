@@ -80,3 +80,56 @@
     --column: 100%;
   }
 }
+
+/* The newest summary. The frame and the sign tell that it opens, so that it does not look like the briefing above it. */
+.teaser {
+  display: block;
+  padding: 0.95rem 1.15rem 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.teaser > * {
+  display: block;
+}
+.teaser > .teaser-kind {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.35rem;
+  color: var(--ai);
+  font-size: 0.8438rem;
+  font-weight: 600;
+}
+.teaser-kind svg {
+  width: 1rem;
+  height: 1rem;
+}
+.teaser .story-title {
+  font-size: 1.0625rem;
+}
+.teaser > .teaser-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 0.3rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+@media (min-width: 62.5rem) {
+  .teaser > .teaser-text {
+    -webkit-line-clamp: 4;
+  }
+}
+/* With the briefing above it, it would stay below the edge of a low window. */
+@media (max-height: 860px) {
+  .hold-side:has(.teaser) {
+    position: static;
+  }
+}
+@media (hover: hover) {
+  .teaser:hover {
+    border-color: var(--ai);
+  }
+}

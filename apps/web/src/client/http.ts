@@ -157,6 +157,7 @@ const later = new Set([
   'articles.track',
   'home.visit',
   'notices.see',
+  'summaries.see',
 ])
 
 const cacheName = 'flugpost-answers'

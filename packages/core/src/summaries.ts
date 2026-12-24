@@ -67,6 +67,40 @@ export async function listSummaries(
   return rows.map(toSummary)
 }
 
+/** The beginning of a summary, for those who have not seen it yet. */
+export interface Teaser extends Omit<Summary, 'content' | 'sources' | 'model' | 'prompt'> {
+  text: string
+  /** When it is too old to be shown. */
+  until: number
+}
+
+/** When the newest summary was written that the person had in front of them, on any device. */
+const seenKey = 'summaries-seen'
+
+export async function seeSummaries(context: Context, upTo: number): Promise<void> {
+  const seen = await readValue<number>(context.db, context.userId, seenKey)
+  if (upTo > (seen ?? 0)) await saveValue(context, seenKey, upTo)
+}
+
+/**
+ * The newest one that AI wrote and nobody has seen. What happened on a day is old after another one, and a week or a
+ * month stay a little longer. One about everything comes before one about a topic.
+ */
+export async function teaseSummary({ db, userId, now }: Context): Promise<Teaser | null> {
+  const row = await first<Omit<Teaser, 'text'> & { content: string }>(
+    db,
+    `SELECT id, kind, topic, title, substr(content, 1, 2000) AS content, articles, starts_at AS startsAt, ends_at AS endsAt,
+      created_at AS createdAt, created_at + CASE kind WHEN 'week' THEN 3 WHEN 'month' THEN 7 ELSE 1 END * ${day} AS until
+      FROM summaries WHERE user_id = ? AND deleted = 0 AND kind <> 'visit' AND model IS NOT NULL
+      AND created_at > ifnull((SELECT CAST(value AS INTEGER) FROM settings WHERE user_id = ? AND key = '${seenKey}'), 0)
+      AND until > ? ORDER BY kind = 'topic', created_at DESC LIMIT 1`,
+    [userId, userId, now()],
+  )
+  if (!row) return null
+  const { content, ...teaser } = row
+  return { ...teaser, text: firstLine(content) }
+}
+
 interface Story {
   outlets: number
   articles: { id: string; title: string; excerpt: string; outlet: string; url: string | null }[]

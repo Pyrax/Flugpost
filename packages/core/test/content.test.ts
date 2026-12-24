@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { extractArticle } from '../src/content/extract.ts'
 import { toHtml } from '../src/content/html.ts'
+import { firstLine } from '../src/content/markdown.ts'
 import { continueTeaser } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
@@ -245,4 +246,27 @@ test('reads the list of articles on a page without a feed', () => {
     imageUrl: 'https://example.com/p2.jpg',
     publishedAt: Date.parse('2026-12-02'),
   })
+})
+
+test('takes what a text by an AI begins with as its preview, without marks and source numbers', () => {
+  const starts = [
+    '',
+    '# The day\n\n',
+    '**The day**\n\n',
+    '---\n\n',
+    '| a |\n| - |\n\n',
+    '```\n',
+    '> ',
+    '- ',
+    '1. ',
+  ]
+  for (const start of starts)
+    expect(
+      firstLine(`${start}**The ECB** cuts rates [3][7]. Shares rose [4, 5], says X [6-8].`),
+    ).toBe('The ECB cuts rates. Shares rose, says X.')
+  expect(firstLine('See [the notes](https://a.example/b) [1](article:x).')).toBe('See the notes.')
+  // A text of nothing but one bold line is no heading.
+  expect(firstLine('**Trains**')).toBe('Trains')
+  expect(firstLine('')).toBe('')
+  expect(firstLine('word '.repeat(80))).toMatch(/^(word )+word…$/)
 })
