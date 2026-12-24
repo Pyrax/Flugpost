@@ -294,7 +294,7 @@ function visitStatement(
     ...(parsed?.articles.map((article) => article.publishedAt ?? 0) ?? []),
   )
   // The reader who wants this feed most often decides.
-  const wishes = readers.map(({ minutes }) => (minutes === null ? 30 : Number(minutes) || 30))
+  const wishes = readers.map(({ minutes }) => Number(minutes) || 30)
   return {
     sql: `UPDATE feeds SET failures = 0, error = NULL, fetched_at = ?, next_fetch_at = ?, etag = ?, last_modified = ?,
       last_article_at = ?, fetch_url = ?, title = ?, site_url = ?, description = coalesce(?, description),
