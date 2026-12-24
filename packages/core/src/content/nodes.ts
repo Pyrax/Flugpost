@@ -20,6 +20,10 @@ export interface Element {
   /** The size of a picture, so that its place is kept free before it has loaded. */
   width?: string
   height?: string
+  /** The name of a place, such as a note at the end, if a link in the same text leads to it. */
+  id?: string
+  /** The name of the place in the same text to which this link leads. The text may not have it. */
+  goal?: string
 }
 
 const tags = [
@@ -138,6 +142,7 @@ export function parseContent(
   const text = source.slice(0, longest)
   // What is nested to keep this app busy is shown as plain text.
   const html = isSensible(text, 250, 200_000) ? text : text.replace(/<[^<>]*>?/g, ' ')
+  const places = placesFor(html, baseUrl)
   const root: Element = { tag: 'p', children: [] }
   /** The element that takes what comes next, for each tag that is open. */
   const stack = [root]
@@ -150,6 +155,7 @@ export function parseContent(
         skipping++
         return
       }
+      places.meet(attributes)
       const tag = rename.get(name) ?? (known.has(name) ? (name as Tag) : undefined)
       if (!tag) {
         if (wrappers.has(name)) top().children.push('\n\n')
@@ -166,10 +172,14 @@ export function parseContent(
       const element = built?.src && !mayShow(built.src) ? undefined : built
       if (element) top().children.push(element)
       const isOpen = element && !voids.has(tag) && stack.length < deepest
+      if (isOpen) Object.assign(element, places.take())
       stack.push(isOpen ? element : top())
     },
     ontext(text) {
-      if (skipping === 0) top().children.push(text)
+      if (skipping > 0) return
+      const place = text.trim() ? places.take() : undefined
+      if (place) top().children.push({ tag: 'a', children: [], ...place })
+      top().children.push(text)
     },
     onclosetag(name) {
       if (skipping > 0) {
@@ -191,10 +201,7 @@ function build(
   baseUrl?: string | null,
 ): Element | undefined {
   const element: Element = { tag, children: [], ...firstNumber(attributes) }
-  if (tag === 'a') {
-    const href = safeUrl(attributes.href, baseUrl, ['http:', 'https:', 'mailto:'])
-    if (href) element.href = href
-  }
+  if (tag === 'a') Object.assign(element, linkTo(attributes.href, baseUrl))
   if (tag === 'img') {
     if (attributes.width === '1' || attributes.height === '1') return undefined // tracking pixel
     const address =
@@ -222,6 +229,44 @@ function build(
 /** A list goes on counting below a picture that stands between its items. */
 const firstNumber = ({ start = '' }: Record<string, string>) =>
   /^[1-9]\d{0,5}$/.test(start) ? { start: Number(start) } : {}
+
+/** The name after the # of a link to another place on the same page. */
+function goalOf(href: string | undefined, baseUrl: string | null | undefined): string | undefined {
+  if (!href?.includes('#') || !baseUrl) return undefined
+  try {
+    const [link, base] = [new URL(href), new URL(baseUrl)]
+    // What follows the ? often only says that someone comes from the feed.
+    const pageOf = ({ host, pathname }: URL) => host + pathname.replace(/\/$/, '')
+    return pageOf(link) === pageOf(base) ? decodeURIComponent(link.hash.slice(1)) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function linkTo(address?: string, baseUrl?: string | null): Pick<Element, 'href' | 'goal'> {
+  const href = safeUrl(address, baseUrl, ['http:', 'https:', 'mailto:'])
+  const goal = goalOf(href, baseUrl)
+  return { ...(href && { href }), ...(goal && { goal }) }
+}
+
+/** Finds the places to which the links of a text lead, on the page of that text. */
+function placesFor(html: string, baseUrl?: string | null) {
+  const links = html.matchAll(/\shref\s*=\s*["']?([^"'\s>]*#[^"'\s>]+)/gi)
+  const goals = new Set([...links].map(([, href]) => goalOf(safeUrl(href, baseUrl), baseUrl)))
+  let id: string | undefined
+  return {
+    meet(attributes: Record<string, string>) {
+      const name = attributes.id || attributes.name
+      if (name && goals.has(name)) id = name
+    },
+    /** A tag that is not kept, or shows nothing, leaves its name to what comes next. */
+    take(): Pick<Element, 'id'> | undefined {
+      const place = id ? { id } : undefined
+      id = undefined
+      return place
+    },
+  }
+}
 
 const isSize = (text: string) => /^[1-9]\d{1,4}$/.test(text)
 
@@ -285,10 +330,9 @@ function clean(node: Element): Element | undefined {
   if (node.tag === 'blockquote' || node.tag === 'li') {
     const children = paragraphs(node.children)
     const only = children[0]
-    node.children =
-      children.length === 1 && typeof only === 'object' && only.tag === 'p'
-        ? only.children
-        : children
+    const isLine = children.length === 1 && typeof only === 'object' && only.tag === 'p'
+    node.children = isLine ? only.children : children
+    if (isLine && only.id) node.id ??= only.id
   } else if (node.tag !== 'pre') {
     const children = node.children.map((child) =>
       typeof child === 'object' &&

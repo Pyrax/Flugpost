@@ -171,7 +171,8 @@ export async function startDesktop(): Promise<Client> {
 
   // Links to websites open in the browser of the person, never inside this window.
   const onLink = (event: MouseEvent) => {
-    if (event.button > 1) return
+    // A link to a place in the article has led there already.
+    if (event.button > 1 || event.defaultPrevented) return
     const link = (event.target as Element | null)?.closest?.('a[href]')
     if (!(link instanceof HTMLAnchorElement)) return
     // All places of the app are on this one page. An article could name another file of the app, such as plugin.html.

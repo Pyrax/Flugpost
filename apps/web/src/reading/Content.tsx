@@ -25,25 +25,38 @@ const render = (nodes: Node[], options: Options): ReactNode =>
 
 const roomFor = (cell: Node[]) => (toText(cell).length > 30 ? 'sentence' : undefined)
 
+/** Links to a place in the same article lead there, see jumps.ts. */
+function renderLink({ href, goal, id, lang }: Element, inside: ReactNode, options: Options) {
+  const target = href && options.link?.(href)
+  if (target)
+    return (
+      <a href={target.href} title={target.title} className={target.label ? 'cite' : undefined}>
+        {target.label ?? inside}
+      </a>
+    )
+  if (!options.trusted) return inside
+  if (!href) return id ? <span data-place={id}>{inside}</span> : inside
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      lang={lang}
+      data-place={id}
+      data-goal={goal}
+    >
+      {inside}
+    </a>
+  )
+}
+
 function renderElement(element: Element, options: Options): ReactNode {
-  const { tag, children, href, src, alt, title, lang, start, width, height } = element
+  const { tag, children, src, alt, title, lang, start, width, height } = element
   const inside = render(children, options)
+  const common = { lang, 'data-place': options.trusted ? element.id : undefined }
   switch (tag) {
-    case 'a': {
-      const target = href && options.link?.(href)
-      if (target)
-        return (
-          <a href={target.href} title={target.title} className={target.label ? 'cite' : undefined}>
-            {target.label ?? inside}
-          </a>
-        )
-      if (!href || !options.trusted) return inside
-      return (
-        <a href={href} target="_blank" rel="noopener noreferrer">
-          {inside}
-        </a>
-      )
-    }
+    case 'a':
+      return renderLink(element, inside, options)
     case 'img':
       return src && options.trusted ? (
         <Picture src={src} {...{ alt, title, width, height }} />
@@ -63,24 +76,24 @@ function renderElement(element: Element, options: Options): ReactNode {
       return <hr />
     case 'ol':
       return (
-        <ol lang={lang} start={start}>
+        <ol {...common} start={start}>
           {inside}
         </ol>
       )
     case 'table':
       return (
-        <table>
+        <table {...common}>
           <tbody>{inside}</tbody>
         </table>
       )
     case 'td':
       return (
-        <td lang={lang} className={roomFor(children)}>
+        <td {...common} className={roomFor(children)}>
           {inside}
         </td>
       )
     default:
-      return createElement(tag, lang ? { lang } : null, inside)
+      return createElement(tag, common, inside)
   }
 }
 

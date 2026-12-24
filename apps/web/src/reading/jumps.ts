@@ -1,0 +1,69 @@
+import { type RefObject, useEffect, useState } from 'react'
+import { useLayer } from '../app/router.ts'
+
+/** Whether a place is in sight, or at most so many screens away. */
+function isNear(box: Element, place: Element, screens = 0): boolean {
+  const { top, height } = box.getBoundingClientRect()
+  const at = (place.getBoundingClientRect().top - top) / height
+  return place.isConnected && at > -screens && at < 1 + screens
+}
+
+/** Scrolls to a place, a bit below the top, and shows for a moment where it is. */
+function land(box: Element, place: HTMLElement): void {
+  const { top, height } = box.getBoundingClientRect()
+  box.scrollTop += place.getBoundingClientRect().top - top - height / 4
+  // Whoever uses a keyboard or a screen reader goes on from there. A link can have the focus anyway.
+  if (!place.matches('a')) place.tabIndex = -1
+  place.focus({ preventScroll: true })
+  const color = 'color-mix(in oklab, var(--accent) 28%, transparent)'
+  const mark = { background: color, boxShadow: `0 0 0 0.3em ${color}` }
+  // Some places only have a name and no words of their own.
+  const shown = place.textContent ? place : place.parentElement
+  shown?.animate([mark, { ...mark, offset: 0.6 }, {}], 2500)
+}
+
+/**
+ * The number of a note leads to the note, as does every other link to a place in the same text. The back button then
+ * leads to that number again, unless someone has read on from the note by then.
+ */
+export function useJumps(scroller: RefObject<HTMLElement | null>, id: string): void {
+  const [way, setWay] = useState<{ from: HTMLElement; to: HTMLElement }>()
+  useLayer(Boolean(way), () => {
+    if (scroller.current && way) land(scroller.current, way.from)
+    setWay(undefined)
+  })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another article has other places
+  useEffect(() => {
+    const box = scroller.current
+    if (!box) return
+    const onClick = (event: MouseEvent) => {
+      const { target, ctrlKey, metaKey, shiftKey } = event
+      const link = target instanceof Element && target.closest<HTMLElement>('[data-goal]')
+      if (!link || ctrlKey || metaKey || shiftKey) return
+      const name = CSS.escape(link.dataset.goal ?? '')
+      const to = box.querySelector<HTMLElement>(`[data-place="${name}"]`)
+      if (!to) return
+      event.preventDefault()
+      land(box, to)
+      setWay((way) => {
+        const from = way?.from ?? link
+        // Back at the number, there is no way left to go back.
+        return isNear(box, from) ? undefined : { from, to }
+      })
+    }
+    box.addEventListener('click', onClick)
+    return () => {
+      box.removeEventListener('click', onClick)
+      setWay(undefined)
+    }
+  }, [scroller, id])
+  useEffect(() => {
+    const box = scroller.current
+    if (!way || !box) return
+    const onScroll = () => {
+      if (!isNear(box, way.to, 1)) setWay(undefined)
+    }
+    box.addEventListener('scroll', onScroll, { passive: true })
+    return () => box.removeEventListener('scroll', onScroll)
+  }, [way, scroller])
+}
