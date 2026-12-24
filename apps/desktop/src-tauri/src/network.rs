@@ -40,7 +40,24 @@ struct Head {
 }
 
 /// The answer is the length of the head in four bytes, the head as JSON, and the body as it came.
-pub async fn load(request: Request) -> Result<Vec<u8>, Box<dyn Error + Send + Sync>> {
+pub async fn load(request: Request) -> Result<Vec<u8>, String> {
+    fetch(request).await.map_err(|error| {
+        let Some(problem) = error.downcast_ref::<reqwest::Error>() else {
+            return error.to_string();
+        };
+        if problem.is_timeout() {
+            return "The request timed out.".into();
+        }
+        // Only the last reason says it, for example that a certificate is not valid. The others name the address.
+        let mut reason: &dyn Error = problem;
+        while let Some(source) = reason.source() {
+            reason = source;
+        }
+        format!("error sending request: {reason}")
+    })
+}
+
+async fn fetch(request: Request) -> Result<Vec<u8>, Box<dyn Error + Send + Sync>> {
     let method = Method::from_str(&request.method)?;
     let mut call = CLIENT
         .request(method.clone(), request.url)
@@ -84,18 +101,7 @@ pub async fn load(request: Request) -> Result<Vec<u8>, Box<dyn Error + Send + Sy
 
 #[tauri::command]
 pub async fn load_page(request: Request) -> Result<Response, String> {
-    match load(request).await {
-        Ok(bytes) => Ok(Response::new(bytes)),
-        // The HTTP client only says this in the reason behind its error.
-        Err(error)
-            if error
-                .downcast_ref::<reqwest::Error>()
-                .is_some_and(reqwest::Error::is_timeout) =>
-        {
-            Err("The request timed out.".into())
-        }
-        Err(error) => Err(error.to_string()),
-    }
+    load(request).await.map(Response::new)
 }
 
 #[cfg(test)]
@@ -132,6 +138,24 @@ mod tests {
         let size = u32::from_le_bytes(size.try_into().unwrap()) as usize;
         let head = String::from_utf8(rest[..size].to_vec()).unwrap();
         (head, rest[size..].to_vec())
+    }
+
+    #[test]
+    fn says_why_there_is_no_answer() {
+        let nobody = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("https://{}/", nobody.local_addr().unwrap());
+        // Not a word of this is encrypted.
+        let visit = thread::spawn(move || {
+            let (mut visitor, _) = nobody.accept().unwrap();
+            let _ = visitor.read(&mut [0; 2000]).unwrap();
+            let _ = visitor.write_all(b"HTTP/1.1 200 OK\r\n\r\n");
+        });
+        let request = r#"{"url":"URL","method":"GET","headers":[],"body":null,"maxBytes":9,"onlyStart":false,"timeout":5000}"#;
+        let request = serde_json::from_str(&request.replace("URL", &url)).unwrap();
+        let problem = block_on(load(request)).unwrap_err();
+        visit.join().unwrap();
+        assert!(problem.contains("corrupt message"), "{problem}");
+        assert!(!problem.contains(&url), "{problem}");
     }
 
     #[test]

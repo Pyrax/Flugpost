@@ -4,6 +4,7 @@ import type { CloudKind, Invitation } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { exchange, keepProgress } from './exchange.ts'
+import { isUntrusted, noTrust } from './http.ts'
 import {
   inTurn,
   isCurrent,
@@ -76,9 +77,12 @@ async function keyFor(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code: token, name: device }),
     })
-    .catch(() => {
+    .catch((error) => {
+      const { host } = new URL(url)
       throw new UserError(
-        `${new URL(url).host} could not be reached. Is this ${device.toLowerCase()} in the same network?`,
+        isUntrusted(error)
+          ? noTrust(host)
+          : `${host} could not be reached. Is this ${device.toLowerCase()} in the same network?`,
       )
     })
   if (response.status === 403)

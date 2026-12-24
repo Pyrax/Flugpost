@@ -303,9 +303,13 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
         <p className="max-w-[60ch] leading-relaxed">{service.help}</p>
         {service.isNearby && (
           <p className="max-w-[60ch] text-muted leading-relaxed">
-            {t(
-              'Your server opens this address, not your browser. So the server has to reach it, and the administrator has to allow it.',
-            )}{' '}
+            {platform().kind === 'phone'
+              ? t(
+                  'Enter the address of your computer. The program has to listen on the network, and this phone has to be in the same one.',
+                )
+              : t(
+                  'Your server opens this address, not your browser. So the server has to reach it, and the administrator has to allow it.',
+                )}{' '}
             <WebLink href="https://github.com/Pyrax/Flugpost/blob/main/docs/connectors.md#programs-on-your-own-computer">
               {t('How that works')}
             </WebLink>

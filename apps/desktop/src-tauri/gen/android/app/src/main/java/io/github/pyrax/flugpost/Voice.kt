@@ -19,7 +19,15 @@ import kotlin.time.Duration.Companion.minutes
 import org.json.JSONObject
 
 /** A text that is read aloud, in portions of a few lines. The page knows it by its number. */
-class Reading(val id: Int, val title: String, val parts: List<String>, val lang: String, var rate: Float, var at: Int) {
+class Reading(val id: Int, val title: String, val parts: List<String>, val lang: String, var rate: Float, at: Int) {
+    var at = at
+        set(value) {
+            field = value
+            spoken = 0
+        }
+
+    /** Where in the portion the voice is, so that a message that rings does not send anyone back. */
+    var spoken = 0
     var isPaused = false
 
     /** Something else needs the sound for a moment, such as a call. */
@@ -40,6 +48,9 @@ object Voice {
 
     var reading: Reading? = null
         private set
+
+    /** Where the text began that the voice was given last. */
+    private var spokenBefore = 0
 
     /** The number of the portion that is spoken. An answer about an earlier one says nothing any more. */
     private var turn = 0
@@ -130,12 +141,14 @@ object Voice {
             return end()
         }
         val mine = ++turn
+        val from = now.spoken
+        spokenBefore = from
         start { voice ->
             if (mine != turn) return@start
             val locale = if (now.lang.isEmpty()) Locale.getDefault() else Locale.forLanguageTag(now.lang.replace('_', '-'))
             val isSpoken = voice != null && voice.setLanguage(locale) >= TextToSpeech.LANG_AVAILABLE &&
                 voice.setSpeechRate(now.rate) == TextToSpeech.SUCCESS &&
-                voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "$mine") == TextToSpeech.SUCCESS
+                voice.speak(text.substring(from), TextToSpeech.QUEUE_FLUSH, null, "$mine") == TextToSpeech.SUCCESS
             if (isSpoken) {
                 tell(now, "reading")
                 silences = 0
@@ -280,6 +293,11 @@ object Voice {
 
     private object Progress : UtteranceProgressListener() {
         override fun onStart(id: String) = Unit
+
+        /** Some voices never call this, and then a portion starts anew after a break. */
+        override fun onRangeStart(id: String, start: Int, end: Int, frame: Int) {
+            main.post { if (id == "$turn") reading?.spoken = spokenBefore + start }
+        }
 
         override fun onDone(id: String) {
             main.post {

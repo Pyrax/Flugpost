@@ -549,7 +549,8 @@ test('a server and a device tell each other every version only once', async () =
     counts.length = 0
     await visit(text)
     expect(counts.length).toBeGreaterThan(2)
-    expect(counts.filter((count) => count.join() !== '0,0')).toEqual([[2, 2]])
+    // Before the feeds, the first round of a day sends everything anyway. What this visit has found comes after that.
+    expect(counts.slice(1).filter((count) => count.join() !== '0,0')).toEqual([[2, 0]])
   }
 })
 

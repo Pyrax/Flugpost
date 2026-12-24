@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { pairPrefix } from '../src/accounts.ts'
 import { writeCarefully } from '../src/careful.ts'
 import { fakePost, password } from './post.ts'
 import { rss, setup, start } from './setup.ts'
@@ -388,4 +389,35 @@ test('the code of a server still works when the network fails right after it', a
   await expect(client.call('sync.connect', input)).rejects.toThrow('does not accept the key')
   await expect(client.call('sync.connect', input)).rejects.toThrow()
   expect(pairs()).toBe(2)
+})
+
+test('says when an own server has a certificate that nobody knows', async () => {
+  const problem = 'error sending request: invalid peer certificate: UnknownIssuer'
+  const { client } = await setup({}, { kind: 'phone' }, () => Promise.reject(problem))
+  const connect = (place: Parameters<typeof client.call<'sync.connect'>>[1]) =>
+    client.call('sync.connect', place)
+  const expected = 'news.home has a certificate that Flugpost does not trust'
+  const url = 'https://news.home'
+  await expect(connect({ kind: 'server', url, token: `${pairPrefix}only-once` })).rejects.toThrow(
+    expected,
+  )
+  await expect(connect({ kind: 'server', url, token: 'the key of this phone' })).rejects.toThrow(
+    expected,
+  )
+  await expect(
+    connect({ kind: 'webdav', url, user: 'ada', password: 'app password' }),
+  ).rejects.toThrow(expected)
+})
+
+test('a phone does not look for the programs of a computer in itself', async () => {
+  const joplin = async (kind: 'phone' | 'desktop') => {
+    const { client } = await setup({}, { kind })
+    const { connectors } = await client.call('connections.catalog', {})
+    const found = connectors.find(({ id }) => id === 'joplin')
+    const { value, placeholder } =
+      found?.fields.find((field) => /41184/.test(JSON.stringify(field))) ?? {}
+    return [found?.isNearby, value, placeholder]
+  }
+  expect(await joplin('desktop')).toEqual([false, 'http://127.0.0.1:41184', undefined])
+  expect(await joplin('phone')).toEqual([true, undefined, 'http://192.168.1.20:41184'])
 })
