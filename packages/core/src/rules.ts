@@ -75,10 +75,9 @@ function withPlural(word: string): string {
   return ending && form ? word.replace(ending, form) : word
 }
 
-// Where a word begins and ends. Beside a letter of a language without spaces, that can be anywhere.
+/** Beside a word, it makes another word: "AI" is not in "said". Where people write without spaces, it says nothing. */
 const letter = `(?![${dense}])[\\p{L}\\p{N}]`
-const start = `(?:(?<!${letter})|(?=[${dense}]))`
-const end = `(?:(?!${letter})|(?<=[${dense}]))`
+const isDense = new RegExp(`[${dense}]`)
 
 const cache = new Map<string, Pattern>()
 
@@ -86,7 +85,8 @@ function matcher(term: string): Pattern {
   let pattern = cache.get(term)
   if (!pattern) {
     const custom = customPattern(term)
-    // Whole words only, so that "AI" does not match "said".
+    const start = isDense.test(term[0] ?? '') ? '' : `(?<!${letter})`
+    const end = isDense.test(term.at(-1) ?? '') ? '' : `(?!${letter})`
     const literal = withPlural(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'))
     pattern = (custom && compilePattern(custom)) || new RegExp(`${start}${literal}${end}`, 'iu')
     if (cache.size > 500) cache.clear()
