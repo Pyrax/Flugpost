@@ -9,7 +9,7 @@ import mountains from '@flugpost/themes/pictures/altitude/night-near.webp'
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { PlainHero } from '../../reading/Reader.tsx'
-import { Briefing, Counts, Latest, Story } from '../parts.tsx'
+import { Briefing, Latest, Story } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 /** The sky, and in front of it the clouds or the mountains out of the same photo. */
@@ -37,7 +37,6 @@ function Home({ home }: { home: HomeModel }) {
           {home.news.count} <span>{home.news.since}</span>
         </h1>
         <Briefing home={home} />
-        <Counts home={home} />
       </div>
       <div className="ground">
         <div className="ground-main">

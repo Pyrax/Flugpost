@@ -12,7 +12,7 @@ import streetLight from '@flugpost/themes/pictures/night-market/street-light.web
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Photo } from '../../ui/index.tsx'
-import { Briefing, Counts, Latest, Story } from '../parts.tsx'
+import { Briefing, Latest, Story } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 const Scene = () => (
@@ -52,10 +52,11 @@ function Home({ home }: { home: HomeModel }) {
         </div>
       </div>
       <div className="market-rest">
-        <section className="cut machine">
-          <Briefing home={home} />
-          <Counts home={home} />
-        </section>
+        {home.briefing !== null && (
+          <section className="cut machine">
+            <Briefing home={home} />
+          </section>
+        )}
         <div className="cut">
           <Latest home={home} articles={rest()} title={t('Latest')} />
         </div>

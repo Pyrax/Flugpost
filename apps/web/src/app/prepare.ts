@@ -23,7 +23,7 @@ function needsOf(client: Client, { view, id, article }: Route, isReturn: boolean
       return [
         Feeds.prepare(),
         id === 'discover' ? prepareData(client, 'discover.sources') : undefined,
-        id === 'statistics' ? prepareData(client, 'stats.reading', { days: 30 }) : undefined,
+        id === 'statistics' ? prepareData(client, 'stats.reading') : undefined,
       ]
     case 'settings':
       return [SettingsView.prepare(), prepareData(client, 'accounts.me')]

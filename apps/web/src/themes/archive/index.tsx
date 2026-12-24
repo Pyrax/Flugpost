@@ -14,7 +14,7 @@ import type { ArticleRow } from '@flugpost/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Photo } from '../../ui/index.tsx'
-import { Briefing, Counts, Latest, Story, storyPath } from '../parts.tsx'
+import { Briefing, Latest, Story, storyPath } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 /** The photos on the walls. The hall stays the same while someone moves through the app. */
@@ -288,7 +288,6 @@ function Home({ home }: { home: HomeModel }) {
             {home.news.count} {home.news.since}
           </h1>
           <Briefing home={home} />
-          <Counts home={home} />
         </div>
         <Latest home={home} articles={at === 0 ? rest() : latest} title={t('Latest')} />
       </div>

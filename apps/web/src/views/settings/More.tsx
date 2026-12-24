@@ -6,6 +6,7 @@ import { during, toast } from '@flugpost/app/toast'
 import { FolderOpen, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
+import { askToNotify } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import {
   Button,
@@ -22,7 +23,6 @@ import {
 import { useOpmlFiles } from '../Feeds.tsx'
 import { Permission } from './Notifications.tsx'
 import { Section } from './parts.tsx'
-import { askToNotify } from './Rules.tsx'
 
 /** A list of short words, such as topics or tags. Enter or a comma adds one. */
 function Words({

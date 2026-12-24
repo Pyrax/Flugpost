@@ -55,7 +55,7 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'notices.list': ['notices'],
   'summaries.list': ['summaries'],
   'summaries.get': ['summaries'],
-  'summaries.visit': ['ai', 'summaries'],
+  'summaries.visit': ['ai', 'settings', 'summaries'],
   'chat.list': ['chats'],
   'chat.get': ['chats'],
   'ai.state': ['ai'],
@@ -66,7 +66,7 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'plugins.list': ['settings'],
   'connections.list': ['connections'],
   'discover.browse': ['feeds'],
-  'stats.reading': ['feeds'],
+  'stats.reading': ['articles', 'feeds', 'rules'],
 }
 
 /**
@@ -111,8 +111,8 @@ export async function changeSettings(
   return saved !== false
 }
 
-/** These change without telling, such as with every answer of an AI, so their pages load them each time they open. */
-const changing = new Set<CommandName>(['ai.state', 'accounts.list'])
+/** These change without telling, such as with every article that was read, so their pages load them each time they open. */
+const changing = new Set<CommandName>(['ai.state', 'accounts.list', 'stats.reading'])
 
 export function useData<Name extends CommandName>(
   name: Name,

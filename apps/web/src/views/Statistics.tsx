@@ -1,154 +1,159 @@
 import { useUnsubscribe } from '@flugpost/app/feeds'
-import { dayName, duration, number, plural, shortTime, t } from '@flugpost/app/language'
-import { spans, useStatistics } from '@flugpost/app/statistics'
-import { useState } from 'react'
+import { number, t } from '@flugpost/app/language'
+import { useSettings } from '@flugpost/app/settings'
+import { useKeep, useStatistics, useWatch } from '@flugpost/app/statistics'
+import type { ReactNode } from 'react'
+import { askToNotify } from '../app/notify.ts'
 import { pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
-import { Button, Empty, Loading, Segments } from '../ui/index.tsx'
+import { Button, Empty, Loading } from '../ui/index.tsx'
 
 type Stats = NonNullable<ReturnType<typeof useStatistics>>
+type Row = Stats['feeds'][number]
 
-/** What someone really reads. It is computed from their own marks and never leaves the server or device. */
+/** Helps to decide which feeds to drop, and which to follow more closely. */
 export function Statistics() {
-  const [days, setDays] = useState<'7' | '30' | '90'>('30')
-  const stats = useStatistics(Number(days))
+  const stats = useStatistics()
   const unsubscribe = useUnsubscribe()
+  const keep = useKeep()
+  const watch = useWatch()
+  const { settings } = useSettings()
   if (!stats) return <Loading />
-  const { totals, feeds, drop, favor, mostOpened } = stats
+  if (stats.isEmpty)
+    return (
+      <Empty title={t('Nothing here yet')}>
+        {t('This page shows how much your feeds send, and which of them you could drop.')}
+      </Empty>
+    )
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-9">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <dl className="flex flex-wrap gap-x-10 gap-y-3">
-          {totals.map(({ label, value }) => (
-            <div key={label}>
-              <dt className="text-muted text-sm">{label}</dt>
-              <dd className="head text-3xl tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <Segments label={t('Time')} value={days} options={spans()} onChange={setDays} />
-      </div>
-      {stats.isEmpty ? (
-        <Empty title={t('Nothing read in this time')}>
-          {t(
-            'Read a few articles and come back. This page then shows which feeds are worth your time.',
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-10">
+      {stats.drop.length > 0 && (
+        <Advice
+          title={t('Hardly opened')}
+          about={t('Unsubscribing makes the rest easier to find.')}
+          rows={stats.drop}
+        >
+          {({ feed }) => (
+            <>
+              <Button small look="quiet" onClick={() => void keep(feed)}>
+                {t('Keep')}
+              </Button>
+              <Button small onClick={() => void unsubscribe(feed)}>
+                {t('Unsubscribe')}
+              </Button>
+            </>
           )}
-        </Empty>
-      ) : (
-        <>
-          <Days bars={stats.bars} best={stats.best} />
-          {drop.length > 0 && (
-            <section>
-              <h2 className="head text-xl">{t('You never open these')}</h2>
-              <p className="mt-1 text-muted text-[0.9375rem]">
-                {t('Unsubscribing would leave you more time for the rest.')}
-              </p>
-              {drop.map((row) => (
-                <div key={row.feedId} className="feed-row">
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{row.feed.title}</div>
-                    <div className="text-muted text-sm">
-                      {plural(
-                        row.received,
-                        '{n} article, none opened',
-                        '{n} articles, none opened',
-                      )}
-                    </div>
-                  </div>
-                  <Button small onClick={() => void unsubscribe(row.feed)}>
-                    {t('Unsubscribe')}
-                  </Button>
-                </div>
-              ))}
-            </section>
-          )}
-          {favor.length > 0 && (
-            <section>
-              <h2 className="head text-xl">{t('You like these most')}</h2>
-              <p className="mt-1 text-muted text-[0.9375rem]">
-                {favor.map(({ feed }) => feed.title).join(', ')}.{' '}
-                {t('Alerts or a folder of their own make sure you miss nothing from them.')}
-              </p>
-            </section>
-          )}
-          <section>
-            <h2 className="head mb-2 text-xl">{t('By feed')}</h2>
-            <table className="stats-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t('Feed')}</th>
-                  <th scope="col">{t('Opened')}</th>
-                  <th scope="col">{t('Received')}</th>
-                  <th scope="col">{t('Time')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {feeds.map((row) => (
-                  <tr key={row.feedId}>
-                    <th scope="row">
-                      <a
-                        href={pathOf({ view: 'feed', id: row.feedId })}
-                        className="flex items-center gap-2.5 hover:underline"
-                      >
-                        <FeedIcon feed={row.feed} />
-                        <span className="min-w-0 truncate">{row.feed.title}</span>
-                      </a>
-                    </th>
-                    <td>
-                      <span className="flex items-center justify-end gap-3">
-                        <span className="min-w-7 text-end">{number(row.opened)}</span>
-                        <span aria-hidden className="stats-bar h-2 min-w-0 flex-1">
-                          <span
-                            className="block h-full rounded-[1px] bg-accent"
-                            style={{ width: `${(row.opened / mostOpened) * 100}%` }}
-                          />
-                        </span>
-                      </span>
-                    </td>
-                    <td>{number(row.received)}</td>
-                    <td>{row.seconds > 0 ? duration(row.seconds) : ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        </>
+        </Advice>
       )}
+      {stats.favor.length > 0 && (
+        <Advice
+          title={t('Mostly opened')}
+          about={t('Small feeds are easy to miss. An alert tells you when something new arrives.')}
+          rows={stats.favor}
+        >
+          {({ feed }) => (
+            <Button
+              small
+              onClick={async () => {
+                const isWatched = await watch(feed)
+                if (isWatched && settings?.notifications.channels.includes('app'))
+                  await askToNotify()
+              }}
+            >
+              {t('Alert me')}
+            </Button>
+          )}
+        </Advice>
+      )}
+      <Amounts {...stats} />
     </div>
   )
 }
 
-/** One bar for each day, today at the right. */
-function Days({ bars, best }: Pick<Stats, 'bars' | 'best'>) {
-  const most = Math.max(1, best.opened)
+function Advice({
+  title,
+  about,
+  rows,
+  children,
+}: {
+  title: string
+  about: string
+  rows: Row[]
+  children: (row: Row) => ReactNode
+}) {
   return (
-    <figure>
-      <figcaption className="head mb-3 text-xl">{t('Articles read each day')}</figcaption>
-      <div
-        role="img"
-        aria-label={t('Most articles on {day}: {n}', { day: dayName(best.time), n: best.opened })}
-        className="flex h-32 items-end gap-[2px] border-line border-b"
-      >
-        {bars.map(({ ago, time, opened, seconds }) => (
-          <div
-            key={ago}
-            className="group flex h-full min-w-0 flex-1 items-end"
-            title={`${dayName(time)}: ${plural(opened, '{n} article', '{n} articles')}, ${duration(seconds)}`}
+    <section>
+      <h2 className="head text-xl">{title}</h2>
+      <p className="mt-1 mb-1 text-[0.9375rem] text-muted">{about}</p>
+      {rows.map((row) => (
+        <div key={row.feed.id} className="feed-row flex-wrap">
+          <a
+            href={pathOf({ view: 'feed', id: row.feed.id })}
+            className="flex min-w-[min(100%,10rem)] flex-1 items-center gap-3"
           >
-            <div
-              className="w-full rounded-t-[2px] bg-accent group-hover:bg-ink"
-              style={{ height: opened ? `max(3px, ${(opened / most) * 100}%)` : 0 }}
-            />
-          </div>
-        ))}
-      </div>
-      <div className="mt-1.5 flex justify-between text-muted text-sm">
-        <span>{shortTime(bars[0]?.time ?? 0)}</span>
-        <span>
-          {t('Most: {n}', { n: number(best.opened) })}, {dayName(best.time)}
-        </span>
-        <span>{t('Today')}</span>
-      </div>
-    </figure>
+            <FeedIcon feed={row.feed} />
+            <span className="wrap-anywhere min-w-0">
+              <span className="block font-medium">{row.feed.title}</span>
+              <span className="block text-muted text-sm">{row.about}</span>
+            </span>
+          </a>
+          <div className="ms-auto flex flex-none gap-1.5">{children(row)}</div>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+/** One bar for each feed: everything it sent, and inside of it what was opened. */
+function Amounts({ feeds, most, half, days }: Stats) {
+  return (
+    <section>
+      <h2 className="head text-xl">{t('What your feeds send')}</h2>
+      <p className="mt-1 mb-3 text-[0.9375rem] text-muted">
+        {t('Last {n} days, or since you added the feed.', { n: days })} {half}
+      </p>
+      <table className="stats-table">
+        <thead>
+          <tr>
+            <th scope="col">{t('Feed')}</th>
+            <th scope="col">
+              <span className="stats-key">{t('Received')}</span>
+            </th>
+            <th scope="col">
+              <span className="stats-key stats-opened">{t('Opened')}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {feeds.map(({ feed, received, opened }) => (
+            <tr key={feed.id}>
+              <th scope="row">
+                <a
+                  href={pathOf({ view: 'feed', id: feed.id })}
+                  className="flex items-center gap-2.5 hover:underline"
+                >
+                  <FeedIcon feed={feed} />
+                  <span className="min-w-0 truncate">{feed.title}</span>
+                </a>
+                <span
+                  aria-hidden
+                  className="stats-bar"
+                  style={{ width: `${(received / most) * 100}%` }}
+                >
+                  {opened > 0 && (
+                    <span
+                      className="stats-opened"
+                      style={{ width: `${(opened / received) * 100}%` }}
+                    />
+                  )}
+                </span>
+              </th>
+              <td>{number(received)}</td>
+              <td>{number(opened)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   )
 }

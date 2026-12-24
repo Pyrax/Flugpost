@@ -583,24 +583,46 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
   )
 }
 
+/** Whoever only passes an article on the way to the next one has not read it. */
+const glance = 3
+
+/** Remembers that an article was opened, and for how long. */
 function useTracking(id: string) {
   const client = useClient()
   useEffect(() => {
     if (!id) return
-    void client.call('articles.track', { id }).catch(() => {})
     let since = performance.now()
     let seconds = 0
-    const pause = () => {
-      if (document.hidden) seconds += (performance.now() - since) / 1000
-      else since = performance.now()
+    // Someone who walked away did not read for hours.
+    let left = 1200
+    let isOpened = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const send = () => {
+      const now = performance.now()
+      seconds += (now - since) / 1000
+      since = now
+      const read = Math.min(seconds, left)
+      if (read < (isOpened ? 1 : glance)) return
+      isOpened = true
+      seconds = 0
+      left -= read
+      void client.call('articles.track', { id, seconds: read }).catch(() => {})
     }
-    document.addEventListener('visibilitychange', pause)
+    // It counts at once and not only at the end, because a page may be gone before it can tell.
+    const wait = () => {
+      since = performance.now()
+      if (!isOpened) timer = setTimeout(send, (glance - seconds) * 1000 + 50)
+    }
+    const stop = () => {
+      clearTimeout(timer)
+      send()
+    }
+    const onChange = () => (document.hidden ? stop() : wait())
+    if (!document.hidden) wait()
+    document.addEventListener('visibilitychange', onChange)
     return () => {
-      document.removeEventListener('visibilitychange', pause)
-      if (!document.hidden) seconds += (performance.now() - since) / 1000
-      // Someone who walked away did not read for hours.
-      const read = Math.min(seconds, 1200)
-      if (read >= 3) void client.call('articles.track', { id, seconds: read }).catch(() => {})
+      document.removeEventListener('visibilitychange', onChange)
+      if (!document.hidden) stop()
     }
   }, [client, id])
 }

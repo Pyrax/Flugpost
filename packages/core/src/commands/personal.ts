@@ -30,22 +30,17 @@ const home = command({
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id WHERE ifnull(m.muted, 0) = 0`
     // A feed that was just added brings its past along, which is not news.
     const isNew = '(a.fetched_at > ? AND (a.fetched_at > s.added_at + 60000 OR a.published_at > ?))'
-    const [counts, stories, readToday] = await Promise.all([
-      first<{ unread: number; fresh: number; arrived: number; today: number; feeds: number }>(
+    const [counts, stories] = await Promise.all([
+      first<{ unread: number; fresh: number; arrived: number }>(
         db,
         `SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS unread, ifnull(sum(${isNew} AND ifnull(m.read, 0) = 0), 0) AS fresh,
-          ifnull(sum(${isNew}), 0) AS arrived, ifnull(sum(a.published_at > ?), 0) AS today, count(DISTINCT CASE WHEN a.published_at > ? THEN a.feed_id END) AS feeds ${mine}`,
-        [since, since, since, since, at - day, at - day, userId],
+          ifnull(sum(${isNew}), 0) AS arrived ${mine}`,
+        [since, since, since, since, userId],
       ),
       db.all<{ storyId: string; id: string; title: string; outlets: number; publishedAt: number }>(
         `SELECT a.story_id AS storyId, a.id, a.title, count(DISTINCT a.feed_id) AS outlets, max(a.published_at) AS publishedAt
           ${mine} AND a.published_at > ? GROUP BY a.story_id HAVING outlets > 1 ORDER BY outlets DESC, publishedAt DESC LIMIT 5`,
         [userId, at - 1.5 * day],
-      ),
-      first<{ count: number }>(
-        db,
-        'SELECT count(*) AS count FROM marks WHERE user_id = ? AND opened_at > ?',
-        [userId, at - day],
       ),
     ])
     return {
@@ -54,9 +49,6 @@ const home = command({
       fresh: before ? (counts?.fresh ?? 0) : 0,
       /** New since the last visit, read or not. */
       arrived: before ? (counts?.arrived ?? 0) : 0,
-      today: counts?.today ?? 0,
-      feedsToday: counts?.feeds ?? 0,
-      readToday: readToday?.count ?? 0,
       stories,
     }
   },
@@ -222,58 +214,6 @@ const seeNotices = command({
   },
 })
 
-interface FeedStats {
-  feedId: string
-  received: number
-  opened: number
-  bookmarked: number
-  seconds: number
-  advice?: 'drop' | 'favor'
-}
-
-const reading = command({
-  summary: 'Your own reading statistics for each feed, with advice on feeds to drop or favor',
-  effect: 'read',
-  input: z.object({ days: z.number().int().min(1).max(365).default(30) }),
-  async run({ db, userId, now }, { days }) {
-    const since = now() - days * day
-    const [rows, daily] = await Promise.all([
-      db.all<FeedStats & { addedAt: number }>(
-        `SELECT s.feed_id AS feedId, s.added_at AS addedAt, count(a.id) AS received, ifnull(sum(m.opened_at IS NOT NULL), 0) AS opened,
-          ifnull(sum(m.bookmarked_at IS NOT NULL), 0) AS bookmarked, ifnull(sum(m.seconds), 0) AS seconds
-          FROM subscriptions s LEFT JOIN articles a ON a.feed_id = s.feed_id AND a.published_at > ?
-          LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
-          WHERE s.user_id = ? AND s.deleted = 0 GROUP BY s.feed_id ORDER BY opened DESC, received DESC`,
-        [since, userId],
-      ),
-      db.all<{ day: number; opened: number; seconds: number }>(
-        `SELECT cast((? - opened_at) / 86400000 AS INTEGER) AS day, count(*) AS opened, sum(seconds) AS seconds FROM marks
-          WHERE user_id = ? AND opened_at > ? GROUP BY 1 ORDER BY 1`,
-        [now(), userId, since],
-      ),
-    ])
-    const opened = rows.reduce((sum, row) => sum + row.opened, 0)
-    const received = rows.reduce((sum, row) => sum + row.received, 0)
-    const average = received > 0 ? opened / received : 0
-    return {
-      feeds: rows.map(({ addedAt, ...row }): FeedStats => {
-        const rate = row.received > 0 ? row.opened / row.received : 0
-        // Advice needs evidence: enough reading overall, enough articles and a feed that has been there for two weeks.
-        const known = opened >= 10 && row.received >= 8 && now() - addedAt > 14 * day
-        const advice = !known
-          ? undefined
-          : row.opened + row.bookmarked === 0
-            ? 'drop'
-            : rate > average * 2 && row.opened >= 5
-              ? 'favor'
-              : undefined
-        return { ...row, advice }
-      }),
-      daily,
-    }
-  },
-})
-
 const exportData = command({
   summary:
     'Export everything personal as one file: feeds, folders, rules, settings, bookmarks, notes and read articles',
@@ -317,7 +257,6 @@ export const personalCommands = {
   'rules.try': tryOutRule,
   'notices.list': listNotices,
   'notices.see': seeNotices,
-  'stats.reading': reading,
   'data.export': exportData,
   'data.import': importData,
 }
