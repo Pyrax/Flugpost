@@ -12,7 +12,10 @@ async function show(days) {
   const saved = await flugpost.all(articles, (article) =>
     article.note ? flugpost.call('articles.get', { id: article.id }) : article,
   )
-  const byFeed = Map.groupBy(saved, (article) => names.get(article.feedId) ?? article.feedTitle)
+  const byFeed = Map.groupBy(
+    saved,
+    (article) => names.get(article.feedId) ?? article.feedTitle ?? 'Other feeds',
+  )
   const text = [
     `# Reading, ${iso(since)} to ${iso(Date.now())}`,
     ...[...byFeed].map(([name, list]) =>

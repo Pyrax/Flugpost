@@ -31,8 +31,17 @@ async function fromNetwork(request) {
 
 async function keep(cache, request) {
   const response = await fetch(request)
-  if (response.ok) await cache.put(request, response.clone())
+  if (!response.ok) return response
+  if (request.mode === 'navigate') await forgetOld(cache, request, response.clone())
+  await cache.put(request, response.clone())
   return response
+}
+
+/** Another page means another version of the app, which has other scripts and styles. Most pictures and fonts stay. */
+async function forgetOld(cache, request, response) {
+  const old = await cache.match(request)
+  if (!old || (await old.text()) === (await response.text())) return
+  for (const file of await cache.keys()) if (file.url.includes('/assets/')) await cache.delete(file)
 }
 
 self.addEventListener('push', (event) => {

@@ -147,12 +147,11 @@ function readFile(text, fileName) {
 }
 
 async function readServer(progress) {
-  const address = String(settings.address).trim().replace(/\/+$/, '')
   const pages = async (path) => {
     const all = []
     for (let page = 1; page <= 50; page++) {
       const answer = await flugpost.fetch(
-        `${address}/api/v1/${path}pageNumber=${page}&pageSize=100`,
+        `${settings.address}/api/v1/${path}pageNumber=${page}&pageSize=100`,
         { headers: { 'X-Api-Key': settings.key, Accept: 'application/json' } },
       )
       if (answer.status === 401 || answer.status === 403)
@@ -307,7 +306,7 @@ async function page(message = '') {
   const add = async (read, label) => {
     try {
       const parts = shorten(await read())
-      const others = sources.filter((source) => source.label !== label)
+      const others = kept().sources.filter((source) => source.label !== label)
       const all = parts.length
       let size = JSON.stringify([others, parts]).length
       while (size > room && parts.length > 0) size -= JSON.stringify(parts.pop()).length + 1
@@ -337,7 +336,7 @@ async function page(message = '') {
       await change({ hidden: [...kept().hidden, hide] }, `“${hide}” is ignored from now on.`)
     if (show)
       await change(
-        { hidden: hidden.filter((name) => name !== show) },
+        { hidden: kept().hidden.filter((name) => name !== show) },
         `“${show}” is watched again.`,
       )
     if (always)
