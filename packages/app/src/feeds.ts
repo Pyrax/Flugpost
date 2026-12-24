@@ -31,9 +31,9 @@ export function useFollow(open?: (id: string) => void) {
   return {
     /** The address of the feed that is being added right now. */
     busy,
-    async follow(feed: { url: string; title: string }, folderId?: string) {
+    async follow(feed: { url: string; title: string }) {
       setBusy(feed.url)
-      const result = await run('feeds.add', { url: feed.url, title: feed.title, folderId })
+      const result = await run('feeds.add', { url: feed.url, title: feed.title })
       setBusy(undefined)
       if (!result) return undefined
       play('save')
@@ -212,6 +212,8 @@ export function useFirstFeeds(start: Language) {
   }
 }
 
+const feedsAdded = (count: number) => plural(count, '{n} feed added', '{n} feeds added')
+
 /** Lists of feeds from and for other readers. */
 export function useOpml(
   pick: () => Promise<string | undefined>,
@@ -225,14 +227,9 @@ export function useOpml(
       if (!opml) return
       const result = await run('feeds.import', { opml }, t('Adding the feeds'))
       if (!result) return
-      toast(
-        result.skipped > 0
-          ? [
-              plural(result.added, '{n} feed added', '{n} feeds added'),
-              plural(result.skipped, '{n} was already there', '{n} were already there'),
-            ].join(', ')
-          : plural(result.added, '{n} feed added', '{n} feeds added'),
-      )
+      const { added, skipped } = result
+      const known = plural(skipped, '{n} was already there', '{n} were already there')
+      toast(skipped > 0 ? `${feedsAdded(added)}, ${known}` : feedsAdded(added))
       void visit()
     },
     async save() {
@@ -293,20 +290,10 @@ export function usePackages(pick: () => Promise<string | undefined>) {
       // Nothing worked, and the reason was shown already.
       if (added === 0 && unknown.length === 0 && waiting.length > 0) return
       setFound(undefined)
-      const more = unknown.length - 5
-      toast(
-        [
-          plural(added, '{n} feed added', '{n} feeds added'),
-          unknown.length > 0 &&
-            t('without releases: {names}', {
-              names: [...unknown.slice(0, 5), more > 0 && t('{n} more', { n: more })]
-                .filter(Boolean)
-                .join(', '),
-            }),
-        ]
-          .filter(Boolean)
-          .join(', '),
-      )
+      const names = unknown.slice(0, 5)
+      if (unknown.length > 5) names.push(t('{n} more', { n: unknown.length - 5 }))
+      const missing = t('without releases: {names}', { names: names.join(', ') })
+      toast(names.length > 0 ? `${feedsAdded(added)}, ${missing}` : feedsAdded(added))
       if (added > 0) void visit()
     },
   }
