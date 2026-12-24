@@ -70,7 +70,7 @@ test('looks for news soon after the device was offline, however long that was', 
     await engine.tick()
   }
   net.isOnline = true
-  pass(6)
+  pass(1)
   // The page has to hear that they work again, although they bring nothing new.
   const changed: string[] = []
   engine.subscribe((event) => event.type === 'changed' && changed.push(...event.topics))

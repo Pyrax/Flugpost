@@ -39,7 +39,7 @@ import type { Http } from './http.ts'
 import { runForOthers } from './mail/privacy.ts'
 import { announceNews } from './notices.ts'
 import { prune } from './prune.ts'
-import { refreshDue } from './refresh.ts'
+import { lookForNetwork, refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'
 import { readTrouble, saveValue, type Trouble, troubleKey } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
@@ -148,6 +148,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     let added = 0
     do {
       isWaiting = false
+      await lookForNetwork(system)
       added += await refreshDue(system, limit)
       await lookUp()
       // Cloudflare allows only so many requests in one go.

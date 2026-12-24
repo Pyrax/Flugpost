@@ -77,6 +77,8 @@ interface Desk {
 }
 
 const desks = new WeakMap<Db, Desk>()
+/** Where the last round found no network. */
+const cutOff = new WeakSet<Db>()
 
 async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Promise<T> {
   const { db, host } = system
@@ -134,13 +136,30 @@ async function forgive(system: System, desk: Desk): Promise<void> {
   desk.isOnline = answers ?? desk.isOnline
   if (desk.isOnline) return
   const isOffline = answers === false
-  if (isOffline) desk.missing.length = 0
+  if (isOffline) {
+    desk.missing.length = 0
+    cutOff.add(system.db)
+  }
   for (const ids of chunk(unanswered.map(([id]) => id)))
     await system.db.run(
       `UPDATE feeds SET failures = max(failures - ?, 0), next_fetch_at = min(next_fetch_at, ?)
         WHERE id IN (${marks(ids.length)})`,
       [isOffline ? 1 : 0, system.now() + (isOffline ? 5 : 30) * minute, ...ids],
     )
+}
+
+/**
+ * After a round without a network, the feeds wait for some minutes. One small question tells whether it is back, and
+ * then they are due at once.
+ */
+export async function lookForNetwork(system: System): Promise<void> {
+  const { db, now } = system
+  if (!cutOff.has(db) || !(await isOnline(system, new Set()))) return
+  cutOff.delete(db)
+  await db.run(
+    'UPDATE feeds SET next_fetch_at = min(next_fetch_at, ?) WHERE error = ? AND failures = 0',
+    [now(), noAnswer],
+  )
 }
 
 /**

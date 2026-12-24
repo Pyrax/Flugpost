@@ -57,7 +57,10 @@ async function startEngine(): Promise<Client> {
       : tick()
   const work = () => round().then(keep, report)
   // On a phone that shows something else, Android says when to look for news, see background.ts.
-  await listen('tick', () => void (isPhone && document.hidden ? undefined : work()))
+  const onTick = () => void (isPhone && document.hidden ? undefined : work())
+  await listen('tick', onTick)
+  // A new connection may need a moment, and nobody should wait a minute for the news after a tunnel.
+  addEventListener('online', () => setTimeout(onTick, 1000))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
   // What happened before this page was there is in what it loads anyway.
   takeChanges()
