@@ -10,19 +10,34 @@ import {
   type Plugin,
   pluginsKey,
 } from '../plugins.ts'
-import { readValue, writeValue } from '../settings.ts'
+import { readValue, saveValue } from '../settings.ts'
+
+type Registry = Record<string, Command>
 
 /** Plugins run in a closed frame and reach the app only through commands. These are the ones they may ask for. */
-export const mayPluginsUse = (name: string, { access, effect }: Command) =>
+const mayUse = (name: string, { access, effect }: Command) =>
   !access &&
   effect !== 'danger' &&
   name !== 'settings.update' &&
   !name.startsWith('sync.') &&
   !name.startsWith('chat.')
 
+/** The installed plugins. Their commands are checked again, because what they may use can change between versions. */
+async function installed({ db, userId }: Context, registry: Registry): Promise<Plugin[]> {
+  const list = (await readValue<unknown[]>(db, userId, pluginsKey)) ?? []
+  return list.flatMap((entry) => {
+    const { success, data } = installedSchema.safeParse(entry)
+    if (!success) return []
+    const commands = data.commands.filter((name) => {
+      const target = registry[name]
+      return target && mayUse(name, target)
+    })
+    return [{ ...data, commands }]
+  })
+}
+
 async function write(context: Context, list: Plugin[]): Promise<void> {
-  const { sql, params } = writeValue(context.userId, pluginsKey, list, context.now())
-  await context.db.run(sql, params)
+  await saveValue(context, pluginsKey, list)
   context.changed('settings')
 }
 
@@ -47,10 +62,58 @@ const origin = z.object({
     .describe('The manifest itself, from a file or as the preview returned it'),
   isOurs: z.boolean().default(false).describe('It comes with this version of Flugpost'),
 })
+type Origin = z.infer<typeof origin>
 
 /** Marks the plugins that come with the app. */
 const ours = 'flugpost'
-const sourceOf = ({ url, isOurs }: z.infer<typeof origin>) => url ?? (isOurs ? ours : null)
+const sourceOf = ({ url, isOurs }: Origin) => url ?? (isOurs ? ours : null)
+
+async function load(context: Context, { url, source }: Origin, registry: Registry) {
+  // What the person looked at is what gets installed, even if the website has something else by now.
+  const address = source === undefined && url ? completeUrl(url) : undefined
+  const manifest = readManifest(
+    address ? await textAt(context, address, 'There is no plugin at this address.') : source,
+  )
+  if (manifest.main && address)
+    manifest.code = await textAt(
+      context,
+      new URL(manifest.main, address).href,
+      'The code of this plugin could not be loaded.',
+    )
+  else if (manifest.main && !manifest.code)
+    throw new UserError(
+      `This plugin keeps its code in a second file. Choose ${manifest.main} together with this one.`,
+    )
+  for (const name of manifest.commands) {
+    const target = registry[name]
+    if (!target)
+      throw new UserError(
+        `This plugin asks for "${name}", which this version of Flugpost does not have.`,
+      )
+    if (!mayUse(name, target))
+      throw new UserError(`This plugin asks for "${name}", which plugins may not use.`)
+  }
+  return manifest
+}
+
+async function textAt({ http }: Context, address: string, problem: string): Promise<string> {
+  const response = await http(address)
+  if (!response.ok) throw new UserError(problem)
+  return response.text
+}
+
+function readManifest(text = ''): Manifest {
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch {
+    throw new UserError('This is not a Flugpost plugin.')
+  }
+  const parsed = manifestSchema.safeParse(data)
+  if (parsed.success) return parsed.data
+  const [issue] = parsed.error.issues
+  throw new UserError(`This plugin has a mistake: ${issue?.path.join('.')}: ${issue?.message}`)
+}
 
 /**
  * Anyone can give a plugin the id of another one. Only a newer version of the same plugin gets the keys that a person
@@ -60,7 +123,7 @@ function isUpdate(
   old: Plugin,
   next: Pick<Manifest, 'hosts' | 'commands' | 'settings'>,
   source: string | null,
-  registry: Record<string, Command>,
+  registry: Registry,
 ): boolean {
   if (old.source !== source) return false
   return (
@@ -79,73 +142,62 @@ const ownHosts = ({ settings, values }: Plugin) =>
       return parsed.success ? [new URL(parsed.data).host] : []
     })
 
-export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
-  async function load(
-    context: Context,
-    { url, source }: z.infer<typeof origin>,
-  ): Promise<Manifest> {
-    // What the person looked at is what gets installed, even if the website has something else by now.
-    const address = source === undefined && url ? completeUrl(url) : undefined
-    let text = source
-    if (address) {
-      const response = await context.http(address)
-      if (!response.ok) throw new UserError('There is no plugin at this address.')
-      text = response.text
-    }
-    let data: unknown
-    try {
-      data = JSON.parse(text ?? '')
-    } catch {
-      throw new UserError('This is not a Flugpost plugin.')
-    }
-    const parsed = manifestSchema.safeParse(data)
-    if (!parsed.success) {
-      const [issue] = parsed.error.issues
-      throw new UserError(`This plugin has a mistake: ${issue?.path.join('.')}: ${issue?.message}`)
-    }
-    const manifest = parsed.data
-    if (manifest.main && !address && !manifest.code)
-      throw new UserError(
-        `This plugin keeps its code in a second file. Choose ${manifest.main} together with this one.`,
+const request = z.object({
+  id: z.string(),
+  url: z.url({ protocol: /^https?$/ }),
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH']).default('GET'),
+  headers: z.record(z.string().max(80), z.string().max(4000)).default({}),
+  body: z.string().max(1_000_000).optional(),
+})
+
+/** Loads something from the hosts that a plugin named and from the person's own services, and from nowhere else. */
+async function fetchFor(
+  { http }: Context,
+  plugins: Plugin[],
+  { id, url, ...options }: z.infer<typeof request>,
+) {
+  const plugin = plugins.find((entry) => entry.id === id && entry.enabled)
+  const own = plugin ? ownHosts(plugin) : []
+  const check = (address: string) => {
+    const { host, hostname, protocol } = new URL(address)
+    const isNamed =
+      protocol === 'https:' &&
+      plugin?.hosts.some((name) =>
+        name.startsWith('*.') ? hostname.endsWith(name.slice(1)) : hostname === name,
       )
-    if (manifest.main && address) {
-      const code = await context.http(new URL(manifest.main, address).href)
-      if (!code.ok) throw new UserError('The code of this plugin could not be loaded.')
-      manifest.code = code.text
-    }
-    for (const name of manifest.commands) {
-      const target = registry()[name]
-      if (!target)
-        throw new UserError(
-          `This plugin asks for "${name}", which this version of Flugpost does not have.`,
-        )
-      if (!mayPluginsUse(name, target))
-        throw new UserError(`This plugin asks for "${name}", which plugins may not use.`)
-    }
-    return manifest
+    if (!isNamed && !own.includes(host))
+      throw new UserError(`This plugin may not contact ${hostname}.`)
   }
+  check(url)
+  const { host } = new URL(url)
+  const response = await http(url, {
+    ...options,
+    own: own.includes(host),
+    maxBytes: 12_000_000,
+  }).catch((error) => {
+    if (error instanceof UserError) throw error
+    throw new UserError(`${host} could not be reached.`)
+  })
+  // A redirect must not bring back something from a host the person never saw.
+  check(response.url)
+  return { ok: response.ok, status: response.status, text: response.text }
+}
 
-  async function read(context: Context): Promise<Plugin[]> {
-    const list = (await readValue<unknown[]>(context.db, context.userId, pluginsKey)) ?? []
-    return list.flatMap((entry) => {
-      const parsed = installedSchema.safeParse(entry)
-      if (!parsed.success) return []
-      // Checked again, because what plugins may use can change between versions.
-      const commands = parsed.data.commands.filter((name) => {
-        const target = registry()[name]
-        return target && mayPluginsUse(name, target)
-      })
-      return [{ ...parsed.data, commands }]
-    })
+/** Plugins use the full list of commands, which contains these here. The engine passes it in. */
+export const pluginCommandsOf = (registry: () => Registry) => {
+  const read = (context: Context) => installed(context, registry())
+  const change = async (context: Context, id: string, changed: (plugin: Plugin) => Plugin) => {
+    const list = await read(context)
+    const next = list.map((plugin) => (plugin.id === id ? changed(plugin) : plugin))
+    await write(context, next)
   }
-
   return {
     'plugins.list': command({
       summary: 'List the installed plugins and themes',
       effect: 'read',
       access: 'person',
       input: z.object({}),
-      run: (context) => read(context),
+      run: read,
     }),
     'plugins.preview': command({
       summary: 'Read a plugin without installing it, to show what it may do',
@@ -153,7 +205,7 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
       access: 'person',
       input: origin,
       async run(context, input) {
-        const whole = await load(context, input)
+        const whole = await load(context, input, registry())
         const { code, main: _, ...manifest } = whole
         const old = (await read(context)).find(({ id }) => id === manifest.id)
         return {
@@ -164,7 +216,7 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
           /** Another plugin with the same id, which goes with its settings. */
           replaces:
             old && !isUpdate(old, manifest, sourceOf(input), registry()) ? old.name : undefined,
-          reachesAnywhere: manifest.commands.some((name) => Boolean(registry()[name]?.opens)),
+          reachesAnywhere: manifest.commands.some((name) => registry()[name]?.opens),
           can: [
             ...readsFrom(manifest),
             ...manifest.commands.map((name) => registry()[name]?.summary ?? name),
@@ -178,7 +230,7 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
       access: 'person',
       input: origin,
       async run(context, input) {
-        const { main: _, ...manifest } = await load(context, input)
+        const { main: _, ...manifest } = await load(context, input, registry())
         const list = await read(context)
         const source = sourceOf(input)
         const same = list.find(({ id }) => id === manifest.id)
@@ -202,28 +254,15 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
       effect: 'write',
       access: 'person',
       input: z.object({ id: z.string(), enabled: z.boolean() }),
-      async run(context, { id, enabled }) {
-        await write(
-          context,
-          (await read(context)).map((plugin) =>
-            plugin.id === id ? { ...plugin, enabled } : plugin,
-          ),
-        )
-      },
+      run: (context, { id, enabled }) => change(context, id, (plugin) => ({ ...plugin, enabled })),
     }),
     'plugins.configure': command({
       summary: 'Change the settings of a plugin',
       effect: 'write',
       access: 'person',
       input: z.object({ id: z.string(), values: installedSchema.shape.values }),
-      async run(context, { id, values }) {
-        await write(
-          context,
-          (await read(context)).map((plugin) =>
-            plugin.id === id ? { ...plugin, values: { ...plugin.values, ...values } } : plugin,
-          ),
-        )
-      },
+      run: (context, { id, values }) =>
+        change(context, id, (plugin) => ({ ...plugin, values: { ...plugin.values, ...values } })),
     }),
     'plugins.memory': command({
       summary: 'Read what a plugin kept',
@@ -242,46 +281,15 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
         if (!(await read(context)).some((plugin) => plugin.id === id)) return
         if (JSON.stringify(value).length > 1_000_000)
           throw new UserError('A plugin cannot keep more than one megabyte.')
-        const { sql, params } = writeValue(context.userId, memoryKey(id), value, context.now())
-        await context.db.run(sql, params)
+        await saveValue(context, memoryKey(id), value)
       },
     }),
     'plugins.fetch': command({
       summary: 'Load something from a host that an installed plugin named',
       effect: 'write',
       access: 'person',
-      input: z.object({
-        id: z.string(),
-        url: z.url({ protocol: /^https?$/ }),
-        method: z.enum(['GET', 'POST', 'PUT', 'PATCH']).default('GET'),
-        headers: z.record(z.string().max(80), z.string().max(4000)).default({}),
-        body: z.string().max(1_000_000).optional(),
-      }),
-      async run(context, { id, url, ...options }) {
-        const plugin = (await read(context)).find((entry) => entry.id === id && entry.enabled)
-        const own = plugin ? ownHosts(plugin) : []
-        const isOwn = own.includes(new URL(url).host)
-        const check = (address: string) => {
-          const { host, hostname, protocol } = new URL(address)
-          const isNamed =
-            protocol === 'https:' &&
-            plugin?.hosts.some((name) =>
-              name.startsWith('*.') ? hostname.endsWith(name.slice(1)) : hostname === name,
-            )
-          if (!isNamed && !own.includes(host))
-            throw new UserError(`This plugin may not contact ${hostname}.`)
-        }
-        check(url)
-        const response = await context
-          .http(url, { ...options, own: isOwn, maxBytes: 12_000_000 })
-          .catch((error) => {
-            if (error instanceof UserError) throw error
-            throw new UserError(`${new URL(url).host} could not be reached.`)
-          })
-        // A redirect must not bring back something from a host the person never saw.
-        check(response.url)
-        return { ok: response.ok, status: response.status, text: response.text }
-      },
+      input: request,
+      run: async (context, input) => fetchFor(context, await read(context), input),
     }),
     'plugins.remove': command({
       summary: 'Remove a plugin',
@@ -289,10 +297,8 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
       access: 'person',
       input: z.object({ id: z.string() }),
       async run(context, { id }) {
-        await write(
-          context,
-          (await read(context)).filter((plugin) => plugin.id !== id),
-        )
+        const others = (await read(context)).filter((plugin) => plugin.id !== id)
+        await write(context, others)
         await forget(context, id)
       },
     }),
