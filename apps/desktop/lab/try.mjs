@@ -22,11 +22,18 @@ import {
 } from './device.mjs'
 
 /** Android has a thin bar for gestures or three buttons, which are twice as high. */
-const setBar = (name) => {
-  for (const other of ['threebutton', 'gestural'])
-    shell(
-      `cmd overlay ${other === name ? 'enable-exclusive --category' : 'disable'} com.android.internal.systemui.navbar.${other}`,
-    )
+const setBar = async (name) => {
+  // Soon after its start Android sometimes ignores the first try.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    for (const other of ['threebutton', 'gestural'])
+      shell(
+        `cmd overlay ${other === name ? 'enable-exclusive --category' : 'disable'} com.android.internal.systemui.navbar.${other}`,
+      )
+    await sleep(2000)
+    const mode = shell('settings get secure navigation_mode')
+    log('navigation', name, mode)
+    if (mode === (name === 'threebutton' ? '0' : '2')) return
+  }
 }
 /** What can be tapped at the end of the first screen lies above that bar. */
 const aboveBar = () =>
@@ -37,7 +44,7 @@ const aboveBar = () =>
   })
 for (const bar of ['threebutton', 'gestural'])
   await step(`the first screen ends above the bar: ${bar}`, async () => {
-    setBar(bar)
+    await setBar(bar)
     // Android makes a window anew for this, and then the page would forget what was chosen.
     await sleep(6000)
     await open()
@@ -59,7 +66,7 @@ for (const bar of ['threebutton', 'gestural'])
     check((await aboveBar()).room >= 0, 'the button on the second page lies below the bar')
   })
 // Android 17 goes through everything else with the three buttons, the others with gestures.
-if (Number(shell('getprop ro.build.version.sdk')) >= 37) setBar('threebutton')
+if (Number(shell('getprop ro.build.version.sdk')) >= 37) await setBar('threebutton')
 await step('first start', async () => {
   await open()
   log(
@@ -294,7 +301,7 @@ await step('swipes an article and holds it for its menu', async () => {
   check((await ask(() => location.hash)) === '#/unread', 'the menu left the list')
   await go('#/')
   await sleep(2500)
-  const home = await placeOf('.home a')
+  const home = await placeOf('.home a[href*="home/"]')
   shell(`input swipe ${home.x} ${home.y} ${home.x} ${home.y} 900`)
   await until(() => Boolean(document.querySelector('dialog[open]')))
   await snap('t3-held-home', 1200)
