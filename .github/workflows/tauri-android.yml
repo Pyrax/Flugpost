@@ -33,11 +33,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with: { node-version: 24, cache: pnpm }
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm }
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
         with: { cache-read-only: false }
@@ -90,7 +90,7 @@ jobs:
           ANDROID_KEY_PASSWORD: flugpost-test
           FLUGPOST_TEST: "yes"
       - if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with: { name: "${{ matrix.name }}", path: out }
 
   try:
@@ -99,13 +99,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with: { node-version: 24, cache: pnpm }
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm }
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with: { name: build-x86, path: build }
       - run: |
           pnpm install --frozen-lockfile --filter @flugpost/web...
@@ -134,7 +134,7 @@ jobs:
           for f in *.mp4; do ffmpeg -v error -i "$f" -vf "fps=10,scale=150:-1,tile=16x12" -frames:v 1 "${f%.mp4}-frames.jpg"; done
           tail -c 200000 logcat.txt > l.txt && mv l.txt logcat.txt
       - if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with: { name: "${{ matrix.script }}-${{ matrix.api }}", path: /tmp/out }
 
   results:
@@ -143,8 +143,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { path: lab-out }
       - run: |
           rm -f lab-out/build-x86/beside.apk
