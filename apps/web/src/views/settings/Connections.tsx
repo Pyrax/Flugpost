@@ -13,7 +13,7 @@ import { t } from '@flugpost/app/language'
 import { useSettings } from '@flugpost/app/settings'
 import { hostOf, type Sends } from '@flugpost/core'
 import { Ellipsis, ExternalLink, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { pathOf } from '../../app/router.ts'
 import {
   Button,
@@ -32,7 +32,7 @@ import { Section } from './parts.tsx'
 
 export function Connections() {
   const { list, serviceOf, services, ...actions } = useConnections()
-  const [open, setOpen] = useState<{ service: Service; connection?: Connection }>()
+  const [form, open] = useConnectForm()
   const [dialog, confirm] = useConfirm()
   if (!list || !services) return <Loading />
   return (
@@ -63,7 +63,7 @@ export function Connections() {
                       },
                       service && {
                         label: t('Change'),
-                        run: () => setOpen({ service, connection }),
+                        run: () => open({ service, connection }),
                       },
                       {
                         label: t('Disconnect'),
@@ -90,16 +90,10 @@ export function Connections() {
           })}
         </Section>
       )}
-      <Services onOpen={(service) => setOpen({ service })} />
+      <Services onOpen={(service) => open({ service })} />
       <OwnLinks />
       <Scripts />
-      {open && (
-        <ConnectService
-          {...open}
-          // A test may end when another window is open already.
-          onClose={() => setOpen((now) => (now === open ? undefined : now))}
-        />
-      )}
+      {form}
       {dialog}
     </>
   )
@@ -115,9 +109,7 @@ export function Services({
 }) {
   const [query, setQuery] = useState('')
   const mailHint = useMailHint()
-  const groups = useServices(query)
-    .map((group) => ({ ...group, services: only ? group.services.filter(only) : group.services }))
-    .filter(({ services }) => services.length > 0)
+  const groups = useServices(query, only)
   return (
     <Section
       title={t(only ? 'Send messages to' : 'Connect a service')}
@@ -200,15 +192,26 @@ const Wishes = ({
   </fieldset>
 )
 
-export function ConnectService({
-  service,
-  connection,
-  onClose,
-}: {
+/** What is being connected, or the connection that is being changed. */
+interface Connecting {
   service: Service
   connection?: Connection
-  onClose: () => void
-}) {
+}
+
+/** The window that connects a service or changes a connection, and what opens it. */
+export function useConnectForm(): [ReactNode, (what: Connecting) => void] {
+  const [open, setOpen] = useState<Connecting>()
+  const form = open && (
+    <ConnectService
+      {...open}
+      // A test may end when another window is open already.
+      onClose={() => setOpen((now) => (now === open ? undefined : now))}
+    />
+  )
+  return [form, setOpen]
+}
+
+function ConnectService({ service, connection, onClose }: Connecting & { onClose: () => void }) {
   const form = useConnectionForm(service, connection)
   return (
     <Dialog
