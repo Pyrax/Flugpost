@@ -317,6 +317,58 @@ test('translates the rest below a teaser when someone loads the whole article', 
   for (const text of texts()) expect('Anfang.\n\nDer Rest.'.startsWith(text)).toBe(true)
 })
 
+test('translates an article again when the website has edited it', async () => {
+  const pool = (title: string, more = ''): Item => ({ title, guid: 'pool', text: english + more })
+  let count = 0
+  let onAsk = async () => {}
+  const { fetch, asked } = slowAi(async () => {
+    await onAsk()
+    count++
+    return JSON.stringify({ title: `Titel ${count}`, text: `Text ${count}.` })
+  })
+  const { client, engine, pages, pass, idOf, read } = await withArticles({ fetch }, [pool('Pool')])
+  const id = idOf('Pool')
+  const translate = () => client.call('articles.translate', { id })
+  const edit = async (item: Item) => {
+    pages[feed] = rss('Alpha', [item])
+    pass(24 * 60)
+    await engine.tick()
+  }
+  await client.call('settings.update', {
+    ai: { language: 'German', articles: true, titles: 'never' },
+  })
+  await client.call('ai.connect', connect)
+  await translate()
+  await edit(pool('Pool', '<p>It will be open again in the summer, the mayor has said.</p>'))
+  const old = { content: 'Text 1.', isOutdated: true, lacksRest: false }
+  expect(await read('Pool')).toMatchObject({ translateInto: 'German', change: old })
+
+  // The lists show its title already, and nobody has edited that one.
+  const renewed = await translate()
+  expect(renewed).toMatchObject({
+    title: 'Titel 1',
+    change: { content: 'Text 2.', isOutdated: false },
+  })
+  expect(renewed.translateInto).toBeUndefined()
+  expect(asked[1]?.text).toContain('open again in the summer')
+  await translate()
+  expect(asked).toHaveLength(2)
+
+  await edit(pool('Pool stays open'))
+  expect(await translate()).toMatchObject({ title: 'Titel 3', change: { content: 'Text 3.' } })
+
+  // An edit that comes while the AI writes is not in its text.
+  await edit(pool('Pool stays open', '<p>That is what the council has decided.</p>'))
+  onAsk = () => edit(pool('Pool stays open', '<p>The council has not decided yet.</p>'))
+  const late = { content: 'Text 4.', isOutdated: true }
+  expect(await translate()).toMatchObject({ translateInto: 'German', change: late })
+
+  // Only what the option has translated is made anew.
+  await client.call('settings.update', { ai: { language: 'Dutch' } })
+  expect(await client.call('articles.get', { id })).toMatchObject({ change: late })
+  expect((await client.call('articles.get', { id })).translateInto).toBeUndefined()
+})
+
 test('knows which paragraph a feed has cut off', () => {
   const [one, two] = [
     'The council has decided that the old pool closes in spring',

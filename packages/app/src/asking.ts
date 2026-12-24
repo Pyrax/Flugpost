@@ -82,8 +82,7 @@ const sentences: Record<
     'source',
   ],
   'feeds.add': [
-    ({ title }) =>
-      title ? t('Subscribe to {name}', { name: `${title}` }) : t('Subscribe to a feed'),
+    ({ title }) => (title ? t('Add {name}', { name: `${title}` }) : t('Add a feed')),
     'title',
   ],
   'feeds.find': [() => t('Look for feeds at this address')],
@@ -105,7 +104,7 @@ const sentences: Record<
   ],
   'folders.sort': [(_, what) => t('Put the folders in this order: {what}', { what })],
   'folders.update': [(_, what) => t('Change {folder}', { folder: inFolder(what) })],
-  'packages.follow': [() => t('Subscribe to the new versions of these packages')],
+  'packages.follow': [() => t('Follow the new versions of these packages')],
   'rules.remove': [(_, what) => t('Delete the rule “{name}”', { name: what })],
   'rules.save': [
     ({ id, kind, name }, what) =>
@@ -173,7 +172,7 @@ const fieldNames: Record<string, string> = {
   url: 'Address',
   order: 'Order',
   folderId: 'Folder',
-  home: 'Show on the front page',
+  home: 'Show on Home',
   feedId: 'Feed',
   view: 'List',
   query: 'Search',
@@ -183,7 +182,7 @@ const fieldNames: Record<string, string> = {
   mergeStories: 'Group the same story',
   readOnScroll: 'Mark as read while scrolling',
   openOriginal: 'Open articles on their website',
-  wholeArticles: 'Load whole articles on demand',
+  wholeArticles: 'Load whole articles by themselves',
   pictures: 'Load pictures in articles',
   previews: 'Look up missing pictures',
   refreshMinutes: 'Check feeds',
@@ -204,8 +203,8 @@ const fieldNames: Record<string, string> = {
   alertsAnytime: 'Let alerts through',
   'ai.titles': 'Rewrite titles',
   'ai.summaries': 'Write a short summary for each article',
-  'ai.language': 'Rewrite other languages into',
-  'ai.articles': 'Translate whole articles',
+  'ai.language': 'Translate titles and summaries into',
+  'ai.articles': 'Translate whole articles too',
   'ai.instructions': 'Your instructions',
   briefing: 'Briefing on Home',
   monthlyTokens: 'Stop for the month after',
@@ -276,11 +275,6 @@ const valueNames: Record<string, () => [value: unknown, label: string][]> = {
     ['day', t('The last day')],
     ['week', t('The last week')],
     ['month', t('The last month')],
-  ],
-  // The switch on the screen says it the other way round.
-  wholeArticles: () => [
-    [true, t('off')],
-    [false, t('on')],
   ],
   fields: () => [
     ['title', t('Title')],

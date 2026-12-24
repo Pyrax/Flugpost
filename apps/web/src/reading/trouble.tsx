@@ -75,9 +75,7 @@ export function Broken({ broken }: { broken: { id: string; title: string; error:
         </>
       }
     >
-      {isOne || others.every(({ error }) => error === first.error)
-        ? first.error
-        : t('Check your connection, or see what is wrong with each of them.')}
+      {isOne ? first.error : t('Check your connection, or see what is wrong with each of them.')}
     </Empty>
   )
 }

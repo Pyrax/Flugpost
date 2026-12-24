@@ -338,7 +338,7 @@ function Checks({
           </Button>
         </div>
       )}
-      <div className="mt-1.5 grid max-h-52 gap-1 overflow-y-auto rounded-ui border border-line p-3">
+      <div className="choices mt-1.5">
         {shown.map(({ id, name }) => (
           <Checkbox
             key={id}
