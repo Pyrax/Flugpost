@@ -90,21 +90,14 @@
       }
     }
   }
-  .window-count {
+  .window-now {
     position: absolute;
     inset: 0;
     display: grid;
-    align-content: center;
-    justify-items: center;
-    gap: 0.5rem;
-    color: var(--muted);
-    font-size: 1.25rem;
-  }
-  .window-count b {
+    place-content: center;
     color: var(--ink);
     font-size: clamp(2.6rem, 5vw, 5rem);
     font-weight: 300;
-    line-height: 1;
   }
   .window-title {
     position: absolute;
@@ -191,11 +184,6 @@
     position: relative;
     min-width: 0;
     padding-block: 1rem;
-  }
-  .deck-news {
-    margin-bottom: 0.8rem;
-    color: var(--on-scene-accent);
-    font-weight: 700;
   }
   .story-lead .story-title {
     font-size: clamp(1.9rem, 0.9rem + 2vw, 3.1rem);

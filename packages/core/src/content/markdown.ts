@@ -1,5 +1,6 @@
 import { marked } from 'marked'
 import { type Element, isBlock, type Node, parseContent } from './nodes.ts'
+import { excerpt } from './text.ts'
 
 /** Turns the safe node tree of an article into Markdown. */
 export const toMarkdown = (nodes: Node[]): string =>
@@ -142,15 +143,22 @@ const prefix = (text: string, mark: string) =>
     .join('\n')
 const address = (url: string) => (/[\s()<>]/.test(url) ? `<${url.replace(/[<>\n]/g, '')}>` : url)
 
-/** The first line of a text without its marks, as a preview. */
-export const firstLine = (markdown: string) =>
-  (markdown.split('\n').find((line) => line.trim() && !line.startsWith('#')) ?? '')
-    .replace(/\[\d+\]/g, '')
-    .replace(/[*_`]|^- /g, '')
-    .trim()
-    .slice(0, 240)
-    // An emoji has two halves, and half of one breaks an address.
-    .replace(/[\uD800-\uDBFF]$/, '')
+/** What a text begins with, without its marks and the numbers of its sources, as a preview. */
+export function firstLine(markdown: string): string {
+  const lines = markdown.split('\n').flatMap((line) => {
+    // Headings, tables, rules and the fences of code.
+    if (/^\s*(#|\||```|([-*_]\s*){3,}$)/.test(line)) return []
+    const text = line
+      .replace(/\s*\[\d{1,3}(\s*[,–-]\s*\d{1,3})*\](\([^)]*\))?/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/^\s*(>\s*|[-*+]\s+|\d+[.)]\s+)+/, '')
+      .replace(/[*_`]/g, '')
+      .trim()
+    // An AI also likes to write a heading as a line in bold.
+    return text ? [{ text, isHeading: /^\s*\*\*[^*]+\*\*:?\s*$/.test(line) }] : []
+  })
+  return excerpt((lines.find(({ isHeading }) => !isHeading) ?? lines[0])?.text ?? '', 240)
+}
 
 /** Escapes only what would change the look, so the files stay pleasant to read. */
 export const escapeText = (text: string) =>

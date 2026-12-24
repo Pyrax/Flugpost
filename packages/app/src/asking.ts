@@ -215,6 +215,7 @@ const fieldNames: Record<string, string> = {
   at: 'Ready at',
   topics: 'Topics',
   'digests.notify': 'Tell me when one is ready',
+  'digests.home': 'Show the newest one on Home',
   vault: 'Name of your vault',
   'markdown.fullText': 'Save the whole article',
   'markdown.summaries': 'Save summaries too',

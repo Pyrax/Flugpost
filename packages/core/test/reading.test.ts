@@ -177,7 +177,12 @@ test('Home tells news from the past of a feed that was just added', async () => 
   await client.call('feeds.add', { url: late })
   const { fresh, arrived, unread } = await client.call('home.get', {})
   expect({ fresh, arrived, unread }).toEqual({ fresh: 0, arrived: 0, unread: 2 })
-  web[url] = rss('Alpha', [{ title: 'Today', age: -23 }, old])
+  // An old one that a feed brings later is not news either.
+  web[url] = rss('Alpha', [
+    { title: 'Today', age: -23 },
+    { title: 'Release 1.1', age: 24 * 5 },
+    old,
+  ])
   await engine.tick()
   const news = await client.call('home.get', {})
   expect([news.fresh, news.arrived]).toEqual([1, 1])
@@ -697,4 +702,53 @@ test('learns which feeds send whole articles already', async () => {
   pages['https://site.example/Two'] = page(300)
   expect(await load('Two')).toMatchObject({ full: true, more: 'no' })
   expect(await more('Four')).toBe('likely')
+})
+
+test('Home tells about the newest summary until somebody has looked at the summaries or it is old', async () => {
+  const db = openNodeDb(':memory:')
+  const { client, pass } = await setup({}, {}, undefined, db)
+  const hour = 3_600_000
+  const write = (id: string, kind: string, hours: number, model: string | null = 'large') =>
+    db.run(
+      `INSERT INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
+        created_at) VALUES (?, 'local', ?, NULL, ?, ?, '[]', ?, NULL, 9, ?, ?, ?)`,
+      [
+        id,
+        kind,
+        id,
+        '**Trains** led the day. [1][2]\n\n## Travel\n- More [3]',
+        model,
+        start,
+        start,
+        start + hours * hour,
+      ],
+    )
+  const shown = async () => (await client.call('summaries.teaser', {}))?.id
+  expect(await client.call('summaries.teaser', {})).toBeNull()
+
+  await write('briefing', 'visit', 0)
+  await write('without an AI', 'day', 0, null)
+  expect(await shown()).toBeUndefined()
+
+  await write('week', 'week', 0)
+  await write('day', 'day', 0.1)
+  await write('trains', 'topic', 0.2)
+  pass(60)
+  const teaser = await client.call('summaries.teaser', {})
+  expect(teaser).toMatchObject({ id: 'day', text: 'Trains led the day.', articles: 9 })
+  expect(teaser).not.toHaveProperty('content')
+  pass(24 * 60)
+  expect(await shown()).toBe('week')
+  pass(3 * 24 * 60)
+  expect(await shown()).toBeUndefined()
+
+  // Two devices: what was on one of them does not count as seen when only the other one had it.
+  await write('next', 'day', 24 * 4)
+  await write('later', 'day', 24 * 4 + 0.1)
+  await client.call('summaries.see', { upTo: start + 24 * 4 * hour })
+  expect(await shown()).toBe('later')
+  await client.call('summaries.see', { upTo: start + (24 * 4 + 0.1) * hour })
+  expect(await shown()).toBeUndefined()
+  await client.call('summaries.see', { upTo: start })
+  expect(await shown()).toBeUndefined()
 })

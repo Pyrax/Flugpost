@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { Client, Output } from '../../core/src/index.ts'
+import type { ArticleRow, Client, Output } from '../../core/src/index.ts'
+import { openNodeDb } from '../../core/src/sqlite-node.ts'
 import { rss, setup, start } from '../../core/test/setup.ts'
 import { patchArticles, queries } from '../src/data.ts'
 import { earlyClient, packFront, unpackFront } from '../src/front.ts'
@@ -8,9 +9,11 @@ import {
   type HomeModel,
   homeInput,
   isOnHome,
+  newFirst,
   places,
   prepareHome,
   renewHome,
+  seeSummaries,
 } from '../src/home.ts'
 
 const feed = 'https://alpha.example/feed'
@@ -26,8 +29,9 @@ beforeEach(() => {
   return () => vi.useRealTimers()
 })
 
-async function visited() {
-  const all = await setup({ [feed]: rss('Alpha', [{ title: 'One' }, { title: 'Two', age: 2 }]) })
+async function visited(db = openNodeDb(':memory:')) {
+  const pages = { [feed]: rss('Alpha', [{ title: 'One' }, { title: 'Two', age: 2 }]) }
+  const all = await setup(pages, {}, undefined, db)
   await all.client.call('feeds.add', { url: feed })
   await all.client.call('home.visit', {})
   return all
@@ -74,7 +78,12 @@ test('the stories stay while someone reads them', async () => {
   vi.setSystemTime(start + 40 * 60_000)
   pass(40)
   unpackFront((await packFront(client)).text)
-  expect(isKept().toSorted()).toEqual(['articles.list', 'articles.sections', 'articles.top'])
+  expect(isKept().toSorted()).toEqual([
+    'articles.list',
+    'articles.sections',
+    'articles.top',
+    'summaries.teaser',
+  ])
 
   pages[feed] = rss('Alpha', [
     { title: 'Three', age: 0 },
@@ -85,6 +94,31 @@ test('the stories stay while someone reads them', async () => {
   expect(titles()).toEqual(['One', 'Two'])
   await renewHome(client)
   expect(titles()).toEqual(['Three', 'One', 'Two'])
+  // The line where the new ones end belongs to the same visit as the stories.
+  expect(queries.getQueryData(['home.get', {}])).toMatchObject({ since: start, arrived: 1 })
+})
+
+test('whoever has scrolled far down keeps the list, unless something new has come', async () => {
+  const { client, pages, pass } = await visited()
+  pass(40)
+  unpackFront((await packFront(client)).text)
+  type Page = Pick<Output<'articles.list'>, 'articles'>
+  type Pages = { pages: Page[]; pageParams: undefined[] }
+  const listKey = ['articles.list', homeInput]
+  queries.setQueryData<Pages>(listKey, (old) => ({
+    pages: [...(old?.pages ?? []), { articles: [] }],
+    pageParams: [undefined, undefined],
+  }))
+  const count = () => queries.getQueryData<Pages>(listKey)?.pages.length
+  await renewHome(client)
+  expect(count()).toBe(2)
+
+  // It was published before the first one, so it comes further down.
+  pages[feed] = rss('Alpha', [{ title: 'One' }, { title: 'Late', age: 1.5 }])
+  await client.call('feeds.refresh', {})
+  await renewHome(client)
+  expect(count()).toBe(1)
+  expect(titles()).toEqual(['One', 'Late', 'Two'])
 })
 
 test('Home takes over what was read elsewhere, but never undoes a tap that came in between', async () => {
@@ -103,6 +137,34 @@ test('Home takes over what was read elsewhere, but never undoes a tap that came 
   await check
   expect(read()?.toSorted()).toEqual([one, two].toSorted())
   expect(titles()).toEqual(['One', 'Two'])
+})
+
+test('the newest summary is there from the start, and once it was seen it leaves with the next visit', async () => {
+  const db = openNodeDb(':memory:')
+  const { client } = await visited(db)
+  await db.run(
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
+      VALUES ('today', 'local', 'day', 'Thursday', '**Trains** led the day. [1]', '[]', 'large', 1, ?1, ?1, ?1)`,
+    [start],
+  )
+  const teaser = () => queries.getQueryData<HomeModel['teaser']>(['summaries.teaser', {}])
+  const { text } = await packFront(client)
+  unpackFront(text)
+  expect(teaser()).toMatchObject({ id: 'today', text: 'Trains led the day.' })
+
+  await seeSummaries(client, await client.call('summaries.list', {}))
+  expect(teaser()).toMatchObject({ id: 'today', read: true })
+  // Something else arrives while the page is open. Nothing moves up under the finger.
+  await checkHome(client)
+  expect(teaser()).toMatchObject({ id: 'today', read: true })
+  await renewHome(client)
+  expect(teaser()).toBeNull()
+
+  // What was kept for the next start may be too old by then.
+  queries.clear()
+  vi.setSystemTime(start + 25 * 3_600_000)
+  unpackFront(text)
+  expect(teaser()).toBeNull()
 })
 
 const loadFeeds = async (client: Client) =>
@@ -185,7 +247,7 @@ test('no story stands twice on Home, and a folder without stories tells why', as
   const [one, two] = articles
   if (!one || !two) throw new Error('Two articles are needed')
   const page = places({
-    latest: articles,
+    list: articles,
     sections: [
       { id: 'a', name: 'Both', articles },
       { id: 'b', name: 'Only the headline', articles: [one] },
@@ -199,6 +261,26 @@ test('no story stands twice on Home, and a folder without stories tells why', as
     ['c', [], false],
   ])
   expect(page.rest()).toEqual([])
+})
+
+test('new articles stand first, also when they came late, and nothing is put above someone who scrolls on', () => {
+  const page = (...ids: string[]) => ({ articles: ids.map((id) => ({ id }) as ArticleRow) })
+  const isNew = ({ id }: ArticleRow) => id.startsWith('new')
+  const ids = (...pages: ReturnType<typeof page>[]) => newFirst(pages, isNew).map(({ id }) => id)
+  expect(ids(page('new 1', 'old 1', 'new 2', 'old 2'))).toEqual([
+    'new 1',
+    'new 2',
+    'old 1',
+    'old 2',
+  ])
+  expect(ids(page('new 1'), page('old 1', 'new 2'), page('new 3', 'old 2'))).toEqual([
+    'new 1',
+    'new 2',
+    'old 1',
+    'new 3',
+    'old 2',
+  ])
+  expect(ids(page('new 1'), page('new 2'))).toEqual(['new 1', 'new 2'])
 })
 
 test('questions wait for the engine, and whoever left before hears nothing', async () => {
