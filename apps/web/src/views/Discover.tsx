@@ -34,7 +34,7 @@ export function Discover() {
   )
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <div className="flex flex-wrap gap-2">
         <SearchField
           className="min-w-48"
@@ -61,7 +61,7 @@ export function Discover() {
         </Select>
       </div>
       {isWebsite && (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <Button
             look="solid"
             className="justify-self-start"

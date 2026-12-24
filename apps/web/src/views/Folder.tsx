@@ -215,7 +215,7 @@ function EditFolder({
         {folder && data && (
           <fieldset className="min-w-0">
             <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
-            <div className="grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
+            <div className="grid max-h-56 grid-cols-[minmax(0,1fr)] gap-1 overflow-y-auto rounded-ui border border-line p-3">
               {data.feeds.map((feed) => (
                 <Checkbox
                   key={feed.id}
