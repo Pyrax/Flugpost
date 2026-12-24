@@ -283,8 +283,7 @@ const top = command({
   async run({ db, userId, now }, { limit }) {
     const { params, put } = parameters()
     // From feed to feed, because a server pays for each row, and looking up the feed of each article nearly doubles them.
-    const best =
-      () => `SELECT a.id, max(a.published_at) AS newest FROM subscriptions s
+    const best = () => `SELECT a.id, max(a.published_at) AS newest FROM subscriptions s
       CROSS JOIN articles a ON a.feed_id = s.feed_id AND a.published_at > ${put(now() - 2 * 86_400_000)}
       LEFT JOIN marks m INDEXED BY marks_state ON m.user_id = s.user_id AND m.article_id = a.id
       WHERE s.user_id = ${put(userId)} AND s.deleted = 0 AND ifnull(m.muted, 0) = 0 AND ${isNoMail('a.feed_id')} GROUP BY +a.story_id

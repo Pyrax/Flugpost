@@ -40,7 +40,7 @@ export function Discover() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <div className="flex flex-wrap gap-2">
         <SearchField
-          className="min-w-48"
+          className="min-w-[min(12rem,100%)]"
           label={t('Outlet, service or address')}
           placeholder={t('Name or address')}
           value={query}
@@ -100,10 +100,10 @@ export function Discover() {
         </div>
       )}
       {data && data.length > 0 && (
-        <div className="grid gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">
+        <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">
           {data.map((feed) => (
             <div key={feed.url} className="feed-row">
-              <div className="min-w-0 flex-1">
+              <div className="wrap-anywhere min-w-0 flex-1">
                 <div className="font-medium">{feed.title}</div>
                 <div className="text-muted text-sm leading-snug">
                   {feed.about}

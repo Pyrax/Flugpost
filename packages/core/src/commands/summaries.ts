@@ -21,7 +21,7 @@ const kind = z.enum(['day', 'week', 'month', 'topic'])
 const list = command({
   summary: 'List the summaries written so far, newest first',
   effect: 'read',
-  input: z.object({ kind: kind.optional(), limit: z.number().int().min(1).max(200).default(40) }),
+  input: z.object({ kind: kind.optional(), limit: z.number().int().min(1).max(2000).default(40) }),
   run: (context, { kind, limit }) => listSummaries(context, kind, limit),
 })
 
