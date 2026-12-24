@@ -29,6 +29,20 @@ export type Http = (url: string, options?: HttpOptions) => Promise<HttpResponse>
 
 export const userAgent = 'Flugpost/0.1 (+https://github.com/Pyrax/Flugpost)'
 
+/** Whether an address names this device or the network at home. */
+export function isAtHome(url: string): boolean {
+  const host = (/^\w+:\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)/.exec(url)?.[1] ?? '').toLowerCase()
+  if (host.startsWith('[')) return /^\[(::1?\]|::ffff:|f[cd]|fe[89ab])/.test(host)
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host))
+    return /^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(
+      host,
+    )
+  return !host.includes('.') || /\.(local|localhost|lan|internal|home|home\.arpa)$/.test(host)
+}
+
+/** A feed from the web must not make the app open pages at home. A feed at home may. */
+export const mayOpen = (url: string, feed: string) => !isAtHome(url) || isAtHome(feed)
+
 const names = new Map<string, string>([
   ['latin1', 'windows-1252'],
   ['iso-8859-1', 'windows-1252'],

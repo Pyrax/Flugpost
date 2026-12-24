@@ -2,7 +2,7 @@ import { safeUrl } from '../content/nodes.ts'
 import { excerpt, toLine } from '../content/text.ts'
 import type { System } from '../context.ts'
 import type { Statement } from '../db.ts'
-import type { Http } from '../http.ts'
+import { type Http, mayOpen } from '../http.ts'
 
 export interface Preview {
   imageUrl?: string
@@ -60,6 +60,7 @@ interface Row {
   id: string
   feed_id: string
   url: string
+  feed_url: string
   excerpt: string
   image_url: string | null
   image_small: number
@@ -72,8 +73,9 @@ interface Row {
 export async function fillGaps(system: System, limit = 48, parallel = 8): Promise<boolean> {
   const { db, http, now } = system
   const rows = await db.all<Row>(
-    `SELECT a.id, a.feed_id, a.url, a.excerpt, a.image_url, a.image_small FROM articles a
-      WHERE a.looked_up = 0 AND a.published_at > ? AND a.url IS NOT NULL 
+    `SELECT a.id, a.feed_id, a.url, f.url AS feed_url, a.excerpt, a.image_url, a.image_small
+      FROM articles a JOIN feeds f ON f.id = a.feed_id
+      WHERE a.looked_up = 0 AND a.published_at > ? AND a.url IS NOT NULL
       AND (a.image_url IS NULL OR a.image_small = 1 OR a.excerpt = '')
       AND EXISTS (SELECT 1 FROM subscriptions s LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'previews'
         WHERE s.feed_id = a.feed_id AND s.deleted = 0 AND coalesce(x.value, 'true') = 'true')
@@ -85,7 +87,9 @@ export async function fillGaps(system: System, limit = 48, parallel = 8): Promis
   const queue = [...rows]
   const work = async () => {
     for (let row = queue.shift(); row; row = queue.shift()) {
-      const page = await visit(http, row.url).catch(() => undefined)
+      const page = mayOpen(row.url, row.feed_url)
+        ? await visit(http, row.url).catch(() => undefined)
+        : undefined
       const found = page?.ok ? readPreview(page.text, page.url) : {}
       statements.push({
         sql: 'UPDATE articles SET looked_up = 1, image_url = ?, excerpt = ? WHERE id = ?',

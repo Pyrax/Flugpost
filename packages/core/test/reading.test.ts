@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { mayOpen } from '../src/http.ts'
 import { readOpml } from '../src/opml.ts'
 import { topicsOf } from '../src/stories.ts'
 import { rss, setup } from './setup.ts'
@@ -180,6 +181,22 @@ test('looks up what a feed leaves out on the website, once', async () => {
   const visits = requests.length
   await engine.tick()
   expect(requests).toHaveLength(visits)
+})
+
+test('a feed from the web cannot make the app open addresses at home', async () => {
+  for (const url of [
+    'http://localhost:4400/',
+    'http://router/',
+    'http://192.168.1.1/?reboot=1',
+    'https://news@127.0.0.1/',
+    'http://[::1]:80/',
+    'http://nas.local/a.b',
+  ]) {
+    expect(mayOpen(url, 'https://news.example/rss'), url).toBe(false)
+    expect(mayOpen(url, 'http://192.168.1.5/rss'), url).toBe(true)
+  }
+  for (const url of ['https://news.example/a', 'http://172.32.0.1/', 'https://[2a00:1450::1]/'])
+    expect(mayOpen(url, 'https://news.example/rss'), url).toBe(true)
 })
 
 test('mute rules also count for articles that are already here, and can be taken back', async () => {

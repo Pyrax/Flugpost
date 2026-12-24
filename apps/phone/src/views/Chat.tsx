@@ -1,9 +1,11 @@
 import {
+  askText,
   chatPanel,
   inputLines,
   live,
   type Panel,
   starters,
+  stepText,
   useAnswer,
   useSend,
 } from '@flugpost/app/chat'
@@ -237,17 +239,17 @@ function Steps({ steps }: { steps: { name: string; summary: string; failed?: boo
   if (steps.length === 0) return null
   return (
     <view className="flex flex-col gap-1.5">
-      {steps.map(({ summary, failed }, index) => (
+      {steps.map((step, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: steps are only ever added
         <view key={index} className="flex flex-row items-start gap-2.5">
           <view style={{ paddingTop: '2px' }}>
-            <Icon icon={failed ? X : Check} color={failed ? 'alert' : 'ai'} size={16} />
+            <Icon icon={step.failed ? X : Check} color={step.failed ? 'alert' : 'ai'} size={16} />
           </view>
           <text
             className="min-w-0 flex-1 text-muted text-sm leading-snug"
-            accessibility-label={failed ? `${t('Failed')}: ${summary}` : summary}
+            accessibility-label={step.failed ? `${t('Failed')}: ${stepText(step)}` : stepText(step)}
           >
-            {summary}
+            {stepText(step)}
           </text>
         </view>
       ))}
@@ -270,10 +272,10 @@ function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
         <Icon icon={ShieldQuestion} color="accent" />
         <text className="font-strong text-base text-ink">{t('May I do this?')}</text>
       </view>
-      {pending.map(({ callId, summary, input }) => (
-        <view key={callId} className="flex flex-col gap-1">
-          <text className="text-base text-ink leading-snug">{summary}</text>
-          {inputLines(input).map(([name, value]) => (
+      {pending.map((question) => (
+        <view key={question.callId} className="flex flex-col gap-1">
+          <text className="text-base text-ink leading-snug">{askText(question)}</text>
+          {inputLines(question.input).map(([name, value]) => (
             <text key={name} className="text-muted text-sm leading-snug">
               {`${name}: `}
               <text className="text-ink">{value}</text>

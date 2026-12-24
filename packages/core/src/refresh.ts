@@ -4,7 +4,7 @@ import { chunk, type Db, first, marks, type Statement } from './db.ts'
 import { isPage, readFeed } from './feed/page.ts'
 import { articleId, type ParsedFeed } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
-import type { HttpResponse } from './http.ts'
+import { type HttpResponse, mayOpen } from './http.ts'
 import { noticeStatement } from './notices.ts'
 import { matches, type RuleSpec } from './rules.ts'
 import { readSettings } from './settings.ts'
@@ -72,7 +72,9 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
     const icon =
       feed.icon_url ??
       parsed.iconUrl ??
-      (parsed.siteUrl ? await findIcon(http, parsed.siteUrl) : undefined) ??
+      (parsed.siteUrl && mayOpen(parsed.siteUrl, feed.url)
+        ? await findIcon(http, parsed.siteUrl)
+        : undefined) ??
       parsed.logoUrl
     await saveVisit(db, feed, response, parsed, now(), icon)
     if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds'] })

@@ -132,7 +132,7 @@ test('lets the assistant look things up but asks before it deletes', async () =>
   })
   const { chatId } = await client.call('chat.send', { text: 'Remove Alpha' })
   const waiting = (await client.call('chat.get', { id: chatId })).messages.at(-1)
-  expect(waiting?.pending?.[0]).toMatchObject({ name: 'feeds.remove' })
+  expect(waiting?.pending?.[0]).toMatchObject({ name: 'feeds.remove', about: ['Alpha'] })
   expect((await client.call('feeds.list', {})).feeds).toHaveLength(1)
 
   await client.call('chat.confirm', { chatId, callIds: [waiting?.pending?.[0]?.callId ?? ''] })

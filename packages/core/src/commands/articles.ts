@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { extractArticle } from '../content/extract.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, type Db, first, marks, type Value } from '../db.ts'
+import { mayOpen } from '../http.ts'
 import { searchHelp, searchSql } from '../search.ts'
 import { readSettings } from '../settings.ts'
 
@@ -283,6 +284,11 @@ const loadFull = command({
     const article = await get.run(context, { id })
     if (!article.url) throw new UserError('This article has no web address.')
     if (article.full) return article
+    const feed = await first<{ url: string }>(context.db, 'SELECT url FROM feeds WHERE id = ?', [
+      article.feedId,
+    ])
+    if (!mayOpen(article.url, feed?.url ?? ''))
+      throw new UserError('This article links to an address on your own network.')
     const response = await context.http(article.url)
     const full = response.ok ? extractArticle(response.text, response.url) : undefined
     if (!full || full.words < Math.max(60, article.words))

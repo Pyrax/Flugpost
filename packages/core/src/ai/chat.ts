@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { readConnections } from '../connectors/connections.ts'
 import { toMarkdown } from '../content/markdown.ts'
 import { parseContent } from '../content/nodes.ts'
 import { type Command, type Context, UserError } from '../context.ts'
@@ -15,6 +16,8 @@ export interface Pending {
   name: string
   input: unknown
   summary: string
+  /** What the ids in the input stand for: the names of feeds, articles and so on. */
+  about?: string[]
 }
 
 type Stored = Message & { pending?: Pending[] }
@@ -293,13 +296,14 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
       maxTokens: 4000,
       onText: (text) => context.emit({ type: 'chat', chatId, text, userId: context.userId }),
     })
-    const pending = answer.calls.flatMap((call): Pending[] => {
+    const pending: Pending[] = []
+    for (const call of answer.calls) {
       const { command: name = '', input } = readCall(call)
       const command = Object.fromEntries(chatCommands(registry))[name]
-      return call.name === 'run' && command && needsYes(name, command, input, typed)
-        ? [{ callId: call.id, name, input, summary: inShort(command.summary) }]
-        : []
-    })
+      if (call.name !== 'run' || !command || !needsYes(name, command, input, typed)) continue
+      const about = await namesIn(context, input)
+      pending.push({ callId: call.id, name, input, summary: inShort(command.summary), about })
+    }
     await append(context, chatId, {
       role: 'assistant',
       text: answer.text,
@@ -318,6 +322,32 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
     text: 'I stopped here because this took too many steps. Tell me to go on if you want.',
   })
   context.changed('chats')
+}
+
+/** Someone who is asked for a yes should read a name, not an id. */
+async function namesIn(context: Context, input: unknown): Promise<string[]> {
+  const ids = Object.entries((input ?? {}) as Record<string, unknown>)
+    .filter(([field]) => /^ids?$|Ids?$/.test(field))
+    .flatMap(([, value]) => value)
+    .filter((value) => typeof value === 'string')
+    .slice(0, 8)
+  if (ids.length === 0) return []
+  const { db, userId } = context
+  const connections = await readConnections(context)
+  return Promise.all(
+    ids.map(async (id) => {
+      const found = await first<{ name: string }>(
+        db,
+        `SELECT coalesce(s.title, f.title) AS name FROM feeds f JOIN subscriptions s ON s.feed_id = f.id AND s.user_id = ? WHERE f.id = ?
+          UNION ALL SELECT name FROM folders WHERE user_id = ? AND id = ?
+          UNION ALL SELECT name FROM rules WHERE user_id = ? AND id = ?
+          UNION ALL SELECT title FROM summaries WHERE user_id = ? AND id = ?
+          UNION ALL SELECT title FROM articles WHERE id = ?`,
+        [userId, id, userId, id, userId, id, userId, id, id],
+      )
+      return found?.name ?? connections.find((connection) => connection.id === id)?.name ?? id
+    }),
+  )
 }
 
 const readCall = (call: ToolCall) => {

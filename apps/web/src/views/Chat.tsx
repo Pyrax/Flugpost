@@ -1,9 +1,11 @@
 import {
+  askText,
   chatPanel,
   inputLines,
   live,
   type Panel,
   starters,
+  stepText,
   useAnswer,
   useSend,
 } from '@flugpost/app/chat'
@@ -189,7 +191,7 @@ function Steps({ steps }: { steps: { name: string; summary: string; failed?: boo
           ) : (
             <Check aria-hidden className="mt-0.5 size-4 flex-none text-ai" />
           )}
-          {step.summary}
+          {stepText(step)}
         </li>
       ))}
     </ul>
@@ -211,10 +213,10 @@ function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
         <ShieldQuestion className="size-5 text-accent" /> {t('May I do this?')}
       </p>
       <ul className="grid gap-2 text-[0.9375rem]">
-        {pending.map(({ callId, summary, input }) => (
-          <li key={callId}>
-            {summary}
-            <InputView input={input} />
+        {pending.map((question) => (
+          <li key={question.callId}>
+            {askText(question)}
+            <InputView input={question.input} />
           </li>
         ))}
       </ul>
