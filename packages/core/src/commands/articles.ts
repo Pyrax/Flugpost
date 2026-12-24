@@ -38,6 +38,8 @@ export interface Article extends ArticleRow {
   content: string
   /** True when the content was loaded from the website because the feed only sent a teaser. */
   full: boolean
+  /** Whether the website has more text. It is unlikely when it had none for the last articles of this feed. */
+  more: 'likely' | 'unlikely' | 'no'
   /** What the feed sent, when the content is the whole article from the website. */
   teaser?: string
   tags: string[]
@@ -69,7 +71,7 @@ const columns = `a.id, a.feed_id AS feedId, a.url, coalesce(t.title, a.title) AS
   a.author, a.image_url AS imageUrl, a.lang, a.words, a.published_at AS publishedAt, a.fetched_at AS fetchedAt,
   a.story_id AS storyId, ifnull(m.read, 0) AS read, m.bookmarked_at IS NOT NULL AS bookmarked, m.note IS NOT NULL AS note,
   t.title IS NOT NULL AS aiTitle, t.excerpt IS NOT NULL AS aiExcerpt,
-  CASE WHEN a.words >= ${teaserWords} OR a.full_content IS NOT NULL THEN a.words ELSE a.whole_words END AS wholeWords`
+  CASE WHEN a.words >= ${teaserWords} OR a.full_content IS NOT NULL OR a.is_whole = 1 THEN a.words ELSE a.whole_words END AS wholeWords`
 
 const aiJoin = 'LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0'
 
@@ -280,6 +282,9 @@ async function attachOthers({ db, userId }: Pick<Context, 'db' | 'userId'>, page
   }
 }
 
+/** After this many articles in a row without more text on the website, the next one most likely has no more either. */
+const enoughWithoutMore = 3
+
 const get = command({
   summary: 'Read one article with its full text',
   effect: 'read',
@@ -290,6 +295,8 @@ const get = command({
         content: string
         fullContent: string | null
         isOutdated: number
+        isWhole: number
+        withoutMore: number
         tags: string
         feedTitle: string
         siteUrl: string | null
@@ -299,7 +306,8 @@ const get = command({
       }
     >(
       db,
-      `SELECT ${columns}, a.content, a.full_content AS fullContent, a.full_outdated AS isOutdated, a.tags, coalesce(s.title, f.title) AS feedTitle,
+      `SELECT ${columns}, a.content, a.full_content AS fullContent, a.full_outdated AS isOutdated, a.is_whole AS isWhole,
+        f.without_more AS withoutMore, a.tags, coalesce(s.title, f.title) AS feedTitle,
         f.site_url AS siteUrl, f.url AS feedUrl, m.note AS noteText, m.bookmarked_at AS bookmarkedAt
         FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ? AND s.feed_id = f.id
         LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin}
@@ -310,6 +318,8 @@ const get = command({
     const {
       fullContent,
       isOutdated,
+      isWhole,
+      withoutMore,
       content,
       tags,
       feedTitle,
@@ -333,11 +343,14 @@ const get = command({
     // Plugins and scripts get this too, and may put it into a page.
     const clean = (html: string) =>
       toHtml(parseContent(html, rest.url, (url) => mayShow(url, feedUrl, host)))
+    const isFull = fullContent !== null && isOutdated === 0
     return {
       ...article,
       content: clean(text),
       teaser: text === content ? undefined : clean(content),
-      full: fullContent !== null && isOutdated === 0,
+      full: isFull,
+      more:
+        isFull || isWhole === 1 ? 'no' : withoutMore >= enoughWithoutMore ? 'unlikely' : 'likely',
       tags: JSON.parse(tags),
       feedTitle,
       siteUrl,
@@ -379,7 +392,7 @@ const loadFull = command({
   summary: 'Load the full text of an article from its website, for feeds that only send a teaser',
   effect: 'write',
   input: z.object({ id: z.string() }),
-  async run(context, { id }) {
+  async run(context, { id }): Promise<Article> {
     const article = await get.run(context, { id })
     if (!article.url) throw new UserError('This article has no web address.')
     if (article.full) return article
@@ -402,12 +415,24 @@ const loadFull = command({
       throw new UserError('The website has taken this article down.')
     if (!response.ok) throw new UserError(`${host} shows this article only in a browser.`)
     const full = extractArticle(response.text, response.url)
-    if (!full || full.words < Math.max(60, article.words))
-      throw new UserError('The website does not offer more text than the feed.')
-    await context.db.run(
-      'UPDATE articles SET full_content = ?, full_outdated = 0, words = ? WHERE id = ?',
-      [full.html, full.words, id],
-    )
+    if (!full || full.words < Math.max(60, article.words)) {
+      if (article.more !== 'no')
+        await context.db.batch([
+          { sql: 'UPDATE articles SET is_whole = 1 WHERE id = ?', params: [id] },
+          {
+            sql: 'UPDATE feeds SET without_more = without_more + 1 WHERE id = ?',
+            params: [article.feedId],
+          },
+        ])
+      return { ...article, minutes: readingMinutes(article.words), more: 'no' }
+    }
+    await context.db.batch([
+      {
+        sql: 'UPDATE articles SET full_content = ?, full_outdated = 0, words = ? WHERE id = ?',
+        params: [full.html, full.words, id],
+      },
+      { sql: 'UPDATE feeds SET without_more = 0 WHERE id = ?', params: [article.feedId] },
+    ])
     const html = toHtml(
       parseContent(full.html, article.url, (url) => mayShow(url, feed?.url ?? '', context.host)),
     )
@@ -418,6 +443,7 @@ const loadFull = command({
       words: full.words,
       minutes: readingMinutes(full.words),
       full: true,
+      more: 'no',
     }
   },
 })
@@ -425,7 +451,7 @@ const loadFull = command({
 /** The whole text where a feed sent only a teaser, for what would be of little use with the teaser alone. */
 export async function wholeArticle(context: Context, id: string): Promise<Article> {
   const article = await get.run(context, { id })
-  if (article.full || article.words >= teaserWords || !article.url) return article
+  if (article.more === 'no' || article.words >= teaserWords || !article.url) return article
   return loadFull.run(context, { id }).catch(() => article)
 }
 

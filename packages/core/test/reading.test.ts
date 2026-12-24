@@ -545,3 +545,34 @@ test('keeps the whole text of an article when its feed changes and the website i
   expect((await client.call('articles.loadFull', { id })).content).toContain('Second version')
   expect((await client.call('articles.get', { id })).full).toBe(true)
 })
+
+test('learns which feeds send whole articles already', async () => {
+  const titles = ['One', 'Two', 'Three', 'Four']
+  const page = (words: number) =>
+    `<html><body><article><p>${'It goes on with more words. '.repeat(words / 6)}</p></article></body></html>`
+  const { client, pages } = await setup({
+    [alpha]: rss(
+      'Alpha',
+      titles.map((title) => ({ title, text: `${title} is a short note.` })),
+    ),
+    ...Object.fromEntries(titles.map((title) => [`https://site.example/${title}`, page(12)])),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const { articles } = await client.call('articles.list', {})
+  const idOf = (title: string) => articles.find((article) => article.title === title)?.id ?? ''
+  const more = async (title: string) =>
+    (await client.call('articles.get', { id: idOf(title) })).more
+  const load = (title: string) => client.call('articles.loadFull', { id: idOf(title) })
+
+  expect(await load('One')).toMatchObject({ full: false, more: 'no', minutes: 1 })
+  expect([await more('One'), await more('Four')]).toEqual(['no', 'likely'])
+  // The same article twice says nothing new about the feed.
+  for (const title of ['One', 'One', 'Two']) await load(title)
+  expect(await more('Four')).toBe('likely')
+  await load('Three')
+  expect(await more('Four')).toBe('unlikely')
+
+  pages['https://site.example/Two'] = page(300)
+  expect(await load('Two')).toMatchObject({ full: true, more: 'no' })
+  expect(await more('Four')).toBe('likely')
+})

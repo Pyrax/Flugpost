@@ -301,7 +301,7 @@ async function storeNow(system: System, feed: FeedRow, parsed: ParsedFeed): Prom
           image_url = CASE WHEN feed_id = ? THEN coalesce(?, image_url) ELSE ? END,
           full_content = CASE WHEN feed_id = ? THEN
             coalesce(full_content, CASE WHEN words >= ${teaserWords} AND ? < ${teaserWords} THEN content END) END,
-          full_outdated = 1,
+          full_outdated = 1, is_whole = 0,
           published_at = CASE WHEN feed_id = ? THEN published_at ELSE ? END, feed_id = ? WHERE id = ?`,
         params: [
           article.url ?? null,

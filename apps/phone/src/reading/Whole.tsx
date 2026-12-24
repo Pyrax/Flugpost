@@ -3,11 +3,10 @@ import { t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { Article } from '@flugpost/core'
 import type { MainThread } from '@lynx-js/types'
-import { ChevronsUp, ExternalLink } from 'lucide'
+import { ChevronsUp } from 'lucide'
 import { useEffect, useMemo, useState } from 'react'
 import { times, useFlight } from '../ui/flight.tsx'
-import { Button, Icon, Spinner, Tap } from '../ui/index.tsx'
-import { useArticleActions } from './actions.ts'
+import { Icon, Spinner, Tap } from '../ui/index.tsx'
 import { Content } from './Content.tsx'
 
 /** Whoever has pulled up once needs no hint anymore. */
@@ -42,7 +41,6 @@ export function Text({
     () => [...start.slice(first), ...(goesOn ? rest : [])],
     [start, rest, goesOn],
   )
-  const isComing = whole.state === 'loading' && whole.isAutomatic
   const hasOwnRest = !goesOn && rest.length > 0
   return (
     <view className="flex flex-col gap-4">
@@ -52,16 +50,18 @@ export function Text({
           <Content nodes={others} />
         </view>
       ) : null}
-      {isComing || hasOwnRest ? (
-        <Seam minutes={showsMinutes ? article.minutes : undefined} isComing={isComing} />
+      {whole.isComing || hasOwnRest ? (
+        <Seam minutes={showsMinutes ? article.minutes : undefined} isComing={whole.isComing} />
       ) : null}
       {hasArrived && hasOwnRest ? (
         <view className={wasWhole ? undefined : 'appear'}>
           <Content nodes={rest} />
         </view>
       ) : null}
-      {whole.state === 'here' || isComing ? null : (
-        <More article={article} whole={whole} fill={fill} isEnough={isEnough} />
+      {whole.state === 'refused' ? (
+        <Refusal note={whole.note} retry={article.more === 'no' ? undefined : whole.load} />
+      ) : whole.state === 'here' || whole.isComing ? null : (
+        <More whole={whole} fill={fill} isEnough={isEnough} />
       )}
     </view>
   )
@@ -94,35 +94,30 @@ export function useLater(value: boolean, ms: number): boolean {
   return later
 }
 
+/** Why the article ends here, for someone who asked for more. */
+const Refusal = ({ note, retry }: { note?: string; retry?: () => Promise<unknown> }) => (
+  <view className="fade-in flex flex-row flex-wrap items-center" style={{ columnGap: '14px' }}>
+    <text className="text-muted text-sm leading-snug">{note ?? ''}</text>
+    {retry ? (
+      <Tap onTap={() => void retry()} className="flex h-10 flex-row items-center">
+        <text className="text-accent text-sm">{t('Try again')}</text>
+      </Tap>
+    ) : null}
+  </view>
+)
+
 /** The way from the teaser to the whole article: tap the button, or pull the page up. */
 function More({
-  article,
-  whole: { state, reason, load },
+  whole: { state, load },
   fill,
   isEnough,
 }: {
-  article: Article
   whole: WholeArticle
   fill: { current: MainThread.Element | null }
   isEnough: boolean
 }) {
-  const actions = useArticleActions()
   const knowsPull = pulled.use()
   const isLoading = state === 'loading'
-  if (state === 'refused')
-    return (
-      <view className="mt-2 flex flex-col gap-3">
-        <text className="text-muted text-sm leading-snug">{reason ?? ''}</text>
-        <view className="flex flex-row items-center gap-2">
-          <Button small icon={ExternalLink} onTap={() => actions.openOriginal(article)}>
-            {t('Read on the website')}
-          </Button>
-          <Button small look="quiet" onTap={() => void load()}>
-            {t('Try again')}
-          </Button>
-        </view>
-      </view>
-    )
   return (
     <view className="mt-3 flex flex-col gap-2">
       <Tap

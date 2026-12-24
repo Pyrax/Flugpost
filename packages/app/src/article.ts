@@ -10,6 +10,7 @@ import { continueTeaser, teaserWords } from '@flugpost/core/content/whole'
 import { useEffect, useMemo } from 'react'
 import { withoutImage } from './content.ts'
 import { messageOf, patchArticles, queries, useClient, useData, useMarks } from './data.ts'
+import { t } from './language.ts'
 import { listenToArticle } from './speech.ts'
 import { store } from './store.ts'
 
@@ -32,29 +33,45 @@ export function useReadOnOpen(id: string) {
   }, [id])
 }
 
-/** What came of asking websites for whole articles. A refusal holds for a while, then the website is asked again. */
-const asked = store<ReadonlyMap<string, 'loading' | { reason: string; at: number }>>(new Map())
-const answer = (id: string, state?: 'loading' | { reason: string; at: number }) =>
+/** What came of asking a website for the whole article. */
+interface Asked {
+  isLoading: boolean
+  /** The person waits for it, and wants to know when nothing comes. */
+  byHand: boolean
+  /** Why there is not more. It holds for a while, then the website is asked again. */
+  note?: string
+  at: number
+}
+const asked = store<ReadonlyMap<string, Asked>>(new Map())
+const remember = (id: string, state?: Omit<Asked, 'at'>) =>
   asked.set((now) => {
     const next = new Map(now)
-    if (state) next.set(id, state)
+    if (state) next.set(id, { ...state, at: Date.now() })
     else next.delete(id)
     return next
   })
 
 /** Asks the website for the whole article. Everyone who shows the article gets it. */
-export async function loadWhole(client: Client, id: string): Promise<Article | undefined> {
-  if (asked.get().get(id) === 'loading') return undefined
-  answer(id, 'loading')
+export async function loadWhole(
+  client: Client,
+  id: string,
+  byHand = false,
+): Promise<Article | undefined> {
+  const isRunning = asked.get().get(id)?.isLoading
+  if (byHand || !isRunning) remember(id, { isLoading: true, byHand })
+  if (isRunning) return undefined
+  const isAwaited = () => asked.get().get(id)?.byHand ?? false
   try {
     const whole = await client.call('articles.loadFull', { id })
     queries.setQueryData(['articles.get', { id }], whole)
     // The lists now know how long it is.
     patchArticles([id], { minutes: whole.minutes })
-    answer(id)
+    const note = t('The website does not offer more text than the feed.')
+    const isMissed = !whole.full && isAwaited()
+    remember(id, isMissed ? { isLoading: false, byHand: true, note } : undefined)
     return whole
   } catch (error) {
-    answer(id, { reason: messageOf(error), at: Date.now() })
+    remember(id, { isLoading: false, byHand: isAwaited(), note: messageOf(error) })
     return undefined
   }
 }
@@ -87,37 +104,37 @@ export function useParts(article: Article): { start: Node[]; rest: Node[]; goesO
   )
 }
 
-/** Whether the feed sent only the beginning, and the website has the rest. */
+/** Whether the feed sent so little that the website may have more. */
 const isTeaser = ({ words, full, url }: Article) =>
   words < teaserWords && !full && Boolean(url) && !isMedia(url ?? '')
 
 /** Reads the whole article aloud, also when only its teaser is open. */
 export async function readAloud(client: Client, article: Article): Promise<void> {
-  const whole = isTeaser(article) ? await loadWhole(client, article.id) : undefined
+  const isMore = isTeaser(article) && article.more !== 'no'
+  const whole = isMore ? await loadWhole(client, article.id) : undefined
   listenToArticle(whole ?? article)
 }
 
-export type Whole = 'here' | 'offered' | 'loading' | 'refused'
-
 /**
- * Many feeds send only a teaser. The rest comes from the website when the person asks for it, or by itself for feeds
- * and people that want it so.
+ * Many feeds send only a teaser. The rest comes from the website by itself, or on demand for people who want it so.
+ * Where the website has no more, nobody is offered anything or told so, unless they ask.
  */
 export function useWholeArticle(article: Article): {
-  state: Whole
-  /** Why the website did not hand out more. */
-  reason?: string
-  /** It loads without being asked, so nobody has to tap a button. */
-  isAutomatic: boolean
+  state: 'here' | 'offered' | 'loading' | 'refused'
+  /** Loading that nobody started. It has no button that could show it. */
+  isComing: boolean
+  /** Why there is not more. */
+  note?: string
+  canAsk: boolean
+  /** Asks the website, for someone who then waits for an answer. */
   load: () => Promise<unknown>
 } {
   const client = useClient()
   const { data: settings } = useData('settings.get')
   const { data: feeds } = useData('feeds.list')
-  const { id, url, full, excerpt, content } = article
-  const state = asked.use().get(id)
-  const reason =
-    typeof state === 'object' && state.at > Date.now() - 10 * 60_000 ? state.reason : undefined
+  const { id, url, full, more, excerpt, content } = article
+  const last = asked.use().get(id)
+  const answer = last && (last.isLoading || last.at > Date.now() - 10 * 60_000) ? last : undefined
 
   const isShort = isTeaser(article)
   const isEmpty = useMemo(
@@ -126,23 +143,30 @@ export function useWholeArticle(article: Article): {
   )
   const always = feeds?.feeds.find((feed) => feed.id === article.feedId)?.options.fullText
   const isAutomatic = always ?? (isShort && (settings?.wholeArticles || isEmpty))
-  const isWanted = Boolean(settings && feeds && url && !full && !reason) && isAutomatic
+  const isKnown = Boolean(settings && feeds)
+  const isWanted = isKnown && isAutomatic && Boolean(url) && more !== 'no' && !answer
   useEffect(() => {
     if (isWanted) void loadWhole(client, id)
   }, [isWanted, client, id])
 
+  const isLikely = more === 'likely'
+  const hasButton = isKnown && isShort && isLikely && !isAutomatic
+  // Where more is unlikely, it is looked for without a word.
+  const isShown = isLikely || answer?.byHand
+  const state = full
+    ? 'here'
+    : isShown && (isWanted || answer?.isLoading)
+      ? 'loading'
+      : isShown && answer?.note
+        ? 'refused'
+        : hasButton
+          ? 'offered'
+          : 'here'
   return {
-    state: full
-      ? 'here'
-      : state === 'loading' || isWanted
-        ? 'loading'
-        : reason
-          ? 'refused'
-          : isShort
-            ? 'offered'
-            : 'here',
-    reason,
-    isAutomatic,
-    load: () => loadWhole(client, id),
+    state,
+    isComing: state === 'loading' && !hasButton,
+    note: answer?.note,
+    canAsk: isShort && state !== 'loading',
+    load: () => loadWhole(client, id, true),
   }
 }

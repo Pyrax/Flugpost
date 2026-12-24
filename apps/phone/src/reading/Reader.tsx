@@ -208,8 +208,7 @@ function Page({
   onPast?: (isPast: boolean) => void
 }) {
   const whole = useWholeArticle(article)
-  const { state, load } = whole
-  const canPull = state === 'offered' || state === 'refused'
+  const { canAsk, load } = whole
   const [isEnough, setIsEnough] = useState(false)
   const page = useMainThreadRef<MainThread.Element>(null)
   const fill = useMainThreadRef<MainThread.Element>(null)
@@ -251,7 +250,7 @@ function Page({
   }
   function onMove(event: MainThread.TouchEvent) {
     'main thread'
-    if (!canPull) return
+    if (!canAsk) return
     const { y } = event.detail
     const { from, by: before } = pull.current
     if (from < 0) {
@@ -294,7 +293,11 @@ function Page({
       main-thread:bindtouchend={onEnd}
       main-thread:bindtouchcancel={onEnd}
     >
-      <view main-thread:ref={page} style={{ paddingTop: `${above}px` }}>
+      <view
+        main-thread:ref={page}
+        className="flex min-h-screen flex-col"
+        style={{ paddingTop: `${above}px` }}
+      >
         <Body
           article={article}
           list={list}
@@ -326,10 +329,10 @@ function Body({
   // The line with the facts keeps its length while someone reads. When the rest of the article is on its way, there is
   // room for its reading time.
   const [minutes] = useState(article.minutes)
-  const [isLate] = useState(!minutes && whole.isAutomatic)
-  // The end waits for the text above it, so that it does not run away from a finger.
-  const isComplete =
-    useLater(phase === 'here', times.photo) && !(whole.isAutomatic && whole.state === 'loading')
+  const [isLate] = useState(!minutes && whole.isComing)
+  // The end waits for the text above it, so that it does not run away from a finger. Once there, it stays.
+  const hasEnded = useRef(false)
+  if (useLater(phase === 'here', times.photo) && !whole.isComing) hasEnded.current = true
 
   const facts = [
     longTime(article.publishedAt),
@@ -338,9 +341,9 @@ function Body({
   ].filter(Boolean)
 
   return (
-    <view className="flex flex-col">
+    <view className="relative flex flex-1 flex-col">
       {article.imageUrl ? <Hero article={article} /> : null}
-      <view className="flex flex-col px-5 pt-5" style={arriving(phase, 'text')}>
+      <view className="flex flex-1 flex-col px-5 pt-5" style={arriving(phase, 'text')}>
         <text
           className="font-head text-3xl text-ink leading-head tracking-head"
           accessibility-traits="header"
@@ -384,26 +387,36 @@ function Body({
           )}
         </view>
         <Note article={article} />
-        {isComplete ? (
-          <End article={article} list={list} hasLink={whole.state !== 'refused'} />
-        ) : null}
+        {/* Below a short article, the end rests at the bottom of the screen. */}
+        <view className="min-h-9 flex-1" />
+        {hasEnded.current ? <End article={article} list={list} /> : null}
       </view>
       <Below />
+      {whole.canAsk && whole.state !== 'offered' ? (
+        <text
+          className={cx(
+            'absolute top-full right-0 left-0 text-center text-sm',
+            isEnough ? 'text-ink' : 'text-muted',
+          )}
+        >
+          {isEnough ? t('Let go to look for more') : t('Look for more on the website')}
+        </text>
+      ) : null}
     </view>
   )
 }
 
 /** Where to go after reading. It is there for whoever looks for it, and does not call for attention. */
-function End({ article, list, hasLink }: { article: Article; list: Route; hasLink: boolean }) {
+function End({ article, list }: { article: Article; list: Route }) {
   const actions = useArticleActions()
   const files = useFiles({ articleId: article.id })
   const vault = useData('settings.get').data?.markdown.vault
   shown.use()
   const next = neighbor(article.id, 1)
-  const isLinked = hasLink && Boolean(article.url)
+  const isLinked = Boolean(article.url)
   if (!isLinked && !vault && !next) return null
   return (
-    <view className="fade-in mt-9 flex flex-col">
+    <view className="fade-in flex flex-col">
       <view className="bg-line" style={{ height: '1px' }} />
       <view className="flex flex-row flex-wrap items-center pt-2" style={{ columnGap: '24px' }}>
         {isLinked ? (
@@ -619,7 +632,7 @@ function Toolbar({
         !article.full && {
           label: t('Load the whole article'),
           icon: FileText,
-          run: () => void loadWhole(client, article.id),
+          run: () => void loadWhole(client, article.id, true),
         },
       {
         label: t('Read aloud'),
