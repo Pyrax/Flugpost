@@ -194,7 +194,7 @@ export function useShortcuts(help: () => void) {
     },
     l: async () => {
       const reading = speech.get()
-      if (reading && (!route.article || reading.id === route.article))
+      if (reading && (!route.article || reading.place.article === route.article))
         return pause(!reading.isPaused)
       const now = await article()
       if (now && canListen()) void readAloud(client, now)

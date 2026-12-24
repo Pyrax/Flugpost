@@ -1,12 +1,12 @@
 import { queries, useData, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
+import { preferOriginal } from '@flugpost/app/versions'
 import type { Article, Input } from '@flugpost/core'
 import { WandSparkles } from 'lucide-react'
 import { navigate } from '../app/router.ts'
 import { Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
-import { preferOriginal } from './Change.tsx'
 import { isPrivate, useOpenUp } from './Email.tsx'
 
 /** The article whose rewrite is being written right now. */

@@ -1,13 +1,14 @@
-import { loadWhole, readAloud, useReadOnOpen, useWholeArticle } from '@flugpost/app/article'
+import { askForWhole, readAloud, useReadOnOpen, useWholeArticle } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf } from '@flugpost/app/content'
 import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
-import { ruleAbout } from '@flugpost/app/rules'
+import { ruleAbout } from '@flugpost/app/rule-about'
 import { choices, useSettings } from '@flugpost/app/settings'
 import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
+import { toast } from '@flugpost/app/toast'
 import type { Article } from '@flugpost/core'
 import {
   ALargeSmall,
@@ -109,7 +110,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
   const [isLate] = useState(!article.minutes && whole.isComing)
   const [minutes] = useState(article.minutes)
 
-  const { head, isGrowing, text } = useText(article, whole, !minutes && !isLate)
+  const { head, hasSwitch, isGrowing, text } = useText(article, whole, !minutes && !isLate)
 
   return (
     <div className="reader-body">
@@ -136,7 +137,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
               </span>
             )}
           </div>
-          {head.change && <TitleChange article={head} change={head.change} />}
+          <TitleChange article={head} hasSwitch={hasSwitch} />
           <Others article={article} list={list} />
         </header>
         <div className="mt-7">{text}</div>
@@ -190,6 +191,8 @@ function Others({ article, list }: { article: Article; list: Route }) {
   const { data: ai } = useData('ai.state')
   if (article.others.length === 0) return null
   const names = new Map(feeds?.feeds.map(({ id, title }) => [id, title]))
+  const [first, second] = article.others
+  const name = (!second && names.get(first?.feedId ?? '')) || ''
   return (
     <div className="mt-4 rounded-ui border border-line">
       <button
@@ -198,7 +201,16 @@ function Others({ article, list }: { article: Article; list: Route }) {
         className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-start font-semibold text-[0.9375rem]"
         onClick={() => setOpen(!open)}
       >
-        {plural(article.others.length, 'Also in {n} other article', 'Also in {n} other articles')}
+        <span className="wrap-anywhere">
+          {/* A longer name would fill the first screen of a phone. */}
+          {name && name.length < 40
+            ? t('{name} also reports on this', { name })
+            : plural(
+                article.others.length,
+                '{n} other article on this story',
+                '{n} other articles on this story',
+              )}
+        </span>
         <ArrowRight className={cx('size-4 flex-none transition-transform', open && 'rotate-90')} />
       </button>
       {open && (
@@ -207,9 +219,9 @@ function Others({ article, list }: { article: Article; list: Route }) {
             <a
               key={other.id}
               href={pathOf({ ...list, article: other.id })}
-              className="grid gap-0.5 border-line py-2.5 not-first:border-t hover:underline"
+              className="grid grid-cols-1 gap-0.5 border-line py-2.5 not-first:border-t hover:underline"
             >
-              <span className="text-muted text-sm">{names.get(other.feedId)}</span>
+              <span className="wrap-anywhere text-muted text-sm">{names.get(other.feedId)}</span>
               <span
                 className="outside font-medium leading-snug"
                 lang={guessLanguage(other.title) ?? langOf(article)}
@@ -238,6 +250,8 @@ function Others({ article, list }: { article: Article; list: Route }) {
 /** The article whose note is being written. */
 export const noteEditor = store<string | undefined>(undefined)
 
+const readerBox = () => document.querySelector<HTMLElement>('.reader')
+
 /** A note in Markdown. It is saved with the article, also into the Obsidian folder. */
 function Note({ article }: { article: Article }) {
   const run = useRun()
@@ -252,8 +266,11 @@ function Note({ article }: { article: Article }) {
   const text = draft ?? article.noteText
   const box = useRef<HTMLTextAreaElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
+  /** Where someone was in the text before they wrote a note. */
+  const place = useRef(0)
   useEffect(() => {
     if (open) {
+      place.current = readerBox()?.scrollTop ?? 0
       box.current?.focus()
       // Notes grow at the end.
       box.current?.setSelectionRange(box.current.value.length, box.current.value.length)
@@ -262,7 +279,9 @@ function Note({ article }: { article: Article }) {
   }, [open])
   const keep = async () => {
     if (text.trim() === article.noteText.trim()) return
-    if ((await run('articles.note', { id: article.id, text })) !== false) play('save')
+    if ((await run('articles.note', { id: article.id, text })) === false) return
+    play('save')
+    toast(t('Note saved'))
   }
   const latest = useRef(keep)
   latest.current = keep
@@ -280,10 +299,11 @@ function Note({ article }: { article: Article }) {
   if (!open && !article.noteText) return null
   const save = () => {
     noteEditor.set(undefined)
-    // The keys j, k and s work again without a click.
     requestAnimationFrame(() => {
-      const next = editButton.current ?? document.querySelector<HTMLElement>('.reader')
+      // The keys j, k and s work again without a click.
+      const next = editButton.current ?? readerBox()
       next?.focus({ preventScroll: true })
+      readerBox()?.scrollTo(0, place.current)
     })
   }
   return (
@@ -425,7 +445,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                   label: t('Load the whole article'),
                   icon: <FileText />,
                   disabled: !article.url,
-                  run: () => void loadWhole(client, article.id, true),
+                  run: () => void askForWhole(client, article.id),
                 },
               canListen() && {
                 label: t('Read aloud'),

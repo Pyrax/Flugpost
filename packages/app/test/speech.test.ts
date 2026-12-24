@@ -1,7 +1,17 @@
-import type { ArticleRow } from '@flugpost/core'
+import type { Article, ArticleRow } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { guessLanguage, langOf } from '../src/content.ts'
-import { listen, pause, setVoice, skip, speech, split } from '../src/speech.ts'
+import {
+  listen,
+  listenToArticle,
+  pause,
+  setVoice,
+  skip,
+  speech,
+  split,
+  stopListening,
+} from '../src/speech.ts'
+import { preferOriginal } from '../src/versions.ts'
 
 test('A text is read out in portions of whole sentences', () => {
   const long = 'This is a sentence. '.repeat(30)
@@ -49,7 +59,7 @@ test('Pausing keeps the place, and nothing is spoken twice at once', async () =>
     done?.()
     await new Promise((resolve) => setTimeout(resolve))
   }
-  listen({ id: 'a', title: 'Title', text: 'One.\nTwo.\nThree.' })
+  listen({ place: { article: 'a' }, title: 'Title', text: 'One.\nTwo.\nThree.' })
   await next()
   expect(spoken).toEqual(['Title', 'One.'])
   pause(true)
@@ -62,4 +72,30 @@ test('Pausing keeps the place, and nothing is spoken twice at once', async () =>
   expect(spoken).toEqual(['Title', 'One.', 'One.', 'Two.', 'Three.'])
   await next()
   expect(speech.get()).toBeUndefined()
+})
+
+test('The version that someone chose is read out, with its title', () => {
+  const article = {
+    id: 'kyoto',
+    title: 'Kyoto limits visitors',
+    content: '<p>最初の段落。</p>',
+    ai: { title: true, excerpt: false },
+    change: {
+      title: 'Kyoto limits visitors',
+      excerpt: null,
+      content: 'The first paragraph.',
+      originalTitle: '京都の入場制限',
+      originalExcerpt: '',
+    },
+  } as unknown as Article
+  const parts = () => {
+    listenToArticle(article)
+    return speech.get()?.parts
+  }
+  expect(parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
+  preferOriginal('kyoto', true)
+  expect(parts()).toEqual(['京都の入場制限', '最初の段落。'])
+  preferOriginal('kyoto', false)
+  expect(parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
+  stopListening()
 })

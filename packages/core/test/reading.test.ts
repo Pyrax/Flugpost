@@ -355,11 +355,17 @@ test('suggests words of a headline for a rule', () => {
   expect(topicsOf('EU will fine Apple over the App Store rules in 2026', ['Tech'])).toEqual([
     'Tech',
     'EU',
-    'fine',
     'Apple',
     'App',
     'Store',
-    'rules',
+  ])
+  // Names come first, and nobody wants to hide everything that is popular.
+  expect(topicsOf('Flaw in a popular image library lets attackers run code on Debian')).toEqual([
+    'Debian',
+    'Flaw',
+    'image',
+    'library',
+    'attackers',
   ])
 })
 

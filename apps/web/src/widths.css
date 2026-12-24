@@ -178,6 +178,26 @@
   .reader-body {
     padding-bottom: calc(4rem + var(--inset-bottom));
   }
+  /* With large text on a small phone, all of the buttons fit. The word beside the arrow is the first to go. */
+  .reader-tools > div {
+    flex: none;
+  }
+  .reader-tools > div > :is(.icon-button, :has(> .tool-label)) {
+    min-width: min(2.5rem, 12vw);
+    padding-inline: 0;
+  }
+  .reader-tools > .back {
+    flex-flow: wrap;
+    align-content: start;
+    justify-content: start;
+    height: 2.5rem;
+    padding-block: 0;
+    overflow: hidden;
+    line-height: 2.5rem;
+  }
+  .back > svg {
+    height: 2.5rem;
+  }
   /* A text shines through the thin line at the bottom of Android, but three buttons need a ground of their own. */
   :root[data-buttons] .app[data-alone="text"] .reader {
     border-bottom: var(--inset-bottom) solid var(--bg);
@@ -187,6 +207,6 @@
   }
   /* What stands at the end of an article can be reached above the bar of the voice. */
   .app:has(> .speech) .reader-body {
-    padding-bottom: calc(5rem + var(--inset-bottom));
+    padding-bottom: calc(6.5rem + var(--inset-bottom));
   }
 }

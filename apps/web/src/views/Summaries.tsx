@@ -164,7 +164,9 @@ function SummaryView({ id }: { id: string }) {
           {canListen() && (
             <Button
               look="quiet"
-              onClick={() => listenToMarkdown(id, summary.title, summary.content)}
+              onClick={() =>
+                listenToMarkdown({ view: 'summaries', id }, summary.title, summary.content)
+              }
             >
               <Volume2 className="size-[1.1rem]" /> {t('Read aloud')}
             </Button>

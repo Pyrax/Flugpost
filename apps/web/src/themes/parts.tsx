@@ -114,7 +114,7 @@ export function Briefing({ home: { briefing } }: { home: HomeModel }) {
           <button
             type="button"
             className="inline-flex items-center gap-1.5 hover:underline"
-            onClick={() => listenToMarkdown('briefing', t('Briefing'), briefing.content)}
+            onClick={() => listenToMarkdown({ view: 'home' }, t('Briefing'), briefing.content)}
           >
             <Volume2 className="size-4" /> {t('Read aloud')}
           </button>

@@ -1,8 +1,8 @@
 import { t } from '@flugpost/app/language'
+import { ruleAbout } from '@flugpost/app/rule-about'
 import {
   perDayChoices,
   type RuleKind,
-  ruleAbout,
   ruleKinds,
   useRuleActions,
   useRuleForm,
@@ -115,8 +115,14 @@ function EditRule({
   const { words, where, change } = form
   const { settings } = useSettings()
   const channels = settings?.notifications.channels
+  // From an article, it is called like the button that opened it.
+  const topic = kind === 'mute' ? 'Mute a topic' : 'Alert for a topic'
   return (
-    <Dialog title={rule ? rule.name : t(ruleKinds[kind].add)} open onClose={onClose}>
+    <Dialog
+      title={rule ? rule.name : t(about ? topic : ruleKinds[kind].add)}
+      open
+      onClose={onClose}
+    >
       <form
         className="grid gap-4"
         onSubmit={async (event) => {
