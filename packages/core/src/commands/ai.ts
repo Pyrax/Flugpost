@@ -38,13 +38,18 @@ const publicView = (config: AiConfig) => ({
   })),
 })
 
-const available = (context: Context) =>
-  providers.filter(({ kind }) =>
+function available({ host, role }: Context): Provider[] {
+  const list = providers.filter(({ kind }) =>
     kind === 'program'
-      ? context.host.runProgram && context.role === 'owner'
+      ? host.runProgram && role === 'owner'
       : // This one is there or not, and has commands of its own.
         kind !== 'device',
   )
+  if (host.kind !== 'phone') return list
+  // A phone needs a computer for these, so they come after what works by itself.
+  const isLocal = ({ privacy }: Provider) => Number(privacy === 'local')
+  return list.toSorted((a, b) => isLocal(a) - isLocal(b))
+}
 
 const state = command({
   summary:

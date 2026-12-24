@@ -71,7 +71,10 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
       signedOut()
       throw new SignedOut(t('Please sign in again.'))
     }
-    if (!response.ok) throw new Error(answer?.error ?? t('The server had a problem.'))
+    if (!response.ok)
+      throw Object.assign(new Error(answer?.error ?? t('The server had a problem.')), {
+        status: response.status,
+      })
     return answer
   }
 
