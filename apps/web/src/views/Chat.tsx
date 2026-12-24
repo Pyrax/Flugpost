@@ -14,7 +14,7 @@ import { shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
 import { ArrowUp, Check, History, Maximize2, Plus, Square, Trash2, X } from 'lucide-react'
-import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { softly } from '../app/moves.ts'
 import { Confirm } from '../app/parts.tsx'
 import { isNarrow, isTouch } from '../app/platform.ts'
@@ -24,6 +24,9 @@ import { AiText } from '../reading/Content.tsx'
 import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
+
+/** What was typed waits here until it is sent, also while the assistant is closed. */
+const draft = store('')
 
 function Chat({ page }: { page?: boolean }) {
   const { send: waiting } = chatPanel.use()
@@ -36,7 +39,7 @@ function Chat({ page }: { page?: boolean }) {
   )
   const send = useSend()
   const run = useRun()
-  const [text, setText] = useState('')
+  const text = draft.use()
   const talk = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const ready = Boolean(ai?.ready.chat)
@@ -63,10 +66,10 @@ function Chat({ page }: { page?: boolean }) {
 
   const submit = async (value: string) => {
     if (!value.trim() || isBusy) return
-    if (value === text) setText('')
+    if (value === text) draft.set('')
     // The keyboard of a phone would cover the answer.
     if (isTouch() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (!(await send(value.trim()))) setText((now) => now || value)
+    if (!(await send(value.trim()))) draft.set((now) => now || value)
   }
 
   if (ai && !ready) return <WithoutAi />
@@ -143,7 +146,7 @@ function Chat({ page }: { page?: boolean }) {
             className="input !min-h-10 resize-none"
             rows={1}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => draft.set(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
