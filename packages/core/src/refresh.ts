@@ -4,7 +4,7 @@ import { chunk, type Db, first, marks, type Statement } from './db.ts'
 import { isPage, readFeed } from './feed/page.ts'
 import { articleId, type ParsedFeed, shortTitle } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
-import { type HttpResponse, mayOpen } from './http.ts'
+import { type HttpResponse, mayOpen, mayShow } from './http.ts'
 import { realId } from './id.ts'
 import { noticeStatement } from './notices.ts'
 import { matches, readSpec } from './rules.ts'
@@ -196,6 +196,10 @@ async function storeNow(system: System, feed: FeedRow, parsed: ParsedFeed): Prom
   const now = system.now()
   const incoming = parsed.articles.map((article, index) => ({
     ...article,
+    imageUrl:
+      article.imageUrl && mayShow(article.imageUrl, feed.url, system.host)
+        ? article.imageUrl
+        : undefined,
     id: articleId(feed.url, article.guid),
     publishedAt: article.publishedAt ?? now - index * 1000,
   }))
@@ -254,7 +258,7 @@ async function storeNow(system: System, feed: FeedRow, parsed: ParsedFeed): Prom
           article.excerpt,
           article.content.slice(0, maxContent),
           article.author ?? null,
-          article.imageUrl && mayOpen(article.imageUrl, feed.url) ? article.imageUrl : null,
+          article.imageUrl ?? null,
           parsed.lang ?? null,
           JSON.stringify(article.tags),
           article.words,
@@ -275,7 +279,7 @@ async function storeNow(system: System, feed: FeedRow, parsed: ParsedFeed): Prom
         sql: `UPDATE articles SET url = ?, title = ?, excerpt = ?, content = ?, words = ?, tags = ?,
           author = CASE WHEN feed_id = ? THEN coalesce(?, author) ELSE ? END,
           image_url = CASE WHEN feed_id = ? THEN coalesce(?, image_url) ELSE ? END,
-          full_content = CASE WHEN feed_id = ? THEN full_content END,
+          full_content = NULL,
           published_at = CASE WHEN feed_id = ? THEN published_at ELSE ? END, feed_id = ? WHERE id = ?`,
         params: [
           article.url ?? null,
@@ -289,7 +293,6 @@ async function storeNow(system: System, feed: FeedRow, parsed: ParsedFeed): Prom
             value ?? null,
             value ?? null,
           ]),
-          feed.id,
           feed.id,
           article.publishedAt,
           feed.id,
@@ -545,14 +548,14 @@ export async function prune(system: System): Promise<void> {
     AND NOT EXISTS (SELECT 1 FROM subscriptions s
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays'
-      WHERE s.feed_id = a.feed_id AND s.deleted = 0 AND (${keep} = 0 OR a.published_at >
+      WHERE s.feed_id = a.feed_id AND (s.deleted = 0 OR s.updated_at > ? - ${day}) AND (${keep} = 0 OR a.published_at >
         ? - ${day} * CASE WHEN ifnull(m.read, 0) = 1 OR ifnull(m.muted, 0) = 1 THEN ${keep} ELSE max(365, ${keep}) END
         OR a.published_at >= ifnull((SELECT b.published_at FROM articles b WHERE b.feed_id = a.feed_id
           ORDER BY b.published_at DESC LIMIT 1 OFFSET 9), 0)))
     ORDER BY a.n LIMIT 500`
   type Old = { n: number; id: string; publishedAt: number; isFollowed: number }
   for (let last: Old | undefined, isDone = false; !isDone; ) {
-    const rows: Old[] = await db.all<Old>(old, [last?.n ?? 0, time])
+    const rows: Old[] = await db.all<Old>(old, [last?.n ?? 0, time, time])
     for (const part of chunk(rows, 30)) {
       const ids = part.map(({ id }) => id)
       const list = marks(ids.length)
@@ -576,8 +579,10 @@ export async function prune(system: System): Promise<void> {
   await db.batch([
     {
       sql: `DELETE FROM feeds WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.feed_id = feeds.id)
-        AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND s.deleted = 0)
+        AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND (s.deleted = 0 OR s.updated_at > ?))
         AND NOT EXISTS (SELECT 1 FROM group_feeds g WHERE g.feed_id = feeds.id)`,
+      // Without a trace of the removal, a device that was away for weeks would bring the feed back.
+      params: [now() - 180 * day],
     },
     {
       sql: 'DELETE FROM ai_texts WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.id = ai_texts.article_id)',

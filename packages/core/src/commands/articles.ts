@@ -4,7 +4,7 @@ import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, type Db, first, marks, type Value } from '../db.ts'
-import { mayOpen } from '../http.ts'
+import { mayOpen, mayShow } from '../http.ts'
 import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings } from '../settings.ts'
 
@@ -181,7 +181,9 @@ const list = command({
     if (merge) {
       // Show a story once, through its newest article in this list.
       const inner = where(input, 'b', 'n')
-      sql += ` AND NOT EXISTS (SELECT 1 FROM articles b ${joins(input, 'b', 'n')} WHERE b.story_id = a.story_id AND ${inner.sql}
+      // Naming "m" makes SQLite look at the read mark first, which is much cheaper than looking for the whole story.
+      sql += ` AND NOT EXISTS (SELECT 1 FROM articles b ${joins(input, 'b', 'n')} WHERE b.story_id = a.story_id
+        AND (m.article_id IS NULL OR 1) AND ${inner.sql}
         AND (b.published_at > a.published_at OR (b.published_at = a.published_at AND b.id < a.id)))`
       params.push(...joinParams(input, userId), ...inner.params)
     }
@@ -265,7 +267,7 @@ const get = command({
   summary: 'Read one article with its full text',
   effect: 'read',
   input: z.object({ id: z.string() }),
-  async run({ db, userId }, { id }): Promise<Article> {
+  async run({ db, userId, host }, { id }): Promise<Article> {
     const row = await first<
       RawRow & {
         content: string
@@ -306,7 +308,9 @@ const get = command({
     return {
       ...article,
       // Plugins and scripts get this too, and may put it into a page.
-      content: toHtml(parseContent(fullContent ?? content, rest.url, feedUrl)),
+      content: toHtml(
+        parseContent(fullContent ?? content, rest.url, (url) => mayShow(url, feedUrl, host)),
+      ),
       full: fullContent !== null,
       tags: JSON.parse(tags),
       feedTitle,
@@ -367,7 +371,9 @@ const loadFull = command({
       full.words,
       id,
     ])
-    const html = toHtml(parseContent(full.html, article.url, feed?.url))
+    const html = toHtml(
+      parseContent(full.html, article.url, (url) => mayShow(url, feed?.url ?? '', context.host)),
+    )
     return { ...article, content: html, words: full.words, full: true }
   },
 })

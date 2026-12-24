@@ -94,11 +94,14 @@ export function useBrowserFolder() {
         return false
       }
     },
-    async forget() {
-      await values('readwrite', (store) => store.clear())
-      folderName.set(undefined)
-    },
+    forget: forgetFolder,
   }
+}
+
+export async function forgetFolder() {
+  await values('readwrite', (store) => store.clear())
+  folderName.set(undefined)
+  savedUntil.set(0)
 }
 
 let busy = false

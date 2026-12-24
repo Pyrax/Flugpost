@@ -535,6 +535,26 @@ export const pickFile = (accept: string) =>
     input.click()
   })
 
+/** The same for several files that belong together. */
+export const pickFiles = (accept: string) =>
+  new Promise<{ name: string; text: string }[]>((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = accept
+    input.multiple = true
+    input.onchange = () =>
+      resolve(
+        Promise.all(
+          [...(input.files ?? [])].map(async (file) => ({
+            name: file.name,
+            text: await file.text(),
+          })),
+        ),
+      )
+    input.oncancel = () => resolve([])
+    input.click()
+  })
+
 /** Copies a text. Browsers offer the new way only over https, but many people open their server at home over http. */
 export async function toClipboard(text: string): Promise<boolean> {
   try {

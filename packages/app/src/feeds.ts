@@ -99,6 +99,10 @@ function useFinder(
   }
 }
 
+/** An address, or a short form such as r/linux and @name@server. */
+export const isAddress = (text: string) =>
+  /^(https?:\/\/)?[^\s/.]+\.[^\s]{2,}$|^https?:\/\/\S+$|^[ru]\/\w+$/i.test(text.trim())
+
 /** Adds a feed by the address of a website, or by a name such as r/linux. */
 export function useAddFeed(open?: (id: string) => void) {
   const client = useClient()

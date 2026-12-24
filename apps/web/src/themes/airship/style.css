@@ -113,6 +113,8 @@
   .story-lead .story-title {
     font-size: clamp(2.6rem, 1rem + 4.1vw, 5.4rem);
     line-height: 0.96;
+    /* Room for the lower ends of letters, which reach out of such narrow lines. */
+    padding-bottom: 0.22em;
   }
   .story-lead:hover .story-title {
     text-decoration-thickness: 3px;

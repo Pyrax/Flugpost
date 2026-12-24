@@ -20,6 +20,8 @@ export interface Host {
   runProgram?(program: string, args: string[], input: string): Promise<string>
   /** Some hosts allow only a few requests each time they wake up. This many feeds and this many pages are visited then. */
   visitsAtOnce?: number
+  /** Pictures from here are shown although the address is on this computer. The demo brings its own. */
+  pictures?: string
   /** The address under which people open this server. */
   url?: string
   /** The Google Cloud project of this build, for syncing with Google Drive. */

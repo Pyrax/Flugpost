@@ -72,7 +72,7 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
             }
           />
         </div>
-        {now === 'yours' && <YourFeeds />}
+        {now === 'yours' && <YourFeeds isNew={tab === 'add'} />}
         {now === 'discover' && <Discover />}
         {now === 'statistics' && <Statistics />}
       </div>
@@ -83,7 +83,7 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
 const openFeed = (id: string) => navigate({ view: 'feed', id })
 
 /** Adds a feed by the address of a feed or a website. When a site offers several, the person chooses. */
-export function AddFeed({ stay }: { stay?: boolean }) {
+export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
   const finder = useAddFeed(stay ? undefined : openFeed)
   const { text, setText, busy, problem, find } = finder
   return (
@@ -101,6 +101,8 @@ export function AddFeed({ stay }: { stay?: boolean }) {
           placeholder={t('Website, r/community, @name@server')}
           autoCapitalize="none"
           spellCheck={false}
+          // biome-ignore lint/a11y/noAutofocus: someone who came here to add a website types it straight away
+          autoFocus={focus}
           value={text}
           aria-invalid={Boolean(problem)}
           onChange={(event) => setText(event.target.value)}
@@ -121,7 +123,7 @@ export const useOpmlFiles = () =>
     (name, text) => saveFile(name, text, 'text/x-opml'),
   )
 
-function YourFeeds() {
+function YourFeeds({ isNew }: { isNew: boolean }) {
   const { data, error } = useData('feeds.list')
   const run = useRun()
   const opml = useOpmlFiles()
@@ -191,7 +193,7 @@ function YourFeeds() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-7">
-      <AddFeed />
+      <AddFeed focus={isNew} />
       {data.feeds.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-48 flex-1">

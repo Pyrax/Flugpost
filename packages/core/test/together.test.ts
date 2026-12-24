@@ -97,6 +97,26 @@ test('a server writes into no folder that a person names', async () => {
   ).rejects.toThrow()
 })
 
+test('a feed that was removed stays away, also when an old device comes back later', async () => {
+  const { files } = sharedFiles()
+  const laptop = await setup(pages(), { files, kind: 'desktop' })
+  const phone = await setup(pages(), { files, kind: 'desktop' })
+  const { id } = await laptop.client.call('feeds.add', { url: feed })
+  for (const { client } of [laptop, phone])
+    await client.call('sync.connect', { kind: 'folder', folder: 'sync' })
+  expect((await phone.client.call('feeds.list', {})).feeds).toHaveLength(1)
+  laptop.pass(1)
+  await laptop.client.call('feeds.remove', { id })
+  await laptop.engine.prune()
+  laptop.pass(3 * 24 * 60)
+  await laptop.engine.prune()
+  phone.pass(3 * 24 * 60)
+  for (const { client } of [laptop, phone, laptop]) {
+    await client.call('sync.now', {})
+    expect((await client.call('feeds.list', {})).feeds).toEqual([])
+  }
+})
+
 const bookmark = async ({ client }: Awaited<ReturnType<typeof setup>>, query: string) => {
   const [article] = (await client.call('articles.list', { query })).articles
   const id = article?.id ?? ''

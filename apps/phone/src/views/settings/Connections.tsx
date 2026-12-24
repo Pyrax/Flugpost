@@ -167,7 +167,9 @@ function Form({ service, connection }: { service: Service; connection?: Connecti
           type={secret ? 'password' : 'text'}
           lines={isLong ? 6 : undefined}
           placeholder={
-            (secret || isPrivate) && connection ? t('Saved. Type to replace it.') : placeholder
+            (secret || isPrivate) && connection?.stored.includes(id)
+              ? t('Saved. Type to replace it.')
+              : placeholder
           }
           value={form.values[id] ?? ''}
           onChange={(value) => form.change(id, value)}

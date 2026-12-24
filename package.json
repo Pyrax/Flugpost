@@ -19,6 +19,7 @@
     "fix": "biome check --write .",
     "types": "pnpm -r --parallel types",
     "check:catalog": "node packages/core/scripts/catalog.ts",
+    "docs": "node packages/core/scripts/connectors.ts",
     "test": "vitest run",
     "e2e": "playwright test"
   },

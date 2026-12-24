@@ -530,7 +530,7 @@ function Devices() {
       <Section
         title={t('Apps, scripts and MCP')}
         about={t(
-          'Each app gets its own key, so you can sign out one without the others. The key can read and change your feeds and articles, but not accounts, connections or plugins.',
+          'Each app gets its own key, so you can sign out one without the others. The key can read and change your feeds, articles and settings and send articles to connected services. It never gets to accounts, passwords, keys or plugins.',
         )}
       >
         <form

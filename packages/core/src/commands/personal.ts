@@ -22,8 +22,8 @@ const visitGap = 30 * 60_000
 const sinceOf = ({ since, last }: Visit, now: number) => (now - last > visitGap ? last : since)
 
 interface Visit {
-  /** End of the visit before this one. Articles after it are new. */
-  since: number
+  /** End of the visit before this one. Articles after it are new. The first visit has none before it. */
+  since?: number
   last: number
 }
 
@@ -34,7 +34,8 @@ const home = command({
   input: z.object({}),
   async run({ db, userId, now }) {
     const visit = await readValue<Visit>(db, userId, 'device:visit')
-    const since = visit ? sinceOf(visit, now()) : now() - day
+    const before = visit && sinceOf(visit, now())
+    const since = before ?? now() - day
     const mine = `FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id WHERE ifnull(m.muted, 0) = 0`
     const [counts, stories, readToday] = await Promise.all([
@@ -56,9 +57,9 @@ const home = command({
       ),
     ])
     return {
-      since: visit ? since : undefined,
+      since: before,
       unread: counts?.unread ?? 0,
-      fresh: visit ? (counts?.fresh ?? 0) : 0,
+      fresh: before ? (counts?.fresh ?? 0) : 0,
       today: counts?.today ?? 0,
       feedsToday: counts?.feeds ?? 0,
       readToday: readToday?.count ?? 0,
@@ -74,9 +75,7 @@ const visit = command({
   async run({ db, userId, now }) {
     const time = now()
     const current = await readValue<Visit>(db, userId, 'device:visit')
-    const next: Visit = !current
-      ? { since: time, last: time }
-      : { since: sinceOf(current, time), last: time }
+    const next: Visit = { since: current && sinceOf(current, time), last: time }
     const { sql, params } = writeValue(userId, 'device:visit', next, time)
     await db.run(sql, params)
     return { since: next.since }

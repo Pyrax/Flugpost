@@ -471,7 +471,7 @@
     .stalls {
       grid-template-columns: minmax(0, 1fr);
     }
-    .story-stall {
+    .story-stall:has(.photo) {
       display: grid;
       grid-template-columns: 8.5rem minmax(0, 1fr);
       align-items: center;

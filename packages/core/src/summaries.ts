@@ -337,6 +337,18 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
   const { digests, timeZone } = await readSettings(db, userId)
   const { date, time, weekday } = localTime(now(), timeZone)
   const before = await readValue<DigestState>(db, userId, 'device:digests')
+  // Someone who starts at noon gets the first one tomorrow, not a minute after the first feed.
+  if (!before) {
+    const isDone = time >= digests.at
+    const { sql, params } = writeValue(
+      userId,
+      'device:digests',
+      { date, failures: 0, isDone },
+      now(),
+    )
+    await db.run(sql, params)
+    if (isDone) return false
+  }
   const state = before?.date === date ? before : { date, failures: 0, isDone: false }
   if (time < digests.at || state.isDone) return false
   const keep = async (change: Partial<DigestState>) => {

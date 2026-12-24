@@ -142,7 +142,8 @@ export function searchSql(input: string, a = 'a', m = 'm'): { sql: string; param
       case 'after':
       case 'before': {
         const time = dayOf(text)
-        if (Number.isNaN(time)) return '1 = 1'
+        // A date nobody understands finds nothing, instead of pretending that it was looked at.
+        if (Number.isNaN(time)) return '1 = 0'
         params.push(time)
         return `${a}.published_at ${field === 'after' ? '>=' : '<'} ?`
       }

@@ -1,5 +1,6 @@
 import { t } from '@flugpost/app/language'
 import type { Client, EngineEvent } from '@flugpost/core'
+import { forgetFolder } from '../app/folder.ts'
 
 export class SignedOut extends Error {}
 
@@ -23,10 +24,33 @@ export function httpClient(base = './api', onSignedOut: () => void = () => {}): 
       wasOpen = true
       void sendWaiting()
     }
+    source.onerror = () => {
+      // The browser tries again on its own, unless the server refused. Then this window was signed out elsewhere.
+      if (source?.readyState !== EventSource.CLOSED) return
+      source = undefined
+      setTimeout(async () => {
+        const isRefused = await fetch(`${base}/door`)
+          .then((response) => response.json())
+          .then(
+            ({ signedIn }) => !signedIn,
+            () => false,
+          )
+        if (isRefused) signedOut()
+        else if (!source && listeners.size > 0) listen()
+      }, 3000)
+    }
     source.onmessage = ({ data }) => {
       const event = JSON.parse(data) as EngineEvent
       for (const listener of listeners) listener(event)
     }
+  }
+
+  const signedOut = () => {
+    source?.close()
+    source = undefined
+    // Only marks that still wait are kept, for the same person.
+    void forgetReading()
+    onSignedOut()
   }
 
   const post = async (name: string, input: unknown) => {
@@ -38,7 +62,7 @@ export function httpClient(base = './api', onSignedOut: () => void = () => {}): 
     const text = await response.text()
     const answer = text ? JSON.parse(text) : undefined
     if (response.status === 401) {
-      onSignedOut()
+      signedOut()
       throw new SignedOut(t('Please sign in again.'))
     }
     if (!response.ok) throw new Error(answer?.error ?? t('The server had a problem.'))
@@ -148,7 +172,17 @@ async function recall(key: string): Promise<unknown> {
   return found?.json()
 }
 
-export const forgetAnswers = async () => {
+const forgetReading = async () => {
   if ('caches' in window) await caches.delete(cacheName)
+}
+
+/** Leaves nothing of the person who was signed in on this browser: answers, waiting marks, their folder and push. */
+export const forgetPerson = async () => {
   localStorage.removeItem('flugpost:waiting')
+  await Promise.allSettled([forgetReading(), forgetFolder(), forgetPush()])
+}
+
+async function forgetPush() {
+  const worker = await navigator.serviceWorker?.getRegistration()
+  await (await worker?.pushManager?.getSubscription())?.unsubscribe()
 }

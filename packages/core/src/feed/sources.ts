@@ -117,7 +117,12 @@ export const sources: FeedSource[] = [
     rules: [
       [/(?:#|\/tag\/)([\w-]+)/, 'https://medium.com/feed/tag/$1'],
       [/(@[\w.-]+)/, 'https://medium.com/feed/$1'],
-      [/^(?:https?:\/\/medium\.com\/)?([\w-]+)/, 'https://medium.com/feed/$1'],
+      [
+        /^(?:(?:https?:\/\/)?(?:www\.)?medium\.com\/)?([\w-]+)\/?(?:[?#].*)?$/,
+        'https://medium.com/feed/$1',
+      ],
+      // Writers with an address of their own, such as name.medium.com or a whole website.
+      [/^(?:https?:\/\/)?((?!(?:www\.)?medium\.com)[\w-]+(?:\.[\w-]+)+)/, 'https://$1/feed'],
     ],
   },
   {

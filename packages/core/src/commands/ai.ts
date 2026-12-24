@@ -16,7 +16,7 @@ import { tokensThisMonth, usageThisMonth } from '../ai/usage.ts'
 import { htmlToText } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
-import { readSettings, readTrouble } from '../settings.ts'
+import { readSettings, readTrouble, troubleKey, writeValue } from '../settings.ts'
 import { articleCommands } from './articles.ts'
 
 const roles = z.enum(['texts', 'chat', 'decisions'])
@@ -145,7 +145,10 @@ const addConnection = command({
     const connection: Connection = {
       ...input,
       id: newId(context.now()),
-      name: input.name || provider.name,
+      // Several services of one's own are told apart by their address.
+      name:
+        input.name ||
+        (provider.id === 'custom' && input.baseUrl ? new URL(input.baseUrl).host : provider.name),
     }
     const models = await listModels(context, provider, connection)
     if (provider.kind === 'program') await tryOut(context, provider, connection)
@@ -162,6 +165,8 @@ const addConnection = command({
       context,
       {
         ...config,
+        // Someone pays for what everyone uses, so it starts with a limit.
+        monthlyTokens: config.monthlyTokens ?? (shared ? 1_000_000 : undefined),
         connections: [...config.connections, connection],
         roles: {
           texts: config.roles.texts ?? pick('texts'),
@@ -176,9 +181,17 @@ const addConnection = command({
       },
       shared,
     )
+    await forgetTrouble(context)
     return { id: connection.id, models }
   },
 })
+
+/** What went wrong with the connections of before says nothing about the ones of now. */
+async function forgetTrouble({ db, userId, now }: Context) {
+  await db.batch(
+    ['ai', 'summaries'].map((step) => writeValue(userId, troubleKey(step), null, now())),
+  )
+}
 
 async function tryOut(context: Context, provider: Provider, connection: Connection) {
   await ask(
@@ -210,6 +223,7 @@ const removeConnection = command({
       },
       shared,
     )
+    await forgetTrouble(context)
   },
 })
 

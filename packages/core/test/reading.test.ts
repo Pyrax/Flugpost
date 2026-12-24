@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { mayOpen } from '../src/http.ts'
 import { readOpml } from '../src/opml.ts'
 import { topicsOf } from '../src/stories.ts'
-import { rss, setup } from './setup.ts'
+import { rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -152,10 +152,11 @@ test('Home counts from the last visit, also when it asks before the new one is r
   await client.call('home.visit', {})
   pass(5)
   await client.call('home.visit', {})
-  const { since } = await client.call('home.get', {})
+  // Nothing can be new since a visit that never was.
+  expect((await client.call('home.get', {})).since).toBeUndefined()
   pass(3 * 24 * 60)
   const after = await client.call('home.get', {})
-  expect((after.since ?? 0) - (since ?? 0)).toBe(5 * 60_000)
+  expect(after.since).toBe(start + 5 * 60_000)
   await client.call('home.visit', {})
   expect((await client.call('home.get', {})).since).toBe(after.since)
 })
@@ -389,8 +390,14 @@ test('a feed that moved keeps its name, folder and options', async () => {
   const [old] = (await client.call('articles.list', {})).articles
   await client.call('articles.mark', { ids: [old?.id ?? ''], read: true, bookmarked: true })
   await client.call('articles.note', { id: old?.id ?? '', text: 'Mine too' })
+  await client.call('rules.save', {
+    kind: 'alert',
+    name: 'One',
+    spec: { terms: ['one'], feeds: [id] },
+  })
   await client.call('feeds.replace', { id, url: to })
   const { feeds } = await client.call('feeds.list', {})
+  expect((await client.call('rules.list', {}))[0]?.spec.feeds).toEqual([feeds[0]?.id])
   expect(feeds).toMatchObject([{ url: to, title: 'Mine', folderId, options: { fullText: true } }])
   const [same] = (await client.call('articles.list', { query: 'has:note' })).articles
   expect(same).toMatchObject({ title: 'One', read: true, bookmarked: true })

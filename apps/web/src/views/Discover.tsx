@@ -1,9 +1,11 @@
 import { useData } from '@flugpost/app/data'
 import {
   type FeedTopic,
+  isAddress,
   type Language,
   languageFrom,
   languageNames,
+  useAddFeed,
   useFollow,
 } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
@@ -12,7 +14,7 @@ import { Check, Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { navigate } from '../app/router.ts'
 import { Button, cx, Loading, Segments, Select } from '../ui/index.tsx'
-import { Sources } from './Sources.tsx'
+import { Found, Sources } from './Sources.tsx'
 
 type Choice = Language | 'every'
 
@@ -21,8 +23,10 @@ const openFeed = (id: string) => navigate({ view: 'feed', id })
 export function Discover() {
   const [topic, setTopic] = useState<FeedTopic>()
   const [language, setLanguage] = useState<Choice>(() => languageFrom(navigator.languages))
-  const [query, setQuery] = useState('')
+  const finder = useAddFeed(openFeed)
+  const query = finder.text
   const words = useDeferredValue(query)
+  const isWebsite = isAddress(query)
   const { busy, follow } = useFollow(openFeed)
   const { data } = useData(
     'discover.browse',
@@ -40,10 +44,13 @@ export function Discover() {
           />
           <input
             className="input !ps-9"
-            aria-label={t('Search outlets and services')}
-            placeholder={t('Search outlets and services')}
+            aria-label={t('Outlet, service or address')}
+            placeholder={t('Outlet, service or address')}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => finder.setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && isWebsite) void finder.find()
+            }}
           />
         </label>
         <Select
@@ -59,19 +66,35 @@ export function Discover() {
           ))}
         </Select>
       </div>
+      {isWebsite && (
+        <div className="grid gap-3">
+          <Button
+            look="solid"
+            className="justify-self-start"
+            busy={finder.busy}
+            onClick={() => void finder.find()}
+          >
+            {!finder.busy && <Plus className="size-4" />}
+            <span className="truncate">{t('Follow {name}', { name: query.trim() })}</span>
+          </Button>
+          <Found finder={finder} />
+        </div>
+      )}
       {!topic && <Sources query={words} language={language === 'every' ? 'en' : language} />}
-      <Segments<string>
-        label={t('Topic')}
-        value={topic ?? ''}
-        options={[['', t('All')], ...topics.map((name): [string, string] => [name, t(name)])]}
-        onChange={(next) => setTopic(topics.find((name) => name === next))}
-        className="segments-small"
-      />
+      {!isWebsite && (
+        <Segments<string>
+          label={t('Topic')}
+          value={topic ?? ''}
+          options={[['', t('All')], ...topics.map((name): [string, string] => [name, t(name)])]}
+          onChange={(next) => setTopic(topics.find((name) => name === next))}
+          className="segments-small"
+        />
+      )}
       {!data ? (
         <Loading />
-      ) : data.length === 0 ? (
+      ) : data.length === 0 && isWebsite ? null : data.length === 0 ? (
         <p className="py-6 text-muted">
-          {t('No feed matches. You can add any website under "Your feeds".')}
+          {t('No feed matches. You can also type the address of any website.')}
         </p>
       ) : (
         <div className="grid gap-x-8 md:grid-cols-2">

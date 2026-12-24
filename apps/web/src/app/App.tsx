@@ -53,7 +53,15 @@ import {
   Welcome,
 } from './parts.tsx'
 import { platform } from './platform.ts'
-import { goBack, navigate, pathOf, type Route, useReturnToPlace, useRoute } from './router.ts'
+import {
+  cameBack,
+  goBack,
+  navigate,
+  pathOf,
+  type Route,
+  useReturnToPlace,
+  useRoute,
+} from './router.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle } from './title.ts'
@@ -235,7 +243,10 @@ function Main({ theme }: { theme: ThemeModule }) {
 function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNode {
   if (lists.has(route.view)) return <Reading route={route} theme={theme} />
   // From Home, a summary or a chat an article opens as a page of its own.
-  if (route.article) return <Reader route={route} hero={theme.Hero} alone />
+  if (route.article) {
+    if (route.view === 'home') opened = route.article
+    return <Reader route={route} hero={theme.Hero} alone />
+  }
   switch (route.view) {
     case 'summaries':
       return <Summaries id={route.id} />
@@ -258,6 +269,18 @@ function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   const { isWaiting, broken } = useEmptyReason({ view: 'home' })
   const { data: feeds } = useData('feeds.list')
   const hasFeeds = feeds?.feeds.length !== 0
+  useEffect(() => {
+    if (isPending || !cameBack() || !opened) return
+    const path = pathOf({ view: 'home', article: opened })
+    // The page scrolls to its old place first.
+    const timer = setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return
+      document
+        .querySelector<HTMLElement>(`#main a[href="${CSS.escape(path)}"]:not([tabindex="-1"])`)
+        ?.focus({ preventScroll: true })
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [isPending])
   if (isPending) return <Loading />
   if (error) return <Problem error={error} retry={retry} />
   if (home.latest.length === 0)
@@ -279,7 +302,9 @@ function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
                   {hasFeeds ? (
                     <Button onClick={() => void refresh()}>{t('Check for new articles')}</Button>
                   ) : (
-                    <Button onClick={openFeeds}>{t('Add a website')}</Button>
+                    <Button onClick={() => navigate({ view: 'feeds', id: 'add' })}>
+                      {t('Add a website')}
+                    </Button>
                   )}
                 </>
               }
@@ -296,6 +321,9 @@ function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
 }
 
 const openFeeds = () => navigate({ view: 'feeds' })
+
+/** The story that was opened last on Home. Coming back puts the focus there again. */
+let opened: string | undefined
 
 const Fetching = () => (
   <Empty title={t('Fetching your first articles')} action={<Spinner className="size-6" />}>

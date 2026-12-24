@@ -185,6 +185,8 @@ async function runTask(): Promise<void> {
   else if (task === 'backup') {
     const target = resolve(value || 'flugpost-backup.db')
     if (existsSync(target)) stop(`${target} exists already. Choose another name.`)
+    if (!existsSync(dirname(target)))
+      stop(`There is no folder ${dirname(target)}. Create it first.`)
     await db.run('VACUUM INTO ?', [target])
     await chmod(target, 0o600).catch(() => {})
     const [saved] = await db.all<{ people: number; articles: number }>(

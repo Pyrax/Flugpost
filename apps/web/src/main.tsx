@@ -8,7 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { App, Toasts } from './app/App.tsx'
 import { setPlatform, web } from './app/platform.ts'
 import { applyLook, look } from './app/theme.ts'
-import { forgetAnswers, httpClient } from './client/http.ts'
+import { forgetPerson, httpClient } from './client/http.ts'
 import { loadTheme } from './themes/index.ts'
 import { Loading, Problem } from './ui/index.tsx'
 import { askDoor, Door, type DoorState } from './views/Door.tsx'
@@ -36,14 +36,24 @@ function Local({ start }: { start: () => Promise<Client> }) {
   return client ? <Ready client={client} /> : <Loading />
 }
 
-/** The app of a server, with its door in front. */
+/** Who is signed in on this browser, for all its windows. */
+const personKey = 'flugpost:person'
+// Someone signed out or in as someone else in another window of this browser.
+addEventListener('storage', ({ key, oldValue }) => {
+  if (key === personKey && oldValue !== null) location.reload()
+})
+
 /** What was kept for one person, such as marks that still wait for the server, is not for the next one. */
-async function meet(client: Client) {
-  const { name } = await client.call('accounts.me', {}).catch(() => ({ name: '' }))
-  if (localStorage.getItem('flugpost:person') !== name) await forgetAnswers()
-  localStorage.setItem('flugpost:person', name ?? '')
+async function meet(client: Client, isNew = false) {
+  const me = await client.call('accounts.me', {}).catch(() => undefined)
+  if (!me) return
+  const name = me.name ?? ''
+  const before = localStorage.getItem(personKey)
+  if (before !== name && (before || isNew)) await forgetPerson()
+  localStorage.setItem(personKey, name)
 }
 
+/** The app of a server, with its door in front. */
 function Remote() {
   const [door, setDoor] = useState<DoorState | 'offline'>()
   const [client] = useState(() =>
@@ -51,10 +61,15 @@ function Remote() {
       setDoor((state) => (typeof state === 'object' ? { ...state, signedIn: false } : state))
     }),
   )
-  const look = () => {
-    askDoor().then(setDoor, () => setDoor('offline'))
-  }
-  useEffect(look, [])
+  useEffect(() => {
+    askDoor().then(
+      (state) => {
+        if (state.signedIn) void meet(client)
+        setDoor(state)
+      },
+      () => setDoor('offline'),
+    )
+  }, [client])
   if (!door) return <Loading />
   if (door === 'offline' || (door.signedIn && !location.hash.startsWith('#/invite')))
     return <Ready client={client} />
@@ -64,7 +79,7 @@ function Remote() {
         state={door}
         onOpen={async () => {
           queries.clear()
-          await meet(client)
+          await meet(client, true)
           setDoor({ fresh: false, needsCode: false, signedIn: true })
         }}
       />
@@ -80,8 +95,10 @@ if (!isDesktop && !isDemo) {
   setPlatform({
     ...web,
     async signOut() {
+      // The server deletes the address for push when it can no longer be reached, which happens with this.
+      await forgetPerson()
       await fetch('./api/logout', { method: 'POST' })
-      await forgetAnswers()
+      localStorage.removeItem(personKey)
       location.hash = ''
       location.reload()
     },

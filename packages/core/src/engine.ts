@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { asksAlways } from './ai/chat.ts'
 import { monthOf } from './ai/usage.ts'
 import { readForPerson } from './ai/work.ts'
 import { accountCommands } from './commands/accounts.ts'
@@ -223,6 +224,8 @@ function problem(error: z.ZodError): string {
   if (!issue) return 'The input is not valid.'
   // Messages written for people end with a full stop. The others are for programs and the AI, and name the field.
   if (issue.message.endsWith('.')) return issue.message
+  if (issue.code === 'too_big' && issue.origin === 'string')
+    return `This is too long. At most ${issue.maximum} characters fit.`
   const field = issue.path.join('.')
   return field ? `“${field}” is not valid (${issue.message}).` : `${issue.message}.`
 }
@@ -235,6 +238,8 @@ export const describeCommands = () =>
       name,
       summary,
       effect,
+      /** The assistant of the app never runs these without a yes. */
+      asks: asksAlways.has(name),
       opens: Boolean(opens),
       schema: z.toJSONSchema(input, { io: 'input' }),
     }))

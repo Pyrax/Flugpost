@@ -189,7 +189,8 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
   door.post('/invite', async (c) => {
     const { code, password } = await fields(c)
     const session = await readInvitation(code)
-    await setPassword(system, session.userId, password)
+    // Whoever needs a new password may have lost a phone too, so its key ends as well.
+    await setPassword(system, session.userId, password, { devices: true })
     await endSession(system, code)
     return signIn(c, session.userId)
   })

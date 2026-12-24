@@ -7,6 +7,7 @@ import { packageKinds, readPackages, releasesOf } from '../feed/packages.ts'
 import { feedId, hostOf } from '../feed/parse.ts'
 import { sourceOfShort, sources } from '../feed/sources.ts'
 import { newId } from '../id.ts'
+import { applyMutes } from '../muting.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { type FeedRow, markOldRead, refreshDue, refreshFeed } from '../refresh.ts'
 import { aiChoices } from '../settings.ts'
@@ -197,7 +198,8 @@ const add = command({
 })
 
 const update = command({
-  summary: 'Rename a feed, move it to a folder or change its options',
+  summary:
+    'Rename a feed, move it to a folder or change its options, such as the instructions for the AI',
   effect: 'write',
   input: z.object({
     id: z.string(),
@@ -290,8 +292,14 @@ const replace = command({
       [old.title, old.folder_id, old.options, now(), userId, id],
     )
     await moveMarks(context, input.id, id)
+    // Filters and alerts for this feed go along.
+    await db.run(
+      'UPDATE rules SET spec = replace(spec, ?, ?), updated_at = ? WHERE user_id = ? AND deleted = 0 AND instr(spec, ?) > 0',
+      [JSON.stringify(input.id), JSON.stringify(id), now(), userId, JSON.stringify(input.id)],
+    )
+    await applyMutes(context)
     await remove.run(context, { id: input.id })
-    context.changed('feeds', 'articles')
+    context.changed('feeds', 'articles', 'rules')
     return { id }
   },
 })
@@ -318,7 +326,8 @@ async function moveMarks({ db, userId, now }: Context, from: string, to: string)
         params: [next, now(), userId, id],
       },
       {
-        sql: 'UPDATE marks SET bookmarked_at = NULL, note = NULL, saved_at = NULL, updated_at = ? WHERE user_id = ? AND article_id = ?',
+        sql: `UPDATE marks SET bookmarked_at = NULL, note = NULL, saved_at = NULL, opened_at = NULL, seconds = 0, updated_at = ?
+          WHERE user_id = ? AND article_id = ?`,
         params: [now(), userId, id],
       },
       // Folders and services have it already.
@@ -527,7 +536,7 @@ const addFolder = command({
 })
 
 const updateFolder = command({
-  summary: 'Rename a folder or change its options',
+  summary: 'Rename a folder or change its options, such as the instructions for the AI',
   effect: 'write',
   input: z.object({
     id: z.string(),

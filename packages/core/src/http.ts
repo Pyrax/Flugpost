@@ -53,6 +53,10 @@ export function isAtHome(url: string): boolean {
 /** A feed from the web must not make the app open pages at home. A feed at home may. */
 export const mayOpen = (url: string, feed: string) => !isAtHome(url) || isAtHome(feed)
 
+/** The same for a picture or a sound in an article. */
+export const mayShow = (url: string, feed: string, { pictures }: { pictures?: string }) =>
+  mayOpen(url, feed) || Boolean(pictures && url.startsWith(pictures))
+
 const names = new Map<string, string>([
   ['latin1', 'windows-1252'],
   ['iso-8859-1', 'windows-1252'],

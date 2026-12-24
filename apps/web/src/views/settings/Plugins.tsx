@@ -11,7 +11,7 @@ import {
   Dialog,
   Field,
   IconButton,
-  pickFile,
+  pickFiles,
   Switch,
   TextArea,
   useConfirm,
@@ -70,6 +70,18 @@ const hostsOf = ({ hosts = [], settings = [] }: Pick<Card, 'hosts' | 'settings'>
     ', ',
   )
 
+/** Puts the code of a plugin into its description, when someone chose both files. */
+function sourceOf(files: { name: string; text: string }[]): string | undefined {
+  const code = files.find(({ name }) => name.endsWith('.js'))?.text
+  const about = files.find(({ name }) => !name.endsWith('.js'))?.text
+  if (!code || !about) return about ?? code
+  try {
+    return JSON.stringify({ ...JSON.parse(about), code })
+  } catch {
+    return about
+  }
+}
+
 type Origin = { url?: string; source?: string; isOurs?: boolean }
 
 export function Plugins() {
@@ -101,7 +113,7 @@ export function Plugins() {
 
   const install = async (origin: Origin, plugin: Pick<Card, 'id' | 'name' | 'hooks'>) => {
     if (!(await run('plugins.install', origin))) return false
-    toast(t('{name} is ready: {place}', { name: plugin.name, place: placeOf(plugin) }), {
+    toast(t('{name} is ready', { name: plugin.name }), {
       action: plugin.hooks?.page && {
         label: t('Open'),
         run: () => navigate({ view: 'plugin', id: plugin.id }),
@@ -253,11 +265,11 @@ export function Plugins() {
           </Button>
           <Button
             onClick={async () => {
-              const source = await pickFile('.json,application/json')
+              const source = sourceOf(await pickFiles('.json,.js,application/json,text/javascript'))
               if (source) await look({ source })
             }}
           >
-            {t('From a file')}
+            {t('From files')}
           </Button>
         </form>
         <a

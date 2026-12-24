@@ -36,6 +36,18 @@ Under Settings, Connections, you choose a service, enter what it asks for and ge
 
 Keys stay on your device or your server and are never shown again. When a service does not answer, Flugpost tries again later and tells you if something could not be sent.
 
+### Programs on your own computer
+
+Obsidian, Joplin, Logseq, Trilium, SiYuan and the bridge for Signal run next to you. The desktop app reaches them at `127.0.0.1` right away.
+
+On a server, `127.0.0.1` is the server itself. There you need three things:
+
+1. The program listens on the network and not only on its own computer. Most have a setting for that.
+2. You enter the address of that computer, such as `http://192.168.1.20:27123`.
+3. The administrator allows it: `FLUGPOST_ALLOW_PRIVATE_NETWORK=192.168.1.20:27123`. Several addresses are separated by commas.
+
+For Obsidian and Logseq, a [folder of Markdown files](markdown.md) often is the shorter way.
+
 ### Any other service
 
 **Any other service** sends the request that you write. These words are replaced: `{title}`, `{url}`, `{text}`, `{markdown}`, `{note}`, `{outlet}`, `{tags}` and `{date}`.

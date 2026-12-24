@@ -80,7 +80,7 @@ export async function startEngine({
   const engine = await createEngine({
     db,
     http,
-    host: { kind: 'browser', fetch: demoAi(now) },
+    host: { kind: 'browser', fetch: demoAi(now), pictures: new URL(photo('')).origin },
     now,
   })
   const client = engine.client()
@@ -177,9 +177,11 @@ export async function startEngine({
   await db.run(
     "INSERT OR REPLACE INTO settings (user_id, key, value, updated_at) VALUES ('local', 'device:digests', ?, ?)",
     [
-      JSON.stringify(
-        new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' }).format(now()),
-      ),
+      JSON.stringify({
+        date: new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' }).format(now()),
+        failures: 0,
+        isDone: true,
+      }),
       now(),
     ],
   )

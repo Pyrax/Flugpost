@@ -223,6 +223,30 @@ export function ConnectService({
         }}
       >
         <p className="max-w-[60ch] leading-relaxed">{service.help}</p>
+        {service.isNearby && (
+          <p className="max-w-[60ch] text-muted leading-relaxed">
+            {t(
+              'Your server opens this address, not your browser. So the server has to reach it, and the administrator has to allow it.',
+            )}{' '}
+            <a
+              className="link"
+              href="https://github.com/Pyrax/Flugpost/blob/main/docs/connectors.md#programs-on-your-own-computer"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t('How that works')}
+            </a>
+            {service.group === 'notes' && (
+              <>
+                {'. '}
+                {t('Or let Flugpost write Markdown files into a folder:')}{' '}
+                <a className="link" href={pathOf({ view: 'settings', id: 'markdown' })}>
+                  {t('Markdown and Obsidian')}
+                </a>
+              </>
+            )}
+          </p>
+        )}
         {service.link && (
           <a
             className="link inline-flex items-center gap-1.5 justify-self-start"
@@ -238,7 +262,9 @@ export function ConnectService({
             label: optional ? t('{label} (optional)', { label }) : label,
             spellCheck: false,
             placeholder:
-              (secret || isPrivate) && connection ? t('Saved. Type to replace it.') : placeholder,
+              (secret || isPrivate) && connection?.stored.includes(id)
+                ? t('Saved. Type to replace it.')
+                : placeholder,
             value: form.values[id] ?? '',
           }
           return isLong ? (

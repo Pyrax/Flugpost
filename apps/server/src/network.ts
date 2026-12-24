@@ -70,8 +70,13 @@ const guarded = (allowed: string[]) =>
       if (allowed.includes(host) || allowed.includes(`${host}:${port}`))
         connectAnywhere(options, callback)
       // Numbers are not looked up, so they are checked here.
-      else if (isIP(host) && isPrivate(host)) callback(refuse(host), null)
-      else connect(options, callback)
+      else if (isIP(host) && isPrivate(host)) callback(refuse(`${host}:${port}`), null)
+      else
+        connect(options, (...[error, socket]) =>
+          error instanceof UserError
+            ? callback(refuse(`${host}:${port}`), null)
+            : callback(...([error, socket] as Parameters<typeof callback>)),
+        )
     },
   })
 

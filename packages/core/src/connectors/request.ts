@@ -150,8 +150,11 @@ export const linkOf = (item: Item, { host }: Context) =>
 
 export const linked = (item: Item) =>
   item.url
-    ? `[${item.title.replace(/[[\]]/g, '')}](${item.url.replace(/\(/g, '%28').replace(/\)/g, '%29')})`
-    : item.title
+    ? `[${calm(item.title.replace(/[[\]]/g, ''))}](${item.url.replace(/\(/g, '%28').replace(/\)/g, '%29')})`
+    : calm(item.title)
+
+/** Keeps a title from calling everyone in a channel or changing how the line looks. */
+const calm = (title: string) => title.replace(/@(?=\w)/g, '@\u200b').replace(/([*_`~])/g, '\\$1')
 
 /** Finds what a person named in a list from the service. Names are rarely typed exactly. */
 export const pick = <T>(list: T[] = [], name = '', nameOf: (entry: T) => string) => {

@@ -71,6 +71,9 @@ export function Settings({ id = '' }: { id?: string }) {
             onTap={() => navigate({ view: 'settings', id: name })}
           />
         ))}
+        <text className="mt-5 text-muted text-sm leading-snug">
+          {t('Plugins work in the browser and in the desktop app.')}
+        </text>
       </view>
     </Page>
   )

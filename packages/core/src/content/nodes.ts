@@ -1,5 +1,4 @@
 import { Parser } from 'htmlparser2'
-import { mayOpen } from '../http.ts'
 import { isSensible } from './nesting.ts'
 
 /**
@@ -125,8 +124,12 @@ const voids = new Set<string>(['br', 'hr', 'img', 'embed'])
 /** Longer than any article. */
 const longest = 2_000_000
 
-/** With the address of the feed, pictures and sounds on the network at home are left out, unless the feed is there too. */
-export function parseContent(source: string, baseUrl?: string | null, feedUrl?: string): Node[] {
+/** `mayShow` decides about the address of each picture and sound. */
+export function parseContent(
+  source: string,
+  baseUrl?: string | null,
+  mayShow: (url: string) => boolean = () => true,
+): Node[] {
   const text = source.slice(0, longest)
   // What is nested to keep this app busy is shown as plain text.
   const html = isSensible(text, 250, 200_000) ? text : text.replace(/<[^<>]*>?/g, ' ')
@@ -149,7 +152,7 @@ export function parseContent(source: string, baseUrl?: string | null, feedUrl?: 
           return
         }
         const built = build(tag, attributes, baseUrl)
-        const element = feedUrl && !mayOpen(built?.src ?? feedUrl, feedUrl) ? undefined : built
+        const element = built?.src && !mayShow(built.src) ? undefined : built
         if (element) top().children.push(element)
         const isOpen = element && !voids.has(tag) && stack.length < deepest
         stack.push({ name, element: isOpen ? element : top() })

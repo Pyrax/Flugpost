@@ -2,10 +2,19 @@ import { messageOf, useClient, useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import { type Client, type CommandName, type Plugin, parseContent, toText } from '@flugpost/core'
+import { complete } from '@flugpost/core/address'
 import { useEffect, useRef, useState } from 'react'
 import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
 import { Button, Empty, saveFile, toClipboard } from '../ui/index.tsx'
+
+/** What people type as an address, made complete, so that code can add a path to it. */
+const addressesOf = ({ settings, values }: Plugin) =>
+  Object.fromEntries(
+    settings
+      .filter(({ id, kind }) => kind === 'address' && values[id])
+      .map(({ id }) => [id, complete(String(values[id])).replace(/\/+$/, '')]),
+  )
 
 let touchedAt = 0
 for (const kind of ['pointerdown', 'keydown'])
@@ -117,6 +126,7 @@ function connect(
         settings: {
           ...Object.fromEntries(plugin.settings.map((entry) => [entry.id, entry.default])),
           ...plugin.values,
+          ...addressesOf(plugin),
         },
         memory,
         mode: mode.get(),

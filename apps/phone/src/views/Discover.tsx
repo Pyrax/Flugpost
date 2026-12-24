@@ -3,6 +3,7 @@ import {
   type FeedTopic,
   foundAbout,
   foundTitle,
+  isAddress,
   type Language,
   languageFrom,
   languageNames,
@@ -23,9 +24,6 @@ import { Button, cx, Field, Icon, IconButton, Loading, Tap } from '../ui/index.t
 import { closeSheet, openSheet } from '../ui/sheet.tsx'
 
 const openFeed = (id: string) => navigate({ view: 'feed', id })
-/** An address, or a short form such as r/linux and @name@server. */
-const isAddress = (text: string) =>
-  /^(https?:\/\/)?[^\s/.]+\.[^\s]{2,}$|^[ru]\/\w+$/i.test(text.trim())
 
 /** One field for both ways: the address of a website, or words to find well-known feeds. */
 export function Discover({ address }: { address?: string }) {

@@ -58,6 +58,10 @@ export function readPackages(text: string): PackageList | undefined {
 
 /** A package, or only the name of where a part comes from that nobody announces new versions of. */
 type Found = Package | string
+const ownProject = 'your own projects'
+/** The website that a part is loaded from directly. */
+const placeOf = (address: string) =>
+  /^(?:[\w+]+:(?:\/\/)?)?(?:[^@/]*@)?([^/:?#]+)/.exec(address)?.[1] ?? 'other places'
 
 function fromJson(text: string): Found[] | undefined {
   let data: Record<string, unknown>
@@ -88,12 +92,12 @@ const entries = (value: unknown) =>
 function fromNpm(name: string, version: string): Found[] {
   const alias = /^npm:(@?[^@]+)/.exec(version)?.[1]
   if (alias) return [{ kind: 'npm', name: alias }]
-  if (/^(?:workspace|file|link|portal|patch|catalog):|^[./~]/.test(version))
-    return version.startsWith('catalog:') ? [{ kind: 'npm', name }] : []
+  if (version.startsWith('catalog:')) return [{ kind: 'npm', name }]
+  if (/^(?:workspace|file|link|portal|patch):|^(?:\.|\/|~\/)/.test(version)) return [ownProject]
   const project =
     projectIn(version) ?? /^(?:github:)?([\w.-]+\/[\w.-]+)(?:#.*)?$/.exec(version)?.[1]
   if (project) return [{ kind: 'github', name: project }]
-  return version.includes(':') ? [] : [{ kind: 'npm', name }]
+  return [version.includes(':') ? placeOf(version) : { kind: 'npm', name }]
 }
 
 /** Goes through the parts of an SBOM, which can hold parts of their own. */
@@ -206,13 +210,14 @@ function fromText(text: string): Found[] | undefined {
   const tables = fromToml(lines)
   if (tables.length > 0) return tables
   // Every line of requirements.txt is a name, or a name with a version. Other texts have more words.
-  const wanted = lines
-    .map((line) => line.replace(/(?:^|\s)#.*$/, '').trim())
-    .filter((line) => line && !/^[-./]|^\w+\+?\w*:\/\//.test(line))
+  const rows = lines.map((line) => line.replace(/(?:^|\s)#.*$/, '').trim())
+  const isAddress = (line: string) => /^\w+\+?\w*:\/\//.test(line)
+  const wanted = rows.filter((line) => line && !/^[-./]/.test(line) && !isAddress(line))
   const names = wanted.map(
     (line) => /^([A-Za-z][\w.-]*)\s*(?:\[[^\]]*\]\s*)?(?:$|[<>=!~;@])/.exec(line)?.[1],
   )
-  return names.every(Boolean) ? of('pypi', names as string[]) : undefined
+  if (!names.every(Boolean)) return undefined
+  return [...of('pypi', names as string[]), ...rows.filter(isAddress).map(placeOf)]
 }
 
 /** Name and value of a line, the name without quotation marks and without what belongs to it, as in serde.workspace. */

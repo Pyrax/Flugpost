@@ -423,7 +423,7 @@ body:has(.chat-panel) .toasts {
   overflow: hidden;
   margin-inline: -3px;
   padding-inline: 3px;
-  padding-bottom: 0.08em;
+  padding-bottom: 0.12em;
   font-family: var(--head);
   font-weight: var(--row-weight);
   font-size: 1.125rem;

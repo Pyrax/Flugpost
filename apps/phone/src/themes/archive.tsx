@@ -167,7 +167,13 @@ function Front({ home, picks }: { home: HomeModel; picks: Picks }) {
           ) : (
             <view style={{ height: '56px' }} />
           )}
-          <view className="hall-edge flex w-full flex-col px-5 pt-3">
+          <view
+            className={cx(
+              'flex w-full flex-col px-5 pt-3',
+              // Without its own photo, the text would stand on the ones at the walls.
+              front.imageUrl ? 'hall-edge' : 'hall-ground pb-3',
+            )}
+          >
             <text
               className="font-head text-3xl text-scene leading-head tracking-head"
               text-maxline="5"

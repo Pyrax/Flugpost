@@ -66,6 +66,9 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'stats.reading': ['feeds'],
 }
 
+/** These change without telling, such as with every answer of an AI, so their pages load them each time they open. */
+const changing = new Set<CommandName>(['ai.state', 'accounts.list'])
+
 export function useData<Name extends CommandName>(
   name: Name,
   input: Input<Name> = {} as Input<Name>,
@@ -81,6 +84,7 @@ export function useData<Name extends CommandName>(
     queryFn: () => client.call(name, input),
     enabled,
     refetchInterval: every,
+    refetchOnMount: changing.has(name) ? 'always' : undefined,
     ...(keep ? { placeholderData: keepPreviousData } : {}),
   } as Parameters<typeof useQuery<Output<Name>, Error>>[0])
 }

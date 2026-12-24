@@ -10,6 +10,12 @@ test('finds packages in the files of many package managers', () => {
   expect(
     file({ dependencies: { react: '^19' }, devDependencies: { '@biomejs/biome': '2' } }),
   ).toEqual(['npm @biomejs/biome', 'npm react'])
+  expect(
+    readPackages(JSON.stringify({ dependencies: { zod: '~4.1.0', ui: 'workspace:*', x: '../x' } })),
+  ).toEqual({
+    packages: [{ kind: 'npm', name: 'zod' }],
+    others: [{ from: 'your own projects', count: 2 }],
+  })
   expect(file({ require: { php: '>=8', 'ext-json': '*', 'symfony/console': '^8' } })).toEqual([
     'packagist symfony/console',
   ])

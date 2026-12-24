@@ -50,13 +50,16 @@ export const chatCommands = (registry: Registry) =>
   Object.entries(registry).filter(([name, { access }]) => !access && !name.startsWith('chat.'))
 
 /** Besides everything that deletes, these change what the person sees or wrote, or carry data out of the app. */
-const asksAlways = new Set([
+export const asksAlways = new Set([
   'settings.update',
   'rules.save',
   'articles.note',
   'connections.send',
   'feeds.import',
   'feeds.export',
+  // These touch hundreds of articles or feeds at once, and a chat has no button that takes it back.
+  'articles.markAllRead',
+  'packages.follow',
 ])
 
 /** An article could talk the assistant into things, so what matters needs a yes from the person. */
@@ -72,7 +75,8 @@ export function needsYes(name: string, command: Command, input: unknown, typed: 
 /** Plain words and what the person typed lead nowhere else than expected. */
 const isHarmless = (value: unknown, typed: string) =>
   typeof value === 'string' &&
-  (!/[.:/\\@%]/.test(value) ||
+  // Browsers read more signs than the dot as a dot, so what turns into an address counts as one.
+  ((!/[.:/\\@%]/.test(value.normalize('NFKC')) && !completeUrl(value)) ||
     typed.toLowerCase().includes(value.toLowerCase()) ||
     isKnownAddress(value, typed))
 

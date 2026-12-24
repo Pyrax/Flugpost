@@ -93,7 +93,7 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
         <Link
           onTap={() => void run('articles.showOriginal', { id: article.id, original: !hidden })}
         >
-          {t(hidden ? 'Use the AI title' : 'Use the original')}
+          {t(hidden ? 'Use the AI title' : 'Use the original title')}
         </Link>
       </view>
       {open ? (

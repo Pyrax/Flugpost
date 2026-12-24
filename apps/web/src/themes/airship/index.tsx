@@ -19,7 +19,7 @@ import shipDay from '@flugpost/themes/pictures/airship/ship-day.webp'
 import shipDaySmall from '@flugpost/themes/pictures/airship/ship-day-small.webp'
 import shipNight from '@flugpost/themes/pictures/airship/ship-night.webp'
 import shipNightSmall from '@flugpost/themes/pictures/airship/ship-night-small.webp'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { mode } from '../../app/theme.ts'
 import { Briefing, Counts, Latest, Story, storyPath } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
@@ -39,7 +39,7 @@ const Scene = () => {
  * which shows it at a slight angle.
  */
 function Airship({
-  photo,
+  photo: wanted,
   view,
   className,
 }: {
@@ -48,6 +48,8 @@ function Airship({
   className: string
 }) {
   const night = mode.use() === 'dark'
+  const [broken, setBroken] = useState<string>()
+  const photo = wanted === broken ? null : wanted
   const id = useId()
   const [large, small] = night ? [shipNight, shipNightSmall] : [shipDay, shipDaySmall]
   const image = (
@@ -58,6 +60,7 @@ function Airship({
           width="1280"
           height="720"
           preserveAspectRatio="xMidYMid slice"
+          onError={() => setBroken(photo ?? undefined)}
         />
       </svg>
     </g>

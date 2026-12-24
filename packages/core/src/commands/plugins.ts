@@ -106,7 +106,7 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
     const manifest = parsed.data
     if (manifest.main && !address && !manifest.code)
       throw new UserError(
-        `This plugin keeps its code in a second file, ${manifest.main}. Install it from its address instead.`,
+        `This plugin keeps its code in a second file. Choose ${manifest.main} together with this one.`,
       )
     if (manifest.main && address) {
       const code = await context.http(new URL(manifest.main, address).href)
