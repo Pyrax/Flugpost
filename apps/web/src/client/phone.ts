@@ -3,7 +3,7 @@ import { type Heard, setVoice, type Voice } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
 import { isMail } from '@flugpost/core/mail/privacy'
 import { type Platform, setPlatform } from '../app/platform.ts'
-import { ask } from './phone-native.ts'
+import { aboutOf, ask, noteOf } from './phone-native.ts'
 
 type NoticeState = 'yes' | 'ask' | 'no'
 let notices: NoticeState = 'ask'
@@ -30,8 +30,8 @@ const phone: Platform = {
     void ask<boolean>('open_link', { address }).then((isOpen) => {
       if (!isOpen) toast(t('No app on this phone can open this.'), { tone: 'error' })
     }, report),
-  notify: ({ id = 'test', title, body, kind }, path = '') =>
-    void ask('note', { id, title, body, path, alert: kind === 'alert' }).catch(report),
+  notify: (notice, path) => void ask('note', noteOf(notice, path)).catch(report),
+  keepTold: (notices) => void ask('note_told', { about: notices.flatMap(aboutOf) }).catch(report),
   noticeState: () => notices,
   async renewNoticeState() {
     notices = await ask('may_note')

@@ -4,6 +4,7 @@ import type { CloudKind, Invitation } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { exchange, keepProgress } from './exchange.ts'
+import { partPush } from './phone-push.ts'
 import {
   inTurn,
   isCurrent,
@@ -22,6 +23,7 @@ const openKey = 'secret:sync-open'
 export async function connect(context: Context, place: Place): Promise<SyncState> {
   const progress = await exchange({ context, place, before: { at: 0 }, isWanted: async () => true })
   if (progress.error) throw new (progress.signedOut ? SignedOutError : UserError)(progress.error)
+  await partPush(context, place)
   await writePlace(context, place, progress)
   return syncState(context)
 }
@@ -164,6 +166,7 @@ export const finishCloud = (
       throw problem
     }
     if (typeof tokens === 'string') return tokens
+    await partPush(context, { kind, tokens })
     await writePlace(context, { kind, tokens })
     await writeOpen(context, null)
     return 'done'

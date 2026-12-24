@@ -2,16 +2,20 @@ package io.github.pyrax.flugpost
 
 import android.app.Activity
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import app.tauri.plugin.JSObject
+import org.json.JSONArray
 import org.json.JSONObject
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.UnifiedPush
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
+import org.unifiedpush.android.connector.data.ResolvedDistributor
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -28,7 +32,7 @@ class Push : PushService() {
             .put("endpoint", endpoint.url)
             .put("keys", JSObject().put("p256dh", keys.pubKey).put("auth", keys.auth))
             .put("service", serviceOf(this))
-        kept(this).edit().putString(ADDRESS, address.toString()).apply()
+        kept(this).edit().putString(ADDRESS, address.toString()).putString(CARRIER, carrierOf(this)).apply()
         finish(address as JSObject, null)
     }
 
@@ -49,23 +53,28 @@ class Push : PushService() {
         // Anyone who knows the address could send something else.
         if (!message.decrypted || keyOf(this) == null) return
         val told = runCatching { JSONObject(message.content.decodeToString()) }.getOrNull() ?: return
+        val title = told.word("title") ?: return
         val article = told.word("articleId")
         val summary = told.word("summaryId")
         // The app fetches what it does not have yet, see arrivals.ts.
         val more = "?feed=${Uri.encode(told.word("feedId").orEmpty())}"
         val note = JSONObject()
             .put("id", article ?: summary ?: "news")
-            .put("title", told.word("title") ?: return)
+            .put("title", title)
             .put("body", told.word("body").orEmpty())
             .put("alert", told.word("kind") == "alert")
+            .put("about", JSONArray(listOfNotNull(article, summary)))
             .put(
                 "path",
                 when {
+                    // Emails stay where someone connected the mailbox.
+                    article?.startsWith("mail-") == true -> "#/alerts"
                     article != null -> "#/alerts/read/${Uri.encode(article)}$more"
                     summary != null -> "#/summaries/${Uri.encode(summary)}$more"
-                    else -> "#/unread"
+                    else -> "#/unread$more"
                 },
             )
+        if (told.word("kind") == "news") kept(this).edit().putLong(HEARD, System.currentTimeMillis()).apply()
         Notes.prepare(this)
         Notes.show(this, note, isFromServer = true)
     }
@@ -73,6 +82,8 @@ class Push : PushService() {
     companion object {
         private const val KEY = "key"
         private const val ADDRESS = "address"
+        private const val CARRIER = "carrier"
+        private const val HEARD = "heard"
         private const val NONE = "This phone has no push service. Install one, such as ntfy, and try it again."
         private const val SILENT = "The push service of this phone does not answer. Try it again later."
         private val main = Handler(Looper.getMainLooper())
@@ -98,19 +109,31 @@ class Push : PushService() {
         fun start(activity: Activity, key: String, then: (JSObject?, String?) -> Unit) = main.post {
             finish(null, SILENT)
             answer = then
-            main.postDelayed(late, 40.seconds.inWholeMilliseconds)
-            kept(activity).edit().putString(KEY, key).remove(ADDRESS).apply()
+            kept(activity).edit().clear().putString(KEY, key).apply()
+            // With several push services, Android asks which one it should be, and people need a while to read that.
+            val mayAsk = UnifiedPush.resolveDefaultDistributor(activity) is ResolvedDistributor.ToSelect
+            main.postDelayed(late, (if (mayAsk) 3.minutes else 40.seconds).inWholeMilliseconds)
             UnifiedPush.tryUseCurrentOrDefaultDistributor(activity) { isChosen ->
                 val hasOwn = activity.packageName in UnifiedPush.getDistributors(activity)
-                if (!isChosen && hasOwn) UnifiedPush.saveDistributor(activity, activity.packageName)
-                if (isChosen || hasOwn) register(activity, key) else finish(null, NONE)
+                when {
+                    // The page has given up in the meantime.
+                    keyOf(activity) != key -> return@tryUseCurrentOrDefaultDistributor
+                    isChosen -> register(activity, key)
+                    mayAsk -> finish(null, "No push service was chosen.")
+                    hasOwn -> {
+                        UnifiedPush.saveDistributor(activity, activity.packageName)
+                        register(activity, key)
+                    }
+                    else -> finish(null, NONE)
+                }
             }
         }
 
         /** The libraries want to be asked at every start of the app. It changes the address only when it has to. */
         fun renew(context: Context) {
             val key = keyOf(context) ?: return
-            if (address(context) != null) register(context, key)
+            val isOnline = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+            if (isOnline && address(context) != null) register(context, key)
         }
 
         private fun register(context: Context, key: String) = try {
@@ -119,17 +142,25 @@ class Push : PushService() {
             finish(null, "The key of this server is not valid.")
         }
 
-        fun address(context: Context): JSObject? =
-            kept(context).getString(ADDRESS, null)?.let { JSObject(it) }
+        /** Nothing when the app that passed the messages on is gone. Nobody else would tell. */
+        fun address(context: Context): JSObject? {
+            val address = kept(context).getString(ADDRESS, null) ?: return null
+            val carrier = kept(context).getString(CARRIER, null) ?: return null
+            if (runCatching { context.packageManager.getApplicationInfo(carrier, 0) }.isFailure) return null
+            return JSObject(address).also { it.put("heardAt", kept(context).getLong(HEARD, 0)) }
+        }
 
         fun stop(context: Context) {
             kept(context).edit().clear().apply()
             UnifiedPush.unregister(context)
         }
 
+        private fun carrierOf(context: Context): String =
+            UnifiedPush.getAckDistributor(context) ?: UnifiedPush.getSavedDistributor(context) ?: context.packageName
+
         private fun serviceOf(context: Context): String {
-            val name = UnifiedPush.getAckDistributor(context) ?: UnifiedPush.getSavedDistributor(context)
-            if (name == null || name == context.packageName) return "Google"
+            val name = carrierOf(context)
+            if (name == context.packageName) return "Google"
             val apps = context.packageManager
             return runCatching { apps.getApplicationLabel(apps.getApplicationInfo(name, 0)).toString() }.getOrDefault(name)
         }

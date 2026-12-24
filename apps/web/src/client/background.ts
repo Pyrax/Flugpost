@@ -3,6 +3,7 @@ import { followTimeZone } from '../app/zone.ts'
 import { startWorker } from './engine.ts'
 import { keepFront } from './front.ts'
 import { fetchOver } from './page.ts'
+import { noteOf } from './phone-native.ts'
 import { inTurn, keepChanges, workAndTell } from './tell.ts'
 
 /**
@@ -41,8 +42,7 @@ const invoke = (command: string, args: unknown): Promise<unknown> => {
   return inBytes.has(command) ? answer.promise.then(bytesOf) : answer.promise
 }
 
-const note = ({ id, title, body, kind }: Notice, path: string) =>
-  invoke('plugin:phone|note', { id, title, body, path, alert: kind === 'alert' })
+const note = (notice: Notice, path: string) => invoke('plugin:phone|note', noteOf(notice, path))
 
 const send = fetchOver(invoke)
 /** Many photos lie behind a redirect, and here nobody else follows it. */

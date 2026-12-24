@@ -16,10 +16,10 @@ import { store } from './store.ts'
 import { during, toast } from './toast.ts'
 
 /** Opening an article marks it as read, also when someone moves on before it is on the screen. */
-export function useReadOnOpen(id: string) {
+export function useReadOnOpen(id: string, isHere: boolean) {
   const client = useClient()
   const marks = useMarks()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when another article opens
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when another article opens, or when it has arrived
   useEffect(() => {
     if (!id) return
     queries
@@ -28,7 +28,7 @@ export function useReadOnOpen(id: string) {
         if (!article.read) void marks.readStory(article)
       })
       .catch(() => {})
-  }, [id])
+  }, [id, isHere])
 }
 
 /** What came of asking a website for the whole article. */

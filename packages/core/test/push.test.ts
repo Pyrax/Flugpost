@@ -1,36 +1,51 @@
 import { expect, test } from 'vitest'
 import { createUser } from '../src/accounts.ts'
-import type { Host, PushAddress } from '../src/index.ts'
+import { type Host, type PushAddress, UserError } from '../src/index.ts'
 import { noticeStatement } from '../src/notices.ts'
-import { rss, setup } from './setup.ts'
+import { rss, setup, start } from './setup.ts'
 
 const site = 'https://orbit.example/feed'
+const minute = 60_000
 
-/** A server, and a phone that syncs with it. Both have a web of the same pages. */
+/** A server with one person, and a phone. Both see a web of the same pages, unless `hidden` keeps one from the server. */
 async function pair() {
   const pages: Record<string, string> = { [site]: rss('Orbit', [{ title: 'Old one' }]) }
+  const hidden = new Set<string>()
   const sent: { endpoint: string; message: any; isUrgent?: boolean }[] = []
-  const gone = new Set<string>()
-  const own = await setup(pages, {
-    sendPush: async ({ endpoint }, payload, isUrgent) => {
-      if (gone.has(endpoint)) return false
-      sent.push({ endpoint, message: JSON.parse(payload), isUrgent })
-      return true
+  /** What the push service answers for an address. */
+  const answers = new Map<string, Error | false>()
+  const own = await setup(
+    pages,
+    {
+      sendPush: async ({ endpoint }, payload, isUrgent) => {
+        const answer = answers.get(endpoint)
+        if (answer) throw answer
+        if (answer === false) return false
+        if (payload !== '{}') sent.push({ endpoint, message: JSON.parse(payload), isUrgent })
+        return true
+      },
     },
-  })
-  const userId = await createUser(own.engine.system, { name: 'Ada', role: 'owner' })
-  const server = { ...own, client: own.engine.client(userId, 'owner') }
-  const { id, key } = await server.client.call('accounts.addDevice', { name: 'Phone' })
-  await server.client.call('settings.update', { notifications: { quiet: false, enabled: true } })
+    (url) => {
+      if (hidden.has(url)) throw new Error('Not for a server')
+      return undefined
+    },
+  )
+  /** Someone with an account there, and the key of a phone. */
+  const person = async (name: string) => {
+    const userId = await createUser(own.engine.system, { name, role: 'owner' })
+    const client = own.engine.client(userId, 'owner')
+    await client.call('settings.update', { notifications: { quiet: false, enabled: true } })
+    return { userId, client, ...(await client.call('accounts.addDevice', { name: 'Phone' })) }
+  }
+  const ada = await person('Ada')
+  const known = new Map([[ada.key, ada]])
 
+  const net = { isOff: false, isOld: false, key: 'one' }
   let address: PushAddress | undefined
   const push: Host['push'] = {
     start: async (key) => {
-      address = {
-        endpoint: `https://push.example/${key}`,
-        keys: { p256dh: 'p', auth: 'a' },
-        service: 'ntfy',
-      }
+      const keys = { p256dh: 'p', auth: 'a' }
+      address = { endpoint: `https://push.example/${key}`, keys, service: 'ntfy' }
       return address
     },
     current: async () => address,
@@ -40,89 +55,110 @@ async function pair() {
   }
   const asked: string[] = []
   const phone = await setup(pages, { kind: 'phone', push }, (url, options) => {
-    if (!url.startsWith('https://server.example/')) return
+    if (!/^https:\/\/(old|new)\.example\/api/.test(url)) return
     const answer = async () => {
+      if (net.isOff) throw new Error('No network')
       const name = url.split('/').at(-1) ?? ''
-      asked.push(name)
-      expect(options?.headers?.Authorization).toBe(`Bearer ${key}`)
-      if (name === 'push-key') return { key: 'one' }
+      asked.push(`${new URL(url).host} ${name}`)
+      const { userId, id } = known.get(options?.headers?.Authorization?.slice(7) ?? '') ?? ada
+      if (name === 'push-key') return { key: net.key }
+      if (net.isOld && name === 'push.add') throw new UserError('Not with a key.', 403)
       const who = { userId, role: 'owner' as const, id, isForOthers: true }
-      return server.engine.call(who, name as 'sync.exchange', JSON.parse(options?.body ?? '{}'))
+      return own.engine.call(who, name as 'sync.exchange', JSON.parse(options?.body ?? '{}'))
     }
-    return answer().then((data) => ({
-      ok: true,
-      status: 200,
+    const reply = (status: number, data: unknown) => ({
+      ok: status === 200,
+      status,
       url,
       text: JSON.stringify(data ?? null),
       headers: new Headers(),
-    }))
+    })
+    return answer().then(
+      (data) => reply(200, data),
+      (error) => {
+        if (error instanceof UserError) return reply(error.status, { error: error.message })
+        throw error
+      },
+    )
   })
-  const connect = { kind: 'server', url: 'https://server.example', token: key } as const
+  const pass = async (minutes: number) => {
+    own.pass(minutes)
+    phone.pass(minutes)
+    await own.engine.tick()
+    await phone.engine.tick()
+  }
+  const items: { title: string; age: number }[] = [{ title: 'Old one', age: 1 }]
   return {
-    pages,
-    server,
+    ...ada,
+    server: { ...own, client: ada.client },
     phone,
+    pages,
+    hidden,
     sent,
-    gone,
+    answers,
     asked,
-    userId,
-    id,
-    connect: () => phone.client.call('sync.connect', connect),
-    move: (endpoint: string) => {
-      if (address) address = { ...address, endpoint }
+    net,
+    pass,
+    person: async (name: string) => {
+      const someone = await person(name)
+      known.set(someone.key, someone)
+      return someone
+    },
+    connect: (token = ada.key, host = 'old') =>
+      phone.client.call('sync.connect', { kind: 'server', url: `https://${host}.example`, token }),
+    move: (change: Partial<PushAddress>) => {
+      if (address) address = { ...address, ...change }
     },
     isSignedUp: () => address !== undefined,
-    /** Both go on, first the server. */
-    pass: async (minutes: number) => {
-      server.pass(minutes)
-      phone.pass(minutes)
-      await server.engine.tick()
-      await phone.engine.tick()
-    },
-    /** An alert on the server about something that the phone knows nothing of. */
+    /** Something new on the website, which the server finds some hours later. */
     publish: async (title: string) => {
-      const known = [{ title: 'Old one' }, { title, age: 0 }]
-      pages[site] = rss('Orbit', known)
-      server.pass(5 * 60)
+      const now = own.engine.system.now()
+      items.push({ title, age: (start - now) / (60 * minute) })
+      pages[site] = rss('Orbit', items)
+      own.pass(5 * 60)
       phone.pass(5 * 60)
-      await server.client.call('feeds.refresh', {})
-      await server.engine.tick()
+      await own.engine.tick()
     },
+    /** Something that the server has to say. */
+    tell: async (title: string, notice: Partial<Parameters<typeof noticeStatement>[0]> = {}) => {
+      const { db, now } = own.engine.system
+      const message = { userId: ada.userId, kind: 'alert', body: '', status: 'new' } as const
+      await db.batch([noticeStatement({ ...message, now: now(), title, ...notice })])
+    },
+    titles: () => sent.splice(0).map(({ message }) => message.title),
+    /** The messages of the phone itself. */
+    ownNews: async () =>
+      (await phone.client.call('notices.list', { limit: 100 })).filter(
+        ({ kind }) => kind === 'news',
+      ),
   }
 }
 
+const rockets = { kind: 'alert', name: 'Rockets', spec: { terms: ['rocket'] } } as const
+
 test('a server tells a phone at once, but only after someone turned that on', async () => {
-  const { server, phone, sent, connect, publish, pass, isSignedUp } = await pair()
-  expect(await phone.client.call('push.state', {})).toEqual({ isOn: false, tellsNews: false })
+  const { server, phone, sent, connect, publish, pass, titles, isSignedUp } = await pair()
+  expect(await phone.client.call('push.state', {})).toEqual({ isOn: false })
   await expect(phone.client.call('push.join', {})).rejects.toThrow('Connect this phone')
+  await server.client.call('settings.update', { notifications: { enabled: false } })
   await server.client.call('feeds.add', { url: site })
-  await server.client.call('rules.save', {
-    kind: 'alert',
-    name: 'Rockets',
-    spec: { terms: ['rocket'] },
-  })
+  await server.client.call('rules.save', rockets)
   await connect()
-  expect(await phone.client.call('push.state', {})).toMatchObject({
-    server: 'server.example',
-    isOn: false,
-  })
+  expect(await phone.client.call('push.state', {})).toEqual({ server: 'old.example', isOn: false })
   await publish('A rocket starts')
   expect(sent).toEqual([])
   expect(isSignedUp()).toBe(false)
 
   server.pass(1)
   await phone.client.call('push.join', {})
-  expect(await phone.client.call('push.state', {})).toMatchObject({
-    isOn: true,
-    service: 'ntfy',
-    tellsNews: true,
-  })
-  const { notifications } = await server.client.call('settings.get', {})
-  expect(notifications.channels).toEqual(['app', 'push'])
+  expect(await phone.client.call('push.state', {})).toMatchObject({ isOn: true, service: 'ntfy' })
   // What came before is no news.
   await server.engine.tick()
   expect(sent).toEqual([])
 
+  // The setting for this phone and for browsers has nothing to do with it.
+  await phone.client.call('settings.update', { notifications: { channels: [] } })
+  await phone.client.call('sync.now', {})
   await publish('Another rocket lands')
   const [alert] = sent
   expect(alert).toMatchObject({
@@ -137,95 +173,237 @@ test('a server tells a phone at once, but only after someone turned that on', as
   expect(await phone.client.call('articles.get', { id: articleId })).toMatchObject({
     title: 'Another rocket lands',
   })
+  await expect(phone.client.call('push.bring', { articleId: 'none', feedId })).rejects.toThrow(
+    'has not arrived',
+  )
 
   await pass(1)
   await phone.client.call('push.leave', {})
   expect(isSignedUp()).toBe(false)
-  sent.length = 0
+  titles()
   await publish('A rocket explodes')
   expect(sent).toEqual([])
 })
 
 test('a phone keeps its address on the server up to date', async () => {
-  const { server, phone, sent, asked, gone, connect, publish, pass, move, isSignedUp } =
+  const { server, phone, sent, asked, answers, net, connect, publish, pass, move, isSignedUp } =
     await pair()
+  const adds = () => asked.splice(0).filter((name) => name.endsWith('push.add')).length
   await server.client.call('feeds.add', { url: site })
   await connect()
   await phone.client.call('push.join', {})
-  asked.length = 0
+  expect(adds()).toBe(1)
   await pass(1)
-  expect(asked).not.toContain('push.add')
-  move('https://push.example/two')
+  expect(adds()).toBe(0)
+  move({ endpoint: 'https://push.example/two' })
   await pass(1)
-  expect(asked.filter((name) => name === 'push.add')).toHaveLength(1)
+  expect(adds()).toBe(1)
+  await phone.client.call('settings.update', { timeZone: 'Asia/Tokyo' })
+  await pass(1)
+  expect(adds()).toBe(1)
   await pass(25 * 60)
-  expect(asked.filter((name) => name === 'push.add')).toHaveLength(2)
+  expect(adds()).toBe(1)
+  sent.length = 0
   await publish('News')
   expect(sent.map(({ endpoint }) => endpoint)).toEqual(['https://push.example/two'])
 
   // The push service says that nobody is there any more. The phone signs up again the next day.
-  gone.add('https://push.example/two')
-  await pass(5 * 60)
+  answers.set('https://push.example/two', false)
   await publish('More news')
-  gone.clear()
+  answers.clear()
   sent.length = 0
-  await pass(5 * 60)
   await publish('Even more news')
   expect(sent).toEqual([])
   await pass(20 * 60)
   await publish('The latest news')
   expect(sent).toHaveLength(1)
 
+  // A server that was set up anew cannot send anything to this address.
+  net.key = 'two'
+  await connect()
+  await pass(1)
+  expect(isSignedUp()).toBe(false)
+  expect(await phone.client.call('push.state', {})).toMatchObject({ isOn: false })
+
   // With another place for syncing, the server has nothing to say here.
+  await phone.client.call('push.join', {})
+  asked.length = 0
   await phone.client.call('sync.disconnect', {})
   expect(isSignedUp()).toBe(false)
-  expect(asked.at(-1)).toBe('push.remove')
-  expect(await phone.client.call('push.state', {})).toEqual({ isOn: false, tellsNews: false })
+  expect(asked).toEqual(['old.example push.remove'])
+  expect(await phone.client.call('push.state', {})).toEqual({ isOn: false })
 })
 
-test('a phone gets no private emails, and nothing after it was signed out', async () => {
-  const { server, phone, sent, userId, id, connect, pass } = await pair()
-  await server.client.call('feeds.add', { url: site })
+test('signing up says what is wrong, and leaves nothing behind', async () => {
+  const { phone, answers, net, connect, isSignedUp } = await pair()
+  await connect()
+  const join = () => phone.client.call('push.join', {})
+  net.isOld = true
+  await expect(join()).rejects.toThrow('Your server is too old')
+  net.isOld = false
+  const endpoint = 'https://push.example/one'
+  answers.set(endpoint, new UserError('This server does not open addresses on its own network.'))
+  await expect(join()).rejects.toThrow('on its own network')
+  answers.set(endpoint, new TypeError('fetch failed'))
+  await expect(join()).rejects.toThrow('The server cannot reach push.example.')
+  expect(isSignedUp()).toBe(false)
+  // This one works again in a moment.
+  answers.set(endpoint, new UserError('The push service answered with error 507.', 503))
+  await join()
+  expect(isSignedUp()).toBe(true)
+})
+
+test('a phone hears only from the server and the person it belongs to', async () => {
+  const { client, phone, asked, net, person, connect, tell, pass, titles } = await pair()
+  const ben = await person('Ben')
+  await client.call('feeds.add', { url: site })
   await connect()
   await phone.client.call('push.join', {})
-  await server.client.call('push.add', {
-    endpoint: 'https://push.example/browser',
-    keys: { p256dh: 'p', auth: 'a' },
-  })
-  const { db } = server.engine.system
+  await connect(ben.key)
+  await pass(1)
+  titles()
+  await tell('For Ben', { userId: ben.userId })
+  await tell('For Ada')
+  await pass(1)
+  expect(titles()).toEqual(['For Ben'])
+
+  asked.length = 0
+  await connect(ben.key, 'new')
+  expect(asked).toContain('old.example push.remove')
+  expect(await phone.client.call('push.state', {})).toMatchObject({ isOn: false })
+
+  // Without a connection, the server does not hear that nobody listens any more, and finds out by itself.
+  await phone.client.call('push.join', {})
+  net.isOff = true
+  await phone.client.call('push.leave', {})
+  await pass(15 * 24 * 60)
+  await tell('For nobody', { userId: ben.userId })
+  await pass(1)
+  expect(titles()).toEqual([])
+})
+
+const browser = 'https://push.example/browser'
+const keys = { p256dh: 'p', auth: 'a' }
+
+/** Also a browser at the server that wants messages. */
+async function pairWithBrowser() {
+  const pair_ = await pair()
+  const { client, phone, connect, sent } = pair_
+  await client.call('feeds.add', { url: site })
+  await client.call('settings.update', { notifications: { channels: ['app', 'push'] } })
+  await client.call('push.add', { endpoint: browser, keys })
+  await connect()
+  await phone.client.call('push.join', {})
+  const heard = () =>
+    sent.splice(0).map(({ endpoint, message }) => {
+      return `${endpoint === browser ? 'browser' : 'phone'}: ${message.title}, ${message.body}`
+    })
+  return { ...pair_, heard }
+}
+
+test('a phone gets no private emails, and nothing after it was signed out', async () => {
+  const { client, id, pass, tell, heard } = await pairWithBrowser()
   const mail = `mail-${'a'.repeat(24)}`
-  const notice = { userId, status: 'new' } as const
-  const tell = async () => {
-    sent.length = 0
-    server.pass(30)
-    const now = server.engine.system.now()
-    await db.batch([
-      noticeStatement({
-        ...notice,
-        now,
-        kind: 'alert',
-        title: 'Your bill',
-        body: 'From the bank',
-        articleId: `${mail}-1`,
-      }),
-      noticeStatement({
-        ...notice,
-        now: now + 1,
-        kind: 'news',
-        title: '1 new article',
-        body: 'Your bill (Bank)',
-        outside: 'A private email',
-        mails: [mail],
-      }),
-    ])
+  const tellBoth = async () => {
+    await pass(30)
+    heard()
+    await tell('Your bill', { body: 'From the bank', articleId: `${mail}-1` })
+    const outside = 'A private email'
+    await tell('1 new article', { kind: 'news', body: 'Your bill', outside, mails: [mail] })
     await pass(1)
-    return sent.map(({ endpoint, message }) => `${endpoint.split('/').at(-1)}: ${message.body}`)
+    return heard().sort()
   }
-  expect(await tell()).toEqual([
-    'browser: From the bank',
-    'one: A private email',
-    'browser: Your bill (Bank)',
+  const all = ['browser: 1 new article, Your bill', 'browser: Your bill, From the bank']
+  expect(await tellBoth()).toEqual([...all, 'phone: 1 new article, A private email'])
+  await client.call('accounts.removeDevice', { id })
+  expect(await tellBoth()).toEqual(all)
+})
+
+test('each phone gets what it missed, in its own time', async () => {
+  const { client, phone, answers, tell, publish, pass, heard } = await pairWithBrowser()
+  answers.set('https://push.example/one', new UserError('Busy.', 503))
+  await tell('While it was away')
+  await pass(1)
+  expect(heard()).toEqual(['browser: While it was away, '])
+  answers.clear()
+  await pass(10)
+  expect(heard()).toEqual(['phone: While it was away, '])
+
+  // It is night where the phone is, and noon at the server.
+  await phone.client.call('settings.update', { timeZone: 'Asia/Tokyo' })
+  await client.call('settings.update', {
+    notifications: { quiet: true, quietFrom: '20:00', quietTo: '04:00', enabled: false },
+  })
+  await client.call('rules.save', rockets)
+  await pass(1)
+  heard()
+  await tell('In the night')
+  await pass(1)
+  expect(heard()).toEqual(['browser: In the night, '])
+  // Whoever has read the article by the morning needs no message about it.
+  await publish('A rocket at three')
+  const [rocket] = (await client.call('articles.list', { query: 'rocket' })).articles
+  await client.call('articles.mark', { ids: [rocket?.id ?? ''], read: true })
+  await pass(5 * 60)
+  expect(heard().filter((title) => title.startsWith('phone: '))).toEqual(['phone: In the night, '])
+})
+
+test('either the server or the phone tells about new articles', async () => {
+  const { client, phone, pages, hidden, connect, move, pass, publish, sent, ownNews } = await pair()
+  await client.call('feeds.add', { url: site })
+  await connect()
+  await pass(1)
+  const { db, now } = phone.engine.system
+  const texts = async () => (await ownNews()).map(({ body }) => body)
+
+  // Off: the phone tells, as it always did.
+  await publish('First')
+  await pass(1)
+  expect(await texts()).toEqual(['First (Orbit)'])
+  await phone.client.call('push.join', {})
+  await pass(1)
+  sent.length = 0
+  // On: the server does, for days.
+  for (const title of ['Second', 'Third', 'Fourth', 'Fifth']) {
+    await publish(title)
+    move({ heardAt: now() })
+    for (let round = 0; round < 5; round++) await pass(30)
+  }
+  const news = sent.filter(({ message }) => message.kind === 'news')
+  expect(news.map(({ message }) => message.body)).toEqual([
+    'Second (Orbit)',
+    'Third (Orbit)',
+    'Fourth (Orbit)',
+    'Fifth (Orbit)',
   ])
-  await server.client.call('accounts.removeDevice', { id })
-  expect(await tell()).toEqual(['browser: From the bank', 'browser: Your bill (Bank)'])
+  expect(await texts()).toEqual(['First (Orbit)'])
+
+  // The server knows nothing of the emails on the phone.
+  const mail = `mail-${'a'.repeat(24)}`
+  await db.batch([
+    {
+      sql: "INSERT INTO feeds (id, url, fetch_url, title, next_fetch_at) VALUES (?, 'mail:a', 'mail:a', 'Bank', ?)",
+      params: [mail, 2 * now()],
+    },
+    {
+      sql: 'INSERT INTO subscriptions (user_id, feed_id, added_at, updated_at) VALUES (?, ?, ?, ?)',
+      params: ['local', mail, start, start],
+    },
+    {
+      sql: `INSERT INTO articles (id, feed_id, guid, title, url, excerpt, content, published_at, fetched_at, story_id)
+        VALUES (?, ?, 'a', 'Your bill', '', '', '', ?, ?, 'mine')`,
+      params: [`${mail}-1`, mail, now(), now()],
+    },
+  ])
+  await pass(1)
+  expect(await texts()).toEqual(['Your bill (Bank)', 'First (Orbit)'])
+
+  // A website that refuses servers: after its time and one more hour, the phone no longer waits for the server.
+  hidden.add(site)
+  await publish('Sixth')
+  await pass(1)
+  expect(await texts()).toHaveLength(2)
+  for (let round = 0; round < 3; round++) await pass(30)
+  expect(await texts()).toEqual(['Sixth (Orbit)', 'Your bill (Bank)', 'First (Orbit)'])
+  expect(pages[site]).toContain('Sixth')
 })

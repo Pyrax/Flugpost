@@ -1,4 +1,4 @@
-import type { Db, Host } from '@flugpost/core'
+import { type Db, type Host, UserError } from '@flugpost/core'
 import { readValue, writeValue } from '@flugpost/core/settings'
 import * as push from 'web-push'
 
@@ -40,8 +40,14 @@ export async function createPush(
         method,
         headers: headers as Record<string, string>,
         body: body as BodyInit | null,
+        // One that says nothing must not hold up what others wait for.
+        signal: AbortSignal.timeout(15_000),
       })
-      return response.status !== 404 && response.status !== 410
+      const { ok, status } = response
+      await response.body?.cancel()
+      if (!ok && status !== 404 && status !== 410)
+        throw new UserError(`The push service answered with error ${status}.`, 503)
+      return ok
     },
   }
 }

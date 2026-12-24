@@ -13,7 +13,7 @@ import { type Context, UserError } from './context.ts'
 import { first, type Statement } from './db.ts'
 import { hashId } from './id.ts'
 import { mayAnnounce, mayLeave, mayTell, saysOutside } from './mail/privacy.ts'
-import { pushOut } from './push.ts'
+import { phonesOf, pushToBrowsers, pushToPhone } from './push.ts'
 import { isHeld } from './quiet.ts'
 import { articleItem, folderOf, summaryItem } from './saving.ts'
 import { readSettings, type Settings } from './settings.ts'
@@ -30,6 +30,8 @@ interface Target {
   updates: boolean
   /** Rings or lights up, so it waits during quiet hours. */
   isLoud: boolean
+  /** Where it is, when it is not where the person last opened this server. */
+  timeZone?: string
   /** How often a failed item is tried before it is given up. */
   maxTries: number
   send(entry: Due): Promise<void>
@@ -60,18 +62,28 @@ async function targetsOf(context: Context, settings: Settings): Promise<Target[]
   const { markdown, notifications } = settings
   const targets: Target[] = []
   if (markdown.folder && host.files) targets.push(folderTarget(context, settings))
-  if (notifications.channels.includes('push') && host.sendPush) {
-    const kinds: NoticeKind[] = ['alert', 'summary']
-    if (notifications.enabled) kinds.push('news')
+  const kinds: NoticeKind[] = ['alert', 'summary']
+  if (notifications.enabled) kinds.push('news')
+  const pushed = (at = 0) => ({
+    parts: kinds.map((what) => ({ what, since: Math.max(at - 1, now() - day), isUnseen: true })),
+    updates: false,
+    isLoud: true,
+  })
+  if (notifications.channels.includes('push') && host.sendPush)
     targets.push({
       id: 'push',
-      parts: kinds.map((what) => ({ what, since: now() - day, isUnseen: true })),
-      updates: false,
-      isLoud: true,
+      ...pushed(),
       maxTries: 4,
-      send: ({ id }) => pushOut(context, id),
+      send: ({ id }) => pushToBrowsers(context, id),
     })
-  }
+  for (const phone of await phonesOf(context))
+    targets.push({
+      id: `phone:${phone.device}`,
+      ...pushed(phone.at),
+      timeZone: phone.timeZone,
+      maxTries: Number.POSITIVE_INFINITY, // After a day, a notice is given up anyway.
+      send: ({ id }) => pushToPhone(context, phone, id),
+    })
   for (const connection of await readConnections(context)) {
     const connector = connectorOf(connection.connector)
     if (!connector || connector.isAvailable?.(context) === false) continue
@@ -179,6 +191,10 @@ function folderTarget(context: Context, settings: Settings): Target {
   }
 }
 
+/** Nobody saw it here, and nobody read the article on another device. */
+const isUnread = `status = 'new' AND NOT EXISTS
+  (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.read = 1)`
+
 /** What a target has not received yet, oldest first. A failed item comes back when its pause is over. */
 function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): Promise<Due[]> {
   if (parts.length === 0) return Promise.resolve([])
@@ -187,7 +203,7 @@ function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): P
     if (what !== 'bookmarks' && what !== 'summaries') {
       // Old news is no news. After a day, a message is only sent when it was tried before.
       params.push(now() - day, userId, since, what)
-      return `SELECT 'notice' AS kind, id, created_at AS time, (created_at > ?${isUnseen ? " AND status = 'new'" : ''}) AS is_new
+      return `SELECT 'notice' AS kind, id, created_at AS time, (created_at > ?${isUnseen ? ` AND ${isUnread}` : ''}) AS is_new
         FROM notices n WHERE user_id = ? AND created_at > ? AND status IN ('new', 'seen') AND kind = ?
         ${id === 'push' ? '' : `AND ${mayAnnounce('n', 'n.user_id')}`}`
     }
@@ -246,14 +262,15 @@ const itemOf = (context: Context, { kind, id }: Pick<Due, 'kind' | 'id'>, settin
 export async function deliver(context: Context): Promise<void> {
   const settings = await readSettings(context.db, context.userId)
   const { notifications, timeZone } = settings
-  const isAllowed = ({ what }: Part) =>
-    what === 'bookmarks' || !isHeld(notifications, timeZone, context.now(), what)
+  const isAllowed = (target: Target) => (part: Part) =>
+    part.what === 'bookmarks' ||
+    !isHeld(notifications, target.timeZone ?? timeZone, context.now(), part.what)
   const targets = await targetsOf(context, settings)
   await Promise.all(
     targets.map((target) =>
       deliverTo(
         context,
-        target.isLoud ? { ...target, parts: target.parts.filter(isAllowed) } : target,
+        target.isLoud ? { ...target, parts: target.parts.filter(isAllowed(target)) } : target,
       ),
     ),
   )

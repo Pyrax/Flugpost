@@ -13,17 +13,14 @@ export async function workAndTell(
 ): Promise<void> {
   const tellHidden = async () => {
     if (!isHidden()) return
-    const [settings, notices, { tellsNews }] = await Promise.all([
+    const [settings, notices] = await Promise.all([
       client.call('settings.get', {}),
-      client.call('notices.list', { status: 'new' }),
-      client.call('push.state', {}),
+      client.call('notices.list', { status: 'new', others: true }),
     ])
     const { fresh, told } = sortNotices(notices, settings, toldBefore())
     keepTold(told)
     if (!settings.notifications.channels.includes('app')) return
-    // The server has told how many articles are new. Whether it told about one of them, Notes.kt knows.
-    const left = fresh.filter(({ kind }) => kind !== 'news' || !tellsNews)
-    for (const notice of left.slice(0, 8)) await note(notice, placeOf(notice))
+    for (const notice of fresh.slice(0, 8)) await note(notice, placeOf(notice))
   }
   const early = setTimeout(() => void tellHidden().catch(() => {}), 120_000)
   try {

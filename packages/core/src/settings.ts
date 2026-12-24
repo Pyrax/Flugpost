@@ -35,6 +35,10 @@ function isTimeZone(name: string): boolean {
   }
 }
 
+export const timeZoneSchema = z
+  .string()
+  .refine(isTimeZone, 'Use a time zone such as Europe/Berlin.')
+
 /** Every setting with its default. The settings page, the AI chat and sync all read this one definition. */
 const settingsSchema = z.object({
   theme: z
@@ -203,9 +207,7 @@ const settingsSchema = z.object({
     .describe(
       'Own links in the menu of an article, such as https://example.org/save?u={url}&t={title}',
     ),
-  timeZone: z
-    .string()
-    .refine(isTimeZone, 'Use a time zone such as Europe/Berlin.')
+  timeZone: timeZoneSchema
     .default('UTC')
     .describe('IANA time zone, used for quiet hours and summaries'),
 })

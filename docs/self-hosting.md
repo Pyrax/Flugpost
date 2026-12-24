@@ -54,12 +54,14 @@ Some websites tell Flugpost about a new article within moments ([WebSub](https:/
 
 ### On your phone
 
-The Android app looks for news about every 30 minutes while it is closed. If it [syncs with your server](sync.md), the server can tell it about alerts, new articles and summaries at once. That is off until you turn on “At once from” your server under Settings, Notifications on the phone.
+The Android app looks for news about every 30 minutes while it is closed. If it [syncs with your server](sync.md), the server can tell it about alerts, new articles and summaries as soon as it finds them. That is off until you turn on “At once from” your server under Settings, Notifications and alerts on the phone.
 
 Android lets no app wait for messages all the time, so a push service passes them on:
 
 - **Google**, on phones with Google Play. You need no account with Firebase, and the app has no code of Google for it.
-- **Another app that you choose**, such as [ntfy](https://docs.ntfy.sh/), also with a server of your own. Install it before you turn this on. Flugpost finds it through [UnifiedPush](https://unifiedpush.org/users/distributors/), and Android asks when there are several.
+- **Another app that you choose**, such as [ntfy](https://docs.ntfy.sh/). Install it before you turn this on. Flugpost finds it through [UnifiedPush](https://unifiedpush.org/users/distributors/), and Android asks when there are several. A server of your own for it needs an address with `https://`. If it is in your own network, allow it with `FLUGPOST_ALLOW_PRIVATE_NETWORK`.
+
+The phone then leaves messages about new articles to the server. It still tells you itself about emails that only it knows, about alerts that it finds first, and about new articles when the server says nothing for too long. Some websites refuse servers, so news from them can come later.
 
 What these services can see is written under [Privacy](privacy.md#messages-from-your-server).
 

@@ -10,8 +10,8 @@ export const siteOffer = store<string | undefined>(undefined)
 /** A server that wants to be connected, from the code that its settings show. The person still has to agree. */
 export const serverOffer = store<{ url: string; token: string } | undefined>(undefined)
 
-/** What a message of the server was about. This phone may not have it yet, see told.ts. */
-export const toldOffer = store<Input<'push.bring'> | undefined>(undefined)
+/** What a message of the server was about, which this phone may not have yet, and why it did not come. See told.ts. */
+export const toldOffer = store<(Input<'push.bring'> & { problem?: Error }) | undefined>(undefined)
 
 /** Any website can open "flugpost://connect?url=…&key=…", so nothing happens by itself. */
 function readServer(path: string) {

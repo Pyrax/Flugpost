@@ -2,6 +2,7 @@ import {
   type DeviceAi,
   type DeviceState,
   type Host,
+  type Notice,
   type PushAddress,
   UserError,
 } from '@flugpost/core'
@@ -16,6 +17,16 @@ export async function ask<T>(name: string, values: Record<string, unknown> = {})
     throw new UserError(message ?? String(problem))
   }
 }
+
+/** What a notice is about. Another outlet may tell the same story, and the server may have told about that one. */
+export const aboutOf = ({ articleId, summaryId, others }: Partial<Notice>): string[] =>
+  [articleId, summaryId, ...(others?.split(' ') ?? [])].filter((id) => id != null)
+
+/** What Notes.kt shows. */
+export const noteOf = (
+  { id = 'test', title, body, kind, ...rest }: Pick<Notice, 'title' | 'body'> & Partial<Notice>,
+  path = '',
+) => ({ id, title, body, path, alert: kind === 'alert', about: aboutOf(rest) })
 
 /** Files in a folder that the person chose. Its "folder" is an address of Android and no path. */
 export const files: Host['files'] = {

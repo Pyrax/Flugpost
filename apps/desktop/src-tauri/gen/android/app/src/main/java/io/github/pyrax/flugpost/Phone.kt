@@ -78,6 +78,13 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** The page has shown these itself. */
+    @Command
+    fun noteTold(invoke: Invoke) {
+        Notes.isKnown(activity, invoke.getArgs())
+        invoke.resolve()
+    }
+
     /** "yes", "ask" while Android would still show its question, and "no" when only its settings help. */
     @Command
     fun mayNote(invoke: Invoke) = invoke.resolveObject(noteState())

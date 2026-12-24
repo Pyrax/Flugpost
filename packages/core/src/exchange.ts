@@ -222,8 +222,17 @@ export async function askServer(
   checkArrival(url, response)
   if (response.status === 401)
     throw new SignedOutError('The server does not accept the key of this device.')
-  if (!response.ok) throw new UserError(`The server answered with error ${response.status}.`)
+  if (!response.ok) throw new UserError(reasonIn(response), response.status)
   return response.text
+}
+
+/** A server says itself what is wrong, but something in between may answer with a page. */
+function reasonIn({ status, text }: { status: number; text: string }): string {
+  try {
+    const { error } = JSON.parse(text) as { error?: unknown }
+    if (typeof error === 'string' && error) return error.slice(0, 300)
+  } catch {}
+  return `The server answered with error ${status}.`
 }
 
 /** The folder where the devices meet, wherever it is. */

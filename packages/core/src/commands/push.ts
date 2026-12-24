@@ -1,11 +1,14 @@
 import { z } from 'zod'
+import { bring } from '../bring.ts'
 import { command } from '../context.ts'
-import { bring, joinPush, leavePush, phonePush } from '../phone-push.ts'
+import { joinPush, leavePush, phonePush } from '../phone-push.ts'
 import { addReceiver, removeReceivers } from '../push.ts'
+import { timeZoneSchema } from '../settings.ts'
 
 const subscription = z.object({
   endpoint: z.url({ protocol: /^https$/ }),
   keys: z.object({ p256dh: z.string(), auth: z.string() }),
+  timeZone: timeZoneSchema.optional().describe('Where a phone is, for its quiet hours'),
 })
 
 /** The first two are for a server, and the others for a phone that syncs with one. */

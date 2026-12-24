@@ -1,19 +1,20 @@
-import { syncNow } from './connecting.ts'
 import { type Context, type PushAddress, UserError } from './context.ts'
-import { first } from './db.ts'
 import { askServer, type ServerPlace } from './exchange.ts'
-import { isNoMail } from './mail/privacy.ts'
-import { inTurn, readPlace, syncState } from './places.ts'
-import { type FeedRow, refreshFeed } from './refresh.ts'
-import { readValue, saveValue } from './settings.ts'
+import { inTurn, type Place, readPlace } from './places.ts'
+import { readSettings, readValue, saveValue } from './settings.ts'
 
 /** What the server of this phone knows for push. */
 interface Joined {
   /** The server, and the connection with it. Someone may connect the same one again. */
   url: string
   place?: string
+  /** The public key of that server. */
+  key: string
   endpoint: string
   service: string
+  timeZone: string
+  /** Since when it tells this phone something, and when it last heard from this phone. */
+  since: number
   at: number
 }
 
@@ -21,13 +22,13 @@ const key = 'device:push'
 const day = 86_400_000
 const patience = 20_000
 
+const readJoined = ({ db, userId }: Context) => readValue<Joined | null>(db, userId, key)
+
 /** The server that this phone syncs with, unless it syncs elsewhere or not at all. */
 async function serverOf(context: Context): Promise<ServerPlace | undefined> {
   const place = await readPlace(context)
   return place?.kind === 'server' ? place : undefined
 }
-
-const readJoined = ({ db, userId }: Context) => readValue<Joined | null>(db, userId, key)
 
 export interface PhonePush {
   /** The server that could tell this phone something. Nothing without one. */
@@ -35,33 +36,23 @@ export interface PhonePush {
   isOn: boolean
   /** Who passes the messages on. */
   service?: string
-  /** The server tells about new articles, so this phone does not have to. */
-  tellsNews: boolean
 }
 
 export async function phonePush(context: Context): Promise<PhonePush> {
   const server = context.host.push && (await serverOf(context))
-  if (!server) return { isOn: false, tellsNews: false }
-  const [joined, { error }] = await Promise.all([readJoined(context), syncState(context)])
+  if (!server) return { isOn: false }
+  const joined = await readJoined(context)
   const isOn = joined?.url === server.url
-  const isWell = isOn && !error && Math.abs(context.now() - joined.at) < 2 * day
-  return {
-    server: new URL(server.url).host,
-    isOn,
-    service: isOn ? joined.service : undefined,
-    // The server knows nothing of the emails that this phone reads.
-    tellsNews: isWell && !(await hasEmails(context)),
-  }
+  return { server: new URL(server.url).host, isOn, service: isOn ? joined.service : undefined }
 }
 
-const hasEmails = async ({ db, userId }: Context) =>
-  Boolean(
-    await first(
-      db,
-      `SELECT 1 AS yes FROM subscriptions s WHERE s.user_id = ? AND s.deleted = 0 AND NOT ${isNoMail('s.feed_id')} LIMIT 1`,
-      [userId],
-    ),
-  )
+/** When the server last told this phone about new articles, or began with it. Nothing while that is off. */
+export async function lastTold(context: Context): Promise<number | undefined> {
+  if (!context.host.push) return undefined
+  const joined = await readJoined(context)
+  const address = joined && (await context.host.push.current())
+  return address ? Math.max(joined.since, address.heardAt ?? 0) : undefined
+}
 
 /** Signs this phone up with its push service, and tells the server how to reach it there. */
 export const joinPush = (context: Context) => inTurn(context, 'push', () => join(context))
@@ -71,16 +62,30 @@ export const leavePush = (context: Context) => inTurn(context, 'push', () => lea
 /** Keeps the server up to date, because the address of this phone can change. */
 export const renewPush = (context: Context) => inTurn(context, 'push', () => renew(context))
 
+/**
+ * Someone is about to connect this phone with another place, or as another person. That is the last chance to tell the
+ * old server. When it is the same one, the next round signs this phone up again, for whoever it belongs to by then.
+ */
+export const partPush = (context: Context, next: Place) =>
+  inTurn(context, 'push', async () => {
+    const joined = await readJoined(context)
+    if (!joined) return
+    if (next.kind === 'server' && next.url === joined.url) await tellGone(context, joined)
+    else await leave(context)
+  })
+
 async function join(context: Context): Promise<void> {
   const { host } = context
   const server = await serverOf(context)
   if (!host.push || !server) throw new UserError('Connect this phone with a Flugpost server first.')
-  const address = await host.push.start(await keyOf(context, server))
+  const known = await keyOf(context, server)
   try {
-    await tellServer(context, server, address)
+    await tellServer(context, server, known, await host.push.start(known))
   } catch (error) {
     await host.push.stop().catch(() => {})
-    throw error
+    // A server from before this was possible lets no phone do it.
+    const isOld = error instanceof UserError && (error.status === 403 || error.status === 404)
+    throw isOld ? new UserError('Your server is too old for this. Update it first.') : error
   }
 }
 
@@ -101,12 +106,16 @@ async function keyOf({ http }: Context, { url, token }: ServerPlace): Promise<st
 async function tellServer(
   context: Context,
   server: ServerPlace,
-  address: PushAddress,
+  known: string,
+  { endpoint, keys, service }: PushAddress,
 ): Promise<void> {
-  const { endpoint, keys, service } = address
-  await askServer(context, server, 'push.add', { endpoint, keys }, patience)
   const { url, id: place } = server
-  await saveValue(context, key, { url, place, endpoint, service, at: context.now() })
+  const { timeZone } = await readSettings(context.db, context.userId)
+  await askServer(context, server, 'push.add', { endpoint, keys, timeZone }, patience)
+  const at = context.now()
+  const since = (await readJoined(context))?.since ?? at
+  const joined: Joined = { url, place, key: known, endpoint, service, timeZone, since, at }
+  await saveValue(context, key, joined)
   context.changed('settings')
 }
 
@@ -116,12 +125,14 @@ async function leave(context: Context): Promise<void> {
   await context.host.push?.stop().catch(() => {})
   await saveValue(context, key, null)
   context.changed('settings')
+  await tellGone(context, joined)
+}
+
+/** When this fails, the server forgets this phone after two weeks. */
+async function tellGone(context: Context, { url, endpoint }: Joined): Promise<void> {
   const server = await serverOf(context)
-  // When this fails, the server hears it from the push service with its next message.
-  if (server?.url === joined.url)
-    await askServer(context, server, 'push.remove', { endpoint: joined.endpoint }, 5_000).catch(
-      () => {},
-    )
+  if (server?.url === url)
+    await askServer(context, server, 'push.remove', { endpoint }, 5_000).catch(() => {})
 }
 
 async function renew(context: Context): Promise<void> {
@@ -131,33 +142,11 @@ async function renew(context: Context): Promise<void> {
   const address = await context.host.push?.current()
   // The push service was removed, or this phone no longer belongs to that server.
   if (!address || server?.url !== joined.url) return leave(context)
-  const isKnown = address.endpoint === joined.endpoint && server.id === joined.place
+  const { timeZone } = await readSettings(context.db, context.userId)
+  const isSame = server.id === joined.place
+  const isKnown = isSame && address.endpoint === joined.endpoint && timeZone === joined.timeZone
   if (isKnown && Math.abs(context.now() - joined.at) < day) return
-  await tellServer(context, server, address)
-}
-
-/** Fetches what a message of the server is about, because this phone may not have it yet. */
-export async function bring(
-  context: Context,
-  { feedId, articleId, summaryId }: { feedId?: string; articleId?: string; summaryId?: string },
-): Promise<void> {
-  const { db, userId } = context
-  if (summaryId) {
-    const known = 'SELECT 1 AS yes FROM summaries WHERE user_id = ? AND id = ? AND deleted = 0'
-    if (!(await first(db, known, [userId, summaryId]))) await syncNow(context)
-  }
-  if (!articleId || !feedId) return
-  if (await first(db, 'SELECT 1 AS yes FROM articles WHERE id = ?', [articleId])) return
-  const feed = () =>
-    first<FeedRow>(
-      db,
-      `SELECT f.* FROM feeds f JOIN subscriptions s ON s.feed_id = f.id AND s.user_id = ? AND s.deleted = 0
-        WHERE f.id = ?`,
-      [userId, feedId],
-    )
-  const known = await feed()
-  // It was added on another device a moment ago.
-  if (!known) await syncNow(context)
-  const found = known ?? (await feed())
-  if (found) await refreshFeed(context, found)
+  // One that was set up anew has another key, and the push service takes nothing from it for this address.
+  if (!isSame && (await keyOf(context, server)) !== joined.key) return leave(context)
+  await tellServer(context, server, joined.key, address)
 }

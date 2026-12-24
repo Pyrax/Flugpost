@@ -17,6 +17,8 @@ export interface Platform {
   openLink?(address: string): void
   /** Shows a notification of the system, which leads to a path. */
   notify(notice: Pick<Notice, 'title' | 'body'> & Partial<Notice>, path?: string): void
+  /** The page has told these itself, so the server of this phone does not have to. */
+  keepTold?(notices: Notice[]): void
   /** Asks for permission when nobody has yet. */
   mayNotify(): Promise<boolean>
   /** Whether the system shows notifications: yes, not asked yet, refused by the person, or not possible here. */

@@ -44,13 +44,15 @@ object Notes {
         if (!mayShow(context)) return
         val id = note.getString("id")
         val path = note.optString("path")
-        if (isKnown(context, path.substringBefore('?'), isFromServer)) return
+        if (isKnown(context, note, isFromServer)) return
         val body = note.optString("body")
         val channel = if (note.optBoolean("alert")) ALERTS else NEWS
         val one = build(context, channel, id, path)
             .setContentTitle(note.getString("title"))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            // Whoever has the app open sees it there, and only needs to find it later.
+            .setSilent(MainActivity.current?.get()?.isVisible == true)
         // Android bundles several of them. Without this one, a tap on the bundle would only open the app.
         val list = path.split('/').take(2).joinToString("/")
         val bundle = build(context, channel, list, list).setGroupSummary(true)
@@ -63,18 +65,24 @@ object Notes {
         }
     }
 
-    /** The server of this phone may find the same article or summary, see Push.kt. Whoever comes second is silent. */
+    /**
+     * The server of this phone may find the same article or summary, see Push.kt. Whoever comes second is silent. The page
+     * also asks this when it has told something itself.
+     */
     @Synchronized
-    private fun isKnown(context: Context, place: String, isFromServer: Boolean): Boolean {
-        if ("/read/" !in place && "/summaries/" !in place) return false
+    fun isKnown(context: Context, note: JSONObject, isFromServer: Boolean = false): Boolean {
+        val about = note.optJSONArray("about") ?: return false
+        val ids = List(about.length()) { about.getString(it) }
+        if (ids.isEmpty()) return false
         val kept = context.getSharedPreferences("told", Context.MODE_PRIVATE)
-        fun toldBy(name: String) = kept.getString(name, null).orEmpty().split('\n')
+        fun toldBy(name: String) = kept.getString(name, null).orEmpty().split(' ')
         val byServer = toldBy("server")
-        // The server tries again when it does not know whether a message arrived.
-        if (place in byServer || (isFromServer && place in toldBy("phone"))) return true
+        val byPhone = toldBy("phone")
         val name = if (isFromServer) "server" else "phone"
-        kept.edit().putString(name, (toldBy(name) + place).takeLast(100).joinToString("\n")).apply()
-        return false
+        val known = if (isFromServer) byServer else byPhone
+        kept.edit().putString(name, (known + (ids - known.toSet())).takeLast(200).joinToString(" ")).apply()
+        // The server tries again when it does not know whether a message arrived.
+        return ids.any { it in byServer || (isFromServer && it in byPhone) }
     }
 
     private fun build(context: Context, channel: String, id: String, path: String): NotificationCompat.Builder {

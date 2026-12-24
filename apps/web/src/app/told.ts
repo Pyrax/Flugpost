@@ -7,17 +7,31 @@ export function useTold(): void {
   const client = useClient()
   const told = toldOffer.use()
   useEffect(() => {
-    if (!told) return
-    void client
-      .call('push.bring', told)
-      .then(() => queries.invalidateQueries({ queryKey: ['articles.get', { id: told.articleId }] }))
-      // The page says itself what is missing.
-      .catch(() => {})
-      .finally(() => {
-        if (toldOffer.get() === told) toldOffer.set(undefined)
-      })
+    if (!told || told.problem) return
+    const { articleId, summaryId } = told
+    const bring = async () => {
+      // A message about several new articles names none of them.
+      if (!articleId && !summaryId) return client.call('feeds.refresh', {})
+      await client.call('push.bring', told)
+      const queryKey = articleId
+        ? ['articles.get', { id: articleId }]
+        : ['summaries.get', { id: summaryId }]
+      await queries.invalidateQueries({ queryKey })
+    }
+    const end = (problem?: Error) => {
+      if (toldOffer.get() === told) toldOffer.set(problem ? { ...told, problem } : undefined)
+    }
+    void bring().then(() => end(), end)
   }, [told, client])
 }
 
-/** Whether an article is on its way. Until then, nobody has to read that it is missing. */
-export const useIsComing = (id: string): boolean => toldOffer.use()?.articleId === id
+/** Whether an article or a summary is on its way. Until then, nobody has to read that it is missing. */
+export function useComing(id: string): { isComing: boolean; problem?: Error; again(): void } {
+  const told = toldOffer.use()
+  const isMeant = told !== undefined && (told.articleId === id || told.summaryId === id)
+  return {
+    isComing: isMeant && !told.problem,
+    problem: isMeant ? told.problem : undefined,
+    again: () => toldOffer.set((now) => now && { ...now, problem: undefined }),
+  }
+}

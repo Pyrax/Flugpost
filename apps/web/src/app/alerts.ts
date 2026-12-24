@@ -2,7 +2,7 @@ import { useClient, useData } from '@flugpost/app/data'
 import { useEffect, useRef } from 'react'
 import { inTurn, keepTold, placeOf, sortNotices, toldBefore } from './notices.ts'
 import { platform } from './platform.ts'
-import { useRoute } from './router.ts'
+import { readRoute, useRoute } from './router.ts'
 import { canPlay, play } from './sound.ts'
 
 /** As many as the engine lists at once. */
@@ -35,8 +35,13 @@ export function useAlerts() {
       const before = isPhone ? undefined : toldBefore()
       // Another tab may know a newer one already, so what it wrote stays.
       keepTold(before ? new Set([...before, ...told].slice(-300)) : told)
-      const late = fresh.filter(({ id }) => !before?.has(id))
+      // What is open already needs no sound. The article may have come only because someone tapped on a message.
+      const { article } = readRoute()
+      const late = fresh.filter(
+        ({ id, articleId }) => !before?.has(id) && (!articleId || articleId !== article),
+      )
       if (isStart || late.length === 0) return
+      platform().keepTold?.(late)
       play(late.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
       // On a phone, a notification would come with a second sound, for something that is on the screen already.
       if (isPhone || !channels.includes('app')) return

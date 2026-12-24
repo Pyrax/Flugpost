@@ -246,6 +246,8 @@ export interface Notice {
   summaryId: string | null
   status: string
   createdAt: number
+  /** Other articles that tell the same story, with spaces between them. */
+  others?: string | null
 }
 
 const listNotices = command({
@@ -254,10 +256,12 @@ const listNotices = command({
   input: z.object({
     status: z.enum(['new', 'any']).default('any'),
     limit: z.number().int().min(1).max(100).default(30),
+    others: z.boolean().default(false).describe('Also name other articles of the same story'),
   }),
-  run: ({ db, userId, isForOthers }, { status, limit }) =>
+  run: ({ db, userId, isForOthers }, { status, limit, others }) =>
     db.all<Notice>(
-      `SELECT id, kind, title, ${isForOthers ? `${saysOutside('n', 'n.user_id')} AS body` : 'body'}, article_id AS articleId, summary_id AS summaryId, status, created_at AS createdAt FROM notices n
+      `SELECT id, kind, title, ${isForOthers ? `${saysOutside('n', 'n.user_id')} AS body` : 'body'}, article_id AS articleId, summary_id AS summaryId, status, created_at AS createdAt
+        ${others ? `, (SELECT group_concat(o.id, ' ') FROM articles a JOIN articles o ON o.story_id = a.story_id WHERE a.id = n.article_id AND o.id <> a.id) AS others` : ''} FROM notices n
         WHERE ${isForOthers ? `${mayAnnounce('n', 'n.user_id')} AND ` : ''}user_id = ? AND status IN (${status === 'new' ? "'new'" : "'new', 'seen', 'held', 'unsure'"}) ORDER BY created_at DESC LIMIT ?`,
       [userId, limit],
     ),

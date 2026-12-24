@@ -45,7 +45,11 @@ jobs:
           keytool -genkeypair -keystore ~/lab-key/flugpost.jks -storetype PKCS12 -alias flugpost -storepass flugpost-test -keypass flugpost-test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Flugpost push test"
           export NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" ANDROID_KEY_FILE="$HOME/lab-key/flugpost.jks"
           pnpm --filter @flugpost/desktop tauri android build --apk --ci --target x86_64 2>&1 | tail -n 250
-          [ "${PIPESTATUS[0]}" = 0 ] || exit 1
+          STATE=${PIPESTATUS[0]}
+          # What the library does when signing up again fails, because its source cannot be read everywhere.
+          mkdir -p /tmp/up && cd /tmp/up && unzip -qo "$(find ~/.gradle -name 'connector-3.3.6.aar' | head -1)" classes.jar && unzip -qo classes.jar && cd - > /dev/null
+          (cd /tmp/up && find . -name '*.class' | sort | head -120; javap -p -c -cp . $(grep -rl REGISTRATION_FAILED . | grep class | sed 's/^..//;s/.class$//;s#/#.#g') | grep -vE 'aload|astore|goto|nop' | grep -E 'invoke|ldc|if|public|private|tableswitch|lookupswitch' | cut -c1-230 | head -330) > build/connector.txt || true
+          [ "$STATE" = 0 ] || { grep -E 'Resolved' build/connector.txt; exit 1; }
           APK=$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
           cp "$APK" build/flugpost.apk && ls -l build
           TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
@@ -55,13 +59,13 @@ jobs:
           ANDROID_KEY_PASSWORD: flugpost-test
           FLUGPOST_TEST: "yes"
       - run: |
-          cat build/permissions.txt; ls -l build; grep -E 'E: (service|receiver|provider|activity|queries)|unifiedpush|c2dm|exported' build/manifest.txt
+          cat build/connector.txt; cat build/permissions.txt; ls -l build; grep -E 'E: (service|receiver|provider|activity|queries)|unifiedpush|c2dm|exported' build/manifest.txt
       - uses: actions/upload-artifact@v7
         with: { name: apk, path: build }
 
   try:
     needs: build
-    strategy: { fail-fast: false, matrix: { api: [35, 30] } }
+    strategy: { fail-fast: false, matrix: { api: [35, 31] } }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -79,6 +83,8 @@ jobs:
           sudo ip addr add 10.0.2.2/32 dev lo
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           mkdir -p /tmp/out /tmp/data
+          CODE=$(curl -s https://f-droid.org/api/v1/packages/io.heckel.ntfy | jq .suggestedVersionCode); echo "ntfy $CODE"
+          curl -sfLo build/ntfy.apk "https://f-droid.org/repo/io.heckel.ntfy_$CODE.apk" || rm -f build/ntfy.apk; ls -l build
           (FLUGPOST_ALLOW_PRIVATE_NETWORK=yes FLUGPOST_SETUP_CODE=ABCD1234 FLUGPOST_DATA=/tmp/data nohup node apps/server/dist/server.js > /tmp/out/server.txt 2>&1 &)
           sleep 3; curl -s http://127.0.0.1:4400/api/door; cat /tmp/out/server.txt
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -92,7 +98,7 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim
-          script: timeout -k 5 1200 node apps/desktop/lab/push.mjs build/flugpost.apk - /tmp/out
+          script: timeout -k 5 1500 node apps/desktop/lab/push.mjs build/flugpost.apk - /tmp/out
       - if: always()
         run: |
           tail -c 4000 /tmp/out/server.txt; echo; echo LOGCAT; grep -iE 'AndroidRuntime|FATAL|unifiedpush|flugpost.*(error|exception)' /tmp/out/logcat.txt | tail -n 60

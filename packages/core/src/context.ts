@@ -47,7 +47,7 @@ export interface Host {
   /** Asks a hub to tell this server about news of a feed. Only a server with a public address can be told. */
   askHub?(feedId: string, hub: Hub): Promise<void>
   sendMail?(to: string, mail: { subject: string; text: string; html: string }): Promise<void>
-  /** Returns false when the browser or the phone has cancelled the subscription. */
+  /** Returns false when the browser or the phone has cancelled the subscription, and throws when it did not arrive. */
   sendPush?(subscription: PushSubscription, payload: string, isUrgent?: boolean): Promise<boolean>
   /** On a phone: lets a server tell it something while the app is closed, see Push.kt in apps/desktop. */
   push?: {
@@ -78,6 +78,8 @@ export interface PushSubscription {
 export interface PushAddress extends PushSubscription {
   /** Who passes the messages on, such as Google or ntfy. */
   service: string
+  /** When the last message about new articles came. */
+  heardAt?: number
 }
 
 /** The engine without a person: used by everything that runs on a timer. */

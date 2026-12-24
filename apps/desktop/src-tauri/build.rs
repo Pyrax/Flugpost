@@ -26,6 +26,7 @@ fn main() {
             "ai_load",
             "ai_ask",
             "stay_awake",
+            "note_told",
             "push_on",
             "push_state",
             "push_off",

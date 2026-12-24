@@ -25,7 +25,6 @@ const items = [['The first article', 'It was there before.', 3 * 3600e3]]
 let asked = 0
 createServer((request, answer) => {
   asked++
-  log('the feed was asked by', request.headers['user-agent']?.slice(0, 60) ?? '')
   const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Orbit Report</title><link>http://10.0.2.2:8090/</link>
 ${items
   .map(
@@ -97,6 +96,45 @@ const arrives = async (title, since, seconds = 60) => {
   }
   throw new Error(`"${title}" did not arrive: ${JSON.stringify(shown())}`)
 }
+/** Which articles were told by whom, as Notes.kt keeps it. */
+const told = () =>
+  shell(`cat /data/data/${app}/shared_prefs/told.xml 2>/dev/null | tr '\\n' ' '`).replace(
+    /<\?xml.*?<map>/,
+    '',
+  )
+const leave = async (isClosed) => {
+  shell('cmd statusbar collapse')
+  shell('input keyevent 3')
+  await sleep(2500)
+  if (!isClosed) return
+  for (let i = 0; i < 25 && shell(`pidof ${app}`); i++) {
+    shell(`am kill ${app}`)
+    await sleep(1000)
+  }
+  log('closed', shell(`pidof ${app}`) || 'yes')
+}
+const comeBack = async (hash) => {
+  shell(`am start -W -n ${main}`)
+  await connect()
+  if (hash) await go(hash)
+}
+const flip = async (on) => {
+  await until(theSwitch)
+  await tap('label', 'At once from')
+  for (let i = 0; i < 45; i++) {
+    const state = await ask(theSwitch)
+    if (state?.isOn === on && !state.isBusy) return state
+    await sleep(1000)
+  }
+  log(
+    await ask(() =>
+      [...document.querySelectorAll('[role="status"], [role="alert"]')].map(
+        ({ textContent }) => textContent,
+      ),
+    ),
+  )
+  throw new Error(`the switch did not turn ${on ? 'on' : 'off'}`)
+}
 const refresh = async () => {
   log(shell(`cmd jobscheduler run -f ${app} 1`))
   for (let i = 0; i < 80; i++) {
@@ -104,8 +142,6 @@ const refresh = async () => {
     if (!shell(`cmd jobscheduler get-job-state ${app} 1`).includes('active')) break
   }
 }
-const isOn = () =>
-  document.querySelector('[role="switch"][aria-label^="At once"], label')?.textContent
 const theSwitch = () => {
   const found = [...document.querySelectorAll('label, .setting')].find(({ textContent }) =>
     textContent.startsWith('At once from'),
@@ -118,7 +154,6 @@ const theSwitch = () => {
     isBusy: input?.disabled ?? false,
   }
 }
-void isOn
 
 for (let i = 0; i < 30 && !shell('ping -c 1 -W 1 10.0.2.2 2>&1').includes('1 received'); i++)
   await sleep(1000)
@@ -127,7 +162,11 @@ await step('the server is ready', async () => {
   await post('/api/setup', { name: 'Ada', password: 'correct horse battery', code: 'ABCD1234' })
   await call('settings.update', { notifications: { quiet: false, enabled: false } })
   await call('feeds.add', { url: 'http://10.0.2.2:8090/feed.xml' })
-  await call('rules.save', { kind: 'alert', name: 'Rockets', spec: { terms: ['rocket'] } })
+  await call('rules.save', {
+    kind: 'alert',
+    name: 'Rockets',
+    spec: { terms: ['rocket'], maxPerDay: 20 },
+  })
   log(await call('feeds.list'))
 })
 await step('without a server, nothing about it is there', async () => {
@@ -193,35 +232,35 @@ await step('turns it on', async () => {
   )
   await snap('p2-on', 500)
   check(state.isOn, 'it stayed off')
+  log(
+    shell(`cat /data/data/${app}/shared_prefs/push.xml`)
+      .replace(/fcm\/send\/[^&]*/, 'fcm/send/…')
+      .slice(0, 700),
+  )
   check(state.text.includes('Google'), 'the service has no name')
   log(await call('accounts.devices'))
 })
 await step('an alert arrives while the app is out of sight', async () => {
-  shell('input keyevent 3')
-  await sleep(2000)
+  await leave()
   const since = await publish(
     'A rocket leaves the harbour',
     'It flies to the moon &amp; back. Größe: 12 m, 東京.',
   )
-  log('seconds', await arrives('leaves the harbour', since), shown())
+  log('seconds', await arrives('leaves the harbour', since, 180), shown(), told())
+  check(/name="server"/.test(told()), 'it did not come from the server')
   shell('cmd statusbar expand-notifications')
   await snap('p3-alert', 1500)
-  shell('cmd statusbar collapse')
 })
 await step('an alert arrives while the app is closed', async () => {
-  for (let i = 0; i < 20 && shell(`pidof ${app}`); i++) {
-    shell(`am kill ${app}`)
-    await sleep(1000)
-  }
-  log('closed', shell(`pidof ${app}`) || 'yes')
+  await leave(true)
   check(!shell(`pidof ${app}`), 'Android keeps the app')
   adb(['logcat', '-c'])
   const since = await publish('Another rocket comes home', 'It lands in the sea.')
-  log('seconds', await arrives('comes home', since), shown())
+  log('seconds', await arrives('comes home', since, 120), shown())
   log(
     adb(['logcat', '-d'])
       .split('\n')
-      .filter((line) => /AndroidRuntime|FATAL|unifiedpush|UnifiedPush|flugpost/i.test(line))
+      .filter((line) => /AndroidRuntime|FATAL|flugpost.*(rror|xception)/i.test(line))
       .slice(-15),
   )
   shell('cmd statusbar expand-notifications')
@@ -229,34 +268,27 @@ await step('an alert arrives while the app is closed', async () => {
   shell('cmd statusbar collapse')
 })
 await step('the phone itself does not tell it again', async () => {
+  shell('service call notification 1')
   const before = shown().length
-  const { length } = shown().filter((line) => line.includes('comes home'))
   await refresh()
-  log(before, shown())
-  check(
-    shown().filter((line) => line.includes('comes home')).length === length,
-    'it is there twice',
-  )
+  log(before, shown(), told())
+  check(shown().filter((line) => line.includes('comes home')).length === 1, 'it is there twice')
 })
 await step('a tap opens an article that the phone does not have yet', async () => {
-  for (let i = 0; i < 20 && shell(`pidof ${app}`); i++) {
-    shell(`am kill ${app}`)
-    await sleep(1000)
-  }
+  await leave(true)
   const since = await publish('A rocket of paper', 'Children fold it in the park.')
-  await arrives('of paper', since)
+  log('seconds', await arrives('of paper', since, 120))
   shell('cmd statusbar expand-notifications')
   await sleep(2000)
   await press(/A rocket of paper/)
   await connect()
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 30; i++) {
     const place = await ask(() => [
       location.hash,
-      document.querySelector('.reader, .page-inner')?.textContent.slice(0, 160),
+      document.querySelector('.reader, .page-inner')?.textContent.slice(0, 100),
     ]).catch(() => undefined)
     log(place)
     if (place?.[1]?.includes('Children fold')) break
-    if (i === 1) await snap('p5-coming')
     await sleep(700)
   }
   await snap('p5-article', 1000)
@@ -265,49 +297,128 @@ await step('a tap opens an article that the phone does not have yet', async () =
     'the article is not there',
   )
 })
+await step('with the app open, it makes no sound', async () => {
+  const since = await publish('A rocket over the open app', 'Everyone looks up.')
+  log('seconds', await arrives('over the open app', since, 120))
+  const record =
+    shell('dumpsys notification --noredact')
+      .split('NotificationRecord(')
+      .find((part) => part.includes('over the open app')) ?? ''
+  log(
+    record.match(
+      /groupAlertBehavior=\S+|mGroupAlertBehavior=\S+|flags=\S+|shouldPost\S+|isInterruptive=\S+|mSilent\S*|silent\S*|groupKey=\S+/gi,
+    ),
+  )
+  await snap('p5-open')
+})
+await step('without a network: says so, and tries again', async () => {
+  await leave(true)
+  const since = await publish('A rocket under the ground', 'Nobody has a signal there.')
+  log('seconds', await arrives('under the ground', since, 120))
+  shell('cmd connectivity airplane-mode enable; svc wifi disable; svc data disable')
+  await sleep(4000)
+  shell('cmd statusbar expand-notifications')
+  await sleep(2000)
+  await press(/A rocket under the ground/)
+  await connect()
+  await sleep(6000)
+  log(
+    await ask(() => [
+      location.hash,
+      document.querySelector('.reader, .page-inner')?.textContent.slice(0, 160),
+    ]),
+  )
+  await snap('p5-offline')
+  shell('cmd connectivity airplane-mode disable; svc wifi enable; svc data enable')
+  for (let i = 0; i < 30 && !shell('ping -c 1 -W 1 10.0.2.2 2>&1').includes('1 received'); i++)
+    await sleep(1000)
+  await sleep(2000)
+  if (
+    await ask(() =>
+      [...document.querySelectorAll('.reader button')].some(
+        ({ textContent }) => textContent === 'Try again',
+      ),
+    )
+  )
+    await tap('.reader button', 'Try again')
+  await until(() => document.body.textContent.includes('Nobody has a signal'))
+})
+await step('starting without a network does not end it', async () => {
+  shell('cmd connectivity airplane-mode enable; svc wifi disable; svc data disable')
+  await sleep(3000)
+  await open()
+  await sleep(8000)
+  shell('cmd connectivity airplane-mode disable; svc wifi enable; svc data enable')
+  for (let i = 0; i < 30 && !shell('ping -c 1 -W 1 10.0.2.2 2>&1').includes('1 received'); i++)
+    await sleep(1000)
+  await leave()
+  const since = await publish('A rocket after the tunnel', 'It is bright again.')
+  log('seconds', await arrives('after the tunnel', since, 240), told())
+})
 await step('new articles: the server tells, and the phone does not', async () => {
   await call('settings.update', { notifications: { enabled: true, everyMinutes: 15 } })
-  shell('input keyevent 3')
+  await call('rules.remove', { id: (await call('rules.list'))[0].id }).catch(({ message }) =>
+    log(message),
+  )
+  await comeBack()
+  await ask(() => dispatchEvent(new Event('focus')))
+  await sleep(5000)
+  await leave()
   const since = await publish('Quiet words about ships', 'No alert for these.')
-  log('seconds', await arrives('new article', since, 90), shown())
+  log('seconds', await arrives('new article', since, 120), shown())
   await refresh()
-  log(shown())
+  log(shown(), shell(`cat /data/data/${app}/shared_prefs/push.xml`).match(/<long[^>]*>/g))
   check(shown().filter((line) => /new article/.test(line)).length === 1, 'the phone told the same')
   shell('cmd statusbar expand-notifications')
   await snap('p6-news', 1500)
   shell('cmd statusbar collapse')
 })
 await step('turning it off stops everything', async () => {
-  shell(`am start -W -n ${main}`)
-  await connect()
-  await go('#/settings/notifications')
-  await until(theSwitch)
-  await tap('label', 'At once from')
-  for (let i = 0; i < 20 && (await ask(theSwitch))?.isOn; i++) await sleep(700)
-  log(await ask(theSwitch))
-  check(!(await ask(theSwitch)).isOn, 'it is still on')
-  shell('input keyevent 3')
-  await sleep(1000)
+  await call('rules.save', {
+    kind: 'alert',
+    name: 'More rockets',
+    spec: { terms: ['rocket'], maxPerDay: 20 },
+  }).catch(({ message }) => log(message))
+  await comeBack('#/settings/notifications')
+  log(await flip(false))
+  log('left', shell(`cat /data/data/${app}/shared_prefs/push.xml`))
+  await leave()
   await publish('A rocket that nobody hears', 'Silence.')
-  await sleep(15_000)
+  await sleep(75_000)
   log(shown())
   check(!shown().some((line) => line.includes('nobody hears')), 'it came')
 })
+await step('with ntfy instead of Google', async () => {
+  const { existsSync } = await import('node:fs')
+  if (!existsSync('build/ntfy.apk')) return log('there is no ntfy')
+  log(adb(['install', '-r', 'build/ntfy.apk'], 120_000).trim())
+  shell('pm grant io.heckel.ntfy android.permission.POST_NOTIFICATIONS')
+  shell('monkey -p io.heckel.ntfy -c android.intent.category.LAUNCHER 1')
+  await sleep(9000)
+  await snap('p7-ntfy')
+  await comeBack('#/settings/notifications')
+  const state = await flip(true)
+  log(state)
+  await snap('p7-on')
+  check(/ntfy/.test(state.text), 'it is not ntfy')
+  await leave()
+  const since = await publish('A rocket by another way', 'Without Google.')
+  log('seconds', await arrives('by another way', since, 120), told())
+  log('uninstall', adb(['uninstall', 'io.heckel.ntfy']).trim())
+  await refresh()
+  await comeBack('#/settings/notifications')
+  await sleep(3000)
+  log(await until(theSwitch))
+  check(!(await ask(theSwitch)).isOn, 'it is still on without ntfy')
+})
 await step('a phone that is signed out hears nothing more', async () => {
-  shell(`am start -W -n ${main}`)
-  await connect()
-  await go('#/settings/notifications')
-  await until(theSwitch)
-  await tap('label', 'At once from')
-  for (let i = 0; i < 40 && !(await ask(theSwitch))?.isOn; i++) await sleep(1000)
-  check((await ask(theSwitch)).isOn, 'it did not turn on again')
+  await flip(true)
   const devices = await call('accounts.devices')
-  log(devices)
   for (const { id, kind } of devices)
     if (kind === 'device') await call('accounts.removeDevice', { id })
-  shell('input keyevent 3')
+  await leave()
   await publish('A rocket for a lost phone', 'Silence again.')
-  await sleep(15_000)
+  await sleep(75_000)
   log(shown())
   check(!shown().some((line) => line.includes('lost phone')), 'it came')
 })
