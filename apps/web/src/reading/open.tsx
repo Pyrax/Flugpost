@@ -24,6 +24,28 @@ export const sendTo = store<string | undefined>(undefined)
 /** The article whose note is being written. */
 export const noteEditor = store<string | undefined>(undefined)
 
+/** Holds the line that someone is reading where it is, while the whole text gets another size. */
+function holdLine() {
+  const box = document.querySelector('.reader')
+  // Below the title there is nothing to hold yet.
+  if (!box?.scrollTop) return
+  const line = box.getBoundingClientRect().top + box.clientHeight / 3
+  const text = [...box.querySelectorAll('.prose > *')].find(
+    (part) => part.getBoundingClientRect().bottom > line,
+  )
+  if (!text) return
+  const { top, height } = text.getBoundingClientRect()
+  const share = Math.max(0, line - top) / height
+  const observer = new ResizeObserver(() => {
+    const now = text.getBoundingClientRect()
+    if (now.height === height) return
+    observer.disconnect()
+    box.scrollTop += now.top + share * now.height - Math.max(line, top)
+  })
+  observer.observe(text)
+  setTimeout(() => observer.disconnect(), 1000)
+}
+
 /** Larger or smaller text, chosen while the article can be seen. */
 export function useTextSize() {
   const { settings, set } = useSettings()
@@ -31,7 +53,11 @@ export function useTextSize() {
   const size = sizes.findIndex(([value]) => value === settings?.textSize)
   const resize = (step: 1 | -1) => {
     const [textSize] = sizes[size + step] ?? []
-    return textSize && size >= 0 ? () => void set({ textSize }) : undefined
+    if (!textSize || size < 0) return undefined
+    return () => {
+      holdLine()
+      void set({ textSize })
+    }
   }
   return {
     steps: t('Text size'),
