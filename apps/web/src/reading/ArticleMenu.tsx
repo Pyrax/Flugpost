@@ -82,20 +82,17 @@ function useHold(): void {
       event.preventDefault()
       if (!isTouch) held.set({ article, x: event.clientX, y: event.clientY })
     }
-    document.addEventListener('pointerdown', onDown)
-    document.addEventListener('pointermove', onMove)
-    document.addEventListener('pointerup', onUp)
-    document.addEventListener('pointercancel', stop)
-    document.addEventListener('click', onClick, { capture: true })
-    document.addEventListener('contextmenu', onMenu)
+    const listeners = new AbortController()
+    const { signal } = listeners
+    document.addEventListener('pointerdown', onDown, { signal })
+    document.addEventListener('pointermove', onMove, { signal })
+    document.addEventListener('pointerup', onUp, { signal })
+    document.addEventListener('pointercancel', stop, { signal })
+    document.addEventListener('click', onClick, { signal, capture: true })
+    document.addEventListener('contextmenu', onMenu, { signal })
     return () => {
       stop()
-      document.removeEventListener('pointerdown', onDown)
-      document.removeEventListener('pointermove', onMove)
-      document.removeEventListener('pointerup', onUp)
-      document.removeEventListener('pointercancel', stop)
-      document.removeEventListener('click', onClick, { capture: true })
-      document.removeEventListener('contextmenu', onMenu)
+      listeners.abort()
     }
   }, [])
 }
@@ -134,6 +131,7 @@ export function ArticleMenu() {
   const { article, x = 0, y = 0 } = latest.current ?? {}
   if (!article) return null
   const { feedId } = article
+  const { read, bookmark, ask, send, share, site } = actionsOf(article)
   return (
     <ActionList
       label={t('Article')}
@@ -142,28 +140,25 @@ export function ArticleMenu() {
       onClose={() => held.set(undefined)}
       place={() => ({ left: x, right: x, top: y, bottom: y })}
       align="start"
-      items={() => {
-        const { read, bookmark, ask, send, share, site } = actionsOf(article)
-        return [
-          settings?.openOriginal && {
-            label: t('Open in Flugpost'),
-            icon: <BookOpen />,
-            run: () => navigate({ ...readRoute(), article: article.id }),
-          },
-          read,
-          bookmark,
-          ask,
-          'line',
-          send,
-          share,
-          site,
-          {
-            label: feeds?.feeds.find((feed) => feed.id === feedId)?.title ?? t('Feed'),
-            icon: <Rss />,
-            run: () => navigate({ view: 'feed', id: feedId }),
-          },
-        ]
-      }}
+      items={[
+        settings?.openOriginal && {
+          label: t('Open in Flugpost'),
+          icon: <BookOpen />,
+          run: () => navigate({ ...readRoute(), article: article.id }),
+        },
+        read,
+        bookmark,
+        ask,
+        'line',
+        send,
+        share,
+        site,
+        {
+          label: feeds?.feeds.find((feed) => feed.id === feedId)?.title ?? t('Feed'),
+          icon: <Rss />,
+          run: () => navigate({ view: 'feed', id: feedId }),
+        },
+      ]}
     />
   )
 }

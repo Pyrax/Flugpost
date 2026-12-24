@@ -56,6 +56,12 @@ export function useAlerts() {
   }, [route.view, route.article, notices, client])
 }
 
+/** How many alerts nobody has seen yet. */
+export function useAlertCount(): number {
+  const { data: notices } = useData('notices.list', { status: 'new' })
+  return notices?.filter(({ kind }) => kind === 'alert').length ?? 0
+}
+
 async function isPushedHere(): Promise<boolean> {
   const worker = await navigator.serviceWorker?.getRegistration()
   return Boolean(await worker?.pushManager?.getSubscription())

@@ -14,6 +14,9 @@ interface Entry {
 const incoming = new Set<Route['view']>(['unread', 'all', 'feed', 'folder', 'alerts'])
 export const isIncoming = (view: Route['view']) => incoming.has(view)
 export const isHome = (view: Route['view']) => view === 'home' || isIncoming(view)
+/** Everything that shows as a list, with the open article beside it. */
+export const isList = (view: Route['view']) =>
+  isIncoming(view) || view === 'bookmarks' || view === 'search'
 
 const listeners = new Set<() => void>()
 let address = location.hash

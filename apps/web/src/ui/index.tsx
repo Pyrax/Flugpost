@@ -1,5 +1,5 @@
 import { messageOf } from '@flugpost/app/data'
-import { t } from '@flugpost/app/language'
+import { number, t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import { ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import {
@@ -80,14 +80,16 @@ export const Spinner = ({ className }: { className?: string }) => (
   <LoaderCircle aria-hidden className={cx('size-[1.1em] animate-spin', className)} />
 )
 
-export function Loading({ label = t('Loading') }: { label?: string }) {
-  return (
-    <div role="status" className="loading">
-      <Spinner />
-      <span>{label}</span>
-    </div>
-  )
-}
+/** The number beside a name, unless there is nothing to count. */
+export const Count = ({ value }: { value: number | undefined }) =>
+  value ? <span className="count">{number(value)}</span> : null
+
+export const Loading = () => (
+  <div role="status" className="loading">
+    <Spinner />
+    <span>{t('Loading')}</span>
+  </div>
+)
 
 export function Empty({
   title,
@@ -298,14 +300,12 @@ export function Choice<Value extends string | number>({
   )
 }
 
-export function Select({ className, children, ...props }: ComponentProps<'select'>) {
-  return (
-    <span className={cx('select', className)}>
-      <select {...props}>{children}</select>
-      <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 size-4" />
-    </span>
-  )
-}
+export const Select = (props: ComponentProps<'select'>) => (
+  <span className="select">
+    <select {...props} />
+    <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 size-4" />
+  </span>
+)
 
 /** A few options that are all visible, such as light, dark and system. */
 export function Segments<Value extends string>({
@@ -449,12 +449,10 @@ const missing = new Set<string>()
 /** A photo from a feed. When it cannot be loaded it disappears instead of showing a broken picture. */
 export function Photo({
   src,
-  alt = '',
   className,
   eager,
 }: {
   src: string | null | undefined
-  alt?: string
   className?: string
   eager?: boolean
 }) {
@@ -463,7 +461,7 @@ export function Photo({
   return (
     <img
       {...soft(photoFrom(src), eager)}
-      alt={alt}
+      alt=""
       referrerPolicy="no-referrer"
       draggable={false}
       className={cx('photo', className)}

@@ -3,8 +3,6 @@ import { neighborOf } from '@flugpost/app/shown'
 import type { Article } from '@flugpost/core'
 import { navigate, readRoute } from '../app/router.ts'
 
-export { rememberPlace, shown } from '@flugpost/app/shown'
-
 export const neighbor = (step: 1 | -1): string | undefined =>
   neighborOf(
     readRoute().article,

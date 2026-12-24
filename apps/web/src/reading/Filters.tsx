@@ -1,7 +1,9 @@
 import { useData } from '@flugpost/app/data'
-import { number, t } from '@flugpost/app/language'
+import { t } from '@flugpost/app/language'
 import { useLayoutEffect, useRef } from 'react'
+import { useAlertCount } from '../app/alerts.ts'
 import { pathOf, type Route } from '../app/router.ts'
+import { Count } from '../ui/index.tsx'
 import { Swipes } from './Swipes.tsx'
 
 /** How far the line was moved. It is the same line above the front page and above a list. */
@@ -13,7 +15,7 @@ let moved = 0
  */
 export function Filters({ route }: { route: Route }) {
   const { data } = useData('feeds.list')
-  const { data: notices } = useData('notices.list', { status: 'new' })
+  const alerts = useAlertCount()
   const line = useRef<HTMLElement>(null)
   const { view, id } = route
   // biome-ignore lint/correctness/useExhaustiveDependencies: another choice may be out of sight
@@ -42,11 +44,7 @@ export function Filters({ route }: { route: Route }) {
     ...(ofFeed && !feed.folderId ? [ofFeed] : []),
     ...folders,
     { to: { view: 'all' }, label: t('All articles') },
-    {
-      to: { view: 'alerts' },
-      label: t('Alerts'),
-      count: notices?.filter(({ kind }) => kind === 'alert').length,
-    },
+    { to: { view: 'alerts' }, label: t('Alerts'), count: alerts },
   ]
   return (
     <nav
@@ -65,7 +63,7 @@ export function Filters({ route }: { route: Route }) {
           aria-current={to.view === view && to.id === id ? 'page' : undefined}
         >
           <span className="truncate">{label}</span>
-          {count ? <span className="count">{number(count)}</span> : null}
+          <Count value={count} />
         </a>
       ))}
     </nav>

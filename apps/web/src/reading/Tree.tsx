@@ -1,12 +1,15 @@
 import { useData } from '@flugpost/app/data'
-import { number, t } from '@flugpost/app/language'
+import { t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { Feed, Output } from '@flugpost/core'
 import { ChevronRight, CircleAlert } from 'lucide-react'
 import { useState } from 'react'
+import { useAlertCount } from '../app/alerts.ts'
 import { pathOf, type Route } from '../app/router.ts'
-import { cx } from '../ui/index.tsx'
+import { Count, cx } from '../ui/index.tsx'
 
+/** Whether the feeds show beside a list. */
+export const treeOpen = store(true, 'tree')
 const closedFolders = store<string[]>([], 'closed-folders')
 const hidesRead = store(false, 'hides-read-feeds')
 
@@ -47,18 +50,14 @@ export const feedsInOrder = ({ folders, feeds }: Output<'feeds.list'>): Feed[] =
   ...feeds.filter(({ folderId }) => !folderId),
 ]
 
-const Count = ({ value }: { value: number }) =>
-  value > 0 ? <span className="count">{number(value)}</span> : null
-
 export function Tree({ route }: { route: Route }) {
   const { data } = useData('feeds.list')
-  const { data: notices } = useData('notices.list', { status: 'new' })
+  const alerts = useAlertCount()
   const closed = closedFolders.use()
   const isShort = hidesRead.use()
   if (!data) return null
   const current = (view: Route['view'], id?: string) =>
     route.view === view && route.id === id ? 'page' : undefined
-  const alerts = notices?.filter(({ kind }) => kind === 'alert').length ?? 0
   const shown = (feeds: Feed[]) =>
     isShort ? feeds.filter(({ id, unread }) => unread > 0 || current('feed', id)) : feeds
 

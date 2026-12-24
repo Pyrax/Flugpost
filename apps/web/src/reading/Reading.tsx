@@ -1,0 +1,67 @@
+import { useData } from '@flugpost/app/data'
+import { t } from '@flugpost/app/language'
+import { shown } from '@flugpost/app/shown'
+import type { Route } from '../app/router.ts'
+import { usePageTitle } from '../app/title.ts'
+import { isAsking } from '../views/Chat.tsx'
+import { ArticleList } from './List.tsx'
+import { type Hero, Reader } from './Reader.tsx'
+import { Tree, treeOpen } from './Tree.tsx'
+
+/** The feeds, a list and the open article, side by side where there is room for them. */
+export function Reading({ route, hero }: { route: Route; hero: Hero }) {
+  const { data } = useData('feeds.list')
+  // The assistant needs the room of the feeds.
+  const isAsked = isAsking.use()
+  const tree = treeOpen.use() && !isAsked
+  const feed = data?.feeds.find(({ id }) => id === route.id)
+  const folder = data?.folders.find(({ id }) => id === route.id)
+  const titles: Partial<Record<Route['view'], string>> = {
+    unread: t('Unread'),
+    all: t('All articles'),
+    alerts: t('Alerts'),
+    bookmarks: t('Bookmarks'),
+    search: t('Search'),
+    feed: feed?.title ?? t('Feed'),
+    folder: folder?.name ?? t('Folder'),
+  }
+  usePageTitle(route.article ? undefined : titles[route.view])
+  return (
+    <div className="reading" data-tree={tree} data-open={Boolean(route.article)}>
+      {tree && (
+        <aside className="pane tree">
+          <div className="pane-scroll px-3 pb-6">
+            <Tree route={route} />
+          </div>
+        </aside>
+      )}
+      <ArticleList
+        key={route.view === 'search' ? 'search' : `${route.view} ${route.id}`}
+        route={route}
+        title={titles[route.view] ?? ''}
+      />
+      {route.article ? (
+        <Reader id={route.article} list={{ view: route.view, id: route.id }} hero={hero} />
+      ) : (
+        <div className="pane article reader-blank">
+          <Hint route={route} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Hint({ route }: { route: Route }) {
+  const { list, ids } = shown.use()
+  const isEmpty = list.view === route.view && list.id === route.id && ids.length === 0
+  return (
+    <p className="hint-keys">
+      {!isEmpty && (
+        <>
+          <kbd className="kbd">j</kbd> {t('opens the first article')}{' '}
+        </>
+      )}
+      <kbd className="kbd">?</kbd> {t('shows all keys')}
+    </p>
+  )
+}
