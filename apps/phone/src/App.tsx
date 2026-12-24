@@ -244,7 +244,7 @@ function Screens() {
   )
 }
 
-const patience = 4000
+const patience = 10_000
 
 /** One object for each screen, so that nothing in it is drawn again without need. */
 const contexts = new Map<number, { isPushed: boolean; key: number }>()
