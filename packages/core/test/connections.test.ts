@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { asGoogleChat, asHtml, asSlack, asTelegram, asText } from '../src/connectors/formats.ts'
-import { httpOver } from '../src/http.ts'
+import { refusal } from '../src/connectors/request.ts'
+import { type HttpResponse, httpOver } from '../src/http.ts'
 import { rss, setup } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
@@ -198,4 +199,45 @@ test('keeps keys and content on their way through redirects', async () => {
   expect(seen.at(-1)).toEqual({ url: 'https://other.example/in', method: 'POST', key: null })
   await expect(send('https://app.example/home', false)).rejects.toThrow('your own network')
   expect((await send('https://app.example/home')).ok).toBe(true)
+})
+
+test('says why a service refused', () => {
+  const said = (status: number, answer: unknown) =>
+    refusal('https://api.example/x', {
+      status,
+      text: typeof answer === 'string' ? answer : JSON.stringify(answer),
+    } as HttpResponse).message
+  const reason = (answer: unknown) => /: (.+)$/.exec(said(400, answer))?.[1]
+  expect(reason({ type: 'error', code: 'x1', message: 'The "Status" column is missing.' })).toBe(
+    'The "Status" column is missing.',
+  )
+  expect(reason({ error: { type: 'mapping', reason: 'No such field' }, status: 400 })).toBe(
+    'No such field',
+  )
+  expect(reason({ text: 'Invalid token', code: 4 })).toBe('Invalid token')
+  expect(reason({ errors: { summary: 'is required' } })).toBe('summary: is required')
+  expect(reason({ errors: [{ detail: 'Too long' }] })).toBe('Too long')
+  expect(reason('no_team')).toBe('no_team')
+  expect(reason('<html><title>Oops</title></html>')).toBeUndefined()
+  expect(said(404, { object: 'error', message: 'Share the page with the integration.' })).toBe(
+    'api.example knows nothing at this address. Check what you entered: Share the page with the integration.',
+  )
+})
+
+test('sends to any other service exactly what was entered', async () => {
+  const address = 'https://ntfy.example/api/items/'
+  const app = await connected({ bookmarks: true }, 'api', {
+    url: address,
+    method: 'POST',
+    body: 'token=abc&message=New article: {title}',
+  })
+  app.pages[address] = 'ok'
+  await app.client.call('feeds.add', { url: feed })
+  await app.work(5)
+  await app.client.call('articles.mark', { ids: [await idOf(app, 'One')], bookmarked: true })
+  await app.work(90)
+  expect(app.requests).toContainEqual({
+    url: address,
+    body: 'token=abc&message=New+article:+One',
+  })
 })

@@ -247,6 +247,32 @@ const remove = command({
   },
 })
 
+const replace = command({
+  summary: 'Change the address of a feed that has moved. Its name, folder and options stay.',
+  effect: 'write',
+  opens: 'url',
+  input: z.object({ id: z.string(), url: website }),
+  async run(context, input) {
+    const { db, userId, now } = context
+    const old = await first<{ title: string | null; folder_id: string | null; options: string }>(
+      db,
+      'SELECT title, folder_id, options FROM subscriptions WHERE user_id = ? AND feed_id = ? AND deleted = 0',
+      [userId, input.id],
+    )
+    if (!old) throw new UserError('This feed is not in your list.')
+    const { id } = await add.run(context, { url: input.url, folderId: old.folder_id })
+    if (id === input.id) return { id }
+    await remove.run(context, { id: input.id })
+    await db.run(
+      `UPDATE subscriptions SET title = coalesce(?, title), folder_id = ?, options = ?, updated_at = ?
+        WHERE user_id = ? AND feed_id = ?`,
+      [old.title, old.folder_id, old.options, now(), userId, id],
+    )
+    context.changed('feeds', 'articles')
+    return { id }
+  },
+})
+
 const restore = command({
   summary: 'Undo unsubscribing from a feed',
   effect: 'write',
@@ -332,10 +358,19 @@ const exportOpml = command({
   async run(context) {
     const { feeds, folders } = await list.run(context, {})
     const names = new Map(folders.map((folder) => [folder.id, folder.name]))
+    // Feeds that moved are passed on with the address where they are now.
+    const now = new Map(
+      (
+        await context.db.all<{ id: string; address: string }>(
+          'SELECT id, fetch_url AS address FROM feeds WHERE fetch_url <> url',
+          [],
+        )
+      ).map(({ id, address }) => [id, address]),
+    )
     return {
       opml: writeOpml(
         feeds.map((feed) => ({
-          url: feed.url,
+          url: now.get(feed.id) ?? feed.url,
           title: feed.title,
           siteUrl: feed.siteUrl ?? undefined,
           folder: feed.folderId ? names.get(feed.folderId) : undefined,
@@ -418,6 +453,7 @@ export const feedCommands = {
   'feeds.add': add,
   'feeds.update': update,
   'feeds.remove': remove,
+  'feeds.replace': replace,
   'feeds.restore': restore,
   'feeds.refresh': refresh,
   'feeds.import': importOpml,

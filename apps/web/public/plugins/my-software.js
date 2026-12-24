@@ -7,7 +7,10 @@ const endings = new Set(
   `api bom cli client common commons core dev impl java js jvm lib libs main parent plugin runtime sdk server starter
   types util utils web`.split(/\s+/),
 )
-/** Packages with these names exist, but in an article the word almost always means something else. */
+/**
+ * Packages with these names exist, but in an article the word almost always means something else.
+ * They count when the article makes it clear, as in "React 19", "Next.js" or "the request package".
+ */
 const everyday = new Set(
   `accept async base body bytes camel chalk check chain click cluster color colors commander concat config connect
   cookie core crypto data date debug delegates depth docs engine errors events express fast flash flow fresh futures
@@ -17,10 +20,12 @@ const everyday = new Set(
   requests resolve retry rich router safe schedule schema scope select send serve session set signal six slash slice
   source split stable stack state statuses stream string style table task template term test text through time token
   tools tree tslib type universal unique update uri url uuid values vary vault version void watch which window words
-  wheel worker wrap wrappers yaml zone`.split(/\s+/),
+  vite wheel worker wrap wrappers yaml zone`.split(/\s+/),
 )
 const technical =
   /CVE-\d|vulnerab|exploit|backdoor|malware|malicious|zero[- ]day|patch|update|release|version|package|librar|open[- ]source|maintainer|framework|schwachstelle|sicherheitslücke|lücke|angriff/i
+const makesClear =
+  /^(?:\d[\d.]*|v\d[\d.]*|package|packages|library|framework|module|crate|gem|paket|bibliothek)$/
 const urgent =
   /CVE-\d|vulnerab|exploit|backdoor|malicious|compromised|supply[- ]chain|zero[- ]day|schwachstelle|sicherheitslücke/i
 
@@ -34,12 +39,12 @@ function key(name) {
   return words.join(' ')
 }
 
-/** Everything that is watched, by the way it is written: { name, versions, places } */
+/** Everything that is watched, by the way it is written, and the names the person does not want to see. */
 function watched() {
   const list = new Map()
   const add = (name, version, place) => {
     const id = key(name)
-    if (id.length < 3 || (!place && id.length < 2)) return
+    if (id.length < (place ? 3 : 1)) return
     const entry = list.get(id) ?? {
       name: id,
       title: place ? id : name,
@@ -62,22 +67,29 @@ function watched() {
     const [, name, version] = /^\s*(.+?)(?:[\s:@]+v?(\d[\w.-]*))?\s*$/.exec(line) ?? []
     if (name) add(name, version)
   }
-  for (const [name, version, place] of flugpost.kept?.parts ?? []) add(name, version, place)
-  const hidden = new Set(flugpost.kept?.hidden)
-  return new Map(
-    [...list].filter(([id, { typed }]) => !hidden.has(id) && (typed || !everyday.has(id))),
-  )
+  for (const { parts } of flugpost.kept?.sources ?? [])
+    for (const [name, versions, places] of parts)
+      for (let index = 0; index < Math.max(versions.length, places.length); index++)
+        add(name, versions[index], places[index] ?? places[0])
+  const always = new Set(flugpost.kept?.always)
+  for (const [id, entry] of list)
+    entry.isEveryday = !entry.typed && everyday.has(id) && !always.has(id)
+  for (const id of flugpost.kept?.hidden ?? []) list.delete(id)
+  return list
 }
 
 /** Looks up every word, and every two and three words in a row. That is quick with any number of names. */
 function matches(list, text) {
   const words = wordsOf(text)
   const found = new Set()
-  for (let index = 0; index < words.length; index++)
+  for (let index = 0; index < words.length; index++) {
+    const [, script] = /^(.+)\.js$/.exec(words[index]) ?? []
+    if (list.has(script)) found.add(list.get(script))
     for (let length = 1; length <= 3; length++) {
       const entry = list.get(words.slice(index, index + length).join(' '))
-      if (entry) found.add(entry)
+      if (entry && (!entry.isEveryday || makesClear.test(words[index + length]))) found.add(entry)
     }
+  }
   const all = [...found]
   // "Spring" says nothing new when "Spring Boot" is there as well.
   return all.filter(
@@ -86,7 +98,7 @@ function matches(list, text) {
   )
 }
 
-const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`
+const count = (number, word, words = `${word}s`) => `${number} ${number === 1 ? word : words}`
 const isAbout = (text) => technical.test(text)
 
 /** Names, versions and the place they are used in, from CycloneDX, SPDX or a package.json. */
@@ -145,8 +157,18 @@ async function readServer(progress) {
   return parts
 }
 
-/** The same name in many projects is kept once for each, but not more often. */
-const unique = (parts) => [...new Map(parts.map((part) => [part.join('\n'), part])).values()]
+/** Each name once, with a few of its versions and places. What a plugin keeps may have a megabyte. */
+function shorten(parts) {
+  const names = new Map()
+  for (const [name, version, place] of parts) {
+    const entry = names.get(name) ?? [name, [], []]
+    names.set(name, entry)
+    if (version && entry[1].length < 4 && !entry[1].includes(version)) entry[1].push(version)
+    if (place && entry[2].length < 4 && !entry[2].includes(place)) entry[2].push(place)
+  }
+  return [...names.values()]
+}
+const room = 900_000
 
 const usage = ({ names, versions, places }) =>
   html`${places.length > 0 ? names.slice(0, 2).join(', ') : ''} ${versions.slice(0, 3).join(', ')}${
@@ -158,6 +180,8 @@ const style = html`<style>
   .mark { padding: 1px 7px; border-radius: 3px; background: var(--raised); font-size: 14px; font-weight: 600; }
   .mark.urgent { background: var(--alert-fill); color: var(--on-alert-fill); }
   .hide { padding: 4px 8px; font-size: 14px; }
+  details { margin-top: 24px; }
+  summary { min-height: 32px; color: var(--muted); cursor: pointer; }
   .panel .row:last-child { border-bottom: 0; }
   form { display: grid; gap: 8px; justify-items: start; margin: 20px 0; }
   form[hidden] { display: none; }
@@ -165,52 +189,59 @@ const style = html`<style>
 </style>`
 
 async function scan(list) {
-  const { articles } = await flugpost.call('articles.list', {
-    since: Date.now() - 30 * day,
-    limit: 200,
-  })
+  const { articles, isCut } = await flugpost.articles({ since: Date.now() - 30 * day }, 5000)
   const hits = []
-  await Promise.all(
-    articles.map(async (article) => {
-      const short = `${article.title}\n${article.excerpt}`
-      let text = short
-      // The name of the software is often only in the text, but loading every text would take long.
-      if (isAbout(short)) {
-        const { content } = await flugpost.call('articles.get', { id: article.id })
-        text += content.replace(/<[^>]+>/g, ' ')
-      }
-      if (!isAbout(text)) return
-      const found = matches(list, text)
-      const inTitle = matches(list, article.title).length > 0
-      if (found.length > 0) hits.push({ article, found, inTitle, isUrgent: urgent.test(text) })
-    }),
-  )
-  return hits.sort(
+  let texts = 0
+  await flugpost.all(articles, async (article) => {
+    const short = `${article.title}\n${article.excerpt}`
+    let text = short
+    // The name of the software is often only in the text, but loading every text would take long.
+    if (isAbout(short) && texts++ < 500) {
+      const { content } = await flugpost.call('articles.get', { id: article.id })
+      text += content.replace(/<[^>]+>/g, ' ')
+    }
+    if (!isAbout(text)) return
+    const found = matches(list, text)
+    const inTitle = matches(list, article.title).length > 0
+    if (found.length > 0) hits.push({ article, found, inTitle, isUrgent: urgent.test(text) })
+  })
+  hits.sort(
     (a, b) =>
       b.isUrgent - a.isUrgent ||
       b.inTitle - a.inTitle ||
       b.article.publishedAt - a.article.publishedAt,
   )
+  return { hits, checked: isCut ? `the newest ${articles.length} articles` : 'the last 30 days' }
 }
+
+/** Names that are left out, each with a button that brings it back. */
+const leftOut = (ids, action, title, text) =>
+  ids.length > 0 &&
+  html`<details>
+    <summary>${title}</summary>
+    <p class="muted">${text}</p>
+    <nav>${ids.slice(0, 200).map((id) => html`<button class="hide" ${action}="${id}">${id}</button>`)}</nav>
+  </details>`
 
 async function page(message = '') {
   const list = watched()
-  const hits = list.size > 0 ? await scan(list) : []
-  const parts = flugpost.kept?.parts ?? []
-  const projects = new Set(parts.map(([, , place]) => place))
+  const { hits, checked } = list.size > 0 ? await scan(list) : { hits: [], checked: '' }
+  const sources = flugpost.kept?.sources ?? []
+  const hidden = flugpost.kept?.hidden ?? []
+  const unclear = [...list.values()].filter(({ isEveryday }) => isEveryday).map(({ name }) => name)
   const main = flugpost.show(html`${style}<h1>My software</h1>
     <p class="muted">
       ${
         list.size === 0
           ? 'Add the software you use, and this page shows the news about it.'
-          : `${count(list.size, 'name')}${projects.size > 0 ? ` from ${projects.size === 1 ? [...projects][0] : `${projects.size} projects`}` : ''}, ${count(hits.length, 'article')} of the last 30 days`
+          : `${count(list.size, 'name')} from ${[flugpost.kept?.typed && 'your list', ...sources.map(({ label }) => label)].filter(Boolean).join(', ')}. ${count(hits.length, 'article')} in ${checked}`
       }
     </p>
     <nav>
-      ${flugpost.kept?.typed ? html`<button data-do="names">Change my list</button>` : ''}
+      ${list.size > 0 ? html`<button data-do="names">${flugpost.kept?.typed ? 'Change my list' : 'Type names'}</button>` : ''}
       <button data-do="file">Add an SBOM file</button>
       ${settings.address && settings.key ? html`<button data-do="server">Load from Dependency-Track</button>` : ''}
-      ${parts.length > 0 ? html`<button data-do="forget">Remove the loaded names</button>` : ''}
+      ${sources.length > 0 ? html`<button data-do="forget">Remove the loaded names</button>` : ''}
     </nav>
     <input type="file" accept=".json,application/json" hidden />
     <form ${list.size > 0 && html`hidden`}>
@@ -237,17 +268,36 @@ async function page(message = '') {
         </div>
         ${found.length === 1 && html`<button class="quiet hide" data-hide="${found[0].name}" title="Never show ${found[0].name} again">Not mine</button>`}
       </div>`,
+    )}
+    ${hits.length > 60 && html`<p class="muted">${hits.length - 60} more are not shown.</p>`}
+    ${leftOut(
+      unclear,
+      html`data-always`,
+      count(unclear.length, 'name that is an everyday word', 'names that are everyday words'),
+      'These count only when an article makes it clear, as in “React 19” or “Next.js”. Choose one to watch the word everywhere.',
+    )}
+    ${leftOut(
+      hidden,
+      html`data-show`,
+      `${count(hidden.length, 'name')} you ignore`,
+      'Choose one to watch it again.',
     )}`)
 
   const field = main.querySelector('input[type="file"]')
   const status = main.querySelector('[role="status"]')
   const add = async (read, label) => {
     try {
-      const fresh = await read()
-      const places = new Set(fresh.map(([, , place]) => place))
-      const kept = parts.filter(([, , place]) => !places.has(place))
-      await flugpost.keep({ ...flugpost.kept, parts: unique([...kept, ...fresh]).slice(0, 12_000) })
-      await page(`${unique(fresh).length} names loaded from ${label}.`)
+      const parts = shorten(await read())
+      const others = sources.filter((source) => source.label !== label)
+      const all = parts.length
+      let size = JSON.stringify([others, parts]).length
+      while (size > room && parts.length > 0) size -= JSON.stringify(parts.pop()).length + 1
+      await flugpost.keep({ ...flugpost.kept, sources: [...others, { label, parts }] })
+      await page(
+        parts.length === all
+          ? `${count(all, 'name')} loaded from ${label}.`
+          : `${parts.length} of ${all} names loaded from ${label}. There is no room for the others.`,
+      )
     } catch (error) {
       status.textContent = error instanceof SyntaxError ? 'This file is not JSON.' : error.message
     }
@@ -271,13 +321,23 @@ async function page(message = '') {
       })
       await page(`“${button.dataset.hide}” is ignored from now on.`)
     }
+    if (button.dataset.show) {
+      const { show: id } = button.dataset
+      await flugpost.keep({ ...flugpost.kept, hidden: hidden.filter((name) => name !== id) })
+      await page(`“${id}” is watched again.`)
+    }
+    if (button.dataset.always) {
+      const { always: id } = button.dataset
+      await flugpost.keep({ ...flugpost.kept, always: [...(flugpost.kept?.always ?? []), id] })
+      await page(`“${id}” is watched everywhere from now on.`)
+    }
     if (button.dataset.do === 'file') field.click()
     if (button.dataset.do === 'names') {
       main.querySelector('form').hidden = false
       main.querySelector('textarea').focus()
     }
     if (button.dataset.do === 'forget') {
-      await flugpost.keep({ ...flugpost.kept, hidden: [], parts: [] })
+      await flugpost.keep({ ...flugpost.kept, sources: [] })
       await page()
     }
     if (button.dataset.do === 'server') {

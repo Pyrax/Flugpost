@@ -10,7 +10,20 @@ const minor = new Set(
   aber alle auch beim dass dem den der des die doch durch eine einem einen einer eines für hier jetzt kann kein
   keine mehr mit nach nicht noch nur ohne oder schon sein sich sind über und unter vom von vor warum was wenn
   werden wieder wird zum zur zwei jahre avec dans des les pour qui sur une aux est pas plus como con del las los
-  para por que`.split(/\s+/),
+  para por que
+  could might must every really actually going goes gets getting look looks looking thing things best better good
+  great week weeks month months today's here's don't won't can't isn't doesn't it's that's what's i'm you're
+  we're they're video watch live update updates news latest report reports says announces announced launches
+  including inside another using used uses users people time times back first second last long high part ways
+  shows show tell tells told being them week's full real right left soon since without within behind across
+  diese dieser dieses diesen diesem jede jeder jedes ihre ihrer ihren ihrem ihnen seine seiner seinen seinem gegen
+  zwischen bereits immer viele vielen mehrere heute gestern morgen neue neuer neues neuen neuem soll sollen sollte
+  will wollen muss müssen könnte könnten darf dürfen macht machen gibt geht kommt kommen steht stehen lässt lassen
+  sagt etwa damit deshalb weil dann wieso weshalb weiter weitere weiteren ohne trotz statt seit während sowie unser
+  unsere euch alles nichts etwas ganz sehr knapp rund prozent millionen milliarden jahr jahren jahres tage tagen
+  uhr deutsche deutschen wohl fast doppelt hatte hatten haben habe hast wurde wurden würde bleibt bleiben
+  cette ces son ses leur leurs mais comment pourquoi entre après avant sans sous selon tout tous toute faut fait
+  este esta estos estas pero como cuando donde sobre entre desde hasta más todo todos`.split(/\s+/),
 )
 
 /** Counts in how many headlines a word stands, not how often it is used. */
@@ -34,10 +47,7 @@ const { feeds } = await flugpost.call('feeds.list')
 const names = new Map(feeds.map(({ id, title }) => [id, title]))
 
 async function show(days) {
-  const { articles } = await flugpost.call('articles.list', {
-    since: Date.now() - days * day,
-    limit: 200,
-  })
+  const { articles, isCut } = await flugpost.articles({ since: Date.now() - days * day }, 3000)
   const words = count(articles)
   const main = flugpost.show(html`
     <style>
@@ -49,7 +59,7 @@ async function show(days) {
       li { margin-top: 6px; }
     </style>
     <h1>Trends</h1>
-    <div class="muted">Words in the headlines of ${articles.length} articles</div>
+    <div class="muted">Words in the headlines of ${isCut ? 'the newest ' : ''}${articles.length} articles</div>
     <nav>${[1, 7, 30].map(
       (option) => html`<button data-days="${option}" aria-pressed="${option === days}">
         ${option === 1 ? 'Today' : `${option} days`}

@@ -75,20 +75,22 @@ flugpost.on('articleAction', async ({ article }) => {
 
 ### The code
 
-| Call                                | What it does                                                                                 |
-| ----------------------------------- | -------------------------------------------------------------------------------------------- |
-| `flugpost.on(hook, run)`            | Listens to `page`, `articlePanel`, `articleAction` or `newArticles`                          |
-| `flugpost.show(html)`               | Fills the page or the panel and returns its element, for example to listen to clicks         |
-| ``flugpost.html`<b>${text}</b>`` `` | Builds HTML. Values are escaped, so a headline can never become code                         |
-| `flugpost.call(command, input)`     | Returns what the command returns                                                             |
-| `flugpost.fetch(url, options)`      | Loads something from a named host: `ok`, `status`, `text` and `json()`. CORS does not matter |
-| `flugpost.keep(value)`              | Keeps something until the next start: anything that fits into JSON, up to one megabyte       |
-| `flugpost.kept`                     | What was kept, or `null`                                                                     |
-| `flugpost.settings`                 | What the person chose                                                                        |
-| `flugpost.copy(text)`               | Copies                                                                                       |
-| `flugpost.save(name, text)`         | Saves a file                                                                                 |
-| `flugpost.open(target)`             | Opens a link, or an article by its id. `<a data-article="…">` does the same                  |
-| `flugpost.toast(text)`              | Shows a short message                                                                        |
+| Call                                | What it does                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `flugpost.on(hook, run)`            | Listens to `page`, `articlePanel`, `articleAction` or `newArticles`                              |
+| `flugpost.show(html)`               | Fills the page or the panel and returns its element, for example to listen to clicks             |
+| ``flugpost.html`<b>${text}</b>`` `` | Builds HTML. Values are escaped, so a headline can never become code                             |
+| `flugpost.call(command, input)`     | Returns what the command returns                                                                 |
+| `flugpost.articles(input, most)`    | Goes through all pages of `articles.list`: `articles`, and `isCut` if there are more than `most` |
+| `flugpost.all(items, run)`          | Like `Promise.all`, eight at a time. What fails is left out                                      |
+| `flugpost.fetch(url, options)`      | Loads something from a named host: `ok`, `status`, `text` and `json()`. CORS does not matter     |
+| `flugpost.keep(value)`              | Keeps something until the next start: anything that fits into JSON, up to one megabyte           |
+| `flugpost.kept`                     | What was kept, or `null`                                                                         |
+| `flugpost.settings`                 | What the person chose                                                                            |
+| `flugpost.copy(text)`               | Copies                                                                                           |
+| `flugpost.save(name, text)`         | Saves a file                                                                                     |
+| `flugpost.open(target)`             | Opens a link, or an article by its id. `<a data-article="…">` does the same                      |
+| `flugpost.toast(text)`              | Shows a short message                                                                            |
 
 `articleAction` receives `{ action, article }`, where `action` is the `id` of the entry. `articlePanel` receives `{ article }`. An article has `id`, `title`, `url`, `excerpt`, `author`, `publishedAt`, `feedTitle`, `lang`, `words`, `tags`, `text` and `markdown`. `newArticles` receives `{ articles }`, up to 50 as `articles.list` returns them: with `title` and `excerpt`, but without the text.
 

@@ -4,7 +4,12 @@ let view = 'bookmarks'
 
 /** One HTML file with a table of contents. Amazon and most e-readers take it as it is. */
 async function build(ids, title) {
-  const articles = await Promise.all(ids.map((id) => flugpost.call('articles.get', { id })))
+  const articles = await flugpost.all(ids, async (id) => {
+    const article = await flugpost.call('articles.get', { id })
+    // Many feeds send only the first lines. The rest comes from the website, if it lets us.
+    if (article.full || article.words >= 120 || !article.url) return article
+    return flugpost.call('articles.loadFull', { id }).catch(() => article)
+  })
   const contents = articles
     .map((article, index) => `<li><a href="#a${index}">${plain(article.title)}</a></li>`)
     .join('')
@@ -41,7 +46,7 @@ async function show() {
             ${articles.map(
               ({ id, title, words }, index) => html`<label>
                 <input type="checkbox" value="${id}" ${index < 20 && html`checked`} />
-                <span>${title} <span class="muted">${Math.max(1, Math.round(words / 220))} min</span></span>
+                <span>${title} <span class="muted">${words < 120 ? '' : `${Math.max(1, Math.round(words / 220))} min`}</span></span>
               </label>`,
             )}
             <button>Make the file</button>

@@ -20,10 +20,12 @@ const shuffle = (list) =>
 
 const [bookmarks, unread] = await Promise.all(
   ['bookmarks', 'unread'].map(async (view) => {
-    const { articles } = await flugpost.call('articles.list', { view, limit: 200 })
+    const { articles } = await flugpost.articles({ view }, 2000)
     return shuffle(articles.filter(({ publishedAt }) => publishedAt < Date.now() - 3 * day))
   }),
 )
+
+let isFirst = true
 
 function show() {
   const picks = [...bookmarks.splice(0, 2), ...unread.splice(0, 3)]
@@ -42,9 +44,14 @@ function show() {
     ${
       picks.length > 0
         ? html`<nav><button>Draw again</button></nav>`
-        : html`<p>That was everything older than three days. Come back in a while.</p>`
+        : html`<p style="margin-top: 20px">${
+            isFirst
+              ? 'Nothing here yet. Bookmarks and unread articles appear once they are older than three days.'
+              : 'That was everything older than three days. Come back in a while.'
+          }</p>`
     }
   `)
+  isFirst = false
   main.onclick = ({ target }) => {
     if (target.closest('nav button')) show()
   }

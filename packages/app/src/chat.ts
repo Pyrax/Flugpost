@@ -152,6 +152,31 @@ const words = (name: string) => {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+/** The same words as in the forms, so that a person knows what they agree to. */
+const fieldNames: Record<string, string> = {
+  kind: 'What to do',
+  terms: 'Words',
+  match: 'How many of the words',
+  fields: 'Where to look',
+  maxPerDay: 'At most each day',
+  question: 'Question to the AI',
+  enabled: 'Switched on',
+  url: 'Address',
+  sort: 'Order',
+}
+const valueNames: Record<string, Record<string, string>> = {
+  kind: { alert: 'Alert you', mute: 'Hide the articles', save: 'Bookmark the articles' },
+  match: { any: 'One is enough', all: 'All of them' },
+}
+const nameOf = (path: string[]) =>
+  path
+    // Only the engine knows this part.
+    .filter((key) => key !== 'spec')
+    .map((key, index, { length }) =>
+      fieldNames[key] && index === length - 1 ? t(fieldNames[key]) : words(key),
+    )
+    .join(', ')
+
 const inWords = (value: unknown): string =>
   Array.isArray(value)
     ? value.map(inWords).join(', ')
@@ -164,15 +189,18 @@ const inWords = (value: unknown): string =>
 /** What exactly would be sent, as pairs of a name and a value instead of code. */
 export function askLines({ input, about = [] }: Pending): [name: string, value: string][] {
   const lines: [string, string][] = []
-  const walk = (value: unknown, path: string) => {
+  const walk = (value: unknown, path: string[]) => {
     if (typeof value === 'object' && value !== null && !Array.isArray(value))
       for (const [key, inner] of Object.entries(value)) {
         // The names of what the ids stand for are already in the question.
-        if (!/^ids?$|Ids?$/.test(key)) walk(inner, path ? `${path}, ${key}` : key)
+        if (!/^ids?$|Ids?$/.test(key)) walk(inner, [...path, key])
       }
-    else if (value !== null) lines.push([words(path), inWords(value)])
+    else if (value !== null && !(Array.isArray(value) && value.length === 0)) {
+      const named = valueNames[path.at(-1) ?? '']?.[String(value)]
+      lines.push([nameOf(path), named ? t(named) : inWords(value)])
+    }
   }
-  walk(input, '')
+  walk(input, [])
   const names: typeof lines = about.length > namesInText ? [[t('All'), about.join(', ')]] : []
   return [...names, ...(lines[0]?.[0] ? lines : [])]
 }

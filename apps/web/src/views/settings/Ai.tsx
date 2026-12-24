@@ -4,6 +4,7 @@ import {
   modelOf,
   type Provider,
   privacyTexts,
+  sharedUse,
   useAiTrouble,
   useConnect,
   useModelChoice,
@@ -68,6 +69,7 @@ export function Ai() {
             {t('Shared by your administrator: {names}', {
               names: ai.shared.connections.map(({ name }) => name).join(', '),
             })}
+            {sharedUse(ai) && <span className="block">{sharedUse(ai)}</span>}
           </p>
         )}
         <Button

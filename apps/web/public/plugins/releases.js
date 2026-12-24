@@ -31,10 +31,7 @@ function read(article) {
 }
 
 flugpost.on('page', async () => {
-  const { articles } = await flugpost.call('articles.list', {
-    since: Date.now() - 60 * 86_400_000,
-    limit: 200,
-  })
+  const { articles, isCut } = await flugpost.articles({ since: Date.now() - 60 * 86_400_000 }, 3000)
   const list = articles.map(read).filter((entry) => entry && (settings.drafts || !entry.isDraft))
   const row = ({ id, title, feed, publishedAt, isBig, isFix }) => html`<div class="row">
     <div>
@@ -51,11 +48,11 @@ flugpost.on('page', async () => {
       .fix { background: var(--alert-fill); color: var(--on-alert-fill); }
     </style>
     <h1>Releases</h1>
-    <div class="muted">New versions of the last 60 days</div>
+    <div class="muted">New versions ${isCut ? `in the newest ${articles.length} articles` : 'of the last 60 days'}</div>
     ${list.map(row)}
     ${
       list.length === 0 &&
-      html`<p style="margin-top: 20px">Follow projects to see their versions here: under Add, choose “GitHub releases” and type a name such as nodejs/node.</p>`
+      html`<p style="margin-top: 20px">Follow projects to see their versions here: in Feeds under Discover, choose GitHub and type a name such as nodejs/node.</p>`
     }
   `)
 })

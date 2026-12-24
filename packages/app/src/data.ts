@@ -151,11 +151,17 @@ export function useMarks() {
       return
     }
   }
+  /** A story that several outlets report on is read once, not once for each of them. */
+  const readStories = (list: Pick<ArticleRow, 'id' | 'others'>[], isRead = true) =>
+    read(
+      list.flatMap(({ id, others }) => [id, ...others.map((other) => other.id)]),
+      isRead,
+    )
   return {
     read,
-    /** A story that several outlets report on is read once, not once for each of them. */
-    readStory: ({ id, others }: Pick<ArticleRow, 'id' | 'others'>, isRead = true) =>
-      read([id, ...others.map((other) => other.id)], isRead),
+    readStories,
+    readStory: (story: Pick<ArticleRow, 'id' | 'others'>, isRead = true) =>
+      readStories([story], isRead),
     async bookmark(id: string, bookmarked: boolean) {
       patchArticles([id], { bookmarked })
       play(bookmarked ? 'save' : 'done')

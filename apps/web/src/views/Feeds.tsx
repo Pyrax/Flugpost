@@ -3,8 +3,11 @@ import { useData, useRun } from '@flugpost/app/data'
 import { useAddFeed, useOpml, useUnsubscribe } from '@flugpost/app/feeds'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
+import { toast } from '@flugpost/app/toast'
 import type { AiChoices, Feed, Folder } from '@flugpost/core'
 import {
+  ArrowDown,
+  ArrowUp,
   CircleAlert,
   Download,
   Ellipsis,
@@ -129,6 +132,13 @@ function YourFeeds() {
   const [dialog, confirm] = useConfirm()
   if (error) return <Problem error={error} />
   if (!data) return <Loading />
+
+  const sort = (id: string, step: -1 | 1) => {
+    const ids = data.folders.map((folder) => folder.id)
+    const at = ids.indexOf(id)
+    ids.splice(at + step, 0, ...ids.splice(at, 1))
+    return run('folders.sort', { ids })
+  }
 
   const words = filter.trim().toLowerCase()
   const broken = data.feeds.filter(({ error }) => error)
@@ -277,6 +287,18 @@ function YourFeeds() {
                 items={[
                   { label: t('Edit'), icon: <Pencil />, run: () => setFolder(entry) },
                   {
+                    label: t('Move up'),
+                    icon: <ArrowUp />,
+                    disabled: entry.id === data.folders[0]?.id,
+                    run: () => void sort(entry.id, -1),
+                  },
+                  {
+                    label: t('Move down'),
+                    icon: <ArrowDown />,
+                    disabled: entry.id === data.folders.at(-1)?.id,
+                    run: () => void sort(entry.id, 1),
+                  },
+                  {
                     label: t('Delete the folder'),
                     icon: <Trash2 />,
                     danger: true,
@@ -389,6 +411,8 @@ function EditFeed({
   onClose: () => void
 }) {
   const run = useRun()
+  const [url, setUrl] = useState(feed.url)
+  const [isMoving, setMoving] = useState(false)
   const title = useDraft(
     feed.title,
     (next) => void run('feeds.update', { id: feed.id, title: next }),
@@ -433,7 +457,32 @@ function EditFeed({
           />
         </div>
         <AiOptions value={feed.options.ai ?? {}} onChange={(ai) => set({ ai })} />
-        <p className="break-all text-muted text-sm">{feed.url}</p>
+        <form
+          className="flex items-end gap-2"
+          onSubmit={async (event) => {
+            event.preventDefault()
+            setMoving(true)
+            const moved = await run('feeds.replace', { id: feed.id, url })
+            setMoving(false)
+            if (moved === false) return
+            toast(t('The address is changed'))
+            onClose()
+          }}
+        >
+          <Field
+            className="flex-1"
+            label={t('Address of the feed')}
+            value={url}
+            spellCheck={false}
+            disabled={Boolean(feed.groupId)}
+            onChange={(event) => setUrl(event.target.value)}
+          />
+          {url.trim() !== feed.url && (
+            <Button look="solid" type="submit" busy={isMoving} disabled={!url.trim()}>
+              {t('Change')}
+            </Button>
+          )}
+        </form>
       </div>
     </Dialog>
   )

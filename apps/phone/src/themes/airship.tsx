@@ -76,7 +76,7 @@ export const airship: PhoneTheme = {
     <view className="flex flex-col">
       {lead.map((lead) => (
         <StoryTap key={lead.id} article={lead} className="flex flex-col">
-          <view style={{ width: '108%', marginLeft: '-4%', marginTop: '-14px' }}>
+          <view style={{ width: '108%', marginLeft: '-4%', marginTop: '2px' }}>
             <Airship photo={lead.imageUrl} />
           </view>
           <view className="flex flex-col px-5 pt-1">

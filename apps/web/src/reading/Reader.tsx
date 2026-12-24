@@ -36,6 +36,7 @@ import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx
 import { Button, cx, Loading, Menu, Photo, Problem, Spinner } from '../ui/index.tsx'
 import { useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
+import { AiText } from './Content.tsx'
 import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor, rememberPlace, shown } from './shown.ts'
 
@@ -305,17 +306,19 @@ function Note({ article }: { article: Article }) {
           </Button>
         </div>
       ) : (
-        <button
-          type="button"
-          className="w-full whitespace-pre-wrap text-start leading-relaxed"
-          title={t('Edit the note')}
-          onClick={() => {
-            setText(article.noteText)
-            noteEditor.set(article.id)
-          }}
-        >
-          {article.noteText}
-        </button>
+        <>
+          <AiText text={article.noteText} />
+          <Button
+            small
+            className="mt-3"
+            onClick={() => {
+              setText(article.noteText)
+              noteEditor.set(article.id)
+            }}
+          >
+            {t('Edit the note')}
+          </Button>
+        </>
       )}
     </section>
   )

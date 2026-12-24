@@ -131,7 +131,7 @@ export function Briefing({ home, scene }: { home: HomeModel; scene?: boolean }) 
         ) : null}
         <Tap
           onTap={() => listenToMarkdown('briefing', t('Briefing'), briefing.content)}
-          className="flex flex-row items-center gap-1.5 py-1.5"
+          className="flex flex-row items-center gap-1.5 py-3"
         >
           <Icon icon={Volume2} color={scene ? 'onScene' : 'muted'} size={15} />
           <text className={cx('text-xs', scene ? 'text-scene-muted' : 'text-muted')}>
@@ -151,14 +151,18 @@ export function Counts({ home, scene }: { home: HomeModel; scene?: boolean }) {
   return (
     <view className="flex flex-row flex-wrap" style={{ columnGap: '1.1rem' }}>
       {news.since ? (
-        <Tap role="link" onTap={() => navigate({ view: 'unread' })} className="py-1">
+        <Tap role="link" onTap={() => navigate({ view: 'unread' })} className="py-2.5">
           <text className={look}>{t('{n} unread', { n: counts.unread })}</text>
         </Tap>
       ) : null}
       {counts.readToday > 0 ? (
-        <text className={cx(look, 'py-1')}>{t('{n} read today', { n: counts.readToday })}</text>
+        <text className={cx(look, 'py-2.5')}>{t('{n} read today', { n: counts.readToday })}</text>
       ) : null}
-      <Tap role="link" onTap={() => navigate({ view: 'feeds', id: 'statistics' })} className="py-1">
+      <Tap
+        role="link"
+        onTap={() => navigate({ view: 'feeds', id: 'statistics' })}
+        className="py-2.5"
+      >
         <text className={look}>
           {plural(counts.feedsToday, '{n} active feed', '{n} active feeds')}
         </text>

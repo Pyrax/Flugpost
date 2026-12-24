@@ -196,6 +196,19 @@
   .button {
     border-radius: 0;
   }
+  /* A line around a cut shape would be cut off, so it goes inside. */
+  .story-lead:focus-visible,
+  .story-stall:focus-visible {
+    outline-offset: -7px;
+  }
+  .story-alert:focus-visible {
+    outline-color: var(--on-alert-fill);
+    outline-offset: -6px;
+  }
+  .button-solid:focus-visible {
+    outline-color: var(--on-accent);
+    outline-offset: -5px;
+  }
   .button-solid {
     clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
   }

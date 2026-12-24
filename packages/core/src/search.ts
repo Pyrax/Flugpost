@@ -2,7 +2,7 @@ import type { Value } from './db.ts'
 
 /** Shown to people and to AIs, so both know what a search can do. */
 export const searchHelp =
-  'Every word must appear. "a phrase", -without, one OR other, title:word, site:heise, author:, tag:, lang:de, folder:, is:unread, is:bookmarked, has:note, after:2026-12-01, before:.'
+  'Every word must appear. "a phrase", -without, one OR other, title:word, site:heise, author:, tag:, lang:de, folder:, is:unread, is:bookmarked, has:note, after:2026-12-01, before:, also after:yesterday or after:week.'
 
 interface Term {
   not: boolean
@@ -29,6 +29,7 @@ const fields = new Set([
 export function readSearch(input: string): Term[][] {
   const groups: Term[][] = []
   let isAlternative = false
+  let isExcluded = false
   for (const [, minus, name, phrase, word] of input.matchAll(
     /(-)?(?:([a-z]+):)?(?:"([^"]*)"|([^\s"]+))/giu,
   )) {
@@ -40,9 +41,13 @@ export function readSearch(input: string): Term[][] {
       isAlternative = groups.length > 0
       continue
     }
+    if (!phrase && !name && word === 'NOT') {
+      isExcluded = true
+      continue
+    }
     if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text)) continue
     const term: Term = {
-      not: Boolean(minus),
+      not: Boolean(minus) || isExcluded,
       text,
       ...(isField ? { field } : {}),
       ...(phrase ? { isPhrase: true } : {}),
@@ -51,8 +56,20 @@ export function readSearch(input: string): Term[][] {
     if (isAlternative && last) last.push(term)
     else groups.push([term])
     isAlternative = false
+    isExcluded = false
   }
   return groups
+}
+
+const days: Record<string, number> = { today: 0, yesterday: 1, week: 7, month: 30, year: 365 }
+
+/** A date such as 2026-12-01, or a word such as yesterday. */
+function dayOf(text: string): number {
+  const back = days[text.toLowerCase()]
+  if (back === undefined) return Date.parse(text)
+  const day = new Date()
+  day.setHours(0, 0, 0, 0)
+  return day.getTime() - back * 86_400_000
 }
 
 const like = (text: string) => text.replace(/[\\%_]/g, '\\$&')
@@ -113,7 +130,7 @@ export function searchSql(input: string, a = 'a', m = 'm'): { sql: string; param
         return /^image|photo/i.test(text) ? `${a}.image_url IS NOT NULL` : `${m}.note IS NOT NULL`
       case 'after':
       case 'before': {
-        const time = Date.parse(text)
+        const time = dayOf(text)
         if (Number.isNaN(time)) return '1 = 1'
         params.push(time)
         return `${a}.published_at ${field === 'after' ? '>=' : '<'} ?`

@@ -7,6 +7,7 @@ import {
   useMarkAll,
   useNewer,
   useRefresh,
+  useSearchHint,
 } from '@flugpost/app/lists'
 import { shown } from '@flugpost/app/shown'
 import type { ArticleRow, Settings } from '@flugpost/core'
@@ -143,7 +144,7 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
   const passed = useReadOnScroll(
     lines,
     settings?.readOnScroll ?? false,
-    (ids) => void marks.read(ids),
+    (passed) => void marks.readStories(passed),
   )
   const toTop = () =>
     lynx
@@ -305,6 +306,7 @@ function NothingHere({ route }: { route: Route }) {
   const { view } = route
   const unread = onlyUnread.use()
   const trouble = useTrouble(route)
+  const hint = useSearchHint(view === 'search' ? route.id : undefined)
   if (trouble && (view === 'all' || view === 'feed')) return trouble
   if (unread && (view === 'feed' || view === 'folder'))
     return (
@@ -349,7 +351,7 @@ function NothingHere({ route }: { route: Route }) {
         </Empty>
       )
     case 'search':
-      return <Empty title={t('Nothing found')} text={t('Try fewer or shorter words.')} />
+      return <Empty title={t('Nothing found')} text={hint ?? t('Try fewer or shorter words.')} />
     default:
       return <Empty title={t('No articles yet')} text={t('This feed has not sent any.')} />
   }
@@ -360,7 +362,7 @@ interface Scrolled {
 }
 
 /** Marks rows as read once they have left the top of the list. */
-function useReadOnScroll(lines: Line[], enabled: boolean, read: (ids: string[]) => void) {
+function useReadOnScroll(lines: Line[], enabled: boolean, read: (passed: ArticleRow[]) => void) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const latest = useRef({ lines, read })
   latest.current = { lines, read }
@@ -372,10 +374,10 @@ function useReadOnScroll(lines: Line[], enabled: boolean, read: (ids: string[]) 
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
       const { lines, read } = latest.current
-      const ids = lines
+      const passed = lines
         .slice(0, first)
-        .flatMap(({ article }) => (article && !article.read ? [article.id] : []))
-      if (ids.length > 0) read(ids)
+        .flatMap(({ article }) => (article && !article.read ? [article] : []))
+      if (passed.length > 0) read(passed)
     }, 600)
   }
 }

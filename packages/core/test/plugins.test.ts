@@ -39,6 +39,9 @@ async function run(
     },
     on: (name: string, listen: (payload: object) => unknown) => hooks.set(name, listen),
     call: async (name: string) => commands[name],
+    articles: async () => commands['articles.list'],
+    all: async (items: unknown[], work: (item: unknown) => unknown) =>
+      (await Promise.all(items.map(work))).filter((result) => result !== undefined),
     fetch: async (url: string) => {
       const found = Object.entries(answers).find(([start]) => url.startsWith(start))?.[1]
       return { ok: found !== undefined, status: found === undefined ? 404 : 200, json: () => found }
@@ -171,7 +174,7 @@ test('plugins show what they promise', async () => {
       },
     },
   )
-  expect(flaw).toContain('CVE-2021-44228 Attacked now Apache Log4j2: Remote code')
+  expect(flaw).toContain('CVE-2021-44228 Known attacks Apache Log4j2: Remote code')
   const alone = await run('vulnerabilities', 'articlePanel', { article })
   expect(alone).toContain('CISA does not answer right now')
   expect(alone).toContain('CVE-2021-44228 No estimate')
@@ -207,10 +210,16 @@ test('news about the software someone uses', async () => {
   const open = (text: string, chosen: object) =>
     run('my-software', 'articlePanel', { article: { ...article, text } }, {}, {}, chosen)
   const kept = {
-    parts: [
-      ['org.apache.logging.log4j/log4j-core', '2.14.1', 'Shop'],
-      ['org.springframework.boot/spring-boot-starter-web', '3.4.0', 'Billing'],
-      ['npm/request', '2.88.2', 'Shop'],
+    sources: [
+      {
+        label: 'Dependency-Track',
+        parts: [
+          ['org.apache.logging.log4j/log4j-core', ['2.14.1'], ['Shop']],
+          ['org.springframework.boot/spring-boot-starter-web', ['3.4.0'], ['Billing']],
+          ['npm/request', ['2.88.2'], ['Shop']],
+          ['next', ['16.0.1'], ['Shop']],
+        ],
+      },
     ],
   }
   expect(await open('A new vulnerability in Log4j puts servers at risk.', { kept })).toBe(
@@ -219,6 +228,10 @@ test('news about the software someone uses', async () => {
   expect(await open('Spring Boot 4 is a big release.', { kept })).toContain('3.4.0 in Billing')
   // Everyday words and articles about something else are no hits.
   expect(await open('The court received a request about a vulnerability.', { kept })).toBe('')
+  // Unless the article makes it clear.
+  expect(await open('A vulnerability in the request package.', { kept })).toContain('2.88.2')
+  expect(await open('Next.js closes a vulnerability.', { kept })).toContain('next 16.0.1 in Shop')
+  expect(await open('A vulnerability in Log4j.', { kept: { ...kept, hidden: ['log4j'] } })).toBe('')
   expect(await open('The log4j statue in the park is made of wood.', { kept })).toBe('')
   const typed = { kept: { typed: 'nginx 1.27\nMicrosoft Exchange' } }
   expect(await open('Microsoft Exchange has a new zero-day.', typed)).toContain(

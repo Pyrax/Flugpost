@@ -1,10 +1,13 @@
 const { html, settings } = flugpost
-const minutesOf = ({ words }) => Math.max(1, Math.round(words / (Number(settings.speed) || 220)))
+/** Many feeds send only the first lines. How long such an article is shows when it is opened. */
+const isTeaser = ({ words }) => words < 120
+const minutesOf = (article) =>
+  isTeaser(article) ? 3 : Math.max(1, Math.round(article.words / (Number(settings.speed) || 220)))
 
 /** Prefers feeds the person opens often, takes two articles of a feed at most, and never repeats a story. */
 async function pick(minutes, skipped) {
   const [{ articles }, { feeds }] = await Promise.all([
-    flugpost.call('articles.list', { view: 'unread', limit: 200 }),
+    flugpost.articles({ view: 'unread' }, 600),
     flugpost.call('stats.reading', { days: 90 }),
   ])
   const interest = new Map(
@@ -14,12 +17,13 @@ async function pick(minutes, skipped) {
   const plan = []
   let left = minutes
   const ranked = articles
-    .filter(({ id, words }) => words >= 120 && !skipped.has(id))
+    .filter(({ id }) => !skipped.has(id))
     .map((article, index) => ({
       article,
       points:
         (interest.get(article.feedId) ?? 0) * 3 -
-        index / articles.length +
+        index / articles.length -
+        (isTeaser(article) ? 0.3 : 0) +
         article.others.length / 4,
     }))
     .sort((a, b) => b.points - a.points)
@@ -53,7 +57,7 @@ async function show(minutes) {
           <a data-article="${article.id}"><strong>${article.title}</strong></a>
           <div class="muted">${names.get(article.feedId)}</div>
         </div>
-        <span class="muted">${minutesOf(article)} min</span>
+        <span class="muted">${isTeaser(article) ? 'Length unknown' : `${minutesOf(article)} min`}</span>
       </div>`,
     )}
     ${

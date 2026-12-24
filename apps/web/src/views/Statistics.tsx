@@ -96,9 +96,9 @@ export function Statistics() {
                         </a>
                       </th>
                       <td>
-                        <span className="flex items-center gap-3">
-                          <span className="w-7 text-end">{number(row.opened)}</span>
-                          <span aria-hidden className="h-2 min-w-0 flex-1">
+                        <span className="flex items-center justify-end gap-3">
+                          <span className="min-w-7 text-end">{number(row.opened)}</span>
+                          <span aria-hidden className="stats-bar h-2 min-w-0 flex-1">
                             <span
                               className="block h-full rounded-[1px] bg-accent"
                               style={{ width: `${(row.opened / mostOpened) * 100}%` }}
@@ -107,9 +107,7 @@ export function Statistics() {
                         </span>
                       </td>
                       <td>{number(row.received)}</td>
-                      <td className="whitespace-nowrap">
-                        {row.seconds > 0 ? duration(row.seconds) : ''}
-                      </td>
+                      <td>{row.seconds > 0 ? duration(row.seconds) : ''}</td>
                     </tr>
                   )
                 })}

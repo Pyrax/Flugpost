@@ -5,12 +5,60 @@ import { type Client, type CommandName, type Plugin, parseContent, toText } from
 import { useEffect, useRef, useState } from 'react'
 import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
-import { Empty, saveFile, toClipboard } from '../ui/index.tsx'
+import { Button, Empty, saveFile, toClipboard } from '../ui/index.tsx'
 
 const pluginColors = [
   ...['bg', 'panel', 'raised', 'ink', 'muted', 'line', 'accent', 'on-accent', 'ai'],
   ...['alert', 'alert-fill', 'on-alert-fill'],
 ]
+
+const asData = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = reject
+    reader.readAsDataURL(blob)
+  })
+
+const fonts = new Map<string, Promise<string>>()
+
+/** The typefaces of the theme as text. The frame of a plugin cannot load files of the app itself. */
+function fontsOf(style: CSSStyleDeclaration): Promise<string> {
+  const names = ['--body', '--head'].map((name) => firstFont(style.getPropertyValue(name)))
+  const key = names.join()
+  const known = fonts.get(key)
+  if (known) return known
+  const faces = [...document.styleSheets].flatMap((sheet) => {
+    try {
+      return [...sheet.cssRules]
+        .filter((rule) => rule instanceof CSSFontFaceRule)
+        .filter(
+          ({ style: face }) =>
+            names.includes(firstFont(face.getPropertyValue('font-family'))) &&
+            !/500|italic/.test(face.getPropertyValue('font-weight') + face.fontStyle) &&
+            /^$|U\+0+-0*FF/i.test(face.getPropertyValue('unicode-range')),
+        )
+        .map((rule) => ({ rule, base: sheet.href ?? document.baseURI }))
+    } catch {
+      return [] // A sheet from another place, such as one of an extension.
+    }
+  })
+  const loading = Promise.all(
+    faces.map(async ({ rule, base }) => {
+      const file = /url\("?([^")]+)/.exec(rule.style.getPropertyValue('src'))?.[1]
+      if (!file) return ''
+      const data = await fetch(new URL(file, base)).then((response) => response.blob())
+      const { style: face } = rule
+      return `@font-face{font-family:${face.getPropertyValue('font-family')};font-weight:${face.getPropertyValue('font-weight') || 400};src:url(${await asData(data)})}`
+    }),
+  ).then(
+    (list) => list.join(''),
+    () => '',
+  )
+  fonts.set(key, loading)
+  return loading
+}
+const firstFont = (list: string) => (list.split(',')[0] ?? '').replace(/["']/g, '').trim()
 
 /**
  * Plugins run in a frame without any rights: no cookies, no storage, no access to this page. The frame allows
@@ -29,6 +77,7 @@ function connect(
   const isReady = new Promise<void>((resolve) => {
     ready = resolve
   })
+  const isShown = place === 'page' || place === 'panel'
   const send = (message: object) => frame.contentWindow?.postMessage(message, '*')
 
   const receive = async (event: MessageEvent) => {
@@ -62,6 +111,9 @@ function connect(
         mode: mode.get(),
         colors,
         font: style.getPropertyValue('--body'),
+        head: style.getPropertyValue('--head'),
+        headWeight: style.getPropertyValue('--head-weight'),
+        fontFaces: isShown ? await fontsOf(style) : '',
       })
     }
     if (message.type === 'started') ready()
@@ -93,6 +145,8 @@ function connect(
       toast(t('Copied'))
     if (message.type === 'save') saveFile(message.name.replace(/[\\/]/g, ' '), message.text)
     if (message.type === 'open') {
+      // An address can carry away what the code has read, so only a click of the person opens one.
+      if (navigator.userActivation?.isActive === false) return
       if (/^https?:\/\//.test(message.target)) open(message.target, '_blank', 'noopener,noreferrer')
       else navigate({ view: 'home', article: message.target })
     }
@@ -202,8 +256,24 @@ export function PluginPage({ id }: { id: string }) {
       frame.remove()
     }
   }, [plugin?.id, plugin?.code, plugin?.values, client, now])
-  if (!plugin) return <Empty title={t('This plugin is not installed')} />
-  return <div ref={box} className="panel size-full overflow-hidden" />
+  if (!plugin)
+    return (
+      <div className="page-fill panel">
+        <Empty
+          title={t('This plugin is not installed')}
+          action={
+            <Button onClick={() => navigate({ view: 'settings', id: 'plugins' })}>
+              {t('Plugins')}
+            </Button>
+          }
+        />
+      </div>
+    )
+  return (
+    <div className="page-fill panel">
+      <div ref={box} className="m-0.5 min-h-0 flex-1" />
+    </div>
+  )
 }
 
 /** The places of plugins below the text of an article. */

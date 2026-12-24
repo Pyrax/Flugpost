@@ -8,6 +8,7 @@ import { pathOf, type Route } from '../app/router.ts'
 import { cx } from '../ui/index.tsx'
 
 const closedFolders = store<string[]>([], 'closed-folders')
+const hidesRead = store(false, 'hides-read-feeds')
 
 /** The icon of a website, or its first letter. */
 export function FeedIcon({
@@ -49,15 +50,17 @@ export const feedsInOrder = ({ folders, feeds }: Output<'feeds.list'>): Feed[] =
 const Count = ({ value }: { value: number }) =>
   value > 0 ? <span className="count">{number(value)}</span> : null
 
-export function Tree({ route, onlyUnread }: { route: Route; onlyUnread?: boolean }) {
+export function Tree({ route }: { route: Route }) {
   const { data } = useData('feeds.list')
   const { data: notices } = useData('notices.list', { status: 'new' })
   const closed = closedFolders.use()
+  const isShort = hidesRead.use()
   if (!data) return null
   const current = (view: Route['view'], id?: string) =>
     route.view === view && route.id === id ? 'page' : undefined
   const alerts = notices?.filter(({ kind }) => kind === 'alert').length ?? 0
-  const shown = (feeds: Feed[]) => (onlyUnread ? feeds.filter(({ unread }) => unread > 0) : feeds)
+  const shown = (feeds: Feed[]) =>
+    isShort ? feeds.filter(({ id, unread }) => unread > 0 || current('feed', id)) : feeds
 
   const link = (feed: Feed, inside = false) => (
     <a
@@ -89,10 +92,20 @@ export function Tree({ route, onlyUnread }: { route: Route; onlyUnread?: boolean
         {t('Alerts')}
         <Count value={alerts} />
       </a>
-      <div className="h-3" />
+      {data.feeds.length > 0 && (
+        <button
+          type="button"
+          aria-pressed={isShort}
+          className="tree-row mt-3 !text-sm"
+          onClick={() => hidesRead.set(!isShort)}
+        >
+          {t(isShort ? 'Show all feeds' : 'Hide feeds without news')}
+        </button>
+      )}
       {data.folders.map((folder) => {
         const feeds = data.feeds.filter(({ folderId }) => folderId === folder.id)
         const isOpen = !closed.includes(folder.id)
+        if (isShort && shown(feeds).length === 0 && !current('folder', folder.id)) return null
         return (
           <div key={folder.id}>
             <div className="relative">

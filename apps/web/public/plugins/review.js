@@ -7,12 +7,11 @@ const link = ({ title, url }) => (url ? `[${title.replace(/([[\]])/g, '\\$1')}](
 
 async function show(days) {
   const since = Date.now() - days * day
-  const { articles } = await flugpost.call('articles.list', { view: 'bookmarks', limit: 200 })
-  // The list knows when an article was published, the article itself when it was saved.
-  const full = await Promise.all(
-    articles.slice(0, 80).map(({ id }) => flugpost.call('articles.get', { id })),
+  const { articles } = await flugpost.articles({ savedSince: since })
+  // Lists come without the text of a note.
+  const saved = await flugpost.all(articles, (article) =>
+    article.note ? flugpost.call('articles.get', { id: article.id }) : article,
   )
-  const saved = full.filter(({ bookmarkedAt }) => bookmarkedAt > since)
   const byFeed = Map.groupBy(saved, (article) => names.get(article.feedId) ?? article.feedTitle)
   const text = [
     `# Reading, ${iso(since)} to ${iso(Date.now())}`,
@@ -23,7 +22,7 @@ async function show(days) {
           [
             `- ${link(article)}`,
             article.excerpt && `  ${article.excerpt}`,
-            ...article.noteText
+            ...(article.noteText ?? '')
               .trim()
               .split('\n')
               .map((line) => line && `  > ${line}`),
@@ -39,7 +38,7 @@ async function show(days) {
       pre { padding: 16px; overflow: auto; background: var(--raised); border-radius: 4px; font: 14px/1.6 ui-monospace, monospace; white-space: pre-wrap; }
     </style>
     <h1>Weekly review</h1>
-    <div class="muted">${saved.length === 1 ? '1 bookmark' : `${saved.length} bookmarks`} with your notes</div>
+    <div class="muted">${saved.length === 1 ? '1 article' : `${saved.length} articles`} with a bookmark or a note</div>
     <nav>${[7, 14, 31].map(
       (option) =>
         html`<button data-days="${option}" aria-pressed="${option === days}">${option} days</button>`,
@@ -47,7 +46,7 @@ async function show(days) {
     ${
       saved.length > 0
         ? html`<nav><button data-do="copy">Copy</button><button data-do="save">Save as a file</button></nav><pre>${text}</pre>`
-        : html`<p>Bookmark articles while you read, and they are collected here.</p>`
+        : html`<p>Bookmark articles or write notes while you read, and they are collected here.</p>`
     }
   `)
   main.onclick = ({ target }) => {

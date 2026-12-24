@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "description": "Puts bookmarks or unread articles into one file for a Kindle, another e-reader or the printer.",
   "author": "Flugpost",
-  "commands": ["articles.list", "articles.get"],
+  "commands": ["articles.list", "articles.get", "articles.loadFull"],
   "hooks": { "page": { "title": "Magazine" } },
   "main": "magazine.js"
 }

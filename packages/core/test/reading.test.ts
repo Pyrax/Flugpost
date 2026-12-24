@@ -361,3 +361,37 @@ test('searches in texts and outlets, with exceptions and filters', async () => {
   expect(await search('folder:code language')).toEqual(['Rust', 'Python'])
   expect(await search('"')).toHaveLength(3)
 })
+
+test('a feed that moved keeps its name, folder and options', async () => {
+  const [from, to] = ['https://old.example/feed', 'https://new.example/feed']
+  const { client } = await setup({
+    [from]: rss('Old', [{ title: 'One' }]),
+    [to]: rss('New', [{ title: 'One' }]),
+  })
+  const { id: folderId } = await client.call('folders.add', { name: 'News' })
+  const { id } = await client.call('feeds.add', { url: from, title: 'Mine', folderId })
+  await client.call('feeds.update', { id, options: { fullText: true } })
+  await client.call('feeds.replace', { id, url: to })
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds).toMatchObject([{ url: to, title: 'Mine', folderId, options: { fullText: true } }])
+})
+
+test('lists what was saved lately, and understands words in a search', async () => {
+  const url = 'https://alpha.example/feed'
+  const { client, engine, pass } = await setup({
+    [url]: rss('Alpha', [{ title: 'openssh critical' }, { title: 'openssh news' }, { title: 'C' }]),
+  })
+  const { id } = await client.call('feeds.add', { url })
+  const list = async (input: object) =>
+    (await client.call('articles.list', input)).articles.map(({ title }) => title)
+  expect(await list({ query: 'openssh NOT critical' })).toEqual(['openssh news'])
+  const { articles } = await client.call('articles.list', {})
+  const idOf = (title: string) => articles.find((article) => article.title === title)?.id ?? ''
+  await client.call('articles.mark', { ids: [idOf('C')], bookmarked: true })
+  pass(60 * 24 * 3)
+  const since = engine.system.now()
+  pass(1)
+  await client.call('articles.note', { id: idOf('openssh news'), text: 'Look at this' })
+  await client.call('feeds.remove', { id })
+  expect(await list({ savedSince: since })).toEqual(['openssh news'])
+})

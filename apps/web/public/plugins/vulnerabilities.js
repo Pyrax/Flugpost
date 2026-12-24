@@ -12,15 +12,24 @@ async function load(url) {
   }
 }
 
+/** FIRST answers for a hundred numbers at a time. */
+async function chances(ids) {
+  const parts = []
+  for (let start = 0; start < ids.length; start += 100) parts.push(ids.slice(start, start + 100))
+  const answers = await flugpost.all(parts, (part) =>
+    load(`https://api.first.org/data/v1/epss?limit=100&cve=${part.join(',')}`),
+  )
+  return answers.length > 0 ? answers.flatMap(({ data }) => data) : undefined
+}
+
 async function rate(ids) {
   if (ids.length === 0) return { rated: [] }
   const found = new Map(ids.map((id) => [id, { id, chance: undefined, attacked: undefined }]))
   const [scores, attacks] = await Promise.all([
-    load(`https://api.first.org/data/v1/epss?limit=100&cve=${ids.slice(0, 100).join(',')}`),
+    chances(ids),
     load('https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json'),
   ])
-  for (const { cve, epss } of scores?.data ?? [])
-    if (found.has(cve)) found.get(cve).chance = Number(epss)
+  for (const { cve, epss } of scores ?? []) if (found.has(cve)) found.get(cve).chance = Number(epss)
   for (const entry of attacks?.vulnerabilities ?? [])
     if (found.has(entry.cveID)) found.get(entry.cveID).attacked = entry
   return {
@@ -41,7 +50,7 @@ const percent = (chance) =>
 const line = ({ id, chance, attacked }, more) => html`<div class="row">
   <div>
     <a href="https://www.cve.org/CVERecord?id=${id}"><strong>${id}</strong></a>
-    ${attacked && html`<strong class="attacked">Attacked now</strong>`}
+    ${attacked && html`<strong class="attacked">Known attacks</strong>`}
     <div class="muted">${attacked ? `${attacked.vendorProject} ${attacked.product}: ${attacked.vulnerabilityName}` : percent(chance)}</div>
     ${more}
   </div>
@@ -89,10 +98,9 @@ flugpost.on('articlePanel', async ({ article }) => {
 
 flugpost.on('page', async () => {
   flugpost.show(html`<h1>Vulnerabilities</h1><p class="muted">Looking them up …</p>`)
-  const { articles } = await flugpost.call('articles.list', {
+  const { articles } = await flugpost.articles({
     query: 'CVE',
     since: Date.now() - 30 * 86_400_000,
-    limit: 200,
   })
   const inArticles = new Map()
   const collect = (article, text) => {
@@ -104,13 +112,11 @@ flugpost.on('page', async () => {
   const unclear = articles.filter(
     (article) => !collect(article, `${article.title} ${article.excerpt}`),
   )
-  await Promise.all(
-    unclear.slice(0, 60).map(async (article) => {
-      const { content } = await flugpost.call('articles.get', { id: article.id })
-      collect(article, content)
-    }),
-  )
-  const { rated, missing } = await rate([...inArticles.keys()].slice(0, 100))
+  await flugpost.all(unclear.slice(0, 300), async (article) => {
+    const { content } = await flugpost.call('articles.get', { id: article.id })
+    collect(article, content)
+  })
+  const { rated, missing } = await rate([...inArticles.keys()].slice(0, 500))
   const attacked = rated.filter((entry) => entry.attacked).length
   flugpost.show(html`${style}<h1>Vulnerabilities</h1>
     <p class="muted">

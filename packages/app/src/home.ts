@@ -125,18 +125,18 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
   }
 }
 
-/** Takes stories for the places of a front page, so none appears twice. */
+/** Takes stories for the places of a front page, so none appears twice, also not from another outlet. */
 export function places(home: HomeModel) {
   const used = new Set<string>()
   const take = (from: ArticleRow[], count: number) => {
     const chosen: ArticleRow[] = []
     for (const article of from) {
       if (chosen.length >= count) break
-      if (used.has(article.id)) continue
-      used.add(article.id)
+      if (used.has(article.storyId)) continue
+      used.add(article.storyId)
       chosen.push(article)
     }
     return chosen
   }
-  return { take, rest: () => home.latest.filter(({ id }) => !used.has(id)) }
+  return { take, rest: () => home.latest.filter(({ storyId }) => !used.has(storyId)) }
 }

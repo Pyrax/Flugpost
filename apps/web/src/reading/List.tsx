@@ -146,7 +146,7 @@ export function ArticleList({
     scroller,
     articles,
     settings?.readOnScroll ?? false,
-    (ids) => void marks.read(ids),
+    (passed) => void marks.readStories(passed),
   )
 
   const showDays = settings && route.view !== 'bookmarks' && route.view !== 'search'
@@ -290,7 +290,7 @@ function useReadOnScroll(
   scroller: React.RefObject<HTMLDivElement | null>,
   articles: ArticleRow[],
   enabled: boolean,
-  read: (ids: string[]) => void,
+  read: (passed: ArticleRow[]) => void,
 ) {
   const latest = useRef({ articles, read })
   latest.current = { articles, read }
@@ -301,13 +301,12 @@ function useReadOnScroll(
     const check = () => {
       timer = undefined
       const top = box.getBoundingClientRect().top
-      const unread = new Set(
-        latest.current.articles.filter(({ read }) => !read).map(({ id }) => id),
+      const unread = new Map(
+        latest.current.articles.filter(({ read }) => !read).map((row) => [row.id, row]),
       )
       const passed = [...box.querySelectorAll<HTMLElement>('.row')]
         .filter((row) => row.getBoundingClientRect().bottom < top)
-        .map((row) => row.dataset.id ?? '')
-        .filter((id) => unread.has(id))
+        .flatMap((row) => unread.get(row.dataset.id ?? '') ?? [])
       if (passed.length > 0) latest.current.read(passed)
     }
     const onScroll = () => {

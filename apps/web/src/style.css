@@ -363,6 +363,8 @@
     background: color-mix(in oklab, var(--raised) 70%, transparent);
   }
   .segment {
+    /* Holds its hidden input. Otherwise that one makes the page longer, and focus scrolls everything away. */
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
@@ -417,7 +419,8 @@
     display: grid;
     grid-template: "top" auto "main" minmax(0, 1fr) "tabs" auto / minmax(0, 1fr);
     height: 100dvh;
-    overflow: hidden;
+    /* Unlike "hidden", this cannot be scrolled by focus either. */
+    overflow: clip;
     padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
   .scene {

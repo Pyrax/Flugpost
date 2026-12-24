@@ -2,7 +2,7 @@ import type { AiRole, Output } from '@flugpost/core'
 import { useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
-import { t } from './language.ts'
+import { number, t } from './language.ts'
 import { toast } from './toast.ts'
 
 export type AiState = Output<'ai.state'>
@@ -161,4 +161,18 @@ export function useAiTrouble(): string | undefined {
   return (
     ai?.trouble && t('The AI could not finish its last task: {problem}', { problem: ai.trouble })
   )
+}
+
+/** How much of the AI of the server this person used, once they have used it or it has a limit. */
+export function sharedUse({ shared, usedShared }: AiState): string | undefined {
+  const limit = shared.monthlyTokens
+  if (shared.connections.length === 0 || (!limit && !usedShared)) return
+  const values = { n: number(usedShared), limit: number(limit) }
+  if (!limit) return t('You used {n} tokens of it this month.', values)
+  return usedShared < limit
+    ? t('You used {n} of your {limit} tokens this month.', values)
+    : t(
+        'Your {limit} tokens for this month are used up. Connect an AI of your own to go on now.',
+        values,
+      )
 }

@@ -13,10 +13,7 @@ const later = (time) => {
 }
 
 async function show(days) {
-  const { articles } = await flugpost.call('articles.list', {
-    since: Date.now() - days * 86_400_000,
-    limit: 200,
-  })
+  const { articles } = await flugpost.articles({ since: Date.now() - days * 86_400_000 }, 3000)
   const stories = new Map()
   for (const article of articles) {
     const reports = new Map()

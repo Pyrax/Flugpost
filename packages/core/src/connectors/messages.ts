@@ -758,17 +758,19 @@ export const more: Connector[] = [
       })
       await request(
         context,
-        at(
-          fill(url, (name) => encodeURIComponent(words[name] ?? '')),
-          '',
-        ),
+        complete(fill(url.trim(), (name) => encodeURIComponent(words[name] ?? ''))),
         {
           method: method as Method,
           headers: {
             ...(body && !/^content-type:/im.test(header) ? { 'Content-Type': type } : {}),
             ...Object.fromEntries(headers),
           },
-          body: method === 'GET' ? undefined : fill(body, (name) => quoted(words[name] ?? '')),
+          body:
+            method === 'GET'
+              ? undefined
+              : fill(isForm(body) ? body.trim().replace(/ /g, '+') : body, (name) =>
+                  quoted(words[name] ?? ''),
+                ),
         },
       )
     },
@@ -797,7 +799,11 @@ type Method = (typeof methods)[number]
 
 const isJson = (body = '') => /^\s*[[{]\s*["{[\]}]/.test(body)
 
-const isForm = (body = '') => /^[\w.[\]-]+=\S*$/.test(body.trim())
+const isForm = (body = '') =>
+  body
+    .trim()
+    .split('&')
+    .every((part) => /^[\w.[\]-]+=.*$/.test(part))
 const linesOf = (text = '') => text.split('\n').filter((line) => line.trim())
 
 /** Replaces words such as {title}. Everything else in braces stays, because JSON has them too. */

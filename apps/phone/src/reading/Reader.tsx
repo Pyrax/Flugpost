@@ -51,6 +51,7 @@ import {
 import { type Item, openSheet } from '../ui/sheet.tsx'
 import { useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
+import { AiText } from './Content.tsx'
 import { useFiles } from './files.ts'
 import { useSendTo } from './SendTo.tsx'
 
@@ -302,7 +303,7 @@ function Note({ article }: { article: Article }) {
           className="flex flex-col gap-1.5"
         >
           <text className="font-strong text-muted text-xs">{t('Your note')}</text>
-          <text className="text-base text-ink leading-normal">{article.noteText}</text>
+          <AiText text={article.noteText} />
         </Tap>
       )}
     </view>

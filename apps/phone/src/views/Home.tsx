@@ -82,6 +82,8 @@ export function Home() {
   const { Scene } = useTheme()
   const refresh = useRefresh(openFeeds)
   const trouble = useTrouble(home)
+  const { data: feeds } = useData('feeds.list')
+  const hasFeeds = (feeds?.feeds.length ?? 0) > 0
   const isEmpty = !isPending && !error && model.latest.length === 0
   return (
     <view className="relative h-full overflow-hidden bg-bg">
@@ -95,13 +97,19 @@ export function Home() {
             {isEmpty && trouble ? trouble : null}
             {isEmpty && !trouble ? (
               <Empty
-                title={t('Nothing here yet')}
-                text={t('Articles appear here as soon as your feeds have some.')}
+                title={t(hasFeeds ? 'Nothing here yet' : 'You have no feeds yet')}
+                text={t(
+                  hasFeeds
+                    ? 'Articles appear here as soon as your feeds have some.'
+                    : 'Follow a few websites, and their new articles appear here.',
+                )}
               >
                 <Button look="solid" onTap={() => navigate({ view: 'feeds', id: 'discover' })}>
                   {t('Discover feeds')}
                 </Button>
-                <Button onTap={() => void refresh()}>{t('Check for new articles')}</Button>
+                {hasFeeds ? (
+                  <Button onTap={() => void refresh()}>{t('Check for new articles')}</Button>
+                ) : null}
               </Empty>
             ) : null}
           </view>

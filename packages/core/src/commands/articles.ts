@@ -148,13 +148,24 @@ const list = command({
       .int()
       .optional()
       .describe('Only articles that arrived here after this time in milliseconds'),
+    savedSince: z
+      .number()
+      .int()
+      .optional()
+      .describe('Only articles with a bookmark or a note from after this time in milliseconds'),
   }),
   async run({ db, userId, now }, input) {
     const { order, mergeStories } = await readSettings(db, userId)
     const oldest = order === 'oldest'
     const filter = where(input)
-    const params: Value[] = [...joinParams(input, userId), userId, ...filter.params]
-    let sql = `SELECT ${columns} FROM articles a ${joins(input)} ${aiJoin} WHERE ${filter.sql}`
+    // What was saved stays, also when the feed is gone.
+    const from = input.savedSince ? { ...input, view: 'bookmarks' as const } : input
+    const params: Value[] = [...joinParams(from, userId), userId, ...filter.params]
+    let sql = `SELECT ${columns} FROM articles a ${joins(from)} ${aiJoin} WHERE ${filter.sql}`
+    if (input.savedSince) {
+      sql += ' AND m.saved_at > ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)'
+      params.push(input.savedSince)
+    }
     if (input.since) {
       sql += ' AND a.published_at > ?'
       params.push(input.since)
@@ -163,7 +174,7 @@ const list = command({
       sql += ' AND a.fetched_at > ?'
       params.push(input.arrivedSince)
     }
-    const merge = mergeStories && !input.feedId && !input.query && input.view !== 'bookmarks'
+    const merge = mergeStories && !input.feedId && !input.query && from.view !== 'bookmarks'
     if (merge) {
       // Show a story once, through its newest article in this list.
       const inner = where(input, 'b', 'n')

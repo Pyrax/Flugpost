@@ -50,7 +50,7 @@ function Prompt({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   return (
     <view className="flex flex-col gap-1.5">
-      <Tap onTap={() => setOpen(!open)} className="flex flex-row items-center gap-1 py-1">
+      <Tap onTap={() => setOpen(!open)} className="flex flex-row items-center gap-1 py-3">
         <text className="font-strong text-muted text-xs">{t('Instructions the AI got')}</text>
         <Icon icon={open ? ChevronUp : ChevronDown} color="muted" size={15} />
       </Tap>
@@ -62,7 +62,7 @@ function Prompt({ text }: { text: string }) {
 }
 
 const Link = ({ children, onTap }: { children: string; onTap: () => void }) => (
-  <Tap onTap={onTap} className="py-1.5 pr-4">
+  <Tap onTap={onTap} className="py-3 pr-4">
     <text className="font-strong text-accent text-sm">{children}</text>
   </Tap>
 )

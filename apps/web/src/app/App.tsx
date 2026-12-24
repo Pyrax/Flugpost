@@ -9,12 +9,13 @@ import {
   useEmptyReason,
   useMarkAll,
   useRefresh,
+  useSearchHint,
 } from '@flugpost/app/lists'
 import { canListen, listenToArticle, pause, speech } from '@flugpost/app/speech'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import { isHeld, type Notice, type Plugin } from '@flugpost/core'
 import { Bell, Blocks, Settings as Gear, MessageCircle, Search } from 'lucide-react'
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
+import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PluginPage, useNewArticleHooks, usePlugins } from '../plugins/host.tsx'
 import { useArticleActions } from '../reading/actions.ts'
@@ -40,28 +41,22 @@ import {
 import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { saveToBrowserFolder } from './folder.ts'
 import { useKeys } from './keys.ts'
+import {
+  Careful,
+  Feeds,
+  loadParts,
+  RuleAboutArticle,
+  SettingsView,
+  Shortcuts,
+  Summaries,
+  Welcome,
+} from './parts.tsx'
 import { platform } from './platform.ts'
 import { goBack, navigate, pathOf, type Route, useReturnToPlace, useRoute } from './router.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle } from './title.ts'
 import './voice.ts'
-
-const Summaries = lazy(() =>
-  import('../views/Summaries.tsx').then((m) => ({ default: m.Summaries })),
-)
-const Feeds = lazy(() => import('../views/Feeds.tsx').then((m) => ({ default: m.Feeds })))
-const SettingsView = lazy(() =>
-  import('../views/settings/index.tsx').then((m) => ({ default: m.SettingsView })),
-)
-const Welcome = lazy(() => import('../views/Welcome.tsx').then((m) => ({ default: m.Welcome })))
-const Shortcuts = lazy(() =>
-  import('../views/settings/More.tsx').then((m) => ({ default: m.Shortcuts })),
-)
-
-const RuleAboutArticle = lazy(() =>
-  import('../views/settings/Rules.tsx').then((m) => ({ default: m.RuleAboutArticle })),
-)
 
 const lists = new Set<Route['view']>([
   'unread',
@@ -157,6 +152,10 @@ function Main({ theme }: { theme: ThemeModule }) {
   useFolderSaving()
   useMoveSound(route)
   useReturnToPlace(route)
+  useEffect(() => {
+    const timer = setTimeout(loadParts, 3000)
+    return () => clearTimeout(timer)
+  }, [])
   const isList = lists.has(route.view)
   const nav = useNav(route).find(({ on }) => on)?.label
   const tab =
@@ -202,21 +201,27 @@ function Main({ theme }: { theme: ThemeModule }) {
       <Scene view={route.view} reading={Boolean(route.article)} />
       <Top route={route} />
       <main className="main" id="main" tabIndex={-1}>
-        <Suspense fallback={<Loading />}>
-          <Screen route={route} theme={theme} />
-        </Suspense>
+        <Careful place={`${route.view} ${route.id} ${route.article}`}>
+          <Suspense fallback={<Loading />}>
+            <Screen route={route} theme={theme} />
+          </Suspense>
+        </Careful>
       </main>
       <Tabs route={route} />
       <SpeechBar />
       <ChatPanel />
       <SendTo />
-      <Suspense>
-        <RuleAboutArticle />
-      </Suspense>
-      <Dialog title={t('Keyboard')} open={help} onClose={() => setHelp(false)} wide>
-        <Suspense fallback={<Loading />}>
-          <Shortcuts />
+      <Careful place="rule">
+        <Suspense>
+          <RuleAboutArticle />
         </Suspense>
+      </Careful>
+      <Dialog title={t('Keyboard')} open={help} onClose={() => setHelp(false)} wide>
+        <Careful place="keyboard">
+          <Suspense fallback={<Loading />}>
+            <Shortcuts />
+          </Suspense>
+        </Careful>
       </Dialog>
       <Toasts />
     </div>
@@ -247,6 +252,8 @@ function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   const { isPending, error, retry, ...home } = useHome()
   const refresh = useRefresh(openFeeds)
   const { isWaiting, broken } = useEmptyReason({ view: 'home' })
+  const { data: feeds } = useData('feeds.list')
+  const hasFeeds = feeds?.feeds.length !== 0
   if (isPending) return <Loading />
   if (error) return <Problem error={error} retry={retry} />
   if (home.latest.length === 0)
@@ -259,17 +266,23 @@ function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
             <Broken broken={broken} />
           ) : (
             <Empty
-              title={t('Nothing here yet')}
+              title={hasFeeds ? t('Nothing here yet') : t('You have no feeds yet')}
               action={
                 <>
                   <Button look="solid" onClick={() => navigate({ view: 'feeds', id: 'discover' })}>
                     {t('Discover feeds')}
                   </Button>
-                  <Button onClick={() => void refresh()}>{t('Check for new articles')}</Button>
+                  {hasFeeds ? (
+                    <Button onClick={() => void refresh()}>{t('Check for new articles')}</Button>
+                  ) : (
+                    <Button onClick={openFeeds}>{t('Add a website')}</Button>
+                  )}
                 </>
               }
             >
-              {t('Articles appear here as soon as your feeds have some.')}
+              {hasFeeds
+                ? t('Articles appear here as soon as your feeds have some.')
+                : t('Choose some, and their articles appear here.')}
             </Empty>
           )}
         </div>
@@ -418,6 +431,7 @@ function SearchBox({ route }: { route: Route }) {
 
 function NothingHere({ route }: { route: Route }) {
   const { isWaiting, broken } = useEmptyReason(route)
+  const hint = useSearchHint(route.view === 'search' ? route.id : undefined)
   const isFiltered = onlyUnread.use()
   const { data } = useData('feeds.list')
   if (data?.feeds.length === 0 && (route.view === 'unread' || route.view === 'all'))
@@ -491,7 +505,7 @@ function NothingHere({ route }: { route: Route }) {
       )
     case 'search':
       return route.id ? (
-        <Empty title={t('Nothing found')}>{t('Try fewer or shorter words.')}</Empty>
+        <Empty title={t('Nothing found')}>{hint ?? t('Try fewer or shorter words.')}</Empty>
       ) : (
         <SearchHelp />
       )

@@ -129,6 +129,18 @@ export function useEmptyReason({ view, id }: Route): {
   }
 }
 
+/** Why a search found nothing, when a part of it cannot match anything. */
+export function useSearchHint(search = ''): string | undefined {
+  const { data } = useData('feeds.list')
+  const [, phrase, word] = /(?:^|\s)folder:(?:"([^"]+)"|(\S+))/i.exec(search) ?? []
+  const name = phrase ?? word
+  if (!data || !name) return
+  const isKnown = data.folders.some((folder) =>
+    folder.name.toLowerCase().includes(name.toLowerCase()),
+  )
+  return isKnown ? undefined : t('There is no folder called “{name}”.', { name })
+}
+
 /** Shown before someone has searched for anything. */
 export const searchExamples: [example: string, meaning: string][] = [
   ['"supply chain"', 'These words next to each other'],
@@ -137,5 +149,5 @@ export const searchExamples: [example: string, meaning: string][] = [
   ['title:election', 'Only in titles'],
   ['site:heise', 'Only from one outlet. Also folder:, author:, tag: and lang:'],
   ['is:bookmarked', 'Also is:unread and has:note'],
-  ['after:2026-12-01', 'Also before:'],
+  ['after:2026-12-01', 'Also before:, and words such as after:yesterday or after:week'],
 ]
