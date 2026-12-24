@@ -40,14 +40,23 @@ export async function prune(system: System): Promise<void> {
   const { db, now } = system
   const time = now()
   const keep = `(ifnull(x.value, 90) + 0)`
+  const isWanted = `(${isKept('s')} OR s.updated_at > ? - ${day})`
+  // Most articles are too new for anyone to lose them. The index knows that without reading the articles, which takes a
+  // phone seconds.
+  const [shortest] = await db.all<{ days: number }>(
+    `SELECT min(iif(${keep} = 0, 36500, ${keep})) AS days FROM (SELECT DISTINCT user_id FROM subscriptions) s
+      LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays'`,
+  )
   const old = `SELECT a.n, a.id, a.published_at AS publishedAt, EXISTS
-      (SELECT 1 FROM subscriptions s WHERE s.feed_id = a.feed_id AND ${isKept('s')}) AS isFollowed FROM articles a
-    WHERE a.n > ? AND NOT EXISTS
+      (SELECT 1 FROM subscriptions s WHERE s.feed_id = a.feed_id AND ${isKept('s')}) AS isFollowed
+    FROM articles a INDEXED BY articles_by_feed
+    WHERE a.n > ? AND (a.published_at <= ? OR a.feed_id NOT IN (SELECT s.feed_id FROM subscriptions s WHERE ${isWanted}))
+    AND NOT EXISTS
       (SELECT 1 FROM marks m WHERE m.article_id = a.id AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL))
     AND NOT EXISTS (SELECT 1 FROM subscriptions s
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays'
-      WHERE s.feed_id = a.feed_id AND (${isKept('s')} OR s.updated_at > ? - ${day}) AND (${keep} = 0 OR a.published_at >
+      WHERE s.feed_id = a.feed_id AND ${isWanted} AND (${keep} = 0 OR a.published_at >
         ? - ${day} * CASE WHEN ifnull(m.read, 0) = 1 OR ifnull(m.muted, 0) = 1 THEN ${keep} ELSE max(365, ${keep}) END
         OR a.published_at >= ifnull((SELECT b.published_at FROM articles b WHERE b.feed_id = a.feed_id
           ORDER BY b.published_at DESC LIMIT 1 OFFSET 9), 0)))
@@ -56,7 +65,7 @@ export async function prune(system: System): Promise<void> {
   let last = 0
   let rows: Old[]
   do {
-    rows = await db.all<Old>(old, [last, time, time])
+    rows = await db.all<Old>(old, [last, time - (shortest?.days ?? 0) * day, time, time, time])
     for (const part of chunk(rows, 30)) {
       const ids = part.map(({ id }) => id)
       const list = marks(ids.length)
