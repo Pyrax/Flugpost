@@ -196,7 +196,7 @@ function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): P
       return `SELECT 'article' AS kind, m.article_id AS id, m.saved_at AS time, 1 AS is_new FROM marks m JOIN articles a ON a.id = m.article_id
         WHERE ${mayLeave('a', 'm.user_id')} AND m.user_id = ? AND m.saved_at > ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
     return `SELECT 'summary' AS kind, id, created_at AS time, 1 AS is_new FROM summaries y
-        WHERE ${mayTell('y', 'y.user_id')} AND user_id = ? AND created_at > ? AND deleted = 0 AND kind <> 'visit'`
+        WHERE ${mayTell('y', 'y.user_id')} AND user_id = ? AND ends_at > ? AND deleted = 0 AND kind <> 'visit'`
   })
   return db.all<Due>(
     `SELECT x.kind, x.id, x.time, ifnull(d.tries, 0) AS tries, d.version IS NOT NULL AS isAgain, ifnull(d.error LIKE '%answered with error 424%', 0) AS wasPartial

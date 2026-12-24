@@ -37,6 +37,7 @@ export interface Summary {
   articles: number
   startsAt: number
   endsAt: number
+  /** When it was written, or later for one that a backup brought back after it was deleted, see sync.ts. */
   createdAt: number
 }
 
@@ -93,7 +94,7 @@ export async function teaseSummary(context: Context): Promise<Teaser | null> {
     context.db,
     `SELECT id, kind, topic, title, substr(content, 1, 2000) AS content, articles, starts_at AS startsAt, ends_at AS endsAt,
       created_at AS createdAt FROM summaries y WHERE user_id = ? AND deleted = 0 AND kind <> 'visit' AND model IS NOT NULL
-      ${context.isForOthers ? `AND ${mayTell('y', 'y.user_id')}` : ''} ORDER BY created_at - (kind = 'topic') * ${day / 2} DESC LIMIT 1`,
+      ${context.isForOthers ? `AND ${mayTell('y', 'y.user_id')}` : ''} ORDER BY ends_at - (kind = 'topic') * ${day / 2} DESC, created_at DESC LIMIT 1`,
     [context.userId],
   )
   if (!row) return null

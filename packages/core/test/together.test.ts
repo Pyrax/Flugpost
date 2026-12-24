@@ -156,6 +156,21 @@ test('an export brings back what was removed after it', async () => {
   expect(await client.call('rules.list', {})).toHaveLength(1)
 })
 
+test('a summary that an export brings back does not take the place of the newest one', async () => {
+  const { engine, client, pass } = await setup(pages())
+  await client.call('feeds.add', { url: feed })
+  const old = await client.call('summaries.create', { period: 'day' })
+  pass(1)
+  const fresh = await client.call('summaries.create', { period: 'day' })
+  await engine.system.db.run("UPDATE summaries SET model = 'large'")
+  const data = await client.call('data.export', {})
+  pass(1)
+  await client.call('summaries.remove', { id: old.id })
+  await client.call('data.import', { data })
+  expect(await client.call('summaries.list', {})).toHaveLength(2)
+  expect(await client.call('summaries.teaser', {})).toMatchObject({ id: fresh.id })
+})
+
 test('bookmarks keep their mark and their whole text on another server', async () => {
   const teaser = { [feed]: rss('Alpha', [{ title: 'One' }, { title: 'Two' }]) }
   const old = await setup({ ...teaser })

@@ -47,7 +47,7 @@ export function factsOf(summary: Summary): string[] {
   return [
     summary.topic ?? t(summaryNames[summary.kind]),
     ...(summary.kind === 'week' || plain(summary.title) === plain(when) ? [] : [when]),
-    ...(summary.kind === 'day' ? [clock(summary.createdAt)] : []),
+    ...(summary.kind === 'day' ? [clock(summary.endsAt)] : []),
     plural(summary.articles, '{n} article', '{n} articles'),
   ]
 }

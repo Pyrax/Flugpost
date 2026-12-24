@@ -263,7 +263,7 @@ function WrittenBy({ summary }: { summary: Summary }) {
       <summary className="cursor-pointer">
         <span className="font-semibold text-ai">{t('Written by AI')}</span>{' '}
         <span className="text-muted">
-          {summary.model}, {longTime(summary.createdAt)}
+          {summary.model}, {longTime(summary.endsAt)}
         </span>
       </summary>
       <p className="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-ui border border-line bg-raised p-3 text-xs leading-relaxed">
