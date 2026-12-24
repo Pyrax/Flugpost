@@ -159,8 +159,9 @@ function termSql(
 }
 
 /**
- * Whoever stores an article also has to tell the index, or a search never finds it. The article has to be there. A
- * "select" would make SQLite write the index to the disk for each article by itself, which takes twice as long.
+ * Whoever stores an article also has to tell the index, or a search never finds it. The text of one that is gone goes to
+ * the number 0, which no article has. A "select" would make SQLite write the index to the disk for each article by
+ * itself, which takes twice as long.
  */
 export const indexStatement = (
   id: string,
@@ -169,7 +170,7 @@ export const indexStatement = (
   text: string,
 ): Statement => ({
   sql: `INSERT OR REPLACE INTO articles_fts (rowid, title, excerpt, content)
-    VALUES ((SELECT n FROM articles WHERE id = ?), ?, ?, ?)`,
+    VALUES (ifnull((SELECT n FROM articles WHERE id = ?), 0), ?, ?, ?)`,
   params: [id, title, excerpt, text.slice(0, 50_000)],
 })
 

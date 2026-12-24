@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { mayOpen } from '../src/http.ts'
 import { readOpml } from '../src/opml.ts'
+import { openNodeDb } from '../src/sqlite-node.ts'
 import { topicsOf } from '../src/stories.ts'
 import { hasTimes, rss, setup, start } from './setup.ts'
 
@@ -255,9 +256,8 @@ test('keeps the names that people gave their feeds in another reader', async () 
 })
 
 test('tells how many feeds were visited while someone waits', async () => {
-  const { client, pages: web, pass } = await setup(pages())
+  const { client, pass } = await setup(pages())
   for (const url of [alpha, beta]) await client.call('feeds.add', { url })
-  web[beta] = `${web[beta]} `
   pass(5)
   const seen: string[] = []
   client.subscribe((event) => {
@@ -265,6 +265,41 @@ test('tells how many feeds were visited while someone waits', async () => {
   })
   await client.call('feeds.refresh', {})
   expect(seen).toEqual(['1/2', '2/2'])
+})
+
+test('reads a file that did not change only when something else did', async () => {
+  const logo = '<image><url>https://alpha.example/logo.png</url></image>'
+  const many = Array.from({ length: 30 }, (_, index) => ({
+    title: `Story ${index}`,
+    age: (index + 1) * 480,
+  }))
+  const db = openNodeDb(':memory:')
+  const web = { [alpha]: rss('Alpha', many, logo) }
+  const { client, engine, pass } = await setup(web, {}, undefined, db)
+  await client.call('feeds.add', { url: alpha })
+  const visit = async () => {
+    pass(24 * 60)
+    await engine.tick()
+    return (await client.call('articles.list', { limit: 200 })).articles.map(({ title }) => title)
+  }
+  // A visit that reads the file corrects this title again.
+  const spoil = () => db.run("UPDATE articles SET title = 'Spoiled' WHERE title = 'Story 0'")
+  await spoil()
+  expect(await visit()).toContain('Spoiled')
+
+  await client.call('settings.update', { keepDays: 100 })
+  await engine.prune()
+  const left = await visit()
+  expect(left.length).toBeLessThan(30)
+  expect(left).not.toContain('Spoiled')
+  await spoil()
+  expect(await visit()).toContain('Spoiled')
+
+  // The older ones are still in the file.
+  await client.call('settings.update', { keepDays: 0 })
+  const all = await visit()
+  expect(all).toHaveLength(30)
+  expect(all).not.toContain('Spoiled')
 })
 
 test('suggests words of a headline for a rule', () => {

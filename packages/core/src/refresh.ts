@@ -6,8 +6,9 @@ import { isPage, readCalmly } from './feed/page.ts'
 import { type ParsedFeed, shortTitle } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
 import { sourceOf } from './feed/sources.ts'
-import { type HttpResponse, isAtHome, isOpenRss, mayOpen, wantsFeed } from './http.ts'
+import { type HttpResponse, isAtHome, isOpenRss, mayOpen, userAgent, wantsFeed } from './http.ts'
 import { hashId } from './id.ts'
+import { longestKeep } from './prune.ts'
 import { sentDays } from './snapshot.ts'
 import { compareArticles, type Round, storeArticles } from './storing.ts'
 
@@ -171,9 +172,15 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
     const response = await http(feed.fetch_url, { headers })
     if (!isAtHome(feed.url)) desk.isOnline = true
-    // Many websites send the same file again instead of saying that nothing is new.
-    const print = response.ok ? hashId(response.text) : feed.print
-    if (response.status === 304 || (response.ok && print === feed.print)) {
+    // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
+    // the days that articles are kept, and on this version of the app.
+    desk.round.keepDays ??= longestKeep(db)
+    const print = response.ok
+      ? hashId(`${userAgent} ${await desk.round.keepDays} ${response.text}`)
+      : feed.print
+    // A page without dates always counts as new, and an icon that was not found is looked for again.
+    const isSame = response.ok && print === feed.print && feed.icon_url && !isPage(feed.url)
+    if (response.status === 304 || isSame) {
       const readers = await readersOf(db, feed.id)
       await db.batch([visitStatement(feed, response, undefined, readers, now())])
       return 0
@@ -307,10 +314,11 @@ function visitStatement(
       icon_url = coalesce(icon_url, ?), lang = coalesce(?, lang) WHERE id = ?`,
     params: [
       now,
-      now + pause(latest, now, Math.min(...wishes, 1440), ttl ?? 0),
+      now + pause(latest, now, Math.min(...wishes, 1440), (response.status !== 304 && ttl) || 0),
       response.headers.get('etag') ?? feed.etag,
       response.headers.get('last-modified') ?? feed.last_modified,
-      feed.print,
+      // The new address may change what links in the file mean.
+      response.movedTo ? null : feed.print,
       ttl ?? null,
       latest || null,
       response.movedTo ?? feed.fetch_url,

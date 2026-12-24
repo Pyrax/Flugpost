@@ -51,6 +51,11 @@ export async function prune(system: System): Promise<void> {
           sql: 'INSERT OR IGNORE INTO gone (id, published_at) VALUES (?, ?)',
           params: [id, publishedAt],
         })),
+        // The next visit has to look which of them the file still has.
+        {
+          sql: `UPDATE feeds SET print = NULL WHERE id IN (SELECT feed_id FROM articles WHERE id IN (${list}))`,
+          params: ids,
+        },
         {
           sql: `DELETE FROM articles_fts WHERE rowid IN (SELECT rowid FROM articles WHERE id IN (${list}))`,
           params: ids,

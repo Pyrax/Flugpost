@@ -206,7 +206,7 @@ function markStatements(userId: string, all: Snapshot['marks'], restores: boolea
       bookmarkedAt !== null || note !== null ? now : null,
     ],
   )
-  // A person has tens of thousands of them, so many go in one statement. Notes can be long, and D1 takes only 2 MB.
+  // A person has tens of thousands of them, so many go in one statement. Notes can be long, and Cloudflare takes only 2 MB.
   const [noted = [], others = []] = [true, false].map((has) =>
     rows.filter((row) => (row[6] !== null) === has),
   )
