@@ -720,6 +720,40 @@ test('each mute rule looks only where it should', async () => {
   expect(articles.map(({ title }) => title)).toEqual(['Rocket'])
 })
 
+test('a mute rule finds each way to write its words in articles that are already here', async () => {
+  const titles = [
+    'A train is late',
+    'Trainers wanted',
+    'New cities',
+    'ÄRZTE streiken',
+    'Learn C++ now',
+    'Learn C now',
+    'Climate Change report',
+    'The climate will change',
+    'Notes _of_ a 100% day',
+  ]
+  const { client } = await setup({
+    [alpha]: rss(
+      'Alpha',
+      titles.map((title) => ({ title })),
+    ),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const find = async (...terms: string[]) => {
+    const rule = { kind: 'mute', name: 'Rule', spec: { terms } } as const
+    const { id } = await client.call('rules.save', rule)
+    const { articles } = await client.call('articles.list', {})
+    await client.call('rules.remove', { id })
+    const left = articles.map(({ title }) => title)
+    return titles.filter((title) => !left.includes(title))
+  }
+  expect(await find('trains', 'city')).toEqual(['A train is late', 'New cities'])
+  expect(await find('ärzte')).toEqual(['ÄRZTE streiken'])
+  expect(await find('c++')).toEqual(['Learn C++ now'])
+  expect(await find('climate change')).toEqual(['Climate Change report'])
+  expect(await find('"quoted"', '100% day')).toEqual(['Notes _of_ a 100% day'])
+})
+
 test('never hides or removes what someone keeps, and keeps unread articles for a year', async () => {
   const feed = 'https://alpha.example/feed'
   const many = Array.from({ length: 30 }, (_, index) => ({
