@@ -4,13 +4,14 @@ import { ask } from '../ai/ask.ts'
 import {
   type AiConfig,
   type AiRole,
+  assertMine,
   type Connection,
   readConfig,
   readShared,
   writeConfig,
 } from '../ai/connections.ts'
 import { isOfPhone } from '../ai/device.ts'
-import { listModels, usual } from '../ai/models.ts'
+import { listModels, noList, usual } from '../ai/models.ts'
 import { type Provider, providerOf, providers } from '../ai/providers.ts'
 import { isWrittenIn, type Rewritten, rewriteArticle } from '../ai/rewrite.ts'
 import { restOf, translationFor } from '../ai/translate.ts'
@@ -29,12 +30,19 @@ const roles = z.enum(['texts', 'chat', 'decisions'])
 const configOf = (context: Context, shared: boolean) =>
   shared ? readShared(context) : readConfig(context, context.userId)
 
+/** Two connections of the same service are told apart by a number. */
+function nameIn(connections: Connection[], { id, name }: Connection): string {
+  const at = connections.filter((entry) => entry.name === name).findIndex((one) => one.id === id)
+  return at > 0 ? `${name} ${at + 1}` : name
+}
+
 /** Connections as interfaces see them. A key never leaves the engine again. */
 const publicView = (config: AiConfig) => ({
   roles: config.roles,
   monthlyTokens: config.monthlyTokens ?? 0,
   connections: config.connections.map(({ key, ...connection }) => ({
     ...connection,
+    name: nameIn(config.connections, connection),
     hasKey: Boolean(key),
     /** The AI of the phone itself, see ai.device. */
     isDevice: isOfPhone(connection),
@@ -106,80 +114,142 @@ function addressOf(provider: Provider, typed?: string, account = ''): string | u
     : typed
 }
 
+const connecting = z.object({
+  id: z
+    .string()
+    .optional()
+    .describe('The connection to change. It keeps its jobs, and whatever is left out here'),
+  provider: z.string(),
+  name: z.string().trim().max(60).optional(),
+  baseUrl: webAddress.optional(),
+  account: z
+    .string()
+    .max(500)
+    .optional()
+    .describe('Cloudflare only: the account ID, or an address of the dashboard that contains it'),
+  key: z
+    .string()
+    .trim()
+    .max(500)
+    // Examples show the key with this word in front.
+    .transform((key) => key.replace(/^Bearer\s+/i, ''))
+    .optional(),
+  model: z
+    .string()
+    .trim()
+    .max(200)
+    .optional()
+    .describe('The name of a model, for a service that does not list what it has'),
+  shared: z
+    .boolean()
+    .default(false)
+    .describe('Administrators only: everyone on this server may use it'),
+})
+
+/** The connection as someone typed it. What they left out stays as it was in `old`. */
+function connectionOf(
+  context: Context,
+  provider: Provider,
+  { account, shared: _, ...typed }: z.output<typeof connecting>,
+  old?: Connection,
+): Connection {
+  const isSame = old && !typed.baseUrl && !account
+  const baseUrl = isSame ? old.baseUrl : addressOf(provider, typed.baseUrl, account)
+  const key = typed.key || old?.key
+  if (provider.keyUrl && !key) throw new UserError('Enter the API key.')
+  // Several services of one's own are told apart by their address.
+  const usualName = provider.id === 'custom' && baseUrl ? new URL(baseUrl).host : provider.name
+  return {
+    id: old?.id ?? newId(context.now()),
+    provider: provider.id,
+    name: typed.name || (old?.baseUrl === baseUrl && old?.name) || usualName,
+    baseUrl,
+    key,
+    model: (typed.model ?? old?.model) || undefined,
+  }
+}
+
+/** Finds out whether a connection works, and which models it has. */
+async function tryConnection(context: Context, provider: Provider, connection: Connection) {
+  const models = await listModels(context, provider, connection)
+  if (provider.privacy === 'local' && models.length === 0)
+    throw new UserError(`${provider.name} has no model yet that can write. Load one in it first.`)
+  if (provider.id === 'custom' && models.length === 0) throw new UserError(noList)
+  if (provider.kind !== 'program' && !connection.model) return models
+  const model = connection.model ?? (provider.id === 'claude-code' ? 'haiku' : '')
+  await ask(
+    context,
+    { provider, connection, model },
+    {
+      system: 'Answer with one word.',
+      messages: [{ role: 'user', text: 'Say ready.' }],
+      maxTokens: 20,
+    },
+  )
+  return models
+}
+
+/** Adds a connection. It gets the jobs that nothing does yet. */
+function withConnection(
+  config: AiConfig,
+  provider: Provider,
+  connection: Connection,
+  models: string[],
+): AiConfig {
+  const pick = (role: AiRole) => ({
+    connection: connection.id,
+    model: connection.model ?? usual(provider, models, role),
+  })
+  const { texts, chat, decisions } = config.roles
+  const isPhone = config.connections.some(
+    (entry) => entry.id === texts?.connection && isOfPhone(entry),
+  )
+  return {
+    ...config,
+    connections: [...config.connections, connection],
+    roles: {
+      texts: texts ?? pick('texts'),
+      chat: chat ?? pick('chat'),
+      // Decision models cost money at some services, so a free setup is not changed without asking.
+      decisions:
+        decisions ??
+        (provider.decisions && provider.id !== 'openrouter' ? pick('decisions') : undefined),
+    },
+    textsWithoutPhone: config.textsWithoutPhone ?? (isPhone ? pick('texts') : undefined),
+  }
+}
+
 const addConnection = command({
-  summary: 'Connect an AI service or an AI program on this computer',
+  summary:
+    'Connect an AI service or an AI program on this computer, or change the key or address of one',
   effect: 'write',
   access: 'person',
-  input: z.object({
-    provider: z.string(),
-    name: z.string().trim().max(60).optional(),
-    baseUrl: webAddress.optional(),
-    account: z
-      .string()
-      .max(500)
-      .optional()
-      .describe('Cloudflare only: the account ID, or an address of the dashboard that contains it'),
-    key: z
-      .string()
-      .trim()
-      .max(500)
-      // Examples show the key with this word in front.
-      .transform((key) => key.replace(/^Bearer\s+/i, ''))
-      .optional(),
-    shared: z
-      .boolean()
-      .default(false)
-      .describe('Administrators only: everyone on this server may use it'),
-  }),
-  async run(context, { shared, account, ...input }) {
-    const provider = available(context).find(({ id }) => id === input.provider)
-    if (!provider) throw new UserError('This AI is not available here.')
+  input: connecting,
+  async run(context, input) {
+    const { shared, id } = input
+    // Otherwise, someone could send the key that everyone uses to an address of their own.
+    assertMine(context, shared)
+    const old = (await configOf(context, shared)).connections.find((entry) => entry.id === id)
+    if (id && !old) throw new UserError('This connection no longer exists.', 404)
+    const provider = available(context).find((entry) => entry.id === input.provider)
+    if (!provider || (old && old.provider !== provider.id))
+      throw new UserError('This AI is not available here.')
     if (shared && provider.kind === 'program')
       throw new UserError('A program is only for administrators and cannot be shared.')
-    const baseUrl = addressOf(provider, input.baseUrl, account)
-    if (provider.keyUrl && !input.key) throw new UserError('Enter the API key.')
-    const connection: Connection = {
-      ...input,
-      ...(baseUrl ? { baseUrl } : {}),
-      id: newId(context.now()),
-      // Several services of one's own are told apart by their address.
-      name:
-        input.name || (provider.id === 'custom' && baseUrl ? new URL(baseUrl).host : provider.name),
-    }
-    const models = await listModels(context, provider, connection)
-    if (provider.privacy === 'local' && models.length === 0)
-      throw new UserError(`${provider.name} has no model yet that can write. Load one in it first.`)
-    if (provider.kind === 'program') await tryOut(context, provider, connection)
+    const connection = connectionOf(context, provider, input, old)
+    const models = await tryConnection(context, provider, connection)
     const config = await configOf(context, shared)
-    const pick = (role: AiRole) => ({
-      connection: connection.id,
-      model: usual(provider, models, role),
-    })
-    const { texts } = config.roles
-    const isPhone = config.connections.some(
-      (entry) => entry.id === texts?.connection && isOfPhone(entry),
-    )
-    await writeConfig(
-      context,
-      {
-        ...config,
-        // Someone pays for what everyone uses, so it starts with a limit.
-        monthlyTokens: config.monthlyTokens ?? (shared ? 1_000_000 : undefined),
-        connections: [...config.connections, connection],
-        roles: {
-          texts: texts ?? pick('texts'),
-          chat: config.roles.chat ?? pick('chat'),
-          // Decision models cost money at some services, so a free setup is not changed without asking.
-          decisions:
-            config.roles.decisions ??
-            (provider.decisions && provider.id !== 'openrouter' ? pick('decisions') : undefined),
-        },
-        textsWithoutPhone: config.textsWithoutPhone ?? (isPhone ? pick('texts') : undefined),
-      },
-      shared,
-    )
+    const next = old
+      ? {
+          ...config,
+          connections: config.connections.map((entry) => (entry.id === id ? connection : entry)),
+        }
+      : withConnection(config, provider, connection, models)
+    // Someone pays for what everyone uses, so it starts with a limit.
+    next.monthlyTokens ??= shared ? 1_000_000 : undefined
+    await writeConfig(context, next, shared)
     await forgetTrouble(context)
-    return { id: connection.id, name: connection.name, models }
+    return { id: connection.id, name: nameIn(next.connections, connection), models }
   },
 })
 
@@ -189,18 +259,6 @@ export async function forgetTrouble({ db, userId, now, changed }: Context) {
     ['ai', 'summaries'].map((step) => writeValue(userId, troubleKey(step), null, now())),
   )
   changed('ai')
-}
-
-async function tryOut(context: Context, provider: Provider, connection: Connection) {
-  await ask(
-    context,
-    { provider, connection, model: provider.id === 'claude-code' ? 'haiku' : '' },
-    {
-      system: 'Answer with one word.',
-      messages: [{ role: 'user', text: 'Say ready.' }],
-      maxTokens: 20,
-    },
-  )
 }
 
 const removeConnection = command({

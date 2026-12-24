@@ -92,7 +92,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'ai',
     'AI',
-    '**Connect an AI**. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** is set from the start, **Always** rewrites every title, **Never** leaves them as they are), **Briefing on Home**, short summaries, other languages (**Translate titles and summaries into**, and with **Translate whole articles too**, off at the start, also the whole text as soon as someone opens the article), **Your instructions** and a limit for each month.',
+    '**Connect an AI**, whose three dots later change its key. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** from the start, or **Always** for every title, or **Never**), **Briefing on Home**, short summaries, other languages (**Translate titles and summaries into**, and with **Translate whole articles too**, off at the start, also the whole text as soon as someone opens the article), **Your instructions** and a limit for each month.',
   ],
   [
     'connections',
