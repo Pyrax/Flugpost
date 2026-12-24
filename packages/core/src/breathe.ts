@@ -28,3 +28,11 @@ export async function collect<T>(steps: Iterable<T>): Promise<T[]> {
   }
   return all
 }
+
+/** Works through a list, several at a time. More can join it in the meantime. */
+export async function sideBySide(list: (() => Promise<unknown>)[], workers: number): Promise<void> {
+  const worker = async () => {
+    for (let work = list.shift(); work; work = list.shift()) await work()
+  }
+  await Promise.all(Array.from({ length: workers }, worker))
+}
