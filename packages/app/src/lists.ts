@@ -69,6 +69,7 @@ export function useRefresh(showBroken?: () => void) {
     await Promise.all([
       queries.invalidateQueries({ queryKey: ['articles.list'] }),
       queries.invalidateQueries({ queryKey: ['articles.top'] }),
+      queries.invalidateQueries({ queryKey: ['articles.sections'] }),
     ])
     const { added, broken } = result
     const count = id

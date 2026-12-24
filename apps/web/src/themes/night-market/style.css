@@ -115,8 +115,12 @@
     border-radius: 0;
 
     &::before,
-    > .window-frame {
+    > .window-frame,
+    > .story-text {
       --c: calc(var(--cut) - 0.6 * var(--b));
+    }
+    &::before,
+    > .window-frame {
       position: absolute;
       inset: var(--b);
       z-index: -1;
@@ -127,17 +131,18 @@
     }
   }
   .row .photo,
-  .story-small .photo,
+  :is(.story-small, .story-brief) .photo,
   .button-solid {
     --c: 9px;
   }
   :is(.cut, .pane, .page-panel, .page-fill, .story-lead, .story-stall),
   :is(.cut, .pane, .page-panel, .page-fill, .story-lead, .story-stall)::before,
   .story-lead .window-frame,
+  .story-lead .story-text,
   .story-alert,
   .hero-cut,
   .row .photo,
-  .story-small .photo,
+  :is(.story-small, .story-brief) .photo,
   .button-solid {
     clip-path: polygon(
       0 0,
@@ -345,6 +350,13 @@
   }
   .story-small .story-title {
     font-size: 1.0313rem;
+  }
+  .sections {
+    gap: clamp(14px, 1.7vw, 26px);
+    margin-top: clamp(14px, 1.7vw, 26px);
+  }
+  .section {
+    padding: 1.3rem 1.55rem 0.9rem;
   }
   .market-rest {
     display: grid;

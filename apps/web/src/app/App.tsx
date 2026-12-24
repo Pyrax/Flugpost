@@ -1,5 +1,6 @@
 import { useChatEvents } from '@flugpost/app/chat'
 import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
+import { editedFolder } from '@flugpost/app/folders'
 import { checkHome, isOnHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
@@ -30,6 +31,7 @@ import { Tabs, Top } from './Nav.tsx'
 import {
   Careful,
   Feeds,
+  FolderDialog,
   loadParts,
   RuleAboutArticle,
   SettingsView,
@@ -213,6 +215,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useMoveSound(route)
   useReturnToPlace(route)
   const isRule = Boolean(ruleAbout.use())
+  const isFolder = Boolean(editedFolder.use())
   useEffect(() => {
     const timer = setTimeout(loadParts, 3000)
     return () => clearTimeout(timer)
@@ -268,6 +271,13 @@ function Main({ theme }: { theme: ThemeModule }) {
         <Careful place="rule">
           <Suspense>
             <RuleAboutArticle />
+          </Suspense>
+        </Careful>
+      )}
+      {isFolder && (
+        <Careful place="folder">
+          <Suspense>
+            <FolderDialog />
           </Suspense>
         </Careful>
       )}

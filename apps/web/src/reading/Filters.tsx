@@ -1,5 +1,7 @@
 import { useData } from '@flugpost/app/data'
+import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
+import { FolderPlus } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { useAlertCount } from '../app/alerts.ts'
 import { pathOf, type Route } from '../app/router.ts'
@@ -66,6 +68,11 @@ export function Filters({ route }: { route: Route }) {
           <Count value={count} />
         </a>
       ))}
+      {data && data.feeds.length > 0 && (
+        <button type="button" className="filter filter-new" onClick={() => editedFolder.set({})}>
+          <FolderPlus className="size-4" /> {t('New folder')}
+        </button>
+      )}
     </nav>
   )
 }

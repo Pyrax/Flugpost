@@ -25,6 +25,9 @@
   font-weight: 500;
   white-space: nowrap;
 }
+.filter-new {
+  border-style: dashed;
+}
 .filter .count {
   color: var(--muted);
   font-size: 0.8125rem;

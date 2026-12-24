@@ -241,7 +241,13 @@
   .hold .latest {
     margin-inline: -1.25rem;
   }
-  .latest-title {
+  /* The briefing below has no heading, and would seem to belong to the last folder. */
+  .hold > .sections {
+    padding-bottom: 1.75rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .latest-title,
+  .section-title {
     font-size: 2rem;
   }
 

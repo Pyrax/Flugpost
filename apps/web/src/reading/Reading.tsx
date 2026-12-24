@@ -1,7 +1,8 @@
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { shown } from '@flugpost/app/shown'
-import type { Route } from '../app/router.ts'
+import { useLayoutEffect } from 'react'
+import { cameBack, navigate, type Route } from '../app/router.ts'
 import { usePageTitle } from '../app/title.ts'
 import { isAsking } from '../views/Chat.tsx'
 import { ArticleList } from './List.tsx'
@@ -26,6 +27,12 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
     folder: folder?.name ?? t('Folder'),
   }
   usePageTitle(route.article ? undefined : titles[route.view])
+  // The back button can lead to a feed or folder that was removed in the meantime.
+  const isUnknown = (route.view === 'feed' && !feed) || (route.view === 'folder' && !folder)
+  const isGone = data !== undefined && isUnknown && !route.article && cameBack()
+  useLayoutEffect(() => {
+    if (isGone) navigate({ view: 'home' }, { replace: true })
+  }, [isGone])
   return (
     <div className="reading" data-tree={tree} data-open={Boolean(route.article)}>
       {tree && (
