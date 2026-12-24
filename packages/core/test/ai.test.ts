@@ -235,3 +235,38 @@ test('shares an AI with everyone up to a limit for each person', async () => {
   await client.call('ai.limitShared', { monthlyTokens: 0 })
   await ask()
 })
+
+test('people who share an AI and want the same pay once for an article', async () => {
+  const ai = fakeAi(({ messages }) =>
+    JSON.stringify(
+      JSON.parse(messages[1].content).map(({ id }: { id: string }) => ({
+        id,
+        title: 'Said plainly',
+        summary: null,
+        reason: 'held back the point',
+      })),
+    ),
+  )
+  const { client, engine } = await setup(
+    { [feed]: rss('Alpha', [{ title: 'You will not believe this' }]) },
+    { fetch: ai.fetch },
+  )
+  await client.call('ai.connect', {
+    provider: 'custom',
+    baseUrl: 'https://ai.example/v1',
+    shared: true,
+  })
+  const members = await Promise.all(
+    ['Ada', 'Ben', 'Cleo'].map(async (name) =>
+      engine.client((await client.call('accounts.invite', { name })).id, 'member'),
+    ),
+  )
+  for (const member of members) await member.call('feeds.add', { url: feed })
+  await members[2]?.call('settings.update', { ai: { instructions: 'Use rhymes.' } })
+  await engine.tick()
+  for (const member of members)
+    expect((await member.call('articles.list', {})).articles[0]?.title).toBe('Said plainly')
+  // One request for Ada and Ben, and one for Cleo, who wants something else.
+  const asked = ai.bodies.filter(({ messages }) => messages[0].content.startsWith('You prepare'))
+  expect(asked).toHaveLength(2)
+})

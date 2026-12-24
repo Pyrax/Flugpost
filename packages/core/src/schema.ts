@@ -92,6 +92,9 @@ const migrations: string[][] = [
     'CREATE TABLE gone (id TEXT PRIMARY KEY, published_at INTEGER NOT NULL)',
     // A folder that a group brought keeps up with the group, also when it gets another name.
     'ALTER TABLE folders ADD COLUMN group_id TEXT',
+    // Written by the AI that the administrator shares, so that others with the same wishes can have it for free.
+    'ALTER TABLE ai_texts ADD COLUMN shared INTEGER NOT NULL DEFAULT 0',
+    'CREATE INDEX ai_texts_shared ON ai_texts (article_id) WHERE shared = 1',
     'UPDATE marks SET muted = 0 WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL',
   ],
 ]

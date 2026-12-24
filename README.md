@@ -12,9 +12,12 @@
 - **AI you choose**: a free model, a program on your computer or your own API key. It can replace clickbait titles, rewrite foreign articles and answer questions. Everything it writes is marked, and the original is one click away.
 - **An assistant** that finds feeds, changes settings and asks before it deletes something.
 - **Markdown**: bookmarks, notes and summaries become files in your Obsidian vault or go to any other program.
+- **More than websites**: 43 services to follow by name, from YouTube and Reddit to Telegram channels, status pages and new CVE numbers.
+- **Connections** to 77 services: Notion, Slack, Matrix, Raindrop, Jira, Home Assistant, n8n, Zapier and [many more](docs/connectors.md).
+- **21 plugins** that take one tap, such as news about the software from your SBOM, or who owns the outlet of an article. [Writing one](docs/plugins.md) takes a small file.
 - **Sync** through a folder, WebDAV, Google Drive or your own server. Import and export with OPML.
 - **Statistics** for you alone: which feeds you read, and which you could drop.
-- **Five themes** in light and dark, with sounds that can be turned off. Plugins add more.
+- **Five themes** in light and dark, with sounds that can be turned off.
 
 ## Get it
 
@@ -36,6 +39,7 @@ pnpm demo
 
 - [Self-hosting](docs/self-hosting.md): Docker, Tailscale, e-mail, all settings
 - [Cloudflare](docs/cloudflare.md): Flugpost in your own account
+- [Connections](docs/connectors.md): what can come in and where things can go
 - [Markdown and other programs](docs/markdown.md): Obsidian, webhooks, the HTTP API and MCP
 - [AI](docs/ai.md): what can be connected, what it costs and what leaves your device
 - [Plugins and themes](docs/plugins.md)

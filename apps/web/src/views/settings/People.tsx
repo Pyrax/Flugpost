@@ -129,6 +129,7 @@ export function People() {
       </Section>
       <Invite
         open={inviting}
+        groups={groups}
         onClose={() => setInviting(false)}
         onDone={(name, code) => {
           setInviting(false)
@@ -169,25 +170,34 @@ export function People() {
 
 function Invite({
   open,
+  groups,
   onClose,
   onDone,
 }: {
   open: boolean
+  groups: Group[]
   onClose: () => void
   onDone: (name: string, code: string) => void
 }) {
   const run = useRun()
   const [name, setName] = useState('')
   const [owner, setOwner] = useState(false)
+  const [joins, setJoins] = useState<string[]>([])
   return (
     <Dialog title={t('Invite someone')} open={open} onClose={onClose}>
       <form
         className="grid gap-3"
         onSubmit={async (event) => {
           event.preventDefault()
-          const result = await run('accounts.invite', { name, role: owner ? 'owner' : 'member' })
+          const result = await run('accounts.invite', {
+            name,
+            role: owner ? 'owner' : 'member',
+            groups: joins,
+          })
           if (!result) return
           setName('')
+          setOwner(false)
+          setJoins([])
           onDone(name, result.code)
         }}
       >
@@ -204,6 +214,9 @@ function Invite({
           checked={owner}
           onChange={setOwner}
         />
+        {groups.length > 0 && (
+          <Checks title={t('Groups')} options={groups} value={joins} onChange={setJoins} />
+        )}
         <Button look="solid" type="submit" disabled={!name.trim()} className="justify-self-end">
           {t('Create the link')}
         </Button>
@@ -299,14 +312,40 @@ function Checks({
   value: string[]
   onChange: (next: string[]) => void
 }) {
+  const [text, setText] = useState('')
+  const isLong = options.length > 8
+  const words = text.trim().toLowerCase()
+  const shown = options.filter(({ name }) => name.toLowerCase().includes(words))
+  const isAll = shown.length > 0 && shown.every(({ id }) => value.includes(id))
   return (
     <fieldset>
       <legend className="font-semibold text-[0.9375rem]">
         {title} <span className="font-normal text-muted">{value.length}</span>
       </legend>
       {hint && <p className="hint">{hint}</p>}
+      {isLong && (
+        <div className="mt-1.5 flex gap-2">
+          <input
+            type="search"
+            className="input flex-1"
+            aria-label={t('Search in {name}', { name: title })}
+            placeholder={t('Search')}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <Button
+            onClick={() => {
+              const ids = new Set(shown.map(({ id }) => id))
+              const others = value.filter((id) => !ids.has(id))
+              onChange(isAll ? others : [...others, ...ids])
+            }}
+          >
+            {t(isAll ? 'None' : 'All')}
+          </Button>
+        </div>
+      )}
       <div className="mt-1.5 grid max-h-52 gap-1 overflow-y-auto rounded-ui border border-line p-3">
-        {options.map(({ id, name }) => (
+        {shown.map(({ id, name }) => (
           <label key={id} className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]">
             <input
               type="checkbox"

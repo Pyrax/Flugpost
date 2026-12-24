@@ -1,13 +1,13 @@
 import { htmlToText } from '../content/text.ts'
 import type { Context } from '../context.ts'
-import { chunk, first, type Statement } from '../db.ts'
+import { chunk, first, marks, type Statement } from '../db.ts'
 import { rewrittenStatements } from '../refresh.ts'
 import type { RuleSpec } from '../rules.ts'
 import { type AiChoices, readSettings, type Settings } from '../settings.ts'
 import { askFor, readJson } from './ask.ts'
-import { modelFor } from './connections.ts'
+import { type Model, modelFor } from './connections.ts'
 import { decide } from './decide.ts'
-import { hasBudget } from './usage.ts'
+import { hasBudget, nameOf } from './usage.ts'
 
 const day = 86_400_000
 
@@ -122,7 +122,7 @@ export const instructionsFor = ({ titles, summaries, language, instructions }: C
     .join('\n\n')
 
 async function improveTexts(context: Context, limit: number): Promise<void> {
-  const { db, userId, now, changed } = context
+  const { db, userId, now } = context
   const model = await modelFor(context, userId, 'texts')
   if (!model || !(await hasBudget(context, userId, model))) return
   const { ai } = await readSettings(db, userId)
@@ -154,70 +154,130 @@ async function improveTexts(context: Context, limit: number): Promise<void> {
 
   const decider = await modelFor(context, userId, 'decisions')
   for (const group of Map.groupBy(jobs, (job) => JSON.stringify(job.choices)).values()) {
-    const choices = (group[0] as Job).choices
-    let rest = group
-    if (decider && choices.titles === 'clickbait' && !choices.summaries && !choices.language) {
-      // Most titles are fine. A decision model sorts those out, so only clickbait costs a text model.
-      const answers = await decide(
-        context,
-        userId,
-        clickbait,
-        group.map(({ id, title, excerpt }) => ({ id, title, text: excerpt })),
-      )
-      const fine = group.filter(({ id }) => (answers.get(id) ?? 1) < 0.5)
-      await store(
-        db,
-        fine.map(({ id }) => untouched(userId, id, decider.model, now())),
-      )
-      rest = group.filter((job) => !fine.includes(job))
-    }
-    for (const batch of chunk(rest, 8)) {
-      const prompt = instructionsFor(choices)
-      const { text, model } = await askFor(context, userId, 'texts', 'articles', {
-        system: prompt,
-        messages: [
-          {
-            role: 'user',
-            text: JSON.stringify(
-              batch.map((job, index) => ({
-                id: `a${index}`,
-                title: job.title,
-                text: (htmlToText(job.content) || job.excerpt).slice(0, 1800),
-              })),
-            ),
-          },
-        ],
-        maxTokens: 250 * batch.length + 500,
-      })
-      const answers = readAnswers(text)
-      const written = batch.map((job, index) => {
-        const answer = answers.get(`a${index}`)
-        const title = answer?.title && answer.title !== job.title ? answer.title : null
-        return { job, title, summary: answer?.summary ?? null, reason: answer?.reason ?? null }
-      })
-      await store(
-        db,
-        written.map(({ job, title, summary, reason }) => {
-          if (!title && !summary) return untouched(userId, job.id, model, now())
-          return {
-            sql: `INSERT OR IGNORE INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            params: [userId, job.id, title, summary, title ? reason : null, model, prompt, now()],
-          }
-        }),
-      )
-      const better = written.filter(({ title, summary }) => title || summary)
-      if (better.length > 0)
-        await store(
-          db,
-          await rewrittenStatements(
-            context,
-            better.map(({ job, title, summary }) => ({ id: job.id, title, summary })),
-          ),
-        )
-      changed('articles')
-    }
+    const prompt = instructionsFor((group[0] as Job).choices)
+    const work = () => improveGroup(context, { group, prompt, model, decider })
+    // Whoever comes second finds the work done, so an administrator pays once for all who want the same.
+    await (model.shared ? inLine(`${nameOf(model)} ${prompt}`, work) : work())
   }
+}
+
+const lines = new Map<string, Promise<void>>()
+
+/** One after the other for the same key. */
+async function inLine(key: string, work: () => Promise<void>): Promise<void> {
+  const mine = (lines.get(key) ?? Promise.resolve()).catch(() => {}).then(work)
+  lines.set(key, mine)
+  try {
+    await mine
+  } finally {
+    if (lines.get(key) === mine) lines.delete(key)
+  }
+}
+
+/** Improves articles for which a person wants the same. */
+async function improveGroup(
+  context: Context,
+  {
+    group,
+    prompt,
+    model,
+    decider,
+  }: { group: Job[]; prompt: string; model: Model; decider: Model | undefined },
+): Promise<void> {
+  const { db, userId, now } = context
+  const { choices } = group[0] as Job
+  const shared = Boolean(model.shared)
+  let rest = shared ? await borrow(context, prompt, nameOf(model), group) : group
+  if (rest.length === 0) return
+  if (decider && choices.titles === 'clickbait' && !choices.summaries && !choices.language) {
+    // Most titles are fine. A decision model sorts those out, so only clickbait costs a text model.
+    const answers = await decide(
+      context,
+      userId,
+      clickbait,
+      rest.map(({ id, title, excerpt }) => ({ id, title, text: excerpt })),
+    )
+    const fine = rest.filter(({ id }) => (answers.get(id) ?? 1) < 0.5)
+    await store(
+      db,
+      fine.map(({ id }) =>
+        shared && decider.shared
+          ? improved(userId, { id, ...nothing }, { model: nameOf(model), prompt, shared }, now())
+          : untouched(userId, id, nameOf(decider), now()),
+      ),
+    )
+    rest = rest.filter((job) => !fine.includes(job))
+  }
+  for (const batch of chunk(rest, 8)) {
+    const { text, model: name } = await askFor(context, userId, 'texts', 'articles', {
+      system: prompt,
+      messages: [
+        {
+          role: 'user',
+          text: JSON.stringify(
+            batch.map((job, index) => ({
+              id: `a${index}`,
+              title: job.title,
+              text: (htmlToText(job.content) || job.excerpt).slice(0, 1800),
+            })),
+          ),
+        },
+      ],
+      maxTokens: 250 * batch.length + 500,
+    })
+    const answers = readAnswers(text)
+    const written = batch.map((job, index) => {
+      const answer = answers.get(`a${index}`)
+      const title = answer?.title && answer.title !== job.title ? answer.title : null
+      return { job, title, summary: answer?.summary ?? null, reason: answer?.reason ?? null }
+    })
+    await store(
+      db,
+      written.map(({ job, title, summary, reason }) => {
+        const text = { id: job.id, title, summary, reason: title ? reason : null }
+        return title || summary || shared
+          ? improved(userId, text, { model: name, prompt, shared }, now())
+          : untouched(userId, job.id, name, now())
+      }),
+    )
+    await retell(
+      context,
+      written.map(({ job, title, summary }) => ({ id: job.id, title, summary })),
+    )
+  }
+}
+
+/** What someone else on this server already got for the same articles and the same wishes. Returns the rest. */
+async function borrow(
+  context: Context,
+  prompt: string,
+  model: string,
+  jobs: Job[],
+): Promise<Job[]> {
+  const { db, userId, now } = context
+  const found = await db.all<TextAnswer & { id: string }>(
+    `SELECT article_id AS id, title, excerpt AS summary, reason FROM ai_texts WHERE shared = 1
+      AND article_id IN (${marks(jobs.length)}) AND prompt = ? AND model = ? AND user_id <> ? GROUP BY article_id`,
+    [...jobs.map(({ id }) => id), prompt, model, userId],
+  )
+  if (found.length === 0) return jobs
+  await store(
+    db,
+    found.map((text) => improved(userId, text, { model, prompt, shared: true }, now())),
+  )
+  await retell(context, found)
+  const ids = new Set(found.map(({ id }) => id))
+  return jobs.filter(({ id }) => !ids.has(id))
+}
+
+/** Files and lists show the new words. */
+async function retell(
+  context: Context,
+  texts: { id: string; title: string | null; summary: string | null }[],
+): Promise<void> {
+  const better = texts.filter(({ title, summary }) => title || summary)
+  if (better.length > 0) await store(context.db, await rewrittenStatements(context, better))
+  context.changed('articles')
 }
 
 const clickbait =
@@ -230,6 +290,20 @@ const store = (db: Context['db'], statements: Statement[]) =>
 const untouched = (userId: string, id: string, model: string, now: number): Statement => ({
   sql: "INSERT OR IGNORE INTO ai_texts (user_id, article_id, model, prompt, created_at) VALUES (?, ?, ?, '', ?)",
   params: [userId, id, model, now],
+})
+
+/** The answer for an article that is fine as it is. */
+const nothing = { title: null, summary: null, reason: null }
+
+const improved = (
+  userId: string,
+  { id, title, summary, reason }: TextAnswer & { id: string },
+  { model, prompt, shared }: { model: string; prompt: string; shared: boolean },
+  now: number,
+): Statement => ({
+  sql: `INSERT OR IGNORE INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, shared, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  params: [userId, id, title, summary, reason, model, prompt, Number(shared), now],
 })
 
 interface TextAnswer {

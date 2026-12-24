@@ -128,9 +128,22 @@ const invite = command({
     'Add a person. Returns a code for a link with which they choose their password. It works for 7 days.',
   effect: 'write',
   access: 'owner',
-  input: z.object({ name, role: z.enum(['owner', 'member']).default('member') }),
-  async run(context, input) {
+  input: z.object({
+    name,
+    role: z.enum(['owner', 'member']).default('member'),
+    groups: z.array(z.string()).max(100).default([]).describe('Ids of the groups to join'),
+  }),
+  async run(context, { groups, ...input }) {
     const id = await createUser(context, input)
+    if (groups.length > 0) {
+      await context.db.batch(
+        groups.map((group) => ({
+          sql: 'INSERT INTO group_members (group_id, user_id) SELECT id, ? FROM groups WHERE id = ?',
+          params: [id, group],
+        })),
+      )
+      await applyGroups(context)
+    }
     context.changed('accounts')
     return { id, code: await createSession(context, id, 'invite', 'Invitation') }
   },

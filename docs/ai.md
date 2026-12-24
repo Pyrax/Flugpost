@@ -32,7 +32,7 @@ It never asks for the login of such an account.
 
 ### For everyone on a server
 
-An administrator can share a connection under Settings, AI, and set how many tokens each person may use a month. Nobody else sees the key. How much each person used is shown under People and groups. Whoever connects an AI of their own uses that one instead.
+An administrator can share a connection under Settings, AI, and set how many tokens each person may use a month. Nobody else sees the key. How much each person used is shown under People and groups. People who want the same, for example plain titles without wishes of their own, share the answers, so the server pays once for an article and not once for each person. Whoever connects an AI of their own uses that one instead.
 
 ## Which model does what
 
