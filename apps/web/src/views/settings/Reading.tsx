@@ -3,11 +3,12 @@ import { tellsNetwork } from '@flugpost/app/pictures'
 import { choices, rowParts, useSettings } from '@flugpost/app/settings'
 import { swipeChoices, swipes } from '@flugpost/app/swipes'
 import { Fragment } from 'react'
+import { isTouch } from '../../app/platform.ts'
 import { Choice, Switch } from '../../ui/index.tsx'
 import { Section } from './parts.tsx'
 
 /** Computers have no need to tell. On a phone it matters. */
-const cannotTell = !tellsNetwork() && matchMedia('(pointer: coarse)').matches
+const cannotTell = !tellsNetwork() && isTouch()
 
 export function Reading() {
   const { settings, set } = useSettings()

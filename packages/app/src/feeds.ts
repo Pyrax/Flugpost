@@ -2,7 +2,7 @@ import { type FeedCandidate, languages, type Output, topics } from '@flugpost/co
 import { escapeHtml } from '@flugpost/core/content/text'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import { messageOf, useClient, useData, useRun } from './data.ts'
+import { messageOf, queryOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
 import { number, plural, t } from './language.ts'
 import { useVisit } from './lists.ts'
@@ -342,8 +342,7 @@ export function useNewAddress({ id, title, isAside }: Left, onDone: () => void) 
   const visit = useVisit()
   const [busy, setBusy] = useState<string>()
   const { data } = useQuery({
-    queryKey: ['feeds.trace', { id }],
-    queryFn: () => client.call('feeds.trace', { id }),
+    ...queryOf(client, 'feeds.trace', { id }),
     gcTime: 0,
   })
   return {

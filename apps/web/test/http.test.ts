@@ -41,7 +41,8 @@ const waiting = () =>
 test('keeps every mark made without a connection until the server has it', async () => {
   const client = httpClient('./api', () => {})
   client.subscribe(() => {})
-  reply = () => undefined
+  // The server starts again in between, and what stands in front of it answers.
+  reply = (id) => (id === 'b' ? new Response('<html>', { status: 502 }) : undefined)
   for (const id of ['a', 'b', 'c', 'd'])
     await client.call('articles.mark', { ids: [id], id, read: true } as never)
   expect(waiting()).toEqual(['a', 'b', 'c', 'd'])

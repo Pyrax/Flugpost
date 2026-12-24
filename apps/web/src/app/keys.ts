@@ -1,6 +1,6 @@
 import { readAloud } from '@flugpost/app/article'
 import { chatPanel, openChat } from '@flugpost/app/chat'
-import { queries, useClient } from '@flugpost/app/data'
+import { queries, queryOf, useClient } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
 import { canListen, pause, speech } from '@flugpost/app/speech'
@@ -59,10 +59,7 @@ export function useShortcuts(help: () => void) {
   const article = async () => {
     const id = here()
     if (!id) return undefined
-    return queries.fetchQuery({
-      queryKey: ['articles.get', { id }],
-      queryFn: () => client.call('articles.get', { id }),
-    })
+    return queries.fetchQuery(queryOf(client, 'articles.get', { id }))
   }
   /** Pages without a list have no next article. */
   const openNext = (step: 1 | -1) => {
@@ -71,10 +68,7 @@ export function useShortcuts(help: () => void) {
   const go = (view: Route['view']) => () => navigate({ view })
   /** The next feed with something to read, in the order of the feed list. */
   const openFeedAround = async (step: 1 | -1) => {
-    const data = await queries.ensureQueryData({
-      queryKey: ['feeds.list', {}],
-      queryFn: () => client.call('feeds.list', {}),
-    })
+    const data = await queries.ensureQueryData(queryOf(client, 'feeds.list', {}))
     const all = feedsInOrder(data)
     const at = all.findIndex(({ id }) => route.view === 'feed' && id === route.id)
     const rest = step > 0 ? all.slice(at + 1) : all.slice(0, Math.max(at, 0)).reverse()

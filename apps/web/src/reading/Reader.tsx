@@ -7,7 +7,7 @@ import {
 } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { langOf } from '@flugpost/app/content'
-import { queries, useClient, useData, useRun } from '@flugpost/app/data'
+import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
 import { choices, useSettings } from '@flugpost/app/settings'
@@ -645,11 +645,7 @@ function usePrefetchNext(id: string) {
   useEffect(() => {
     const timer = setTimeout(() => {
       const next = neighbor(1)
-      if (next)
-        void queries.prefetchQuery({
-          queryKey: ['articles.get', { id: next }],
-          queryFn: () => client.call('articles.get', { id: next }),
-        })
+      if (next) void queries.prefetchQuery(queryOf(client, 'articles.get', { id: next }))
     }, 500)
     return () => clearTimeout(timer)
   }, [client, id])

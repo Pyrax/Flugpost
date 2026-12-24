@@ -350,7 +350,7 @@
     display: grid;
     grid-template-columns: minmax(280px, 1fr) minmax(0, 1.93fr);
     align-items: start;
-    column-gap: clamp(14px, 1.7vw, 26px);
+    gap: clamp(14px, 1.7vw, 26px);
     margin-top: clamp(14px, 1.7vw, 26px);
   }
   /* Without a briefing there is nothing beside the list. */
@@ -448,14 +448,14 @@
 }
 
 /* A photo that grows into its article trembles a little, like a screen that is switched on. */
-@property --gap {
+@property --dim {
   syntax: "<number>";
   inherits: false;
   initial-value: 1;
 }
 :root[data-theme="night-market"]::view-transition-new(photo),
 :root[data-theme="night-market"] .flight {
-  mask-image: repeating-linear-gradient(to bottom, #000 0 1.5px, rgb(0 0 0 / var(--gap)) 1.5px 3px);
+  mask-image: repeating-linear-gradient(to bottom, #000 0 1.5px, rgb(0 0 0 / var(--dim)) 1.5px 3px);
   animation: tremble var(--fly) linear both;
 }
 :root[data-theme="night-market"]::view-transition-new(photo) {
@@ -468,24 +468,24 @@
 }
 @keyframes tremble {
   0% {
-    --gap: 0.6;
+    --dim: 0.6;
   }
   25% {
-    --gap: 0.55;
+    --dim: 0.55;
   }
   40% {
-    --gap: 0.8;
+    --dim: 0.8;
   }
   55% {
-    --gap: 0.6;
+    --dim: 0.6;
   }
   70% {
-    --gap: 0.88;
+    --dim: 0.88;
   }
   82% {
-    --gap: 0.75;
+    --dim: 0.75;
   }
   100% {
-    --gap: 1;
+    --dim: 1;
   }
 }

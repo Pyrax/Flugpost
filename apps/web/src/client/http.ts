@@ -61,6 +61,8 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input ?? {}),
     })
+    // What stands in front of the server answers like that while the server starts again.
+    if ([502, 503, 504].includes(response.status)) throw new TypeError(response.statusText)
     const text = await response.text()
     const answer = text ? JSON.parse(text) : undefined
     if (response.status === 401) {
