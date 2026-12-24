@@ -100,7 +100,7 @@ export const themes: Theme[] = [
       line: '#D3CEDD',
       accent: '#C90A48',
       onAccent: '#FFFFFF',
-      ai: '#006C94',
+      ai: '#006287',
       alert: '#A8073C',
       alertFill: '#F6E11E',
       onAlertFill: '#160F22',
