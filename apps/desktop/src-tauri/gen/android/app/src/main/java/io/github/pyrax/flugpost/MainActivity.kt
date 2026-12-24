@@ -150,7 +150,11 @@ class MainActivity : TauriActivity() {
     override fun onWebViewCreate(webView: WebView) {
         web = webView
         onBackPressedDispatcher.addCallback(this) {
-            if (webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
+            // The web view itself would skip every place that nobody has touched yet, such as Home behind an article
+            // from a notification. The page counts its steps, see apps/web/src/app/router.ts.
+            webView.evaluateJavascript("history.state?.step > 0 && (history.back(), true)") { hasMoved ->
+                if (hasMoved != "true") moveTaskToBack(true)
+            }
         }
         webView.setBackgroundColor(getColor(R.color.start))
         webView.addJavascriptInterface(Shell(), "FlugpostShell")

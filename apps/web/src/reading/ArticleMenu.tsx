@@ -43,9 +43,13 @@ function articleAt(target: EventTarget | null): ArticleRow | undefined {
 function useHold(): void {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
+    let hold: (() => void) | undefined
     let from: PointerEvent | undefined
     let wasHeld = false
-    const stop = () => clearTimeout(timer)
+    const stop = () => {
+      clearTimeout(timer)
+      hold = undefined
+    }
     const onDown = (event: PointerEvent) => {
       stop()
       from = event
@@ -53,10 +57,17 @@ function useHold(): void {
       if (event.pointerType === 'mouse' || !event.isPrimary) return
       const article = articleAt(event.target)
       if (!article) return
-      timer = setTimeout(() => {
+      hold = () => {
+        stop()
         wasHeld = true
         held.set({ article, x: event.clientX, y: event.clientY })
-      }, holdTime)
+      }
+      timer = setTimeout(hold, holdTime)
+    }
+    // While the page is busy, the timer comes too late, but the finger still knows how long it was there.
+    const onUp = ({ timeStamp }: PointerEvent) => {
+      if (from && timeStamp - from.timeStamp > holdTime) hold?.()
+      stop()
     }
     const onMove = ({ clientX, clientY }: PointerEvent) => {
       if (from && Math.hypot(clientX - from.clientX, clientY - from.clientY) > steady) stop()
@@ -79,7 +90,7 @@ function useHold(): void {
     }
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('pointermove', onMove)
-    document.addEventListener('pointerup', stop)
+    document.addEventListener('pointerup', onUp)
     document.addEventListener('pointercancel', stop)
     document.addEventListener('click', onClick, { capture: true })
     document.addEventListener('contextmenu', onMenu)
@@ -87,7 +98,7 @@ function useHold(): void {
       stop()
       document.removeEventListener('pointerdown', onDown)
       document.removeEventListener('pointermove', onMove)
-      document.removeEventListener('pointerup', stop)
+      document.removeEventListener('pointerup', onUp)
       document.removeEventListener('pointercancel', stop)
       document.removeEventListener('click', onClick, { capture: true })
       document.removeEventListener('contextmenu', onMenu)
