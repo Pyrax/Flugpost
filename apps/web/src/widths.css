@@ -12,6 +12,34 @@
   }
 }
 
+/* The list can be made wider with its edge, see ListEdge.tsx. The article keeps enough room to be read. */
+.list-edge {
+  display: none;
+}
+@media (min-width: 1180.02px) {
+  .reading {
+    --list: clamp(320px, var(--list-width, min(30vw, 26.875rem)), 100vw - 800px);
+  }
+  .reading > .article {
+    grid-area: 1 / -2;
+  }
+}
+@media (min-width: 1180.02px) and (pointer: fine) {
+  .app:not(:has(> .chat-panel)) .list-edge {
+    display: block;
+    z-index: 2;
+    grid-area: 1 / -2;
+    width: 9px;
+    margin-inline-start: -2px;
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+    &:is(:hover, :active, :focus-visible) {
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+  }
+}
+
 /*
  * What someone asks about stays visible beside the assistant. The feeds step aside, see Reading.tsx, and then the list
  * and the text take turns.
