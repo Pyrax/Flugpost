@@ -361,7 +361,8 @@ export function ChatPanel() {
         if (coversAll && target instanceof Element && target.closest('a[href^="#"]')) closeChat()
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        // A menu or a question above it closes first.
+        if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
           event.stopPropagation()
           closeChat()
         }

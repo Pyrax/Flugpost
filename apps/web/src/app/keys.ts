@@ -14,8 +14,7 @@ import { openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder } from '../reading/Tree.tsx'
 import { openFeeds } from '../reading/trouble.tsx'
 import { closeChat } from '../views/Chat.tsx'
-import { goBack, navigate, type Route, useRoute } from './router.ts'
-import { play } from './sound.ts'
+import { goBack, isList, navigate, type Route, useRoute } from './router.ts'
 
 /** Keys that work anywhere, except while typing. Two keys in a row are written as "g h". */
 function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void {
@@ -65,8 +64,9 @@ export function useShortcuts(help: () => void) {
       queryFn: () => client.call('articles.get', { id }),
     })
   }
-  const next = () => {
-    if (openNeighbor(1)) play('open')
+  /** Pages without a list have no next article. */
+  const openNext = (step: 1 | -1) => {
+    if (route.article || route.view === 'home' || isList(route.view)) openNeighbor(step)
   }
   const go = (view: Route['view']) => () => navigate({ view })
   /** The next feed with something to read, in the order of the feed list. */
@@ -87,11 +87,9 @@ export function useShortcuts(help: () => void) {
     )
   }
   useKeys({
-    j: next,
-    k: () => {
-      if (openNeighbor(-1)) play('open')
-    },
-    ArrowRight: () => route.article && next(),
+    j: () => openNext(1),
+    k: () => openNext(-1),
+    ArrowRight: () => route.article && openNeighbor(1),
     ArrowLeft: () => route.article && openNeighbor(-1),
     Escape: () => {
       if (chatPanel.get().open) closeChat()
@@ -104,7 +102,7 @@ export function useShortcuts(help: () => void) {
       const isEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4
       const more = box.querySelector<HTMLButtonElement>('[data-whole]')
       if (isEnd && more) more.click()
-      else if (isEnd) next()
+      else if (isEnd) openNext(1)
       else box.scrollBy({ top: box.clientHeight * 0.85, behavior: 'smooth' })
     },
     n: (event) => {

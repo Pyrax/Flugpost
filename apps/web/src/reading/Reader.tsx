@@ -310,7 +310,14 @@ export const noteEditor = store<string | undefined>(undefined)
 function Note({ article }: { article: Article }) {
   const run = useRun()
   const open = noteEditor.use() === article.id
-  const [text, setText] = useState(article.noteText)
+  const [draft, setDraft] = useState<string>()
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    // Not when it closes, because the text is saved after that.
+    if (open) setDraft(undefined)
+  }
+  const text = draft ?? article.noteText
   const box = useRef<HTMLTextAreaElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -355,7 +362,7 @@ function Note({ article }: { article: Article }) {
             aria-label={t('Your note')}
             placeholder={t('Markdown works here')}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (
                 event.key === 'Escape' ||
@@ -377,10 +384,7 @@ function Note({ article }: { article: Article }) {
             ref={editButton}
             small
             className="mt-3"
-            onClick={() => {
-              setText(article.noteText)
-              noteEditor.set(article.id)
-            }}
+            onClick={() => noteEditor.set(article.id)}
           >
             {t('Edit the note')}
           </Button>
@@ -426,7 +430,7 @@ function Rewrite({ article: { id } }: { article: Article }) {
       queries.setQueryData(['articles.get', { id }], done)
       preferOriginal(id, false)
     }
-    rewriting.set(undefined)
+    rewriting.set((now) => (now === id ? undefined : now))
   }
   return (
     <Menu
