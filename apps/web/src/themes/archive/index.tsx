@@ -11,12 +11,11 @@ import { type HomeModel, places } from '@flugpost/app/home'
 import { shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow } from '@flugpost/core'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { cameBack } from '../../app/router.ts'
+import { useEffect, useRef, useState } from 'react'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Meta } from '../../reading/Row.tsx'
 import { Photo } from '../../ui/index.tsx'
-import { Hold, Story, storyPath } from '../parts.tsx'
+import { Hold, Story, storyPath, useBeginning } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 /** The photos on the walls. The hall stays the same while someone moves through the app. */
@@ -195,7 +194,7 @@ function TimeBar({
 }
 
 /** Where the time bar stands. At 0 the page shows the top story, further back the story of that time. */
-function useTravel(newest: string | undefined) {
+function useTravel(home: HomeModel) {
   const [at, setAt] = useState(0)
   const [isNew, setNew] = useState(false)
   const [tall, setTall] = useState(0)
@@ -210,22 +209,17 @@ function useTravel(newest: string | undefined) {
     setTall(Math.max(tall, front.current?.offsetHeight ?? 0))
     setAt(next)
   }
-  // A new visit and newer articles begin at the top story. Whoever comes back from an article goes on where they were.
-  const before = useRef(newest)
-  useLayoutEffect(() => {
-    if (!cameBack() || before.current !== newest) {
-      setAt(0)
-      setTall(0)
-    }
-    before.current = newest
-  }, [newest])
+  useBeginning(home, () => {
+    setAt(0)
+    setTall(0)
+  })
   // For whoever comes back to Home the story is there already, so it arrives only once.
   return { at, move, front, isNew, settle: () => setNew(false), tall }
 }
 
 function Home({ home }: { home: HomeModel }) {
+  const { at, move, front: place, isNew, settle, tall } = useTravel(home)
   const { latest, lead: top } = home
-  const { at, move, front: place, isNew, settle, tall } = useTravel(latest[0]?.id)
   const { take, rest, sections } = places(home)
   const photos = [...new Set(home.features.flatMap(({ imageUrl }) => imageUrl ?? []))].slice(0, 16)
   const key = photos.join()
