@@ -264,6 +264,28 @@ test.describe('with a finger', () => {
       await story.scrollIntoViewIfNeeded()
       await goThereAndBack(story)
       await expect(story.locator('.photo')).toBeVisible()
+
+      // An article that closes stays as it is, also when an earlier visit ended further down.
+      const reader = page.locator('.main .reader')
+      const visit = async (top: number) => {
+        await story.dispatchEvent('click')
+        await expect(home).toBeHidden()
+        await reader.evaluate((box, y) => box.scrollTo(0, y), top)
+        await expect.poll(() => reader.evaluate((box) => box.scrollTop)).toBe(top)
+        const places = await page.evaluate(async () => {
+          const seen = new Set<number>()
+          history.back()
+          while (!seen.size || document.querySelector('.leaving')) {
+            await new Promise(requestAnimationFrame)
+            const box = document.querySelector('.leaving .reader')
+            if (box) seen.add(box.scrollTop)
+          }
+          return [...seen]
+        })
+        expect(places).toEqual([top])
+      }
+      await visit(30)
+      await visit(0)
     })
   })
 
