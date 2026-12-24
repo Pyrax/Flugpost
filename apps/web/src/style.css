@@ -1033,7 +1033,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .reading[data-open="false"] > .article,
-  .reading[data-open="true"] > .list {
+  :root:not([data-glide="in"]) .reading[data-open="true"] > .list {
     display: none;
   }
   .page {
@@ -1046,11 +1046,15 @@
   .speech {
     inset-inline: 1rem;
   }
-  .app[data-alone="text"] > .tabs,
-  .app[data-alone] > .top,
+  :root:not([data-glide="in"]) .app[data-alone="text"] > .tabs,
+  :root:not([data-glide="in"]) .app[data-alone] > .top,
   /* The keyboard covers the tabs instead of pushing them up. */
   :root[data-keyboard] .tabs {
     display: none;
+  }
+  /* In the Android app it lies on the page that it came from for a moment, see glide.ts. */
+  .app[data-alone] .article {
+    background: var(--bg);
   }
   /* Nothing is above and below an article, so it keeps away from the bars of the phone itself. */
   .app[data-alone] .reader-tools {

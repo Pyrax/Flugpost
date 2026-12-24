@@ -191,6 +191,47 @@ test.describe('with a finger', () => {
     await expect(page).toHaveURL(/home$/)
   })
 
+  test.describe('in the Android app', () => {
+    test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+    test('opens an article over its page, and takes it away again', async ({ page }) => {
+      await page.addInitScript(() => {
+        const shell = { insets: () => '0 0 0 0', takePath: () => '', bars() {}, ready() {} }
+        Object.assign(window, { FlugpostShell: shell })
+      })
+      await page.goto('/#/home')
+      const home = page.locator('.home')
+      const source = home.locator('.cite').first()
+      await expect(source).toBeVisible()
+      await home.evaluate((box) => {
+        const isEndless = ({ effect }: Animation) =>
+          effect?.getComputedTiming().endTime === Infinity
+        const motions = box.getAnimations({ subtree: true })
+        const clock = motions.filter((it) => it.timeline === document.timeline && !isEndless(it))
+        return Promise.all(clock.map(({ finished }) => finished)).then(() => undefined)
+      })
+      const story = home.getByRole('link', { name: /Flamingos return/ }).first()
+      const place = () => home.evaluate((box) => box.scrollTop)
+      const goThereAndBack = async (link: Locator) => {
+        const before = await place()
+        await link.dispatchEvent('click')
+        await expect(page.locator('.reader-title')).toBeVisible()
+        await expect(home).toBeHidden()
+        await page.goBack()
+        await expect(page.locator('.article')).toHaveCount(0)
+        // While it moves, parts of both pages are there. Nothing of the old one may stay.
+        await expect(page.locator('[data-glide], .leaving, .flight')).toHaveCount(0)
+        await expect(link).toBeInViewport()
+        expect(await place()).toBe(before)
+      }
+      // The summary names stories that stand further down. Whoever comes back is still at the summary.
+      await goThereAndBack(source)
+      await story.scrollIntoViewIfNeeded()
+      await goThereAndBack(story)
+      await expect(story.locator('.photo')).toBeVisible()
+    })
+  })
+
   test('keeps an article as wide as the screen', async ({ page }) => {
     await page.goto('/#/unread')
     await page.getByRole('link', { name: /Linux update costs/ }).tap()

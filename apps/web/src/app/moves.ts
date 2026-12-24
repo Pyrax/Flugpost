@@ -1,16 +1,23 @@
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
+import { glide, settle, veil } from './glide.ts'
 import { cameBack, isHome, pathOf, type Route, setMover } from './router.ts'
+
+const isPhone = () => matchMedia('(max-width: 820px)').matches
+/** Its WebView needs movements of its own, see glide.ts. */
+const isAndroid = () => document.documentElement.dataset.shell === 'android'
 
 /** Lists and articles share the screen when there is room, and then nothing has to move. */
 const isAlone = ({ view }: Route) =>
-  view === 'home' || matchMedia('(max-width: 820px)').matches || !document.querySelector('.reading')
+  view === 'home' || isPhone() || !document.querySelector('.reading')
 
 /** On a phone, the front page and the lists are one page that shows something else, see Filters.tsx. */
 const isSwitch = (before: Route, after: Route) =>
-  matchMedia('(max-width: 820px)').matches &&
+  isPhone() &&
   [before, after].every(({ view, article }) => !article && isHome(view)) &&
   before.view !== after.view
+
+const nearPhoto = '.reader-body > :not(.reader-text) .photo, .reader-body > .photo'
 
 /** The airship flies as a whole. In the other themes it is the photo of the story. */
 const pieces = [
@@ -22,7 +29,7 @@ const pieces = [
   {
     name: 'photo',
     far: photoOf,
-    near: '.reader-body > :not(.reader-text) .photo, .reader-body > .photo',
+    near: nearPhoto,
   },
 ]
 
@@ -61,7 +68,7 @@ function cutOf(element: HTMLElement | undefined): string {
 }
 
 /** Milliseconds that a tap may take until the next page is there. A slow page shows itself how far it is. */
-const patience = 250
+const patience = 400
 let latest = 0
 
 /** What moves in by itself is in its place at once. The depth of the pictures follows the page and not the clock. */
@@ -78,8 +85,12 @@ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 /** Changes the page in one soft step. `ready` tells what it still needs then, and the old one stays for so long. */
 export function softly(change: () => void, ready?: () => Promise<unknown>): void {
-  if (isStill() || document.hidden) {
+  if (isStill() || document.hidden || (isAndroid() && !ready)) {
     change()
+    return
+  }
+  if (isAndroid() && ready) {
+    void veil(change, ready)
     return
   }
   const transition = document.startViewTransition(async () => {
@@ -97,6 +108,7 @@ async function move(
   show: () => void,
 ): Promise<void> {
   const turn = ++latest
+  settle()
   const isOpening = Boolean(after.article)
   const story = isOpening ? after : before
   const isPair =
@@ -106,7 +118,14 @@ async function move(
     if (turn !== latest) return
   }
   if (isSwitch(before, after)) return softly(show)
-  if (!isPair || isStill() || !isAlone(after)) return show()
+  if (!isPair || isStill() || !isAlone(after) || (isAndroid() && !isPhone())) return show()
+  if (isAndroid())
+    return glide(
+      isOpening,
+      (isNear) =>
+        isNear ? (document.querySelector<HTMLElement>(nearPhoto) ?? undefined) : photoOf(story),
+      show,
+    )
   const from = find(story, !isOpening)
   from?.element.style.setProperty('view-transition-name', from.name)
   let to: ReturnType<typeof find>
