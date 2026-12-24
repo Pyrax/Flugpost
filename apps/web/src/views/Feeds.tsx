@@ -469,7 +469,11 @@ function EditFeed({
           )}
         </div>
         {(!feed.mail || feed.options.outside) && (
-          <AiOptions value={feed.options.ai ?? {}} onChange={(ai) => set({ ai })} />
+          <AiOptions
+            value={feed.options.ai ?? {}}
+            folder={folders.find(({ id }) => id === feed.folderId)?.options.ai ?? undefined}
+            onChange={(ai) => set({ ai })}
+          />
         )}
         {feed.mail ? (
           <div className="flex flex-wrap items-center justify-between gap-3">

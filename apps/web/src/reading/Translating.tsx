@@ -7,7 +7,8 @@ export function Translating({ language, problem, tryAgain }: Translation) {
   if (!problem)
     return (
       <p className="rest" role="status">
-        <Spinner /> {t('Translating into {language}', { language })}
+        <Spinner />{' '}
+        {language ? t('Translating into {language}', { language }) : t('Translating the rest')}
       </p>
     )
   return (

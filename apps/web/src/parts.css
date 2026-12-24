@@ -106,11 +106,14 @@
 .appear {
   animation: appear 300ms;
 }
-/* A text that is still being written gets one paragraph after the other. */
+/* A text that is still being written gets one paragraph after the other. Those that are there stay as they are. */
 .coming .prose > * {
-  animation: appear 300ms;
+  transition: opacity 300ms;
+  @starting-style {
+    opacity: 0;
+  }
 }
-.coming .prose:not(:empty) + * {
+.written > .prose:not(:empty) + * {
   margin-top: 1.25rem;
 }
 /* Its button keeps its width when the word changes. */
@@ -575,26 +578,4 @@ body:has(.chat-panel) .toasts {
 }
 .service:hover {
   border-color: var(--accent);
-}
-/* Something that was chosen, with a button that takes it away. */
-.chosen {
-  display: flex;
-  align-items: center;
-  gap: 0.15rem;
-  max-width: 100%;
-  padding-inline-start: 0.7rem;
-  border-radius: var(--radius);
-  background: var(--raised);
-  font-size: 0.9375rem;
-}
-.chosen > button {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  color: var(--muted);
-}
-.chosen > button:hover {
-  color: var(--ink);
 }
