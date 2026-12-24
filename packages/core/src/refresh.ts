@@ -159,8 +159,9 @@ export async function lookForNetwork(system: System): Promise<void> {
   cutOff.delete(db)
   await db.batch([
     {
-      sql: 'UPDATE feeds SET next_fetch_at = min(next_fetch_at, ?) WHERE error = ? AND failures = 0',
-      params: [now(), noAnswer],
+      // Only what was forgiven has an error without a failure, see `forgive`.
+      sql: 'UPDATE feeds SET next_fetch_at = min(next_fetch_at, ?) WHERE error <> ? AND failures = 0',
+      params: [now(), tooFast],
     },
     {
       sql: `UPDATE settings SET value = json_set(value, '$.until', 0) WHERE key LIKE ? AND value <> 'null'`,
