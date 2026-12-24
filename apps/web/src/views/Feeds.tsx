@@ -26,6 +26,7 @@ import { navigate, pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import {
   Button,
+  Checkbox,
   Choice,
   cx,
   Dialog,
@@ -34,6 +35,7 @@ import {
   Loading,
   Problem,
   pickFile,
+  SearchField,
   Segments,
   Select,
   Switch,
@@ -220,19 +222,12 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
       <AddFeed focus={isNew} />
       {data.feeds.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-40 flex-1">
-            <Search
-              aria-hidden
-              className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-            />
-            <input
-              className="input !ps-9"
-              aria-label={t('Filter your feeds')}
-              placeholder={t('Filter your feeds')}
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-            />
-          </label>
+          <SearchField
+            className="min-w-40"
+            label={t('Filter your feeds')}
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          />
           <Button onClick={() => setFolder('new')}>
             <FolderPlus className="size-4" /> {t('New folder')}
           </Button>
@@ -550,25 +545,20 @@ function EditFolder({
             <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
             <div className="grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
               {data.feeds.map((feed) => (
-                <label key={feed.id} className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-accent"
-                    checked={feed.folderId === folder.id}
-                    onChange={(event) =>
-                      void run('feeds.update', {
-                        id: feed.id,
-                        folderId: event.target.checked ? folder.id : null,
-                      })
-                    }
-                  />
+                <Checkbox
+                  key={feed.id}
+                  checked={feed.folderId === folder.id}
+                  onChange={(isIn) =>
+                    void run('feeds.update', { id: feed.id, folderId: isIn ? folder.id : null })
+                  }
+                >
                   <span className="min-w-0 flex-1 truncate">{feed.title}</span>
                   {feed.folderId && feed.folderId !== folder.id && (
                     <span className="flex-none text-muted text-sm">
                       {data.folders.find(({ id }) => id === feed.folderId)?.name}
                     </span>
                   )}
-                </label>
+                </Checkbox>
               ))}
             </div>
           </fieldset>

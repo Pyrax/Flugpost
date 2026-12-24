@@ -4,7 +4,16 @@ import { toast } from '@flugpost/app/toast'
 import type { Output } from '@flugpost/core'
 import { Copy, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Dialog, Field, Loading, Switch, toClipboard, useConfirm } from '../../ui/index.tsx'
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  Field,
+  Loading,
+  Switch,
+  toClipboard,
+  useConfirm,
+} from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
 import { isLocal, Section } from './parts.tsx'
 
@@ -348,19 +357,13 @@ function Checks({
       )}
       <div className="mt-1.5 grid max-h-52 gap-1 overflow-y-auto rounded-ui border border-line p-3">
         {shown.map(({ id, name }) => (
-          <label key={id} className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]">
-            <input
-              type="checkbox"
-              className="size-4 accent-accent"
-              checked={value.includes(id)}
-              onChange={(event) =>
-                onChange(
-                  event.target.checked ? [...value, id] : value.filter((entry) => entry !== id),
-                )
-              }
-            />
+          <Checkbox
+            key={id}
+            checked={value.includes(id)}
+            onChange={(on) => onChange(on ? [...value, id] : value.filter((entry) => entry !== id))}
+          >
             {name}
-          </label>
+          </Checkbox>
         ))}
       </div>
     </fieldset>

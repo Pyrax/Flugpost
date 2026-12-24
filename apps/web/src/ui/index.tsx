@@ -1,7 +1,7 @@
 import { messageOf } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
-import { ChevronDown, LoaderCircle, X } from 'lucide-react'
+import { ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import {
   type ButtonHTMLAttributes,
   type ComponentProps,
@@ -41,6 +41,13 @@ export function Button({ look = 'line', small, busy, className, children, ...pro
     </button>
   )
 }
+
+/** A link that leaves the app. */
+export const WebLink = ({ className, children, ...props }: ComponentProps<'a'>) => (
+  <a target="_blank" rel="noopener noreferrer" {...props} className={cx('link', className)}>
+    {children}
+  </a>
+)
 
 /** A button that shows only an icon. The label is read aloud and appears as a tooltip. */
 export function IconButton({
@@ -329,6 +336,31 @@ export function Segments<Value extends string>({
   )
 }
 
+/** One of several things that can be chosen, such as the feeds of a folder. */
+export function Checkbox({
+  checked,
+  onChange,
+  className = 'gap-2.5 py-0.5',
+  children,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <label className={cx('flex items-center text-[0.9375rem]', className)}>
+      <input
+        type="checkbox"
+        className="size-4 accent-accent"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      {children}
+    </label>
+  )
+}
+
 export function Field({
   label,
   hint,
@@ -360,6 +392,18 @@ export function TextArea({
     </div>
   )
 }
+
+/** A field with a magnifying glass, which narrows down what is below it. */
+export const SearchField = ({
+  label,
+  className,
+  ...props
+}: ComponentProps<'input'> & { label: string }) => (
+  <label className={cx('relative flex-1', className)}>
+    <Search aria-hidden className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+    <input {...props} className="input !ps-9" aria-label={label} placeholder={label} />
+  </label>
+)
 
 /** Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. */
 export function useDraft<Value extends string | number>(

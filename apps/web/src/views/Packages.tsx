@@ -1,7 +1,7 @@
 import { usePackages } from '@flugpost/app/feeds'
 import { plural, t } from '@flugpost/app/language'
 import { useState } from 'react'
-import { Button, Dialog, pickFile } from '../ui/index.tsx'
+import { Button, Checkbox, Dialog, pickFile } from '../ui/index.tsx'
 
 export const usePackageFile = () => usePackages(() => pickFile(''))
 
@@ -34,33 +34,26 @@ export function PackagesDialog({
           />
         )}
         {shown.length > 1 && (
-          <label className="-mb-2 flex items-center gap-2.5 px-3 text-[0.9375rem]">
-            <input
-              type="checkbox"
-              className="size-4 accent-accent"
-              checked={isAll}
-              onChange={() => toggleAll(shown)}
-            />
+          <Checkbox
+            className="-mb-2 gap-2.5 px-3"
+            checked={isAll}
+            onChange={() => toggleAll(shown)}
+          >
             {words
               ? plural(shown.length, '{n} package found', 'All {n} packages found')
               : t('All {n} packages', { n: shown.length })}
-          </label>
+          </Checkbox>
         )}
         <div className="grid max-h-[50vh] gap-1 overflow-y-auto rounded-ui border border-line p-3">
           {shown.map((entry) => (
-            <label
+            <Checkbox
               key={`${entry.kind} ${entry.name}`}
-              className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]"
+              checked={chosen.has(entry)}
+              onChange={() => toggle(entry)}
             >
-              <input
-                type="checkbox"
-                className="size-4 accent-accent"
-                checked={chosen.has(entry)}
-                onChange={() => toggle(entry)}
-              />
               <span className="min-w-0 flex-1 truncate">{entry.name}</span>
               <span className="flex-none text-muted text-sm">{entry.service}</span>
-            </label>
+            </Checkbox>
           ))}
         </div>
         {others.length > 0 && (

@@ -10,12 +10,14 @@ import {
 } from '@flugpost/app/connections'
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
+import { useSettings } from '@flugpost/app/settings'
 import { hostOf, type Sends } from '@flugpost/core'
 import { Ellipsis, ExternalLink, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { pathOf } from '../../app/router.ts'
 import {
   Button,
+  Checkbox,
   cx,
   Dialog,
   Field,
@@ -23,9 +25,10 @@ import {
   Loading,
   TextArea,
   useConfirm,
+  WebLink,
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
-import { Section, useSettings } from './parts.tsx'
+import { Section } from './parts.tsx'
 
 export function Connections() {
   const { list, serviceOf, services, ...actions } = useConnections()
@@ -90,13 +93,7 @@ export function Connections() {
       <Services onOpen={(service) => setOpen({ service })} />
       <OwnLinks />
       <Scripts />
-      {open && (
-        <ConnectService
-          key={open.connection?.id ?? open.service.id}
-          {...open}
-          onClose={() => setOpen(undefined)}
-        />
-      )}
+      {open && <ConnectService {...open} onClose={() => setOpen(undefined)} />}
       {dialog}
     </>
   )
@@ -176,15 +173,14 @@ const Wishes = ({
     <legend className="sr-only">{label}</legend>
     <div className="flex flex-wrap gap-x-5 gap-y-1">
       {wishesOf(service).map(([id, name]) => (
-        <label key={id} className="flex items-center gap-2 py-1 text-[0.9375rem]">
-          <input
-            type="checkbox"
-            className="size-4 accent-accent"
-            checked={Boolean(sends[id])}
-            onChange={(event) => onChange(id, event.target.checked)}
-          />
+        <Checkbox
+          key={id}
+          className="gap-2 py-1"
+          checked={Boolean(sends[id])}
+          onChange={(on) => onChange(id, on)}
+        >
           {t(name)}
-        </label>
+        </Checkbox>
       ))}
     </div>
     {sends.bookmarks && !service.lateNotes && (
@@ -228,14 +224,9 @@ export function ConnectService({
             {t(
               'Your server opens this address, not your browser. So the server has to reach it, and the administrator has to allow it.',
             )}{' '}
-            <a
-              className="link"
-              href="https://github.com/Pyrax/Flugpost/blob/main/docs/connectors.md#programs-on-your-own-computer"
-              target="_blank"
-              rel="noreferrer"
-            >
+            <WebLink href="https://github.com/Pyrax/Flugpost/blob/main/docs/connectors.md#programs-on-your-own-computer">
               {t('How that works')}
-            </a>
+            </WebLink>
             {service.group === 'notes' && (
               <>
                 {'. '}
@@ -248,14 +239,12 @@ export function ConnectService({
           </p>
         )}
         {service.link && (
-          <a
-            className="link inline-flex items-center gap-1.5 justify-self-start"
+          <WebLink
+            className="inline-flex items-center gap-1.5 justify-self-start"
             href={service.link}
-            target="_blank"
-            rel="noreferrer"
           >
             {t('Open {site}', { site: hostOf(service.link) })} <ExternalLink className="size-4" />
-          </a>
+          </WebLink>
         )}
         {service.fields.map(({ id, label, placeholder, secret, isPrivate, optional, isLong }) => {
           const shared = {
