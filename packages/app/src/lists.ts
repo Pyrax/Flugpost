@@ -1,5 +1,5 @@
-import type { ArticleRow } from '@flugpost/core'
-import { useQuery } from '@tanstack/react-query'
+import type { ArticleRow, Output } from '@flugpost/core'
+import { type InfiniteData, useQuery } from '@tanstack/react-query'
 import {
   type ListInput,
   patchArticles,
@@ -82,7 +82,12 @@ export function useMarkAll() {
   const marks = useMarks()
   return async (input: ListInput) => {
     const { view: _, limit: __, cursor: ___, since: ____, ...scope } = input
-    const result = await run('articles.markAllRead', scope)
+    // What arrived after the list was loaded is not marked, because the person has not seen it.
+    const before = queries.getQueryData<InfiniteData<Output<'articles.list'>>>([
+      'articles.list',
+      input,
+    ])?.pages[0]?.loadedAt
+    const result = await run('articles.markAllRead', { ...scope, before })
     if (!result) return
     const { ids } = result
     if (ids.length === 0) return toast(t('Everything was read already'))

@@ -38,6 +38,25 @@ test('the assistant changes a setting only after a yes', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark')
 })
 
+test('goes back to the same place, and closes what is on top first', async ({ page }) => {
+  await page.goto('/#/home')
+  const home = page.locator('.home')
+  const story = home.getByRole('link', { name: /Flamingos return/ }).first()
+  await story.scrollIntoViewIfNeeded()
+  const place = await home.evaluate((box) => box.scrollTop)
+  await story.click()
+  await expect(page.getByRole('heading', { level: 1, name: /Flamingos return/ })).toBeVisible()
+  await page.goBack()
+  await expect.poll(() => home.evaluate((box) => box.scrollTop)).toBe(place)
+
+  await page.goto('/#/settings/connections')
+  await page.getByRole('button', { name: 'Telegram' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page).toHaveURL(/connections$/)
+})
+
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
   test(`${theme} opens in light and dark`, async ({ page }) => {
     await page.goto('/#/settings/appearance')

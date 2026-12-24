@@ -138,7 +138,7 @@ const list = command({
       .optional()
       .describe('Only articles published after this time in milliseconds'),
   }),
-  async run({ db, userId }, input) {
+  async run({ db, userId, now }, input) {
     const { order, mergeStories } = await readSettings(db, userId)
     const oldest = order === 'oldest'
     const filter = where(input)
@@ -174,6 +174,7 @@ const list = command({
     return {
       articles: page,
       cursor: rows.length > input.limit && last ? `${last.publishedAt}:${last.id}` : undefined,
+      loadedAt: now(),
     }
   },
 })

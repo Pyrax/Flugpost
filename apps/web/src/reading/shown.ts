@@ -1,15 +1,16 @@
-import { shown } from '@flugpost/app/shown'
+import { queries } from '@flugpost/app/data'
+import { neighborOf } from '@flugpost/app/shown'
+import type { Article } from '@flugpost/core'
 import { navigate, readRoute } from '../app/router.ts'
 
-export { shown } from '@flugpost/app/shown'
+export { rememberPlace, shown } from '@flugpost/app/shown'
 
-export function neighbor(step: 1 | -1): string | undefined {
-  const { ids } = shown.get()
-  const { article } = readRoute()
-  if (!article) return ids[0]
-  const at = ids.indexOf(article)
-  return at < 0 ? undefined : ids[at + step]
-}
+export const neighbor = (step: 1 | -1): string | undefined =>
+  neighborOf(
+    readRoute().article,
+    step,
+    (id) => queries.getQueryData<Article>(['articles.get', { id }])?.publishedAt,
+  )
 
 export function openNeighbor(step: 1 | -1): boolean {
   const id = neighbor(step)

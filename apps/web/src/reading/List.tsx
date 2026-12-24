@@ -12,7 +12,7 @@ import { store } from '@flugpost/app/store'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { ArrowUp, CheckCheck, PanelLeft, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react'
-import { navigate, type Route } from '../app/router.ts'
+import { cameBack, navigate, type Route } from '../app/router.ts'
 import { IconButton, Loading, Menu, Problem, Segments, Spinner } from '../ui/index.tsx'
 import { Row } from './Row.tsx'
 import { shown } from './shown.ts'
@@ -95,7 +95,7 @@ export function ArticleList({
   const { data: notices } = useData('notices.list')
   // Without words there is nothing to look for yet.
   const isIdle = route.view === 'search' && !route.id
-  const list = useArticles(input, !isIdle)
+  const list = useArticles(input, !isIdle, cameBack)
   const refresh = useRefresh(() => navigate({ view: 'feeds' }))
   const markAll = useMarkAll()
   const marks = useMarks()
@@ -117,12 +117,16 @@ export function ArticleList({
   const newer = useNewer(input, articles[0], settings?.order !== 'oldest')
 
   useEffect(() => {
-    shown.set({ list: { view: route.view, id: route.id }, ids: articles.map(({ id }) => id) })
+    shown.set({
+      list: { view: route.view, id: route.id },
+      ids: articles.map(({ id }) => id),
+      times: articles.map(({ publishedAt }) => publishedAt),
+    })
   }, [articles, route.view, route.id])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: another list starts at its top
   useEffect(() => {
-    scroller.current?.scrollTo(0, 0)
+    if (!cameBack()) scroller.current?.scrollTo(0, 0)
   }, [route.view, route.id])
 
   useReturnToRow(scroller, route.article)

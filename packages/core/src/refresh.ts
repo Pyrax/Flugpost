@@ -77,7 +77,8 @@ export async function refreshFeed(system: System, feed: FeedRow): Promise<number
         : undefined) ??
       parsed.logoUrl
     await saveVisit(db, feed, response, parsed, now(), icon)
-    if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds'] })
+    // Rules may have raised an alert for one of them.
+    if (added > 0) system.emit({ type: 'changed', topics: ['articles', 'feeds', 'notices'] })
     return added
   } catch (error) {
     const failures = feed.failures + 1

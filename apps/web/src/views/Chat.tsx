@@ -14,7 +14,7 @@ import { shortTime, t } from '@flugpost/app/language'
 import type { Pending } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, ShieldQuestion, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { navigate } from '../app/router.ts'
+import { navigate, useLayer } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Button, cx, IconButton, Menu, Spinner, useConfirm } from '../ui/index.tsx'
 
@@ -319,6 +319,8 @@ export function ChatPanel() {
   const { open } = chatPanel.use()
   const panel = useRef<HTMLElement>(null)
   const close = () => chatPanel.set((now) => ({ ...now, open: false }))
+  // On a phone it covers everything, so the back button closes it. Beside a page it leaves the button alone.
+  useLayer(open && matchMedia('(max-width: 820px)').matches, close)
   useEffect(() => {
     if (!open) return
     const before = document.activeElement

@@ -36,7 +36,7 @@ import { Button, cx, Loading, Menu, Photo, Problem, Spinner } from '../ui/index.
 import { useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
 import { sendTo } from './SendTo.tsx'
-import { neighbor, openNeighbor, shown } from './shown.ts'
+import { neighbor, openNeighbor, rememberPlace, shown } from './shown.ts'
 
 export type Hero = ComponentType<{ article: Article }>
 
@@ -53,6 +53,9 @@ export function Reader({ route, hero, alone }: { route: Route; hero: Hero; alone
   } = useData('articles.get', { id }, { enabled: Boolean(id) })
   const scroller = useRef<HTMLElement>(null)
   useReadOnOpen(id)
+  useEffect(() => {
+    rememberPlace({ view: route.view, id: route.id }, id)
+  }, [route.view, route.id, id])
   usePageTitle(article?.title)
   useTracking(id)
   usePrefetchNext(id)
@@ -255,13 +258,25 @@ function Note({ article }: { article: Article }) {
       box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     }
   }, [open])
-  if (!open && !article.noteText) return null
-  const save = async () => {
-    noteEditor.set(undefined)
+  const keep = async () => {
     if (text.trim() === article.noteText.trim()) return
-    await run('articles.note', { id: article.id, text })
-    play('save')
+    if ((await run('articles.note', { id: article.id, text })) !== false) play('save')
   }
+  const latest = useRef(keep)
+  latest.current = keep
+  // Going on to another article or closing the window must not lose what was written.
+  useEffect(() => {
+    if (!open) return
+    const onHide = () => document.hidden && void latest.current()
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      void latest.current()
+      if (noteEditor.get() === article.id) noteEditor.set(undefined)
+    }
+  }, [open, article.id])
+  if (!open && !article.noteText) return null
+  const save = () => noteEditor.set(undefined)
   return (
     <section className="note">
       <h2 className="mb-2 font-semibold text-sm">{t('Your note')}</h2>
@@ -280,11 +295,11 @@ function Note({ article }: { article: Article }) {
                 (event.key === 'Enter' && (event.metaKey || event.ctrlKey))
               ) {
                 event.stopPropagation()
-                void save()
+                save()
               }
             }}
           />
-          <Button look="solid" small className="justify-self-start" onClick={() => void save()}>
+          <Button look="solid" small className="justify-self-start" onClick={save}>
             {t('Save the note')}
           </Button>
         </div>

@@ -4,7 +4,7 @@ import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { type RuleKind, ruleAbout } from '@flugpost/app/rules'
-import { shown } from '@flugpost/app/shown'
+import { neighborOf, rememberPlace, shown } from '@flugpost/app/shown'
 import { listenToArticle } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
 import type { Article } from '@flugpost/core'
@@ -32,7 +32,7 @@ import {
   Volume2,
   WandSparkles,
 } from 'lucide'
-import { type ComponentType, useEffect, useState } from 'react'
+import { type ComponentType, useEffect, useRef, useState } from 'react'
 import { around } from '../look.ts'
 import { goBack, navigate, type Route } from '../router.ts'
 import { useTheme } from '../themes/index.ts'
@@ -62,11 +62,12 @@ const rewriting = store<string | undefined>(undefined)
 const editing = store<string | undefined>(undefined)
 
 /** Articles before and after this one, in the list it was opened from. */
-const neighbor = (id: string, step: 1 | -1) => {
-  const { ids } = shown.get()
-  const at = ids.indexOf(id)
-  return at < 0 ? undefined : ids[at + step]
-}
+const neighbor = (id: string, step: 1 | -1) =>
+  neighborOf(
+    id,
+    step,
+    (article) => queries.getQueryData<Article>(['articles.get', { id: article }])?.publishedAt,
+  )
 
 export function Reader({ route }: { route: Route }) {
   const id = route.article ?? ''
@@ -74,6 +75,9 @@ export function Reader({ route }: { route: Route }) {
   const { insets } = around.use()
   const progress = useMainThreadRef<MainThread.Element>(null)
   useReadOnOpen(id)
+  useEffect(() => {
+    rememberPlace({ view: route.view, id: route.id }, id)
+  }, [route.view, route.id, id])
   useTracking(id)
   usePrefetchNext(id)
 
@@ -195,9 +199,9 @@ function Body({ article, list }: { article: Article; list: Route }) {
 }
 
 function Next({ id, list }: { id: string; list: Route }) {
-  const { ids } = shown.use()
-  const next = ids[ids.indexOf(id) + 1]
-  if (!next || !ids.includes(id)) return null
+  shown.use()
+  const next = neighbor(id, 1)
+  if (!next) return null
   return (
     <Button
       look="solid"
@@ -258,13 +262,21 @@ function Note({ article }: { article: Article }) {
   const run = useRun()
   const open = editing.use() === article.id
   const [text, setText] = useState(article.noteText)
-  if (!open && !article.noteText) return null
-  const save = async () => {
-    editing.set(undefined)
+  const keep = async () => {
     if (text.trim() === article.noteText.trim()) return
-    await run('articles.note', { id: article.id, text })
-    play('save')
+    if ((await run('articles.note', { id: article.id, text })) !== false) play('save')
   }
+  const latest = useRef(keep)
+  latest.current = keep
+  // Going on to another article must not lose what was written.
+  useEffect(() => {
+    if (!open) return
+    return () => {
+      void latest.current()
+      if (editing.get() === article.id) editing.set(undefined)
+    }
+  }, [open, article.id])
+  if (!open && !article.noteText) return null
   return (
     <view className="mt-8 flex flex-col gap-2.5 border-accent border-l-2 pl-4">
       {open ? (
@@ -277,7 +289,7 @@ function Note({ article }: { article: Article }) {
             lines={5}
             autoFocus
           />
-          <Button look="solid" small onTap={() => void save()}>
+          <Button look="solid" small onTap={() => editing.set(undefined)}>
             {t('Save the note')}
           </Button>
         </>

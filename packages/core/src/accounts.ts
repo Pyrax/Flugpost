@@ -208,16 +208,17 @@ export async function applyGroups(context: Context): Promise<void> {
     if (folders.has(key)) continue
     const known = await first<{ id: string }>(
       db,
-      'SELECT id FROM folders WHERE user_id = ? AND name = ? AND deleted = 0',
-      [userId, groupName],
+      `SELECT id FROM folders WHERE user_id = ? AND deleted = 0 AND (group_id = ? OR (group_id IS NULL AND name = ?))
+        ORDER BY group_id IS NULL LIMIT 1`,
+      [userId, groupId, groupName],
     )
     const id = known?.id ?? newId(now())
     folders.set(key, id)
     if (known) continue
     await db.run(
-      `INSERT INTO folders (id, user_id, name, position, updated_at)
-        VALUES (?, ?, ?, (SELECT ifnull(max(position), 0) + 1 FROM folders WHERE user_id = ?), ?)`,
-      [id, userId, groupName, userId, now()],
+      `INSERT INTO folders (id, user_id, name, position, group_id, updated_at)
+        VALUES (?, ?, ?, (SELECT ifnull(max(position), 0) + 1 FROM folders WHERE user_id = ?), ?, ?)`,
+      [id, userId, groupName, userId, groupId, now()],
     )
   }
   for (const part of chunk(missing)) {
@@ -238,6 +239,12 @@ export async function applyGroups(context: Context): Promise<void> {
     )
     for (const { userId, feedId } of part) await markOldRead(context, feedId, userId)
   }
+  // A folder that a group brought goes when nothing is left in it.
+  await db.run(
+    `UPDATE folders SET deleted = 1, updated_at = ? WHERE group_id IS NOT NULL AND deleted = 0 AND NOT EXISTS
+      (SELECT 1 FROM subscriptions s WHERE s.user_id = folders.user_id AND s.folder_id = folders.id AND s.deleted = 0)`,
+    [now()],
+  )
   context.emit({ type: 'changed', topics: ['feeds', 'articles', 'accounts'] })
 }
 
@@ -275,6 +282,11 @@ export async function saveGroup(
 ): Promise<string> {
   const id = group.id ?? newId(context.now())
   await context.db.batch([
+    {
+      // Whoever gave the folder a name of their own keeps it.
+      sql: `UPDATE folders SET name = ?, updated_at = ? WHERE group_id = ? AND name = (SELECT name FROM groups WHERE id = ?)`,
+      params: [group.name, context.now(), id, id],
+    },
     {
       sql: 'INSERT INTO groups (id, name, created_at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name',
       params: [id, group.name, context.now()],

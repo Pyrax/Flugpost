@@ -325,6 +325,8 @@ test('gives a group its feeds and takes them back', async () => {
     'comes from the group Press',
   )
   await expect(member.call('accounts.list', {})).rejects.toThrow('Only an administrator')
-  await owner.call('groups.save', { id: groupId, name: 'Press', members: [], feeds: [feedId] })
-  expect((await member.call('feeds.list', {})).feeds).toHaveLength(0)
+  await owner.call('groups.save', { id: groupId, name: 'Media', members: [id], feeds: [feedId] })
+  expect((await member.call('feeds.list', {})).folders.map(({ name }) => name)).toEqual(['Media'])
+  await owner.call('groups.save', { id: groupId, name: 'Media', members: [], feeds: [feedId] })
+  expect(await member.call('feeds.list', {})).toMatchObject({ feeds: [], folders: [] })
 })

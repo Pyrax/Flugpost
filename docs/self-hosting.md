@@ -63,7 +63,7 @@ The folder for Markdown has to belong to the user of the container: `sudo chown 
 | `FLUGPOST_URL`                             | The address people open. Used for links in e-mails.                                                              |
 | `FLUGPOST_SETUP_CODE`                      | The code for the first account. Without it, a new one is shown in the log.                                       |
 | `FLUGPOST_TRUST_PROXY`                     | `yes` when a proxy is in front. The limit for wrong passwords then counts the visitor and not the proxy.         |
-| `FLUGPOST_DATA`                            | The folder of the database. `/data` in Docker, `data` otherwise.                                                 |
+| `FLUGPOST_DATA`                            | The folder of the database. `/data` in Docker, `apps/server/data` otherwise.                                     |
 | `FLUGPOST_FOLDER`                          | A folder on the server for [Markdown files](markdown.md). Members write into `people/<name>` below it.           |
 | `FLUGPOST_PROGRAMS`                        | AI programs that the server may start, such as `claude-code,codex`. See [AI](ai.md).                             |
 | `FLUGPOST_ALLOW_PRIVATE_NETWORK`           | `yes` allows feeds from your own network. Otherwise members cannot use the server to look around in it.          |

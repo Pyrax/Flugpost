@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const yes = (value: string | undefined) => /^(1|yes|true|on)$/i.test(value ?? '')
 
@@ -10,7 +11,8 @@ export const readConfig = (env: NodeJS.ProcessEnv = process.env) => {
   return {
     host,
     port: Number(env.PORT ?? 4400),
-    data: resolve(env.FLUGPOST_DATA ?? 'data'),
+    // Beside the server and not where the command was typed, so that a backup finds the same place.
+    data: resolve(env.FLUGPOST_DATA ?? fileURLToPath(new URL('../data', import.meta.url))),
     web: env.FLUGPOST_WEB && resolve(env.FLUGPOST_WEB),
     /** The address people open, such as https://news.example.org. Used in e-mails and for push. */
     url: env.FLUGPOST_URL?.replace(/\/+$/, ''),

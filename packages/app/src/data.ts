@@ -75,17 +75,18 @@ export function useData<Name extends CommandName>(
 export type ListInput = Input<'articles.list'>
 type ListPage = Output<'articles.list'>
 
-export function useArticles(input: ListInput, enabled = true) {
+/** `isReturn` tells whether the person came back to the list. Then it is still the one they left. */
+export function useArticles(input: ListInput, enabled = true, isReturn = () => false) {
   const client = useClient()
   return useInfiniteQuery({
     queryKey: ['articles.list', input],
     queryFn: ({ pageParam }) => client.call('articles.list', { ...input, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: ListPage) => page.cursor,
-    // A list stays as it is while someone reads it. Coming back to it loads it again.
+    // A list stays as it is while someone reads it. Opening it anew loads it again.
     staleTime: 0,
-    gcTime: 60_000,
-    refetchOnMount: true,
+    gcTime: 30 * 60_000,
+    refetchOnMount: () => !isReturn(),
     refetchOnReconnect: false,
     enabled,
   })

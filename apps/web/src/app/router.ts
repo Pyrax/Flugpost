@@ -1,20 +1,64 @@
 import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 export { pathOf, type Route, type View } from '@flugpost/app/route'
 
+/** What the browser keeps with every entry of its history, also when the page is loaded again. */
+interface Entry {
+  step: number
+  /** This entry only exists so that the back button closes something on top of the page. */
+  isLayer?: boolean
+}
+
 const listeners = new Set<() => void>()
-let current = parseRoute(location.hash)
 let address = location.hash
-let steps = 0
+let current = parseRoute(address)
+let entry: Entry = readEntry() ?? { step: 0 }
+/** Whether the person came here with the back or forward button, and not to something new. */
+let isReturn = false
+
+function readEntry(): Entry | undefined {
+  const state = history.state as Partial<Entry> | null
+  return typeof state?.step === 'number' ? (state as Entry) : undefined
+}
+history.replaceState(entry, '')
 
 const update = () => {
   if (address === location.hash) return
   address = location.hash
-  current = parseRoute(location.hash)
+  const before = current
+  current = parseRoute(address)
+  if (!isReturn) startPlaces(before, current)
   for (const listener of listeners) listener()
 }
-addEventListener('hashchange', update)
+
+/** Called for links and for the buttons of the browser. */
+const arrive = () => {
+  const to = readEntry()
+  const from = entry
+  if (!to) {
+    // Somebody followed a link, so this entry is new.
+    entry = { step: from.step + 1 }
+    history.replaceState(entry, '')
+    isReturn = false
+    return update()
+  }
+  if (to.step === from.step) return
+  entry = to
+  isReturn = true
+  let closed = false
+  for (let top = layers.at(-1); top && top.step > to.step; top = layers.at(-1)) {
+    layers.pop()
+    top.close()
+    closed = true
+  }
+  // What was on top is closed already, so nobody would see that something happened.
+  if (from.isLayer && !closed && to.step === from.step - 1 && address === location.hash)
+    return history.back()
+  update()
+}
+addEventListener('popstate', arrive)
+addEventListener('hashchange', arrive)
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -25,25 +69,96 @@ const subscribe = (listener: () => void) => {
 
 export const useRoute = (): Route => useSyncExternalStore(subscribe, () => current)
 export const readRoute = () => current
+export const cameBack = () => isReturn
 
 export function navigate(route: Route, { replace = false } = {}): void {
   const path = pathOf(route)
   if (path === location.hash) return
-  if (replace) {
-    history.replaceState(history.state, '', path)
-    update()
-  } else {
-    steps++
-    location.hash = path
-    // The browser tells about the change a little later. Whoever types fast is already on the new screen by then.
-    update()
-  }
+  entry = { step: entry.step + (replace ? 0 : 1) }
+  isReturn = false
+  if (replace) history.replaceState(entry, '', path)
+  else history.pushState(entry, '', path)
+  update()
 }
 
 /** Goes back when there is something to go back to, and otherwise to the given place. */
 export function goBack(fallback: Route): void {
-  if (steps > 0) {
-    steps--
-    history.back()
-  } else navigate(fallback, { replace: true })
+  if (entry.step > 0) history.back()
+  else navigate(fallback, { replace: true })
+}
+
+const layers: { step: number; close: () => void }[] = []
+
+/** While something lies on top of the page, the back button closes it and leaves the page as it is. */
+export function useLayer(isOpen: boolean, close: () => void): void {
+  const latest = useRef(close)
+  latest.current = close
+  useEffect(() => {
+    if (!isOpen) return
+    entry = { step: entry.step + 1, isLayer: true }
+    history.pushState(entry, '')
+    const layer = { step: entry.step, close: () => latest.current() }
+    layers.push(layer)
+    return () => {
+      const at = layers.indexOf(layer)
+      if (at >= 0) layers.splice(at, 1)
+    }
+  }, [isOpen])
+}
+
+/** How far each part of the page was scrolled, for every entry of the history. */
+const places = new Map<number, Map<string, number>>()
+const parts = { page: '.page, .home', list: '.list > .pane-scroll', reader: '.reader' }
+
+/** A list stays where it is while its articles open one after the other. */
+function startPlaces(before: Route, after: Route): void {
+  const isSame = before.view === after.view && before.id === after.id
+  places.set(entry.step, new Map(isSame ? places.get(entry.step - 1) : []))
+}
+
+document.addEventListener(
+  'scroll',
+  ({ target }) => {
+    if (!(target instanceof HTMLElement)) return
+    const part = Object.entries(parts).find(([, selector]) => target.matches(selector))?.[0]
+    if (!part) return
+    const known = places.get(entry.step) ?? new Map<string, number>()
+    places.set(entry.step, known.set(part, target.scrollTop))
+  },
+  { capture: true, passive: true },
+)
+
+/** Whoever goes back finds the page the way they left it, as soon as it is long enough again. */
+export function useReturnToPlace(route: Route): void {
+  const before = useRef(route)
+  useEffect(() => {
+    const last = before.current
+    before.current = route
+    if (!isReturn) return
+    const wanted = new Map(places.get(entry.step))
+    const isSameList = last.view === route.view && last.id === route.id
+    let frames = 0
+    let frame = 0
+    const restore = () => {
+      for (const [part, top] of wanted) {
+        const box = document.querySelector<HTMLElement>(parts[part as keyof typeof parts])
+        if (!box) continue
+        const stays = part === 'list' && isSameList && box.scrollTop > 0
+        if (!stays) box.scrollTop = top
+        if (stays || Math.abs(box.scrollTop - top) < 2) wanted.delete(part)
+      }
+      if (wanted.size > 0 && ++frames < 90) frame = requestAnimationFrame(restore)
+    }
+    restore()
+    const stop = () => cancelAnimationFrame(frame)
+    addEventListener('wheel', stop, { once: true, passive: true })
+    addEventListener('keydown', stop, { once: true })
+    addEventListener('touchstart', stop, { once: true, passive: true })
+    return () => {
+      stop()
+      removeEventListener('wheel', stop)
+      removeEventListener('keydown', stop)
+      removeEventListener('touchstart', stop)
+    }
+  }, [route])
 }

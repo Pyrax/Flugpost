@@ -19,8 +19,17 @@ import { createPush } from './push.ts'
 import { resetLink } from './reset.ts'
 
 const config = readConfig()
+const file = join(config.data, 'flugpost.db')
+
+// node server.js reset NAME      for an administrator who is locked out
+// node server.js backup FILE     while the server runs
+const [task, value = ''] = process.argv.slice(2)
+// A task on a new, empty database would look like a success.
+if (task && !existsSync(file))
+  stop(`There is no database at ${file}. Set FLUGPOST_DATA to the folder that the server uses.`)
+
 await mkdir(config.data, { recursive: true })
-const db = openNodeDb(join(config.data, 'flugpost.db'))
+const db = openNodeDb(file)
 // The keys for push are in the database, so its tables must exist first.
 await migrate(db)
 
@@ -38,15 +47,7 @@ const host: Host = {
 }
 const engine = await createEngine({ db, http: httpOver(send), host })
 
-// node server.js reset NAME      for an administrator who is locked out
-// node server.js backup FILE     while the server runs
-const [task, value = ''] = process.argv.slice(2)
-if (task) {
-  if (task === 'reset') console.log(await resetLink(engine.system, value, config.url))
-  else if (task === 'backup') await db.run('VACUUM INTO ?', [resolve(value)])
-  else throw new Error(`There is no task named ${task}.`)
-  process.exit(0)
-}
+if (task) await runTask()
 
 const app = createApp({
   engine,
@@ -114,6 +115,30 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const)
     }, 300).unref()
     if ('closeAllConnections' in server) server.closeAllConnections()
   })
+
+function stop(problem: string): never {
+  console.error(problem)
+  process.exit(1)
+}
+
+async function runTask(): Promise<void> {
+  if (task === 'reset')
+    console.log(
+      await resetLink(engine.system, value, config.url).catch((error: Error) =>
+        stop(error.message),
+      ),
+    )
+  else if (task === 'backup') {
+    const target = resolve(value || 'flugpost-backup.db')
+    if (existsSync(target)) stop(`${target} exists already. Choose another name.`)
+    await db.run('VACUUM INTO ?', [target])
+    const [saved] = await db.all<{ people: number; articles: number }>(
+      'SELECT (SELECT count(*) FROM users) AS people, (SELECT count(*) FROM articles) AS articles',
+    )
+    console.log(`Saved ${saved?.people} accounts and ${saved?.articles} articles in ${target}`)
+  } else stop(`There is no task named ${task}. There are: reset NAME, backup FILE`)
+  process.exit(0)
+}
 
 function localAddress(): string {
   const found = Object.values(networkInterfaces())

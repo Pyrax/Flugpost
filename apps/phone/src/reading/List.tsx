@@ -133,7 +133,11 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
     [articles, view],
   )
   useEffect(() => {
-    shown.set({ list: { view, id }, ids: articles.map((article) => article.id) })
+    shown.set({
+      list: { view, id },
+      ids: articles.map((article) => article.id),
+      times: articles.map((article) => article.publishedAt),
+    })
   }, [articles, view, id])
 
   const passed = useReadOnScroll(

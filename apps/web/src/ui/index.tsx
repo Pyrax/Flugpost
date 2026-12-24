@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useLayer } from '../app/router.ts'
 
 export const cx = (...names: (string | false | null | undefined)[]) =>
   names.filter(Boolean).join(' ')
@@ -249,6 +250,7 @@ export function Dialog({
     }
     if (!open && dialog.current?.open) dialog.current.close()
   }, [open])
+  useLayer(open, onClose)
   return (
     <dialog
       ref={dialog}

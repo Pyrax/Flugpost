@@ -41,7 +41,7 @@ import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { saveToBrowserFolder } from './folder.ts'
 import { useKeys } from './keys.ts'
 import { platform } from './platform.ts'
-import { goBack, navigate, pathOf, type Route, useRoute } from './router.ts'
+import { goBack, navigate, pathOf, type Route, useReturnToPlace, useRoute } from './router.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle } from './title.ts'
@@ -156,6 +156,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useAlerts()
   useFolderSaving()
   useMoveSound(route)
+  useReturnToPlace(route)
   const isList = lists.has(route.view)
   const place = useNav(route).find(({ on }) => on)?.label
   usePageTitle(
@@ -653,7 +654,7 @@ function useShortcuts(help: () => void) {
   useKeys({
     j: next,
     k: () => {
-      if (route.article && openNeighbor(-1)) play('open')
+      if (openNeighbor(-1)) play('open')
     },
     ArrowRight: () => route.article && next(),
     ArrowLeft: () => route.article && openNeighbor(-1),

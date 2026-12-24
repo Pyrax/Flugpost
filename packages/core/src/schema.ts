@@ -90,6 +90,8 @@ const migrations: string[][] = [
   [
     // Read articles that were removed while their feed may still list them.
     'CREATE TABLE gone (id TEXT PRIMARY KEY, published_at INTEGER NOT NULL)',
+    // A folder that a group brought keeps up with the group, also when it gets another name.
+    'ALTER TABLE folders ADD COLUMN group_id TEXT',
     'UPDATE marks SET muted = 0 WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL',
   ],
 ]
