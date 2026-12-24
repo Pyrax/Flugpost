@@ -1,5 +1,5 @@
 import { t } from '@flugpost/app/language'
-import { type Client, type EngineEvent, UserError } from '@flugpost/core'
+import { type Article, type Client, type EngineEvent, type Input, UserError } from '@flugpost/core'
 import { forgetFolder } from '../app/folder.ts'
 import { isTouch } from '../app/platform.ts'
 import { listenTo, type News } from './events.ts'
@@ -8,6 +8,38 @@ class SignedOut extends Error {}
 
 /** Marks made without a connection wait here and are sent when it is back. */
 const waitingKey = 'flugpost:waiting'
+const readWaiting = (): [string, unknown][] => JSON.parse(localStorage.getItem(waitingKey) ?? '[]')
+const wait = (name: string, input: unknown) =>
+  localStorage.setItem(waitingKey, JSON.stringify([...readWaiting(), [name, input]].slice(-500)))
+
+/** What was marked here or on another device, and when. A list that was kept earlier does not know it. */
+type Marks = Record<string, Partial<Article> & { at: number }>
+const marksKey = 'flugpost:marks'
+const readMarks = (): Marks => JSON.parse(localStorage.getItem(marksKey) ?? '{}')
+const addMarks = (marks: Marks, ids: string[], patch: Marks[string]) => {
+  for (const id of ids) marks[id] = { ...marks[id], ...patch }
+  return marks
+}
+function keepMarks({ ids, ...patch }: { ids: string[] }): void {
+  const marks = Object.entries(addMarks(readMarks(), ids, { ...patch, at: Date.now() }))
+  localStorage.setItem(marksKey, JSON.stringify(Object.fromEntries(marks.slice(-2000))))
+}
+
+/** An answer from before as it would be now, also with the marks and notes that the server does not have yet. */
+function renewed(answer: string, keptAt: number): unknown {
+  const marks = readMarks()
+  const at = Number.POSITIVE_INFINITY
+  for (const [name, input] of readWaiting()) {
+    const { ids, id, text, ...patch } = input as Input<'articles.mark'> & Input<'articles.note'>
+    if (name === 'articles.mark') addMarks(marks, ids, { ...patch, at })
+    if (name === 'articles.note') addMarks(marks, [id], { note: text !== '', noteText: text, at })
+  }
+  // Every answer holds its articles in another place, but nothing else can have a bookmark.
+  return JSON.parse(answer, (_, value) => {
+    const mark = typeof value?.bookmarked === 'boolean' && marks[value.id]
+    return mark && mark.at > keptAt ? { ...value, ...mark } : value
+  })
+}
 
 /** Who is signed in on this browser, for all its windows. */
 export const personKey = 'flugpost:person'
@@ -43,6 +75,7 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     if (news === 'refused') return signedOut()
     if (news === 'broken') isBehind = true
     else if (news !== 'open') {
+      if (news.type === 'changed' && news.marks) keepMarks(news.marks)
       tell(news)
     } else {
       // Whatever happened while the connection was gone is loaded again.
@@ -85,8 +118,6 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     return answer
   }
 
-  const readWaiting = (): [string, unknown][] =>
-    JSON.parse(localStorage.getItem(waitingKey) ?? '[]')
   let isSending = false
   const sendWaiting = async () => {
     if (isSending) return
@@ -111,9 +142,16 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     async call(name, input) {
       const isRead = kept.has(name)
       const key = `${name} ${JSON.stringify(input)}`
+      // In their order. Otherwise a bookmark that waits would come back after it was removed.
+      if (later.has(name) && readWaiting().length > 0) {
+        wait(name, input)
+        void sendWaiting()
+        return undefined as never
+      }
       try {
         const answer = await post(name, input)
         if (isRead) void remember(key, answer)
+        void sendWaiting()
         return answer
       } catch (error) {
         // fetch() fails with a TypeError when there is no connection.
@@ -123,10 +161,7 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
           if (old !== undefined) return old as never
         }
         if (later.has(name)) {
-          localStorage.setItem(
-            waitingKey,
-            JSON.stringify([...readWaiting(), [name, input]].slice(-500)),
-          )
+          wait(name, input)
           return undefined as never
         }
         throw new Error(t('There is no connection to your server.'))
@@ -170,6 +205,7 @@ const later = new Set([
 ])
 
 const cacheName = 'flugpost-answers'
+const timeHeader = 'X-Kept-At'
 const cacheUrl = (key: string) => `https://answers.invalid/${encodeURIComponent(key)}`
 
 async function remember(key: string, answer: unknown): Promise<void> {
@@ -177,7 +213,8 @@ async function remember(key: string, answer: unknown): Promise<void> {
   if (!window.caches) return
   try {
     const cache = await caches.open(cacheName)
-    await cache.put(cacheUrl(key), Response.json(answer ?? null))
+    const headers = { [timeHeader]: String(Date.now()) }
+    await cache.put(cacheUrl(key), Response.json(answer ?? null, { headers }))
     if (Math.random() < 0.02) {
       const keys = await cache.keys()
       for (const old of keys.slice(0, Math.max(0, keys.length - 600))) await cache.delete(old)
@@ -189,10 +226,14 @@ async function remember(key: string, answer: unknown): Promise<void> {
 
 async function recall(key: string): Promise<unknown> {
   const cache = await window.caches?.open(cacheName)
-  return (await cache?.match(cacheUrl(key)))?.json()
+  const old = await cache?.match(cacheUrl(key))
+  return old && renewed(await old.text(), Number(old.headers.get(timeHeader)))
 }
 
-const forgetReading = async () => window.caches?.delete(cacheName)
+const forgetReading = async () => {
+  localStorage.removeItem(marksKey)
+  await window.caches?.delete(cacheName)
+}
 
 /** Leaves nothing of the person who was signed in on this browser: answers, waiting marks, their folder and push. */
 export const forgetPerson = async () => {
