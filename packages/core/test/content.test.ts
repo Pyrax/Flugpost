@@ -208,6 +208,10 @@ test('shows a formula once and as a formula', () => {
   expect(toHtml(parseContent(`<p>Take ${katex}.</p>`))).toBe(
     `<p>Take ${half.replace('<math>', '<math><mrow>').replace('</math>', '</mrow></math>')}.</p>`,
   )
+  // The copy is better than nothing, and without its line a fraction is something else.
+  expect(toText(parseContent('<p>So <span class="katex-html">E=mc</span>.</p>'))).toBe('So E=mc.')
+  const choose = '<math><mfrac linethickness="0"><mi>n</mi><mi>k</mi></mfrac></math>'
+  expect(toHtml(parseContent(choose))).toBe(`<p>${choose}</p>`)
 })
 
 test('keeps a small picture in its line, and never puts it above an article', () => {

@@ -20,6 +20,8 @@ export interface Element {
   /** The size of a picture, so that its place is kept free before it has loaded. */
   width?: string
   height?: string
+  /** Of a fraction. A binomial coefficient is one without a line. */
+  linethickness?: string
 }
 
 const tags = [
@@ -135,9 +137,10 @@ const dropped = new Set([
   'noscript',
   'template',
   'svg',
-  // The source code of a formula.
+  // The source code of a formula, and signs in it that only keep a place free.
   'annotation',
   'annotation-xml',
+  'mphantom',
   'form',
   'button',
   'input',
@@ -152,8 +155,10 @@ const dropped = new Set([
   'nav',
 ])
 /** The same formula once more, drawn with letters or as a picture for old browsers. */
-const isCopyOfFormula = ({ class: name = '' }: Record<string, string>) =>
-  /\b(katex-html|mwe-math-fallback-image)/.test(name)
+const isCopyOfFormula = ({ class: name = '' }: Record<string, string>, { children }: Element) =>
+  /\b(katex-html|mwe-math-fallback-image)/.test(name) &&
+  // Some feeds send only this one.
+  children.some((node) => typeof node === 'object' && node.tag === 'math')
 /** No article nests this far. Every step down costs room on the stack of the functions that walk the tree. */
 const deepest = 60
 const voids = new Set<string>(['br', 'hr', 'img', 'embed'])
@@ -183,7 +188,7 @@ export function parseContent(
 
   const parser = new Parser({
     onopentag(name, attributes) {
-      if (skipping > 0 || dropped.has(name) || isCopyOfFormula(attributes)) {
+      if (skipping > 0 || dropped.has(name) || isCopyOfFormula(attributes, top())) {
         skipping++
         return
       }
@@ -244,6 +249,7 @@ function build(
   }
   if (tag === 'ol' && /^\d{1,9}$/.test(attributes.start ?? ''))
     element.start = Number(attributes.start)
+  if (tag === 'mfrac' && /^0/.test(attributes.linethickness ?? '')) element.linethickness = '0'
   if (attributes.lang) element.lang = attributes.lang
   return element
 }

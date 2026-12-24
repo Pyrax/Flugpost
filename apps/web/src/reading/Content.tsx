@@ -24,7 +24,8 @@ const render = (nodes: Node[], options: Options): ReactNode =>
   ))
 
 function renderElement(element: Element, options: Options): ReactNode {
-  const { tag, children, href, src, alt, title, lang, start, width, height } = element
+  const { tag, children, href, src, alt, title, lang, start, width, height, linethickness } =
+    element
   const inside = render(children, options)
   switch (tag) {
     case 'a': {
@@ -72,7 +73,7 @@ function renderElement(element: Element, options: Options): ReactNode {
         </table>
       )
     default:
-      return createElement(tag, lang ? { lang } : null, inside)
+      return createElement(tag, { lang, linethickness }, inside)
   }
 }
 
