@@ -380,6 +380,25 @@ test('reads a file that did not change only when something else did', async () =
   expect(all).not.toContain('Spoiled')
 })
 
+test('knows an article again when its website gives it a new id', async () => {
+  const file = (host: string, mark: string) =>
+    rss('Alpha', [{ title: 'One' }, { title: 'Two', age: 2 }])
+      .replaceAll('https://site.example', host)
+      .replaceAll('</guid>', `${mark}</guid>`)
+  const web = { [alpha]: file('http://old.example', '') }
+  const { client, engine, pass } = await setup(web)
+  await client.call('feeds.add', { url: alpha })
+  await client.call('articles.markAllRead', {})
+  web[alpha] = file('https://new.example', '#2')
+  pass(60)
+  await engine.tick()
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ url, read }) => [url, read])).toEqual([
+    ['https://new.example/One', true],
+    ['https://new.example/Two', true],
+  ])
+})
+
 test('visits a feed without dates as often as any other while it brings something new', async () => {
   const file = (count: number) =>
     rss(

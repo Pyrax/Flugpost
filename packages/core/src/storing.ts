@@ -112,12 +112,48 @@ async function keepOldIds(db: Db, feed: Target, incoming: Incoming[]): Promise<v
   for (const article of incoming) article.id = ids.get(article.guid) ?? article.id
 }
 
+interface Known {
+  id: string
+  title: string
+  content: string
+  feedId: string
+  /** Only of an article that came with a new id. */
+  url?: string
+}
+
+/**
+ * Websites give all articles new ids when they move, and some do so at every visit. Such an article keeps the id that it
+ * has here. Returns what is known about these.
+ */
+async function recognize(db: Db, feed: Target, incoming: Incoming[], strange: Incoming[]) {
+  const lists = await Promise.all(
+    chunk(strange).map((part) =>
+      db.all<Known & { publishedAt: number }>(
+        `SELECT id, title, content, feed_id AS feedId, url, published_at AS publishedAt FROM articles
+          WHERE feed_id = ? AND url IS NOT NULL AND published_at IN (${marks(part.length)})`,
+        [feed.id, ...part.map(({ publishedAt }) => publishedAt)],
+      ),
+    ),
+  )
+  const listed = new Set(incoming.map(({ id }) => id))
+  const others = lists.flat().filter(({ id }) => !listed.has(id))
+  // The place on the website stays the same, also when the website has another name.
+  const keyOf = ({ url, title, publishedAt }: Pick<Incoming, 'url' | 'title' | 'publishedAt'>) =>
+    url && `${publishedAt} ${url.replace(/^\w+:\/\/[^/]*/, '')} ${title}`
+  const known = new Map(others.map((article) => [keyOf(article), article]))
+  return strange.flatMap((article) => {
+    const old = article.url && known.get(keyOf(article))
+    if (!old) return []
+    article.id = old.id
+    return [old]
+  })
+}
+
 /** Tells apart what is new, what was edited and what needs no work. */
 async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, round: Round) {
-  type Known = { id: string; title: string; content: string; feedId: string; isGone: number }
   const lists = await Promise.all(
     chunk(incoming.map(({ id }) => id)).map((ids) =>
-      db.all<Known>(
+      db.all<Known & { isGone: number }>(
         `SELECT id, title, content, feed_id AS feedId, 0 AS isGone FROM articles WHERE id IN (${marks(ids.length)})
           UNION ALL SELECT id, '', '', '', 1 FROM gone WHERE id IN (${marks(ids.length)})`,
         [...ids, ...ids],
@@ -125,11 +161,17 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
     ),
   )
   const rows = lists.flat()
-  const known = new Map(rows.filter(({ isGone }) => !isGone).map((row) => [row.id, row]))
+  const known = new Map<string, Known>(
+    rows.filter(({ isGone }) => !isGone).map((row) => [row.id, row]),
+  )
   const gone = new Set(rows.filter(({ isGone }) => isGone).map(({ id }) => id))
   // A file may still have what was removed here. An email comes only once, also when someone moves an old one.
   const isAgain = feed.fetched_at && !isMail(feed.id)
-  if (isAgain) round.keepDays ??= longestKeep(db)
+  if (isAgain) {
+    round.keepDays ??= longestKeep(db)
+    const strange = incoming.filter(({ id }) => !known.has(id) && !gone.has(id))
+    for (const old of await recognize(db, feed, incoming, strange)) known.set(old.id, old)
+  }
   const cutoff = round.keepDays && isAgain ? now - (await round.keepDays) * day : 0
   return {
     fresh: incoming.filter(
@@ -143,7 +185,8 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
         !isMail(feed.id) &&
         (old.title !== article.title ||
           old.content !== article.content.slice(0, maxContent) ||
-          old.feedId !== feed.id)
+          old.feedId !== feed.id ||
+          (old.url && old.url !== article.url))
       )
     }),
   }
