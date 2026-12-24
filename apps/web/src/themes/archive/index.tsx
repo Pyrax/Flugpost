@@ -193,8 +193,10 @@ function TimeBar({
 }
 
 /** Where the time bar stands. At 0 the page shows the top story, further back the story of that time. */
-function useTravel() {
-  const [at, setAt] = useState(0)
+function useTravel(list: ArticleRow[]) {
+  const [place, setPlace] = useState({ at: 0, id: list[0]?.id })
+  // Another list has another story there. It is the one with the new articles, so the page begins with them again.
+  const at = list[place.at]?.id === place.id ? place.at : 0
   const [isNew, setNew] = useState(false)
   const [tall, setTall] = useState(0)
   const front = useRef<HTMLDivElement>(null)
@@ -206,15 +208,15 @@ function useTravel() {
     last.current = Date.now()
     // Below a story the bar stays under the finger, also when the next one is shorter.
     setTall(Math.max(tall, front.current?.offsetHeight ?? 0))
-    setAt(next)
+    setPlace({ at: next, id: list[next]?.id })
   }
   // For whoever comes back to Home the story is there already, so it arrives only once.
   return { at, move, front, isNew, settle: () => setNew(false), tall }
 }
 
 function Home({ home }: { home: HomeModel }) {
-  const { at, move, front: place, isNew, settle, tall } = useTravel()
   const { latest, lead: top } = home
+  const { at, move, front: place, isNew, settle, tall } = useTravel(latest)
   const { take, rest, sections } = places(home)
   const photos = [...new Set(home.features.flatMap(({ imageUrl }) => imageUrl ?? []))].slice(0, 16)
   const key = photos.join()
