@@ -1,10 +1,4 @@
-import {
-  loadWhole,
-  readAloud,
-  useParts,
-  useReadOnOpen,
-  useWholeArticle,
-} from '@flugpost/app/article'
+import { loadWhole, readAloud, useReadOnOpen, useWholeArticle } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
@@ -21,7 +15,6 @@ import {
   BellRing,
   Bookmark,
   ChevronDown,
-  ChevronsUp,
   ChevronUp,
   Copy,
   Ellipsis,
@@ -29,6 +22,7 @@ import {
   EyeOff,
   FileDown,
   FileText,
+  type IconNode,
   MailOpen,
   MessageCircle,
   NotebookPen,
@@ -38,7 +32,7 @@ import {
   Volume2,
   WandSparkles,
 } from 'lucide'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { around } from '../look.ts'
 import {
   arrived,
@@ -74,9 +68,10 @@ import {
 import { type Item, openSheet } from '../ui/sheet.tsx'
 import { useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
-import { AiText, Content } from './Content.tsx'
+import { AiText } from './Content.tsx'
 import { useFiles } from './files.ts'
 import { useSendTo } from './SendTo.tsx'
+import { pulled, Text, useLater, type WholeArticle } from './Whole.tsx'
 
 /** The article whose rewrite is being written right now. */
 const rewriting = store<string | undefined>(undefined)
@@ -312,11 +307,6 @@ function Page({
   )
 }
 
-/** Whoever has pulled up once needs no hint anymore. */
-const pulled = store(false, 'pulled')
-
-type WholeArticle = ReturnType<typeof useWholeArticle>
-
 function Body({
   article,
   list,
@@ -330,24 +320,21 @@ function Body({
   fill: { current: MainThread.Element | null }
   isEnough: boolean
 }) {
-  const actions = useArticleActions()
-  const files = useFiles({ articleId: article.id })
   const { Hero } = useTheme()
   const { phase } = useFlight()
-  const { data: settings } = useData('settings.get')
   const busy = rewriting.use() === article.id
-  // The line with the facts keeps its length, also when the whole article arrives later.
+  // The line with the facts keeps its length while someone reads. When the rest of the article is on its way, there is
+  // room for its reading time.
   const [minutes] = useState(article.minutes)
-  const isWhole = whole.state === 'here'
-  shown.use()
-  const next = neighbor(article.id, 1)
-  const hasLink = Boolean(article.url) && whole.state !== 'refused'
-  const hasEnd = Boolean(next || hasLink || settings?.markdown.vault)
+  const [isLate] = useState(!minutes && whole.isAutomatic)
+  // The end waits for the text above it, so that it does not run away from a finger.
+  const isComplete =
+    useLater(phase === 'here', times.photo) && !(whole.isAutomatic && whole.state === 'loading')
 
   const facts = [
     longTime(article.publishedAt),
-    minutes && t('{n} min', { n: minutes }),
     article.author,
+    minutes && t('{n} min', { n: minutes }),
   ].filter(Boolean)
 
   return (
@@ -367,6 +354,14 @@ function Body({
             <text className="font-strong text-ink text-sm leading-snug">{`${article.feedTitle}\u00A0\u00A0 `}</text>
           </Tap>
           <text className="text-muted text-sm leading-snug">{facts.join('\u00A0\u00A0 ')}</text>
+          {isLate ? (
+            <text
+              className="text-muted text-sm leading-snug transition-opacity"
+              style={{ opacity: article.minutes ? 1 : 0 }}
+            >
+              {`\u00A0\u00A0 ${t('{n} min', { n: article.minutes ?? 10 })}`}
+            </text>
+          ) : null}
         </view>
         {article.change ? <TitleChange article={article} change={article.change} /> : null}
         <Others article={article} list={list} />
@@ -378,165 +373,80 @@ function Body({
             </view>
           ) : (
             <ArticleText article={article}>
-              <Text article={article} whole={whole} fill={fill} isEnough={isEnough} />
+              <Text
+                article={article}
+                whole={whole}
+                showsMinutes={!minutes && !isLate}
+                fill={fill}
+                isEnough={isEnough}
+              />
             </ArticleText>
           )}
         </view>
         <Note article={article} />
-        <view className="mt-9 bg-line" style={{ height: hasEnd ? '1px' : '0px' }} />
-        <view className="flex flex-col gap-3 pt-5">
-          <Next id={next} list={list} look={isWhole ? 'solid' : 'line'} />
-          {settings?.markdown.vault ? (
-            <Button
-              icon={NotebookPen}
-              onTap={() => void files.openInObsidian(settings.markdown.vault)}
-            >
-              {t('Open in Obsidian')}
-            </Button>
-          ) : null}
-          {hasLink ? (
-            <Button icon={ExternalLink} onTap={() => actions.openOriginal(article)}>
-              {t('Read on the website')}
-            </Button>
-          ) : null}
-        </view>
+        {isComplete ? (
+          <End article={article} list={list} hasLink={whole.state !== 'refused'} />
+        ) : null}
       </view>
       <Below />
     </view>
   )
 }
 
-/** This many blocks fill the screen. The others follow when the article has arrived. */
-const first = 6
-
-/** What the feed sent stays at the top. The whole article follows below it, on demand or when it is there already. */
-function Text({
-  article,
-  whole,
-  fill,
-  isEnough,
-}: {
-  article: Article
-  whole: WholeArticle
-  fill: { current: MainThread.Element | null }
-  isEnough: boolean
-}) {
-  const { start, rest, goesOn } = useParts(article)
-  const { phase } = useFlight()
-  const hasArrived = useLater(phase === 'here', times.photo)
-  const [wasWhole] = useState(whole.state === 'here')
-  const top = useMemo(() => start.slice(0, first), [start])
-  const others = useMemo(
-    () => [...start.slice(first), ...(goesOn ? rest : [])],
-    [start, rest, goesOn],
-  )
-  return (
-    <view className="flex flex-col gap-4">
-      <Content nodes={top} />
-      {hasArrived && others.length > 0 ? (
-        <view className={wasWhole ? undefined : 'appear'}>
-          <Content nodes={others} />
-        </view>
-      ) : null}
-      {hasArrived && !goesOn && rest.length > 0 ? (
-        <view className={cx('flex flex-col gap-5', !wasWhole && 'appear')}>
-          <view className="mt-2 flex flex-row items-center gap-3">
-            <view className="flex-1 bg-line" style={{ height: '1px' }} />
-            <text className="text-muted text-xs">
-              {[t('The whole article'), article.minutes && t('{n} min', { n: article.minutes })]
-                .filter(Boolean)
-                .join('\u00A0\u00A0 ')}
-            </text>
-            <view className="flex-1 bg-line" style={{ height: '1px' }} />
-          </view>
-          <Content nodes={rest} />
-        </view>
-      ) : null}
-      {whole.state === 'here' ? null : (
-        <More article={article} whole={whole} fill={fill} isEnough={isEnough} />
-      )}
-    </view>
-  )
-}
-
-/** Turns true some time after its value did. */
-function useLater(value: boolean, ms: number): boolean {
-  const [later, setLater] = useState(false)
-  useEffect(() => {
-    if (!value) return
-    const timer = setTimeout(() => setLater(true), ms)
-    return () => clearTimeout(timer)
-  }, [value, ms])
-  return later
-}
-
-/** The way from the teaser to the whole article: tap the button, or pull the page up. */
-function More({
-  article,
-  whole: { state, reason, load },
-  fill,
-  isEnough,
-}: {
-  article: Article
-  whole: WholeArticle
-  fill: { current: MainThread.Element | null }
-  isEnough: boolean
-}) {
+/** Where to go after reading. It is there for whoever looks for it, and does not call for attention. */
+function End({ article, list, hasLink }: { article: Article; list: Route; hasLink: boolean }) {
   const actions = useArticleActions()
-  const knowsPull = pulled.use()
-  const isLoading = state === 'loading'
-  if (state === 'refused')
-    return (
-      <view className="mt-3 flex flex-col gap-3">
-        <text className="text-base text-muted leading-snug">{reason ?? ''}</text>
-        <Button look="solid" icon={ExternalLink} onTap={() => actions.openOriginal(article)}>
-          {t('Read on the website')}
-        </Button>
-        <Button onTap={() => void load()}>{t('Try again')}</Button>
-      </view>
-    )
+  const files = useFiles({ articleId: article.id })
+  const vault = useData('settings.get').data?.markdown.vault
+  shown.use()
+  const next = neighbor(article.id, 1)
+  const isLinked = hasLink && Boolean(article.url)
+  if (!isLinked && !vault && !next) return null
   return (
-    <view className="mt-3 flex flex-col gap-2">
-      <Tap
-        onTap={() => void load()}
-        disabled={isLoading}
-        className="relative flex h-12 flex-row items-center justify-center gap-2 overflow-hidden rounded-ui bg-accent"
-      >
-        <view
-          main-thread:ref={fill}
-          className="absolute top-0 bottom-0 left-0 bg-on-accent"
-          style={{ width: '0%', opacity: 0.22 }}
-        />
-        {isLoading ? (
-          <Spinner color="onAccent" size={16} />
-        ) : (
-          <Icon icon={ChevronsUp} color="onAccent" size={18} />
-        )}
-        <text className="font-strong text-base text-on-accent">
-          {isLoading
-            ? t('Loading the whole article')
-            : isEnough
-              ? t('Let go to read on')
-              : t('Read the whole article')}
-        </text>
-      </Tap>
-      {knowsPull ? null : <text className="text-center text-muted text-xs">{t('Or pull up')}</text>}
+    <view className="fade-in mt-9 flex flex-col">
+      <view className="bg-line" style={{ height: '1px' }} />
+      <view className="flex flex-row flex-wrap items-center pt-2" style={{ columnGap: '24px' }}>
+        {isLinked ? (
+          <Way icon={ExternalLink} onTap={() => actions.openOriginal(article)}>
+            {t('Read on the website')}
+          </Way>
+        ) : null}
+        {vault ? (
+          <Way icon={NotebookPen} onTap={() => void files.openInObsidian(vault)}>
+            {t('Open in Obsidian')}
+          </Way>
+        ) : null}
+        <view className="flex-1" />
+        {next ? (
+          <Way
+            icon={ArrowRight}
+            color="ink"
+            onTap={() => navigate({ ...list, article: next }, { replace: true })}
+          >
+            {t('Next article')}
+          </Way>
+        ) : null}
+      </view>
     </view>
   )
 }
 
-function Next({ id, list, look }: { id: string | undefined; list: Route; look: 'solid' | 'line' }) {
-  if (!id) return null
-  return (
-    <Button
-      look={look}
-      icon={ArrowRight}
-      onTap={() => navigate({ ...list, article: id }, { replace: true })}
-    >
-      {t('Next article')}
-    </Button>
-  )
-}
+const Way = ({
+  icon,
+  color = 'muted',
+  onTap,
+  children,
+}: {
+  icon: IconNode
+  color?: 'muted' | 'ink'
+  onTap: () => void
+  children: string
+}) => (
+  <Tap role="link" onTap={onTap} className="flex h-12 flex-row items-center gap-1.5">
+    <text className={cx('text-sm', color === 'ink' ? 'text-ink' : 'text-muted')}>{children}</text>
+    <Icon icon={icon} color={color} size={15} />
+  </Tap>
+)
 
 /** The same story in other outlets, each with its own title. */
 function Others({ article, list }: { article: Article; list: Route }) {

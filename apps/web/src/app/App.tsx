@@ -17,7 +17,18 @@ import { canListen, pause, speech } from '@flugpost/app/speech'
 import { useSyncStopped } from '@flugpost/app/sync'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import { isHeld, type Notice, type Plugin } from '@flugpost/core'
-import { Bell, Blocks, Settings as Gear, MessageCircle, Search } from 'lucide-react'
+import {
+  Bell,
+  Blocks,
+  Bookmark,
+  Settings as Gear,
+  House,
+  Inbox,
+  MessageCircle,
+  Rss,
+  ScrollText,
+  Search,
+} from 'lucide-react'
 import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PluginPage, useNewArticleHooks, usePlugins } from '../plugins/host.tsx'
@@ -595,16 +606,27 @@ function useNav(route: Route) {
   const { data } = useData('home.get')
   const inside = (view: Route['view']) => route.view === view
   return [
-    { label: t('Home'), to: { view: 'home' } as Route, on: inside('home') },
+    { label: t('Home'), icon: House, to: { view: 'home' } as Route, on: inside('home') },
     {
       label: t('Unread'),
+      icon: Inbox,
       to: { view: 'unread' } as Route,
       on: ['unread', 'all', 'feed', 'folder', 'alerts'].includes(route.view),
       count: data?.unread,
     },
-    { label: t('Bookmarks'), to: { view: 'bookmarks' } as Route, on: inside('bookmarks') },
-    { label: t('Summaries'), to: { view: 'summaries' } as Route, on: inside('summaries') },
-    { label: t('Feeds'), to: { view: 'feeds' } as Route, on: inside('feeds') },
+    {
+      label: t('Bookmarks'),
+      icon: Bookmark,
+      to: { view: 'bookmarks' } as Route,
+      on: inside('bookmarks'),
+    },
+    {
+      label: t('Summaries'),
+      icon: ScrollText,
+      to: { view: 'summaries' } as Route,
+      on: inside('summaries'),
+    },
+    { label: t('Feeds'), icon: Rss, to: { view: 'feeds' } as Route, on: inside('feeds') },
   ]
 }
 
@@ -675,8 +697,9 @@ const Tabs = ({ route }: { route: Route }) => (
   <nav className="tabs" aria-label={t('Main')}>
     {useNav(route)
       .slice(0, 5)
-      .map(({ label, to, on }) => (
+      .map(({ label, icon: Icon, to, on }) => (
         <a key={pathOf(to)} href={pathOf(to)} aria-current={on ? 'page' : undefined}>
+          <Icon aria-hidden />
           {label}
         </a>
       ))}

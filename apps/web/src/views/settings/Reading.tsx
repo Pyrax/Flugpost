@@ -52,10 +52,10 @@ export function Reading() {
           onChange={(readOnScroll) => void set({ readOnScroll })}
         />
         <Switch
-          label={t('Open whole articles right away')}
-          hint={t('When a feed sends only a teaser. Otherwise a tap loads the rest.')}
-          checked={settings.wholeArticles}
-          onChange={(wholeArticles) => void set({ wholeArticles })}
+          label={t('Load whole articles on demand')}
+          hint={t('Shows only the summary at first. A button loads the rest. Saves mobile data.')}
+          checked={!settings.wholeArticles}
+          onChange={(isOnDemand) => void set({ wholeArticles: !isOnDemand })}
         />
         <Switch
           label={t('Look up missing pictures')}

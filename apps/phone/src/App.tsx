@@ -35,11 +35,11 @@ import {
   type Place,
   PlaceContext,
   places,
-  type Route,
 } from './router.ts'
 import { useTheme } from './themes/index.ts'
 import { cx, Problem, Tap } from './ui/index.tsx'
 import { closeSheet, hasSheet, Sheets, useHasSheet } from './ui/sheet.tsx'
+import { Tabs, tabsHeight } from './ui/tabs.tsx'
 import { Chat } from './views/Chat.tsx'
 import { Discover, FollowSource } from './views/Discover.tsx'
 import { EditFeed, EditFolder } from './views/EditFeed.tsx'
@@ -303,57 +303,6 @@ function FeedsScreen({ id = '' }: { id?: string }) {
     default:
       return <Feeds />
   }
-}
-
-/** Without the room that Android needs below it. */
-const tabsHeight = 57
-
-function Tabs({ route }: { route: Route }) {
-  const { insets } = around.use()
-  const { data } = useData('home.get')
-  const tabs: { label: string; view: Route['view']; on: Route['view'][]; dot?: boolean }[] = [
-    { label: t('Home'), view: 'home', on: ['home'] },
-    {
-      label: t('Unread'),
-      view: 'unread',
-      on: ['unread', 'all', 'alerts'],
-      dot: Boolean(data?.fresh),
-    },
-    { label: t('Bookmarks'), view: 'bookmarks', on: ['bookmarks'] },
-    { label: t('Summaries'), view: 'summaries', on: ['summaries'] },
-    { label: t('Feeds'), view: 'feeds', on: ['feeds'] },
-  ]
-  return (
-    <view
-      className="flex flex-row border-line border-t bg-panel px-1"
-      style={{ paddingBottom: `${insets.bottom}px` }}
-    >
-      {tabs.map(({ label, view, on, dot }) => {
-        const active = on.includes(route.view)
-        return (
-          <Tap
-            key={view}
-            chosen={active}
-            onTap={() => navigate({ view })}
-            className="flex h-14 flex-auto flex-row items-center justify-center"
-          >
-            <text
-              className={cx('text-xs', active ? 'font-strong text-accent' : 'text-muted')}
-              text-maxline="1"
-            >
-              {label}
-            </text>
-            {dot && !active ? (
-              <view
-                className="mb-2 ml-0.5 rounded-full bg-accent"
-                style={{ width: '5px', height: '5px' }}
-              />
-            ) : null}
-          </Tap>
-        )
-      })}
-    </view>
-  )
 }
 
 /** Short news and the text that is being read out lie above the bar at the bottom, or at the top beside a sheet. */
