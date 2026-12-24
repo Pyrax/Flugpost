@@ -105,6 +105,10 @@
   background: var(--raised);
   border-radius: var(--radius);
 }
+/* The keyboard of a phone leaves the button below the field in sight. */
+.reader:has(.note textarea) {
+  scroll-padding-bottom: 4.5rem;
+}
 /* What comes later than the rest of its page. */
 .appear {
   animation: appear 300ms;
