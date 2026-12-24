@@ -62,7 +62,7 @@ async function look(article, host, language) {
   const { entities = {} } = ids.length
     ? await ask({
         action: 'wbgetentities',
-        ids: [...new Set(ids)].slice(0, 50).join('|'),
+        ids: [...new Set(ids)].join('|'),
         props: 'labels',
         languages: `${language}|en|mul`,
       })

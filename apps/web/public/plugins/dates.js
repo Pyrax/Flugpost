@@ -1,23 +1,12 @@
 const { html } = flugpost
-const months = {
-  ...{ january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8 },
-  ...{ september: 9, october: 10, november: 11, december: 12 },
-  ...{
-    jan: 1,
-    feb: 2,
-    mar: 3,
-    apr: 4,
-    jun: 6,
-    jul: 7,
-    aug: 8,
-    sep: 9,
-    sept: 9,
-    oct: 10,
-    nov: 11,
-    dec: 12,
-  },
-  ...{ januar: 1, februar: 2, märz: 3, mai: 5, juni: 6, juli: 7, oktober: 10, dezember: 12 },
-}
+
+/** The number of each month by its names, in English and German. */
+const months = Object.fromEntries(
+  `january jan januar, february feb februar, march mar märz, april apr, may mai, june jun juni, july jul juli,
+  august aug, september sep sept, october oct oktober, november nov, december dec dezember`
+    .split(',')
+    .flatMap((names, index) => names.match(/\S+/g).map((name) => [name, index + 1])),
+)
 const month = Object.keys(months)
   .sort((a, b) => b.length - a.length)
   .join('|')
