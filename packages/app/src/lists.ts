@@ -168,6 +168,13 @@ export function useAges() {
   }
 }
 
+/** How many articles are looked at for that. When all of them are new, there may be more. */
+const mostNewer = 20
+export const newerText = (count: number): string =>
+  count < mostNewer
+    ? plural(count, '{n} new article', '{n} new articles')
+    : t('{n}+ new articles', { n: count })
+
 /**
  * Tells whether something newer than the list has arrived, without moving the list under the reader. With `all` of its
  * articles, late ones count too: a slow feed may bring something that is older than the first article.
@@ -183,7 +190,7 @@ export function useNewer(
   const isWatched = newest && !input.query && input.view !== 'bookmarks'
   const { data } = useQuery({
     queryKey: ['head', input],
-    queryFn: () => client.call('articles.list', { ...input, limit: 20 }),
+    queryFn: () => client.call('articles.list', { ...input, limit: mostNewer }),
     enabled: Boolean(top) && isWatched,
     staleTime: Number.POSITIVE_INFINITY,
   })
