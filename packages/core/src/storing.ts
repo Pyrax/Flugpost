@@ -115,6 +115,7 @@ async function keepOldIds(db: Db, feed: Target, incoming: Incoming[]): Promise<v
 interface Known {
   id: string
   title: string
+  excerpt: string
   content: string
   feedId: string
   /** Only of an article that came with a new id. */
@@ -129,7 +130,7 @@ async function recognize(db: Db, feed: Target, incoming: Incoming[], strange: In
   const lists = await Promise.all(
     chunk(strange).map((part) =>
       db.all<Known & { publishedAt: number }>(
-        `SELECT id, title, content, feed_id AS feedId, url, published_at AS publishedAt FROM articles
+        `SELECT id, title, excerpt, content, feed_id AS feedId, url, published_at AS publishedAt FROM articles
           WHERE feed_id = ? AND url IS NOT NULL AND published_at IN (${marks(part.length)})`,
         [feed.id, ...part.map(({ publishedAt }) => publishedAt)],
       ),
@@ -154,8 +155,8 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
   const lists = await Promise.all(
     chunk(incoming.map(({ id }) => id)).map((ids) =>
       db.all<Known & { isGone: number }>(
-        `SELECT id, title, content, feed_id AS feedId, 0 AS isGone FROM articles WHERE id IN (${marks(ids.length)})
-          UNION ALL SELECT id, '', '', '', 1 FROM gone WHERE id IN (${marks(ids.length)})`,
+        `SELECT id, title, excerpt, content, feed_id AS feedId, 0 AS isGone FROM articles WHERE id IN (${marks(ids.length)})
+          UNION ALL SELECT id, '', '', '', '', 1 FROM gone WHERE id IN (${marks(ids.length)})`,
         [...ids, ...ids],
       ),
     ),
@@ -177,17 +178,18 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
     fresh: incoming.filter(
       ({ id, publishedAt }) => !known.has(id) && !gone.has(id) && publishedAt >= cutoff,
     ),
-    edited: incoming.filter((article) => {
+    edited: incoming.flatMap((article) => {
       const old = known.get(article.id)
       // Nobody can change an email that was sent.
-      return (
-        old &&
-        !isMail(feed.id) &&
-        (old.title !== article.title ||
-          old.content !== article.content.slice(0, maxContent) ||
-          old.feedId !== feed.id ||
-          (old.url && old.url !== article.url))
-      )
+      if (!old || isMail(feed.id)) return []
+      const isOwn = old.feedId === feed.id
+      const isSame =
+        isOwn &&
+        old.title === article.title &&
+        old.content === article.content.slice(0, maxContent) &&
+        (!old.url || old.url === article.url)
+      // A teaser from the website stays where the feed has none.
+      return isSame ? [] : [{ ...article, excerpt: article.excerpt || (isOwn ? old.excerpt : '') }]
     }),
   }
 }

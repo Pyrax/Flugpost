@@ -458,15 +458,17 @@ test('looks up what a feed leaves out on the website, once', async () => {
   const link = (title: string) => `https://site.example/${title}`
   const page = (image: string, text: string) =>
     `<head><meta property="og:image" content="${image}"/><meta content='${text} &amp; more' name='description'></head>`
-  const { engine, client, requests } = await setup({
-    [feed]: rss('Links', [
-      { title: 'One', text: '<a href="https://links.example/1">Comments</a>' },
-      { title: 'Two', text: '<p>A teaser with a few words.</p>', age: 2 },
-      { title: 'Gone', text: '<p>A teaser with a few words.</p>', age: 3 },
-    ]),
+  const file = rss('Links', [
+    { title: 'One', text: '<a href="https://links.example/1">Comments</a>' },
+    { title: 'Two', text: '<p>A teaser with a few words.</p>', age: 2 },
+    { title: 'Gone', text: '<p>A teaser with a few words.</p>', age: 3 },
+  ])
+  const web: Record<string, string> = {
+    [feed]: file,
     [link('One')]: page('/one.jpg?a=1&amp;b=2', 'About one'),
     [link('Two')]: page('https://site.example/two.jpg', 'About two'),
-  })
+  }
+  const { engine, client, requests, pass } = await setup(web)
   await client.call('feeds.add', { url: feed })
   await engine.tick()
   const { articles } = await client.call('articles.list', {})
@@ -478,6 +480,15 @@ test('looks up what a feed leaves out on the website, once', async () => {
   const visits = requests.length
   await engine.tick()
   expect(requests).toHaveLength(visits)
+
+  // The teaser stays when the website corrects the title.
+  web[feed] = file.replace('<title>One<', '<title>One more<')
+  pass(60)
+  await engine.tick()
+  expect((await client.call('articles.list', {})).articles[0]).toMatchObject({
+    title: 'One more',
+    excerpt: 'About one & more',
+  })
 })
 
 test('asks every minute what to look up without going through all articles', async () => {
