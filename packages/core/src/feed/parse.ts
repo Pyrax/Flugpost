@@ -286,9 +286,11 @@ const unwrapped = (url?: string) =>
 /** Some episodes of a podcast describe themselves only for iTunes. `cover` is that of the whole podcast. */
 function fromRss(item: Loose, cover?: string): RawItem {
   const { itunes } = item
+  // Few feeds say that their ids are no addresses.
+  const isAddress = item.guid?.isPermaLink !== false && /^(https?:\/)?\//i.test(item.guid?.value)
   return {
     guid: item.guid?.value ?? item.rdf?.about,
-    url: unwrapped(item.link) ?? (item.guid?.isPermaLink !== false ? item.guid?.value : undefined),
+    url: unwrapped(item.link) ?? (isAddress ? item.guid.value : undefined),
     title: item.title ?? item.dc?.titles?.[0],
     summary: item.description ?? itunes?.summary,
     content: item.content?.encoded,
