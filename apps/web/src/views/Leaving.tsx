@@ -31,12 +31,14 @@ export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
             plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')}
         </span>
       </p>
-      <Button small onClick={() => setOpen(true)}>
-        {t(gone > 0 ? 'Clean up' : 'Show them')}
-      </Button>
-      <Button small onClick={() => void refresh()}>
-        {t('Try again')}
-      </Button>
+      <div className="flex gap-2">
+        <Button small onClick={() => setOpen(true)}>
+          {t(gone > 0 ? 'Clean up' : 'Show them')}
+        </Button>
+        <Button small onClick={() => void refresh()}>
+          {t('Try again')}
+        </Button>
+      </div>
       {isOpen && <CleanUp feeds={feeds} onClose={() => setOpen(false)} />}
     </div>
   )

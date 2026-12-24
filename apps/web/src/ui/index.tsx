@@ -274,9 +274,9 @@ export function Switch({
   const id = useId()
   return (
     <div className="setting">
-      <div className="min-w-0 flex-1">
+      <div className="max-w-full flex-1">
         <label htmlFor={id}>{label}</label>
-        {hint && <div className="hint">{hint}</div>}
+        {hint && <div className="hint wrap-anywhere">{hint}</div>}
       </div>
       <input
         id={id}
@@ -307,9 +307,9 @@ export function Choice<Value extends string | number>({
   const id = useId()
   return (
     <div className="setting">
-      <div className="min-w-0 flex-1">
+      <div className="max-w-full flex-1">
         <label htmlFor={id}>{label}</label>
-        {hint && <div className="hint">{hint}</div>}
+        {hint && <div className="hint wrap-anywhere">{hint}</div>}
       </div>
       <Select
         id={id}
