@@ -14,7 +14,6 @@ import {
   log,
   open,
   out,
-  setPatience,
   shell,
   sleep,
   snap,
@@ -53,7 +52,6 @@ const press = async (pattern, times = 12) => {
   }
   throw new Error(`Android shows nothing like ${pattern}`)
 }
-const words = () => ask(() => document.querySelector('.main')?.textContent ?? '')
 
 fill()
 await step('opens with news', async () => {
@@ -65,13 +63,12 @@ await step('opens with news', async () => {
 })
 await step('a website shared by another app is added', async () => {
   shell(
-    `am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'Look at this: http://10.0.2.2:8082/'" -n ${main}`,
+    `am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Look at this: http://10.0.2.2:8082/." -n ${main}`,
   )
-  setPatience(150)
+  await until(() => document.querySelector('.main')?.textContent.includes('Harbour Times'))
+  await snap('m1-shared', 500)
+  await tap('button', 'Open')
   await until(() => location.hash.startsWith('#/feed/'))
-  setPatience(40)
-  await snap('m1-shared', 3000)
-  check((await words()).includes('Harbour Times'), 'the feed did not open')
   back()
   await sleep(1000)
   log('after going back', await ask(() => location.hash))
@@ -93,7 +90,7 @@ await step('a shared website also starts the app', async () => {
 })
 await step('the code of a server opens its dialog', async () => {
   shell(
-    `am start -a android.intent.action.VIEW -d "'flugpost://connect?url=https%3A%2F%2Fnews.example.org&key=one%20two'" -n ${main}`,
+    `am start -a android.intent.action.VIEW -d "flugpost://connect?url=https%3A%2F%2Fnews.example.org&key=one%20two" -n ${main}`,
   )
   await until(() => Boolean(document.querySelector('dialog[open] input')))
   log(
@@ -134,7 +131,7 @@ await step('asks before it notifies', async () => {
 })
 await step('a notification leads to its place', async () => {
   shell(`am force-stop ${app}`)
-  shell(`am start -n ${main} --es path "'#/bookmarks'"`)
+  shell(`am start -n ${main} --es path "#/bookmarks"`)
   await sleep(4000)
   await connect()
   await until(() => location.hash === '#/bookmarks')
@@ -172,7 +169,7 @@ await step('saves the feeds as a file and reads it back', async () => {
   await snap('m11-save')
   await press(/^SAVE\|/i)
   await sleep(2500)
-  const files = shell('find /sdcard -name "*.opml" -size +0')
+  const files = shell('find /sdcard/ -name "*.opml" -size +0')
   log('saved', files)
   check(files.includes('.opml'), 'there is no file')
   await tap('.page button[aria-label="Import and export"]')
@@ -201,8 +198,11 @@ await step('writes Markdown into a folder', async () => {
   await tap('.list a[href*="unread/"]')
   await until(() => Boolean(document.querySelector('.reader-text')))
   await tap('.reader-tools button', 'Bookmark')
-  await sleep(6000)
-  const files = shell('find /sdcard/Documents -type f')
+  let files = ''
+  for (let turn = 0; turn < 20 && !files.includes('Articles/'); turn++) {
+    await sleep(3000)
+    files = shell('find /sdcard/Documents/ -type f')
+  }
   log('files', files)
   check(files.includes('.md'), 'no file was written')
 })
@@ -216,6 +216,61 @@ await step('an article goes to other apps', async () => {
   check(/Chooser|Resolver|intentresolver/i.test(front), 'the list of apps did not open')
   back()
   await sleep(800)
+})
+const shownNotes = () =>
+  shell('dumpsys notification --noredact')
+    .split('NotificationRecord(')
+    .filter((part) => part.includes(`pkg=${app}`))
+    .map((part) => part.match(/android\.title=\S+ \(([^)]*)\)/)?.[1])
+await step('looks for news while Android keeps the app', async () => {
+  shell(`am force-stop ${app}`)
+  shell(`am start -W -n ${main} --ez refresh true`)
+  await sleep(6000)
+  shell('input keyevent 3')
+  await sleep(40_000)
+  const work = adb(['logcat', '-d', '-s', 'WM-WorkerWrapper']).trim().split('\n').slice(-3)
+  log(work)
+  check(
+    work.some((line) => line.includes('SUCCESS')),
+    'no work was done',
+  )
+})
+await step('looks for news while the app is closed', async () => {
+  adb(['logcat', '-c'])
+  shell(`am start -W -n ${main} --ez refresh true`)
+  await sleep(1500)
+  shell('input keyevent 3')
+  await sleep(4000)
+  // A new database, so that there is something to tell about.
+  fill('kill')
+  log('closed', shell(`pidof ${app}`) || 'yes')
+  await sleep(45_000)
+  const work = adb(['logcat', '-d'])
+    .split('\n')
+    .filter((line) => /WM-Worker|Flugpost|CONSOLE|AndroidRuntime/.test(line))
+  log(work.slice(-12))
+  log('notifications', shownNotes())
+  shell('cmd statusbar expand-notifications')
+  await snap('b1-background', 1500)
+  shell('cmd statusbar collapse')
+  check(
+    work.some((line) => line.includes('SUCCESS')),
+    'no work was done',
+  )
+  check(
+    shownNotes().some((title) => title && title !== 'Flugpost'),
+    'nothing was told',
+  )
+})
+await step('that notification opens its article', async () => {
+  shell('cmd statusbar expand-notifications')
+  await sleep(1500)
+  await press(/Flaw in|image library/)
+  await sleep(4000)
+  await connect()
+  await until(() => Boolean(document.querySelector('.reader-text')))
+  log(await ask(() => location.hash))
+  await snap('b2-article', 1500)
 })
 await step('larger text of Android', async () => {
   shell('settings put system font_scale 1.3')

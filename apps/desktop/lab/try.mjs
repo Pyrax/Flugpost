@@ -236,6 +236,42 @@ await step('a list scrolls, and keeps its place', async () => {
   log('list again at', again)
   check(Math.abs(again - top) < 60, 'the list jumped')
 })
+await step('swipes an article and holds it for its menu', async () => {
+  await go('#/unread')
+  await until(() => document.querySelectorAll('.list a[href*="unread/"]').length > 3)
+  await sleep(1500)
+  const { x, y } = await placeOf('.list a[href*="unread/"]')
+  const rows = () =>
+    ask(() =>
+      [...document.querySelectorAll('.list a[href*="unread/"]')]
+        .slice(0, 3)
+        .map((row) => [row.className, row.textContent.slice(0, 40)]),
+    )
+  log('before', await rows())
+  shell(`input swipe ${x - 200} ${y} ${x + 420} ${y} 300`)
+  await snap('t1-swiped', 1200)
+  log('after a swipe', await rows())
+  shell(`input swipe ${x} ${y} ${x} ${y} 900`)
+  await until(() => Boolean(document.querySelector('dialog[open]')))
+  await snap('t2-held', 1200)
+  log(
+    'menu',
+    await ask(() => [
+      document.querySelector('dialog[open]').textContent.slice(0, 200),
+      String(getSelection()),
+      location.hash,
+    ]),
+  )
+  back()
+  await until(() => !document.querySelector('dialog[open]'))
+  check((await ask(() => location.hash)) === '#/unread', 'the menu left the list')
+  await go('#/')
+  const home = await placeOf('.home a')
+  shell(`input swipe ${home.x} ${home.y} ${home.x} ${home.y} 900`)
+  await until(() => Boolean(document.querySelector('dialog[open]')))
+  await snap('t3-held-home', 1200)
+  back()
+})
 await step('the back button closes what is on top first', async () => {
   await go('#/home')
   await tap('.top button[aria-label="Assistant"], .top button[title^="Assistant"]')
