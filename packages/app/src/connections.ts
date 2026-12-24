@@ -1,7 +1,7 @@
 import type { Output, Sends } from '@flugpost/core'
-import { useMemo, useState } from 'react'
-import { messageOf, useClient, useData, useRun } from './data.ts'
-import { useKept, useProblem } from './drafts.ts'
+import { useMemo } from 'react'
+import { useClient, useData, useRun } from './data.ts'
+import { useAttempt, useKept } from './drafts.ts'
 import { play } from './feedback.ts'
 import { plural, shortTime, t } from './language.ts'
 import { toast } from './toast.ts'
@@ -117,8 +117,7 @@ export function stateOf({ sentAt, error, reason, waiting, lost }: Connection): {
 /** Everything one enters to connect a service or to change it later. */
 export function useConnectionForm(service: Service, connection?: Connection) {
   const client = useClient()
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useProblem()
+  const { busy, problem, attempt } = useAttempt()
   const draft = connection ? undefined : `service ${service.id}`
   const { value, change, forget } = useKept(draft, () => ({
     name: connection?.name ?? service.name,
@@ -139,11 +138,9 @@ export function useConnectionForm(service: Service, connection?: Connection) {
       ({ id, optional, secret, isPrivate }) =>
         optional || Boolean(values[id]?.trim()) || Boolean((secret || isPrivate) && connection),
     ),
-    async save(): Promise<boolean> {
-      setBusy(true)
-      setProblem('')
-      const known = name.trim() || service.name
-      try {
+    save: () =>
+      attempt(async () => {
+        const known = name.trim() || service.name
         const result = await client.call('connections.save', {
           id: connection?.id,
           connector: service.id,
@@ -154,14 +151,6 @@ export function useConnectionForm(service: Service, connection?: Connection) {
         forget()
         play('done')
         toast(result.isSent ? tested(result, known) : t('{name} is ready.', { name: known }))
-        return true
-      } catch (error) {
-        play('error')
-        setProblem(messageOf(error))
-        return false
-      } finally {
-        setBusy(false)
-      }
-    },
+      }),
   }
 }

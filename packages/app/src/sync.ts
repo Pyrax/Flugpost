@@ -64,7 +64,7 @@ export function missingClouds({ can }: SyncState): string {
 export const aboutMissing = 'https://github.com/Pyrax/Flugpost/blob/main/docs/sync.md#registration'
 
 /** A storage that speaks WebDAV. Whoever uses a known one does not have to look for its address. */
-export interface Storage {
+interface Storage {
   id: string
   name: string
   /** Missing when only the person knows it. */
@@ -148,6 +148,9 @@ export function storageAddress(storage: Storage, typed: string, user: string): s
     ? address
     : `${address.replace(/\/(index\.php|apps|login|settings|f|s)(\/.*)?$/, '')}/remote.php/webdav`
 }
+
+export const storageCalled = (id: string): Storage =>
+  storages.find((storage) => storage.id === id) ?? nextcloud
 
 /** The storage behind an address that was saved. */
 export const storageOf = (url: string): Storage =>

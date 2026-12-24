@@ -30,7 +30,7 @@ import {
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
 import { Waiting } from '../../ui/Waiting.tsx'
-import { Section } from './parts.tsx'
+import { Mistake, Section } from './parts.tsx'
 
 export function Connections() {
   const { list, serviceOf, services, ...actions } = useConnections()
@@ -302,7 +302,7 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
           if (await form.save()) onClose()
         }}
       >
-        <p className="max-w-[60ch] leading-relaxed">{service.help}</p>
+        <p className="wrap-anywhere max-w-[60ch] leading-relaxed">{service.help}</p>
         {service.isNearby && (
           <p className="max-w-[60ch] text-muted leading-relaxed">
             {t(
@@ -324,10 +324,11 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
         )}
         {service.link && (
           <WebLink
-            className="inline-flex items-center gap-1.5 justify-self-start"
+            className="wrap-anywhere inline-flex items-center gap-1.5 justify-self-start"
             href={service.link}
           >
-            {t('Open {site}', { site: hostOf(service.link) })} <ExternalLink className="size-4" />
+            {t('Open {site}', { site: hostOf(service.link) })}{' '}
+            <ExternalLink className="size-4 flex-none" />
           </WebLink>
         )}
         {service.fields.map(({ id, label, placeholder, secret, isPrivate, optional, isLong }) => {
@@ -377,11 +378,7 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
             onChange={(event) => form.setName(event.target.value)}
           />
         </details>
-        {form.problem && (
-          <p role="alert" className="text-alert">
-            {form.problem}
-          </p>
-        )}
+        {form.problem && <Mistake>{form.problem}</Mistake>}
         <Button
           look="solid"
           type="submit"

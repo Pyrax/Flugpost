@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { messageOf } from './data.ts'
+import { play } from './feedback.ts'
 import { toast } from './toast.ts'
 
 /** What was typed into windows that were closed before it was saved. A key may be in it, so it is never written down. */
@@ -25,8 +27,12 @@ export function useKept<Value extends object>(name: string | undefined, initial:
   }
 }
 
-/** What went wrong, to be shown inside a window. When someone has closed it by then, a message tells them. */
-export function useProblem() {
+/**
+ * For the button at the end of such a window: whether it is at work, and what went wrong, to be shown above it. When
+ * someone has closed the window by then, a message tells them.
+ */
+export function useAttempt() {
+  const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const isOpen = useRef(false)
   useEffect(() => {
@@ -35,7 +41,21 @@ export function useProblem() {
       isOpen.current = false
     }
   }, [])
-  const tell = (text: string) =>
-    isOpen.current ? setProblem(text) : toast(text, { tone: 'error' })
-  return [problem, tell] as const
+  /** Returns whether it worked. */
+  const attempt = async (work: () => Promise<void>): Promise<boolean> => {
+    setBusy(true)
+    setProblem('')
+    try {
+      await work()
+      return true
+    } catch (error) {
+      play('error')
+      if (isOpen.current) setProblem(messageOf(error))
+      else toast(messageOf(error), { tone: 'error' })
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { busy, problem, attempt }
 }

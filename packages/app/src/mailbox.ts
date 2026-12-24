@@ -2,7 +2,7 @@ import type { Feed, Output } from '@flugpost/core'
 import { providerOf } from '@flugpost/core/mail/servers'
 import { useEffect, useState } from 'react'
 import { messageOf, queries, useClient, useData } from './data.ts'
-import { useKept, useProblem } from './drafts.ts'
+import { useAttempt, useKept } from './drafts.ts'
 import { play } from './feedback.ts'
 import { t } from './language.ts'
 import type { MailChoice } from './mail.ts'
@@ -61,8 +61,7 @@ export function useMailboxForm(known: Partial<Mailbox> = {}, onDone: (id: string
     user: known.user ?? '',
   }))
   const { address, password, server, user } = value
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useProblem()
+  const { busy, problem, attempt } = useAttempt()
   const hint = passwordHint(address)
   /** No password helps, except at another server that stands in for the provider. */
   const isClosed = Boolean(hint?.isClosed) && !server.trim()
@@ -72,10 +71,8 @@ export function useMailboxForm(known: Partial<Mailbox> = {}, onDone: (id: string
     /** Nobody knows the provider and something went wrong, so the server may be the reason. */
     needsServer: Boolean(problem) && !providerOf(address),
     isComplete: /^[^@\s]+@[^@\s]+$/.test(address.trim()) && Boolean(password) && !isClosed,
-    async connect() {
-      setBusy(true)
-      setProblem('')
-      try {
+    connect: () =>
+      attempt(async () => {
         const { id } = await client.call('mail.connect', {
           id: known.id,
           address,
@@ -88,12 +85,7 @@ export function useMailboxForm(known: Partial<Mailbox> = {}, onDone: (id: string
         forget()
         play('save')
         onDone(id)
-      } catch (error) {
-        play('error')
-        setProblem(messageOf(error))
-      }
-      setBusy(false)
-    },
+      }),
   }
 }
 

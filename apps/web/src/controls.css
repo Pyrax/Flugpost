@@ -207,6 +207,10 @@ form[aria-busy] [type="submit"] {
   /* With very large letters on a small phone, the words need the room more. */
   padding: 1.1rem min(1.5rem, 7.5vw) 1.5rem;
 }
+/* A long name or address breaks before the window has to scroll to the side. */
+.dialog-body > form {
+  grid-template-columns: minmax(0, 1fr);
+}
 /* Its first line has the height of the cross beside it. */
 .dialog-body > header > .head {
   margin-top: calc((2.5rem - 1lh) / 2);

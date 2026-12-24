@@ -1,7 +1,7 @@
 import type { AiRole, Output } from '@flugpost/core'
 import { useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
-import { useKept, useProblem } from './drafts.ts'
+import { useAttempt, useKept } from './drafts.ts'
 import { play } from './feedback.ts'
 import { number, plural, t } from './language.ts'
 import { choices } from './settings.ts'
@@ -228,8 +228,7 @@ export function useConnect(provider: Provider, known?: AiConnection, isShared = 
     model: '',
     shared: isShared,
   }))
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useProblem()
+  const { busy, problem, attempt } = useAttempt()
   const needsUrl = provider.id === 'custom' || isLocal
   const needsAccount = Boolean(provider.baseUrl?.includes('ACCOUNT_ID'))
   return {
@@ -254,12 +253,10 @@ export function useConnect(provider: Provider, known?: AiConnection, isShared = 
         : undefined,
     busy,
     problem,
-    async connect() {
-      setBusy(true)
-      setProblem('')
-      const { key, baseUrl, account, model, shared } = form
-      const taken = ai?.[shared ? 'shared' : 'own'].roles
-      try {
+    connect: () =>
+      attempt(async () => {
+        const { key, baseUrl, account, model, shared } = form
+        const taken = ai?.[shared ? 'shared' : 'own'].roles
         const { id, name } = await client.call('ai.connect', {
           id: known?.id,
           provider: provider.id,
@@ -279,14 +276,7 @@ export function useConnect(provider: Provider, known?: AiConnection, isShared = 
             shared,
           })
         else toast(t('{name} is connected', { name }))
-        return true
-      } catch (error) {
-        setProblem(messageOf(error))
-        return false
-      } finally {
-        setBusy(false)
-      }
-    },
+      }),
   }
 }
 

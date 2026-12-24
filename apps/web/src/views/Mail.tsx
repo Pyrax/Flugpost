@@ -5,7 +5,7 @@ import { type Mailbox, type Sender, useMailboxForm, useMailChoice } from '@flugp
 import { toast } from '@flugpost/app/toast'
 import type { Feed } from '@flugpost/core'
 import { hostOf } from '@flugpost/core'
-import { CircleAlert, ExternalLink, Eye, X } from 'lucide-react'
+import { ExternalLink, Eye, X } from 'lucide-react'
 import { type ReactNode, useId } from 'react'
 import {
   Button,
@@ -19,6 +19,7 @@ import {
   WebLink,
 } from '../ui/index.tsx'
 import { openFeed } from './Sources.tsx'
+import { Mistake } from './settings/parts.tsx'
 
 /** Connects a mailbox, and then asks which of its emails to follow. */
 export function MailWindow() {
@@ -70,12 +71,6 @@ export function MailWindow() {
   )
 }
 
-const Mistake = ({ children }: { children: ReactNode }) => (
-  <p role="alert" className="flex items-start gap-2 text-[0.9375rem] text-alert">
-    <CircleAlert className="mt-0.5 size-4 flex-none" /> <span>{children}</span>
-  </p>
-)
-
 function Connect({
   known,
   isOnServer,
@@ -115,8 +110,9 @@ function Connect({
         <p className="rounded-ui bg-raised px-4 py-3 text-[0.9375rem] leading-relaxed">
           {hint.text}
           {hint.link && (
-            <WebLink className="mt-1.5 flex items-center gap-1.5" href={hint.link}>
-              {t('Open {site}', { site: hostOf(hint.link) })} <ExternalLink className="size-4" />
+            <WebLink className="wrap-anywhere mt-1.5 flex items-center gap-1.5" href={hint.link}>
+              {t('Open {site}', { site: hostOf(hint.link) })}{' '}
+              <ExternalLink className="size-4 flex-none" />
             </WebLink>
           )}
         </p>

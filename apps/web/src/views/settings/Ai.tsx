@@ -44,7 +44,7 @@ import {
 import { Menu } from '../../ui/menu.tsx'
 import { Waiting } from '../../ui/Waiting.tsx'
 import { DeviceAi } from './DeviceAi.tsx'
-import { Section } from './parts.tsx'
+import { Mistake, Section } from './parts.tsx'
 
 const privacyIcons: Record<Provider['privacy'], ReactNode> = {
   device: <Smartphone />,
@@ -592,11 +592,7 @@ function ConnectForm({
           onChange={(shared) => change({ shared })}
         />
       )}
-      {form.problem && (
-        <p role="alert" className="text-alert">
-          {form.problem}
-        </p>
-      )}
+      {form.problem && <Mistake>{form.problem}</Mistake>}
       <Button look="solid" type="submit" busy={form.busy} className="justify-self-end">
         {t(form.busy ? 'Trying it out' : known ? 'Save' : 'Connect')}
       </Button>

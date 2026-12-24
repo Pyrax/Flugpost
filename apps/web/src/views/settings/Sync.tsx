@@ -1,4 +1,5 @@
-import { useData, useRun } from '@flugpost/app/data'
+import { useClient, useData, useRun } from '@flugpost/app/data'
+import { useAttempt, useKept } from '@flugpost/app/drafts'
 import { longTime, t } from '@flugpost/app/language'
 import {
   aboutMissing,
@@ -8,8 +9,8 @@ import {
   type PlaceKind,
   placeNames,
   placeTitle,
-  type Storage,
   storageAddress,
+  storageCalled,
   storageOf,
   storages,
   syncPlaces,
@@ -22,7 +23,7 @@ import { serverOffer } from '../../app/arrivals.ts'
 import { platform } from '../../app/platform.ts'
 import { Button, Dialog, Field, Loading, Select, Spinner, WebLink } from '../../ui/index.tsx'
 import { Waiting } from '../../ui/Waiting.tsx'
-import { Section } from './parts.tsx'
+import { Mistake, Section } from './parts.tsx'
 
 /** Where a device or a server syncs, and the ways to choose such a place. */
 export function SyncPlace() {
@@ -130,22 +131,27 @@ function ConnectPlace({
   state: Output<'sync.state'>
   onClose: () => void
 }) {
-  const run = useRun()
+  const client = useClient()
   // Someone who has to sign in again only types the new password.
   const { url = '', user = '' } = state.kind === kind ? state : {}
   const [offer] = useState(kind === 'server' ? serverOffer.get() : undefined)
-  const [fields, setFields] = useState({
+  const isAnew = !url && !offer
+  const {
+    value: fields,
+    change,
+    forget,
+  } = useKept(isAnew ? `sync ${kind}` : undefined, () => ({
+    storage: url ? storageOf(url).id : 'nextcloud',
     folder: '',
     url,
     user,
     password: '',
     token: '',
     ...offer,
-  })
-  const [storage, setStorage] = useState(url ? storageOf(url) : (storages[0] as Storage))
-  const [busy, setBusy] = useState(false)
+  }))
+  const storage = storageCalled(fields.storage)
+  const { busy, problem, attempt } = useAttempt()
   const pick = platform().pickFolder
-  const change = (patch: Partial<typeof fields>) => setFields((now) => ({ ...now, ...patch }))
   const field = (name: keyof typeof fields) => ({
     value: fields[name],
     required: true,
@@ -153,10 +159,10 @@ function ConnectPlace({
   })
   const connect = () => {
     const { folder, url, user, password, token } = fields
-    if (kind === 'folder') return run('sync.connect', { kind, folder })
-    if (kind === 'server') return run('sync.connect', { kind, url, token })
+    if (kind === 'folder') return client.call('sync.connect', { kind, folder })
+    if (kind === 'server') return client.call('sync.connect', { kind, url, token })
     const address = storageAddress(storage, url, user)
-    return run('sync.connect', { kind, url: address, user, password })
+    return client.call('sync.connect', { kind, url: address, user, password })
   }
   return (
     <Dialog title={t(placeNames[kind])} open onClose={onClose}>
@@ -164,9 +170,10 @@ function ConnectPlace({
         className="grid gap-4"
         onSubmit={async (event) => {
           event.preventDefault()
-          setBusy(true)
-          const isConnected = await connect()
-          setBusy(false)
+          const isConnected = await attempt(async () => {
+            await connect()
+            forget()
+          })
           if (isConnected) onClose()
         }}
       >
@@ -176,9 +183,7 @@ function ConnectPlace({
             <Select
               id="storage"
               value={storage.id}
-              onChange={(event) =>
-                setStorage(storages.find(({ id }) => id === event.target.value) ?? storage)
-              }
+              onChange={(event) => change({ storage: event.target.value })}
             >
               {storages.map(({ id, name }) => (
                 <option key={id} value={id}>
@@ -239,6 +244,7 @@ function ConnectPlace({
             />
           </>
         )}
+        {problem && <Mistake>{problem}</Mistake>}
         <Button
           look="solid"
           type="submit"
