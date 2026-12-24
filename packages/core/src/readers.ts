@@ -1,0 +1,52 @@
+import type { System } from './context.ts'
+import type { Db, Statement } from './db.ts'
+import { shortTitle } from './feed/parse.ts'
+import { sentDays } from './snapshot.ts'
+
+const day = 24 * 60 * 60_000
+
+export interface Reader {
+  user_id: string
+  title: string | null
+  minutes: string | null
+}
+
+export const readersOf = (db: Db, id: string) =>
+  db.all<Reader>(
+    `SELECT s.user_id, s.title, x.value AS minutes FROM subscriptions s
+      LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'refreshMinutes' WHERE s.feed_id = ? AND s.deleted = 0`,
+    [id],
+  )
+
+/** Another reader exports the title of a feed also when nobody gave it a name. */
+export const forgetOldNames = (readers: Reader[], id: string, title: string): Statement[] =>
+  readers
+    .filter((reader) => reader.title !== null && shortTitle(reader.title) === title)
+    .map(({ user_id }) => ({
+      sql: 'UPDATE subscriptions SET title = NULL, title_changed_at = title_changed_at + 1 WHERE feed_id = ? AND user_id = ?',
+      params: [id, user_id],
+    }))
+
+/**
+ * A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. One
+ * that came from another device was new when it was added there. The person did not read any of them, so such a mark has
+ * no time and never counts on another device.
+ */
+export const oldRead = (now: number, id: string, userId?: string, days = 7): Statement => ({
+  sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT s.user_id, a.id, 1, 0 FROM
+      (SELECT id, published_at, row_number() OVER (ORDER BY published_at DESC) AS place FROM articles WHERE feed_id = ?) a
+      JOIN subscriptions s ON s.feed_id = ? AND s.deleted = 0 ${userId ? 'AND s.user_id = ?' : ''}
+      WHERE a.place > 5 AND a.published_at < min(?, max(s.added_at, ?) - ?) ON CONFLICT DO NOTHING`,
+  params: [
+    id,
+    id,
+    ...(userId ? [userId] : []),
+    now,
+    // Without dates, the time of this visit counts.
+    days === 0 ? now : now - (sentDays - days) * day,
+    days * day,
+  ],
+})
+
+export const markOldRead = ({ db, now }: System, id: string, userId: string): Promise<void> =>
+  db.batch([oldRead(now(), id, userId)])

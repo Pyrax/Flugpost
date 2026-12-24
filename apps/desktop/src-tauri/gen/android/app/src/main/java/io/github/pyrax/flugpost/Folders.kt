@@ -80,12 +80,5 @@ object Folders {
         files.openOutputStream(file, "wt")?.use { it.write(content.toByteArray()) }
     }
 
-    fun list(context: Context, folder: String): List<String> {
-        fun walk(place: Uri, prefix: String): List<String> = entries(context, place).flatMap {
-            if (it.isFolder) walk(it.uri, "$prefix${it.name}/") else listOf(prefix + it.name)
-        }
-        return walk(root(context, folder), "")
-    }
-
     private const val CLOSED = "This folder cannot be written to."
 }

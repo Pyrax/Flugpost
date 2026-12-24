@@ -15,7 +15,7 @@ import {
   readProgress,
   stateKey,
 } from './places.ts'
-import { markOldRead } from './refresh.ts'
+import { markOldRead } from './readers.ts'
 import { readValue, saveValue } from './settings.ts'
 import { checkSnapshot, type Snapshot, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'

@@ -5,7 +5,7 @@ import { explain, noAnswer, noWebsite, statusText, tooFast } from './feed/health
 import { type Hub, hubOf } from './feed/hub.ts'
 import { takePage } from './feed/kept.ts'
 import { isPage, pageMark, readCalmly } from './feed/page.ts'
-import { type ParsedFeed, shortTitle } from './feed/parse.ts'
+import type { ParsedFeed } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
 import { sourceOf } from './feed/sources.ts'
 import { type HttpResponse, isAtHome, isOpenRss, mayOpen, userAgent, wantsFeed } from './http.ts'
@@ -16,8 +16,8 @@ import { visitMail } from './mail/visit.ts'
 import { NoServer } from './mail/wire.ts'
 import { hostIn, isOnline } from './online.ts'
 import { longestKeep } from './prune.ts'
+import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
-import { sentDays } from './snapshot.ts'
 import { compareArticles, type Found, type Round, storeArticles } from './storing.ts'
 
 export interface FeedRow extends Hearing {
@@ -265,12 +265,25 @@ function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promi
 /** Visits a feed and stores what is new. Never throws: a failure is saved with the feed and shown to the reader. */
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const website = originOf(feed)
-  if (desk.resting.has(website)) return 0
+  // An iPhone may stand still for hours in the middle of a round, and by then the rest is over.
+  const restOf = () => {
+    const until = desk.resting.get(website) ?? 0
+    return until > system.now() ? until : 0
+  }
+  if (restOf()) return 0
   const added = await visitWebsite(system, desk, feed, website)
   // The website may have asked for a rest while this visit was on its way.
-  const until = desk.resting.get(website)
+  const until = restOf()
   if (until) await letRest(system.db, desk, website, until)
   return added
+}
+
+interface Attempt {
+  isThere: boolean
+  /** Whether it was asked once more. */
+  isSecond: boolean
+  /** How long the website wants to be left alone. */
+  rest: number
 }
 
 async function visitWebsite(
@@ -281,7 +294,7 @@ async function visitWebsite(
 ): Promise<number> {
   const { host, now } = system
   const begin = now()
-  const answer = { isThere: false, rest: 0 }
+  const answer: Attempt = { isThere: false, isSecond: false, rest: 0 }
   try {
     if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
     return await askWebsite(system, desk, feed, website, answer).catch((error) => {
@@ -295,7 +308,7 @@ async function visitWebsite(
   } catch (error) {
     const isSilent = feed.mail ? error instanceof NoServer : !answer.isThere && !isAtHome(feed.url)
     // Nothing is noted, so the feed is still due, and the next round asks again.
-    if (isSilent && (await host.wasAway?.(begin))) return 0
+    if (isSilent && !answer.isSecond && (await host.wasAway?.(begin))) return 0
     await noteFailure(system, desk, feed, error, isSilent ? undefined : answer.rest)
     return 0
   }
@@ -307,14 +320,22 @@ async function askWebsite(
   desk: Desk,
   feed: FeedRow,
   website: string,
-  answer: { isThere: boolean; rest: number },
+  answer: Attempt,
 ): Promise<number> {
   const { db, http, now } = system
+  const begin = now()
   const headers = wantsFeed(feed.fetch_url)
   if (feed.etag) headers['If-None-Match'] = feed.etag
   if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
   const found = feed.fetched_at ? undefined : takePage(http, feed.fetch_url)
-  const response = found ?? (await http(feed.fetch_url, { headers }))
+  const ask = () => http(feed.fetch_url, { headers })
+  const askAgain = (error: unknown) => {
+    // No website gets this long to answer. The iPhone stood still in between.
+    if (now() - begin < 5 * minute) throw error
+    answer.isSecond = true
+    return ask()
+  }
+  const response = found ?? (await ask().catch(askAgain))
   answer.isThere = true
   if (!isAtHome(feed.url)) desk.isOnline = true
   // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
@@ -507,52 +528,6 @@ function followHub({ host, now }: System, desk: Desk, feed: FeedRow, found?: Hub
   desk.asked++
   desk.later.push(() => host.askHub?.(feed.id, hub).catch(() => {}) ?? Promise.resolve())
 }
-
-interface Reader {
-  user_id: string
-  title: string | null
-  minutes: string | null
-}
-
-const readersOf = (db: Db, id: string) =>
-  db.all<Reader>(
-    `SELECT s.user_id, s.title, x.value AS minutes FROM subscriptions s
-      LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'refreshMinutes' WHERE s.feed_id = ? AND s.deleted = 0`,
-    [id],
-  )
-
-/** Another reader exports the title of a feed also when nobody gave it a name. */
-const forgetOldNames = (readers: Reader[], id: string, title: string): Statement[] =>
-  readers
-    .filter((reader) => reader.title !== null && shortTitle(reader.title) === title)
-    .map(({ user_id }) => ({
-      sql: 'UPDATE subscriptions SET title = NULL, title_changed_at = title_changed_at + 1 WHERE feed_id = ? AND user_id = ?',
-      params: [id, user_id],
-    }))
-
-/**
- * A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. One
- * that came from another device was new when it was added there. The person did not read any of them, so such a mark has
- * no time and never counts on another device.
- */
-const oldRead = (now: number, id: string, userId?: string, days = 7): Statement => ({
-  sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT s.user_id, a.id, 1, 0 FROM
-      (SELECT id, published_at, row_number() OVER (ORDER BY published_at DESC) AS place FROM articles WHERE feed_id = ?) a
-      JOIN subscriptions s ON s.feed_id = ? AND s.deleted = 0 ${userId ? 'AND s.user_id = ?' : ''}
-      WHERE a.place > 5 AND a.published_at < min(?, max(s.added_at, ?) - ?) ON CONFLICT DO NOTHING`,
-  params: [
-    id,
-    id,
-    ...(userId ? [userId] : []),
-    now,
-    // Without dates, the time of this visit counts.
-    days === 0 ? now : now - (sentDays - days) * day,
-    days * day,
-  ],
-})
-
-export const markOldRead = ({ db, now }: System, id: string, userId: string): Promise<void> =>
-  db.batch([oldRead(now(), id, userId)])
 
 interface Visit {
   readers: Reader[]

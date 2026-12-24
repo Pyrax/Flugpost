@@ -13,10 +13,12 @@ export interface Platform {
     save(name: string, text: string): Promise<void>
     pick?(several: boolean): Promise<{ name: string; text: string }[]>
   }
+  /** Copies a text at any time. A page may only do that in the moment of a tap. */
+  copy?(text: string): Promise<void>
   /** Opens an address outside of this window. */
   openLink?(address: string): void
   /** Shows a notification of the system, which leads to a path. */
-  notify(notice: Pick<Notice, 'title' | 'body'> & Partial<Notice>, path?: string): void
+  notify(notice: Pick<Notice, 'title' | 'body'> & Partial<Notice>, path?: string): unknown
   /** Asks for permission when nobody has yet. */
   mayNotify(): Promise<boolean>
   /** Whether the system shows notifications: yes, not asked yet, refused by the person, or not possible here. */

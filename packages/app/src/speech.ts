@@ -6,7 +6,7 @@ import type { Route } from './route.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
 
-/** What turns text into speech: the browser on the web, Android on a phone. */
+/** What turns text into speech: the browser on the web, the app on a phone. */
 export interface Voice {
   /** Reads from the portion `at` on, instead of what it read before, and tells how far it is. */
   read(reading: Reading, rate: number, tell: (news: Heard) => void): void

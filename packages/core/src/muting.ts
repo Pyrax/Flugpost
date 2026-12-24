@@ -1,5 +1,5 @@
 import { breathe } from './breathe.ts'
-import { dense } from './content/dense.ts'
+import { dense, hasDense } from './content/dense.ts'
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
 import { chunk, runAll } from './db.ts'
@@ -108,47 +108,82 @@ async function* hiddenOnes(
   }
 }
 
-/** What the database finds however it is written: Latin letters, and those that have no capitals. */
-const plainWords = new RegExp(`[a-z0-9]{2,}|[${dense}]+`, 'gi')
+/** Everything that LIKE does not find in both cases, or that has a meaning there. */
+const unsure = new RegExp(`[^a-zA-Z0-9${dense}]`, 'gu')
+
+/** The same as `forms` in rules.ts: a plural also finds the singular, and what follows the word is left open. */
+const wordOf = (term: string) => term.replace(/(?:ies|(?<=[^aeiou])y|(?<=\p{L}{3}[^su])s)$/iu, '')
+/** Only the beginning, because D1 takes no pattern of more than 50 bytes. */
+const patternOf = (term: string) =>
+  `%${[
+    ...wordOf(term)
+      .replace(/\s+/g, '%')
+      .replace(unsure, (sign) => (sign === '%' ? '%' : '_')),
+  ]
+    .slice(0, 15)
+    .join('')}%`
 
 /**
  * Finds at least every article with a word of these rules, or in the feeds of one without words, so that only few have to
- * be read. Returns nothing when a rule has no plain word to look for, only a pattern.
+ * be read. Returns nothing when a rule has no word to look for, only a pattern.
  */
-function roughly(specs: RuleSpec[]): Filter | undefined {
-  const parts: string[] = []
-  const params: string[] = []
-  for (const { terms, match, fields, feeds, folders } of specs) {
-    if (terms.length === 0 && feeds.length + folders.length > 0) {
-      const list = '(SELECT value FROM json_each(?))'
-      parts.push(`a.feed_id IN ${list} OR s.folder_id IN ${list}`)
-      params.push(JSON.stringify(feeds), JSON.stringify(folders))
+function roughly(specs: RuleSpec[], userId: string): Filter | undefined {
+  const feeds: string[] = []
+  const folders: string[] = []
+  /** What the full-text index is asked for. It takes a moment where reading all texts takes seconds. */
+  const words: string[] = []
+  const inNames: string[] = []
+  const inAll: string[] = []
+  const inNew: string[] = []
+  for (const { terms, match, fields, ...spec } of specs) {
+    if (terms.length === 0 && spec.feeds.length + spec.folders.length > 0) {
+      feeds.push(...spec.feeds)
+      folders.push(...spec.folders)
       continue
     }
-    const text = [
-      "a.title || ' ' || ifnull(t.title, '') || ' ' || ifnull(a.author, '') || ' ' || a.tags",
-      ...(fields.includes('text')
-        ? ["a.excerpt || ' ' || ifnull(t.excerpt, '') || ' ' || a.content"]
-        : []),
-    ].join(" || ' ' || ")
-    const words = terms.map((term) =>
-      term.startsWith('/')
-        ? undefined
-        : term
-            .match(plainWords)
-            ?.toSorted((a, b) => b.length - a.length)[0]
-            // A plural also finds the singular, see `forms`.
-            ?.replace(/(?<=..)(?:ies|s|y)$/i, ''),
-    )
-    const known = words.filter((word) => word !== undefined)
+    const known = terms.filter((term) => !term.startsWith('/') && /[\p{L}\p{N}]/u.test(term))
+    if (known.length === 0 || (match === 'any' && known.length < terms.length)) return
+    const isInText = fields.includes('text')
     // With "all of them", one of the words is enough to look for.
-    if (known.length === 0 || (match === 'any' && known.length < words.length)) return
-    for (const word of match === 'all' ? known.slice(0, 1) : known) {
-      parts.push(`${text} LIKE ?`)
-      params.push(`%${word}%`)
+    const longest = known.toSorted((a, b) => b.length - a.length).slice(0, 1)
+    for (const term of match === 'all' ? longest : known) {
+      const pattern = patternOf(term)
+      inNew.push(pattern)
+      if (fields.includes('author') || fields.includes('tags')) inNames.push(pattern)
+      // The index has whole words, and these stand in the middle of others.
+      if (hasDense(term)) inAll.push(pattern)
+      else words.push(`${isInText ? '' : 'title : '}"${wordOf(term).replaceAll('"', ' ')}" *`)
     }
   }
-  return parts.length > 0 && parts.length <= 60 ? { sql: parts.join(' OR '), params } : undefined
+  const isLike = (text: string) =>
+    `EXISTS (SELECT 1 FROM json_each(?) w WHERE ${text} LIKE w.value)`
+  // Looks at the index of the articles first, because each of the others has to be read for this.
+  const parts: [list: string[], sql: string, params?: string[]][] = [
+    [
+      words,
+      '+a.n IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)',
+      [words.join(' OR ')],
+    ],
+    [
+      inNew,
+      `+a.id IN (SELECT article_id FROM ai_texts WHERE user_id = ? AND hidden = 0
+        AND ${isLike("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`,
+      [userId, JSON.stringify(inNew)],
+    ],
+    [
+      [...feeds, ...folders],
+      `+a.n IN (SELECT n FROM articles WHERE feed_id IN (SELECT value FROM json_each(?) UNION
+        SELECT feed_id FROM subscriptions WHERE user_id = ? AND folder_id IN (SELECT value FROM json_each(?))))`,
+      [JSON.stringify(feeds), userId, JSON.stringify(folders)],
+    ],
+    [inNames, isLike("ifnull(a.author, '') || ' ' || a.tags")],
+    [inAll, isLike("a.title || ' ' || a.excerpt || ' ' || a.content")],
+  ]
+  const used = parts.filter(([list]) => list.length > 0)
+  return {
+    sql: used.map(([, sql]) => sql).join(' OR '),
+    params: used.flatMap(([list, , params]) => params ?? [JSON.stringify(list)]),
+  }
 }
 
 /** An article as rules see it. Reading all of it waits for the first rule that looks at the text, and happens once. */
@@ -212,7 +247,7 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
   }
   const seen = new Set<string>()
   if (specs.length > 0)
-    for await (const article of recent(everything, always, roughly(specs), feeds)) {
+    for await (const article of recent(everything, always, roughly(specs, userId), feeds)) {
       seen.add(article.id)
       check(article)
     }
@@ -240,7 +275,7 @@ export async function tryRule(
 ): Promise<{ count: number; titles: string[] }> {
   const titles: string[] = []
   let count = 0
-  for await (const article of recent(context, 7, roughly([spec]))) {
+  for await (const article of recent(context, 7, roughly([spec], context.userId))) {
     if (!matches(spec, targetOf(article))) continue
     count++
     if (titles.length < 3) titles.push(article.newTitle ?? article.title)
