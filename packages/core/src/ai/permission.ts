@@ -7,6 +7,7 @@ import { first } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl } from '../feed/discover.ts'
 import { fieldsOf, isRecord } from '../fields.ts'
+import { assertAllOpen } from '../mail/privacy.ts'
 
 export type Registry = Record<string, Command>
 type Feeds = { feeds: Feed[]; aside: Feed[]; folders: Folder[] }
@@ -124,6 +125,7 @@ export async function problemWith(
   if (isSoAlready(name, pick(data, input), before))
     return 'This would change nothing. Either all of it is so already, or no field to change was sent.'
   try {
+    await assertAllOpen(context, data)
     await command.check?.(context, data)
   } catch (error) {
     if (error instanceof UserError) return error.message

@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { webAddress } from '../address.ts'
-import { type Command, type Context, command, UserError } from '../context.ts'
+import { type Command, type Context, command, readInput, UserError } from '../context.ts'
 import { completeUrl } from '../feed/discover.ts'
+import { runForOthers } from '../mail/privacy.ts'
 import {
   installedSchema,
   type Manifest,
@@ -12,7 +13,7 @@ import {
 } from '../plugins.ts'
 import { readValue, saveValue } from '../settings.ts'
 
-type Registry = Record<string, Command>
+export type Registry = Record<string, Command>
 
 /** Plugins run in a closed frame and reach the app only through commands. These are the ones they may ask for. */
 const mayUse = (name: string, { access, effect }: Command) =>
@@ -23,7 +24,10 @@ const mayUse = (name: string, { access, effect }: Command) =>
   !name.startsWith('chat.')
 
 /** The installed plugins. Their commands are checked again, because what they may use can change between versions. */
-async function installed({ db, userId }: Context, registry: Registry): Promise<Plugin[]> {
+export async function installedPlugins(
+  { db, userId }: Context,
+  registry: Registry,
+): Promise<Plugin[]> {
   const list = (await readValue<unknown[]>(db, userId, pluginsKey)) ?? []
   return list.flatMap((entry) => {
     const { success, data } = installedSchema.safeParse(entry)
@@ -53,6 +57,14 @@ const readsFrom = ({ hooks }: Pick<Manifest, 'hooks'>): string[] => [
     : []),
 ]
 
+/** The commands that the app itself uses to tell the code about articles. */
+const usedFor = ({ hooks }: Pick<Manifest, 'hooks'>): string[] => [
+  ...(hooks.articlePanel || hooks.articleActions.length > 0
+    ? ['articles.get', 'markdown.get']
+    : []),
+  ...(hooks.newArticles ? ['articles.list'] : []),
+]
+
 const origin = z.object({
   url: z.string().trim().max(2000).optional().describe('Address of the manifest'),
   source: z
@@ -65,7 +77,7 @@ const origin = z.object({
 type Origin = z.infer<typeof origin>
 
 /** Marks the plugins that come with the app. */
-const ours = 'flugpost'
+export const ours = 'flugpost'
 const sourceOf = ({ url, isOurs }: Origin) => url ?? (isOurs ? ours : null)
 
 async function load(context: Context, { url, source }: Origin, registry: Registry) {
@@ -94,6 +106,25 @@ async function load(context: Context, { url, source }: Origin, registry: Registr
       throw new UserError(`This plugin asks for "${name}", which plugins may not use.`)
   }
   return manifest
+}
+
+async function preview(context: Context, input: Origin, registry: Registry, plugins: Plugin[]) {
+  const whole = await load(context, input, registry)
+  const { code, main: _, ...manifest } = whole
+  const old = plugins.find(({ id }) => id === manifest.id)
+  return {
+    ...manifest,
+    /** To be installed exactly like this. */
+    source: JSON.stringify(whole),
+    size: code.length,
+    /** Another plugin with the same id, which goes with its settings. */
+    replaces: old && !isUpdate(old, manifest, sourceOf(input), registry) ? old.name : undefined,
+    reachesAnywhere: manifest.commands.some((name) => registry[name]?.opens),
+    can: [
+      ...readsFrom(manifest),
+      ...manifest.commands.map((name) => registry[name]?.summary ?? name),
+    ],
+  }
 }
 
 async function textAt({ http }: Context, address: string, problem: string): Promise<string> {
@@ -183,9 +214,22 @@ async function fetchFor(
   return { ok: response.ok, status: response.status, text: response.text }
 }
 
+async function callFor(
+  context: Context,
+  plugins: Plugin[],
+  registry: Registry,
+  { id, name, input }: { id: string; name: string; input?: unknown },
+): Promise<unknown> {
+  const plugin = plugins.find((entry) => entry.id === id && entry.enabled)
+  const target = registry[name]
+  if (!target || !plugin || ![...plugin.commands, ...usedFor(plugin)].includes(name))
+    throw new UserError(`This plugin may not use ${name}.`)
+  return runForOthers(context, target, readInput(target, input))
+}
+
 /** Plugins use the full list of commands, which contains these here. The engine passes it in. */
 export const pluginCommandsOf = (registry: () => Registry) => {
-  const read = (context: Context) => installed(context, registry())
+  const read = (context: Context) => installedPlugins(context, registry())
   const change = async (context: Context, id: string, changed: (plugin: Plugin) => Plugin) => {
     const list = await read(context)
     const next = list.map((plugin) => (plugin.id === id ? changed(plugin) : plugin))
@@ -204,25 +248,7 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       effect: 'read',
       access: 'person',
       input: origin,
-      async run(context, input) {
-        const whole = await load(context, input, registry())
-        const { code, main: _, ...manifest } = whole
-        const old = (await read(context)).find(({ id }) => id === manifest.id)
-        return {
-          ...manifest,
-          /** To be installed exactly like this. */
-          source: JSON.stringify(whole),
-          size: code.length,
-          /** Another plugin with the same id, which goes with its settings. */
-          replaces:
-            old && !isUpdate(old, manifest, sourceOf(input), registry()) ? old.name : undefined,
-          reachesAnywhere: manifest.commands.some((name) => registry()[name]?.opens),
-          can: [
-            ...readsFrom(manifest),
-            ...manifest.commands.map((name) => registry()[name]?.summary ?? name),
-          ],
-        }
-      },
+      run: async (context, input) => preview(context, input, registry(), await read(context)),
     }),
     'plugins.install': command({
       summary: 'Install or update a plugin',
@@ -283,6 +309,13 @@ export const pluginCommandsOf = (registry: () => Registry) => {
           throw new UserError('A plugin cannot keep more than one megabyte.')
         await saveValue(context, memoryKey(id), value)
       },
+    }),
+    'plugins.call': command({
+      summary: 'Run a command for an installed plugin, which gets no private emails',
+      effect: 'write',
+      access: 'person',
+      input: z.object({ id: z.string(), name: z.string(), input: z.unknown() }),
+      run: async (context, input) => callFor(context, await read(context), registry(), input),
     }),
     'plugins.fetch': command({
       summary: 'Load something from a host that an installed plugin named',

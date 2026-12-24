@@ -4,6 +4,7 @@ import { isFullText } from './content/whole.ts'
 import { UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { realId } from './id.ts'
+import { isNoMail } from './mail/privacy.ts'
 import { pluginsKey } from './plugins.ts'
 
 const phoneModels = providers.flatMap(({ kind, name }) => (kind === 'device' ? [`'${name}'`] : []))
@@ -11,7 +12,8 @@ const phoneModels = providers.flatMap(({ kind, name }) => (kind === 'device' ? [
 export const isLeftAlone = `(prompt = '' AND content IS NULL AND model IN (${phoneModels}))`
 
 /**
- * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password or API key.
+ * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password, an API key or
+ * anything from a mailbox.
  * Backups, folder sync, Google Drive and the server all exchange snapshots. Merging is "latest change wins" for each
  * entry, so the order in which devices sync does not matter.
  */
@@ -174,7 +176,8 @@ function readAll(db: Db, userId: string, now: number, days: number) {
   return Promise.all([
     db.all<Row>('SELECT * FROM folders WHERE user_id = ?', [userId]),
     db.all<Row>(
-      `SELECT s.*, f.url, f.site_url, f.title AS feed_title FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ?`,
+      `SELECT s.*, f.url, f.site_url, f.title AS feed_title FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
+        WHERE s.user_id = ? AND ${isNoMail('s.feed_id')}`,
       [userId],
     ),
     db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
@@ -184,7 +187,7 @@ function readAll(db: Db, userId: string, now: number, days: number) {
       `SELECT json_group_array(json(mark)) AS marks FROM (SELECT json_array(article_id, read, bookmarked_at, opened_at, seconds,
         updated_at, note, bookmark_changed_at, note_changed_at) AS mark,
         sum(1 + ifnull(length(note), 0) / ${noteWeight}) OVER (ROWS UNBOUNDED PRECEDING) / ${marksAtOnce} AS part
-        FROM marks INDEXED BY marks_changed WHERE user_id = ? AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL
+        FROM marks INDEXED BY marks_changed WHERE user_id = ? AND ${isNoMail('article_id')} AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL
         OR bookmark_changed_at > 0 OR note_changed_at > 0)) GROUP BY part`,
       [userId, today - days * 86_400_000],
     ),
@@ -192,15 +195,16 @@ function readAll(db: Db, userId: string, now: number, days: number) {
       `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
         CASE WHEN ${isFullText('a')} THEN a.full_content ELSE a.content END AS content
         FROM marks m INDEXED BY marks_changed JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
-        WHERE m.user_id = ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
+        WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
       [userId],
     ),
     db.all<Row>(
-      `SELECT * FROM ai_texts WHERE user_id = ? AND created_at > ? AND NOT ${isLeftAlone} ORDER BY created_at DESC LIMIT 1500`,
+      `SELECT * FROM ai_texts WHERE user_id = ? AND ${isNoMail('article_id')} AND created_at > ? AND NOT ${isLeftAlone} ORDER BY created_at DESC LIMIT 1500`,
       [userId, today - 14 * 86_400_000],
     ),
     db.all<Row>(
-      "SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR deleted = 1)",
+      // One that also tells of emails stays with them.
+      `SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR deleted = 1) AND sources NOT LIKE '%"id":"mail-%'`,
       [userId, today - days * 86_400_000],
     ),
   ])

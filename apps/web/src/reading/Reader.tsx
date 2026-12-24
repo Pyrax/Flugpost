@@ -8,7 +8,7 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
-import type { Article, Input } from '@flugpost/core'
+import type { Article } from '@flugpost/core'
 import {
   ALargeSmall,
   ArrowLeft,
@@ -30,27 +30,25 @@ import {
   Sparkles,
   TextQuote,
   Volume2,
-  WandSparkles,
 } from 'lucide-react'
 import { type ComponentType, useEffect, useRef, useState } from 'react'
-import { goBack, navigate, pathOf, type Route } from '../app/router.ts'
+import { goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
 import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx'
-import { Button, cx, IconButton, Loading, Photo, Problem, Spinner } from '../ui/index.tsx'
+import { Button, cx, IconButton, Loading, Photo, Problem } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
-import { compare, preferOriginal, TitleChange, useIsComparing } from './Change.tsx'
+import { compare, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText } from './Content.tsx'
+import { isPrivate } from './Email.tsx'
 import { PullForMore } from './Pulls.tsx'
+import { Rewrite } from './Rewrite.tsx'
 import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor } from './shown.ts'
 import { useText } from './Text.tsx'
 
 export type Hero = ComponentType<{ article: Article }>
-
-/** The article whose rewrite is being written right now. */
-const rewriting = store<string | undefined>(undefined)
 
 export function Reader({
   id,
@@ -142,7 +140,9 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
           <Others article={article} list={list} />
         </header>
         <div className="mt-7">{text}</div>
-        {whole.state !== 'loading' && !isGrowing && <ArticlePanels id={article.id} />}
+        {whole.state !== 'loading' && !isGrowing && !isPrivate(article) && (
+          <ArticlePanels id={article.id} />
+        )}
         <Note article={article} />
         {!isGrowing && (
           <footer className="reader-end flex flex-wrap items-center gap-x-6 border-line border-t pt-2 text-[0.9375rem] text-muted">
@@ -347,53 +347,6 @@ function useTextSize() {
   }
 }
 
-function Rewrite({ article: { id } }: { article: Article }) {
-  const run = useRun()
-  const { data: settings } = useData('settings.get')
-  const { data: ai } = useData('ai.state')
-  const busy = rewriting.use()
-  const rewrite = async (style: Input<'articles.rewrite'>['style']) => {
-    if (!ai?.ready.texts) return navigate({ view: 'settings', id: 'ai' })
-    rewriting.set(id)
-    const language = style === 'translate' ? settings?.ai.language || 'English' : undefined
-    const done = await run(
-      'articles.rewrite',
-      { id, style, language },
-      t('The AI is writing its version'),
-    )
-    if (done) {
-      queries.setQueryData(['articles.get', { id }], done)
-      preferOriginal(id, false)
-    }
-    rewriting.set((now) => (now === id ? undefined : now))
-  }
-  return (
-    <Menu
-      label={t('Rewrite with AI')}
-      trigger={busy === id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />}
-      items={[
-        {
-          heading: ai?.ready.texts
-            ? t('Rewrite with AI. The original stays.')
-            : t('This needs an AI'),
-        },
-        { label: t('Main points'), run: () => void rewrite('points') },
-        { label: t('Shorter'), run: () => void rewrite('shorten') },
-        { label: t('Simpler words'), run: () => void rewrite('simplify') },
-        {
-          label: t('In {language}', { language: settings?.ai.language || t('English') }),
-          run: () => void rewrite('translate'),
-        },
-        !ai?.ready.texts && 'line',
-        !ai?.ready.texts && {
-          label: t('Connect an AI'),
-          run: () => navigate({ view: 'settings', id: 'ai' }),
-        },
-      ]}
-    />
-  )
-}
-
 /** In reach wherever someone is in the text. The switch above it does the same. */
 function Compare({ id, isReady }: { id: string; isReady: boolean }) {
   const isOn = useIsComparing(id)
@@ -461,18 +414,19 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             items={[
               textSize,
               'line',
-              {
+              !article.mail && {
                 label: t('Open the website'),
                 icon: <ExternalLink />,
                 disabled: !article.url,
                 run: () => actions.openOriginal(article),
               },
-              !article.full && {
-                label: t('Load the whole article'),
-                icon: <FileText />,
-                disabled: !article.url,
-                run: () => void loadWhole(client, article.id, true),
-              },
+              !article.full &&
+                !article.mail && {
+                  label: t('Load the whole article'),
+                  icon: <FileText />,
+                  disabled: !article.url,
+                  run: () => void loadWhole(client, article.id, true),
+                },
               canListen() && {
                 label: t('Read aloud'),
                 icon: <Volume2 />,
@@ -508,18 +462,19 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 run: () => ruleAbout.set({ kind: 'alert', article }),
               },
               'line',
-              {
+              !article.mail && {
                 label: t('Copy the link'),
                 icon: <Link />,
                 disabled: !article.url,
                 run: () => void actions.copyLink(article),
               },
-              canShare() && {
-                label: t('Share'),
-                icon: <Share2 />,
-                disabled: !article.url,
-                run: () => actions.share(article),
-              },
+              canShare() &&
+                !article.mail && {
+                  label: t('Share'),
+                  icon: <Share2 />,
+                  disabled: !article.url,
+                  run: () => actions.share(article),
+                },
               {
                 label: t('Copy as Markdown'),
                 icon: <FileText />,

@@ -1,6 +1,6 @@
 import { isKept } from './aside.ts'
 import type { System } from './context.ts'
-import { chunk, type Db, marks } from './db.ts'
+import { chunk, type Db, marks, type Statement } from './db.ts'
 import { readSettings } from './settings.ts'
 import { traceDays } from './snapshot.ts'
 
@@ -15,6 +15,18 @@ export async function longestKeep(db: Db): Promise<number> {
     users.map(async ({ user_id }) => (await readSettings(db, user_id)).keepDays || 36_500),
   )
   return Math.max(90, ...days)
+}
+
+/** Removes articles and what the search knows about them. */
+export function removals(ids: string[]): Statement[] {
+  const list = marks(ids.length)
+  return [
+    {
+      sql: `DELETE FROM articles_fts WHERE rowid IN (SELECT rowid FROM articles WHERE id IN (${list}))`,
+      params: ids,
+    },
+    { sql: `DELETE FROM articles WHERE id IN (${list})`, params: ids },
+  ]
 }
 
 /**
@@ -56,11 +68,7 @@ export async function prune(system: System): Promise<void> {
           sql: `UPDATE feeds SET print = NULL WHERE id IN (SELECT feed_id FROM articles WHERE id IN (${list}))`,
           params: ids,
         },
-        {
-          sql: `DELETE FROM articles_fts WHERE rowid IN (SELECT rowid FROM articles WHERE id IN (${list}))`,
-          params: ids,
-        },
-        { sql: `DELETE FROM articles WHERE id IN (${list})`, params: ids },
+        ...removals(ids),
       ])
     }
     last = rows.at(-1)?.n ?? last

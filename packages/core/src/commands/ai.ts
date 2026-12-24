@@ -18,6 +18,7 @@ import { tokensThisMonth, usageThisMonth } from '../ai/usage.ts'
 import { htmlToText } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
+import { assertOpen } from '../mail/privacy.ts'
 import { readSettings, readTrouble, troubleKey, writeValue } from '../settings.ts'
 import { type Article, articleCommands, wholeArticle } from './articles.ts'
 
@@ -307,6 +308,7 @@ const rewrite = command({
   }),
   async run(context, { id, style, language, wishes }) {
     const { db, userId, changed } = context
+    await assertOpen(context, id)
     const article = await wholeArticle(context, id)
     const { ai } = await readSettings(db, userId)
     const target = language || ai.language
@@ -323,6 +325,21 @@ const rewrite = command({
     ])
     changed('articles')
     return articleCommands['articles.get'].run(context, { id })
+  },
+})
+
+const showOriginal = command({
+  summary:
+    'Show the original title and summary of an article instead of the AI version, or the other way round',
+  effect: 'write',
+  input: z.object({ id: z.string(), original: z.boolean() }),
+  async run({ db, userId, changed }, { id, original }) {
+    await db.run('UPDATE ai_texts SET hidden = ? WHERE user_id = ? AND article_id = ?', [
+      Number(original),
+      userId,
+      id,
+    ])
+    changed('articles')
   },
 })
 
@@ -433,4 +450,5 @@ export const aiCommands = {
   'articles.rewrite': rewrite,
   'articles.translate': translate,
   'articles.leave': leave,
+  'articles.showOriginal': showOriginal,
 }

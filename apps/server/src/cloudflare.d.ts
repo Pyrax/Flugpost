@@ -16,3 +16,15 @@ declare module 'cloudflare:workers' {
     blockConcurrencyWhile<T>(run: () => Promise<T>): Promise<T>
   }
 }
+declare module 'cloudflare:sockets' {
+  export function connect(
+    server: { hostname: string; port: number },
+    options: { secureTransport: 'on' },
+  ): {
+    readable: ReadableStream<Uint8Array>
+    writable: WritableStream<Uint8Array>
+    /** Fails when nobody answers or when the server cannot prove who it is. */
+    opened: Promise<unknown>
+    close(): Promise<void>
+  }
+}

@@ -1,7 +1,7 @@
 //! The app on a phone. It has the window, the database and the network from here, and the rest from Phone.kt on Android
 //! and from Phone.swift on an iPhone.
 
-use crate::{WINDOW, db, is_own, names, network, start_clock};
+use crate::{WINDOW, db, is_own, mail, names, network, start_clock};
 use std::fs;
 use tauri::{
     Builder, Context, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, Wry,
@@ -37,6 +37,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             db::db_read,
             db::db_batch,
+            mail::mail,
             names::has_address,
             network::load_page,
         ])

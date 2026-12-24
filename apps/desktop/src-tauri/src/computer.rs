@@ -1,7 +1,7 @@
 //! The desktop app: a window, a tray and what else belongs to a computer.
 
 use crate::{
-    WINDOW, db, files, is_own, names, network, options::Options, programs, start_clock, voice,
+    WINDOW, db, files, is_own, mail, names, network, options::Options, programs, start_clock, voice,
 };
 use serde::Serialize;
 use std::{env, fs, thread};
@@ -229,6 +229,7 @@ pub fn run() {
             files::file_read,
             files::file_write,
             files::file_list,
+            mail::mail,
             names::has_address,
             network::load_page,
             programs::run_program,

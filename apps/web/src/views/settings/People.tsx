@@ -232,7 +232,9 @@ function EditGroup({
   const [members, setMembers] = useState(group?.members ?? [])
   const [feeds, setFeeds] = useState(group?.feeds.map(({ id }) => id) ?? [])
   const [dialog, confirm] = useConfirm()
-  const own = list?.feeds.map(({ id, title }) => ({ id, name: title })) ?? []
+  // Nobody else can open the mailbox of this person.
+  const own =
+    list?.feeds.filter(({ mail }) => !mail).map(({ id, title }) => ({ id, name: title })) ?? []
   const known = new Set(own.map(({ id }) => id))
   const all = [
     ...own,

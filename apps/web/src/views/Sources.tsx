@@ -10,6 +10,7 @@ import {
   useSources,
 } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
+import { isAboutMail, isMailAddress, mailWindow } from '@flugpost/app/mail'
 import type { FeedCandidate } from '@flugpost/core'
 import { CircleAlert } from 'lucide-react'
 import { useCallback, useState } from 'react'
@@ -24,7 +25,8 @@ export function Sources({ query, language }: { query: string; language: Language
   const sources = useSources(query)
   const [all, setAll] = useState(false)
   const packages = usePackageFile()
-  if (sources.length === 0) return null
+  const hasMail = !query || isAboutMail(query)
+  if (sources.length === 0 && !hasMail) return null
   const isAll = all || Boolean(query)
   return (
     <section className="grid gap-3" data-all={isAll}>
@@ -32,12 +34,13 @@ export function Sources({ query, language }: { query: string; language: Language
         <h2 className="head text-xl">{t('Follow by name')}</h2>
         {!query && (
           <button type="button" className="link" onClick={() => setAll(!all)}>
-            {all ? t('Show fewer') : t('Show all {n}', { n: sources.length })}
+            {all ? t('Show fewer') : t('Show all {n}', { n: sources.length + 1 })}
           </button>
         )}
       </div>
       <Services
         sources={isAll ? sources : sources.filter(({ isPopular }) => isPopular)}
+        hasMail={hasMail}
         language={language}
         open={openFeed}
       />
@@ -56,11 +59,19 @@ export function Sources({ query, language }: { query: string; language: Language
 export function ServicesFor({ text, open }: { text: string; open?: (id: string) => void }) {
   const name = text.trim().toLowerCase()
   const sources = useSources().filter((source) => source.name.toLowerCase().includes(name))
-  if (name.length < 3 || sources.length === 0) return null
+  // The first screen has no window for it yet.
+  const hasMail = Boolean(open) && isAboutMail(text)
+  if (name.length < 3 || (sources.length === 0 && !hasMail)) return null
   return (
     <div className="grid gap-2">
       <p className="text-muted text-sm">{t('Follow by name')}</p>
-      <Services sources={sources} language={languageFrom(navigator.languages)} open={open} />
+      <Services
+        sources={sources}
+        hasMail={hasMail}
+        address={isMailAddress(text) ? text.trim() : undefined}
+        language={languageFrom(navigator.languages)}
+        open={open}
+      />
     </div>
   )
 }
@@ -71,12 +82,27 @@ interface Where {
   open?: (id: string) => void
 }
 
-/** One button for each service. It asks what to follow there. */
-function Services({ sources, ...where }: Where & { sources: Source[] }) {
+/** One button for each service. It asks what to follow there. A mailbox has a window of its own. */
+function Services({
+  sources,
+  hasMail,
+  address,
+  ...where
+}: Where & { sources: Source[]; hasMail: boolean; address?: string }) {
   const [chosen, setChosen] = useState<Source>()
   const close = () => setChosen(undefined)
   return (
     <div className="services">
+      {hasMail && (
+        <button
+          type="button"
+          className="service"
+          title={t('Newsletters and other emails of your choice')}
+          onClick={() => mailWindow.set({ address, isConnecting: Boolean(address) })}
+        >
+          {t('Emails')}
+        </button>
+      )}
       {sources.map((source) => (
         <button
           key={source.id}

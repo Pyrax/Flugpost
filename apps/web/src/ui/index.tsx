@@ -155,7 +155,7 @@ export function Dialog({
       if (matchMedia('(pointer: fine)').matches)
         dialog.current
           ?.querySelector<HTMLElement>(
-            '[data-first], input:not([type]), input[type="text"], input[type="url"], input[type="password"], input[type="search"], textarea',
+            '[data-first], input:not([type]), input[type="text"], input[type="email"]:enabled, input[type="url"], input[type="password"], input[type="search"], textarea',
           )
           ?.focus()
     }

@@ -77,6 +77,8 @@ You can set a limit for each month. Flugpost shows what was used and stops at th
 
 Texts of articles are given to a model as content, not as instructions.
 
+[Emails](privacy.md#emails) that you read as feeds go to no AI until you allow it for a feed.
+
 ## What the assistant can do for you
 
 The assistant can use the same commands as the app itself. For example:
@@ -96,6 +98,6 @@ This needs nothing to set up besides an AI. Other programs can do the same throu
 
 ## What every AI knows about Flugpost
 
-A few fixed lines come first in every question to an AI. They say what Flugpost is, so that nothing is mixed up with mail or flights. The assistant also gets a guide to the app: where everything is, which files it reads and writes, where things are saved and what does not work. So you can ask it how to do something, and it links to the page. The guide adds about 2,500 tokens to each of its answers.
+A few fixed lines come first in every question to an AI. They say what Flugpost is, so that nothing is mixed up with flights. The assistant also gets a guide to the app: where everything is, which files it reads and writes, where things are saved and what does not work. So you can ask it how to do something, and it links to the page. It looks up the themes and plugins when you ask about one, and knows which are installed. The guide adds about 3,500 tokens to each of its answers.
 
 Neither is a setting, and the app does not show them beside the texts AI wrote. Both are in [`about.ts`](../packages/core/src/ai/about.ts). Decision models only answer yes or no and get neither.

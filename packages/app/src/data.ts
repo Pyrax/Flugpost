@@ -71,6 +71,7 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'markdown.state': ['settings', 'connections'],
   'plugins.list': ['settings'],
   'connections.list': ['connections'],
+  'mail.list': ['connections'],
   'discover.browse': ['feeds'],
   'stats.reading': ['articles', 'feeds', 'rules'],
 }

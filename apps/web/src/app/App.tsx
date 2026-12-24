@@ -3,6 +3,7 @@ import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
 import { checkHome, isOnHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
+import { mailWindow } from '@flugpost/app/mail'
 import { ruleAbout } from '@flugpost/app/rules'
 import { useSyncStopped } from '@flugpost/app/sync'
 import type { Client } from '@flugpost/core'
@@ -34,6 +35,7 @@ import {
   Feeds,
   FolderDialog,
   loadParts,
+  MailWindow,
   RuleAboutArticle,
   SettingsView,
   Shortcuts,
@@ -217,6 +219,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useReturnToPlace(route)
   const isRule = Boolean(ruleAbout.use())
   const isFolder = Boolean(editedFolder.use())
+  const isMail = Boolean(mailWindow.use())
   useEffect(() => {
     const timer = setTimeout(loadParts, 3000)
     return () => clearTimeout(timer)
@@ -280,6 +283,13 @@ function Main({ theme }: { theme: ThemeModule }) {
         <Careful place="folder">
           <Suspense>
             <FolderDialog />
+          </Suspense>
+        </Careful>
+      )}
+      {isMail && (
+        <Careful place="mail">
+          <Suspense>
+            <MailWindow />
           </Suspense>
         </Careful>
       )}

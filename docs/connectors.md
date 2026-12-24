@@ -18,6 +18,21 @@ A project brings its own list: choose its `package.json`, `composer.json`, `requ
 
 A website without a feed can be followed too: Flugpost looks for the list of articles on the page. Podcasts and videos play inside the article.
 
+### Emails
+
+A newsletter has no feed, but it has your address. Under Feeds, Discover, choose **Emails** and connect the mailbox. Then choose which emails become a feed: a folder of the mailbox, one or more senders, and words in the subject. All of them can be combined, so “only the weekly issue of this one sender” works. A preview shows at once which emails fit. One mailbox can have as many of these feeds as you like.
+
+- **Only reading.** Flugpost opens the mailbox read-only and has no command that deletes, moves, answers or marks an email. What you read here stays unread there.
+- **Where it works:** in the apps for Linux and Android and on your own server. A page in the browser cannot open a mailbox by itself, so the demo cannot either. Each device connects on its own, because neither the password nor the emails are synced.
+- **Private at first.** No AI, plugin or connected service gets these emails, and pictures wait for a tap. [Privacy](privacy.md#emails) has the details.
+
+| Mailbox                                      | What it needs                                                                                                                                                  |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gmail, iCloud, Yahoo, AOL, Fastmail, Telekom | A password that you make for Flugpost alone. For most of them, the window links to the right page. Google and Apple offer it once two-step verification is on. |
+| GMX, WEB.DE, mail.com                        | Your usual password, after you allowed POP3 and IMAP in the settings of the mailbox.                                                                           |
+| Posteo, mailbox.org, freenet and most others | Your usual password. Flugpost finds the server by itself or asks for its name. It has to offer IMAP over TLS, usually at port 993.                             |
+| Outlook.com, Hotmail, Proton, Tuta           | Does not work yet. They let no other program in with a password.                                                                                               |
+
 ## Send things out
 
 Under Settings, Connections, you choose a service, enter what it asks for and get a test message. For every connection you decide what goes there on its own: bookmarks with notes, summaries, alerts or new articles. Everything can also be sent one at a time from the menu of an article.

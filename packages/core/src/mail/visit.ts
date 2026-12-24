@@ -1,0 +1,188 @@
+import { breathe } from '../breathe.ts'
+import { parseContent } from '../content/nodes.ts'
+import { countWords, escapeHtml, excerpt, toText } from '../content/text.ts'
+import { type System, UserError } from '../context.ts'
+import { chunk, first } from '../db.ts'
+import type { ParsedArticle, ParsedFeed } from '../feed/parse.ts'
+import { type Choice, fits, readChoice } from './choice.ts'
+import type { Head, Mailbox } from './imap.ts'
+import { beginningOf, readDesign, readPlain, unfold } from './letter.ts'
+import { type Post, readAccounts } from './post.ts'
+import { type Contents, contentsOf, type Part } from './structure.ts'
+import { decode, unpack } from './words.ts'
+
+/** So many of the newest emails are looked at when a feed begins. */
+export const looksAt = 500
+/** So many of those that fit become articles then, and at most so many later. */
+const atFirst = 50
+const later = 200
+/** A phone that was off for months does not catch up with everything. */
+const mostNew = 3000
+/** Of each text. The longest newsletters have a tenth of it. */
+const longest = 1_500_000
+/** Most emails have one text. The digest of a mailing list has one for each email in it. */
+const mostTexts = 30
+
+interface Feed {
+  id: string
+  title: string
+  /** The choice, as JSON. */
+  mail: string | null
+  /** Up to where the folder was read. */
+  etag: string | null
+}
+
+/** Looks for new emails that fit the choice of a feed. */
+export async function visitMail(
+  { db }: System,
+  post: Post,
+  feed: Feed,
+): Promise<{ parsed: ParsedFeed; position: string }> {
+  const choice = readChoice(feed.mail)
+  const reader = await first<{ userId: string }>(
+    db,
+    'SELECT user_id AS userId FROM subscriptions WHERE feed_id = ? AND deleted = 0',
+    [feed.id],
+  )
+  const accounts = reader ? await readAccounts({ db, userId: reader.userId }) : []
+  const account = accounts.find(({ id }) => id === choice?.mailbox)
+  if (!choice || !reader || !account)
+    throw new UserError('The mailbox of this feed is no longer connected.')
+  return post.use(reader.userId, account, async (mailbox) => {
+    const { found, position } = await lookFor(mailbox, choice, feed.etag ?? '')
+    return { parsed: { title: feed.title, articles: await readAll(mailbox, found) }, position }
+  })
+}
+
+/** Goes on where the last visit ended. A folder whose emails got new numbers is read anew. */
+async function lookFor(mailbox: Mailbox, choice: Choice, last: string) {
+  const { count, validity } = await mailbox.open(choice.folder)
+  const [known, place] = last.split(':')
+  const isFirst = known !== validity
+  const start = isFirst ? 0 : Number(place)
+  const uids = isFirst ? [] : (await mailbox.since(start + 1)).slice(-mostNew)
+  const heads = await mailbox.heads(isFirst ? { newest: looksAt, count } : { uids })
+  const older = isFirst && count > looksAt ? await lookBack(mailbox, choice, heads) : []
+  return {
+    found: [...older, ...heads]
+      .filter((head) => fits(choice, head))
+      .sort((a, b) => b.uid - a.uid)
+      .slice(0, isFirst ? atFirst : later)
+      .map((head) => (isFirst ? head : { ...head, sentAt: timeOf(head) })),
+    position: `${validity}:${Math.max(start, ...uids, ...heads.map(({ uid }) => uid))}`,
+  }
+}
+
+/** Something new from a camera whose clock stands at the year 2000 would never be seen. */
+const timeOf = ({ sentAt, arrivedAt }: Head) =>
+  arrivedAt - sentAt > 7 * 86_400_000 ? arrivedAt : sentAt
+
+/** A monthly letter would hardly be among the newest emails. The server finds it, although not every server is good at it. */
+export async function lookBack(mailbox: Mailbox, choice: Choice, newest: Head[]): Promise<Head[]> {
+  if (choice.from.length + choice.subject.length === 0) return []
+  const oldest = Math.min(...newest.map(({ uid }) => uid))
+  const uids = await mailbox.find(choice).catch(() => [])
+  return mailbox.heads({
+    uids: uids
+      .filter((uid) => uid < oldest)
+      .sort((a, b) => a - b)
+      .slice(-2 * atFirst),
+  })
+}
+
+async function readAll(mailbox: Mailbox, heads: Head[]): Promise<ParsedArticle[]> {
+  const structures = await mailbox.structures(heads.map(({ uid }) => uid))
+  const letters = heads.map((head) => {
+    const structure = structures.get(head.uid)
+    return { head, contents: structure && contentsOf(structure) }
+  })
+  // Most emails keep their text at the same place, so one question brings it for several.
+  const texts = new Map<string, Uint8Array>()
+  const wanted = letters.flatMap(({ head, contents }) =>
+    (contents?.texts ?? []).slice(0, mostTexts).map(({ path }) => ({ uid: head.uid, path })),
+  )
+  for (const [path, places] of Map.groupBy(wanted, (place) => place.path))
+    for (const uids of chunk(
+      places.map(({ uid }) => uid),
+      10,
+    ))
+      for (const [uid, bytes] of await mailbox.parts(uids, path, longest))
+        texts.set(`${uid} ${path}`, bytes)
+  const articles: ParsedArticle[] = []
+  for (const { head, contents } of letters) {
+    const bytesAt = (path: string) => texts.get(`${head.uid} ${path}`)
+    articles.push(toArticle(head, contents && read(contents, bytesAt)))
+    await breathe()
+  }
+  return articles
+}
+
+const locked = 'This email is encrypted. Only the mail program that has its key can show it.'
+const strange =
+  'This email is built in a way that Flugpost cannot read. Your mail program may show it.'
+
+interface Reading {
+  content: string
+  preview?: string
+}
+
+/** Nothing when the email is broken. It must not keep the others away. */
+function read(
+  { texts, files, isLocked }: Contents,
+  bytesAt: (path: string) => Uint8Array | undefined,
+): Reading | undefined {
+  try {
+    const parts = texts.map((part) => readPart(part, bytesAt(part.path)))
+    return {
+      content: [
+        ...parts.map(({ html }) => html),
+        isLocked && `<p>${locked}</p>`,
+        files.length > 0 && `<p>📎 ${escapeHtml(files.join(', '))}</p>`,
+      ]
+        .filter(Boolean)
+        .join(''),
+      preview: parts.find((part) => part.preview.length > 20)?.preview,
+    }
+  } catch {
+    return undefined
+  }
+}
+
+function toArticle(
+  { sign, subject, from, sentAt }: Head,
+  { content, preview }: Reading = { content: `<p>${strange}</p>` },
+): ParsedArticle {
+  const text = toText(parseContent(content))
+  return {
+    guid: sign,
+    title: subject || excerpt(text, 90) || from.name || from.address,
+    excerpt: excerpt(preview ?? beginningOf(content)),
+    content,
+    text,
+    author: from.name || from.address || undefined,
+    tags: [],
+    words: countWords(text),
+    publishedAt: sentAt,
+  }
+}
+
+/** Whether an email that is here already also belongs to another choice. */
+export const stillFits = (
+  choice: Choice,
+  { guid, author }: { guid: string; author: string | null },
+) => {
+  const [address = '', , , subject = ''] = guid.split('\n')
+  return fits(choice, { from: { name: author ?? '', address }, subject })
+}
+
+function readPart(part: Part, bytes?: Uint8Array) {
+  const { type, encoding, charset, isFlowed, isGlued, subject } = part
+  const title = subject ? `<h2>${escapeHtml(subject)}</h2>` : ''
+  if (!bytes) return { html: title, preview: '' }
+  const text = decode(unpack(bytes, encoding), charset)
+  const { html, preview } =
+    type === 'text/html'
+      ? readDesign(text)
+      : { html: readPlain(isFlowed ? unfold(text, isGlued) : text), preview: '' }
+  return { html: title + html, preview }
+}

@@ -46,8 +46,8 @@ export function isGone(
   newest: number,
 ): boolean {
   const { url, error, failures, fetchedAt, addedAt } = feed
-  // At home, a computer is often just switched off, or the person is somewhere else.
-  if (error === null || isAtHome(url)) return false
+  // At home, a computer is often just switched off, or the person is somewhere else. A mailbox only has a new password.
+  if (error === null || isAtHome(url) || url.startsWith('mail:')) return false
   const source = sourceOf(url)
   if (source?.gone) return true
   // More than half a day, unless someone tries again by hand.
