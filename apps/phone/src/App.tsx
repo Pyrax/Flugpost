@@ -425,20 +425,21 @@ function open(path: string) {
 }
 
 function useLook() {
-  const { data: settings } = useData('settings.get')
+  const { data: settings, isStale } = useData('settings.get')
   const { data: plugins } = useData('plugins.list')
   useEffect(() => {
-    if (!settings || !plugins) return
+    // Settings from the last time could take a newer choice back for a moment.
+    if (!settings || !plugins || isStale) return
     const next = lookOf(settings, plugins as Plugin[])
     if (JSON.stringify(next) !== JSON.stringify(look.get())) look.set(next)
-  }, [settings, plugins])
+  }, [settings, plugins, isStale])
 }
 
 /** Quiet hours and daily summaries need to know when it is night here. */
 function useTimeZone() {
   const client = useClient()
-  const { data: settings } = useData('settings.get')
-  const zone = settings?.timeZone
+  const { data: settings, isStale } = useData('settings.get')
+  const zone = isStale ? undefined : settings?.timeZone
   const here = around.use().timeZone
   useEffect(() => {
     if (zone && zone !== here)
