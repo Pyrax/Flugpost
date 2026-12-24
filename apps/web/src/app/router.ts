@@ -88,9 +88,11 @@ addEventListener('popstate', arrive)
 addEventListener('hashchange', arrive)
 
 /** A link to the page that is open already leads back to its top. */
-addEventListener('click', ({ target }) => {
+addEventListener('click', (event) => {
+  const { target, ctrlKey, metaKey, shiftKey } = event
   const link = target instanceof Element && target.closest('a')
   if (!link || link.getAttribute('href') !== pathOf(current)) return
+  if (!ctrlKey && !metaKey && !shiftKey) event.preventDefault()
   for (const box of document.querySelectorAll('.home, .page, .pane-scroll'))
     if (!box.contains(link) && box.checkVisibility()) box.scrollTo({ top: 0, behavior: 'smooth' })
 })
@@ -122,7 +124,8 @@ export const leavePage = (id: string) => {
 
 export function navigate(route: Route, { replace = false } = {}): void {
   const path = pathOf(route)
-  if (path === location.hash) return
+  // Home has two addresses: at the start of the app it has none.
+  if (path === pathOf(current)) return
   entry = { step: entry.step + (replace ? 0 : 1) }
   isReturn = false
   if (replace) history.replaceState(entry, '', path)

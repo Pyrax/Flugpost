@@ -89,11 +89,11 @@ type FeedOptions = z.infer<typeof options>
 export const isSameName = (one: string, other: string) => one.toLowerCase() === other.toLowerCase()
 
 const list = command({
-  summary: 'List all feeds and folders with their unread counts',
+  summary: 'List all feeds and folders with their unread counts, and how many alerts are new',
   effect: 'read',
   input: z.object({}),
   async run({ db, userId }) {
-    const [rows, folders] = await Promise.all([
+    const [rows, folders, [counted]] = await Promise.all([
       db.all<FeedAnswer>(
         `SELECT f.id, f.url, f.site_url AS siteUrl, f.icon_url AS iconUrl, coalesce(s.title, f.title) AS title,
           s.folder_id AS folderId, s.group_id AS groupId, f.error, f.fetched_at AS fetchedAt,
@@ -106,6 +106,13 @@ const list = command({
       ),
       db.all<{ id: string; name: string; options: string }>(
         'SELECT id, name, options FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY position, name COLLATE NOCASE',
+        [userId],
+      ),
+      db.all<{ alerts: number }>(
+        `SELECT count(DISTINCT n.article_id) AS alerts FROM notices n JOIN articles a ON a.id = n.article_id
+          JOIN subscriptions s ON s.user_id = n.user_id AND s.feed_id = a.feed_id AND s.deleted = 0
+          LEFT JOIN marks m ON m.user_id = n.user_id AND m.article_id = a.id
+          WHERE n.user_id = ? AND n.kind = 'alert' AND n.status = 'new' AND ifnull(m.muted, 0) = 0`,
         [userId],
       ),
     ])
@@ -137,6 +144,7 @@ const list = command({
         }),
       ),
       unread: feeds.reduce((sum, feed) => sum + feed.unread, 0),
+      alerts: counted?.alerts ?? 0,
     }
   },
 })

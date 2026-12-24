@@ -17,17 +17,15 @@ export function useAlerts() {
   const since = useRef(0)
   const client = useClient()
   const route = useRoute()
+  const alerts = useAlertCount()
   useEffect(() => {
     // What was kept from the last time says nothing about what is new since then.
     if (!notices || !settings || isStale) return
     const { channels } = settings.notifications
     const isStart = !seen.current
-    const { fresh: unknown, told } = sortNotices(
-      notices,
-      settings,
-      seen.current ?? new Set(notices.map(({ id }) => id)),
-    )
-    const fresh = unknown.filter(({ createdAt }) => createdAt >= since.current)
+    const known = seen.current ?? notices.map(({ id }) => id)
+    const old = notices.filter(({ createdAt }) => createdAt < since.current).map(({ id }) => id)
+    const { fresh, told } = sortNotices(notices, settings, new Set([...known, ...old]))
     seen.current = told
     since.current = (notices.length >= most && notices.at(-1)?.createdAt) || 0
     const isPhone = platform().kind === 'phone'
@@ -56,23 +54,20 @@ export function useAlerts() {
     return () => document.removeEventListener('visibilitychange', onReturn)
   }, [])
   useEffect(() => {
-    if (route.view !== 'alerts' || !notices?.length) return
+    if (route.article ? alerts === 0 : route.view !== 'alerts' || !notices?.length) return
     // A phone keeps the page and looks for news while nobody sees it.
-    // A notification leads to one article. The others stay new until someone sees the list.
+    // An alert was seen when its article is open, on whatever page. The others stay new until someone sees the list.
     const see = () =>
       !document.hidden &&
       void client.call('notices.see', { articleId: route.article }).catch(() => {})
     see()
     document.addEventListener('visibilitychange', see)
     return () => document.removeEventListener('visibilitychange', see)
-  }, [route.view, route.article, notices, client])
+  }, [route.view, route.article, notices, alerts, client])
 }
 
 /** How many alerts nobody has seen yet. */
-export function useAlertCount(): number {
-  const { data: notices } = useData('notices.list', { status: 'new' })
-  return notices?.filter(({ kind }) => kind === 'alert').length ?? 0
-}
+export const useAlertCount = (): number => useData('feeds.list').data?.alerts ?? 0
 
 async function isPushedHere(): Promise<boolean> {
   const worker = await navigator.serviceWorker?.getRegistration()
