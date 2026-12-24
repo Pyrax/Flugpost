@@ -81,6 +81,8 @@ function useTheme(): ThemeModule | undefined {
     void loadTheme(now.theme).then((next) => {
       if (old) return
       const change = () => {
+        // Two changes behind a veil can end in the other order.
+        if (old) return
         applyLook(now)
         setTheme(next)
       }
