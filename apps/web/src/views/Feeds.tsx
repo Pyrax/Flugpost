@@ -321,7 +321,7 @@ export function FeedTools({ id }: { id: string }) {
 function FeedRow(props: FeedActions) {
   const { feed } = props
   return (
-    <div className="feed-row">
+    <div className="feed-row whole-line">
       <FeedIcon feed={feed} className="!size-5" />
       <div className="min-w-0 flex-1">
         <a
@@ -350,8 +350,8 @@ function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) 
     void run('folders.sort', { ids })
   }
   return (
-    <div className="flex items-center gap-2 border-line border-b pb-1.5">
-      <h2 className="head flex-1 text-xl">
+    <div className="whole-line flex items-center gap-2 border-line border-b pb-1.5">
+      <h2 className="head min-w-0 flex-1 wrap-anywhere text-xl">
         <a href={pathOf({ view: 'folder', id })} className="hover:underline">
           {name}
         </a>

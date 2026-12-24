@@ -124,6 +124,7 @@
 @media (pointer: coarse) {
   .row,
   .story,
+  .whole-line,
   .filter,
   .segment,
   .nav,

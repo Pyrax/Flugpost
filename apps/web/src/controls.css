@@ -82,6 +82,23 @@
   text-decoration: underline;
 }
 
+/* A line that opens its link wherever it is touched. A button at its end lies above the link. */
+.whole-line,
+.whole-line > button {
+  position: relative;
+}
+.whole-line a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.whole-line a:focus-visible {
+  outline: none;
+}
+.whole-line a:focus-visible::after {
+  outline: 2px solid var(--focus, var(--accent));
+}
+
 .menu {
   position: fixed;
   inset: auto;
