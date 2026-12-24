@@ -198,7 +198,7 @@ class MainActivity : TauriActivity() {
         val keyboard = all.getInsets(WindowInsetsCompat.Type.ime()).bottom
         val density = resources.displayMetrics.density
         view.setPadding(0, 0, 0, keyboard)
-        val next = listOf(bars.top, bars.right, if (keyboard > 0) 0 else bars.bottom, bars.left)
+        val next = listOf(bars.top, bars.right, if (keyboard > 0) 0 else bars.bottom, bars.left, keyboard)
             .joinToString(" ") { (it / density).toString() }
         if (next != insets) {
             insets = next

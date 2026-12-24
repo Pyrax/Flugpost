@@ -14,7 +14,7 @@ import { look, mode } from '../app/theme.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
 import { report, startPhone } from './phone.ts'
-import { inWindow, takeChanges, workAndTell } from './tell.ts'
+import { inTurn, takeChanges, workAndTell } from './tell.ts'
 
 /** iPads call themselves Macs, but no Mac has a screen to touch. */
 const isIphone = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
@@ -38,7 +38,7 @@ async function startEngine(): Promise<Client> {
     // The person may leave or come back in the middle of it.
     isPhone
       ? workAndTell(
-          () => inWindow(tick),
+          () => inTurn(12_000, tick),
           client,
           platform().notify,
           () => document.hidden,

@@ -8,7 +8,7 @@ import { wait } from './wait.ts'
 
 /** The Android app around this page, see MainActivity.kt in apps/desktop. A browser and the desktop app have none. */
 interface Shell {
-  /** What the bars of Android cover: top, right, bottom and left. */
+  /** What the bars of Android cover: top, right, bottom and left. Then the height of the keyboard. */
   insets(): string
   /** Where the page has to go at the start. Later an event "arrival" brings it along. */
   takePath(): string
@@ -26,19 +26,18 @@ if (shell) {
   root.dataset.shell = 'android'
   const fit = () => {
     const sizes = shell.insets().split(' ')
-    for (const [index, size] of sizes.entries())
-      root.style.setProperty(`--inset-${sides[index]}`, `${size}px`)
+    for (const [index, side] of sides.entries())
+      root.style.setProperty(`--inset-${side}`, `${sizes[index]}px`)
     // The thin line for gestures has half the height of the three buttons.
     root.toggleAttribute('data-buttons', Number(sizes[2]) > 40)
+    root.toggleAttribute('data-keyboard', Number(sizes[4]) > 0)
   }
   fit()
   addEventListener('insets', fit)
   // The keyboard makes the page smaller. The field that it writes in stays in sight.
   addEventListener('resize', () => {
     const field = document.activeElement
-    const isWriting = Boolean(field?.matches('input, textarea'))
-    root.toggleAttribute('data-keyboard', isWriting && innerHeight < screen.height * 0.75)
-    if (isWriting) field?.scrollIntoView({ block: 'nearest' })
+    if (field?.matches('input, textarea')) field.scrollIntoView({ block: 'nearest' })
   })
 }
 
