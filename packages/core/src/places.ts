@@ -14,6 +14,7 @@ import { type Context, UserError } from './context.ts'
 import { type Db, first } from './db.ts'
 import { hashId, newId } from './id.ts'
 import { applyMutes } from './muting.ts'
+import { isEmpty, isLongAgo, lately, namesOf, type Told, without } from './parts.ts'
 import { markOldRead } from './refresh.ts'
 import { readValue, saveValue, writeValue } from './settings.ts'
 import { checkSnapshot, type Snapshot, takeSnapshot } from './snapshot.ts'
@@ -49,10 +50,12 @@ type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull'>
 
 interface Progress extends Problem {
   at: number
-  /** Fingerprint of what the file of this device holds, so that nothing is sent twice. */
+  /** When everything last went to the place, and what the place has seen since. */
+  told?: Told
+  /** Fingerprint of what the small file of this device holds, so that nothing is sent twice. */
   sent?: string
-  /** Fingerprint of what may be in it, when nobody knows how an upload ended. */
-  tried?: string
+  /** Fingerprints of what may be in its two files, because nobody knows how an upload ended that got no answer. */
+  prints?: string[]
   /** The versions of the files that are in this database already. */
   seen?: Record<string, string>
 }
@@ -144,7 +147,7 @@ export async function syncState(context: Context): Promise<SyncState> {
 
 /** The new place counts as soon as a first round worked there. Until then the old one stays. */
 export async function connect(context: Context, place: Place): Promise<SyncState> {
-  const progress = await round(context, place, null, async () => true)
+  const progress = await exchange({ context, place, before: { at: 0 }, isWanted: async () => true })
   if (progress.error) throw new UserError(progress.error)
   await writePlace(context, place, progress)
   return syncState(context)
@@ -156,8 +159,9 @@ export async function syncNow(context: Context): Promise<SyncState> {
     // The round before may have brought new tokens, or the person chose another place.
     const place = await readPlace(context)
     if (!place || place.id !== id) return
-    const before = await readProgress(context)
-    const progress = await round(context, place, before, () => isCurrent(context, place))
+    const before = (await readProgress(context)) ?? { at: 0 }
+    const isWanted = () => isCurrent(context, place)
+    const progress = await exchange({ context, place, before, isWanted })
     await keep(context, place, stateKey, progress)
     context.changed('settings')
   })
@@ -173,18 +177,32 @@ const problemOf = (place: Place, error: unknown): Problem => ({
   isFull: error instanceof FullError || undefined,
 })
 
-/** What went wrong is a part of the result, because the rest of the round still counts. */
-async function round(
-  context: Context,
-  place: Place,
-  before: Progress | null | undefined,
-  isWanted: () => Promise<boolean>,
-): Promise<Progress> {
+interface Round<Kind extends Place = Place> {
+  context: Context
+  place: Kind
+  /** What the last round found out. */
+  before: Progress
+  /** Whether the place is still the one in use. */
+  isWanted: () => Promise<boolean>
+}
+type Result = Omit<Progress, 'at'>
+
+/**
+ * Gives what is new here and takes what is new elsewhere. Returns what the next time has to know. What went wrong is a
+ * part of that, because the rest of the round still counts.
+ */
+async function exchange({ place, ...round }: Round): Promise<Progress> {
+  const at = round.context.now()
   try {
-    return { at: context.now(), ...(await exchange(context, place, before, isWanted)) }
+    return {
+      at,
+      ...(place.kind === 'server'
+        ? await exchangeWithServer({ place, ...round })
+        : await exchangeFiles({ place, ...round })),
+    }
   } catch (error) {
-    const { sent, tried, seen } = before ?? {}
-    return { at: context.now(), sent, tried, seen, ...problemOf(place, error) }
+    const { told, sent, prints, seen } = round.before
+    return { at, told, sent, prints, seen, ...problemOf(place, error) }
   }
 }
 
@@ -228,26 +246,96 @@ export async function syncIfDue(context: Context): Promise<void> {
   if (Math.abs(context.now() - at) >= every) await syncNow(context)
 }
 
-/** Gives what is new here and takes what is new elsewhere. Returns what the next time has to know. */
-async function exchange(
-  context: Context,
-  place: Place,
-  before: Progress | null | undefined,
-  isWanted: () => Promise<boolean>,
-): Promise<Omit<Progress, 'at'>> {
-  if (place.kind === 'server') {
-    const text = await askServer(context, place)
-    if (await isWanted()) await bringIn(context, check(read(text)))
-    return {}
-  }
+type ServerPlace = Extract<Place, { kind: 'server' }>
+type FilePlace = Exclude<Place, { kind: 'server' }>
+
+async function exchangeWithServer({
+  context,
+  place,
+  before,
+  isWanted,
+}: Round<ServerPlace>): Promise<Result> {
+  const { db, userId } = context
+  const now = context.now()
+  const told = before.told && !isLongAgo(before.told, now) ? before.told : undefined
+  const recent = await takeSnapshot(db, userId, now, lately(now))
+  const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
+  const text = await askServer(
+    context,
+    place,
+    told
+      ? { data: without(recent, told.names), known: [...names] }
+      : { data: await takeSnapshot(db, userId, now) },
+  )
+  const answer = check(read(text))
+  if (await isWanted()) await bringIn(context, answer)
+  // An older server always answers with everything.
+  if (answer.isPart) for (const name of namesOf(answer)) names.add(name)
+  return { told: { at: told?.at ?? now, names: [...names] } }
+}
+
+/**
+ * Every device has two files of its own: a large one with everything, which it writes about once a day, and a small one
+ * with what changed since. Both have the same form, so older versions of Flugpost read them like files of two devices.
+ */
+async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
+  const { context, place, isWanted } = round
+  const { db, userId } = context
   const folder = await openFolder(context, place)
   const files = (await folder.list()).filter(({ name }) =>
     /^flugpost(-[a-z0-9]+)?\.json$/.test(name),
   )
-  let ownName = await fileName(context)
-  let own = files.find(({ name }) => name === ownName)
-  let { sent } = before ?? {}
-  const seen: Record<string, string> = {}
+  const arrived = await readFiles(round, folder, files)
+  if (!arrived) return {}
+  const { own, names, state } = arrived
+  let { problem } = arrived
+  const { told } = state
+  const now = context.now()
+  // An hour more, for a clock that was set right in between.
+  const since = Math.min(told?.at ?? now, now) - 60 * minute
+  const recent = await takeSnapshot(db, userId, now, { since })
+  // What came from the file of another device does not have to be in this one as well.
+  const elsewhere = new Set([...(told?.names ?? []), ...names])
+  const left = namesOf(recent).filter((name) => elsewhere.has(name))
+  const news = without(recent, left)
+  if (told) told.names = left
+
+  const write = async (name: string, data: Snapshot, result: Result) => {
+    if (!(await isWanted())) return
+    const old = files.find((file) => file.name === name)
+    state.prints = [...(state.prints ?? []).slice(-3), printOf(data)]
+    await keep(context, place, stateKey, { at: now, ...state })
+    await folder.write(name, JSON.stringify(data), old)
+    Object.assign(state, result)
+    const written = (await folder.list()).find((file) => file.name === name)
+    if (written?.version) state.seen[written.id] = written.version
+  }
+  const has = (name: string) => files.some((file) => file.name === name)
+  const print = printOf(news)
+  const isNew = !isEmpty(news) && (print !== state.sent || !has(own.small))
+  try {
+    if (!told || !has(own.large) || (isNew && isLongAgo(told, now)))
+      await write(own.large, await takeSnapshot(db, userId, now), {
+        told: { at: now, names: namesOf(recent) },
+        sent: undefined,
+      })
+    else if (isNew) await write(own.small, news, { sent: print })
+  } catch (error) {
+    problem = error
+  }
+  return { ...state, ...(problem ? problemOf(place, problem) : {}) }
+}
+
+/** Takes over what other devices wrote. Undefined when the place is no longer in use. */
+async function readFiles(
+  { context, before, isWanted }: Round<FilePlace>,
+  folder: SharedFolder,
+  files: SharedFile[],
+) {
+  const { told, sent, prints } = before
+  const state: Result & Required<Pick<Result, 'seen'>> = { told, sent, prints, seen: {} }
+  const names: string[] = []
+  let own = await ownFiles(context)
   let problem: unknown
   // Trouble with the file of one device must not keep this one from sending its own.
   const attempt = (step: () => Promise<void>) =>
@@ -256,8 +344,8 @@ async function exchange(
     })
   const found: { file: SharedFile; data: { savedAt?: number } }[] = []
   for (const file of files) {
-    if (file.version && before?.seen?.[file.id] === file.version) {
-      seen[file.id] = file.version
+    if (file.version && before.seen?.[file.id] === file.version) {
+      state.seen[file.id] = file.version
       continue
     }
     await attempt(async () => {
@@ -266,58 +354,46 @@ async function exchange(
       // Otherwise it is gone, or another device is still writing it.
       if (data) found.push({ file, data })
     })
-    if (!(await isWanted())) return {}
+    if (!(await isWanted())) return undefined
   }
   // The latest one first, so that a new device never takes the word of one that nobody uses any more.
   found.sort((a, b) => (b.data.savedAt ?? 0) - (a.data.savedAt ?? 0))
+  const bringFile = async (name: string, data: { savedAt?: number }) => {
+    const isOwn = name === own.large || name === own.small
+    const print = isOwn ? printOf(data) : ''
+    if (prints?.includes(print)) {
+      const { savedAt = 0 } = data
+      // An upload arrived whose answer got lost.
+      if (name === own.small) state.sent = print
+      else if (savedAt > (state.told?.at ?? 0)) state.told = { at: savedAt, names: [] }
+      return
+    }
+    const snapshot = check(data)
+    await bringIn(context, snapshot)
+    names.push(...namesOf(snapshot))
+    // This database is a copy of another one, or an old one that came back. From now on, it has files of its own.
+    if (isOwn && prints) own = await ownFiles(context, true)
+  }
   for (const { file, data } of found)
     await attempt(async () => {
-      const print = file === own ? printOf(data) : undefined
-      if (print && (print === sent || print === before?.tried)) sent = print
-      else {
-        await bringIn(context, check(data))
-        // This database is a copy of another one, or an old one that came back. From now on, it has a file of its own.
-        if (file === own && sent) {
-          ownName = await fileName(context, true)
-          own = undefined
-        }
-      }
-      if (file.version) seen[file.id] = file.version
+      await bringFile(file.name, data)
+      if (file.version) state.seen[file.id] = file.version
     })
-
-  const snapshot = await takeSnapshot(context.db, context.userId, context.now())
-  const print = printOf(snapshot)
-  if (print !== sent || !own) {
-    if (!(await isWanted())) return {}
-    await keep(context, place, stateKey, { at: context.now(), sent, tried: print, seen })
-    try {
-      await folder.write(ownName, JSON.stringify(snapshot), own)
-      sent = print
-      const now = (await folder.list()).find(({ name }) => name === ownName)
-      if (now?.version) seen[now.id] = now.version
-    } catch (error) {
-      problem = error
-    }
-  }
-  return {
-    sent,
-    tried: sent === print ? undefined : print,
-    seen,
-    ...(problem ? problemOf(place, problem) : {}),
-  }
+  return { own, names, state, problem }
 }
 
-/** Gives a server everything of this device. The answer is everything of both. */
+/** Without `known`, the answer is everything of both. */
 async function askServer(
-  { http, db, userId, now }: Context,
-  { url, token }: Extract<Place, { kind: 'server' }>,
+  { http }: Context,
+  { url, token }: ServerPlace,
+  input: { data: Snapshot; known?: string[] },
 ): Promise<string> {
   const response = await http(`${url.replace(/\/+$/, '')}/api/call/sync.exchange`, {
     method: 'POST',
     own: true,
     ...wholeFile,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ data: await takeSnapshot(db, userId, now()) }),
+    body: JSON.stringify(input),
   })
   checkArrival(url, response)
   if (response.status === 401)
@@ -327,10 +403,7 @@ async function askServer(
 }
 
 /** The folder where the devices meet, wherever it is. */
-async function openFolder(
-  context: Context,
-  place: Exclude<Place, { kind: 'server' }>,
-): Promise<SharedFolder> {
+async function openFolder(context: Context, place: FilePlace): Promise<SharedFolder> {
   if (place.kind === 'folder') return localFolder(context, place)
   if (place.kind === 'webdav') return webdavFolder(context, place)
   return openCloud(context, place.kind, place.tokens, (tokens) =>
@@ -341,23 +414,28 @@ async function openFolder(
 /** What a snapshot holds, whenever it was taken. */
 const printOf = (snapshot: object) => hashId(JSON.stringify({ ...snapshot, savedAt: 0 }))
 
-/** The file of this device. `anew` gives the device another one. */
-async function fileName(context: Context, anew = false): Promise<string> {
+/** The names of the two files of this device. `anew` gives it others. */
+async function ownFiles(context: Context, anew = false) {
   let id = anew ? undefined : await readValue<string>(context.db, context.userId, 'device:id')
   if (!id) {
     id = newId(context.now())
     await saveValue(context, 'device:id', id)
   }
-  return `flugpost-${id}.json`
+  return { large: `flugpost-${id}.json`, small: `flugpost-${id}new.json` }
 }
 
 /** Takes over what changed elsewhere. New mute rules then also count for the articles that are here. */
 export async function bringIn(
   context: Context,
-  snapshot: Snapshot,
+  arrived: Snapshot,
   restores = false,
 ): Promise<void> {
   const { db, userId, changed } = context
+  // Most of a large one is here already, and finding that out takes less than merging it.
+  const snapshot = arrived.isPart
+    ? arrived
+    : without(arrived, namesOf(await takeSnapshot(db, userId, context.now())))
+  if (isEmpty(snapshot)) return
   const visited = async () =>
     (
       await db.all<{ id: string }>(
@@ -379,6 +457,12 @@ export async function bringIn(
   for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
   const after = await rules()
   if (before?.state !== after?.state) await applyMutes(context)
+  // What comes back is no recent change, so the other devices only learn of it when they are told everything.
+  if (restores)
+    await db.run(
+      "UPDATE settings SET value = json_remove(value, '$.told') WHERE user_id = ? AND key = ?",
+      [userId, stateKey],
+    )
   changed('feeds', 'articles', 'settings', 'rules', 'summaries')
 }
 
@@ -476,8 +560,17 @@ export const finishCloud = (
 const reachable = (error: unknown, name: string) =>
   error instanceof UserError ? error : new UserError(`${name} could not be reached.`, 503)
 
-export async function receive(context: Context, data: unknown): Promise<Snapshot> {
+/** With the names of what the other device has seen, only the rest of the latest changes comes back. */
+export async function receive(
+  context: Context,
+  data: unknown,
+  known?: string[],
+): Promise<Snapshot> {
+  const { db, userId } = context
   const problem = 'This device uses another version of Flugpost. Update both.'
   await bringIn(context, checkSnapshot(data, problem))
-  return takeSnapshot(context.db, context.userId, context.now())
+  const now = context.now()
+  return known
+    ? without(await takeSnapshot(db, userId, now, lately(now)), known)
+    : takeSnapshot(db, userId, now)
 }

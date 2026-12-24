@@ -281,7 +281,7 @@ const exportData = command({
   effect: 'read',
   access: 'person',
   input: z.object({}),
-  run: ({ db, userId, now }) => takeSnapshot(db, userId, now(), 3650),
+  run: ({ db, userId, now }) => takeSnapshot(db, userId, now(), { days: 3650 }),
 })
 
 const countKept = async ({ db, userId }: Context) =>

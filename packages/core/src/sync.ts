@@ -8,14 +8,7 @@ import { copyId, realId } from './id.ts'
 import { ruleSpec } from './rules.ts'
 import { indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
-import {
-  addedTime,
-  isLeftAlone,
-  isPrivate,
-  marksAtOnce,
-  noteWeight,
-  type Snapshot,
-} from './snapshot.ts'
+import { addedTime, isLeftAlone, isPrivate, type Snapshot } from './snapshot.ts'
 
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
@@ -27,10 +20,10 @@ export async function mergeSnapshot(
   snapshot: Snapshot,
   restores: boolean,
 ): Promise<boolean> {
-  const before = await newest(db, userId)
   const now = clock()
   const isShared = host.kind === 'server'
   const news = isShared ? await withCopies(db, userId, snapshot) : snapshot
+  const before = await newest(db, userId, news)
   await runAll(db, [
     // First, because this looks which folders are gone.
     ...feedStatements(userId, news.feeds, restores),
@@ -49,7 +42,7 @@ export async function mergeSnapshot(
     ...summaryStatements(userId, news.summaries),
   ])
   await joinFolders(db, userId, now)
-  return (await newest(db, userId)) !== before
+  return (await newest(db, userId, news)) !== before
 }
 
 /** SQL for whether an entry of the snapshot beats the one that is here. */
@@ -161,6 +154,10 @@ function ruleStatements(userId: string, rules: Snapshot['rules'], restores: bool
     }
   })
 }
+
+/** Marks are written in portions of this size, in which so many characters of a note count as one more mark. */
+const marksAtOnce = 1000
+const noteWeight = 500
 
 /**
  * What was read, the bookmark and the note each have a time of their own, so that none of them undoes another.
@@ -433,8 +430,8 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
     for (const { id } of rows) known.add(id)
   }
   const own = await db.all<{ id: string }>(
-    "SELECT article_id AS id FROM marks WHERE user_id = ? AND article_id LIKE '%~%'",
-    [userId],
+    'SELECT article_id AS id FROM marks WHERE user_id = ? AND article_id IN (SELECT value || ? FROM json_each(?))',
+    [userId, copyId('', userId), articlesOf(snapshot)],
   )
   const copies = new Map(own.map(({ id }) => [realId(id), id]))
   for (const { id } of snapshot.bookmarks) if (!known.has(id)) copies.set(id, copyId(id, userId))
@@ -456,29 +453,43 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
 /** A feed nobody can subscribe to, because no command takes such an address. It holds one person's bookmarks until the real feed brings those articles. */
 const privateFeed = (url: string, userId: string) => `${url}#only-${userId}`
 
-/** Changes whenever something personal changes, or a bookmarked article arrives after its mark. */
-async function newest(db: Db, userId: string): Promise<string> {
-  const tables = {
+/** The ids of all articles that a snapshot says something about, as JSON. */
+const articlesOf = ({ marks, bookmarks, aiTexts }: Snapshot) =>
+  JSON.stringify([...marks.map(([id]) => id), ...[...bookmarks, ...aiTexts].map(({ id }) => id)])
+
+/**
+ * Changes whenever something changes that the snapshot has a say in, or when a bookmarked article arrives after its
+ * mark. Marks and texts of other articles are left out, because there can be tens of thousands.
+ */
+async function newest(db: Db, userId: string, snapshot: Snapshot): Promise<string> {
+  const short = {
     folders: 'updated_at',
     subscriptions: 'updated_at + folder_changed_at + title_changed_at + options_changed_at',
     settings: 'updated_at',
     rules: 'updated_at',
-    marks: 'updated_at + bookmark_changed_at + note_changed_at',
     summaries: 'created_at',
+  }
+  const long = {
+    marks: 'updated_at + bookmark_changed_at + note_changed_at',
     ai_texts: 'created_at',
   }
+  const state = (table: string, time: string) =>
+    `(SELECT count(*) || ':' || ifnull(sum(${time}), 0) FROM ${table} WHERE user_id = ?`
+  const ids = 'IN (SELECT value FROM json_each(?))'
+  const articles = articlesOf(snapshot)
   const [row] = await db.all<{ state: string }>(
-    `SELECT ${Object.entries(tables)
-      .map(
-        ([table, column]) =>
-          `(SELECT count(*) || ':' || ifnull(sum(${column}), 0) FROM ${table}
-            ${table === 'marks' ? 'INDEXED BY marks_changed' : ''} WHERE user_id = ?)`,
-      )
-      .join(
-        " || ' ' || ",
-      )} || ' ' || (SELECT count(*) FROM marks m JOIN articles a ON a.id = m.article_id
-        WHERE m.user_id = ? AND m.saved_at IS NOT NULL) AS state`,
-    [...Object.keys(tables), 'saved articles'].map(() => userId),
+    `SELECT ${[
+      ...Object.entries(short).map(([table, time]) => `${state(table, time)})`),
+      ...Object.entries(long).map(
+        ([table, time]) => `${state(table, time)} AND article_id ${ids})`,
+      ),
+      `(SELECT count(*) FROM articles WHERE id ${ids})`,
+    ].join(" || ' ' || ")} AS state`,
+    [
+      ...Object.keys(short).map(() => userId),
+      ...Object.keys(long).flatMap(() => [userId, articles]),
+      articles,
+    ],
   )
   return row?.state ?? ''
 }

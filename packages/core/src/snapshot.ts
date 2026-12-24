@@ -22,6 +22,8 @@ const snapshotSchema = z.object({
   format: z.literal('flugpost'),
   version: z.literal(1),
   savedAt: stamp,
+  /** Only what is new, see parts.ts. */
+  isPart: z.boolean().optional(),
   folders: z.array(
     z.object({
       id: z.string(),
@@ -161,18 +163,34 @@ export const addedTime = (addedAt: number) => Math.floor((4e12 - addedAt) / 10)
 
 /** For so long, devices tell each other what was read. */
 export const sentDays = 120
-/** Marks travel in portions of this size, in which so many characters of a note count as one more mark. */
-export const marksAtOnce = 1000
-export const noteWeight = 500
 /** How long a device can be away and still learns what was removed in the meantime. */
 export const traceDays = 730
 
 // biome-ignore lint/suspicious/noExplicitAny: whole rows go straight into the snapshot, whose schema checks them again
 type Row = Record<string, any>
 
-function readAll(db: Db, userId: string, now: number, days: number) {
+/** What a snapshot takes of the long lists: reading of so many days, or only what changed after a point in time. */
+type Span = { days: number } | { since: number }
+
+/** SQL for marks with more than reading. The index `marks_kept` has them by the time of their latest change. */
+const isKept = (alias: string) =>
+  [
+    'bookmarked_at IS NOT NULL',
+    'note IS NOT NULL',
+    'bookmark_changed_at > 0',
+    'note_changed_at > 0',
+  ]
+    .map((condition) => `${alias}.${condition}`)
+    .join(' OR ')
+const keptAfter = (alias: string) =>
+  `(${isKept(alias)}) AND max(${alias}.bookmark_changed_at, ${alias}.note_changed_at) > ?`
+
+function readAll(db: Db, userId: string, now: number, span: Span) {
+  const isRecent = 'since' in span
   // Whole days, so that an old entry that drops out does not send everything again every few minutes.
   const today = now - (now % 86_400_000)
+  const since = isRecent ? span.since : today - span.days * 86_400_000
+  const keptSince = isRecent ? span.since : -1
   return Promise.all([
     db.all<Row>('SELECT * FROM folders WHERE user_id = ?', [userId]),
     db.all<Row>(
@@ -182,30 +200,38 @@ function readAll(db: Db, userId: string, now: number, days: number) {
     ),
     db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
     db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
-    // There are tens of thousands of them. In one row for a thousand, they are there much sooner.
+    // There are tens of thousands of them. In one row for a thousand, they are there much sooner. A note can be long, so
+    // it gets a row of its own.
     db.all<{ marks: string }>(
-      `SELECT json_group_array(json(mark)) AS marks FROM (SELECT json_array(article_id, read, bookmarked_at, opened_at, seconds,
-        updated_at, note, bookmark_changed_at, note_changed_at) AS mark,
-        sum(1 + ifnull(length(note), 0) / ${noteWeight}) OVER (ROWS UNBOUNDED PRECEDING) / ${marksAtOnce} AS part
-        FROM marks INDEXED BY marks_changed WHERE user_id = ? AND ${isNoMail('article_id')} AND (updated_at > ? OR bookmarked_at IS NOT NULL OR note IS NOT NULL
-        OR bookmark_changed_at > 0 OR note_changed_at > 0)) GROUP BY part`,
-      [userId, today - days * 86_400_000],
+      `SELECT json_group_array(json(mark)) AS marks FROM (${[
+        'm.updated_at > ?',
+        `NOT m.updated_at > ? AND ${keptAfter('m')}`,
+      ]
+        .map(
+          (
+            condition,
+          ) => `SELECT json_array(m.article_id, m.read, m.bookmarked_at, m.opened_at, m.seconds, m.updated_at, m.note,
+            m.bookmark_changed_at, m.note_changed_at) AS mark, iif(m.note IS NULL, m.rowid / 1000, -m.rowid) AS part
+            FROM marks m WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${condition}`,
+        )
+        .join(' UNION ALL ')}) GROUP BY part`,
+      [userId, since, userId, since, keptSince],
     ),
     db.all<Row>(
       `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
         CASE WHEN ${isFullText('a')} THEN a.full_content ELSE a.content END AS content
-        FROM marks m INDEXED BY marks_changed JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
-        WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
-      [userId],
+        FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
+        WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${keptAfter('m')} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
+      [userId, keptSince],
     ),
     db.all<Row>(
       `SELECT * FROM ai_texts WHERE user_id = ? AND ${isNoMail('article_id')} AND created_at > ? AND NOT ${isLeftAlone} ORDER BY created_at DESC LIMIT 1500`,
-      [userId, today - 14 * 86_400_000],
+      [userId, Math.max(today - 14 * 86_400_000, keptSince)],
     ),
     db.all<Row>(
       // One that also tells of emails stays with them.
-      `SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR deleted = 1) AND sources NOT LIKE '%"id":"mail-%'`,
-      [userId, today - days * 86_400_000],
+      `SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR (deleted = 1 AND created_at > ?)) AND sources NOT LIKE '%"id":"mail-%'`,
+      [userId, since, keptSince],
     ),
   ])
 }
@@ -214,13 +240,13 @@ export async function takeSnapshot(
   db: Db,
   userId: string,
   now: number,
-  days = sentDays,
+  span: Span = { days: sentDays },
 ): Promise<Snapshot> {
   const [folders, feeds, settings, rules, states, bookmarks, texts, summaries] = await readAll(
     db,
     userId,
     now,
-    days,
+    span,
   )
   return {
     format: 'flugpost',

@@ -15,7 +15,9 @@ Your devices stay the same without a server of ours. Choose a place that all of 
 
 Feeds, folders, rules, settings, bookmarks, notes, summaries, texts an AI wrote and what you have read. Never keys, passwords, plugins or [emails](privacy.md#emails). [Privacy](privacy.md) says who can read it.
 
-Every device keeps one file of its own, `flugpost-….json`, and reads those of the others. So no device ever writes over another, and the order in which they sync does not matter. When the same thing was changed on two devices, the latest change wins. A device syncs about every five minutes while Flugpost is open, and Android wakes it from time to time.
+Every device keeps two files of its own and reads those of the others. So no device ever writes over another, and the order in which they sync does not matter. When the same thing was changed on two devices, the latest change wins. A device syncs about every five minutes while Flugpost is open, and Android wakes it from time to time.
+
+`flugpost-….json` holds everything and often has one or two megabytes. It is only written again when it is a day old and something changed. `flugpost-…new.json` holds what changed since, and usually has a few kilobytes. Both have the same form, and you can open them in any editor. With a server, devices exchange everything once a day, and in between only what changed in the last two days and the other side has not seen yet. So something that a device did while it was offline for longer can take a day to reach the others.
 
 Deleted the files by accident? Every device writes its file again the next time.
 
