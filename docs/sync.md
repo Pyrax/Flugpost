@@ -37,13 +37,13 @@ The secret of such a client ends up inside of the app, where anyone can find it.
 
 **Dropbox**: `DROPBOX_CLIENT_ID`
 
-1. [Create an app](https://www.dropbox.com/developers/apps/create) with “Scoped access” and “App folder”.
-2. Under Permissions, choose `files.metadata.read`, `files.content.read` and `files.content.write`.
+1. [Create an app](https://www.dropbox.com/developers/console/apps/create) with “Scoped access” and “App folder”.
+2. Under Permissions, choose `files.metadata.read`, `files.content.read` and `files.content.write`, and save them there.
 3. Under Settings, “Allow public clients” has to be on. The value is the “App key”. The secret is not needed.
 4. Click “Enable additional users” there. Until then, only your own account can connect. When 50 people have done so, you have two weeks to apply for production on the same page, or nobody else can connect.
 
 **OneDrive**: `MICROSOFT_CLIENT_ID`
 
-1. [Register an app](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) for accounts in any directory and personal accounts.
+1. [Register an app](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) for accounts in any directory and personal accounts. This takes a Microsoft account with a directory, such as the one of a company or of Azure.
 2. Under Authentication, allow public client flows.
 3. Under API permissions, add the delegated Microsoft Graph permission `Files.ReadWrite.AppFolder`.

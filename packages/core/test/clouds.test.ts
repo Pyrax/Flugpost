@@ -319,6 +319,18 @@ test('says what is wrong with a WebDAV address', async () => {
   await expect(connect('https://cloud.example/dav', 'wrong')).rejects.toThrow('password')
   expect((await client.call('sync.state', {})).kind).toBeUndefined()
   expect((await connect('https://cloud.example/dav')).kind).toBe('webdav')
+
+  // Neither has to do with the password, so the next round tries again.
+  await client.call('feeds.add', { url: feed })
+  storage.trouble = { status: 403, text: '', method: 'PUT' }
+  expect(await client.call('sync.now', {})).toMatchObject({
+    error: expect.stringContaining('may not write'),
+    signedOut: undefined,
+  })
+  storage.trouble = { status: 429, text: '' }
+  expect((await client.call('sync.now', {})).error).toContain('no more requests for now')
+  storage.trouble = undefined
+  expect((await client.call('sync.now', {})).error).toBeUndefined()
 })
 
 test('never sends a password where the address only leads somewhere else', async () => {

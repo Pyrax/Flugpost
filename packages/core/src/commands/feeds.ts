@@ -155,9 +155,11 @@ export async function subscribe(
       params: [id, url, url, feed.siteUrl ?? null, title],
     },
     {
+      // When it was followed before, this beats what it had then. But it is only a choice when that was one.
       sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at, added_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
-        folder_changed_at = excluded.updated_at, title = excluded.title, title_changed_at = excluded.updated_at,
+        folder_changed_at = iif(folder_changed_at < 1e12, folder_changed_at + 1, excluded.updated_at),
+        title = excluded.title, title_changed_at = iif(title_changed_at < 1e12, title_changed_at + 1, excluded.updated_at),
         added_at = excluded.added_at, updated_at = excluded.updated_at, deleted = 0`,
       params: [
         userId,
