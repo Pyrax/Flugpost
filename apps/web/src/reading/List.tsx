@@ -1,22 +1,16 @@
 import { queries, useArticles, useData, useMarks, useRun } from '@flugpost/app/data'
 import { dayName, t } from '@flugpost/app/language'
-import {
-  inputOf,
-  onlyUnread,
-  refreshing,
-  useMarkAll,
-  useNewer,
-  useRefresh,
-} from '@flugpost/app/lists'
+import { inputOf, onlyUnread, refreshing, useNewer, useRefresh } from '@flugpost/app/lists'
 import { plainRow } from '@flugpost/app/settings'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow, Settings } from '@flugpost/core'
-import { CheckCheck, PanelLeft, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { PanelLeft, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react'
 import { cameBack, navigate, type Route } from '../app/router.ts'
 import { IconButton, Loading, Problem, Segments, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { Filters } from './Filters.tsx'
+import { MarkAll } from './MarkAll.tsx'
 import { PullToRefresh } from './Pulls.tsx'
 import { Row } from './Row.tsx'
 import { SwipeHint, Swipes } from './Swipes.tsx'
@@ -132,7 +126,6 @@ export function ArticleList({
   const list = useArticles(input, !isIdle, cameBack)
   const refresh = useRefresh(() => navigate({ view: 'feeds' }))
   const check = () => refresh(route.view === 'feed' ? route.id : undefined)
-  const markAll = useMarkAll()
   const marks = useMarks()
   const busy = refreshing.use()
   const tree = treeOpen.use()
@@ -214,16 +207,7 @@ export function ArticleList({
         >
           <RefreshCw className={`size-[1.1rem] ${busy ? 'animate-spin' : ''}`} />
         </IconButton>
-        {route.view !== 'bookmarks' && (
-          <IconButton
-            label={t('Mark all as read')}
-            shortcut="Shift+A"
-            disabled={articles.length === 0}
-            onClick={() => void markAll(input)}
-          >
-            <CheckCheck className="size-[1.15rem]" />
-          </IconButton>
-        )}
+        {route.view !== 'bookmarks' && <MarkAll input={input} disabled={articles.length === 0} />}
         <LayoutMenu
           canFilter={route.view === 'feed' || route.view === 'folder'}
           onRefresh={() => void check()}
