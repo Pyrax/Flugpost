@@ -6,7 +6,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -17,7 +19,7 @@ import kotlin.time.Duration.Companion.minutes
 import org.json.JSONObject
 
 /** A text that is read aloud, in portions of a few lines. The page knows it by its number. */
-class Reading(val id: Int, val title: String, val parts: List<String>, val lang: String, val rate: Float, var at: Int) {
+class Reading(val id: Int, val title: String, val parts: List<String>, val lang: String, var rate: Float, var at: Int) {
     var isPaused = false
 
     /** Something else needs the sound for a moment, such as a call. */
@@ -47,6 +49,8 @@ object Voice {
 
     fun read(context: Context, next: Reading) = main.post {
         app = context
+        // While something else has the sound, the new text has to ask for it anew.
+        if (reading?.isInterrupted == true) leaveOthers()
         reading = next
         brokenAt = -1
         begin(next)
@@ -68,6 +72,9 @@ object Voice {
         if (now.isPaused) tell(now, "paused") else speak()
     }
 
+    /** A new speed counts from the next portion on. */
+    fun pace(rate: Float) = main.post { reading?.rate = rate }
+
     fun stop() = main.post { end() }
 
     /** The page keeps the place, in case it was a mistake. */
@@ -81,6 +88,7 @@ object Voice {
         if (!listenToOthers()) return pause()
         now.isPaused = false
         now.isInterrupted = false
+        playSilence()
         speak()
         ReadingService.show(app)
     }
@@ -91,6 +99,7 @@ object Voice {
         now.isInterrupted = isInterrupted
         turn++
         voice?.stop()
+        endSilence()
         // Whoever interrupts for a moment gives the sound back, and only then it goes on.
         if (!isInterrupted) leaveOthers()
         main.removeCallbacks(forgotten)
@@ -105,6 +114,7 @@ object Voice {
         reading = null
         turn++
         voice?.stop()
+        endSilence()
         main.removeCallbacks(forgotten)
         main.removeCallbacks(look)
         leaveOthers()
@@ -185,11 +195,48 @@ object Voice {
         main.postDelayed({ end(null) }, 10_000)
     }
 
+    /**
+     * The buttons of headphones go to the app that played last. The voice belongs to another app, so this one plays
+     * silence beside it.
+     */
+    private var silence: AudioTrack? = null
+
+    private fun playSilence() {
+        if (silence != null) return
+        val second = 8_000
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(second)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .build()
+        // Without it only the buttons of headphones are missing.
+        silence = runCatching {
+            AudioTrack.Builder()
+                .setAudioAttributes(sound)
+                .setAudioFormat(format)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(2 * second)
+                .build()
+                .apply {
+                    write(ByteArray(2 * second), 0, 2 * second)
+                    setLoopPoints(0, second, -1)
+                    play()
+                }
+        }.getOrNull()
+    }
+
+    private fun endSilence() {
+        silence?.release()
+        silence = null
+    }
+
     /** Asks other apps to pause their music, and hears when they need the sound themselves. */
     private fun listenToOthers(): Boolean {
         if (focus != null) return true
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(sound)
+            // Android would only lower the sound of this app, and the voice belongs to another one.
+            .setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener({ onOthers(it) }, main)
             .build()
         if (app.getSystemService(AudioManager::class.java).requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_FAILED)
@@ -215,7 +262,8 @@ object Voice {
         val now = reading ?: return
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS -> pause()
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (!now.isPaused) pause(isInterrupted = true)
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
+                if (!now.isPaused) pause(isInterrupted = true)
             AudioManager.AUDIOFOCUS_GAIN -> if (now.isInterrupted) begin(now)
         }
     }

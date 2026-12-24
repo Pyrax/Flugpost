@@ -1,6 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { type Heard, setVoice, type Voice } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
+import { isMail } from '@flugpost/core/mail/privacy'
 import { type Platform, setPlatform } from '../app/platform.ts'
 import { ask } from './phone-native.ts'
 
@@ -48,11 +49,14 @@ let hear: ((news: Heard) => void) | undefined
 
 /** The web view has no voices of its own, but Android does. It goes on while the page sleeps, see Voice.kt. */
 const voice: Voice = {
-  read({ title, parts, at, lang = '' }, rate, tell) {
+  read({ id: article, title: subject, parts, at, lang = '' }, rate, tell) {
     const id = ++reading
     hear = tell
+    // The lock screen and the display of a car show this to everyone.
+    const title = isMail(article) ? t('Email') : subject
     ask('read_aloud', { id, title, parts, at, lang, rate }).catch(() => tell('silent'))
   },
+  pace: (rate) => void ask('pace', { rate }).catch(report),
   pause: () => void ask('rest').catch(report),
   stop: () => void ask('hush').catch(report),
 }
