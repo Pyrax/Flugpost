@@ -318,7 +318,7 @@ function Wishes({ hasChat }: { hasChat: boolean }) {
     <Section
       title={t('What AI changes')}
       about={t(
-        'Everything AI writes is marked, and the original is one click away. Folders and feeds can have their own choices.',
+        'Everything AI writes is marked, and you can always see the original. Folders and feeds can have their own choices.',
       )}
     >
       <Choice
