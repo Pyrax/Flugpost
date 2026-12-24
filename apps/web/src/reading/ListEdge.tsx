@@ -14,6 +14,9 @@ listWidth.subscribe(show)
 const widthOf = (edge: HTMLElement) =>
   edge.parentElement?.querySelector<HTMLElement>('.list')?.offsetWidth ?? 0
 
+/** The same limits as in widths.css, so that what is kept is what someone saw. */
+const widen = (width: number) => listWidth.set(Math.max(320, Math.min(width, innerWidth - 800)))
+
 /** The edge between the list and the article. The mouse or the arrow keys move it, a double click puts it back. */
 export function ListEdge() {
   const start = useRef(0)
@@ -32,8 +35,10 @@ export function ListEdge() {
         currentTarget.setPointerCapture(pointerId)
         start.current = widthOf(currentTarget) - clientX
       }}
-      onPointerMove={({ currentTarget, pointerId, clientX }) => {
-        if (currentTarget.hasPointerCapture(pointerId)) listWidth.set(start.current + clientX)
+      // After a right click, WebKitGTK does not say when the button went up.
+      onPointerMove={({ currentTarget, pointerId, clientX, buttons }) => {
+        if (buttons === 1 && currentTarget.hasPointerCapture(pointerId))
+          widen(start.current + clientX)
       }}
       onDoubleClick={() => listWidth.set(0)}
       onKeyDown={(event) => {
@@ -41,7 +46,7 @@ export function ListEdge() {
         if (!step) return
         // Everywhere else these keys open the next article.
         event.preventDefault()
-        listWidth.set(widthOf(event.currentTarget) + step)
+        widen(widthOf(event.currentTarget) + step)
       }}
     />
   )
