@@ -95,6 +95,11 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: /Flamingos return/ })).toBeVisible()
   await page.goBack()
   await expect.poll(where).toEqual(place)
+  // An action in a menu goes back from the page, and not only from the menu.
+  await story.click()
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Mark as unread' }).click()
+  await expect(page).toHaveURL(/#\/home$/)
 
   await page.goto('/#/settings/connections')
   await page.getByRole('button', { name: 'Telegram' }).click()

@@ -130,9 +130,14 @@ export function navigate(route: Route, { replace = false } = {}): void {
   update()
 }
 
+/** Whether no other page came before. What was closed without the back button may have left its entry. */
+const isFirst = () => placeOf(entry) === 0
+
 /** Goes back when there is something to go back to, and otherwise to the given place. */
 export function goBack(fallback: Route): void {
-  if (entry.step > 0) history.back()
+  // The menu with this action would be what it goes back from.
+  closeLayers()
+  if (!isFirst()) history.back()
   else navigate(fallback, { replace: true })
 }
 
@@ -145,8 +150,7 @@ export function closeLayers(): void {
 
 /** The back button of Android. Says whether there was anything to go back to. */
 export function stepBack(): boolean {
-  // What was closed without this button has left its entries.
-  if (layers.length === 0 && (entry.page ?? entry.step) === 0) return false
+  if (layers.length === 0 && isFirst()) return false
   history.back()
   return true
 }
