@@ -13,8 +13,8 @@ import { shell } from '../app/shell.ts'
 import { look, mode } from '../app/theme.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
-import { onWork, report, startPhone } from './phone.ts'
-import { workAndTell } from './tell.ts'
+import { report, startPhone } from './phone.ts'
+import { inWindow, takeChanges, workAndTell } from './tell.ts'
 
 /** iPads call themselves Macs, but no Mac has a screen to touch. */
 const isIphone = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
@@ -29,20 +29,34 @@ const openLink = (address: string) => {
 
 /** The engine with its clock. The next start of the app begins with what is on Home a moment after each change. */
 async function startEngine(): Promise<Client> {
-  const { client, tick, prune } = await startWorker(
+  const { client, tick, prune, receive } = await startWorker(
     isPhone ? 'phone' : 'desktop',
     (command, args, options) => invoke(command, args as InvokeArgs, options as InvokeOptions),
   )
   const keep = () => keepFront(client, (address) => send(address)).catch(report)
   const round = () =>
     // The person may leave or come back in the middle of it.
-    isPhone ? workAndTell(tick, client, platform().notify, () => document.hidden) : tick()
+    isPhone
+      ? workAndTell(
+          () => inWindow(tick),
+          client,
+          platform().notify,
+          () => document.hidden,
+        )
+      : tick()
   const work = () => round().then(keep, report)
-  if (isPhone) onWork(work)
-  // On a phone that shows something else, Android says when to look for news.
+  // On a phone that shows something else, Android says when to look for news, see background.ts.
   await listen('tick', () => void (isPhone && document.hidden ? undefined : work()))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
-  document.addEventListener('visibilitychange', () => document.hidden && void keep())
+  // What happened before this page was there is in what it loads anyway.
+  takeChanges()
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return void keep()
+    const topics = isPhone ? takeChanges() : []
+    if (topics.length > 0) receive({ event: { type: 'changed', topics, userId: 'local' } })
+    // The clock may need another minute.
+    if (isPhone) setTimeout(work, 1000)
+  })
   let timer: ReturnType<typeof setTimeout>
   client.subscribe(({ type }) => {
     if (type !== 'changed') return

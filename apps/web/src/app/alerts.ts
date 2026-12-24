@@ -1,15 +1,20 @@
 import { useClient, useData } from '@flugpost/app/data'
 import { useEffect, useRef } from 'react'
-import { keepTold, placeOf, sortNotices } from './notices.ts'
+import { keepTold, placeOf, sortNotices, toldBefore } from './notices.ts'
 import { platform } from './platform.ts'
 import { useRoute } from './router.ts'
 import { play } from './sound.ts'
+
+/** As many as the engine lists at once. */
+const most = 30
 
 /** Alerts and other news that arrive while the app is open. */
 export function useAlerts() {
   const { data: settings } = useData('settings.get')
   const { data: notices, isStale } = useData('notices.list', { status: 'new' })
   const seen = useRef<ReadonlySet<string>>(undefined)
+  /** When the last notice of a full list came. What moves up behind it is old. */
+  const since = useRef(0)
   const client = useClient()
   const route = useRoute()
   useEffect(() => {
@@ -17,12 +22,14 @@ export function useAlerts() {
     if (!notices || !settings || isStale) return
     const { channels } = settings.notifications
     const isStart = !seen.current
-    const { fresh, told } = sortNotices(
+    const { fresh: unknown, told } = sortNotices(
       notices,
       settings,
       seen.current ?? new Set(notices.map(({ id }) => id)),
     )
+    const fresh = unknown.filter(({ createdAt }) => createdAt >= since.current)
     seen.current = told
+    since.current = (notices.length >= most && notices.at(-1)?.createdAt) || 0
     const isPhone = platform().kind === 'phone'
     // What a phone finds out of sight is told at the end of that work, see client/tell.ts.
     if (isPhone && document.hidden) return
@@ -39,7 +46,12 @@ export function useAlerts() {
   useEffect(() => {
     if (platform().kind !== 'phone') return
     // Whoever comes back sees by themselves what is new.
-    const onReturn = () => !document.hidden && seen.current && keepTold(seen.current)
+    // Whatever was told in the meantime makes no sound any more.
+    const onReturn = () => {
+      if (document.hidden || !seen.current) return
+      seen.current = new Set([...seen.current, ...toldBefore()])
+      keepTold(seen.current)
+    }
     document.addEventListener('visibilitychange', onReturn)
     return () => document.removeEventListener('visibilitychange', onReturn)
   }, [])
