@@ -1,7 +1,7 @@
 import { useAiTrouble } from '@flugpost/app/ai'
 import { guessLanguage } from '@flugpost/app/content'
 import { useClient, useData, useRun } from '@flugpost/app/data'
-import { dropTeaser, seeSummaries } from '@flugpost/app/home'
+import { dropTeaser, markSummary } from '@flugpost/app/home'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import {
@@ -55,7 +55,8 @@ export function Summaries({ id }: { id?: string }) {
   const shown = id ?? data?.[0]?.id
   const isAlone = isNarrow()
   const client = useClient()
-  useEffect(() => void (data && seeSummaries(client, data)), [client, data])
+  const open = isAlone ? id : shown
+  useEffect(() => void (open && markSummary(client, open)), [client, open])
 
   return (
     <div className="split" data-open={Boolean(id)}>
