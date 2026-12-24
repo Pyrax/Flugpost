@@ -2,6 +2,7 @@
 
 mod db;
 mod files;
+mod names;
 mod options;
 mod programs;
 
@@ -157,6 +158,7 @@ pub fn run() {
             files::file_read,
             files::file_write,
             files::file_list,
+            names::has_address,
             programs::run_program,
             programs::has_program,
             computer,

@@ -6,12 +6,16 @@ export interface Look {
   theme: ThemeId
   mode: Settings['mode']
   textSize: Settings['textSize']
+  justify: boolean
   /** Other colors in the layout of this theme, from the list of palettes or from a plugin. */
   colors?: { picture: boolean; light: object; dark: object }
 }
 
 /** Remembered in the browser, so the right theme is there before the settings have arrived. */
-export const look = store<Look>({ theme: 'altitude', mode: 'system', textSize: 'medium' }, 'look')
+export const look = store<Look>(
+  { theme: 'altitude', mode: 'system', textSize: 'medium', justify: false },
+  'look',
+)
 
 const prefersDark = matchMedia('(prefers-color-scheme: dark)')
 export const mode = store<Mode>('light')
@@ -23,6 +27,7 @@ export function lookOf(settings: Settings, plugins: Plugin[]): Look {
     theme: plugin?.base ?? themeOf(settings.theme).id,
     mode: settings.mode,
     textSize: settings.textSize,
+    justify: settings.justify,
     colors: palette ? { ...palette, picture: false } : plugin,
   }
 }
@@ -40,6 +45,7 @@ export function applyLook(next: Look): void {
   root.dataset.theme = theme.id
   root.dataset.mode = now
   root.dataset.text = next.textSize
+  root.dataset.justify = String(next.justify)
   root.dataset.picture = String(next.colors?.picture ?? true)
   root.style.colorScheme = now
   for (const [name, value] of Object.entries({ ...theme[now], ...next.colors?.[now] }))

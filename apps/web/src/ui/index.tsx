@@ -1,6 +1,6 @@
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
-import { Check, ChevronDown, LoaderCircle, X } from 'lucide-react'
+import { ChevronDown, LoaderCircle, X } from 'lucide-react'
 import {
   type ButtonHTMLAttributes,
   type ComponentProps,
@@ -108,122 +108,6 @@ export function Problem({ error, retry }: { error: Error; retry?: () => void }) 
   )
 }
 
-export interface MenuItem {
-  label: string
-  hint?: string
-  icon?: ReactNode
-  checked?: boolean
-  danger?: boolean
-  disabled?: boolean
-  run: () => void
-}
-export type MenuEntry = MenuItem | 'line' | { heading: string } | false | undefined
-
-/** A list of actions that opens below its button. Arrow keys move, Escape closes. */
-export function Menu({
-  label,
-  trigger,
-  className,
-  items,
-  align = 'end',
-}: {
-  label: string
-  trigger: ReactNode
-  className?: string
-  items: MenuEntry[] | (() => MenuEntry[])
-  align?: 'start' | 'end'
-}) {
-  const id = useId()
-  const button = useRef<HTMLButtonElement>(null)
-  const list = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
-  const entries = open ? (typeof items === 'function' ? items() : items) : []
-
-  useEffect(() => {
-    const menu = list.current
-    if (!open || !menu || !button.current) return
-    const from = button.current.getBoundingClientRect()
-    const { width, height } = menu.getBoundingClientRect()
-    const left = align === 'end' ? from.right - width : from.left
-    menu.style.left = `${Math.max(8, Math.min(left, innerWidth - width - 8))}px`
-    menu.style.top = `${from.bottom + height + 8 > innerHeight && from.top > height ? from.top - height - 6 : from.bottom + 6}px`
-    menu.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
-  }, [open, align])
-
-  const move = (event: React.KeyboardEvent) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-    if (!step) return
-    event.preventDefault()
-    const buttons = [
-      ...(list.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []),
-    ]
-    const at = buttons.indexOf(document.activeElement as HTMLElement)
-    buttons[(at + step + buttons.length) % buttons.length]?.focus()
-  }
-
-  return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        popoverTarget={id}
-        className={cx(className ?? 'icon-button')}
-      >
-        {trigger}
-      </button>
-      <div
-        id={id}
-        ref={list}
-        popover="auto"
-        role="menu"
-        aria-label={label}
-        className="menu"
-        onToggle={(event) => setOpen(event.newState === 'open')}
-        onKeyDown={move}
-      >
-        {entries.map((item, index) => {
-          if (!item) return null
-          const key =
-            typeof item === 'object' ? ('heading' in item ? item.heading : item.label) : index
-          if (item === 'line') return <hr key={key} className="my-1.5 border-line" />
-          if ('heading' in item)
-            return (
-              <div key={key} className="px-3 pt-2 pb-1 text-muted text-xs">
-                {item.heading}
-              </div>
-            )
-          return (
-            <button
-              key={key}
-              type="button"
-              {...(item.checked === undefined
-                ? { role: 'menuitem' }
-                : { role: 'menuitemcheckbox', 'aria-checked': item.checked })}
-              disabled={item.disabled}
-              className={cx('menu-item', item.danger && 'text-alert')}
-              onClick={() => {
-                list.current?.hidePopover()
-                item.run()
-              }}
-            >
-              {item.icon !== undefined && <span className="menu-icon">{item.icon}</span>}
-              <span className="min-w-0 flex-1">
-                {item.label}
-                {item.hint && <span className="block text-muted text-xs">{item.hint}</span>}
-              </span>
-              {item.checked && <Check aria-hidden className="size-4" />}
-            </button>
-          )
-        })}
-      </div>
-    </>
-  )
-}
-
 export function Dialog({
   title,
   open,
@@ -238,6 +122,8 @@ export function Dialog({
   children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  /** Selecting text may start inside and end beside the dialog. */
+  const isBeside = useRef(false)
   useEffect(() => {
     if (open && !dialog.current?.open) {
       dialog.current?.showModal()
@@ -258,13 +144,18 @@ export function Dialog({
   }, [])
   useLayer(open, onClose)
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a dialog by itself
     <dialog
       ref={dialog}
       aria-label={title}
       className={cx('dialog', wide && 'dialog-wide')}
       onClose={onClose}
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        isBeside.current = event.target === event.currentTarget
+      }}
+      // Closing it earlier would let the tap go through to what lies below.
+      onClick={(event) => {
+        if (isBeside.current && event.target === event.currentTarget) onClose()
       }}
     >
       {open && (

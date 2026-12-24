@@ -117,8 +117,11 @@ export function useLayer(isOpen: boolean, close: () => void): void {
   latest.current = close
   useEffect(() => {
     if (!isOpen) return
-    entry = { step: entry.step + 1, isLayer: true }
-    history.pushState(entry, '')
+    // What was closed before may have left its entry, and then that one serves again.
+    if (!entry.isLayer || layers.some(({ step }) => step === entry.step)) {
+      entry = { step: entry.step + 1, isLayer: true }
+      history.pushState(entry, '')
+    }
     const layer = { step: entry.step, close: () => latest.current() }
     layers.push(layer)
     return () => {
@@ -161,15 +164,20 @@ export function useReturnToPlace(route: Route): void {
     const isSameList = last.view === route.view && last.id === route.id
     let frames = 0
     let frame = 0
+    let still = 0
     const restore = () => {
       for (const [part, top] of wanted) {
         const box = document.querySelector<HTMLElement>(parts[part as keyof typeof parts])
-        if (!box) continue
-        const stays = part === 'list' && isSameList && box.scrollTop > 0
-        if (!stays) box.scrollTop = top
-        if (stays || Math.abs(box.scrollTop - top) < 2) wanted.delete(part)
+        if (part === 'list' && isSameList && frames === 0 && box && box.scrollTop > 0) {
+          wanted.delete(part)
+          continue
+        }
+        if (box && Math.abs(box.scrollTop - top) < 2) continue
+        if (box) box.scrollTop = top
+        still = 0
       }
-      if (wanted.size > 0 && ++frames < 90) frame = requestAnimationFrame(restore)
+      // What comes late can still move the page, so it has to be there for a moment.
+      if (++still < 4 && ++frames < 90) frame = requestAnimationFrame(restore)
     }
     restore()
     const stop = () => cancelAnimationFrame(frame)

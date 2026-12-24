@@ -19,11 +19,11 @@ import {
   cx,
   Dialog,
   Field,
-  Menu,
   Segments,
   TextArea,
   useConfirm,
 } from '../../ui/index.tsx'
+import { Menu } from '../../ui/menu.tsx'
 import { Section, useSettings } from './parts.tsx'
 
 /** Asks the browser for permission and explains what to do when it says no. */

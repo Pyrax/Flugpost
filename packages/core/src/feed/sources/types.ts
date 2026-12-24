@@ -44,6 +44,8 @@ export interface FeedSource {
   short?: RegExp
   /** For links to anything else at this service: what to look for in the page, and the address it leads to. */
   inside?: [pattern: RegExp, address: string]
+  /** Sent along when a page of the service is read. */
+  headers?: Record<string, string>
   /** For services that need a search to find the address. It is asked when no rule fits. */
   search?(text: string, http: Http, language?: string): Promise<SourceHit[]>
   /** The service switched its feeds off. It is no longer offered, and links to it get this answer. */
@@ -62,5 +64,13 @@ export const json = async <T>(http: Http, url: string): Promise<T> => {
   return JSON.parse(response.text) as T
 }
 export const encode = encodeURIComponent
+
+export const safelyDecoded = (text: string) => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
 
 export const anything = /^(.+)$/s

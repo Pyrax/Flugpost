@@ -17,7 +17,7 @@ const Scene = () => {
   return (
     <div className="scene" aria-hidden="true">
       <img className="deep sky-far" src={sky} alt="" />
-      <img className="deep sky-near" src={near} alt="" />
+      <img className="deep sky-near" src={near} alt="" loading="lazy" />
     </div>
   )
 }

@@ -3,7 +3,9 @@ import { hashKey, type InfiniteData, type Query } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { queries, useArticles, useClient, useData } from './data.ts'
 import { plural, since, t } from './language.ts'
+import { useNewer } from './lists.ts'
 import { shown } from './shown.ts'
+import { store } from './store.ts'
 
 export interface HomeModel {
   counts: Output<'home.get'> | undefined
@@ -20,6 +22,8 @@ export interface HomeModel {
   outletOf(article: ArticleRow): string | undefined
   isFresh(article: ArticleRow): boolean
   isAlert(article: ArticleRow): boolean
+  /** How many stories have arrived that the page does not show yet. */
+  newer: number
   hasMore: boolean
   loadMore(): void
 }
@@ -135,17 +139,23 @@ export async function checkHome(client: Client): Promise<void> {
 export const reloadHome = () =>
   Promise.all([listKey, topKey].map((queryKey) => queries.invalidateQueries({ queryKey })))
 
-/** The stories that someone looks at on Home. On the first visit, they still come in one feed after the other. */
+/** The stories that someone looks at on Home. */
 export function isOnHome({ queryKey }: Query): boolean {
   const key = hashKey(queryKey)
   if (key !== hashKey(listKey) && key !== hashKey(topKey)) return false
   // A list that begins with the oldest articles cannot offer new ones, so they appear among the top stories.
   const settings = queries.getQueryData<Settings>(['settings.get', {}])
   if (key === hashKey(topKey) && settings?.order === 'oldest') return false
-  const counts = queries.getQueryData<Output<'home.get'>>(['home.get', {}])
   const [page] = queries.getQueryData<Pages>(listKey)?.pages ?? []
-  return Boolean(counts?.since && page?.articles.length)
+  return Boolean(page?.articles.length)
 }
+
+/**
+ * On the first visit ever, the articles come in one feed after the other. The page takes them in until someone reads
+ * further down. From then on it keeps still and offers them.
+ */
+const isGrowing = store(true)
+export const keepStill = () => isGrowing.set(false)
 
 const idsOf = (articles: ArticleRow[]) => articles.map(({ id }) => id).join()
 
@@ -158,6 +168,7 @@ export function useHome(
   const { data: briefing } = useData('summaries.visit')
   const { data: feeds } = useData('feeds.list')
   const { data: notices } = useData('notices.list')
+  const { data: settings } = useData('settings.get')
   const { data: top } = useData('articles.top')
   const list = useArticles(homeInput, true, () => true)
 
@@ -166,6 +177,13 @@ export function useHome(
     void client.call('home.visit', {}).catch(() => {})
     if (!isReturn()) void (isEarly ? checkHome : renewHome)(client).catch(() => {})
   }, [client])
+
+  const grows = isGrowing.use() && counts !== undefined && !counts.since
+  // The counts are another object as soon as something has arrived.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  useEffect(() => {
+    if (grows && !isReturn()) void renewHome(client).catch(() => {})
+  }, [client, grows, counts])
 
   const latest = useMemo(
     () => list.data?.pages.flatMap(({ articles }) => articles) ?? [],
@@ -183,6 +201,8 @@ export function useHome(
     }
     return chosen.ids.flatMap((id) => byId.get(id) ?? [])
   }, [latest, top])
+
+  const newer = useNewer(homeInput, latest[0], settings?.order !== 'oldest', latest)
 
   const outlets = useMemo(() => new Map(feeds?.feeds.map(({ id, title }) => [id, title])), [feeds])
   const alertIds = useMemo(
@@ -218,6 +238,7 @@ export function useHome(
     isFresh: ({ fetchedAt, publishedAt, read }) =>
       Boolean(from && fetchedAt > from && publishedAt > from - 48 * hour && !read),
     isAlert: ({ id }) => alertIds.has(id),
+    newer: grows ? 0 : newer,
     hasMore: list.hasNextPage,
     loadMore: () => {
       if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage()

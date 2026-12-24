@@ -1,6 +1,6 @@
-import { useRun } from '@flugpost/app/data'
 import { type Language, languageFrom, languageNames, useFirstFeeds } from '@flugpost/app/feeds'
 import { plural, t } from '@flugpost/app/language'
+import { useVisit } from '@flugpost/app/lists'
 import { toasts } from '@flugpost/app/toast'
 import { languages } from '@flugpost/core'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
@@ -24,7 +24,7 @@ export function Welcome({
   onSync: () => void
 }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
-  const run = useRun()
+  const visit = useVisit()
   return (
     <div className="app" data-view="welcome" data-kind="welcome">
       <Scene view="settings" reading={false} />
@@ -36,7 +36,7 @@ export function Welcome({
           {step === 'feeds' ? (
             <ChooseFeeds
               onNext={() => {
-                void run('feeds.refresh', {})
+                void visit()
                 toasts.set([])
                 setStep('look')
               }}

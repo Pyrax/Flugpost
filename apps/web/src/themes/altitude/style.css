@@ -25,6 +25,15 @@
   .sky-near {
     --deep: 8.5%;
   }
+  /* On a narrow screen the text covers the clouds that are near, so there the whole sky moves instead. */
+  @media (max-width: 820px) {
+    .sky-far {
+      --deep: 8.5%;
+    }
+    .sky-near {
+      display: none;
+    }
+  }
   .scene .deep {
     --reach: 140vh;
     animation-timing-function: cubic-bezier(0.2, 0.4, 0.5, 1);

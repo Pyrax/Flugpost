@@ -3,7 +3,7 @@ import { interests } from './sources/interests.ts'
 import { media } from './sources/media.ts'
 import { news } from './sources/news.ts'
 import { social } from './sources/social.ts'
-import { encode, type FeedSource } from './sources/types.ts'
+import { encode, type FeedSource, safelyDecoded } from './sources/types.ts'
 
 export const sources: FeedSource[] = [...news, ...media, ...social, ...development, ...interests]
 
@@ -18,14 +18,6 @@ function fill(address: string, match: RegExpExecArray, language: string): string
       const value = (match[Number(group)] ?? '').trim()
       return query.includes(mark) ? encode(safelyDecoded(value)) : value.replace(/\s/g, '%20')
     })
-}
-
-const safelyDecoded = (text: string) => {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
-  }
 }
 
 /** The address for what someone typed at a service. */

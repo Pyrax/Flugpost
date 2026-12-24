@@ -1,4 +1,24 @@
-import { encode, type FeedSource, json } from './types.ts'
+import { complete } from '../../address.ts'
+import { UserError } from '../../context.ts'
+import type { Http } from '../../http.ts'
+import { encode, type FeedSource, json, safelyDecoded } from './types.ts'
+
+/** Without https, a first part that looks like a server is one when an owner and a project follow. */
+const withServer = (text: string) =>
+  /^[^/\s@]+[.:][^/\s@]*\/[^/\s]+\/[^/\s]/.test(text) ? complete(text) : text
+
+/** The project on GitHub that a package at npm names. Some write it as github:owner/name or only as owner/name. */
+export async function projectAtNpm(name: string, http: Http): Promise<string | undefined> {
+  const answer = await http(
+    `https://registry.npmjs.org/${encode(name).replace(/^%40/, '@')}/latest`,
+  )
+  if (answer.status === 429 || answer.status >= 500)
+    throw new UserError('npm did not answer. Try again later.')
+  const { repository } = answer.ok ? JSON.parse(answer.text) : {}
+  const address = String(repository?.url ?? repository ?? '')
+  return (/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/#]|$)/.exec(address) ??
+    /^(?:github:)?([\w.-]+\/[\w.-]+?)(?:\.git)?(?:#.*)?$/.exec(address))?.[1]
+}
 
 /** New versions, outages and articles for developers. */
 export const development: FeedSource[] = [
@@ -12,6 +32,8 @@ export const development: FeedSource[] = [
     example: 'tauri-apps/tauri',
     host: /^github\.com$/,
     rules: [
+      // The address of a feed stays as it is.
+      [/^(?:https?:\/\/)?(?:www\.)?(github\.com\/\S+\.atom(?:\?\S*)?)$/, 'https://$1'],
       [/^(?:.*github\.com\/)?([\w.-]+\/[\w.-]+)\/tags/, 'https://github.com/$1/tags.atom'],
       [
         /^(?:.*github\.com\/)?([\w.-]+\/[\w.-]+)\/commits\/([^\s?#]+)/,
@@ -19,10 +41,10 @@ export const development: FeedSource[] = [
       ],
       [/^(?:.*github\.com\/)?([\w.-]+\/[\w.-]+)\/commits/, 'https://github.com/$1/commits.atom'],
       [
-        /^(?:.*github\.com\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/?#].*)?$/,
+        /^(?:.*github\.com[/:])?([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/?#].*)?$/,
         'https://github.com/$1/releases.atom',
       ],
-      [/^(?:.*github\.com\/)?@?([\w-]+)\/?$/, 'https://github.com/$1.atom'],
+      [/^(?:.*github\.com\/)?@?([\w.-]+)\/?(?:[?#].*)?$/, 'https://github.com/$1.atom'],
     ],
   },
   {
@@ -34,24 +56,30 @@ export const development: FeedSource[] = [
     example: 'gitlab-org/gitlab-runner',
     rules: [
       [
-        /^https?:\/\/([^/]+)\/([^\s?#]+?)\/?(?:-\/.*)?$/,
-        'https://$1/$2/-/tags?format=atom&sort=updated_desc',
+        /^(https?:\/\/[^/]+)\/([^\s?#]+?)(?:\.git)?\/?(?:\/-\/.*)?(?:[?#].*)?$/i,
+        '$1/$2/-/tags?format=atom&sort=updated_desc',
       ],
-      [/^([\w.-]+(?:\/[\w.-]+)+)$/, 'https://gitlab.com/$1/-/tags?format=atom&sort=updated_desc'],
+      [
+        /^([\w.-]+(?:\/[\w.-]+?)+)(?:\.git)?\/?$/,
+        'https://gitlab.com/$1/-/tags?format=atom&sort=updated_desc',
+      ],
     ],
+    prepare: withServer,
   },
   {
     id: 'codeberg',
     name: 'Codeberg and Forgejo',
     group: 'Development',
-    about: 'New releases of a project',
+    about: 'New versions of a project',
     label: 'owner/project or link',
     example: 'forgejo/forgejo',
     host: /^codeberg\.org$/,
     rules: [
-      [/^https?:\/\/([^/]+)\/([\w.-]+\/[\w.-]+)/, 'https://$1/$2/releases.rss'],
-      [/^([\w.-]+\/[\w.-]+)$/, 'https://codeberg.org/$1/releases.rss'],
+      // The tags hold the releases with their notes too. Some projects set nothing but tags.
+      [/^(https?:\/\/[^/]+)\/([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/?#].*)?$/i, '$1/$2/tags.rss'],
+      [/^([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/, 'https://codeberg.org/$1/tags.rss'],
     ],
+    prepare: withServer,
   },
   {
     id: 'npm',
@@ -62,7 +90,18 @@ export const development: FeedSource[] = [
     example: 'react',
     host: /^(?:www\.)?npmjs\.com$/,
     async search(text, http) {
-      const name = /\/package\/((?:@[^/]+\/)?[^/?#]+)/.exec(text)?.[1] ?? text
+      const link = /\/package\/((?:(?:@|%40)[^/%]+(?:\/|%2F))?[^/?#]+)/i.exec(text)?.[1]
+      if (!link && /^https?:/i.test(text)) return []
+      const name = safelyDecoded(link ?? text)
+      // A link means this one package. The search would offer others too, and it only takes 2 to 64 characters.
+      if (link || name.length < 2 || name.length > 64) {
+        const project = await projectAtNpm(name, http)
+        if (!project)
+          throw new UserError(
+            'This package does not exist or names no project on GitHub, so its releases cannot be followed.',
+          )
+        return [{ url: `https://github.com/${project}/releases.atom`, title: name }]
+      }
       const { objects } = await json<{
         objects: {
           package: { name: string; description?: string; links?: { repository?: string } }
@@ -93,7 +132,14 @@ export const development: FeedSource[] = [
     label: 'Package',
     example: 'requests',
     host: /^pypi\.org$/,
-    rules: [[/^(?:.*\/project\/)?([\w.-]+)/, 'https://pypi.org/rss/project/$1/releases.xml']],
+    rules: [
+      [/\/(?:project|pypi|simple)\/([\w.-]+)/, 'https://pypi.org/rss/project/$1/releases.xml'],
+      // A name, also with a version behind it or in the command that installs it.
+      [
+        /^(?:(?:.*\bpip3? install|uv add) +(?:-\S+ +)*["']?)?([\w.-]+)(?:(?: +v?\d| *[[<>=!~;@"']).*)?$/,
+        'https://pypi.org/rss/project/$1/releases.xml',
+      ],
+    ],
   },
   {
     id: 'crates',
@@ -103,7 +149,15 @@ export const development: FeedSource[] = [
     label: 'Crate',
     example: 'serde',
     host: /^crates\.io$/,
-    rules: [[/^(?:.*\/crates\/)?([\w.-]+)/, 'https://static.crates.io/rss/crates/$1.xml']],
+    rules: [
+      [/\/crates\/([\w-]+)/, 'https://static.crates.io/rss/crates/$1.xml'],
+      // A name, also with a version behind it or in the command that adds it.
+      [
+        /^(?:cargo (?:add|install) +)?([\w-]+)(?:(?:@| *=| +-| +v?\d).*)?$/,
+        'https://static.crates.io/rss/crates/$1.xml',
+      ],
+    ],
+    note: 'Write the name as crates.io does, with the same capitals, hyphens and underscores.',
   },
   {
     id: 'packagist',

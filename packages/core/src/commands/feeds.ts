@@ -1,17 +1,20 @@
 import { z } from 'zod'
+import { isKept } from '../aside.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, first, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
+import { isGone } from '../feed/health.ts'
 import { packageKinds, readPackages, releasesOf } from '../feed/packages.ts'
-import { feedId, hostOf } from '../feed/parse.ts'
+import { feedId } from '../feed/parse.ts'
 import { sourceOfShort, sources } from '../feed/sources.ts'
 import { newId } from '../id.ts'
 import { applyMutes } from '../muting.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { type FeedRow, markOldRead, refreshDue, refreshFeed } from '../refresh.ts'
 import { aiChoices } from '../settings.ts'
-import { addedTime } from '../snapshot.ts'
+import { type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
+import { assertOwn, remove, restore, setAside, trace } from './leaving.ts'
 
 export interface Feed {
   id: string
@@ -24,9 +27,20 @@ export interface Feed {
   groupId: string | null
   unread: number
   error: string | null
+  /** The feed or its website no longer exists, as far as one can tell. */
+  isGone: boolean
+  /** Not visited or listed until the person brings it back. */
+  isAside: boolean
   fetchedAt: number | null
   lastArticleAt: number | null
   options: FeedOptions
+}
+
+type FeedAnswer = Omit<Feed, 'options' | 'isGone' | 'isAside'> & {
+  options: string
+  isAside: number
+  failures: number
+  addedAt: number
 }
 
 export interface Folder {
@@ -58,13 +72,13 @@ const list = command({
   input: z.object({}),
   async run({ db, userId }) {
     const [rows, folders] = await Promise.all([
-      db.all<Omit<Feed, 'options'> & { options: string }>(
+      db.all<FeedAnswer>(
         `SELECT f.id, f.url, f.site_url AS siteUrl, f.icon_url AS iconUrl, coalesce(s.title, f.title) AS title,
           s.folder_id AS folderId, s.group_id AS groupId, f.error, f.fetched_at AS fetchedAt,
-          f.last_article_at AS lastArticleAt, s.options,
+          f.last_article_at AS lastArticleAt, s.options, s.deleted AS isAside, f.failures, s.added_at AS addedAt,
           (SELECT count(*) FROM articles a LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
-            WHERE a.feed_id = f.id AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0) AS unread
-          FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND s.deleted = 0
+            WHERE a.feed_id = f.id AND s.deleted = 0 AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0) AS unread
+          FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND ${isKept('s')}
           ORDER BY coalesce(s.title, f.title) COLLATE NOCASE`,
         [userId],
       ),
@@ -74,13 +88,21 @@ const list = command({
       ),
     ])
     const known = new Set(folders.map((folder) => folder.id))
-    const feeds: Feed[] = rows.map((row) => ({
-      ...row,
-      folderId: row.folderId && known.has(row.folderId) ? row.folderId : null,
-      options: JSON.parse(row.options),
-    }))
+    const newest = Math.max(0, ...rows.map(({ fetchedAt }) => fetchedAt ?? 0))
+    const all = rows.map(({ failures, addedAt, ...row }): Feed => {
+      const { aside: _, ...chosen } = JSON.parse(row.options)
+      return {
+        ...row,
+        isGone: isGone({ ...row, failures, addedAt }, newest),
+        isAside: row.isAside === 1,
+        folderId: row.folderId && known.has(row.folderId) ? row.folderId : null,
+        options: chosen,
+      }
+    })
+    const feeds = all.filter(({ isAside }) => !isAside)
     return {
       feeds,
+      aside: all.filter(({ isAside }) => isAside),
       folders: folders.map(
         (folder): Folder => ({
           ...folder,
@@ -125,56 +147,6 @@ const find = command({
     }
   },
 })
-
-export async function subscribe(
-  context: Context,
-  feed: {
-    url: string
-    title?: string
-    /** What this person calls the feed, instead of its own title. */
-    name?: string
-    siteUrl?: string
-    folderId?: string | null
-  },
-) {
-  const { db, userId, now } = context
-  const url = completeUrl(feed.url)
-  if (!url) throw new UserError('This is not a valid web address.')
-  const id = feedId(url)
-  const existing = await first<{ deleted: number }>(
-    db,
-    'SELECT deleted FROM subscriptions WHERE user_id = ? AND feed_id = ?',
-    [userId, id],
-  )
-  if (existing?.deleted === 0) return { id, isNew: false }
-  const time = now()
-  const title = feed.title?.trim() || hostOf(url)
-  await db.batch([
-    {
-      sql: 'INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) VALUES (?, ?, ?, ?, ?)',
-      params: [id, url, url, feed.siteUrl ?? null, title],
-    },
-    {
-      // When it was followed before, this beats what it had then. But it is only a choice when that was one.
-      sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at, added_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
-        folder_changed_at = iif(folder_changed_at < 1e12, folder_changed_at + 1, excluded.updated_at),
-        title = excluded.title, title_changed_at = iif(title_changed_at < 1e12, title_changed_at + 1, excluded.updated_at),
-        added_at = excluded.added_at, updated_at = excluded.updated_at, deleted = 0`,
-      params: [
-        userId,
-        id,
-        feed.folderId ?? null,
-        feed.folderId ? addedTime(time) : 0,
-        feed.name ?? null,
-        feed.name ? addedTime(time) : 0,
-        time,
-        time,
-      ],
-    },
-  ])
-  return { id, isNew: true }
-}
 
 async function firstVisit(context: Context, id: string) {
   const feed = await first<FeedRow>(context.db, 'SELECT * FROM feeds WHERE id = ?', [id])
@@ -242,34 +214,6 @@ const update = command({
       [...params, time, userId, id],
     )
     changed('feeds')
-  },
-})
-
-/** Feeds that an administrator assigned are not the person's to remove. */
-async function assertOwn({ db, userId }: Context, id: string): Promise<void> {
-  const row = await first<{ name: string }>(
-    db,
-    'SELECT g.name FROM subscriptions s JOIN groups g ON g.id = s.group_id WHERE s.user_id = ? AND s.feed_id = ?',
-    [userId, id],
-  )
-  if (row)
-    throw new UserError(
-      `This feed comes from the group ${row.name}. An administrator can remove it.`,
-    )
-}
-
-const remove = command({
-  summary: 'Unsubscribe from a feed. Bookmarks from it are kept.',
-  effect: 'danger',
-  input: z.object({ id: z.string() }),
-  async run(context, { id }) {
-    const { db, userId, now, changed } = context
-    await assertOwn(context, id)
-    await db.run(
-      'UPDATE subscriptions SET deleted = 1, updated_at = ? WHERE user_id = ? AND feed_id = ?',
-      [now(), userId, id],
-    )
-    changed('feeds', 'articles')
   },
 })
 
@@ -359,19 +303,6 @@ async function moveMarks({ db, userId, now }: Context, from: string, to: string)
   for (const part of chunk(statements, 60)) await db.batch(part)
 }
 
-const restore = command({
-  summary: 'Undo unsubscribing from a feed',
-  effect: 'write',
-  input: z.object({ id: z.string() }),
-  async run({ db, userId, now, changed }, { id }) {
-    await db.run(
-      'UPDATE subscriptions SET deleted = 0, updated_at = ? WHERE user_id = ? AND feed_id = ?',
-      [now(), userId, id],
-    )
-    changed('feeds', 'articles')
-  },
-})
-
 const refresh = command({
   summary: 'Check feeds for new articles now',
   effect: 'write',
@@ -425,36 +356,29 @@ const importOpml = command({
     if (feeds.length === 0) throw new UserError('This file contains no feeds.')
     const here = await list.run(context, {})
     const folders = new Map(here.folders.map((folder) => [folder.name.toLowerCase(), folder.id]))
-    const known = new Map(here.feeds.map(({ url, folderId }) => [url, folderId]))
-    let added = 0
-    for (const feed of feeds) {
+    const known = new Map(
+      [...here.feeds, ...here.aside].map(({ url, folderId }) => [url, folderId]),
+    )
+    const wanted: NewFeed[] = []
+    for (const { title, folder, ...feed } of feeds) {
       if (known.get(feed.url)) continue // It stays where the person put it.
-      const name = feed.folder?.toLowerCase()
-      if (feed.folder && name && !folders.has(name))
-        folders.set(name, (await addFolder.run(context, { name: feed.folder })).id)
-      const place = name && folders.get(name)
-      if (known.has(feed.url)) {
-        // The folder of the old reader is better than none.
-        if (place)
-          await context.db.run(
-            `UPDATE subscriptions SET folder_id = ?, folder_changed_at = ? WHERE user_id = ? AND feed_id = ?
-              AND folder_id IS NULL AND group_id IS NULL`,
-            [place, context.now(), context.userId, feedId(feed.url)],
-          )
-        continue
-      }
-      const result = await subscribe(context, {
-        ...feed,
-        name: feed.title,
-        folderId: place || null,
-      })
-      if (!result.isNew) continue
-      added++
-      // On a server, others may have followed it for long.
-      await markOldRead(context, result.id, context.userId)
+      const name = folder?.toLowerCase()
+      if (folder && name && !folders.has(name))
+        folders.set(name, (await addFolder.run(context, { name: folder })).id)
+      const place = (name && folders.get(name)) || null
+      if (!known.has(feed.url)) wanted.push({ ...feed, title, name: title, folderId: place })
+      // The folder of the old reader is better than none.
+      else if (place)
+        await context.db.run(
+          `UPDATE subscriptions SET folder_id = ?, folder_changed_at = ? WHERE user_id = ? AND feed_id = ?
+            AND folder_id IS NULL AND group_id IS NULL`,
+          [place, context.now(), context.userId, feedId(feed.url)],
+        )
     }
+    const added = await subscribeAll(context, wanted)
+    await startCalmly(context, added)
     context.changed('feeds')
-    return { added, skipped: feeds.length - added }
+    return { added: added.length, skipped: feeds.length - added.length }
   },
 })
 
@@ -517,10 +441,12 @@ const followPackages = command({
     const { id: folderId } =
       folders.find(({ name }) => name.toLowerCase() === folder.toLowerCase()) ??
       (await addFolder.run(context, { name: folder }))
-    let added = 0
-    for (const feed of known) if ((await subscribe(context, { ...feed, folderId })).isNew) added++
+    const added = await subscribeAll(
+      context,
+      known.map((feed) => ({ ...feed, folderId })),
+    )
     context.changed('feeds')
-    return { added, unknown }
+    return { added: added.length, unknown }
   },
 })
 
@@ -628,6 +554,8 @@ export const feedCommands = {
   'feeds.update': update,
   'feeds.remove': remove,
   'feeds.replace': replace,
+  'feeds.setAside': setAside,
+  'feeds.trace': trace,
   'feeds.restore': restore,
   'feeds.refresh': refresh,
   'feeds.import': importOpml,

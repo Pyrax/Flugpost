@@ -1,3 +1,5 @@
+import { breathe } from './breathe.ts'
+
 /** Recognises the same story across outlets by its rare words. Works without AI and costs nothing. */
 
 const stop = new Set(
@@ -73,62 +75,91 @@ const window = 60 * 3600_000
 /** Found by comparing headlines of twenty real outlets. Lower values join stories that only share a topic. */
 const threshold = 0.44
 
-/** Gives each new item the story of its closest match from another feed, or a story of its own. */
-export function assignStories(fresh: StoryItem[], recent: StoryItem[]): void {
-  const frequency = new Map<string, number>()
-  for (const { terms } of [...recent, ...fresh])
-    for (const term of terms.all) frequency.set(term, (frequency.get(term) ?? 0) + 1)
-  const total = recent.length + fresh.length
-  const weigh = (terms: string[]) =>
-    terms.reduce((sum, term) => sum + Math.log(1 + total / (frequency.get(term) ?? 1)), 0)
+/** How much two items share: in their titles, of each title in the other item, and overall. */
+function compare(a: Terms, b: Terms, weigh: (terms: string[]) => number): number {
+  const titles = a.title.filter((term) => b.title.includes(term))
+  if (titles.length < 2) return 0
+  const both = a.all.filter((term) => b.all.includes(term))
+  if (both.length < 3) return 0
+  const [titleA, titleB] = [weigh(a.title), weigh(b.title)]
+  const inOther =
+    weigh(a.title.filter((term) => b.all.includes(term))) / titleA +
+    weigh(b.title.filter((term) => a.all.includes(term))) / titleB
+  return (
+    (0.35 * weigh(titles)) / Math.sqrt(titleA * titleB) +
+    0.2 * inOther +
+    (0.4 * weigh(both)) / Math.sqrt(weigh(a.all) * weigh(b.all))
+  )
+}
 
-  const index = new Map<string, StoryItem[]>()
-  const remember = (item: StoryItem) => {
-    for (const term of item.terms.title) {
-      const list = index.get(term)
-      if (list) list.push(item)
-      else index.set(term, [item])
+/** Recent items by the words of their titles. It grows with every feed, so that nothing is sorted in twice. */
+export class Stories {
+  private readonly frequency = new Map<string, number>()
+  private readonly byTerm = new Map<string, StoryItem[]>()
+  private total = 0
+
+  static async of(recent: Iterable<StoryItem>): Promise<Stories> {
+    const stories = new Stories()
+    for (const item of recent) {
+      stories.count(item)
+      stories.remember(item)
+      await breathe()
+    }
+    return stories
+  }
+
+  /** Gives each new item the story of its closest match from another feed, or a story of its own. */
+  async assign(fresh: StoryItem[]): Promise<void> {
+    for (const item of fresh) this.count(item)
+    for (const item of fresh.toSorted((a, b) => a.publishedAt - b.publishedAt)) {
+      item.storyId = this.closest(item)?.storyId ?? item.storyId
+      this.remember(item)
+      await breathe()
     }
   }
-  for (const item of recent) remember(item)
 
-  /** How much two items share: in their titles, of each title in the other item, and overall. */
-  const compare = (a: Terms, b: Terms): number => {
-    const titles = a.title.filter((term) => b.title.includes(term))
-    const both = a.all.filter((term) => b.all.includes(term))
-    if (titles.length < 2 || both.length < 3) return 0
-    const [titleA, titleB] = [weigh(a.title), weigh(b.title)]
-    const inOther =
-      weigh(a.title.filter((term) => b.all.includes(term))) / titleA +
-      weigh(b.title.filter((term) => a.all.includes(term))) / titleB
-    return (
-      (0.35 * weigh(titles)) / Math.sqrt(titleA * titleB) +
-      0.2 * inOther +
-      (0.4 * weigh(both)) / Math.sqrt(weigh(a.all) * weigh(b.all))
-    )
+  private count({ terms }: StoryItem): void {
+    this.total++
+    for (const term of terms.all) this.frequency.set(term, (this.frequency.get(term) ?? 0) + 1)
   }
 
-  for (const item of [...fresh].sort((a, b) => a.publishedAt - b.publishedAt)) {
-    const candidates = new Set<StoryItem>()
+  private remember(item: StoryItem): void {
     for (const term of item.terms.title) {
-      const matches = index.get(term) ?? []
-      if (matches.length > Math.max(12, total / 8)) continue // too common to mean anything
+      const list = this.byTerm.get(term)
+      if (list) list.push(item)
+      else this.byTerm.set(term, [item])
+    }
+  }
+
+  private closest(item: StoryItem): StoryItem | undefined {
+    const weigh = (terms: string[]) =>
+      terms.reduce(
+        (sum, term) => sum + Math.log(1 + this.total / (this.frequency.get(term) ?? 1)),
+        0,
+      )
+    let best: StoryItem | undefined
+    let bestScore = threshold
+    for (const candidate of this.candidates(item)) {
+      const score = compare(item.terms, candidate.terms, weigh)
+      if (score <= bestScore) continue
+      best = candidate
+      bestScore = score
+    }
+    return best
+  }
+
+  private candidates(item: StoryItem): Set<StoryItem> {
+    const found = new Set<StoryItem>()
+    for (const term of item.terms.title) {
+      const matches = this.byTerm.get(term) ?? []
+      if (matches.length > Math.max(12, this.total / 8)) continue // too common to mean anything
       for (const match of matches)
         if (
           match.feedId !== item.feedId &&
           Math.abs(match.publishedAt - item.publishedAt) <= window
         )
-          candidates.add(match)
+          found.add(match)
     }
-    let best: StoryItem | undefined
-    let bestScore = threshold
-    for (const candidate of candidates) {
-      const score = compare(item.terms, candidate.terms)
-      if (score <= bestScore) continue
-      best = candidate
-      bestScore = score
-    }
-    if (best) item.storyId = best.storyId
-    remember(item)
+    return found
   }
 }

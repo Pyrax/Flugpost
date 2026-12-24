@@ -1,0 +1,80 @@
+import { plural, t } from '@flugpost/app/language'
+import { refreshing, useRefresh } from '@flugpost/app/lists'
+import { ArrowUp } from 'lucide-react'
+import type { CSSProperties } from 'react'
+import { navigate } from '../app/router.ts'
+import { Button, Empty, Spinner } from '../ui/index.tsx'
+
+export const openFeeds = () => navigate({ view: 'feeds' })
+
+/** Shows quietly how many feeds have been checked. Nobody has to wait for it. */
+export function Checking() {
+  const busy = refreshing.use()
+  if (!busy) return null
+  const { done, total } = busy
+  return (
+    <div
+      className="checking"
+      role="progressbar"
+      aria-label={t('Checking your feeds')}
+      aria-valuemin={0}
+      aria-valuemax={total}
+      aria-valuenow={done}
+      style={{ '--part': total > 0 ? done / total : 0 } as CSSProperties}
+    />
+  )
+}
+
+export function Fetching() {
+  const busy = refreshing.use()
+  return (
+    <Empty title={t('Fetching your first articles')} action={<Spinner className="size-6" />}>
+      {t('This takes a few seconds. They appear here on their own.')}
+      {busy && busy.total > 4 && (
+        <span className="mt-1 block tabular-nums">{t('{done} of {total} feeds', busy)}</span>
+      )}
+    </Empty>
+  )
+}
+
+/** Says that nothing could be loaded and why, instead of pretending that there is no news. */
+export function Broken({ broken }: { broken: { id: string; title: string; error: string }[] }) {
+  const refresh = useRefresh(openFeeds)
+  const [first, ...others] = broken
+  if (!first) return null
+  const isOne = others.length === 0
+  return (
+    <Empty
+      title={
+        isOne
+          ? t('{name} could not be loaded', { name: first.title })
+          : t('None of your feeds could be loaded')
+      }
+      action={
+        <>
+          <Button look="solid" onClick={() => void refresh(isOne ? first.id : undefined)}>
+            {t('Try again')}
+          </Button>
+          <Button onClick={openFeeds}>{t('Show your feeds')}</Button>
+        </>
+      }
+    >
+      {isOne || others.every(({ error }) => error === first.error)
+        ? first.error
+        : t('Check your connection, or see what is wrong with each of them.')}
+    </Empty>
+  )
+}
+
+/** Offers what has arrived, without moving the page under the reader. */
+export const Newer = ({ count, onShow }: { count: number; onShow: () => void }) =>
+  count > 0 && (
+    <button
+      type="button"
+      className="button button-solid button-small h-8 shadow-lg"
+      onClick={onShow}
+    >
+      <ArrowUp className="size-4" />
+      {plural(count, '{n} new article', '{n} new articles')}
+    </button>
+  )

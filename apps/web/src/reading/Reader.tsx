@@ -40,10 +40,12 @@ import { goBack, navigate, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
 import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx'
-import { Button, cx, Loading, Menu, Photo, Problem, Spinner } from '../ui/index.tsx'
-import { useArticleActions } from './actions.ts'
+import { Button, cx, Loading, Photo, Problem, Spinner } from '../ui/index.tsx'
+import { Menu } from '../ui/menu.tsx'
+import { canShare, useArticleActions } from './actions.ts'
 import { ArticleText, TitleChange } from './Change.tsx'
 import { AiText, Content } from './Content.tsx'
+import { PullForMore } from './Pulls.tsx'
 import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor, rememberPlace, shown } from './shown.ts'
 
@@ -177,6 +179,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
           </footer>
         )}
       </div>
+      <PullForMore ask={whole.canAsk ? () => void whole.load() : undefined} />
     </div>
   )
 }
@@ -526,14 +529,11 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 disabled: !article.url,
                 run: () => void actions.copyLink(article),
               },
-              'share' in navigator && {
+              canShare && {
                 label: t('Share'),
                 icon: <Share2 />,
                 disabled: !article.url,
-                run: () =>
-                  void navigator
-                    .share({ title: article.title, url: article.url ?? undefined })
-                    .catch(() => {}),
+                run: () => actions.share(article),
               },
               {
                 label: t('Copy as Markdown'),

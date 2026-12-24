@@ -73,6 +73,8 @@ export interface Connector {
   takes?: (keyof Sends)[]
   /** True when sending an item again replaces the old one instead of adding a second. */
   updates?: boolean
+  /** It can only change what it knows the id of. Without the id, it would add the same address a second time. */
+  addsTwice?: boolean
   /** Some hosts cannot do everything, such as sending e-mail. */
   isAvailable?(context: Context): boolean
   /** Completes what the person entered, for example by looking up an id. */
@@ -118,4 +120,8 @@ export interface Request {
   json?: unknown
   form?: Record<string, string>
   body?: string
+  /** A refusal that is an answer here, such as 404 for something that was deleted there. */
+  expects?: number
+  /** Milliseconds until the request is given up, for services that take long. */
+  timeout?: number
 }

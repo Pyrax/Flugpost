@@ -35,8 +35,9 @@ export function toText(nodes: Node[]): string {
 
 export const htmlToText = (html: string) => toText(parseContent(html))
 
-/** Plain text on one line, for titles that contain markup or entities. */
-export const toLine = (html: string) => htmlToText(html).replace(/\s+/g, ' ').trim()
+/** Plain text on one line, for titles that may contain markup or entities. Most have none and need no parser. */
+export const toLine = (html: string) =>
+  (/[<&]/.test(html) ? htmlToText(html) : html).replace(/\s+/g, ' ').trim()
 
 export function firstImage(nodes: Node[]): string | undefined {
   for (const node of nodes) {
@@ -58,7 +59,7 @@ export function excerpt(text: string, max = 280): string {
   const line = text.replace(/\s+/g, ' ').trim()
   if (line.length <= max) return line
   const cut = line.slice(0, max)
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 40)).replace(/[\s,;:.–-]+$/, '')}…`
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 40)).replace(/[\s,;:.–\ud800-\udbff-]+$/, '')}…`
 }
 
 /** Counts words. Chinese, Japanese and Thai have no spaces, so there about two characters make a word. */

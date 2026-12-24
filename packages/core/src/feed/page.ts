@@ -1,8 +1,15 @@
 import { parseHTML } from 'linkedom'
+import { breathe, collect } from '../breathe.ts'
 import { isSensible } from '../content/nesting.ts'
 import { safeUrl } from '../content/nodes.ts'
 import { countWords, escapeHtml } from '../content/text.ts'
-import { type ParsedArticle, type ParsedFeed, parseFeed, shortTitle } from './parse.ts'
+import {
+  type OpenFeed,
+  openFeed,
+  type ParsedArticle,
+  type ParsedFeed,
+  shortTitle,
+} from './parse.ts'
 import { isChannel, parseChannel } from './telegram.ts'
 
 /** Behind the address of a page this means: there is no feed, read the links on the page itself. It never leaves the app. */
@@ -11,7 +18,19 @@ export const isPage = (url: string) => url.endsWith(pageMark)
 
 /** Reads whatever is behind the address of a subscription. */
 export function readFeed(text: string, url: string, now?: number): ParsedFeed {
-  if (!isPage(url)) return parseFeed(text, url, now)
+  const feed = open(text, url, now)
+  return { ...feed, articles: [...feed.articles] }
+}
+
+/** The same for work in the background, which lets others have their turn. */
+export async function readCalmly(text: string, url: string, now: number): Promise<ParsedFeed> {
+  await breathe()
+  const feed = open(text, url, now)
+  return { ...feed, articles: await collect(feed.articles) }
+}
+
+function open(text: string, url: string, now?: number): OpenFeed {
+  if (!isPage(url)) return openFeed(text, url, now)
   const address = url.slice(0, -pageMark.length)
   return (isChannel(address) ? parseChannel : parsePage)(text, address, now)
 }

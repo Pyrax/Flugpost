@@ -1,7 +1,7 @@
 import { Parser } from 'htmlparser2'
 import { safeUrl } from '../content/nodes.ts'
 import { UserError } from '../context.ts'
-import { type Http, isAtHome } from '../http.ts'
+import { type Http, isAtHome, wantsFeed } from '../http.ts'
 import { catalog } from './catalog.ts'
 import { isPage, pageMark, parsePage, readFeed } from './page.ts'
 import { hostOf, type ParsedFeed, parseFeed } from './parse.ts'
@@ -49,19 +49,24 @@ export function completeUrl(input: string): string | undefined {
 export async function discover(input: string, http: Http): Promise<FeedCandidate[]> {
   const url = completeUrl(input)
   if (!url) return []
-  // Some large sites hide their feeds or refuse everything but browsers. The catalog knows theirs.
-  const site = siteOf(url)
-  const known = catalog.filter((feed) => siteOf(feed.url) === site).map((feed) => feed.url)
   if (isPage(url)) return [describe(url, readFeed((await http(url)).text, url))]
+  const site = siteOf(url)
   const source = sourceOf(url)
-  const page = await http(url).catch((error) => {
+  // Some large sites hide their feeds or refuse everything but browsers. The catalog knows theirs. But the blog of a
+  // service is no answer to a link to something else there.
+  const known = source
+    ? []
+    : catalog.filter((feed) => siteOf(feed.url) === site).map((feed) => feed.url)
+  const page = await http(url, { headers: wantsFeed(url) }).catch((error) => {
     if (known.length === 0 && !source) throw error
     return { ok: false, text: '', url }
   })
   const direct = page.ok ? attempt(page.text, page.url) : undefined
   if (direct) return [describe(page.url, direct)]
-  // A short link such as boxd.it/1a2b shows its service only after it was followed.
-  const service = source ?? sourceOf(page.url)
+  // A short link such as boxd.it/1a2b shows its service only after it was followed. But many services lead their own
+  // front page to a longer address, and that still asks for the whole service.
+  const isShort = hostOf(page.url) !== hostOf(url)
+  const service = source ?? (isShort ? sourceOf(page.url) : undefined)
   const better = service ? await findAt(service, source ? url : page.url, http) : []
   if (better.length > 0) return better
 
@@ -99,7 +104,7 @@ async function visit(
   const found = await Promise.all(
     urls.slice(0, 8).map(async (candidate) => {
       try {
-        const response = await http(candidate)
+        const response = await http(candidate, { headers: wantsFeed(candidate) })
         if (!response.ok && response.status !== 404) refused = response.status
         const feed = response.ok ? attempt(response.text, response.url) : undefined
         return feed ? describe(candidate, feed) : undefined
@@ -156,7 +161,7 @@ export async function findAt(
     }))
   const url = known ?? completeUrl(text)
   if (!url) return []
-  const page = await http(url)
+  const page = await http(url, { headers: { ...wantsFeed(url), ...source.headers } })
   if (page.status === 403 || page.status === 429 || page.status >= 502)
     throw new UserError(problemAt(source, url, page.status))
   if (!page.ok) return []
@@ -168,10 +173,27 @@ export async function findAt(
     }
   }
   const feed = attempt(page.text, page.url)
+  if (feed?.articles.length === 0) await refuseOrganization(url, http)
   // Behind the link of a post, WordPress has the feed of its comments. Only feeds of articles name this namespace.
   const isComments = source.id === 'wordpress' && !page.text.includes('xmlns:slash=')
   if (feed && !isComments) return [describe(url, feed)]
-  return (await visit(linksOf(page, source), http)).feeds
+  const { feeds } = await visit(linksOf(page, source), http)
+  if (feeds.length === 0 && addressInside(source, page.text))
+    throw new UserError(
+      `${source.name} knows this name, but its feed does not answer right now. Try again in a few hours.`,
+    )
+  return feeds
+}
+
+/** GitHub has a feed for an organization too, but it stays empty. That of a person is only empty while they are quiet. */
+async function refuseOrganization(url: string, http: Http): Promise<void> {
+  const name = /^https:\/\/github\.com\/([^/]+)\.atom$/.exec(url)?.[1]
+  if (!name) return
+  const answer = await http(`https://api.github.com/users/${name}`).catch(() => undefined)
+  if (answer?.ok && /"type":\s*"Organization"/.test(answer.text))
+    throw new UserError(
+      'GitHub has no news of an organization. Instead, enter one of its projects, such as tauri-apps/tauri.',
+    )
 }
 
 function attempt(source: string, url: string): ParsedFeed | undefined {

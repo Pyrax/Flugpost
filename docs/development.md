@@ -31,6 +31,8 @@ apps/phone        Lynx with its own screens and a small Android app around them
 
 **One engine everywhere.** It is TypeScript without any dependency on a platform and works on SQLite. The server runs it, the desktop and the phone run it in the app, and the demo runs it in the browser. Each host only brings a database, a way to fetch and a few abilities such as writing files.
 
+**The engine has a thread of its own.** Reading a hundred feeds keeps a processor busy for a while, and the app has to answer every tap in the meantime. So the desktop app runs the engine in a worker ([`desktop-engine.ts`](../apps/web/src/client/desktop-engine.ts)), and [`apart.ts`](../packages/core/src/apart.ts) carries questions and answers between the two. Long work in the engine also calls [`breathe`](../packages/core/src/breathe.ts) between its steps, so that a question in between does not have to wait either.
+
 **One list of commands.** Everything the app can do is a [command](../packages/core/src/commands) with a description, an input and an effect (`read`, `write` or `danger`). The screens, the HTTP API, MCP, plugins and the assistant all use the same list, so a new command works everywhere at once.
 
 **Themes are layouts.** A theme in `apps/web/src/themes` decides how Home looks, not only its colors. The rest of the app is built from shared parts.

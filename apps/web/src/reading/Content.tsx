@@ -1,4 +1,4 @@
-import { linkCitations, readLink } from '@flugpost/app/content'
+import { guessLanguage, linkCitations, readLink } from '@flugpost/app/content'
 import { t } from '@flugpost/app/language'
 import { type Element, fromMarkdown, type Node, type Source } from '@flugpost/core'
 import { ExternalLink, Play } from 'lucide-react'
@@ -137,7 +137,7 @@ export function AiText({
     )
   }
   return (
-    <div className={small ? 'prose prose-small' : 'prose'}>
+    <div className={small ? 'prose prose-small' : 'prose'} lang={guessLanguage(text)}>
       {render(nodes, { trusted: false, link })}
     </div>
   )

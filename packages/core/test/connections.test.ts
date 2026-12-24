@@ -3,7 +3,7 @@ import { asGoogleChat, asHtml, asSlack, asTelegram, asText } from '../src/connec
 import { refusal } from '../src/connectors/request.ts'
 import { asMarkdown, said } from '../src/connectors/texts.ts'
 import { type HttpResponse, httpOver } from '../src/http.ts'
-import { rss, setup } from './setup.ts'
+import { rss, setup, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 const hook = 'https://hook.example/in'
@@ -25,7 +25,9 @@ async function connected(sends: object, connector = 'webhook', values: object = 
     test: false,
   })
   const got = (address = hook) =>
-    requests.filter(({ url }) => url === address).map(({ body }) => JSON.parse(body ?? '{}'))
+    requests
+      .filter(({ url }) => url.split('?')[0] === address)
+      .map(({ body }) => JSON.parse(body ?? '{}'))
   const work = async (minutes = 1) => {
     app.pass(minutes)
     await engine.tick()
@@ -98,6 +100,57 @@ test('keeps what is waiting, and sends it again when asked', async () => {
     lost: 0,
   })
   expect(app.got().at(-1)).toMatchObject({ title: 'One' })
+})
+
+test('does not add an article twice whose id at the service is unknown', async () => {
+  const values = { url: 'https://read.example', key: 'k' }
+  const app = await connected({ bookmarks: true }, 'readeck', values)
+  const api = `${values.url}/api/bookmarks`
+  app.pages[api] = '{}'
+  await app.client.call('feeds.add', { url: feed })
+  await app.work()
+  const id = await idOf(app, 'One')
+  await app.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await app.work()
+  await app.client.call('articles.note', { id, text: 'Later' })
+  await app.work()
+  expect(app.got(api)).toHaveLength(1)
+  expect((await app.client.call('connections.list', {}))[0]).toMatchObject({ waiting: 0, lost: 0 })
+})
+
+test('waits longer when Apprise could not reach everyone', async () => {
+  const url = 'https://apprise.example/notify/flugpost'
+  // At first Apprise itself is away. That reached nobody, so it does not count.
+  const answers = [502, 502, 424, 424, 424]
+  const tried: number[] = []
+  const app = await setup({ [feed]: rss('Alpha', [{ title: 'One' }]) }, {}, (address) => {
+    if (address !== url) return
+    tried.push((app.engine.system.now() - start) / 60_000)
+    const status = answers.shift() ?? 200
+    return Promise.resolve({ ok: status === 200, status, url, text: '', headers: new Headers() })
+  })
+  const { client, engine, pass } = app
+  await client.call('settings.update', { digests: { daily: false } })
+  await client.call('feeds.add', { url: feed })
+  const { id } = await client.call('connections.save', {
+    connector: 'apprise',
+    values: { url },
+    sends: { bookmarks: true, summaries: false, alerts: false, news: false },
+    test: false,
+  })
+  const wait = async (minutes: number) => {
+    for (let minute = 0; minute < minutes; minute++) {
+      pass(1)
+      await engine.tick()
+    }
+  }
+  await wait(1)
+  const { articles } = await client.call('articles.list', { view: 'all' })
+  await client.call('articles.mark', { ids: articles.map(({ id }) => id), bookmarked: true })
+  await wait(400)
+  expect(tried.map((time) => time - (tried[0] ?? 0))).toEqual([0, 2, 6, 18, 162])
+  expect((await client.call('connections.list', {}))[0]).toMatchObject({ waiting: 0, lost: 1 })
+  expect(await client.call('connections.retry', { id })).toMatchObject({ waiting: 0, lost: 0 })
 })
 
 test('sends a note that was written later', async () => {
@@ -229,6 +282,29 @@ test('tells colleagues which words come from an AI', () => {
   const mixed = asMarkdown({ ...outlet, ai: both, originalTitle: 'Shock' })
   expect(mixed).toContain('AI title. Original title: Shock')
   expect(asMarkdown({ ...outlet, ai: 'AI summary.' })).not.toContain('AI')
+})
+
+test('writes a file for every test, also after a person deleted the first one', async () => {
+  const files = new Map<string, string>()
+  const app = await setup({})
+  const { system } = app.engine
+  system.http = async (url, { method = 'GET', body = '' } = {}) => {
+    const name = decodeURIComponent(url.split('/vault/')[1] ?? '')
+    if (method === 'PUT') files.set(name, body)
+    const text = files.get(name)
+    const status = text === undefined ? 404 : 200
+    return { ok: status < 300, status, url, text: text ?? '', headers: new Headers() }
+  }
+  const { id } = await app.client.call('connections.save', {
+    connector: 'obsidian',
+    values: { url: 'http://127.0.0.1:27123', key: 'k', folder: 'News' },
+  })
+  expect([...files.keys()]).toEqual(['News/Flugpost is connected.md'])
+  files.clear()
+  for (const count of [1, 2, 3]) {
+    await app.client.call('connections.test', { id })
+    expect(files.size).toBe(count)
+  }
 })
 
 test('says why a service refused', () => {

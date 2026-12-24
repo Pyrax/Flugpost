@@ -1,0 +1,100 @@
+import { isKept } from './aside.ts'
+import type { System } from './context.ts'
+import { chunk, type Db, marks } from './db.ts'
+import { readSettings } from './settings.ts'
+import { traceDays } from './snapshot.ts'
+
+const day = 86_400_000
+
+/** Days that whoever keeps articles the longest wants them for. */
+export async function longestKeep(db: Db): Promise<number> {
+  const users = await db.all<{ user_id: string }>(
+    'SELECT DISTINCT user_id FROM subscriptions WHERE deleted = 0',
+  )
+  const days = await Promise.all(
+    users.map(async ({ user_id }) => (await readSettings(db, user_id)).keepDays || 36_500),
+  )
+  return Math.max(90, ...days)
+}
+
+/**
+ * Removes articles that everyone has read or left unread for a year, and feeds that nobody follows or has set aside.
+ * Bookmarks, notes and the newest articles of every feed stay.
+ */
+export async function prune(system: System): Promise<void> {
+  const { db, now } = system
+  const time = now()
+  const keep = `(ifnull(x.value, 90) + 0)`
+  const old = `SELECT a.n, a.id, a.published_at AS publishedAt, EXISTS
+      (SELECT 1 FROM subscriptions s WHERE s.feed_id = a.feed_id AND ${isKept('s')}) AS isFollowed FROM articles a
+    WHERE a.n > ? AND NOT EXISTS
+      (SELECT 1 FROM marks m WHERE m.article_id = a.id AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL))
+    AND NOT EXISTS (SELECT 1 FROM subscriptions s
+      LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
+      LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays'
+      WHERE s.feed_id = a.feed_id AND (${isKept('s')} OR s.updated_at > ? - ${day}) AND (${keep} = 0 OR a.published_at >
+        ? - ${day} * CASE WHEN ifnull(m.read, 0) = 1 OR ifnull(m.muted, 0) = 1 THEN ${keep} ELSE max(365, ${keep}) END
+        OR a.published_at >= ifnull((SELECT b.published_at FROM articles b WHERE b.feed_id = a.feed_id
+          ORDER BY b.published_at DESC LIMIT 1 OFFSET 9), 0)))
+    ORDER BY a.n LIMIT 500`
+  type Old = { n: number; id: string; publishedAt: number; isFollowed: number }
+  for (let last: Old | undefined, isDone = false; !isDone; ) {
+    const rows: Old[] = await db.all<Old>(old, [last?.n ?? 0, time, time])
+    for (const part of chunk(rows, 30)) {
+      const ids = part.map(({ id }) => id)
+      const list = marks(ids.length)
+      const followed = part.filter(({ isFollowed }) => isFollowed)
+      await db.batch([
+        ...followed.map(({ id, publishedAt }) => ({
+          sql: 'INSERT OR IGNORE INTO gone (id, published_at) VALUES (?, ?)',
+          params: [id, publishedAt],
+        })),
+        {
+          sql: `DELETE FROM articles_fts WHERE rowid IN (SELECT rowid FROM articles WHERE id IN (${list}))`,
+          params: ids,
+        },
+        { sql: `DELETE FROM articles WHERE id IN (${list})`, params: ids },
+      ])
+    }
+    last = rows.at(-1)
+    isDone = rows.length < 500
+  }
+  await db.run('DELETE FROM gone WHERE published_at < ?', [time - (await longestKeep(db)) * day])
+  await db.batch([
+    {
+      sql: `DELETE FROM feeds WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.feed_id = feeds.id)
+        AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id
+          AND (${isKept('s')} OR s.updated_at > ?))
+        AND NOT EXISTS (SELECT 1 FROM group_feeds g WHERE g.feed_id = feeds.id)`,
+      // Without a trace of the removal, a device that was away for long would bring the feed back.
+      params: [now() - traceDays * day],
+    },
+    // Its articles are gone, so someone who follows it again needs all of it.
+    {
+      sql: `UPDATE feeds SET etag = NULL, last_modified = NULL
+        WHERE NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND s.deleted = 0)`,
+    },
+    // Another device may have sent them before the feed brings the article here.
+    {
+      sql: `DELETE FROM ai_texts WHERE created_at < ? AND NOT EXISTS
+        (SELECT 1 FROM articles a WHERE a.id = ai_texts.article_id)`,
+      params: [now() - 14 * day],
+    },
+    {
+      sql: "DELETE FROM summaries WHERE created_at < CASE WHEN kind = 'visit' THEN ? WHEN deleted = 1 THEN ? END",
+      params: [now() - 30 * day, now() - traceDays * day],
+    },
+    { sql: 'DELETE FROM notices WHERE created_at < ?', params: [now() - 60 * day] },
+    // Folders keep theirs, so that a file is never written over by another one.
+    {
+      sql: "DELETE FROM deliveries WHERE target NOT LIKE 'folder:%' AND ifnull(sent_at, retry_at) < ?",
+      params: [now() - 60 * day],
+    },
+    {
+      sql: `DELETE FROM marks WHERE bookmarked_at IS NULL AND note IS NULL AND updated_at < ?
+        AND max(bookmark_changed_at, note_changed_at) < ? AND NOT EXISTS
+        (SELECT 1 FROM articles a WHERE a.id = marks.article_id)`,
+      params: [now() - 180 * day, now() - traceDays * day],
+    },
+  ])
+}

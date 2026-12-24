@@ -1,8 +1,8 @@
 import { htmlToText } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
 import { chunk, first, marks, type Statement } from '../db.ts'
-import { rewrittenStatements } from '../refresh.ts'
 import { readSpec } from '../rules.ts'
+import { rewrittenStatements } from '../rulings.ts'
 import { type AiChoices, readSettings, type Settings } from '../settings.ts'
 import { declined, noUse, readJson } from './answer.ts'
 import { askFor } from './ask.ts'
@@ -30,8 +30,15 @@ interface Job {
  * Tells whether there are answered alerts.
  */
 export async function readForPerson(context: Context, limit = 24): Promise<boolean> {
-  const answered = await answerAlerts(context)
+  let useless: UserError | undefined
+  const answered = await answerAlerts(context).catch((error) => {
+    // Only the alerts wait for a better answer. Titles and summaries go on.
+    if (!(error instanceof UserError && error.message === noUse)) throw error
+    useless = error
+    return false
+  })
   await improveTexts(context, limit)
+  if (useless) throw useless
   return answered
 }
 
@@ -44,8 +51,9 @@ async function answerAlerts(context: Context): Promise<boolean> {
     spec: string
     title: string
     excerpt: string
+    createdAt: number
   }>(
-    `SELECT n.id, n.rule_id AS ruleId, r.spec, a.title, a.excerpt FROM notices n JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id
+    `SELECT n.id, n.rule_id AS ruleId, r.spec, a.title, a.excerpt, n.created_at AS createdAt FROM notices n JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id
       JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' ORDER BY n.created_at LIMIT 60`,
     [userId],
   )
@@ -54,6 +62,7 @@ async function answerAlerts(context: Context): Promise<boolean> {
     (await modelFor(context, userId, 'decisions')) ?? (await modelFor(context, userId, 'texts'))
   const hasAi = Boolean(model)
   if (model && !(await hasBudget(context, userId, model))) return false
+  let isUseless = false
   for (const [ruleId, notices] of Map.groupBy(waiting, (notice) => notice.ruleId)) {
     const spec = readSpec(notices[0]?.spec ?? '{}')
     if (!spec) continue
@@ -67,14 +76,18 @@ async function answerAlerts(context: Context): Promise<boolean> {
       : // Without an AI, the keywords decide alone. A rule without keywords would match everything, so it stays silent.
         new Map(notices.map(({ id }) => [id, spec.terms.length > 0 ? 1 : 0]))
     if (model && answers.size === 0 && (await hasBudget(context, userId, model))) {
-      // The same question would most likely fail and cost again every minute.
-      await db.batch(
-        notices.map(({ id }) => ({
+      // One bad answer can be chance. After an hour, the same question would most likely fail and cost again.
+      const old = notices.filter(({ createdAt }) => createdAt < now() - 3_600_000)
+      await store(
+        db,
+        old.map(({ id }) => ({
           sql: "UPDATE notices SET status = 'rejected' WHERE id = ?",
           params: [id],
         })),
       )
-      throw new UserError(noUse)
+      // The other alerts do not wait for this one.
+      isUseless = true
+      continue
     }
     const sent = await first<{ count: number }>(
       db,
@@ -94,6 +107,7 @@ async function answerAlerts(context: Context): Promise<boolean> {
     )
   }
   changed('notices')
+  if (isUseless) throw new UserError(noUse)
   return true
 }
 

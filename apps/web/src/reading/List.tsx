@@ -1,5 +1,5 @@
 import { queries, useArticles, useData, useMarks, useRun } from '@flugpost/app/data'
-import { dayName, plural, t } from '@flugpost/app/language'
+import { dayName, t } from '@flugpost/app/language'
 import {
   inputOf,
   onlyUnread,
@@ -11,12 +11,16 @@ import {
 import { plainRow } from '@flugpost/app/settings'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow, Settings } from '@flugpost/core'
-import { ArrowUp, CheckCheck, PanelLeft, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { CheckCheck, PanelLeft, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react'
 import { cameBack, navigate, type Route } from '../app/router.ts'
-import { IconButton, Loading, Menu, Problem, Segments, Spinner } from '../ui/index.tsx'
+import { IconButton, Loading, Problem, Segments, Spinner } from '../ui/index.tsx'
+import { Menu } from '../ui/menu.tsx'
+import { PullToRefresh } from './Pulls.tsx'
 import { Row } from './Row.tsx'
+import { Swipes } from './Swipes.tsx'
 import { shown } from './shown.ts'
+import { Newer } from './trouble.tsx'
 
 export const treeOpen = store(true, 'tree')
 /** Which parts of an article a list shows, and in which order. */
@@ -210,22 +214,21 @@ export function ArticleList({
         </div>
       )}
       <div ref={scroller} className="pane-scroll relative">
-        {newer > 0 && (
-          <div className="sticky top-2 z-2 grid h-0 justify-items-center">
-            <button
-              type="button"
-              className="button button-solid button-small h-8 shadow-lg"
-              onClick={() => {
-                scroller.current?.scrollTo({ top: 0 })
-                void queries.resetQueries({ queryKey: ['articles.list', input] })
-                void queries.resetQueries({ queryKey: ['head', input] })
-              }}
-            >
-              <ArrowUp className="size-4" />
-              {plural(newer, '{n} new article', '{n} new articles')}
-            </button>
-          </div>
-        )}
+        <Swipes articles={articles} />
+        <div className="sticky top-2 z-2 grid h-0 justify-items-center">
+          <PullToRefresh
+            box={() => scroller.current}
+            feed={route.view === 'feed' ? route.id : undefined}
+          />
+          <Newer
+            count={newer}
+            onShow={() => {
+              scroller.current?.scrollTo({ top: 0 })
+              void queries.resetQueries({ queryKey: ['articles.list', input] })
+              void queries.resetQueries({ queryKey: ['head', input] })
+            }}
+          />
+        </div>
         {list.isPending && !isIdle ? (
           <Loading />
         ) : list.isError ? (

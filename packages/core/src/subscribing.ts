@@ -1,0 +1,82 @@
+import { type Context, UserError } from './context.ts'
+import { chunk, marks, type Statement } from './db.ts'
+import { completeUrl } from './feed/discover.ts'
+import { feedId, hostOf } from './feed/parse.ts'
+import { markOldRead } from './refresh.ts'
+import { addedTime } from './snapshot.ts'
+
+export interface NewFeed {
+  url: string
+  title?: string
+  /** What this person calls the feed, instead of its own title. */
+  name?: string
+  siteUrl?: string
+  folderId?: string | null
+}
+
+export async function subscribe(context: Context, feed: NewFeed) {
+  const url = completeUrl(feed.url)
+  if (!url) throw new UserError('This is not a valid web address.')
+  const added = await subscribeAll(context, [feed])
+  return { id: feedId(url), isNew: added.length > 0 }
+}
+
+/** Follows many feeds in one go. Returns those that were not in the list yet, by their ids. */
+export async function subscribeAll(context: Context, feeds: NewFeed[]): Promise<string[]> {
+  const { db, userId, now } = context
+  const wanted = new Map<string, NewFeed>()
+  for (const feed of feeds) {
+    const url = completeUrl(feed.url)
+    if (url) wanted.set(feedId(url), { ...feed, url })
+  }
+  for (const ids of chunk([...wanted.keys()])) {
+    const known = await db.all<{ id: string }>(
+      `SELECT feed_id AS id FROM subscriptions WHERE user_id = ? AND deleted = 0 AND feed_id IN (${marks(ids.length)})`,
+      [userId, ...ids],
+    )
+    for (const { id } of known) wanted.delete(id)
+  }
+  const time = now()
+  const statements = [...wanted].flatMap(([id, feed]) => statementsFor(userId, id, feed, time))
+  for (const part of chunk(statements, 60)) await db.batch(part)
+  return [...wanted.keys()]
+}
+
+function statementsFor(userId: string, id: string, feed: NewFeed, time: number): Statement[] {
+  const title = feed.title?.trim() || hostOf(feed.url)
+  return [
+    {
+      sql: 'INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) VALUES (?, ?, ?, ?, ?)',
+      params: [id, feed.url, feed.url, feed.siteUrl ?? null, title],
+    },
+    {
+      // When it was followed before, this beats what it had then. But it is only a choice when that was one.
+      sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at, added_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
+        folder_changed_at = iif(folder_changed_at < 1e12, folder_changed_at + 1, excluded.updated_at),
+        title = excluded.title, title_changed_at = iif(title_changed_at < 1e12, title_changed_at + 1, excluded.updated_at),
+        added_at = excluded.added_at, updated_at = excluded.updated_at, deleted = 0`,
+      params: [
+        userId,
+        id,
+        feed.folderId ?? null,
+        feed.folderId ? addedTime(time) : 0,
+        feed.name ?? null,
+        feed.name ? addedTime(time) : 0,
+        time,
+        time,
+      ],
+    },
+  ]
+}
+
+/** On a server, others may have followed a feed for long. What it brought them is not all new for this person. */
+export async function startCalmly(context: Context, ids: string[]): Promise<void> {
+  for (const part of chunk(ids)) {
+    const visited = await context.db.all<{ id: string }>(
+      `SELECT id FROM feeds WHERE fetched_at IS NOT NULL AND id IN (${marks(part.length)})`,
+      part,
+    )
+    for (const { id } of visited) await markOldRead(context, id, context.userId)
+  }
+}

@@ -12,7 +12,7 @@ const isAlone = ({ view }: Route) =>
 const pieces = [
   {
     name: 'ship',
-    far: () => document.querySelector<Styled>('.main .airship'),
+    far: () => document.querySelector<HTMLElement>('.main .airship'),
     near: '.airship-near',
   },
   {
@@ -21,7 +21,6 @@ const pieces = [
     near: '.reader-body > :not(.reader-text) .photo, .reader-body > .photo',
   },
 ]
-type Styled = HTMLElement | SVGElement
 
 /** The photo of a story where it was tapped, when it is on the screen. Behind a window, it is what the window shows. */
 function photoOf(route: Route): HTMLElement | undefined {
@@ -36,17 +35,22 @@ function photoOf(route: Route): HTMLElement | undefined {
 }
 
 /** What flies: from a story into its article, and back to the same place. */
-function find(route: Route, isNear: boolean): { name: string; element: Styled } | undefined {
+function find(route: Route, isNear: boolean): { name: string; element: HTMLElement } | undefined {
   for (const { name, far, near } of pieces) {
-    const element = isNear ? document.querySelector<Styled>(near) : far(route)
+    const element = isNear ? document.querySelector<HTMLElement>(near) : far(route)
     if (element) return { name, element }
   }
   return undefined
 }
 
-/** The billboard below the airship may still carry the photo of another story. */
-const boardOf = (piece: { element: Styled } | undefined) =>
-  piece?.element.querySelector('svg image')?.getAttribute('href')
+/** What the page hides of it at the top and at the bottom. In flight, this comes out and goes away little by little. */
+function cutOf(element: HTMLElement | undefined): string {
+  const page = element?.closest('.home, .reader')?.getBoundingClientRect()
+  if (!element || !page) return 'inset(0)'
+  const { top, bottom, height } = element.getBoundingClientRect()
+  const part = (hidden: number) => `${((Math.max(0, hidden) / height) * 100).toFixed(2)}%`
+  return `inset(${part(page.top - top)} 0 ${part(bottom - page.bottom)})`
+}
 
 let latest = 0
 
@@ -73,14 +77,15 @@ async function move(client: Client, before: Route, after: Route, show: () => voi
   const from = find(story, !isOpening)
   from?.element.style.setProperty('view-transition-name', from.name)
   let to: ReturnType<typeof find>
-  const board = boardOf(from)
-  document.documentElement.toggleAttribute('data-returns', !isOpening)
+  const root = document.documentElement
+  root.toggleAttribute('data-returns', !isOpening)
+  root.style.setProperty('--cut-from', cutOf(from?.element))
   const transition = document.startViewTransition(() => {
     from?.element.style.removeProperty('view-transition-name')
     flushSync(show)
     to = from && find(story, isOpening)
     to?.element.style.setProperty('view-transition-name', to.name)
-    document.documentElement.toggleAttribute('data-changes', board !== boardOf(to))
+    root.style.setProperty('--cut-to', cutOf(to?.element))
   })
   await transition.finished.catch(() => {})
   to?.element.style.removeProperty('view-transition-name')

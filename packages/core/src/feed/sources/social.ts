@@ -148,12 +148,15 @@ export const social: FeedSource[] = [
     id: 'discourse',
     name: 'Discourse',
     group: 'Social',
-    about: 'New topics in a forum or in one of its categories',
-    label: 'Address of the forum or the category',
+    about: 'New topics in a forum, in one of its categories or with a tag',
+    label: 'Address of the forum, the category or the tag',
     example: 'https://meta.discourse.org',
     rules: [
-      [/^(?:https?:\/\/)?([^/]+\/c\/[^\s?#]+?)\/?(?:l\/\w+)?(?:[?#].*)?$/, 'https://$1.rss'],
-      [/^(?:https?:\/\/)?([^/\s]+)/, 'https://$1/latest.rss'],
+      [
+        /^(?:https?:\/\/)?([^/]+\/(?:c|tag)\/[^\s?#]+?)\/?(?:l\/\w+)?(?:[?#].*)?$/i,
+        'https://$1.rss',
+      ],
+      [/^(?:https?:\/\/)?([^/\s?#]+\.[^/\s?#]+)/i, 'https://$1/latest.rss'],
     ],
   },
 ]

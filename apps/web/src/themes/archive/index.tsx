@@ -38,35 +38,39 @@ const Scene: ThemeModule['Scene'] = ({ view, reading }) => {
   const calm = view !== 'home' || reading
   return (
     <div className="scene" aria-hidden="true" data-calm={calm}>
-      <div className="hall" ref={hall}>
-        <div className="hall-room">
-          {Array.from({ length: bays }, (_, bay) => {
-            const at = (side: number, row: number) =>
-              photos.length > 0 ? photos[(bay * 4 + side * 2 + row + 1) % photos.length] : undefined
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: bays never change their place
-              <div key={bay} className="bay" style={{ '--bay': bay } as React.CSSProperties}>
-                {[0, 1].map((side) => (
-                  <div key={side} className={side ? 'wall wall-right' : 'wall wall-left'}>
-                    {[0, 1].map((row) => (
-                      <span key={row} className="frame">
-                        <Photo src={at(side, row)} />
-                      </span>
-                    ))}
-                    {bay < 6 && (
-                      <span className="frame mirror">
-                        <Photo src={at(side, 1)} />
-                      </span>
-                    )}
-                  </div>
-                ))}
-                <div className="lamp" />
-                <div className="lamp shine" />
-              </div>
-            )
-          })}
+      <div className="hall-light">
+        <div className="hall" ref={hall}>
+          <div className="hall-room">
+            {Array.from({ length: bays }, (_, bay) => {
+              const at = (side: number, row: number) =>
+                photos.length > 0
+                  ? photos[(bay * 4 + side * 2 + row + 1) % photos.length]
+                  : undefined
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: bays never change their place
+                <div key={bay} className="bay" style={{ '--bay': bay } as React.CSSProperties}>
+                  {[0, 1].map((side) => (
+                    <div key={side} className={side ? 'wall wall-right' : 'wall wall-left'}>
+                      {[0, 1].map((row) => (
+                        <span key={row} className="frame">
+                          <Photo src={at(side, row)} />
+                        </span>
+                      ))}
+                      {bay < 6 && (
+                        <span className="frame mirror">
+                          <Photo src={at(side, 1)} />
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                  <div className="lamp" />
+                  <div className="lamp shine" />
+                </div>
+              )
+            })}
+          </div>
+          <div className="hall-end" />
         </div>
-        <div className="hall-end" />
       </div>
     </div>
   )
