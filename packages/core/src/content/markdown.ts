@@ -1,6 +1,6 @@
 import { marked } from 'marked'
 import { type Element, isBlock, type Node, parseContent } from './nodes.ts'
-import { excerpt } from './text.ts'
+import { excerpt, inLine } from './text.ts'
 
 /** Turns the safe node tree of an article into Markdown. */
 export const toMarkdown = (nodes: Node[]): string =>
@@ -78,7 +78,7 @@ function inline(node: Node): string {
     return `\`${plain(children)
       .replace(/`/g, "'")
       .replace(/^(?=\$?=)/, ' ')}\``
-  const text = children.map(inline).join('')
+  const text = (tag === 'mfrac' ? inLine(node) : children).map(inline).join('')
   if (!text.trim()) return text
   if (tag === 'a') return node.href ? `[${text.trim()}](${address(node.href)})` : text
   const mark = { strong: '**', em: '*', s: '~~', mark: '==' }[tag as string]
