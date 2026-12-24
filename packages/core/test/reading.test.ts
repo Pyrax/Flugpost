@@ -756,6 +756,30 @@ test('never hides or removes what someone keeps, and keeps unread articles for a
   expect(await titles()).toHaveLength(left.length + 1)
 })
 
+test('unread articles stay for a year, or as long as someone wants, but not shorter than read ones', async () => {
+  const feed = 'https://many.example/rss'
+  const ages = [100, 200, 300, 400]
+  const newest = Array.from({ length: 10 }, (_, n) => ({ title: `New ${n}` }))
+  const { client, engine } = await setup({
+    [feed]: rss('Many', [...newest, ...ages.map((days) => ({ title: `${days}`, age: days * 24 }))]),
+  })
+  await client.call('feeds.add', { url: feed })
+  // What a new feed brings along from earlier counts as read.
+  const { articles } = await client.call('articles.list', { limit: 200 })
+  await client.call('articles.mark', { ids: articles.map(({ id }) => id), read: false })
+  const left = async (keep: { keepDays?: number; keepUnreadDays?: number }) => {
+    await client.call('settings.update', keep)
+    await engine.prune()
+    const { articles } = await client.call('articles.list', { limit: 200 })
+    return articles.map(({ title }) => title).filter((title) => !title.startsWith('New'))
+  }
+  expect(await left({ keepUnreadDays: 0 })).toEqual(['100', '200', '300', '400'])
+  expect(await left({ keepUnreadDays: 365 })).toEqual(['100', '200', '300'])
+  expect(await left({ keepDays: 250, keepUnreadDays: 30 })).toEqual(['100', '200'])
+  expect(await left({ keepDays: 14, keepUnreadDays: 150 })).toEqual(['100'])
+  expect(await left({ keepUnreadDays: 30 })).toEqual([])
+})
+
 test('searches in texts and outlets, with exceptions and filters', async () => {
   const { client } = await setup({
     [alpha]: rss('Alpha News', [
