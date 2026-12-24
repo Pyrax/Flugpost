@@ -1,11 +1,35 @@
 import { t } from '@flugpost/app/language'
 import { type Client, type EngineEvent, UserError } from '@flugpost/core'
 import { forgetFolder } from '../app/folder.ts'
+import { isTouch } from '../app/platform.ts'
+import { listenTo, type News } from './events.ts'
 
 class SignedOut extends Error {}
 
 /** Marks made without a connection wait here and are sent when it is back. */
 const waitingKey = 'flugpost:waiting'
+
+/** Who is signed in on this browser, for all its windows. */
+export const personKey = 'flugpost:person'
+
+/** Hears from the server, through one connection for all tabs where the browser can share it. */
+function listen(base: string, tell: (news: News) => void): () => void {
+  // Hardly anyone has six tabs of it on a phone, so there each one keeps its own.
+  if (!window.SharedWorker || isTouch()) return listenTo(base, tell)
+  const worker = new SharedWorker(new URL('./events-worker.ts', import.meta.url), {
+    type: 'module',
+    // Someone else who signs in here must not hear from the connection of the person before.
+    name: localStorage.getItem(personKey) ?? '',
+  })
+  let stop = () => worker.port.close()
+  // Without a connection, its file may be missing.
+  worker.onerror = () => {
+    stop = listenTo(base, tell)
+  }
+  worker.port.onmessage = ({ data }: MessageEvent<News>) => tell(data)
+  worker.port.postMessage(new URL(base, location.href).href)
+  return () => stop()
+}
 
 /** Talks to a Flugpost server. Reading works without a connection from what was loaded before. */
 export function httpClient(base: string, onSignedOut: () => void): Client {
@@ -13,43 +37,28 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
   const tell = (event: EngineEvent) => {
     for (const listener of listeners) listener(event)
   }
-  let source: EventSource | undefined
-
-  const listen = () => {
-    source?.close()
-    source = new EventSource(`${base}/events`)
-    let wasOpen = false
-    source.onopen = () => {
+  let stop: (() => void) | undefined
+  let isBehind = false
+  const hear = (news: News) => {
+    if (news === 'refused') return signedOut()
+    if (news === 'broken') isBehind = true
+    else if (news !== 'open') {
+      tell(news)
+    } else {
       // Whatever happened while the connection was gone is loaded again.
-      if (wasOpen)
+      if (isBehind)
         tell({
           type: 'changed',
           topics: ['articles', 'feeds', 'notices', 'summaries', 'settings', 'chats', 'ai'],
         })
-      wasOpen = true
+      isBehind = false
       void sendWaiting()
     }
-    source.onerror = () => {
-      // The browser tries again on its own, unless the server refused. Then this window was signed out elsewhere.
-      if (source?.readyState !== EventSource.CLOSED) return
-      source = undefined
-      setTimeout(async () => {
-        const isRefused = await fetch(`${base}/door`)
-          .then((response) => response.json())
-          .then(
-            ({ signedIn }) => !signedIn,
-            () => false,
-          )
-        if (isRefused) signedOut()
-        else if (!source && listeners.size > 0) listen()
-      }, 3000)
-    }
-    source.onmessage = ({ data }) => tell(JSON.parse(data))
   }
 
   const signedOut = () => {
-    source?.close()
-    source = undefined
+    stop?.()
+    stop = undefined
     // Only marks that still wait are kept, for the same person.
     void forgetReading()
     onSignedOut()
@@ -125,7 +134,7 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     },
     subscribe(listener) {
       listeners.add(listener)
-      if (!source) listen()
+      stop ??= listen(base, hear)
       return () => {
         listeners.delete(listener)
       }

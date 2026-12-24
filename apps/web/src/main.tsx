@@ -9,7 +9,7 @@ import { App } from './app/App.tsx'
 import { setPlatform, web } from './app/platform.ts'
 import { shell } from './app/shell.ts'
 import { applyLook, look } from './app/theme.ts'
-import { forgetPerson, httpClient } from './client/http.ts'
+import { forgetPerson, httpClient, personKey } from './client/http.ts'
 import { loadTheme } from './themes/index.ts'
 import { Loading, Problem } from './ui/index.tsx'
 import { Toasts } from './ui/Toasts.tsx'
@@ -41,8 +41,6 @@ function Local({ start }: { start: () => Promise<Client> }) {
   return client ? <Ready client={client} /> : <Loading />
 }
 
-/** Who is signed in on this browser, for all its windows. */
-const personKey = 'flugpost:person'
 // Someone signed out or in as someone else in another window of this browser.
 addEventListener('storage', ({ key, oldValue }) => {
   if (key === personKey && oldValue !== null) location.reload()
