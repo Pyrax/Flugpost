@@ -1,4 +1,4 @@
-import { escapeText } from '../content/markdown.ts'
+import { escapeSigns } from '../content/markdown.ts'
 import { type Context, UserError } from '../context.ts'
 import { asText, escapeMarkup, withoutHeadings } from './formats.ts'
 import { answerOf, ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
@@ -447,7 +447,7 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
     fields: [{ ...url, placeholder: 'https://memos.example.org' }, key],
     async send(context, { url = '', key }, item) {
       const tags = item.tags.map((tag) => `#${tag.trim().replace(/[\s,]+/g, '-')}`).join(' ')
-      const text = `# ${escapeText(item.title)}\n\n${asMarkdown(item)}`
+      const text = `# ${escapeSigns(item.title)}\n\n${asMarkdown(item)}`
       // Every page of Memos answers with success, also to things that are sent there. It never lives below a path.
       const { origin } = new URL(at(url, ''))
       const headers = bearer(key)

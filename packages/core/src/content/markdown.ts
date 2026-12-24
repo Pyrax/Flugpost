@@ -21,7 +21,7 @@ function block(node: Node): string {
     case 'h2':
     case 'h3':
     case 'h4':
-      return `${'#'.repeat(Number(tag[1]))} ${line(children)}`
+      return `${'#'.repeat(Number(tag[1]))} ${oneLine(children)}`
     case 'ul':
     case 'ol':
       return list(node, 0)
@@ -53,16 +53,19 @@ function block(node: Node): string {
 /** Quotes and list items hold either text or whole paragraphs. */
 const mixed = (nodes: Node[]) => (nodes.some(isBlock) ? paragraphs(nodes) : line(nodes))
 
-const line = (nodes: Node[]) =>
-  escapeStart(
-    nodes
-      .map(inline)
-      .join('')
-      // Two spaces before the end of a line are its break.
-      .replace(/[ \t]+(?!\n)/g, ' ')
-      .replace(/\n /g, '\n')
-      .trim(),
-  )
+const line = (nodes: Node[]) => escapeStart(words(nodes))
+
+const words = (nodes: Node[]) =>
+  nodes
+    .map(inline)
+    .join('')
+    // Two spaces before the end of a line are its break.
+    .replace(/[ \t]+(?!\n)/g, ' ')
+    .replace(/\n /g, '\n')
+    .trim()
+
+/** A heading or a cell is one line, whatever is in it. No list can begin in there. */
+const oneLine = (nodes: Node[]) => words(nodes).replace(/\s+/g, ' ')
 
 function inline(node: Node): string {
   if (typeof node === 'string') return escapeSigns(node.replace(/\s+/g, ' '))
@@ -117,8 +120,7 @@ function table(node: Element): string {
   return [show(head), `|${' --- |'.repeat(width)}`, ...body.map(show)].join('\n')
 }
 
-/** A cell is one line, whatever is in it. */
-const inCell = (nodes: Node[]) => line(apart(nodes)).replace(/\s+/g, ' ').replace(/\|/g, '\\|')
+const inCell = (nodes: Node[]) => oneLine(apart(nodes)).replace(/\|/g, '\\|')
 
 /** Keeps the words of two paragraphs or items apart where both have to stand in one line. */
 const apart = (nodes: Node[]): Node[] =>
@@ -168,7 +170,8 @@ export function firstLine(markdown: string): string {
 /** Escapes only what would change the look, so the files stay pleasant to read. */
 export const escapeText = (text: string) => escapeStart(escapeSigns(text))
 
-const escapeSigns = (text: string) =>
+/** The same for a text that does not begin a line, such as a title behind its #. */
+export const escapeSigns = (text: string) =>
   text
     .replace(/([\\`*_[\]])/g, '\\$1')
     .replace(/(\w)\\_(\w)/g, '$1_$2')

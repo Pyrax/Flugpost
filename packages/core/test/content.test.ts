@@ -71,6 +71,7 @@ test('escapes numbers only where they would begin a list, and so that nobody see
     1\\) - one"
   `)
   expect(toText(fromMarkdown(markdown))).toBe(toText(parseContent(html)))
+  expect(toMarkdown(parseContent('<h2>2. Bundesliga<br>today</h2>'))).toBe('## 2. Bundesliga today')
 })
 
 test('loses nothing in quotes, lists and tables', () => {

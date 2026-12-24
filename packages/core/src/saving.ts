@@ -2,7 +2,7 @@ import type { MarkdownFile } from './careful.ts'
 import { type Article, articleCommands, wholeArticle } from './commands/articles.ts'
 import { paragraphs } from './connectors/texts.ts'
 import type { Item } from './connectors/types.ts'
-import { escapeText, firstLine, toMarkdown } from './content/markdown.ts'
+import { escapeSigns, escapeText, firstLine, toMarkdown } from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
@@ -113,7 +113,7 @@ export async function articleItem(
       otherPath: `${name} (${cut(fileName(feedTitle), 60)}, ${isMail(id) ? id.slice(-4) : id.slice(0, 4)}).md`,
       content: `${paragraphs(
         front,
-        `# ${escapeText(title)}`,
+        `# ${escapeSigns(title)}`,
         url ? `[${escapeText(feedTitle)}](${url})` : escapeText(feedTitle),
         noteText && `## Note\n\n${noteText}`,
         noteText && '## Article',
@@ -168,7 +168,7 @@ export async function summaryItem(
     file: {
       path: `${name}.md`,
       otherPath: `${name} (${kind}).md`,
-      content: `${paragraphs(front, `# ${escapeText(title)}`, body)}\n`,
+      content: `${paragraphs(front, `# ${escapeSigns(title)}`, body)}\n`,
       source: { kind: 'summary', id },
     },
   }
