@@ -88,15 +88,13 @@ addEventListener('popstate', arrive)
 addEventListener('hashchange', arrive)
 
 /** A link to the page that is open already leads back to its top. */
-addEventListener('click', ({ target }) => {
+addEventListener('click', (event) => {
+  const { target, ctrlKey, metaKey, shiftKey } = event
   const link = target instanceof Element && target.closest('a')
   if (!link || link.getAttribute('href') !== pathOf(current)) return
-  for (const box of document.querySelectorAll('.home, .page, .pane-scroll')) {
-    if (box.contains(link) || !box.checkVisibility()) continue
-    // From far below, only the end of the way is a movement, or it would take more than a second.
-    if (box.scrollTop > 2 * box.clientHeight) box.scrollTop = box.clientHeight
-    box.scrollTo({ top: 0, behavior: 'smooth' })
-  }
+  if (!ctrlKey && !metaKey && !shiftKey) event.preventDefault()
+  for (const box of document.querySelectorAll('.home, .page, .pane-scroll'))
+    if (!box.contains(link) && box.checkVisibility()) box.scrollTo({ top: 0, behavior: 'smooth' })
 })
 
 /** From one article of a list to the next, the way back still leads to the list. */
@@ -126,7 +124,8 @@ export const leavePage = (id: string) => {
 
 export function navigate(route: Route, { replace = false } = {}): void {
   const path = pathOf(route)
-  if (path === location.hash) return
+  // Home has two addresses: at the start of the app it has none.
+  if (path === pathOf(current)) return
   entry = { step: entry.step + (replace ? 0 : 1) }
   isReturn = false
   if (replace) history.replaceState(entry, '', path)
