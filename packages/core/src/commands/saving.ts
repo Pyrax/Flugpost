@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { command, UserError } from '../context.ts'
+import { command } from '../context.ts'
 import { folderError } from '../deliver.ts'
-import { articleItem, filesSince, summaryItem } from '../saving.ts'
+import { filesSince, namedItem } from '../saving.ts'
 import { assertKnown } from './articles.ts'
 
 const note = command({
@@ -27,11 +27,7 @@ const get = command({
     'Get an article or a summary as a Markdown file with title, source, author, date and tags at the top',
   effect: 'read',
   input: z.object({ articleId: z.string().optional(), summaryId: z.string().optional() }),
-  async run(context, { articleId, summaryId }) {
-    if (articleId) return (await articleItem(context, articleId)).file
-    if (summaryId) return (await summaryItem(context, summaryId)).file
-    throw new UserError('Name an article or a summary.')
-  },
+  run: async (context, input) => (await namedItem(context, input)).file,
 })
 
 const changes = command({

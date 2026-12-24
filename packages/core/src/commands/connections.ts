@@ -2,9 +2,9 @@ import { z } from 'zod'
 import { complete as completeAddress } from '../address.ts'
 import { type Connection, readConnections, writeConnections } from '../connectors/connections.ts'
 import { connectorOf, connectors } from '../connectors/index.ts'
-import type { Field } from '../connectors/types.ts'
 import {
   type Connector,
+  type Field,
   groups,
   type Item,
   type Sends,
@@ -15,7 +15,7 @@ import {
 import { type Context, command, UserError } from '../context.ts'
 import { sendAgain, sendNow, stateOf } from '../deliver.ts'
 import { newId } from '../id.ts'
-import { articleItem, summaryItem } from '../saving.ts'
+import { namedItem } from '../saving.ts'
 
 const wish = (text: string) => z.boolean().optional().describe(text)
 /** What was not named stays as it was. */
@@ -286,15 +286,9 @@ const send = command({
     articleId: z.string().optional(),
     summaryId: z.string().optional(),
   }),
-  async run(context, { id, articleId, summaryId }) {
+  async run(context, { id, ...input }) {
     const connection = await find(context, id)
-    const item = articleId
-      ? await articleItem(context, articleId)
-      : summaryId
-        ? await summaryItem(context, summaryId)
-        : undefined
-    if (!item) throw new UserError('Name an article or a summary.')
-    await sendNow(context, connection, item)
+    await sendNow(context, connection, await namedItem(context, input))
     context.changed('connections')
     return { name: connection.name }
   },
