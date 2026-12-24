@@ -1,7 +1,8 @@
 import { t } from '@flugpost/app/language'
 import { dismiss, keepToast, leaveIn, toasts, undoLast } from '@flugpost/app/toast'
 import { TriangleAlert } from 'lucide-react'
-import { type CSSProperties, useLayoutEffect, useRef } from 'react'
+import { type CSSProperties, useEffect, useLayoutEffect, useRef } from 'react'
+import { pageBox } from '../app/router.ts'
 import { Spinner } from './index.tsx'
 
 /** The short messages at the bottom. Every theme gives them a ground of its own. */
@@ -24,6 +25,28 @@ export function Toasts() {
         animation.currentTime = Date.now() - at
     })
   }, [newest])
+  // An open window or menu blocks every click beside it. A click on a message above it would only close it.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const { clientX: x, clientY: y, target } = event
+      if (!(target instanceof HTMLDialogElement)) return
+      const button = [...(box.current?.querySelectorAll('button') ?? [])].find((button) => {
+        const { left, right, top, bottom } = button.getBoundingClientRect()
+        return x > left && x < right && y > top && y < bottom
+      })
+      if (!button) return
+      event.stopPropagation()
+      button.click()
+    }
+    addEventListener('click', onClick, { capture: true })
+    return () => removeEventListener('click', onClick, { capture: true })
+  }, [])
+  /** What had the focus before a button here. */
+  const before = useRef<Element>(null)
+  const giveBack = () => {
+    const last = before.current?.isConnected ? before.current : pageBox()
+    if (last instanceof HTMLElement) last.focus({ preventScroll: true })
+  }
   return (
     <div ref={box} popover="manual" className="toasts" role="status">
       {list.map(({ id, text, tone, undo, action, stay, isLeaving }) => (
@@ -49,7 +72,13 @@ export function Toasts() {
               <button
                 type="button"
                 className="toast-button"
-                onClick={() => {
+                onFocus={({ relatedTarget }) => {
+                  if (!box.current?.contains(relatedTarget)) before.current = relatedTarget
+                  keepToast(id)
+                }}
+                onBlur={() => leaveIn(id, 2500)}
+                onClick={({ currentTarget }) => {
+                  if (document.activeElement === currentTarget) giveBack()
                   if (undo) undoLast(id)
                   else dismiss(id)
                   action?.run()

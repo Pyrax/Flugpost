@@ -12,6 +12,13 @@
   }
 }
 
+/* The list is beside the text there, so nothing leads back to it. */
+@media (min-width: 820.02px) {
+  .back-phone {
+    display: none;
+  }
+}
+
 /* The list can be made wider with its edge, see ListEdge.tsx. The article keeps enough room to be read. */
 .list-edge {
   display: none;
@@ -50,6 +57,9 @@
     > .top {
       gap: 1rem;
     }
+    .tree-toggle {
+      display: none;
+    }
     .reading {
       grid-template-columns: clamp(16rem, 37.5%, 36rem) minmax(0, 1fr);
     }
@@ -59,13 +69,39 @@
         grid-template-columns: minmax(0, 1fr);
       }
       .split[data-open="false"] {
-        grid-template-columns: minmax(12rem, 0.4fr) minmax(0, 1fr);
+        grid-template-columns: minmax(13rem, 0.4fr) minmax(0, 1fr);
+      }
+      .split.settings[data-open="false"] {
+        grid-template-columns: minmax(9rem, 0.4fr) minmax(0, 1fr);
       }
       :is(.reading, .split)[data-open="true"] > .list,
       .reading[data-open="false"] > .article {
         display: none;
       }
+      :is(.reading, .split)[data-open="true"] .back-phone {
+        display: inline-flex;
+      }
     }
+    /* Beside the list, the lines of the newest summary would be too short in half a window. So it stands below. */
+    @media (max-width: 1000px) and (min-height: 700px) {
+      .split[data-open="false"]:not(.settings) {
+        grid-template: 16rem minmax(0, 1fr) / minmax(0, 1fr);
+        > .list {
+          border-block-end: 1px solid var(--line);
+        }
+      }
+    }
+  }
+}
+
+@media (min-width: 820.02px) and (max-width: 1080px) {
+  .top,
+  .nav {
+    gap: min(1rem, 16px);
+  }
+  /* With very large text, the last name would be cut off. */
+  .nav {
+    font-size: min(0.9688rem, 18px);
   }
 }
 
@@ -80,9 +116,9 @@
     }
   }
   @container top (max-width: 46rem) {
-    /* The menu above each list checks for new articles too. */
+    /* The menu above each list checks for new articles too, but Home has none. */
     :root .app > .top > .brand,
-    .tools > .check-all {
+    .app:not([data-kind="home"]) .tools > .check-all {
       display: none;
     }
     .nav {
@@ -91,19 +127,26 @@
   }
   @container top (max-width: 37rem) {
     /* What still does not fit fades out, and can be scrolled. */
-    .nav {
+    :root .app > .top > .nav {
       gap: 0.55rem;
-      margin-inline-end: -1rem;
-      padding-inline-end: 0.9rem;
-      scroll-padding-inline-end: 0.9rem;
+      margin-inline: -0.9rem -1rem;
+      padding-inline: 0.9rem;
+      scroll-padding-inline: 0.9rem;
       font-size: 0.875rem;
-      mask-image: linear-gradient(to left, transparent, #000 0.9rem);
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 0.9rem calc(100% - 0.9rem),
+        transparent
+      );
     }
     .tools {
       gap: 0;
     }
-    .tools .icon-button {
-      min-width: 2.25rem;
+    @media (pointer: fine) {
+      .tools .icon-button {
+        min-width: 2.25rem;
+      }
     }
   }
   @container top (max-width: 29.5rem) {
@@ -131,17 +174,6 @@
     .tools {
       margin-inline-start: 0;
     }
-  }
-}
-
-@media (min-width: 820.02px) and (max-width: 1080px) {
-  .top,
-  .nav {
-    gap: min(1rem, 16px);
-  }
-  /* With very large text, the last name would be cut off. */
-  .nav {
-    font-size: min(0.9688rem, 18px);
   }
 }
 

@@ -302,7 +302,9 @@ test('a rule does not bookmark again what was removed on another device', async 
   await laptop.client.call('articles.mark', { ids: [id], bookmarked: false })
   await laptop.sync()
   phone.pass(hour)
-  await phone.client.call('feeds.refresh', {})
+  // A visit to all feeds would look at the other devices, too.
+  const { feeds } = await phone.client.call('feeds.list', {})
+  for (const { id } of feeds) await phone.client.call('feeds.refresh', { id })
   expect(await stateOf(phone, id)).toMatchObject({ bookmarked: true })
   for (const one of [phone, laptop, phone]) await one.sync()
   for (const one of [laptop, phone])

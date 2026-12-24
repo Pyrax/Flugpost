@@ -49,10 +49,21 @@
 .reader-tools .button {
   font-weight: 500;
 }
-/* The keys j and k move here again and again, so its focus is a thin edge and no frame. */
+/* The keys j and k move here again and again, so its focus is a thin edge and no frame. It lies above the photo. */
 .reader:focus-visible {
   outline: none;
-  box-shadow: inset 3px 0 0 var(--accent);
+}
+[data-keys] .article:has(> .reader:focus-visible) {
+  position: relative;
+}
+[data-keys] .article:has(> .reader:focus-visible)::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--accent);
 }
 .reader-body {
   display: flex;
@@ -130,6 +141,7 @@
 /* Its button keeps its width when the word changes. */
 .tool-label {
   display: inline-grid;
+  text-align: start;
   > * {
     grid-area: 1 / 1;
   }
@@ -331,7 +343,6 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
   background: var(--panel);
   color: var(--ink);
   border-inline-start: 1px solid var(--line);
-  box-shadow: -18px 0 60px rgb(0 0 0 / 0.25);
 }
 
 @keyframes slide {

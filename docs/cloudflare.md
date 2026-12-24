@@ -1,6 +1,6 @@
 # Flugpost in your Cloudflare account
 
-Everything runs in an account that belongs to you. The free plan is enough for a family or a small team, and there is no server to look after.
+Everything runs in an account that belongs to you. The [free plan](#good-to-know) is enough for a family, and there is no server to look after.
 
 1. Click the button in the [README](../README.md#get-it). Cloudflare asks for access to GitHub and copies the project into your own account.
 2. Choose any word as `FLUGPOST_SETUP_CODE`.
@@ -30,7 +30,7 @@ Each person can save everything of theirs under Settings, Import and export. Tha
 ## Good to know
 
 - One [Durable Object](https://developers.cloudflare.com/durable-objects/) holds the database and checks the feeds, also when nobody has the page open. How soon new articles are there is explained under [Self-hosting](self-hosting.md#how-soon-new-articles-arrive).
-- The free plan is enough for about 300 feeds. With more, Flugpost checks each of them a little less often.
+- The free plan is enough for one person with about 250 busy feeds, or for three people with about 100 each. It allows [5 million rows read a day](https://developers.cloudflare.com/durable-objects/platform/pricing/), and most of them are read while somebody has Flugpost open. Above that, nobody reaches the server until midnight UTC. From about 300 feeds on, Flugpost checks each of them a little less often.
 - For email, set `SMTP_URL` and `MAIL_FROM` as [secrets](https://developers.cloudflare.com/workers/configuration/secrets/), for example with `pnpm dlx wrangler secret put SMTP_URL`. For your own address, set `FLUGPOST_URL`.
 - There is no disk, so Markdown files go to a [connected program](connectors.md) such as Notion or a webhook, or are fetched by a [script](markdown.md#a-script-that-fetches-files), not into a folder.
 - AI programs cannot run here. Use a service with an API key, such as Workers AI or a free model from OpenRouter.

@@ -94,7 +94,7 @@ async function keyFor(
 
 const minute = 60_000
 
-export async function syncIfDue(context: Context): Promise<void> {
+export async function syncIfDue(context: Context, pause = 5 * minute): Promise<void> {
   // Whoever said yes and then closed the screen with the code is waiting for this.
   const open = await readOpen(context)
   if (open?.code && context.now() < open.until)
@@ -102,7 +102,7 @@ export async function syncIfDue(context: Context): Promise<void> {
   if (!(await readPlace(context))) return
   const { at = 0, signedOut } = (await readProgress(context)) ?? {}
   // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
-  const every = signedOut ? 24 * 60 * minute : 5 * minute
+  const every = signedOut ? 24 * 60 * minute : pause
   // A time that lies ahead is from a clock that was wrong for a moment.
   if (Math.abs(context.now() - at) >= every) await syncNow(context)
 }

@@ -14,6 +14,7 @@ import { isAboutMail, isMailAddress, mailWindow } from '@flugpost/app/mail'
 import type { FeedCandidate } from '@flugpost/core'
 import { CircleAlert } from 'lucide-react'
 import { useCallback, useState } from 'react'
+import { smooth } from '../app/platform.ts'
 import { navigate } from '../app/router.ts'
 import { Button, cx, Dialog, Field } from '../ui/index.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
@@ -194,7 +195,7 @@ export function Found({
 }) {
   // The answer may come up below the edge of the screen, or behind the button of the first start.
   const answer = useCallback((element: HTMLElement | null) => {
-    element?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    element?.scrollIntoView({ block: 'nearest', behavior: smooth() })
   }, [])
   if (problem)
     return (

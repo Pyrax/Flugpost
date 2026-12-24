@@ -43,7 +43,8 @@ function period({ kind, startsAt, endsAt }: Summary): string {
 /** What kind a summary is, when, and how much went into it. The title of a day or a week is its date already. */
 export function factsOf(summary: Summary): string[] {
   const when = period(summary)
-  const plain = (text: string) => text.replace(/,/g, '')
+  // Some regions say December 24 and not 24 December.
+  const plain = (text: string) => text.replace(/,/g, '').split(' ').sort().join(' ')
   return [
     t(summaryNames[summary.kind]),
     ...(summary.kind === 'week' || plain(summary.title) === plain(when) ? [] : [when]),

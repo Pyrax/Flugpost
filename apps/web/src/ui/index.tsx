@@ -29,7 +29,7 @@ export function Button({
   look = 'line',
   small,
   busy,
-  disabled,
+  onClick,
   className,
   children,
   ...props
@@ -38,7 +38,9 @@ export function Button({
     <button
       type="button"
       aria-busy={busy || undefined}
-      disabled={busy || disabled}
+      // One that is `disabled` would lose the focus of the keyboard.
+      aria-disabled={busy || undefined}
+      onClick={busy ? (event) => event.preventDefault() : onClick}
       {...props}
       className={cx('button', `button-${look}`, small && 'button-small', className)}
     >
@@ -121,7 +123,7 @@ export function Problem({ error, retry }: { error: Error; retry?: () => void }) 
         )
       }
     >
-      {error.message}
+      {messageOf(error)}
     </Empty>
   )
 }
@@ -258,6 +260,15 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
   ]
 }
 
+/** Explains a field or a switch, and is read aloud with it. */
+const Hint = ({ id, children }: { id: string; children: ReactNode }) =>
+  children && (
+    <div id={`${id}-hint`} className="hint wrap-anywhere">
+      {children}
+    </div>
+  )
+const hintOf = (id: string, hint: ReactNode) => (hint ? `${id}-hint` : undefined)
+
 export function Switch({
   label,
   hint,
@@ -276,10 +287,11 @@ export function Switch({
     <div className="setting">
       <div className="max-w-full flex-1">
         <label htmlFor={id}>{label}</label>
-        {hint && <div className="hint wrap-anywhere">{hint}</div>}
+        <Hint id={id}>{hint}</Hint>
       </div>
       <input
         id={id}
+        aria-describedby={hintOf(id, hint)}
         type="checkbox"
         role="switch"
         className="switch"
@@ -310,10 +322,11 @@ export function Choice<Value extends string | number>({
       {/* Where little would be left for these words, the choice goes below them. */}
       <div className={cx('min-w-0 max-w-full flex-1', hint ? 'basis-40' : 'basis-28')}>
         <label htmlFor={id}>{label}</label>
-        {hint && <div className="hint wrap-anywhere">{hint}</div>}
+        <Hint id={id}>{hint}</Hint>
       </div>
       <Select
         id={id}
+        aria-describedby={hintOf(id, hint)}
         value={String(value)}
         onChange={(event) => {
           const found = options.find(([option]) => String(option) === event.target.value)
@@ -408,8 +421,8 @@ export function Field({
   return (
     <div className={cx('field', className)}>
       <label htmlFor={id}>{label}</label>
-      <input id={id} {...props} className="input" />
-      {hint && <div className="hint">{hint}</div>}
+      <input id={id} aria-describedby={hintOf(id, hint)} {...props} className="input" />
+      <Hint id={id}>{hint}</Hint>
     </div>
   )
 }
@@ -424,8 +437,8 @@ export function TextArea({
   return (
     <div className={cx('field', className)}>
       <label htmlFor={id}>{label}</label>
-      <textarea id={id} {...props} className="input" />
-      {hint && <div className="hint">{hint}</div>}
+      <textarea id={id} aria-describedby={hintOf(id, hint)} {...props} className="input" />
+      <Hint id={id}>{hint}</Hint>
     </div>
   )
 }

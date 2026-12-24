@@ -17,6 +17,10 @@ interface Large {
   height?: number
 }
 
+/** What was tapped. A key presses the link around a picture, and not the picture. */
+const pressed = ({ target, detail }: MouseEvent) =>
+  (detail === 0 && target instanceof HTMLAnchorElement && target.querySelector('img')) || target
+
 /** A picture of an article that someone tapped, unless it leads to another page or is only an icon. */
 function largeOf(target: EventTarget | null, photo: string | null): Large | undefined {
   if (!(target instanceof Element) || !target.closest('.reader-body')) return undefined
@@ -44,15 +48,35 @@ export function LargePicture({ photo }: { photo: string | null }) {
   useEffect(() => {
     const open = (event: MouseEvent) => {
       const { ctrlKey, metaKey, shiftKey } = event
-      const next = ctrlKey || metaKey || shiftKey ? undefined : largeOf(event.target, photo)
+      const next = ctrlKey || metaKey || shiftKey ? undefined : largeOf(pressed(event), photo)
       if (!next) return
       // The link around it would open the browser.
       event.preventDefault()
       event.stopPropagation()
       setPicture(next)
     }
-    addEventListener('click', open, true)
-    return () => removeEventListener('click', open, true)
+    // The keyboard and a screen reader find the pictures too, as soon as they are here.
+    const offer = (image: EventTarget | null) => {
+      const found =
+        image instanceof HTMLImageElement && !image.closest('a') && largeOf(image, photo)
+      if (!found) return
+      image.tabIndex = 0
+      image.role = 'button'
+      image.ariaLabel = [t('Show the picture large'), found.words].filter(Boolean).join(': ')
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || !(event.target instanceof HTMLImageElement)) return
+      // Otherwise the same key would press the button that closes the picture.
+      event.preventDefault()
+      event.target.click()
+    }
+    for (const image of document.querySelectorAll('.reader-body img')) offer(image)
+    const listeners = new AbortController()
+    const heard = { signal: listeners.signal, capture: true }
+    document.addEventListener('click', open, heard)
+    document.addEventListener('load', ({ target }) => offer(target), heard)
+    document.addEventListener('keydown', onKey, heard)
+    return () => listeners.abort()
   }, [photo])
   return picture && <Shown picture={picture} onClose={() => setPicture(undefined)} />
 }
