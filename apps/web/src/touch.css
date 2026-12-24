@@ -107,7 +107,7 @@
   padding-inline: 1.1rem;
   font-size: 0.875rem;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.2;
   transform: translateY(calc(var(--pull, 0) * -1px - 0.5rem));
 }
 .pull-up > svg {
@@ -184,5 +184,37 @@
   .menu-item {
     min-height: 3rem;
     gap: 0.9rem;
+  }
+  /*
+   * With every step, the text of the menu grows as well. At the bottom edge and with a size of its own, the button stays
+   * under the finger. After the first tap the rest steps aside, so that the article can be seen.
+   */
+  .menu-body:has(.menu-steps) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+  }
+  .menu-steps {
+    order: 1;
+    position: sticky;
+    bottom: 0;
+    height: calc(64px + var(--inset-bottom));
+    flex: none;
+    margin-top: 6px;
+    padding-bottom: var(--inset-bottom);
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: var(--raised);
+  }
+  .menu-steps:has(> :focus:not(:focus-visible)) {
+    border-color: transparent;
+  }
+  .menu-steps > button {
+    width: 48px;
+    height: 48px;
+  }
+  .menu-steps + hr,
+  .menu-body:has(.menu-steps > :focus:not(:focus-visible)) > :not(.menu-steps) {
+    display: none;
   }
 }
