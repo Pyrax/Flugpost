@@ -17,9 +17,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - id: tree
+        run: echo "key=$(git rev-parse HEAD:apps/desktop/src-tauri HEAD:apps/web/src HEAD:packages | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - id: apk
         uses: actions/cache@v5
-        with: { path: build, key: "push-apk-${{ hashFiles('apps/desktop/src-tauri/**', 'apps/web/src/**', 'packages/**') }}" }
+        with: { path: build, key: "push-apk-${{ steps.tree.outputs.key }}" }
       - if: steps.apk.outputs.cache-hit != 'true'
         uses: pnpm/action-setup@v6
       - if: steps.apk.outputs.cache-hit != 'true'
