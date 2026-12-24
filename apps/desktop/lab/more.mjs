@@ -145,6 +145,12 @@ await step('a notification leads to its place', async () => {
   back()
   await until(() => location.hash.length < 3)
 })
+/** What the lock screen shows about the text that is read. */
+const media = () =>
+  shell('dumpsys media_session')
+    .split(/\n(?= *\S+ io\.github)/)
+    .find((part) => part.includes(`package=${app}`))
+    ?.match(/state=PlaybackState \{state=(\w+)/)?.[1] ?? 'nothing'
 await step('reads aloud', async () => {
   await go('#/unread')
   await until(() => Boolean(document.querySelector('.list a[href*="unread/"]')))
@@ -157,15 +163,69 @@ await step('reads aloud', async () => {
   await sleep(800)
   await snap('m8-menu')
   await tap('[role="menuitem"]', 'Read aloud')
+  await until(() => Boolean(document.querySelector('.speech')))
   await sleep(4000)
   await snap('m9-listening')
   log(
     'bar',
-    await ask(() => document.querySelector('.speech, [class*="speech"]')?.textContent ?? 'no bar'),
+    await ask(() => document.querySelector('.speech')?.textContent ?? 'no bar'),
     'message',
-    await ask(() => document.querySelector('.toast, [class*="toast"]')?.textContent ?? 'none'),
+    await ask(() => document.querySelector('.toast')?.textContent ?? 'none'),
+    media(),
   )
-  log(shell('dumpsys audio | grep -iE "tts|flugpost" | head -5'))
+  check(media() === 'PLAYING', 'Android does not know that something is read')
+})
+const progress = () =>
+  ask(() => ({
+    at: Number.parseFloat(document.querySelector('.speech-progress')?.style.width ?? '-1'),
+    button: document.querySelector('.speech button:nth-of-type(2)')?.getAttribute('aria-label'),
+  }))
+await step('goes on reading out of sight, with buttons in the notification', async () => {
+  const before = await progress()
+  shell('input keyevent 3')
+  await sleep(15_000)
+  log('before', before, 'out of sight', media())
+  shell('cmd statusbar expand-notifications')
+  await snap('m9-notification', 2500)
+  shell('cmd statusbar collapse')
+  check(media() === 'PLAYING', 'it stopped')
+  log(shell('dumpsys audio | grep -iE "AudioHardening|muted" | grep -i "tts\\|flugpost" | tail -4'))
+  shell('cmd media_session dispatch pause')
+  await sleep(2500)
+  check(media() === 'PAUSED', `after "pause" it is ${media()}`)
+  const paused = await progress()
+  shell('cmd media_session dispatch play')
+  await sleep(4000)
+  check(media() === 'PLAYING', `after "play" it is ${media()}`)
+  shell(`am start -n ${main}`)
+  await sleep(2500)
+  const after = await progress()
+  log('paused', paused, 'after', after)
+  check(after.at > before.at && after.button === 'Pause', 'the page does not know how far it is')
+  await snap('m9-back')
+  await tap('.speech button[aria-label="Stop"]')
+  await sleep(2000)
+  check(media() === 'nothing', 'the notification stayed')
+})
+await step('comes back to the article after Android ended the app', async () => {
+  const place = await ask(() => location.hash)
+  check(place.startsWith('#/unread/'), place)
+  shell('input keyevent 3')
+  await sleep(3000)
+  shell(`for i in $(seq 20); do am kill ${app}; sleep 1; pidof ${app} || break; done`, 60_000)
+  check(!shell(`pidof ${app}`), 'Android did not end it')
+  shell(
+    `am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${main}`,
+    60_000,
+  )
+  await connect()
+  await until(() => Boolean(document.querySelector('.reader-text')))
+  log(place, await ask(() => location.hash))
+  await snap('m9-again', 1500)
+  check((await ask(() => location.hash)) === place, 'another place')
+  back()
+  await sleep(1500)
+  log('after going back', await ask(() => location.hash))
 })
 await step('saves the feeds as a file and reads it back', async () => {
   await go('#/feeds')
@@ -191,7 +251,8 @@ await step('saves the feeds as a file and reads it back', async () => {
   await snap('m13-imported')
 })
 await step('writes Markdown into a folder', async () => {
-  shell('mkdir -p /sdcard/Documents/Vault')
+  // Written like the folder that Flugpost wants, but in small letters.
+  shell('mkdir -p /sdcard/Documents/Vault/articles')
   await go('#/settings/markdown')
   await tap('.settings-section button', 'Choose')
   await sleep(3000)
@@ -209,12 +270,14 @@ await step('writes Markdown into a folder', async () => {
   await until(() => Boolean(document.querySelector('.reader-text')))
   await tap('.reader-tools button', 'Bookmark')
   let files = ''
-  for (let turn = 0; turn < 20 && !files.includes('Articles/'); turn++) {
+  for (let turn = 0; turn < 20 && !files.includes('.md'); turn++) {
     await sleep(3000)
     files = shell('find /sdcard/Documents/ -type f')
   }
   log('files', files)
   check(files.includes('.md'), 'no file was written')
+  const folders = shell('ls /sdcard/Documents/Vault')
+  check(folders === 'articles', `there are other folders: ${folders}`)
 })
 await step('an article goes to other apps', async () => {
   await tap('.reader-tools button[aria-label="More"]')
@@ -258,7 +321,8 @@ await step('looks for news while Android keeps the app', async () => {
   // Long enough for the page to be there, and too short for the feed.
   await sleep(3500)
   shell('input keyevent 3')
-  await sleep(1500)
+  // Android freezes it after ten seconds.
+  await sleep(18_000)
   const kept = shell(`pidof ${app}`)
   const seconds = await refresh()
   log('notifications', shownNotes())
@@ -291,6 +355,9 @@ await step('a tap on several alerts opens all of them', async () => {
   const place = await until(() => location.hash.startsWith('#/alerts') && location.hash)
   await snap('b0-alerts', 2500)
   check(place === '#/alerts', place)
+  await until(() =>
+    ['CVE-2026-7777', 'CVE-2026-8888'].every((name) => document.body.textContent.includes(name)),
+  )
   log('left', shownNotes())
 })
 await step('looks for news while the app is closed', async () => {
@@ -342,12 +409,22 @@ await step('says whether the phone has an AI', async () => {
   check(/not|no /i.test(await ask(section)), 'an emulator has no AI')
 })
 await step('larger text of Android', async () => {
+  await go('#/')
+  await until(() => Boolean(document.querySelector('.home a')))
+  const size = () => ask(() => Number.parseFloat(getComputedStyle(document.body).fontSize))
+  const before = await size()
   shell('settings put system font_scale 1.3')
-  await sleep(1500)
+  await sleep(2500)
+  await connect()
+  const larger = await size()
+  log('letters', before, larger)
+  await snap('m17-large')
+  check(larger > before * 1.2, 'the letters stayed as they were')
   await open()
   await until(() => Boolean(document.querySelector('.home a')))
-  await snap('m17-large', 2500)
+  check((await size()) === larger, 'another size after the next start')
   shell('settings put system font_scale 1.0')
+  await sleep(1500)
 })
 await step('Android makes the window anew', async () => {
   // Another shape for the buttons changes the pictures of Android, and no app can keep its window then.
