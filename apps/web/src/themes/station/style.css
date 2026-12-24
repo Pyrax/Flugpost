@@ -74,11 +74,18 @@
     box-shadow: inset 0 0 60px rgb(0 0 0 / 0.55);
   }
   .window-glass .photo {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
     animation: appear 420ms ease;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .window-glass .photo {
+      animation:
+        appear 420ms ease,
+        deep linear both;
+      animation-timeline: auto, --page;
+      animation-range:
+        normal,
+        0px 100vh;
+    }
   }
   .window-count {
     position: absolute;

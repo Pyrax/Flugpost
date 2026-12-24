@@ -12,7 +12,7 @@ const isAlone = ({ view }: Route) =>
 const pieces = [
   {
     name: 'ship',
-    far: () => document.querySelector<Styled>('.main > .airship'),
+    far: () => document.querySelector<Styled>('.main .airship'),
     near: '.airship-near',
   },
   {
@@ -23,11 +23,12 @@ const pieces = [
 ]
 type Styled = HTMLElement | SVGElement
 
-/** The photo of a story where it was tapped, when it is on the screen. */
+/** The photo of a story where it was tapped, when it is on the screen. Behind a window, it is what the window shows. */
 function photoOf(route: Route): HTMLElement | undefined {
   const links = document.querySelectorAll(`#main a[href="${CSS.escape(pathOf(route))}"]`)
   return [...links]
     .flatMap((link) => [...link.querySelectorAll<HTMLElement>('.photo')])
+    .map((photo) => photo.closest<HTMLElement>('.window-frame') ?? photo)
     .find((photo) => {
       const { top, bottom, width } = photo.getBoundingClientRect()
       return width > 0 && bottom > 0 && top < innerHeight

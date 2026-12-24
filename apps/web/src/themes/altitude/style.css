@@ -10,11 +10,24 @@
   --tree: 264px;
   --sky: clamp(320px, 31.5vw, 500px);
 
+  /* Both layers are a little higher than the scene, so that there is something to come up. */
   .scene img {
+    position: absolute;
+    inset: 0 0 auto;
     width: 100%;
-    height: 100%;
+    height: 110%;
     object-fit: cover;
     object-position: 38% 40%;
+  }
+  .sky-far {
+    --deep: 1.5%;
+  }
+  .sky-near {
+    --deep: 8.5%;
+  }
+  .scene .deep {
+    --reach: 140vh;
+    animation-timing-function: cubic-bezier(0.2, 0.4, 0.5, 1);
   }
   .scene::after {
     content: "";

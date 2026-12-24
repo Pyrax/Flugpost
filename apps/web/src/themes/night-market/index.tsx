@@ -16,7 +16,7 @@ import type { ThemeModule } from '../types.ts'
 
 const Scene = () => (
   <div className="scene" aria-hidden="true">
-    <img src={mode.use() === 'dark' ? street : streetLight} alt="" />
+    <img className="deep" src={mode.use() === 'dark' ? street : streetLight} alt="" />
   </div>
 )
 
@@ -30,7 +30,7 @@ function Home({ home }: { home: HomeModel }) {
     <div className="home">
       <div className="market">
         <div className="market-main">
-          {lead && <Story article={lead} home={home} look="lead" />}
+          {lead && <Story article={lead} home={home} look="lead" window />}
           <div className="stalls">
             {stalls.map((article) => (
               <Story key={article.id} article={article} home={home} look="stall" />

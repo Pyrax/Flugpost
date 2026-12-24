@@ -170,13 +170,15 @@ function Home({ home }: { home: HomeModel }) {
         <div className="window">
           {/* biome-ignore lint/a11y/useAnchorContent: the headline beside it is the same link */}
           <a
-            className="window-glass"
+            className="window-glass window-frame"
             href={seen ? storyPath(seen) : undefined}
             tabIndex={-1}
             aria-hidden="true"
           >
             {seen?.imageUrl
-              ? photos.map(({ id, imageUrl }) => <Photo key={id} src={imageUrl} eager />)
+              ? photos.map(({ id, imageUrl }) => (
+                  <Photo key={id} src={imageUrl} className="deep" eager />
+                ))
               : !pointed && (
                   <span className="window-count">
                     <b>{home.news.count}</b> {home.news.since}
