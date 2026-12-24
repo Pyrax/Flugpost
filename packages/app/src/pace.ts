@@ -3,11 +3,14 @@ import type { Client, Topic } from '@flugpost/core'
 /** Milliseconds until the screen follows a change. It takes in what else changes in that time. */
 const soon = 150
 const longest = 8000
+/** Nobody looks at a hidden window, but its title and what it kept for later should not get too old. */
+const whileHidden = 10 * 60_000
 
 /**
  * Tells what changed in the engine, several changes in a row together. What a person did counts at once. But articles
  * arrive one feed after the other, and loading a screen again for each of them would keep the app busy. So the pauses
- * between them grow, until all feeds are done.
+ * between them grow, until all feeds are done. A hidden window waits until someone comes back to it, because a server
+ * would have to answer it after every round of new articles, all day long.
  */
 export function followChanges(client: Client, reload: (topics: Set<Topic>) => void): () => void {
   let topics = new Set<Topic>()
@@ -28,11 +31,14 @@ export function followChanges(client: Client, reload: (topics: Set<Topic>) => vo
     clearTimeout(next?.timer)
     next = { at, timer: setTimeout(flush, at - Date.now()) }
   }
+  const onChange = () => document.hidden || flush()
+  document.addEventListener('visibilitychange', onChange)
   const stop = client.subscribe((event) => {
-    if (event.type === 'refresh' && event.done === event.total) return flush()
+    if (event.type === 'refresh' && event.done === event.total && !document.hidden) return flush()
     if (event.type !== 'changed') return
     for (const topic of event.topics) topics.add(topic)
     const now = Date.now()
+    if (document.hidden) return plan(Math.max(now + soon, last + whileHidden))
     // Only what a person or their other devices did comes with their name.
     if (event.userId) return plan(now + soon)
     if (next) return
@@ -40,6 +46,7 @@ export function followChanges(client: Client, reload: (topics: Set<Topic>) => vo
     plan(Math.max(now + soon, last + pause))
   })
   return () => {
+    document.removeEventListener('visibilitychange', onChange)
     stop()
     flush()
   }

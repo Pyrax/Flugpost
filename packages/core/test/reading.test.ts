@@ -615,6 +615,18 @@ test('does not tell afterwards what came while notifications were off', async ()
   expect(news.map(({ title }) => title)).toEqual(['2 new articles', '1 new article'])
 })
 
+test('tells what is new on Home without going through all articles', async () => {
+  const db = openNodeDb(':memory:')
+  const { client } = await setup({}, {}, undefined, db)
+  const all = vi.spyOn(db, 'all')
+  await client.call('home.get', {})
+  const [sql, params] = all.mock.calls.find(([sql]) => sql.includes('AS arrived')) ?? []
+  const plan = await db.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, params)
+  expect(plan.map(({ detail }) => detail)).toContain(
+    'SEARCH a USING COVERING INDEX articles_by_arrival (fetched_at>?)',
+  )
+})
+
 test('a feed from the web cannot make the app open addresses at home', async () => {
   for (const url of [
     'http://localhost:4400/',

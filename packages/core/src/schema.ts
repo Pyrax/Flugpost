@@ -230,6 +230,8 @@ export const migrations: string[][] = [
   ],
   // The number of unread articles is kept instead of counted.
   countingStep,
+  // An open app asks after every round of new articles how many there are since the last visit.
+  ['CREATE INDEX articles_by_arrival ON articles (fetched_at, feed_id, published_at, id)'],
   // The articles without a date that the last visit found. One that was cleaned up since is not new while it is still
   // in the file.
   [
