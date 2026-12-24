@@ -1023,7 +1023,7 @@
     display: none;
   }
   /* Nothing is above and below an article, so it keeps away from the bars of the phone itself. */
-  .reader-tools {
+  .app[data-article="true"] .reader-tools {
     min-height: calc(3.5rem + var(--inset-top));
     padding-top: var(--inset-top);
   }

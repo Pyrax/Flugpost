@@ -104,8 +104,10 @@ const ask = async (run, ...args) => {
     throw new Error(`in the page: ${JSON.stringify(exceptionDetails).slice(0, 400)}`)
   return result.value
 }
+/** How often it looks again, 0.4 seconds apart. Slow emulators need more than 16 seconds to add a feed. */
+let patience = 40
 const until = async (run, ...args) => {
-  for (let attempt = 0; attempt < 40; attempt++) {
+  for (let attempt = 0; attempt < patience; attempt++) {
     const found = await ask(run, ...args).catch(() => undefined)
     if (found) return found
     await sleep(400)
@@ -307,7 +309,9 @@ await step('add a website over the network, with the keyboard', async () => {
   await snap('a2-keyboard')
   check(field <= height, 'the keyboard lies on the field')
   shell('input keyevent 66')
+  patience = 150
   await until(() => document.querySelector('.page-inner')?.textContent.includes('Harbour Times'))
+  patience = 40
   if (shell('dumpsys input_method | grep -c mInputShown=true') !== '0') back()
   await sleep(1500)
   await tap('.page-inner button', 'Continue')
@@ -329,6 +333,7 @@ await step('the whole article comes from its website', async () => {
   await until(() => !document.querySelector('.reader'))
 })
 
+patience = 40
 shell(`am force-stop ${app}`)
 const folder = `/data/data/${app}`
 const owner = shell(`stat -c %u ${folder}`)
@@ -492,6 +497,8 @@ await step('follows the system into the night', async () => {
 await step('marks the theme that was chosen', async () => {
   await go('#/settings/appearance')
   for (const name of ['Station', 'Night market', 'Archive', 'Airship', 'Altitude']) {
+    await placeOf('.theme-card', name)
+    await sleep(1200)
     await tap('.theme-card', name)
     await sleep(1800)
     const chosen = await ask(() =>

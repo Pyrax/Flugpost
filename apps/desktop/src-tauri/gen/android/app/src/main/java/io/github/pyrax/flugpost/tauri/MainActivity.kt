@@ -32,7 +32,7 @@ class MainActivity : TauriActivity() {
         super.onCreate(savedInstanceState)
 
         val frame = findViewById<View>(android.R.id.content)
-        frame.postDelayed({ isReady = true }, 4_000)
+        frame.postDelayed({ isReady = true }, 8_000)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
     }
 
