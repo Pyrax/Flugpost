@@ -15,6 +15,7 @@ import { Loading, Problem } from './ui/index.tsx'
 import { Toasts } from './ui/Toasts.tsx'
 import { askDoor, Door, type DoorState } from './views/Door.tsx'
 import { ForPhone, takeCode } from './views/ForPhone.tsx'
+import { isTooOld, TooOld } from './views/TooOld.tsx'
 
 applyLook(look.get())
 void loadTheme(look.get().theme)
@@ -115,7 +116,9 @@ if (!isDesktop && !isDemo) {
 
 const phoneCode = isDesktop ? undefined : takeCode()
 
-const root = phoneCode ? (
+const root = isTooOld ? (
+  <TooOld />
+) : phoneCode ? (
   <ForPhone code={phoneCode} />
 ) : isDesktop ? (
   <Local start={async () => (await import('./client/desktop.ts')).startDesktop()} />
