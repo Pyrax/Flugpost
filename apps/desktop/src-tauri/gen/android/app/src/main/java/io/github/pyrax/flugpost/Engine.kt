@@ -14,11 +14,11 @@ object Engine {
     external fun open(database: String)
 
     @JvmStatic
-    external fun all(sql: String, params: String): String
+    external fun read(queries: String): String
 
     @JvmStatic
     external fun batch(statements: String)
 
     @JvmStatic
-    external fun fetch(request: String): String
+    external fun load(request: String): ByteArray
 }

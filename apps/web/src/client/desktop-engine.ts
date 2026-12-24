@@ -1,9 +1,9 @@
 import { createEngine, type Db, type Host, httpOver, UserError, type Value } from '@flugpost/core'
 import { answerFor, type Question } from '@flugpost/core/apart'
-import { type InvokeArgs, invoke } from '@tauri-apps/api/core'
+import { invoke } from '@tauri-apps/api/core'
 import { fetch as fetchOverTauri } from '@tauri-apps/plugin-http'
 import type { Place } from './engine.ts'
-import { fetchBehind } from './fetch-behind.ts'
+import { fetchOver, loadPage } from './page.ts'
 import { files } from './phone-native.ts'
 
 /**
@@ -34,11 +34,6 @@ Object.assign(globalThis, {
 /** The window names its worker after the place where it runs. */
 const place = self.name as Place
 
-const send: typeof fetchOverTauri =
-  place === 'background'
-    ? fetchBehind((command, args) => invoke(command, args as InvokeArgs))
-    : fetchOverTauri
-
 type Query = { sql: string; params: Value[] }
 let asked: (Query & { answer: PromiseWithResolvers<unknown[]> })[] = []
 const line = new MessageChannel()
@@ -67,8 +62,7 @@ line.port1.onmessage = async () => {
 
 /** The database lives outside of the window, see apps/desktop/src-tauri/src/db.rs. */
 const db: Db = {
-  all: (sql, params = []) =>
-    place === 'background' ? invoke('db_all', { sql, params }) : read(sql, params),
+  all: (sql, params = []) => read(sql, params),
   run: (sql, params = []) => invoke('db_batch', { statements: [{ sql, params }] }),
   batch: (statements) => invoke('db_batch', { statements }),
 }
@@ -90,28 +84,17 @@ const computer: Pick<Host, 'kind' | 'files' | 'runProgram'> = {
 
 const host: Host = {
   ...(place === 'desktop' ? computer : { kind: 'phone', files }),
-  fetch: (url, init) => send(url, init),
+  fetch: place === 'background' ? fetchOver(invoke) : (url, init) => fetchOverTauri(url, init),
   clouds: __CLOUDS__,
 }
 
-/** A page with one errand, see apps/desktop/src-tauri/src/network.rs. */
-async function load(request: { url: string } & RequestInit): Promise<Response> {
-  if (place === 'background') return send(request.url, request)
-  const page = new Uint8Array(await invoke<ArrayBuffer>('load_page', { request }))
-  const size = new DataView(page.buffer).getUint32(0, true) + 4
-  const head = JSON.parse(new TextDecoder().decode(page.subarray(4, size)))
-  return new Response(size < page.length ? page.subarray(size) : null, head)
-}
-
-const http = httpOver(async (url, { signal, method, body, ...rest }) => {
-  const headers = new Headers(rest.headers)
-  if (body && !headers.has('Content-Type')) headers.set('Content-Type', 'text/plain;charset=UTF-8')
+const http = httpOver(async (url, init) => {
+  const { signal } = init
   const hasEnded = new Promise<never>((_, reject) => {
     signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
   })
   try {
-    const request = { ...rest, url, method, body, headers: [...headers] as [string, string][] }
-    return await Promise.race([load(request), hasEnded])
+    return await Promise.race([loadPage(invoke, url, init), hasEnded])
   } catch (problem) {
     const host = new URL(url).hostname
     if (signal?.aborted || (await invoke<boolean>('has_address', { host }))) throw problem

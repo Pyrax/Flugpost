@@ -40,7 +40,7 @@ struct Head {
 }
 
 /// The answer is the length of the head in four bytes, the head as JSON, and the body as it came.
-async fn load(request: Request) -> Result<Vec<u8>, Box<dyn Error + Send + Sync>> {
+pub async fn load(request: Request) -> Result<Vec<u8>, Box<dyn Error + Send + Sync>> {
     let method = Method::from_str(&request.method)?;
     let mut call = CLIENT
         .request(method.clone(), request.url)

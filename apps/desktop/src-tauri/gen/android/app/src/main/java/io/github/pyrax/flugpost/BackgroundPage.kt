@@ -2,6 +2,7 @@ package io.github.pyrax.flugpost
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -43,9 +44,12 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
     }
 
     private fun answer(command: String, args: JSONObject): String = when (command) {
-        "db_all" -> Engine.all(args.getString("sql"), args.getJSONArray("params").toString())
+        "db_read" -> Engine.read(args.getJSONArray("queries").toString())
         "db_batch" -> Engine.batch(args.getJSONArray("statements").toString()).let { "null" }
-        "fetch" -> Engine.fetch(args.toString())
+        "load_page" -> {
+            val page = Engine.load(args.getJSONObject("request").toString())
+            JSONObject.quote(Base64.encodeToString(page, Base64.NO_WRAP))
+        }
         "has_address" -> runCatching { InetAddress.getByName(args.getString("host")) }.isSuccess.toString()
         "plugin:phone|read_file" ->
             Folders.read(context, args.getString("folder"), args.getString("path"))?.let(JSONObject::quote) ?: "null"
@@ -94,6 +98,6 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
         const val HOST = "tauri.localhost"
 
         /** What waits for other computers and must not hold up the database. */
-        val slow = setOf("fetch", "has_address")
+        val slow = setOf("load_page", "has_address")
     }
 }

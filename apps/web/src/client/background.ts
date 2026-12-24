@@ -1,8 +1,8 @@
 import type { Client } from '@flugpost/core'
 import { keepTold, placeOf, sortNotices, toldBefore } from '../app/notices.ts'
 import { startWorker } from './engine.ts'
-import { fetchBehind } from './fetch-behind.ts'
 import { keepFront } from './front.ts'
+import { fetchOver } from './page.ts'
 
 /**
  * One round of work while the app on Android is closed: looks for news and tells about them. Nobody sees this page, and
@@ -18,6 +18,9 @@ const page = window as unknown as {
   answer(id: number, isDone: boolean, result: unknown): void
 }
 
+const bytesOf = (text: unknown) =>
+  Uint8Array.from(atob(String(text)), (letter) => letter.charCodeAt(0)).buffer
+
 const waiting = new Map<number, PromiseWithResolvers<unknown>>()
 let last = 0
 page.answer = (id, isDone, result) => {
@@ -31,7 +34,8 @@ const invoke = (command: string, args: unknown): Promise<unknown> => {
   const answer = Promise.withResolvers<unknown>()
   waiting.set(id, answer)
   page.FlugpostWork.run(id, command, JSON.stringify(args ?? {}))
-  return answer.promise
+  // Kotlin can only answer with text.
+  return command === 'load_page' ? answer.promise.then(bytesOf) : answer.promise
 }
 
 async function tell(client: Client): Promise<void> {
@@ -49,7 +53,7 @@ async function tell(client: Client): Promise<void> {
   }
 }
 
-const send = fetchBehind(invoke)
+const send = fetchOver(invoke)
 /** Many photos lie behind a redirect, and here nobody else follows it. */
 async function load(address: string, hops = 5): Promise<Response> {
   const response = await send(address, { headers: { 'User-Agent': navigator.userAgent } })

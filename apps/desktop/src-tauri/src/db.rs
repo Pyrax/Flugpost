@@ -16,6 +16,7 @@ pub struct Statement {
 }
 
 type Answer<T> = Result<T, String>;
+type Rows = Vec<Map<String, Value>>;
 
 impl Db {
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
@@ -27,7 +28,17 @@ impl Db {
         Ok(Self(Mutex::new(connection)))
     }
 
-    pub fn all(&self, sql: &str, params: Vec<Value>) -> rusqlite::Result<Vec<Map<String, Value>>> {
+    /// Answers several queries together. One that is wrong, such as a search with a mistake, leaves the others alone.
+    pub fn read(&self, queries: Vec<Statement>) -> Vec<Answer<Rows>> {
+        queries
+            .into_iter()
+            .map(|Statement { sql, params }| {
+                self.all(&sql, params).map_err(|error| error.to_string())
+            })
+            .collect()
+    }
+
+    fn all(&self, sql: &str, params: Vec<Value>) -> rusqlite::Result<Rows> {
         let connection = self.lock();
         let mut statement = connection.prepare_cached(sql)?;
         let names: Vec<String> = statement.column_names().map(Into::into).collect();
@@ -84,13 +95,9 @@ fn to_json(value: ValueRef<'_>) -> Value {
     }
 }
 
-/// Answers several queries together. One that is wrong, such as a search with a mistake, leaves the others alone.
 #[tauri::command(async)]
-pub fn db_read(db: State<'_, Db>, queries: Vec<Statement>) -> Vec<Answer<Vec<Map<String, Value>>>> {
-    queries
-        .into_iter()
-        .map(|Statement { sql, params }| db.all(&sql, params).map_err(|error| error.to_string()))
-        .collect()
+pub fn db_read(db: State<'_, Db>, queries: Vec<Statement>) -> Vec<Answer<Rows>> {
+    db.read(queries)
 }
 
 #[tauri::command(async)]
