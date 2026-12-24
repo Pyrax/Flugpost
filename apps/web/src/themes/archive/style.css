@@ -396,6 +396,12 @@
       grid-template: auto auto auto / minmax(0, 1fr);
       gap: 1.6rem;
       min-height: 0;
+      /* The texts are as wide as the hall here and scroll over its photos. The ground begins behind the first photo. */
+      background: linear-gradient(
+        to bottom,
+        transparent 1.4rem,
+        color-mix(in oklab, var(--bg) 84%, transparent) 7rem
+      );
     }
     .front {
       align-items: end;
