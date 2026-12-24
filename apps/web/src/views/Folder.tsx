@@ -2,6 +2,7 @@ import { answerOf, fromAnswer, useAiChoices } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
 import { editedFolder, wantedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
+import { problemWith } from '@flugpost/app/languages'
 import { toast } from '@flugpost/app/toast'
 import type { AiChoices, Folder } from '@flugpost/core'
 import { Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
@@ -23,9 +24,12 @@ import { Menu, type MenuEntry } from '../ui/menu.tsx'
 /** What AI does in one feed or folder. An empty choice takes the setting from above. */
 export function AiOptions({
   value,
+  folder,
   onChange,
 }: {
   value: AiChoices
+  /** What the folder of a feed says. */
+  folder?: AiChoices
   onChange: (patch: AiChoices) => void
 }) {
   const options = useAiChoices()
@@ -57,6 +61,7 @@ export function AiOptions({
       />
       <Choice<string>
         label={t('Translate whole articles')}
+        hint={problemWith(value.language || folder?.language || options.language)}
         value={answerOf(value.articles)}
         options={options.articles}
         onChange={(next) => onChange({ articles: fromAnswer(next) })}

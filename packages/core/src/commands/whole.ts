@@ -1,10 +1,8 @@
 import { z } from 'zod'
-import { translationFor } from '../ai/translate.ts'
 import { isCut, isOtherText } from '../content/edits.ts'
 import { extractArticle } from '../content/extract.ts'
-import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
-import { countWords, htmlToText, readingMinutes } from '../content/text.ts'
+import { countWords, htmlToText } from '../content/text.ts'
 import { teaserWords } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { first } from '../db.ts'
@@ -50,23 +48,9 @@ const loadFull = command({
     if (!full || full.words < least || (old && isCut(old, nodes)))
       return withoutMore(context, article)
     const isEdited = old !== undefined && isOtherText(old, nodes)
-    const editedAt = await storeFull(context, article, full, isEdited)
-    const html = toHtml(
-      parseContent(full.html, article.url, (url) => mayShow(url, feed?.url ?? '', context.host)),
-    )
-    return {
-      ...article,
-      content: html,
-      teaser: article.teaser ?? article.content,
-      words: full.words,
-      minutes: readingMinutes(full.words),
-      editedAt,
-      full: true,
-      stale: false,
-      more: 'no',
-      // More text tells its language better, and some feeds send none at all.
-      translateInto: (await translationFor(context, id))?.language,
-    }
+    await storeFull(context, article, full, isEdited)
+    // While the website was asked, a translation may have come.
+    return read(context, { id })
   },
 })
 
@@ -90,27 +74,27 @@ async function pageOf(context: Context, address: string, feedUrl: string) {
 }
 
 /** The website has nothing better than what is here. */
-async function withoutMore({ db, now }: Context, article: Article): Promise<Loaded> {
-  const { id, feedId, full, more, words } = article
+async function withoutMore(context: Context, { id, feedId, full, more }: Article): Promise<Loaded> {
+  const { db, now } = context
   if (full) {
     await db.run('UPDATE articles SET full_outdated = 0, full_at = ? WHERE id = ?', [now(), id])
-    return { ...article, stale: false, isLess: true }
+    return { ...(await read(context, { id })), isLess: true }
   }
   if (more !== 'no')
     await db.batch([
       { sql: 'UPDATE articles SET is_whole = 1 WHERE id = ?', params: [id] },
       { sql: 'UPDATE feeds SET without_more = without_more + 1 WHERE id = ?', params: [feedId] },
     ])
-  return { ...article, minutes: readingMinutes(words), more: 'no' }
+  return { ...(await read(context, { id })), more: 'no' }
 }
 
-/** Keeps the whole text from before when the website has edited it. Returns when the article was last edited. */
+/** Keeps the whole text from before when the website has edited it. */
 async function storeFull(
-  { db, userId, now, changed }: Context,
-  { id, feedId, editedAt: lastEdit }: Article,
+  { db, now, changed }: Context,
+  { id, feedId, editedAt }: Article,
   { html, words }: { html: string; words: number },
   isEdited: boolean,
-): Promise<number | null> {
+): Promise<void> {
   const time = now()
   await db.batch([
     ...(isEdited ? await keepVersions(db, [id]) : []),
@@ -121,17 +105,10 @@ async function storeFull(
     },
     { sql: 'UPDATE feeds SET without_more = 0 WHERE id = ?', params: [feedId] },
   ])
-  if (!isEdited && lastEdit === null) return null
+  if (!isEdited && editedAt === null) return
   await settleEdits(db, [id])
   // The versions have more text now, so a window that shows them needs it too.
   changed('articles')
-  const row = await first<{ editedAt: number | null }>(
-    db,
-    `SELECT ${editedAt('a', 'm')} AS editedAt FROM articles a LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
-      WHERE a.id = ?`,
-    [userId, id],
-  )
-  return row?.editedAt ?? null
 }
 
 interface Versions {

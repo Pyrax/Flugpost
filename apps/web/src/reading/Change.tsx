@@ -7,7 +7,7 @@ import { ChevronDown } from 'lucide-react'
 import { type ReactNode, startTransition, useEffect, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { LineComparison, TextComparison, Versions } from '../app/parts.tsx'
-import { Segments } from '../ui/index.tsx'
+import { cx, Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
 
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
@@ -165,25 +165,31 @@ export async function compare(id: string, isWanted: boolean): Promise<void> {
 export function ArticleText({
   article,
   coming,
+  end,
   children: content,
 }: {
   article: Article
-  /** A version that is still being written: what is there of it, and what to say below it. */
-  coming?: { text: string; note: ReactNode }
+  /**
+   * A version that is still being written: what is there of it, and what to show until its first paragraph comes.
+   */
+  coming?: { text: string; until?: ReactNode }
+  /** What follows below the AI version. */
+  end?: ReactNode
   /** The original. */
   children: ReactNode
 }) {
-  // Its paragraphs come one by one. When the last one is there, the others are not shown anew.
-  const [wasComing] = useState(Boolean(coming))
   const isComparing = useIsComparing(article.id)
   const isOriginal = useIsOriginal(article.id)
   const version: Version = isComparing ? 'compare' : isOriginal ? 'original' : 'ai'
+  // Its last paragraph comes when nothing is on its way any more. Later, the whole text is just there.
+  const [wasComing, setWasComing] = useState(false)
+  if (wasComing !== Boolean(coming) && (coming || version !== 'ai')) setWasComing(!wasComing)
   const { change } = article
   const { original, length } = useMemo(() => {
     const original = change?.content ? parseContent(article.content, article.url) : []
     return { original, length: lengthChange(toText(original), change?.content ?? '') }
   }, [change?.content, article.content, article.url])
-  const text = change?.content ?? coming?.text
+  const text = coming?.text || (change?.content ?? coming?.text)
   if (text === undefined) return content
   const facts = change?.content ? `${change.contentModel}, ${length}` : undefined
   return (
@@ -209,9 +215,9 @@ export function ArticleText({
       </div>
       {version === 'original' && <div data-version>{content}</div>}
       {version === 'ai' && (
-        <div className={wasComing ? 'coming' : undefined} data-version>
-          <AiText text={text} />
-          {!change?.content && coming?.note}
+        <div className={cx('written', wasComing && 'coming')} data-version>
+          {text ? <AiText text={text} /> : coming?.until}
+          {end}
         </div>
       )}
       {version === 'compare' && change?.content && (

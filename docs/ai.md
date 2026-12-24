@@ -54,7 +54,7 @@ Some phones bring an AI along. Settings, AI says whether yours does, and switche
 
 ### For everyone on a server
 
-An administrator can share a connection under Settings, AI, and set how many tokens each person may use a month. Nobody else sees the key. How much each person used is shown under People and groups. People who want the same, for example plain titles without wishes of their own, share the answers, so the server pays once for an article and not once for each person. Whoever connects an AI of their own uses that one instead.
+An administrator can share a connection under Settings, AI, and set how many tokens each person may use a month. Nobody else sees the key. How much each person used is shown under People and groups. People who want the same, for example plain titles without wishes of their own, share the titles and short summaries, so the server pays once for an article and not once for each person. A whole article that is rewritten or translated is paid for each person who opens it. Whoever connects an AI of their own uses that one instead.
 
 ## Which model does what
 
@@ -69,7 +69,7 @@ You can set a limit for each month. Flugpost shows what was used and stops at th
 ## What AI changes
 
 - Titles can be rewritten always, only when they are clickbait, or never. Texts in other languages are rewritten rather than translated word by word.
-- With **Translate whole articles** under Settings, AI, an article in another language is translated as soon as you open it. It is off at first, because it uses more than titles and summaries do. The paragraphs appear one after the other, and nothing moves that is already there. Original is one tap away from the first moment.
+- With **Translate whole articles** under Settings, AI, an article in another language is translated as soon as you open it. It is off at first, because it uses more than titles and summaries do. The paragraphs appear one after the other, and nothing moves that is already there. Original is one tap away from the first moment. When you leave the article or the connection breaks, it goes on later where it stopped. An article stays as it is when Flugpost is not sure about its language, for example because it has hardly any whole sentences and the feed does not name one.
 - Every folder and feed can have choices and instructions of its own.
 - Everything AI wrote is marked. “Show the changes” below a title has the original, how the length differs, the reason, which model did it and with which instructions.
 - “Compare” puts the original under each paragraph of a rewritten article, or beside it on a wide screen. The AI version stays the text to read. Where only some words differ, they are marked, a paragraph with nothing below it is unchanged, and what the AI left out is one tap away. Your device finds out which paragraphs belong together, without asking an AI again, also when the AI has changed their order. In a translation, it goes by names, numbers, the order and the length, so now and then a paragraph stands beside its neighbor, or a main point without its source.

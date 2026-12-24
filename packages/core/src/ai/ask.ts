@@ -1,13 +1,13 @@
 import { type System, UserError } from '../context.ts'
 import { inShort } from './about.ts'
-import { type Answer, noAi, type Question } from './answer.ts'
+import { type Answer, estimate, noAi, type Question } from './answer.ts'
 import { askClaude } from './anthropic.ts'
 import { type AiRole, type Model, modelFor } from './connections.ts'
 import { askDevice, isSmall, problemOfDevice } from './device.ts'
 import { askOllama } from './ollama.ts'
 import { askOpenAi } from './openai.ts'
 import { askProgram } from './program.ts'
-import { nameOf, needBudget, usageStatement } from './usage.ts'
+import { nameOf, needBudget, type Usage, usageStatement } from './usage.ts'
 
 const patience = 5 * 60_000
 /** Two questions may wait in front of this one, and Ai.kt stops each after four minutes. */
@@ -22,18 +22,35 @@ export function ask(system: System, target: Model, question: Question): Promise<
     openai: askOpenAi,
     ollama: askOllama,
   }
+  const ending = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
+  let wait = () => {}
   const tooLong = new Promise<never>((_, reject) => {
-    timer = isSmall(target)
-      ? // The phone has held the app still in the meantime.
-        setTimeout(() => reject(problemOfDevice('asleep')), patienceWithPhone)
-      : setTimeout(
-          () => reject(new UserError('The AI did not answer within five minutes.')),
-          patience,
-        )
+    if (isSmall(target)) {
+      // The phone has held the app still in the meantime.
+      timer = setTimeout(() => reject(problemOfDevice('asleep')), patienceWithPhone)
+      return
+    }
+    // Slow computers write longer than that, but they do not stay silent.
+    wait = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        reject(new UserError('The AI did not answer within five minutes.'))
+        // A model on the own computer would go on with an answer that nobody waits for.
+        ending.abort()
+      }, patience)
+    }
+    wait()
   })
-  // Added here and not where the instructions are written, because people can read those beside a text.
-  const asked = { ...question, system: `${inShort}\n\n${question.system}` }
+  const { onText } = question
+  const asked: Question = {
+    ...question,
+    // Added here and not where the instructions are written, because people can read those beside a text.
+    system: `${inShort}\n\n${question.system}`,
+    onText: onText && ((chunk) => !ending.signal.aborted && onText(chunk)),
+    onSign: () => ending.signal.aborted || wait(),
+    signal: ending.signal,
+  }
   return Promise.race([askOne[target.provider.kind](system, target, asked), tooLong]).finally(() =>
     clearTimeout(timer),
   )
@@ -50,7 +67,24 @@ export async function askFor(
   const target = await modelFor(system, userId, role)
   if (!target) throw new UserError(noAi)
   await needBudget(system, userId, target)
-  const answer = await ask(system, target, question)
-  await system.db.batch([usageStatement(userId, target, purpose, answer.usage, system.now())])
+  const count = (usage: Usage) =>
+    system.db.batch([usageStatement(userId, target, purpose, usage, system.now())])
+  let heard = ''
+  const { onText } = question
+  const listening = {
+    ...question,
+    onText:
+      onText &&
+      ((chunk: string) => {
+        heard += chunk
+        onText(chunk)
+      }),
+  }
+  const answer = await ask(system, target, listening).catch(async (error) => {
+    // What it wrote before it broke off costs the same.
+    if (heard) await count(estimate(question, heard))
+    throw error
+  })
+  await count(answer.usage)
   return { ...answer, model: nameOf(target), shared: Boolean(target.shared) }
 }

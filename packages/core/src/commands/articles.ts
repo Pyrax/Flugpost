@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isTranslation } from '../ai/rewrite.ts'
 import { translationFor } from '../ai/translate.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
@@ -72,6 +73,8 @@ export interface AiChange {
   prompt: string
   contentModel: string | null
   contentPrompt: string | null
+  /** It says the same as the article in another language. */
+  isTranslation: boolean
   hidden: boolean
   createdAt: number
 }
@@ -382,7 +385,7 @@ const get = command({
 })
 
 async function changeOf(db: Db, userId: string, id: string): Promise<AiChange | undefined> {
-  const row = await first<Omit<AiChange, 'hidden'> & { hidden: number }>(
+  const row = await first<Omit<AiChange, 'hidden' | 'isTranslation'> & { hidden: number }>(
     db,
     `SELECT t.title, t.excerpt, t.content, a.title AS originalTitle, a.excerpt AS originalExcerpt, t.reason, t.model, t.prompt,
       t.content_model AS contentModel, t.content_prompt AS contentPrompt, t.hidden, t.created_at AS createdAt
@@ -390,7 +393,11 @@ async function changeOf(db: Db, userId: string, id: string): Promise<AiChange | 
     [userId, id],
   )
   if (!row || (row.title === null && row.excerpt === null && row.content === null)) return undefined
-  return { ...row, hidden: row.hidden === 1 }
+  return {
+    ...row,
+    hidden: row.hidden === 1,
+    isTranslation: isTranslation(row.contentPrompt),
+  }
 }
 
 const showOriginal = command({

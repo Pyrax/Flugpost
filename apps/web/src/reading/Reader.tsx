@@ -2,7 +2,6 @@ import {
   loadWhole,
   lookForEdits,
   readAloud,
-  useParts,
   useReadOnOpen,
   useWholeArticle,
 } from '@flugpost/app/article'
@@ -15,7 +14,6 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
-import { useTranslation } from '@flugpost/app/translation'
 import type { Article, Input } from '@flugpost/core'
 import {
   ALargeSmall,
@@ -23,7 +21,6 @@ import {
   ArrowRight,
   BellRing,
   Bookmark,
-  ChevronsDown,
   Ellipsis,
   ExternalLink,
   EyeOff,
@@ -51,21 +48,18 @@ import { Button, cx, IconButton, Loading, Photo, Problem, Spinner } from '../ui/
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
 import {
-  ArticleText,
   compare,
   Edited,
   hideEdits,
   preferOriginal,
   TitleChange,
   useIsComparing,
-  useIsOriginal,
-  WithEdits,
 } from './Change.tsx'
-import { AiText, Content } from './Content.tsx'
+import { AiText } from './Content.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor } from './shown.ts'
-import { Translating } from './Translating.tsx'
+import { useText } from './Text.tsx'
 import { useTracking } from './tracking.ts'
 
 export type Hero = ComponentType<{ article: Article }>
@@ -131,15 +125,8 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
   // While the rest of the article is on its way, its reading time has a place already.
   const [isLate] = useState(!article.minutes && whole.isComing)
   const [minutes] = useState(article.minutes)
-  const isOriginal = useIsOriginal(article.id)
-  const translation = useTranslation(article, whole.state !== 'loading' && !isOriginal)
-  const note = translation && <Translating {...translation} />
-  /** Without a single paragraph, there is only the original to read. */
-  const hasFailed = Boolean(translation?.problem && !translation.text)
-  const isGrowing = whole.isComing || Boolean(translation && !translation.problem && !isOriginal)
-  // A title that is translated together with the text would move the original while someone reads it.
-  const [before] = useState(article)
-  const head = isOriginal && !before.change ? before : article
+
+  const { head, isGrowing, text } = useText(article, whole, !minutes && !isLate)
 
   return (
     <div className="reader-body">
@@ -170,17 +157,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
           {head.change && <TitleChange article={head} change={head.change} />}
           <Others article={article} list={list} />
         </header>
-        <div className="mt-7">
-          <WithEdits article={article}>
-            <ArticleText
-              article={article}
-              coming={translation && !hasFailed ? { text: translation.text, note } : undefined}
-            >
-              {hasFailed && note}
-              <Text article={article} whole={whole} showsMinutes={!minutes && !isLate} />
-            </ArticleText>
-          </WithEdits>
-        </div>
+        <div className="mt-7">{text}</div>
         {whole.state !== 'loading' && !isGrowing && <ArticlePanels id={article.id} />}
         <Note article={article} />
         {!isGrowing && (
@@ -204,75 +181,6 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
         )}
       </div>
       <PullForMore ask={whole.canAsk ? () => void whole.load() : undefined} />
-    </div>
-  )
-}
-
-/** What the feed sent stays at the top. The whole article follows below it, by itself or on demand. */
-function Text({
-  article,
-  whole: { state, isComing, note, load },
-  showsMinutes,
-}: {
-  article: Article
-  whole: ReturnType<typeof useWholeArticle>
-  /** The facts at the top do not tell how long the whole article is. */
-  showsMinutes: boolean
-}) {
-  const { start, rest, goesOn } = useParts(article)
-  const lang = langOf(article)
-  // The feed has edited what it sends, and the rest was loaded before that.
-  const isOld = !article.full && article.teaser !== undefined && article.editedAt !== null
-  const [wasWhole] = useState(state === 'here')
-  return (
-    <div className="grid grid-cols-1 gap-5">
-      <Content nodes={start} lang={lang} />
-      {isComing ? (
-        <p className="rest" role="status">
-          <Spinner /> {t('Loading the whole article')}
-        </p>
-      ) : (
-        rest.length > 0 &&
-        (!goesOn || isOld) && (
-          <p className="rest">
-            {t(isOld ? 'The whole article, from before the edit' : 'The whole article')}
-            {showsMinutes && article.minutes && <span>{t('{n} min', { n: article.minutes })}</span>}
-          </p>
-        )
-      )}
-      {rest.length > 0 && (
-        <div className={cx('grid grid-cols-1 gap-5', !wasWhole && 'appear')}>
-          <Content nodes={rest} lang={lang} />
-        </div>
-      )}
-      {state === 'refused' ? (
-        <p className="text-[0.9375rem] text-muted" role="status">
-          {note}{' '}
-          {article.more !== 'no' && (
-            <button
-              type="button"
-              className="ms-1 text-accent underline-offset-4 hover:underline"
-              onClick={() => void load()}
-            >
-              {t('Try again')}
-            </button>
-          )}
-        </p>
-      ) : (
-        state !== 'here' &&
-        !isComing && (
-          <Button
-            look="solid"
-            data-whole
-            className="justify-self-start"
-            disabled={state === 'loading'}
-            onClick={() => void load()}
-          >
-            {state === 'loading' ? <Spinner /> : <ChevronsDown className="size-[1.1rem]" />}
-            {t(state === 'loading' ? 'Loading the whole article' : 'Read the whole article')}
-          </Button>
-        )
-      )}
     </div>
   )
 }

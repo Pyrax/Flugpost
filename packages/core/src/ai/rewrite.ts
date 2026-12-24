@@ -1,9 +1,10 @@
 import { countWords } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
-import { noAi, noUse, parseJson, readJson } from './answer.ts'
+import { noAi, noUse, type Question, readJson } from './answer.ts'
 import { askFor } from './ask.ts'
 import { modelFor } from './connections.ts'
 import { isAboutText, isSmall, problemOfDevice } from './device.ts'
+import { draftFor, finishedIn, goOn, isJson, paragraphs, readAlong } from './draft.ts'
 import { languageOf } from './language.ts'
 import { nameOf } from './usage.ts'
 
@@ -38,9 +39,12 @@ interface Follower {
   onTitle(title: Omit<Rewritten, 'content'>): Promise<unknown>
   /** All paragraphs that are finished. */
   onText(text: string): void
-  /** A phone does one thing at a time, so it stops for what is wanted more. */
-  isWanted(): boolean
+  /** Asked before each part of a long text. The answer may take a while when something else comes first. */
+  isWanted(): Promise<boolean>
 }
+
+/** Nobody waits for this text right now. What is there of it stays for the next time. */
+const stopped = () => new UserError('Flugpost stopped writing this text.', 409)
 
 export interface Rewritten {
   /** Only a translation has a new one. */
@@ -67,6 +71,10 @@ export async function rewriteArticle(
 export const isWrittenIn = (language: string, prompt = '') =>
   prompt.toLowerCase().includes(`write in ${language.toLowerCase()}.`)
 
+/** Whether these instructions ask for a translation, and not for the main points or a shorter text. */
+export const isTranslation = (prompt: string | null = '') =>
+  /^(Rewrite|Translate) the article in(to)? the language below/.test(prompt ?? '')
+
 const rulesFor = ({ language, wishes }: Wish) => [
   language ? `Write in ${language}.` : 'Write in the language of the article.',
   wishes && `Wishes of the reader: ${wishes}`,
@@ -76,11 +84,17 @@ const rulesFor = ({ language, wishes }: Wish) => [
 const joined = (lines: (string | false | undefined)[]) => lines.filter(Boolean).join('\n\n')
 
 /**
- * How many characters are translated at once. A translation has about as many words as its article, and one answer has
- * room for about twice as many as this. Japanese and Chinese need far fewer characters for a word.
+ * How many characters are translated at once. A translation has about as many words as its article, and Japanese and
+ * Chinese need far fewer characters for a word.
  */
-const translatedAtOnce = (text: string) =>
-  Math.min(12_000, Math.ceil((text.length / Math.max(1, countWords(text))) * 2000))
+const sizeFor = (text: string, words: number, most: number) =>
+  Math.min(most, Math.ceil((text.length / Math.max(1, countWords(text))) * words))
+
+/** In one answer, a large model has room for about twice as much as this. */
+const translatedAtOnce = (text: string) => splitText(text, sizeFor(text, 2000, 12_000))
+
+/** How often a model may go on where it reached the longest length. Some repeat themselves and never end. */
+const mostRounds = 3
 
 async function rewriteWhole(
   context: Context,
@@ -88,89 +102,112 @@ async function rewriteWhole(
   model: string,
   follower?: Follower,
 ): Promise<Rewritten> {
-  const isTranslation = wish.style === 'translate'
-  const parts = isTranslation
-    ? splitText(wish.text, translatedAtOnce(wish.text))
-    : [wish.text.slice(0, 60_000)]
+  const parts =
+    wish.style === 'translate' ? translatedAtOnce(wish.text) : [wish.text.slice(0, 60_000)]
   const prompt = joined([
     styles[wish.style],
     ...rulesFor(wish),
     parts.length > 1 && 'You get one part of the article at a time.',
     'Answer with JSON: {"title": string, "text": string}. The text is Markdown without the title, images or links.',
   ])
-  const takesTitle = isTranslation && !wish.keepsTitle
-  const onTitle = (title: string) => follower?.onTitle({ title, model, prompt })
-  const onText = (text: string) => follower?.onText([...texts, text].join('\n\n'))
-  const texts: string[] = []
-  let title: string | null = null
+  const { draft, keep, drop } = draftFor(context.userId, prompt, wish.title, wish.text)
+  const takesTitle = wish.style === 'translate' && !wish.keepsTitle
+  const show = () => follower?.onText(paragraphs([...draft.texts, draft.begun]))
+  const setTitle = (title = '') => {
+    if (!takesTitle || draft.title !== undefined) return
+    draft.title = newTitle(title, wish)
+    keep()
+    if (draft.title) void follower?.onTitle({ title: draft.title, model, prompt })
+  }
+  const setText = (text: string) => {
+    draft.begun = text
+    keep()
+    show()
+  }
   let by = model
-  for (const part of parts.length > 0 ? parts : ['']) {
-    const isFirst = texts.length === 0
-    if (!isFirst) follower?.onText(texts.join('\n\n'))
-    const { text, model } = await askFor(context, context.userId, 'texts', 'rewriting', {
-      system: prompt,
-      messages: [{ role: 'user', text: `${wish.title}\n\n${part}` }],
-      maxTokens: 8000,
-      onText: follower && readAlong(onText, takesTitle && isFirst ? onTitle : undefined),
-    })
-    const answer = readJson(text) as { title?: string; text?: string } | undefined
-    // JSON without an end was cut off. It is no article.
-    const content = answer?.text?.trim() || (answer || /\{\s*"title"/.test(text) ? '' : text.trim())
-    if (!content) throw new UserError(noUse)
-    if (takesTitle && isFirst) title = answer?.title?.trim() || null
-    texts.push(content)
-    by = model
-  }
-  return { title, content: texts.join('\n\n'), model: by, prompt }
-}
 
-/** Reads an answer in JSON while it is written. What it cannot read yet, it leaves to the end. */
-function readAlong(onText: (text: string) => void, onTitle?: (title: string) => void) {
-  let answer = ''
-  let length = 0
-  let shown = 0
-  let tell = onTitle
-  return (chunk: string) => {
-    answer += chunk
-    // Looking for the end of a paragraph after every word would keep a phone busy.
-    if (answer.length < length + 80) return
-    length = answer.length
-    const title = tell && fieldIn(answer, 'title')
-    if (title?.isWhole && title.text.trim()) {
-      tell?.(title.text.trim())
-      tell = undefined
+  /** One part, or what is missing of it. */
+  const write = async (part: string): Promise<string> => {
+    for (let round = 0; ; round++) {
+      const before = draft.begun ?? ''
+      const read = readAlong(
+        (text) => setText(goOn(before, text)),
+        takesTitle && draft.title === undefined ? setTitle : undefined,
+      )
+      const { text, isCut, model } = await askFor(context, context.userId, 'texts', 'rewriting', {
+        system: prompt,
+        messages: [{ role: 'user', text: `${wish.title}\n\n${part}` }, ...restAfter(before)],
+        maxTokens: 8000,
+        onText: follower && read,
+      }).catch((error) => {
+        // Its last words may have ended a paragraph.
+        read()
+        throw error
+      })
+      by = model
+      if (!isCut) {
+        setTitle(titleIn(text))
+        return contentOf(text, before)
+      }
+      const more = finishedIn(text)
+      if (!more || round === mostRounds) throw new UserError(noUse)
+      setText(goOn(before, more))
     }
-    const text = fieldIn(answer, 'text')?.text.trimStart() ?? ''
-    const end = text.lastIndexOf('\n\n')
-    if (end <= shown) return
-    shown = end
-    onText(text.slice(0, end))
+  }
+
+  const isResumed = draft.texts.length > 0 || Boolean(draft.begun)
+  if (isResumed) show()
+  for (const part of (parts.length > 0 ? parts : ['']).slice(draft.texts.length)) {
+    if (draft.texts.length > 0 && (await follower?.isWanted()) === false) throw stopped()
+    draft.texts.push(await write(part))
+    draft.begun = undefined
+    keep()
+    if (draft.texts.length < parts.length) show()
+  }
+  drop()
+  return {
+    title: (takesTitle && draft.title) || null,
+    content: paragraphs(draft.texts),
+    model: by,
+    prompt,
   }
 }
 
-/** A text in JSON that may still go on. Nothing when it breaks off within a sign. */
-export function fieldIn(
-  answer: string,
-  name: 'title' | 'text',
-): { text: string; isWhole: boolean } | undefined {
-  const pattern = new RegExp(`"${name}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*)("?)`, 's')
-  const [, begun, end] = pattern.exec(answer) ?? []
-  const text = begun && parseJson(`${begun}"`)
-  return typeof text === 'string' ? { text, isWhole: end === '"' } : undefined
+const titleIn = (text: string) => (readJson(text) as { title?: string } | undefined)?.title
+
+/** The text of a finished answer, below what was there before. */
+function contentOf(text: string, before: string): string {
+  const answer = readJson(text) as { text?: string } | undefined
+  // JSON without an end is no article.
+  const content = answer?.text?.trim() || (answer || isJson(text) ? '' : text.trim())
+  if (content) return goOn(before, content)
+  // Nothing was missing.
+  if (answer && before) return before
+  throw new UserError(noUse)
 }
+
+/** A title that stays the same is not one by AI. */
+const newTitle = (title: string, wish: Wish) => {
+  const name = title.trim()
+  return name && name !== wish.title.trim() ? name : null
+}
+
+/** The rest of an answer that broke off. */
+const restAfter = (before: string): Question['messages'] =>
+  before
+    ? [
+        { role: 'assistant', text: JSON.stringify({ text: before }) },
+        {
+          role: 'user',
+          text: 'Your answer broke off there. Write only what is still missing of the article, in the same JSON. Do not repeat what is there. When nothing is missing, the text is empty.',
+        },
+      ]
+    : []
 
 /** A small model has room for about 4,000 tokens, which the question and the answer share. Some write only 5 a second. */
 const partLength = 3000
 /** More than this keeps a phone busy for many minutes. */
 const maxParts = 8
-
-interface Draft {
-  title?: string | null
-  texts: string[]
-}
-
-/** What a phone has finished of a text. When it falls asleep in the middle, the next try goes on from there. */
-const drafts = new Map<string, Draft>()
 
 let waiting = 0
 
@@ -190,7 +227,10 @@ async function rewriteInParts(
   model: string,
   follower?: Follower,
 ): Promise<Rewritten> {
-  const parts = splitText(wish.text, partLength)
+  const parts = splitText(
+    wish.text,
+    wish.style === 'translate' ? sizeFor(wish.text, 600, partLength) : partLength,
+  )
   if (parts.length > maxParts) throw problemOfDevice('long')
   const points = Math.max(2, Math.ceil(7 / parts.length))
   // Without the name of the language, a small model tends to answer in English.
@@ -218,33 +258,33 @@ async function rewriteInParts(
       throw problemOfDevice('refused')
     return { content, model: answer.model }
   }
-  const key = JSON.stringify([context.userId, prompt, wish.title, wish.text])
-  const mine: Draft = structuredClone(drafts.get(key)) ?? { texts: [] }
-  mine.title ??=
-    wish.style === 'translate' && !wish.keepsTitle
-      ? await ask(titlePrompt(wish.language), wish.title).then(
-          ({ content }) => plainTitle(content) || null,
-          (error) => {
-            // The article is still worth it.
-            if (isAboutText(error)) return null
-            throw error
-          },
-        )
-      : null
-  if (mine.title) await follower?.onTitle({ title: mine.title, model, prompt })
-  for (const part of parts.slice(mine.texts.length)) {
-    if (mine.texts.length > 0) follower?.onText(mine.texts.join('\n\n'))
-    // The next time it goes on from here.
-    if (follower?.isWanted() === false) throw problemOfDevice('asleep')
+  const { draft, keep, drop } = draftFor(context.userId, prompt, wish.title, wish.text)
+  const takesTitle = wish.style === 'translate' && !wish.keepsTitle
+  if (takesTitle && draft.title === undefined) {
+    draft.title = await ask(titlePrompt(wish.language), wish.title).then(
+      ({ content }) => newTitle(plainTitle(content), wish),
+      (error) => {
+        // The article is still worth it.
+        if (isAboutText(error)) return null
+        throw error
+      },
+    )
+    keep()
+  }
+  const title = (takesTitle && draft.title) || null
+  if (title) await follower?.onTitle({ title, model, prompt })
+  for (const part of parts.slice(draft.texts.length)) {
+    if (draft.texts.length > 0) follower?.onText(paragraphs(draft.texts))
+    if ((await follower?.isWanted()) === false) throw stopped()
     const answer = await ask(prompt, part)
     // The person has chosen another AI in the meantime. It gets the whole article.
     if (answer.model !== model) return rewriteArticle(context, wish)
-    mine.texts.push(answer.content)
-    drafts.set(key, mine)
+    draft.texts.push(answer.content)
+    keep()
   }
-  drafts.delete(key)
-  const content = mine.texts.join(wish.style === 'points' ? '\n' : '\n\n')
-  return { title: mine.title, content, model, prompt }
+  drop()
+  const content = draft.texts.join(wish.style === 'points' ? '\n' : '\n\n')
+  return { title, content, model, prompt }
 }
 
 const titlePrompt = (language: string) =>

@@ -8,6 +8,7 @@ interface Part {
     content?: string
     tool_calls?: { id?: string; function: { name: string; arguments?: unknown } }[]
   }
+  done_reason?: string
   prompt_eval_count?: number
   eval_count?: number
   error?: string
@@ -39,12 +40,13 @@ export async function askOllama(
       messages: [{ role: 'system', content: question.system }, ...question.messages.map(toMessage)],
       ...toolsOf(question),
     }),
+    signal: question.signal,
   })
   if (!response.ok) throw problemOf(response.status, await detailOf(response))
   const answer: Answer = { text: '', calls: [], usage: estimate(question, '') }
   // A whole answer is one line, a stream has one for each part.
   if (response.body)
-    for await (const line of linesOf(response.body))
+    for await (const line of linesOf(response.body, question.onSign))
       if (line.trim()) take(answer, JSON.parse(line), question.onText)
   return answer
 }
@@ -61,6 +63,7 @@ function take(answer: Answer, part: Part, onText: Question['onText']) {
       name: call.name,
       input: call.arguments ?? {},
     })
+  if (part.done_reason === 'length') answer.isCut = true
   if (part.eval_count)
     answer.usage = { input: part.prompt_eval_count ?? 0, output: part.eval_count }
 }

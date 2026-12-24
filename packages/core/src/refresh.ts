@@ -2,6 +2,7 @@ import { sideBySide } from './breathe.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
 import { explain, noAnswer, noWebsite, statusText } from './feed/health.ts'
+import { takePage } from './feed/kept.ts'
 import { isPage, readCalmly } from './feed/page.ts'
 import { type ParsedFeed, shortTitle } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
@@ -47,7 +48,7 @@ interface Desk {
   /** Whether any website has answered, and the feeds whose website was not found, see `tellMissing`. */
   isOnline: boolean
   missing: string[]
-  /** Feeds that were asked for since the desk was empty, and those of them that were visited. */
+  /** Feeds that were asked for since nothing was under way, and those of them that were visited. */
   total: number
   done: number
   users: number
@@ -132,9 +133,14 @@ export async function refreshDue(
   })
 }
 
-/** Visits one feed now, also when it waits in a line. Never throws, see `visitNow`. */
+/**
+ * Visits one feed now, also when it waits in a line. Never throws, see `visitNow`. Someone waits for the articles, so
+ * the icon comes later.
+ */
 export const refreshFeed = (system: System, feed: FeedRow): Promise<number> =>
-  atDesk(system, (desk) => visitOf(system, desk, feed)())
+  new Promise((resolve, reject) => {
+    atDesk(system, async (desk) => resolve(await visitOf(system, desk, feed)())).catch(reject)
+  })
 
 /** The visit that waits or runs already, or a new one. */
 function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<number> {
@@ -148,6 +154,8 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
     })
     return running
   }
+  // Icons of the last visits may still be on their way.
+  if (desk.visits.size === 0) Object.assign(desk, { round: {}, total: 0, done: 0 })
   desk.total++
   desk.visits.set(feed.id, visit)
   return visit
@@ -170,7 +178,8 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     const headers = wantsFeed(feed.fetch_url)
     if (feed.etag) headers['If-None-Match'] = feed.etag
     if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
-    const response = await http(feed.fetch_url, { headers })
+    const found = feed.fetched_at ? undefined : takePage(http, feed.fetch_url)
+    const response = found ?? (await http(feed.fetch_url, { headers }))
     if (!isAtHome(feed.url)) desk.isOnline = true
     // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
     // the days that articles are kept, and on this version of the app.

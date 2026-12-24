@@ -1,3 +1,5 @@
+import { baseOf, codeOf, codeOfName } from './names.ts'
+
 /** Short words that are everywhere in a language. Those that several share are in each of them, so they decide nothing. */
 const common = {
   en: 'the and of is with that was for are has to in on at from by it a',
@@ -44,49 +46,83 @@ function guess(text: string): string | undefined {
   return isClear ? first.code : undefined
 }
 
-/** What a language is called: its code, its name in English and the one it has for itself. */
-function namesOf(code: string): string[] {
-  const base = code.slice(0, 2).toLowerCase()
-  try {
-    return [
-      base,
-      ...['en', base].map(
-        (locale) =>
-          new Intl.DisplayNames([locale], { type: 'language' }).of(base)?.toLowerCase() ?? base,
-      ),
-    ]
-  } catch {
-    return [base]
-  }
-}
-
 /** True when an article with this language code is already in the wanted language. */
 export const speaks = (code: string | null, language: string): boolean =>
-  Boolean(code && language) && namesOf(code ?? '').includes(language.toLowerCase())
+  Boolean(code && language) && baseOf(code ?? '') === codeOfName(language)
 
-/** The same for a language in the words of a person, such as "Brazilian Portuguese" or "English (US)". */
-function isPartOf(code: string, language: string): boolean {
-  const words = new Set(language.toLowerCase().match(/\p{L}+/gu))
-  return namesOf(code)
-    .flatMap((name) => name.split(/[^\p{L}]+/u))
-    .some((word) => words.has(word))
+/** Languages without a list above that look like one that has a list. */
+const alike: Record<string, string[]> = {
+  cs: ['sk', 'sl', 'hr', 'sr', 'bs'],
+  es: ['ca', 'gl'],
+  pt: ['gl'],
+  nl: ['af'],
+  de: ['af'],
+  da: ['no'],
+  no: ['da'],
 }
 
-/** Fewer words than this say nothing. */
-const fewWords = 20
+const cyrillic = /\p{Script=Cyrillic}/gu
+const arabic = /\p{Script=Arabic}/gu
+const letters: Record<string, RegExp> = {
+  ja: /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu,
+  zh: /\p{Script=Han}/gu,
+  ko: /\p{Script=Hangul}/gu,
+  ...Object.fromEntries(['ru', 'uk', 'be', 'bg', 'mk'].map((code) => [code, cyrillic])),
+  ...Object.fromEntries(['ar', 'fa', 'ur'].map((code) => [code, arabic])),
+  sr: /[\p{Script=Cyrillic}\p{Script=Latin}]/gu,
+  el: /\p{Script=Greek}/gu,
+  he: /\p{Script=Hebrew}/gu,
+  th: /\p{Script=Thai}/gu,
+  ka: /\p{Script=Georgian}/gu,
+  hy: /\p{Script=Armenian}/gu,
+  hi: /\p{Script=Devanagari}/gu,
+  mr: /\p{Script=Devanagari}/gu,
+  ne: /\p{Script=Devanagari}/gu,
+}
+/** These have letters of their own, too. */
+const hasOwnLetters = /^(bn|pa|gu|ta|te|kn|ml|si|lo|km|my|am|kk)$/
+
+/** Whether a text is mostly in letters that a language does not use. */
+function isInOtherLetters(text: string, code: string): boolean {
+  if (hasOwnLetters.test(code)) return false
+  const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0
+  const all = count(/\p{L}/gu)
+  return all >= 40 && count(letters[code] ?? /\p{Script=Latin}/gu) < all * 0.3
+}
+
+/** Whether a text has the words that a language is full of. Nothing for a language without a list. */
+function sounds(text: string, code: string): boolean | undefined {
+  const words = wordsOf(text)
+  const own = lists.find(([listed]) => listed === code)?.[1]
+  // "a" is a word in half of all languages.
+  return (
+    own &&
+    hits(
+      words.filter((word) => word.length > 1),
+      own,
+    ) >=
+      words.length * 0.1
+  )
+}
 
 /**
  * True when a text is surely in another language than the wanted one. In doubt it is not, because nobody wants to have
- * an article translated into its own language.
+ * an article translated into its own language. Feeds may declare a wrong language, so the text itself counts more.
  */
-export function isForeign(text: string, declared: string | null, language: string): boolean {
+export function isForeign(written: string, declared: string | null, language: string): boolean {
+  const wanted = codeOf(language)
+  if (!wanted) return false
+  const text = written.replace(/\S*:\/\/\S+|\bwww\.\S+/g, ' ')
+  // Some feeds say "und" or "mul".
+  const said = codeOfName(baseOf(declared ?? ''))
   const seen = guess(text)
-  const code = languageOf(text, declared)
-  if ([seen, code].some((one) => one && isPartOf(one, language))) return false
-  const wanted = lists.find(([code]) => isPartOf(code, language))
-  if (seen || !wanted) return Boolean(code)
-  // Neither says it for sure. Then the text has at least to lack the words that the wanted language is full of.
-  const words = wordsOf(text)
-  if (!code && words.length < fewWords) return false
-  return hits(words, wanted[1]) < words.length * 0.1
+  if (seen === wanted) return false
+  if (seen && said !== wanted) return said === seen || !alike[seen]?.includes(wanted)
+  if (seen) return wanted in common || isInOtherLetters(text, wanted)
+  if (said === wanted) return false
+  if (isInOtherLetters(text, wanted)) return true
+  if (!said) return false
+  const isOwn = sounds(text, wanted)
+  // Without a list for the wanted language, the text has to fit to what the feed says.
+  return isOwn === undefined ? sounds(text, said) !== false : !isOwn
 }

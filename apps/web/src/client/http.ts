@@ -1,5 +1,5 @@
 import { t } from '@flugpost/app/language'
-import type { Client, EngineEvent } from '@flugpost/core'
+import { type Client, type EngineEvent, UserError } from '@flugpost/core'
 import { forgetFolder } from '../app/folder.ts'
 
 class SignedOut extends Error {}
@@ -71,7 +71,8 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
       signedOut()
       throw new SignedOut(t('Please sign in again.'))
     }
-    if (!response.ok) throw new Error(answer?.error ?? t('The server had a problem.'))
+    if (!response.ok)
+      throw new UserError(answer?.error ?? t('The server had a problem.'), response.status)
     return answer
   }
 

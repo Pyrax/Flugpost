@@ -56,8 +56,12 @@ export async function askClaude(
             }
           : {}),
       },
-      isNew ? { headers: { 'anthropic-beta': 'thinking-binding-controls-2026-08-01' } } : {},
+      {
+        signal: question.signal,
+        ...(isNew ? { headers: { 'anthropic-beta': 'thinking-binding-controls-2026-08-01' } } : {}),
+      },
     )
+    stream.on('streamEvent', () => question.onSign?.())
     if (question.onText) stream.on('text', (text) => question.onText?.(text))
     const message = await stream.finalMessage()
     if (message.stop_reason === 'refusal') throw new UserError(declined)
@@ -72,6 +76,7 @@ export async function askClaude(
                 : [],
             )
           : [],
+      isCut: message.stop_reason === 'max_tokens',
       usage: {
         input:
           usage.input_tokens +
@@ -87,7 +92,7 @@ export async function askClaude(
     // A problem in the middle of an answer has a type, but no status any more.
     if (error instanceof APIError && (error.status || error.type))
       throw problemOf(error.status ?? 500, error.apiMessage ?? '')
-    throw new UserError('Claude could not be reached. Check your connection.')
+    throw new UserError('Claude could not be reached. Check your connection.', 503)
   }
 }
 
