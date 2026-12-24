@@ -27,7 +27,7 @@
     border-color 120ms,
     opacity 120ms;
 }
-.button:disabled,
+.button:is(:disabled, [aria-disabled="true"]),
 form[aria-busy] [type="submit"] {
   opacity: 0.55;
 }
@@ -43,14 +43,14 @@ form[aria-busy] [type="submit"] {
   background: var(--accent);
   color: var(--on-accent);
 }
-.button-solid:hover:not(:disabled) {
+.button-solid:hover:not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in oklab, var(--accent) 86%, var(--ink));
 }
 .button-line {
   border-color: color-mix(in oklab, currentColor 34%, transparent);
 }
-.button-line:hover:not(:disabled),
-.button-quiet:hover:not(:disabled) {
+.button-line:hover:not(:disabled, [aria-disabled="true"]),
+.button-quiet:hover:not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in oklab, currentColor 10%, transparent);
 }
 .button-quiet {
@@ -108,11 +108,12 @@ form[aria-busy] [type="submit"] {
   inset: auto;
   min-width: 13rem;
   max-width: min(22rem, calc(100vw - 16px));
-  max-height: min(34rem, calc(100dvh - 16px - var(--inset-top) - var(--inset-bottom)));
+  max-height: min(44rem, calc(100dvh - 16px - var(--inset-top) - var(--inset-bottom)));
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--raised);
   color: var(--ink);
+  text-shadow: none;
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) + 2px);
   box-shadow: 0 14px 44px rgb(0 0 0 / 0.28);
@@ -182,6 +183,7 @@ form[aria-busy] [type="submit"] {
   max-height: calc(100dvh - 24px - var(--inset-top) - var(--inset-bottom));
   background: var(--panel);
   color: var(--ink);
+  text-shadow: none;
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) + 4px);
   box-shadow: 0 30px 90px rgb(0 0 0 / 0.45);

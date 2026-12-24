@@ -101,6 +101,8 @@ export interface Session {
   name: string
   role: Role
   kind: SessionKind
+  /** It lasts longer from now on, and so must the cookie. */
+  isLonger?: boolean
 }
 
 export async function readSession(system: System, token: string): Promise<Session | undefined> {
@@ -115,12 +117,13 @@ export async function readSession(system: System, token: string): Promise<Sessio
   const { usedAt, ...session } = row
   const time = system.now()
   // Browsers stay signed in as long as they are used. An invitation ends on its day.
-  if (time - usedAt > day / 24)
+  const isLonger = time - usedAt > day / 24
+  if (isLonger)
     await system.db.run(
       "UPDATE sessions SET used_at = ?, expires_at = iif(kind = 'web', ?, expires_at) WHERE id = ?",
       [time, time + lifetimes.web, id],
     )
-  return session
+  return { ...session, isLonger }
 }
 
 export const endSession = async (system: System, token: string) =>

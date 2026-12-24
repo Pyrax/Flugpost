@@ -115,6 +115,15 @@
 .own-page > a:hover {
   opacity: 1;
 }
+/* The names in the header do not move when an alert comes. */
+.bell-off {
+  visibility: hidden;
+}
+@media (max-width: 820px) {
+  .bell-off {
+    display: none;
+  }
+}
 /* With a mouse it is on every page. A finger pulls the page down, or uses the one above a list. */
 .check-all {
   display: none;
@@ -125,6 +134,11 @@
   }
   .pane-head > .check {
     display: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .app[data-kind="home"] .check-all {
+    display: inline-grid;
   }
 }
 /* With large letters or in a narrow window it scrolls, so that the buttons beside it always stay. */

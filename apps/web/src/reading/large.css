@@ -1,4 +1,7 @@
 /* A picture alone on the screen, see LargePicture.tsx. In no layer, so it wins over what every button has. */
+.reader-body :is(img[role="button"], canvas) {
+  cursor: zoom-in;
+}
 .large {
   inset: 0;
   width: 100%;

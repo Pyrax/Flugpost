@@ -88,9 +88,40 @@ async function startEngine(): Promise<Client> {
     clearTimeout(timer)
     timer = setTimeout(keep, 1500)
   })
+  if (!isPhone) await handOver(client)
   setTimeout(() => void (isAsleep() || work()), 2_000)
   setTimeout(() => void prune().catch(() => {}), 60_000)
   return client
+}
+
+/**
+ * What someone has read or bookmarked goes to their other devices when they turn to another window, and not only with
+ * the next round. Before the app ends, there is a moment for that too.
+ */
+async function handOver(client: Client): Promise<void> {
+  let isAhead = false
+  let last = 0
+  client.subscribe((event) => {
+    if (event.type === 'changed' && event.userId && !event.topics.includes('settings'))
+      isAhead = true
+  })
+  const sync = async () => {
+    if (!isAhead) return
+    const { kind, signedOut } = await client.call('sync.state', {})
+    if (!kind || signedOut) return
+    isAhead = false
+    last = Date.now()
+    await client.call('sync.now', {})
+  }
+  addEventListener('blur', () => {
+    if (Date.now() - last > 60_000) sync().catch(() => {})
+  })
+  await listen('leave', async () => {
+    // A note that is open is saved as soon as the window is hidden.
+    await wait(300)
+    await Promise.race([sync().catch(() => {}), wait(5000)])
+    void invoke('window', { wish: 'end' })
+  })
 }
 
 /** Resolves when the first screen is drawn. In a window that nobody sees, that never happens. */
@@ -115,7 +146,7 @@ let isSilent = false
 function startWindow(): void {
   // Its menu has nothing for an app, except for fields, texts and pictures. Links have their own, see LinkMenu.tsx.
   addEventListener('contextmenu', (event) => {
-    const useful = 'input, textarea, .reader img'
+    const useful = 'input, textarea, .reader img, .large img'
     const isUseful = event.target instanceof Element && event.target.closest(useful)
     if (!isUseful && !getSelection()?.toString()) event.preventDefault()
   })
@@ -131,6 +162,14 @@ function startWindow(): void {
     })
   // WebKit frames what a menu gives the focus back to, also for someone who only uses the mouse.
   const root = document.documentElement
+  // It also keeps the columns of a narrow window when that is made wide in one step, until all styles are read again.
+  for (const width of [820, 1180])
+    matchMedia(`(max-width: ${width}px)`).addEventListener('change', () => {
+      const { theme } = root.dataset
+      delete root.dataset.theme
+      void root.offsetWidth
+      root.dataset.theme = theme
+    })
   addEventListener('pointerdown', () => root.toggleAttribute('data-pointer', true), true)
   addEventListener('keydown', () => root.removeAttribute('data-pointer'), true)
 

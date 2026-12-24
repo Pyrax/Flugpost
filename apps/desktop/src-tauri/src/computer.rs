@@ -4,7 +4,12 @@ use crate::{
     WINDOW, db, files, is_own, mail, names, network, options::Options, programs, start_clock, voice,
 };
 use serde::Serialize;
-use std::{env, fs, thread};
+use std::{
+    env, fs,
+    sync::atomic::{AtomicBool, Ordering::Relaxed},
+    thread,
+    time::Duration,
+};
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, Theme, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -18,11 +23,37 @@ use tauri_plugin_opener::OpenerExt;
 
 const TRAY: &str = "tray";
 
+/// Set from the moment someone quits until the app is gone.
+static LEAVING: AtomicBool = AtomicBool::new(false);
+
 fn show(app: &AppHandle) {
+    // Whoever starts it again in that moment keeps this one.
+    LEAVING.store(false, Relaxed);
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+    }
+}
+
+/// The window goes at once. Its page then saves what someone was writing, brings the last changes to the other devices
+/// and says when it is done, see startEngine in desktop.ts. A page that says nothing is not waited for any longer.
+fn leave(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.hide();
+    }
+    LEAVING.store(true, Relaxed);
+    let _ = app.emit("leave", ());
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(6));
+        end(&app);
+    });
+}
+
+fn end(app: &AppHandle) {
+    if LEAVING.load(Relaxed) {
+        app.exit(0);
     }
 }
 
@@ -52,7 +83,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "refresh" => {
                 let _ = app.emit("refresh", ());
             }
-            "quit" => app.exit(0),
+            "quit" => leave(app),
             _ => {}
         });
     if let Some(icon) = app.default_window_icon() {
@@ -111,7 +142,11 @@ fn window(window: WebviewWindow, options: State<'_, Options>, wish: &str) -> tau
     match wish {
         "close" => window.close(),
         "quit" => {
-            window.app_handle().exit(0);
+            leave(window.app_handle());
+            Ok(())
+        }
+        "end" => {
+            end(window.app_handle());
             Ok(())
         }
         "full" => window.set_fullscreen(!window.is_fullscreen()?),
@@ -296,11 +331,13 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && window.state::<Options>().read().background
-            {
+            if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = window.hide();
+                if window.state::<Options>().read().background {
+                    let _ = window.hide();
+                } else {
+                    leave(window.app_handle());
+                }
             }
         })
         .build(tauri::generate_context!())

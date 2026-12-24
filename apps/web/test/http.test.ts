@@ -57,7 +57,7 @@ test('keeps every mark made without a connection until the server has it', async
     sent.push(id)
     if (id === 'a') return Response.json({ error: 'No' }, { status: 400 })
     return new Promise((done) => {
-      finish = () => done(new Response(''))
+      finish = () => done(Response.json(null))
     })
   }
   sources[0]?.onopen?.()
