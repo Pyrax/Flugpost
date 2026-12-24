@@ -349,6 +349,17 @@ function Wishes({ hasChat }: { hasChat: boolean }) {
         placeholder={t('For example English')}
         {...language}
       />
+      <Switch
+        label={t('Translate whole articles')}
+        hint={t(
+          ai.language
+            ? 'As soon as you open one in another language. This uses more AI than titles and summaries.'
+            : 'Enter a language above first.',
+        )}
+        checked={ai.articles && Boolean(ai.language)}
+        disabled={!ai.language}
+        onChange={(articles) => void set({ ai: { articles } })}
+      />
       <TextArea
         className="py-3"
         label={t('Your instructions')}
