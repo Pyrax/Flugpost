@@ -66,12 +66,7 @@ async function answerAlerts(context: Context): Promise<boolean> {
     const spec = readSpec(notices[0]?.spec ?? '{}')
     if (!spec) continue
     const answers = model
-      ? await decide(
-          context,
-          userId,
-          spec.question ?? '',
-          notices.map(({ id, title, excerpt }) => ({ id, title, text: excerpt })),
-        )
+      ? await decide(context, userId, spec.question ?? '', notices)
       : // Without an AI, the keywords decide alone. A rule without keywords would match everything, so it stays silent.
         new Map(notices.map(({ id }) => [id, spec.terms.length > 0 ? 1 : 0]))
     if (model && answers.size === 0 && (await hasBudget(context, userId, model))) {
@@ -213,12 +208,7 @@ async function improveGroup(
   if (rest.length === 0 || !(await hasBudget(context, userId, model))) return
   if (decider && choices.titles === 'clickbait' && !choices.summaries && !choices.language) {
     // Most titles are fine. A decision model sorts those out, so only clickbait costs a text model.
-    const answers = await decide(
-      context,
-      userId,
-      clickbait,
-      rest.map(({ id, title, excerpt }) => ({ id, title, text: excerpt })),
-    )
+    const answers = await decide(context, userId, clickbait, rest)
     const fine = rest.filter(({ id }) => (answers.get(id) ?? 1) < 0.5)
     await runAll(
       db,
@@ -235,6 +225,12 @@ async function improveGroup(
     )
     rest = rest.filter((job) => !fine.includes(job))
   }
+  /** Without this, the same articles would most likely fail and cost again every ten minutes, and hold up the others. */
+  const giveUp = (jobs: Job[], by: string) =>
+    runAll(
+      db,
+      jobs.map(({ id }) => untouched(userId, id, by, now())),
+    )
   for (const batch of chunk(rest, 8)) {
     const answer = await askFor(context, userId, 'texts', 'articles', {
       system: prompt,
@@ -252,21 +248,13 @@ async function improveGroup(
       ],
       maxTokens: 250 * batch.length + 500,
     }).catch(async (error) => {
-      // The same articles would be declined and cost again every ten minutes, and hold up all the others.
       if (error instanceof UserError && error.message === declined)
-        await runAll(
-          db,
-          batch.map(({ id }) => untouched(userId, id, nameOf(model), now())),
-        )
+        await giveUp(batch, nameOf(model))
       throw error
     })
     const answers = readAnswers(answer.text)
     if (!answers) {
-      // The same articles would most likely fail and cost again every ten minutes.
-      await runAll(
-        db,
-        batch.map(({ id }) => untouched(userId, id, answer.model, now())),
-      )
+      await giveUp(batch, answer.model)
       throw new UserError(noUse)
     }
     // The person may have connected an AI of their own in the meantime.

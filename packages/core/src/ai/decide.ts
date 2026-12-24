@@ -15,7 +15,7 @@ export async function decide(
   system: System,
   userId: string,
   question: string,
-  candidates: { id: string; title: string; text: string }[],
+  candidates: { id: string; title: string; excerpt: string }[],
 ): Promise<Map<string, number>> {
   const answers = new Map<string, number>()
   const model = await modelFor(system, userId, 'decisions')
@@ -23,9 +23,9 @@ export async function decide(
   const judge = model && judgeOf(model)
   for (const batch of chunk(candidates, 10)) {
     const state = Object.fromEntries(
-      batch.map(({ title, text }, index) => [
+      batch.map(({ title, excerpt }, index) => [
         `article_${index}`,
-        { title, text: text.slice(0, 700) },
+        { title, text: excerpt.slice(0, 700) },
       ]),
     )
     const result = judge

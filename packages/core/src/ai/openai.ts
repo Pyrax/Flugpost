@@ -2,6 +2,7 @@ import { type System, UserError } from '../context.ts'
 import {
   type Answer,
   estimate,
+  parseJson,
   problemOf,
   type Question,
   reported,
@@ -124,7 +125,7 @@ export async function askOpenAi(
       ({ id, name, json, extra }, index): ToolCall => ({
         id: id || `call-${index}`,
         name,
-        input: parse(json),
+        input: parseJson(json || '{}'),
         ...(extra ? { extra } : {}),
       }),
     ),
@@ -248,17 +249,8 @@ export async function* linesOf(body: ReadableStream<Uint8Array>): AsyncGenerator
   }
 }
 
-const parse = (json: string): unknown => {
-  try {
-    return JSON.parse(json || '{}')
-  } catch {
-    return undefined
-  }
-}
-
 export async function detailOf(response: Response): Promise<string> {
-  const body = await response.text().catch(() => '')
-  const answer = parse(body)
+  const answer = parseJson(await response.text().catch(() => ''))
   // Gemini puts its error into a list.
   const parsed = (Array.isArray(answer) ? answer[0] : answer) as
     | {

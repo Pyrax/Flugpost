@@ -9,7 +9,7 @@ import { catalog } from '../feed/catalog.ts'
 import { completeUrl } from '../feed/discover.ts'
 import { newId } from '../id.ts'
 import { readSettings } from '../settings.ts'
-import { type Message, noUse, type Tool, type ToolCall } from './answer.ts'
+import { type Message, noUse, parseJson, type Tool, type ToolCall } from './answer.ts'
 import { askFor } from './ask.ts'
 
 /** A command the assistant wants to run but may not without a yes. */
@@ -48,7 +48,7 @@ const maxSteps = 10
 const saidNo = 'The person said no.'
 
 /** Everything the assistant may use. Keys, accounts, plugins and imports always stay with the person. */
-const chatCommands = (registry: Registry) =>
+export const chatCommands = (registry: Registry) =>
   Object.entries(registry).filter(([name, { access }]) => !access && !name.startsWith('chat.'))
 
 /** Besides everything that deletes, these change what the person sees or wrote, or carry data out of the app. */
@@ -280,7 +280,7 @@ async function settle(
     const isAsked = pending.some(({ callId }) => callId === call.id)
     const answer =
       isAsked && !allowed.includes(call.id)
-        ? answerTo(call, saidNo, true)
+        ? refuse(call, saidNo)
         : await execute(context, registry, call, typed, isAsked)
     await append(context, chatId, answer)
   }
@@ -309,7 +309,7 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
     })
     const pending: Pending[] = []
     for (const call of answer.calls) {
-      const { command: name = '', input } = readCall(call)
+      const { command: name = '', input = {} } = readCall(call)
       const command = commandOf(registry, name)
       if (call.name !== 'run' || !command || !needsYes(name, command, input, typed)) continue
       const about = await namesIn(context, input)
@@ -372,25 +372,18 @@ const readCall = (call: ToolCall) => {
   // Some small models send the fields as text.
   return {
     command: input.command,
-    input: typeof input.input === 'string' ? safeParse(input.input) : (input.input ?? {}),
+    input: typeof input.input === 'string' ? parseJson(input.input) : (input.input ?? {}),
   }
 }
 
-const safeParse = (text: string): unknown => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return {}
-  }
-}
-
-const answerTo = ({ id, name }: ToolCall, text: string, failed = false): Stored => ({
+const reply = ({ id, name }: ToolCall, text: string, failed = false): Stored => ({
   role: 'tool',
   callId: id,
   name,
   text,
   failed,
 })
+const refuse = (call: ToolCall, text: string) => reply(call, text, true)
 
 async function execute(
   context: Context,
@@ -399,27 +392,28 @@ async function execute(
   typed: string,
   isAllowed = false,
 ): Promise<Stored> {
-  const reply = (text: string) => answerTo(call, text)
-  const refuse = (text: string) => answerTo(call, text, true)
   if (call.name !== 'run' && call.name !== 'describe')
-    return refuse(`There is no tool named ${call.name}. Use run with the name of a command.`)
-  const { command: name = '', input } = readCall(call)
+    return refuse(call, `There is no tool named ${call.name}. Use run with the name of a command.`)
+  const { command: name = '', input = {} } = readCall(call)
   const command = commandOf(registry, name)
-  if (!command) return refuse(`There is no command named ${name || call.name}.`)
+  if (!command) return refuse(call, `There is no command named ${name || call.name}.`)
   if (call.name === 'describe')
-    return reply(JSON.stringify(z.toJSONSchema(command.input, { io: 'input' })))
+    return reply(call, JSON.stringify(z.toJSONSchema(command.input, { io: 'input' })))
   // Whatever way a call took to get here, this is the last door before it runs.
   if (!isAllowed && needsYes(name, command, input, typed))
-    return refuse('This needs the yes of the person first.')
+    return refuse(call, 'This needs the yes of the person first.')
   const parsed = command.input.safeParse(input)
   if (!parsed.success) {
     const problems = parsed.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`)
-    return refuse(`The input is not valid: ${problems.join('; ')}`)
+    return refuse(call, `The input is not valid: ${problems.join('; ')}`)
   }
   try {
-    return reply(shorten(name, await command.run(context, parsed.data)))
+    return reply(call, shorten(name, await command.run(context, parsed.data)))
   } catch (error) {
-    return refuse(error instanceof UserError ? error.message : 'This failed for an unknown reason.')
+    return refuse(
+      call,
+      error instanceof UserError ? error.message : 'This failed for an unknown reason.',
+    )
   }
 }
 

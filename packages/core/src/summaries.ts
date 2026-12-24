@@ -145,11 +145,7 @@ async function mostImportant<T extends Story & { score: number }>(
     context,
     context.userId,
     'Is this one of the most important news of the day for a general reader, rather than an advert, a deal, a rumour or a minor item?',
-    stories.map(({ articles: [article] }) => ({
-      id: article?.id ?? '',
-      title: article?.title ?? '',
-      text: article?.excerpt ?? '',
-    })),
+    stories.flatMap(({ articles }) => articles.slice(0, 1)),
   ).catch(() => new Map<string, number>())
   const value = (story: T) => story.score + 3 * (answers.get(story.articles[0]?.id ?? '') ?? 0.5)
   return stories.sort((a, b) => value(b) - value(a)).slice(0, limit)

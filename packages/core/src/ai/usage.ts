@@ -75,7 +75,7 @@ export async function needBudget(system: System, userId: string, target: Model):
     )
 }
 
-export interface UsageRow extends Required<Usage> {
+interface UsageRow extends Required<Usage> {
   model: string
   purpose: string
   calls: number
