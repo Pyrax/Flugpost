@@ -1,5 +1,5 @@
 import { type System, UserError } from '../context.ts'
-import { type Answer, estimate, type Question, readJson, type ToolCall } from './ask.ts'
+import { type Answer, estimate, type Question, readJson, type ToolCall } from './answer.ts'
 import type { Model } from './connections.ts'
 
 /** What these programs could otherwise reach on this computer. */
@@ -14,6 +14,28 @@ const codexTools = [
   'image_generation',
 ]
 
+interface ClaudeResult {
+  result?: string
+  errors?: string[]
+  is_error?: boolean
+  usage?: {
+    input_tokens?: number
+    cache_creation_input_tokens?: number
+    cache_read_input_tokens?: number
+    output_tokens?: number
+  }
+}
+
+/** Version 1 puts the message of an error into "data", version 2 does not. */
+interface OpenCodeEvent {
+  type?: string
+  part?: { text?: string }
+  error?: { message?: string; data?: { message?: string } }
+}
+
+const reported = (name: string, problem = 'unknown') =>
+  new UserError(`${name} reported a problem: ${problem.slice(0, 200)}`)
+
 /**
  * AI programs that are already installed and signed in, such as Claude Code. Each one gets the text on its input and
  * runs with its tools for files, commands and the web switched off, so an article cannot make it do anything here.
@@ -23,7 +45,7 @@ const programs: Record<
   {
     /** The versions whose limits are known to work. */
     version?: RegExp
-    args(model: string, system: string): string[]
+    args(model: string, system: string, version: string): string[]
     read(output: string): Partial<Answer> & { text: string }
   }
 > = {
@@ -43,22 +65,21 @@ const programs: Record<
       ...(model ? ['--model', model] : []),
     ],
     read(output) {
-      const result = readJson(output) as
-        | {
-            result?: string
-            is_error?: boolean
-            usage?: { input_tokens?: number; output_tokens?: number }
-          }
-        | undefined
-      if (result?.is_error)
-        throw new UserError(
-          `Claude Code reported a problem: ${result.result?.slice(0, 200) ?? 'unknown'}`,
-        )
+      const answer = readJson(output)
+      // With "Verbose output" switched on, it lists every message, and the result is one of them.
+      const result = (
+        Array.isArray(answer) ? answer.find((entry) => entry?.type === 'result') : answer
+      ) as ClaudeResult | undefined
+      if (result?.is_error) throw reported('Claude Code', result.result || result.errors?.[0])
+      const usage = result?.usage
       return {
         text: result?.result ?? output,
-        usage: result?.usage && {
-          input: result.usage.input_tokens ?? 0,
-          output: result.usage.output_tokens ?? 0,
+        usage: usage && {
+          input:
+            (usage.input_tokens ?? 0) +
+            (usage.cache_creation_input_tokens ?? 0) +
+            (usage.cache_read_input_tokens ?? 0),
+          output: usage.output_tokens ?? 0,
         },
       }
     },
@@ -71,9 +92,9 @@ const programs: Record<
       '--skip-git-repo-check',
       '--ephemeral',
       '--ignore-user-config',
-      '--no-subagents',
-      '--web-search',
-      'disabled',
+      // The options of their own for these two only exist since 0.179 and 0.180.
+      '--config=agents.enabled=false',
+      '--config=web_search=disabled',
       ...codexTools.flatMap((tool) => ['--disable', tool]),
       ...(model ? ['--model', model] : []),
       '-',
@@ -81,17 +102,27 @@ const programs: Record<
     read: (output) => ({ text: output.trim() }),
   },
   opencode: {
-    version: /^1\./,
-    args: (model) => ['run', '--pure', '--format', 'json', ...(model ? ['--model', model] : [])],
+    version: /^[12]\./,
+    args: (model, _, version) => [
+      'run',
+      // Version 2 otherwise answers from a service in the background that does not get our limits.
+      ...(version.startsWith('1.') ? ['--pure'] : ['--standalone', '--archived']),
+      '--agent',
+      'flugpost',
+      // Without a title, OpenCode sends the whole text to a model a second time to get one.
+      '--title',
+      'Flugpost',
+      '--format',
+      'json',
+      ...(model ? ['--model', model] : []),
+    ],
     read(output) {
-      const text = output
-        .split('\n')
-        .flatMap((line) => {
-          const event = readJson(line) as { type?: string; part?: { text?: string } } | undefined
-          return event?.type === 'text' && event.part?.text ? [event.part.text] : []
-        })
-        .join('')
-      return { text: text || output.trim() }
+      const events = output.split('\n').map((line) => (readJson(line) ?? {}) as OpenCodeEvent)
+      const problem = events.find(({ type }) => type === 'error')?.error
+      if (problem) throw reported('OpenCode', problem.data?.message ?? problem.message)
+      return {
+        text: events.map(({ type, part }) => (type === 'text' && part?.text) || '').join(''),
+      }
     },
   },
 }
@@ -104,11 +135,12 @@ export async function askProgram(
   const program = programs[provider.id]
   if (!program || !provider.program || !system.host.runProgram)
     throw new UserError(`${provider.name} does not work on this device.`)
-  if (program.version) {
-    const version = (await system.host.runProgram(provider.program, ['--version'], '')).trim()
-    if (!program.version.test(version))
-      throw new UserError(`Flugpost does not know ${provider.name} ${version} yet.`)
-  }
+  // Version 2 of OpenCode says "opencode v2.6.7", version 1 only the number.
+  const version = program.version
+    ? (await system.host.runProgram(provider.program, ['--version'], '')).replace(/^\D+/, '').trim()
+    : ''
+  if (program.version && !program.version.test(version))
+    throw new UserError(`Flugpost does not know ${provider.name} ${version} yet.`)
   const instructions = question.tools?.length
     ? `${question.system}\n\n${toolText(question.tools)}`
     : question.system
@@ -117,7 +149,7 @@ export async function askProgram(
   const input = separate ? transcript : `${instructions}\n\n---\n\n${transcript}`
   const output = await system.host.runProgram(
     provider.program,
-    program.args(model, instructions),
+    program.args(model, instructions, version),
     input,
   )
   const { text, usage } = program.read(output)

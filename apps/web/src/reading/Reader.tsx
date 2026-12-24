@@ -113,9 +113,8 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
   const busy = rewriting.use() === article.id
   const whole = useWholeArticle(article)
   // While the rest of the article is on its way, its reading time has a place already.
-  const [isLate] = useState(!article.minutes && whole.isAutomatic)
+  const [isLate] = useState(!article.minutes && whole.isComing)
   const [minutes] = useState(article.minutes)
-  const isComing = whole.state === 'loading' && whole.isAutomatic
 
   return (
     <div className="reader-body">
@@ -158,9 +157,9 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
         </div>
         {whole.state !== 'loading' && <ArticlePanels id={article.id} />}
         <Note article={article} />
-        {!isComing && (
-          <footer className="mt-10 flex flex-wrap items-center gap-x-6 border-line border-t pt-2 text-[0.9375rem] text-muted">
-            {article.url && whole.state !== 'refused' && (
+        {!whole.isComing && (
+          <footer className="reader-end flex flex-wrap items-center gap-x-6 border-line border-t pt-2 text-[0.9375rem] text-muted">
+            {article.url && (
               <a href={article.url} target="_blank" rel="noopener noreferrer" className={way}>
                 {t('Read on the website')} <ExternalLink />
               </a>
@@ -185,7 +184,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
 /** What the feed sent stays at the top. The whole article follows below it, by itself or on demand. */
 function Text({
   article,
-  whole: { state, reason, isAutomatic, load },
+  whole: { state, isComing, note, load },
   showsMinutes,
 }: {
   article: Article
@@ -193,11 +192,9 @@ function Text({
   /** The facts at the top do not tell how long the whole article is. */
   showsMinutes: boolean
 }) {
-  const actions = useArticleActions()
   const { start, rest, goesOn } = useParts(article)
   const lang = langOf(article)
   const [wasWhole] = useState(state === 'here')
-  const isComing = state === 'loading' && isAutomatic
   return (
     <div className="grid gap-5">
       <Content nodes={start} lang={lang} />
@@ -220,17 +217,18 @@ function Text({
         </div>
       )}
       {state === 'refused' ? (
-        <div className="grid gap-3" role="status">
-          <p className="text-muted">{reason}</p>
-          <div className="flex flex-wrap gap-3">
-            <Button small onClick={() => actions.openOriginal(article)}>
-              {t('Read on the website')}
-            </Button>
-            <Button small look="quiet" onClick={() => void load()}>
+        <p className="text-[0.9375rem] text-muted" role="status">
+          {note}{' '}
+          {article.more !== 'no' && (
+            <button
+              type="button"
+              className="ms-1 text-accent underline-offset-4 hover:underline"
+              onClick={() => void load()}
+            >
               {t('Try again')}
-            </Button>
-          </div>
-        </div>
+            </button>
+          )}
+        </p>
       ) : (
         state !== 'here' &&
         !isComing && (
@@ -485,7 +483,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 label: t('Load the whole article'),
                 icon: <FileText />,
                 disabled: !article.url,
-                run: () => void loadWhole(client, article.id),
+                run: () => void loadWhole(client, article.id, true),
               },
               canListen() && {
                 label: t('Read aloud'),

@@ -42,7 +42,7 @@ const known: Known[] = [
     limit: 6,
     worst: { name: 'Longest file', limit: 1_100 },
   },
-  { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 8 },
+  { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 2 },
 ]
 
 interface Known {

@@ -36,19 +36,36 @@ const PROGRAMS: [(&str, &[&str], &[&str]); 3] = [
             "--skip-git-repo-check",
             "--ephemeral",
             "--ignore-user-config",
-            "--no-subagents",
-            "--web-search",
+            "--config=agents.enabled=false",
+            "--config=web_search=disabled",
             "--disable",
             "--model",
             "-",
         ],
         &["--disable", "shell_tool", "--disable", "unified_exec"],
     ),
-    ("opencode", &["--pure", "--format", "--model"], &["--pure"]),
+    (
+        "opencode",
+        &[
+            "--pure",
+            "--standalone",
+            "--archived",
+            "--agent",
+            "--title",
+            "--format",
+            "--model",
+        ],
+        &["--agent", "flugpost"],
+    ),
 ];
 
-/// OpenCode takes its limits from here and not as options.
-const ENVIRONMENT: [(&str, &str); 2] = [
+/// Limits that these programs take from here and not as options, see packages/core/src/context.ts.
+const ENVIRONMENT: [(&str, &str); 4] = [
+    ("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1"),
+    (
+        "OPENCODE_CONFIG_CONTENT",
+        r#"{"agent":{"flugpost":{"mode":"primary","prompt":"Follow the instructions in the message.","permission":{"*":"deny"}}}}"#,
+    ),
     ("OPENCODE_PERMISSION", r#"{"*":"deny"}"#),
     ("OPENCODE_DISABLE_PROJECT_CONFIG", "1"),
 ];
@@ -147,8 +164,22 @@ fn finish(mut command: Command, input: &str, limit: Duration) -> Result<String, 
         match child.try_wait().map_err(|error| error.to_string())? {
             Some(status) if status.success() => return Ok(output.join().unwrap_or_default()),
             Some(_) => {
+                // Claude Code and OpenCode say in their answer what went wrong.
+                let answer = output.join().unwrap_or_default();
+                if [r#""is_error":true"#, r#""type":"error""#]
+                    .iter()
+                    .any(|sign| answer.contains(sign))
+                {
+                    return Ok(answer);
+                }
+                // Codex writes its settings and the whole question there first. The reason comes last.
                 let problem = problems.join().unwrap_or_default();
-                let short: String = problem.trim().chars().take(300).collect();
+                let reason = problem
+                    .lines()
+                    .rev()
+                    .find(|line| line.to_lowercase().starts_with("error: "))
+                    .unwrap_or(problem.trim());
+                let short: String = reason.chars().take(300).collect();
                 return Err(if short.is_empty() {
                     "The program stopped with an error.".into()
                 } else {
@@ -240,7 +271,31 @@ mod tests {
         );
         assert!(check("codex", &args(&["exec", "--sandbox", "read-only", "-"])).is_err());
         assert!(check("opencode", &args(&["run", "--auto"])).is_err());
+        assert!(check("opencode", &args(&["run", "--standalone"])).is_err());
+        assert!(
+            check(
+                "opencode",
+                &args(&["run", "--standalone", "--archived", "--agent", "flugpost"])
+            )
+            .is_ok()
+        );
         assert!(check("bash", &args(&[])).is_err());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn tells_why_a_program_failed() {
+        let run = |script: &str| {
+            let mut shell = Command::new("sh");
+            shell.args(["-c", script]);
+            finish(shell, "", LIMIT)
+        };
+        assert_eq!(
+            run("echo 'Codex v1' >&2; echo 'ERROR: No credit' >&2; exit 1"),
+            Err("ERROR: No credit".into())
+        );
+        assert_eq!(run("echo 'Log in' >&2; exit 1"), Err("Log in".into()));
+        assert!(run(r#"echo '{"is_error":true,"result":"Log in"}'; exit 1"#).is_ok());
     }
 
     #[test]

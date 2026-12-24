@@ -125,7 +125,13 @@ export const development: FeedSource[] = [
     label: 'Gem',
     example: 'rails',
     host: /^rubygems\.org$/,
-    rules: [[/^(?:.*\/gems\/)?([\w.-]+)/, 'https://rubygems.org/gems/$1/versions.atom']],
+    rules: [
+      [
+        // Also a line of a Gemfile, or the command that installs the gem. Other links are not a gem.
+        /^(?:.*\/gems\/|gem\s+(?:install\s+)?["']?)?([\w.-]+)(?![\w.:-])/,
+        'https://rubygems.org/gems/$1/versions.atom',
+      ],
+    ],
   },
   {
     id: 'nuget',
@@ -135,7 +141,11 @@ export const development: FeedSource[] = [
     label: 'Package',
     example: 'Newtonsoft.Json',
     host: /^nuget\.org$/,
-    rules: [[/^(?:.*\/packages\/)?([\w.-]+)/, 'https://www.nuget.org/packages/$1/atom.xml']],
+    rules: [
+      [/\/packages?\/([\w.-]+)/i, 'https://www.nuget.org/packages/$1/atom.xml'],
+      // A name, also with a version behind it. Anything else would be cut to the name of another package.
+      [/^([\w.-]+)(?:[/@ ]+v?\d\S*)?$/, 'https://www.nuget.org/packages/$1/atom.xml'],
+    ],
   },
   {
     id: 'status-page',
@@ -162,7 +172,8 @@ export const development: FeedSource[] = [
       [/^discord$/i, 'https://discordstatus.com/history.atom'],
       [/^reddit$/i, 'https://www.redditstatus.com/history.atom'],
       [/^zoom$/i, 'https://status.zoom.us/history.atom'],
-      [/^(jira|confluence|bitbucket|trello)$/i, 'https://$1.status.atlassian.com/history.atom'],
+      [/^jira$/i, 'https://jira-software.status.atlassian.com/history.atom'],
+      [/^(confluence|bitbucket|trello)$/i, 'https://$1.status.atlassian.com/history.atom'],
       [
         /^(figma|twilio|mongodb|digitalocean|dropbox|hubspot)$/i,
         'https://status.$1.com/history.atom',
@@ -181,11 +192,13 @@ export const development: FeedSource[] = [
     host: /^stackoverflow\.com$|\.stackexchange\.com$|^(serverfault|superuser|askubuntu)\.com$/,
     rules: [
       [
-        /^https?:\/\/([^/]+)\/questions\/tagged\/([^\s/?]+)/,
+        /^(?:https?:\/\/)?([\w.-]+)\/(?:questions\/tagged|tags)\/([^\s/?#]+)/,
         'https://$1/feeds/tag?tagnames=$2&sort=newest',
       ],
-      [/^https?:\/\/([^/]+)/, 'https://$1/feeds'],
-      [/^\[?([^\s\]]+)\]?$/, 'https://stackoverflow.com/feeds/tag?tagnames=$1&sort=newest'],
+      [/^(?:https?:\/\/)?([\w.-]+)\/(question|user)s\/(\d+)/, 'https://$1/feeds/$2/$3'],
+      // Any other link is opened as it is: it is a feed, or a page that names its feeds.
+      [/^https?:\/\/([^/?#]+)\/?(?:questions\/?)?(?:[?#].*)?$/, 'https://$1/feeds'],
+      [/^\[?([^\s\]/]+)\]?$/, 'https://stackoverflow.com/feeds/tag?tagnames=$1&sort=newest'],
     ],
   },
   {
@@ -197,8 +210,10 @@ export const development: FeedSource[] = [
     example: '#webdev',
     host: /^dev\.to$/,
     rules: [
-      [/(?:^#|\/t\/)([\w-]+)/, 'https://dev.to/feed/tag/$1'],
-      [/^(?:https?:\/\/dev\.to\/)?@?([\w-]+)/, 'https://dev.to/feed/$1'],
+      [/^#([\w-]+)$/, 'https://dev.to/feed/tag/$1'],
+      [/\/(?:t|feed\/tag)\/([\w-]+)/, 'https://dev.to/feed/tag/$1'],
+      [/^(?:https?:\/\/)?(?:www\.)?dev\.to\/(?:feed\/)?@?([\w-]+)/, 'https://dev.to/feed/$1'],
+      [/^@?([\w-]+)$/, 'https://dev.to/feed/$1'],
     ],
   },
 ]

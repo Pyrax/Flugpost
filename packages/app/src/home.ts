@@ -1,5 +1,5 @@
-import type { ArticleRow, Client, Output, Summary } from '@flugpost/core'
-import type { InfiniteData } from '@tanstack/react-query'
+import type { ArticleRow, Client, Output, Settings, Summary } from '@flugpost/core'
+import { hashKey, type InfiniteData, type Query } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { queries, useArticles, useClient, useData } from './data.ts'
 import { plural, since, t } from './language.ts'
@@ -24,8 +24,9 @@ export interface HomeModel {
   loadMore(): void
 }
 
-const input = { view: 'all', limit: 60 } as const
-const listKey = ['articles.list', input] as const
+export const homeInput = { view: 'all', limit: 60 } as const
+const listKey = ['articles.list', homeInput] as const
+const topKey = ['articles.top', {}] as const
 const hour = 3_600_000
 
 export const outletCount = (article: ArticleRow) =>
@@ -42,6 +43,15 @@ function score(article: ArticleRow, now: number): number {
   )
 }
 
+/** The best ones first, each of them once. */
+function rank(articles: ArticleRow[]): ArticleRow[] {
+  const now = Date.now()
+  return [...new Map(articles.map((article) => [article.id, article])).values()]
+    .map((article) => ({ article, score: score(article, now) }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ article }) => article)
+}
+
 /**
  * Chosen once for each visit to Home. The page does not rearrange itself while someone looks at it, and whoever comes
  * back from an article finds everything where it was.
@@ -52,20 +62,92 @@ let chosen: { key: string; ids: string[]; read: Set<string> } = {
   read: new Set(),
 }
 
-/** Brings the front page up to date, all of it in one step. Afterwards it stays as it is until the next visit. */
-export async function renewHome(client: Client): Promise<void> {
-  type Pages = InfiniteData<Output<'articles.list'>>
-  const old = queries.getQueryData<Pages>(listKey)
-  if (!old) return
+/** What the front page is made of. */
+export interface Stories {
+  page: Output<'articles.list'>
+  /** The newest articles alone would hide the story of the morning from someone with many feeds. */
+  top: Output<'articles.top'>
+}
+type Pages = InfiniteData<Stories['page']>
+
+export async function readStories(client: Client): Promise<Stories> {
   const [top, page] = await Promise.all([
     client.call('articles.top', {}),
-    client.call('articles.list', input),
+    client.call('articles.list', homeInput),
   ])
+  return { page, top }
+}
+
+/** The pictures that the page begins with, so that they are there before someone opens it. */
+export const firstPhotos = ({ page, top }: Stories): string[] =>
+  rank([...top, ...page.articles])
+    .flatMap(({ imageUrl }) => imageUrl ?? [])
+    .slice(0, 3)
+
+/** The page shows the stories of the last time, because the engine was not there yet. */
+let isEarly = false
+
+/** Shows the stories of the last time, before the engine is there. */
+export function showStories({ page, top }: Stories): void {
+  const cache = queries.getQueryCache()
+  cache.build(queries, { queryKey: topKey, initialData: top })
+  cache.build(queries, {
+    queryKey: listKey,
+    initialData: { pages: [page], pageParams: [undefined] },
+  })
+  isEarly = true
+}
+
+/** Brings the front page up to date, all of it in one step. Afterwards it stays as it is until the next visit. */
+export async function renewHome(client: Client): Promise<void> {
+  const old = queries.getQueryData<Pages>(listKey)
+  if (!old) return
+  const { page, top } = await readStories(client)
   // Whoever has scrolled far down keeps the place as long as there is nothing new above it.
   if (old.pages.length > 1 && old.pages[0]?.articles[0]?.id === page.articles[0]?.id) return
   queries.setQueryData<Pages>(listKey, { pages: [page], pageParams: [undefined] })
-  queries.setQueryData(['articles.top', {}], top)
+  queries.setQueryData(topKey, top)
 }
+
+/** Takes over what was read or changed elsewhere. Which stories the page shows and where they are stays the same. */
+export async function checkHome(client: Client): Promise<void> {
+  isEarly = false
+  const before = new Set([
+    ...(queries.getQueryData<Pages>(listKey)?.pages.flatMap(({ articles }) => articles) ?? []),
+    ...(queries.getQueryData<Stories['top']>(topKey) ?? []),
+  ])
+  const { page, top } = await readStories(client)
+  const rows = new Map([...top, ...page.articles].map((article) => [article.id, article]))
+  // A story that was opened or marked in the meantime is another object by now, and newer than the answer.
+  const renew = (article: ArticleRow) => (before.has(article) && rows.get(article.id)) || article
+  queries.setQueryData<Pages>(
+    listKey,
+    (old) =>
+      old && {
+        ...old,
+        pages: old.pages.map((page) => ({ ...page, articles: page.articles.map(renew) })),
+      },
+  )
+  queries.setQueryData<Stories['top']>(topKey, (old) => old?.map(renew))
+}
+
+/** Loads the stories of Home again after a change that hides some of them or brings some back. */
+export const reloadHome = () =>
+  Promise.all([listKey, topKey].map((queryKey) => queries.invalidateQueries({ queryKey })))
+
+/** The stories that someone looks at on Home. On the first visit, they still come in one feed after the other. */
+export function isOnHome({ queryKey }: Query): boolean {
+  const key = hashKey(queryKey)
+  if (key !== hashKey(listKey) && key !== hashKey(topKey)) return false
+  // A list that begins with the oldest articles cannot offer new ones, so they appear among the top stories.
+  const settings = queries.getQueryData<Settings>(['settings.get', {}])
+  if (key === hashKey(topKey) && settings?.order === 'oldest') return false
+  const counts = queries.getQueryData<Output<'home.get'>>(['home.get', {}])
+  const [page] = queries.getQueryData<Pages>(listKey)?.pages ?? []
+  return Boolean(counts?.since && page?.articles.length)
+}
+
+const idsOf = (articles: ArticleRow[]) => articles.map(({ id }) => id).join()
 
 /** `isReturn` tells whether the person came back to Home, for example from an article. */
 export function useHome(
@@ -76,14 +158,13 @@ export function useHome(
   const { data: briefing } = useData('summaries.visit')
   const { data: feeds } = useData('feeds.list')
   const { data: notices } = useData('notices.list')
-  // The newest articles alone would hide the story of the morning from someone with many feeds.
   const { data: top } = useData('articles.top')
-  const list = useArticles(input, true, () => true)
+  const list = useArticles(homeInput, true, () => true)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each visit
   useEffect(() => {
     void client.call('home.visit', {}).catch(() => {})
-    if (!isReturn()) void renewHome(client).catch(() => {})
+    if (!isReturn()) void (isEarly ? checkHome : renewHome)(client).catch(() => {})
   }, [client])
 
   const latest = useMemo(
@@ -92,16 +173,11 @@ export function useHome(
   )
   const best = useMemo(() => {
     const byId = new Map([...(top ?? []), ...latest].map((article) => [article.id, article]))
-    const key = [...(top ?? []), ...latest.slice(0, 60)].map(({ id }) => id).join()
+    const key = idsOf([...(top ?? []), ...latest.slice(0, 60)])
     if (chosen.key !== key) {
-      const now = Date.now()
       chosen = {
         key,
-        ids: [...new Set([...(top ?? []), ...latest.slice(0, 120)].map(({ id }) => id))]
-          .flatMap((id) => byId.get(id) ?? [])
-          .map((article) => ({ id: article.id, score: score(article, now) }))
-          .sort((a, b) => b.score - a.score)
-          .map(({ id }) => id),
+        ids: rank([...(top ?? []), ...latest.slice(0, 120)]).map(({ id }) => id),
         read: new Set([...byId.values()].flatMap(({ id, read }) => (read ? [id] : []))),
       }
     }

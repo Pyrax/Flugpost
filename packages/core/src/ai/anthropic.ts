@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { type System, UserError } from '../context.ts'
-import { type Answer, problemOf, type Question } from './ask.ts'
+import { type Answer, declined, problemOf, type Question } from './answer.ts'
 import type { Model } from './connections.ts'
 
 /** Loaded only when someone uses Claude through an API key, so nobody else pays for its size. */
@@ -25,29 +25,45 @@ export async function askClaude(
   question: Question,
 ): Promise<Answer> {
   const client = await connect(system, target)
+  // The models before these do not all know the settings below.
+  const isNew = /^claude-[a-z]+-5(-\d+)?$/.test(target.model)
   try {
-    const stream = client.messages.stream({
-      model: target.model,
-      max_tokens: Math.max(question.maxTokens, 8000),
-      system: question.system,
-      cache_control: { type: 'ephemeral' },
-      messages: toMessages(question.messages, target.model),
-      // These are short writing jobs. Models before generation 5 do not all know the setting.
-      ...(/-(5|5-\d)$/.test(target.model) ? { output_config: { effort: 'low' as const } } : {}),
-      ...(question.tools?.length
-        ? {
-            tools: question.tools.map(({ name, description, schema }) => ({
-              name,
-              description,
-              input_schema: schema as Anthropic.Tool.InputSchema,
-              eager_input_streaming: true,
-            })),
-          }
-        : {}),
-    })
+    const stream = client.messages.stream(
+      {
+        model: target.model,
+        // Its thoughts count too, and only what is really written costs money.
+        max_tokens: Math.max(question.maxTokens * 4, 8000),
+        system: question.system,
+        cache_control: { type: 'ephemeral' },
+        messages: toMessages(question.messages, target.model),
+        ...(isNew
+          ? {
+              // These are short writing jobs.
+              output_config: { effort: 'low' as const },
+              // The instructions change during a chat, for example with a note. The thoughts from before are left out
+              // then. Otherwise the service refuses the whole chat from there on.
+              thinking: {
+                type: 'adaptive' as const,
+                block_binding: { prefix_mismatch_behavior: 'drop_block' as const },
+              },
+            }
+          : {}),
+        ...(question.tools?.length
+          ? {
+              tools: question.tools.map(({ name, description, schema }) => ({
+                name,
+                description,
+                input_schema: schema as Anthropic.Tool.InputSchema,
+                eager_input_streaming: true,
+              })),
+            }
+          : {}),
+      },
+      isNew ? { headers: { 'anthropic-beta': 'thinking-binding-controls-2026-08-01' } } : {},
+    )
     if (question.onText) stream.on('text', (text) => question.onText?.(text))
     const message = await stream.finalMessage()
-    if (message.stop_reason === 'refusal') throw new UserError('Claude declined to answer this.')
+    if (message.stop_reason === 'refusal') throw new UserError(declined)
     const { usage } = message
     return {
       text: message.content.map((block) => (block.type === 'text' ? block.text : '')).join(''),
@@ -71,7 +87,9 @@ export async function askClaude(
   } catch (error) {
     if (error instanceof UserError) throw error
     const { APIError } = await import('@anthropic-ai/sdk')
-    if (error instanceof APIError && error.status) throw problemOf(error.status, error.message)
+    // A problem in the middle of an answer has a type, but no status any more.
+    if (error instanceof APIError && (error.status || error.type))
+      throw problemOf(error.status ?? 500, error.apiMessage ?? '')
     throw new UserError('Claude could not be reached. Check your connection.')
   }
 }
@@ -79,9 +97,13 @@ export async function askClaude(
 /** Results of one round of tool calls must share a single user message. */
 function toMessages(messages: Question['messages'], model: string): Anthropic.MessageParam[] {
   const result: Anthropic.MessageParam[] = []
+  // Other services and programs use the same ids again in every round, which Claude refuses.
+  let round = ''
+  const idOf = (id: string) => (round ? round + id.replace(/[^\w-]/g, '_') : id)
   for (const message of messages) {
     if (message.role === 'user') result.push({ role: 'user', content: message.text })
     else if (message.role === 'assistant') {
+      round = message.raw?.model === model ? '' : `r${result.length}-`
       const content: Anthropic.ContentBlockParam[] =
         message.raw?.model === model
           ? (message.raw.content as Anthropic.ContentBlockParam[])
@@ -89,7 +111,7 @@ function toMessages(messages: Question['messages'], model: string): Anthropic.Me
               ...(message.text ? [{ type: 'text' as const, text: message.text }] : []),
               ...(message.calls ?? []).map(({ id, name, input }) => ({
                 type: 'tool_use' as const,
-                id,
+                id: idOf(id),
                 name,
                 input: input ?? {},
               })),
@@ -98,7 +120,7 @@ function toMessages(messages: Question['messages'], model: string): Anthropic.Me
     } else {
       const block: Anthropic.ToolResultBlockParam = {
         type: 'tool_result',
-        tool_use_id: message.callId,
+        tool_use_id: idOf(message.callId),
         content: message.text,
         is_error: message.failed,
       }

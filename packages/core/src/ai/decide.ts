@@ -1,5 +1,6 @@
 import type { System } from '../context.ts'
-import { askFor, problemOf, readJson } from './ask.ts'
+import { problemOf, readJson } from './answer.ts'
+import { askFor } from './ask.ts'
 import { type Model, modelFor } from './connections.ts'
 import { detailOf, headersOf, urlBeside, urlOf } from './openai.ts'
 import { hasBudget, usageStatement } from './usage.ts'
@@ -47,10 +48,14 @@ export async function decide(
   return answers
 }
 
-/** Nothing when the chosen model answers in words like any other. At Cloudflare the two kinds have different addresses. */
+/** What the decision models at OpenRouter are called, such as ~typesafe/jev-latest or google/gemini-decision-2. */
+const judges = /(^|\/)(jev|clef|d\d)|deci(de|sion)/
+
+/** Nothing when the chosen model answers in words like any other. The two kinds have different addresses. */
 function judgeOf(target: Model): Model | undefined {
   const { decisions } = target.provider
-  if (decisions?.style !== 'cloudflare') return decisions && target
+  if (!decisions) return undefined
+  if (decisions.style === 'questions') return judges.test(target.model) ? target : undefined
   const model = target.model.replace('@cf/cloudflare/', '')
   return decisions.models.includes(model) ? { ...target, model } : undefined
 }

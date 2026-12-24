@@ -46,9 +46,21 @@ export default defineConfig({
             enforce: 'post',
             use: fileURLToPath(new URL('./build/patterns.mjs', import.meta.url)),
           },
+          {
+            test: /core[\\/]src[\\/]content[\\/]markdown\.ts$/,
+            enforce: 'pre',
+            use: fileURLToPath(new URL('./build/later.mjs', import.meta.url)),
+          },
         ],
       },
     },
   },
-  plugins: [pluginReactLynx({ enableCSSInheritance: true, engineVersion: '4.0' })],
+  plugins: [
+    pluginReactLynx({
+      enableCSSInheritance: true,
+      engineVersion: '4.0',
+      // The screens hear of changes through "around", so not every one of them has to be drawn again.
+      globalPropsMode: 'event',
+    }),
+  ],
 })

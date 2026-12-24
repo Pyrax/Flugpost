@@ -8,6 +8,7 @@ import { openNodeDb } from '@flugpost/core/sqlite-node'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { createFetch, isPrivate } from '../src/network.ts'
+import { programs } from '../src/programs.ts'
 import { restore } from '../src/restore.ts'
 
 const open = async (setupCode?: string) => {
@@ -280,4 +281,25 @@ it('keeps two devices of one person in step', async () => {
       token: 'not the right key',
     }),
   ).rejects.toThrow()
+})
+
+describe('programs of the administrator', () => {
+  it('get no secrets, and tell why they failed', async () => {
+    const run = programs(['sh', 'nowhere'])
+    const script = (text: string, input = '') => run('sh', ['-c', text], input)
+    process.env.FLUGPOST_SETUP_CODE = 'ABCD1234'
+    expect(await script('cat; echo "$FLUGPOST_SETUP_CODE$OPENCODE_PERMISSION"', 'Hi ')).toBe(
+      'Hi {"*":"deny"}\n',
+    )
+    delete process.env.FLUGPOST_SETUP_CODE
+    await expect(run('ls', [], '')).rejects.toThrow('does not run ls')
+    await expect(run('nowhere', [], '')).rejects.toThrow('nowhere is not installed on this server')
+    // One that stops before it has read a long text must not take the server with it.
+    const text = 'x'.repeat(300_000)
+    await expect(
+      script('echo "Codex v1" >&2; echo "ERROR: No credit" >&2; exit 1', text),
+    ).rejects.toThrow(/^ERROR: No credit$/)
+    const answer = '{"is_error":true,"result":"Log in"}'
+    expect(await script(`echo '${answer}'; exit 1`)).toBe(`${answer}\n`)
+  })
 })

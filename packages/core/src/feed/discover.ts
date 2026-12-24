@@ -60,11 +60,15 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
   })
   const direct = page.ok ? attempt(page.text, page.url) : undefined
   if (direct) return [describe(page.url, direct)]
-  const better = source ? await findAt(source, url, http) : []
+  // A short link such as boxd.it/1a2b shows its service only after it was followed.
+  const service = source ?? sourceOf(page.url)
+  const better = service ? await findAt(service, source ? url : page.url, http) : []
   if (better.length > 0) return better
 
-  const links = feedLinks(page.text, page.url)
-  const more = known.length > 0 ? known : guesses.map((path) => new URL(path, page.url).href)
+  const links = linksOf(page, service)
+  // At a known service, the usual places hold the feed of the whole service, not of what was asked for.
+  const usual = service ? [] : guesses.map((path) => new URL(path, page.url).href)
+  const more = known.length > 0 ? known : usual
   const urls = links.length > 0 ? links : more
   const { feeds, refused, problem } = await visit(urls, http)
   if (feeds.length > 0) return feeds
@@ -74,7 +78,7 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
   if (links.length > 0 && refused) throw new UserError(refusal(links[0] ?? url, refused))
   if ('status' in page && page.status >= 400 && page.status !== 404)
     throw new UserError(refusal(url, page.status))
-  if (!page.ok || source) return []
+  if (!page.ok || service) return []
   try {
     return [{ ...describe(url + pageMark, parsePage(page.text, page.url)), isPage: true }]
   } catch {
@@ -119,6 +123,22 @@ function siteOf(url: string): string {
   return parts.slice(isLong ? -3 : -2).join('.')
 }
 
+/** Some pages do not link to their feed but name it, such as a channel on YouTube. */
+function linksOf(page: { text: string; url: string }, source?: FeedSource): string[] {
+  const inside = source && addressInside(source, page.text)
+  return inside ? [inside] : feedLinks(page.text, page.url)
+}
+
+/** Why a service did not hand out a feed. */
+function problemAt({ id, name, refused }: FeedSource, url: string, status: number): string {
+  // Behind this one is a different website every time.
+  if (id === 'wordpress') return refusal(url, status)
+  if (status === 403 && refused) return refused
+  return status < 500
+    ? `${name} refuses to answer right now (${status}). Servers in data centers are often blocked there.`
+    : `${name} has a problem right now or refuses this server (${status}). Try again later.`
+}
+
 /** Finds feeds at a service from whatever a person typed there. */
 export async function findAt(
   source: FeedSource,
@@ -126,19 +146,19 @@ export async function findAt(
   http: Http,
   language?: string,
 ): Promise<FeedCandidate[]> {
-  if (source.search)
-    return (await source.search(text, http)).map(({ url, title, about }) => ({
+  if (source.gone) throw new UserError(source.gone)
+  const known = addressAt(source, text, language)
+  if (source.search && !known)
+    return (await source.search(text, http, language)).map(({ url, title, about }) => ({
       url,
       title,
       description: about,
     }))
-  const url = addressAt(source, text, language) ?? completeUrl(text)
+  const url = known ?? completeUrl(text)
   if (!url) return []
   const page = await http(url)
-  if (page.status === 403 || page.status === 429)
-    throw new UserError(
-      `${source.name} refuses to answer right now (${page.status}). Servers in data centers are often blocked there.`,
-    )
+  if (page.status === 403 || page.status === 429 || page.status >= 502)
+    throw new UserError(problemAt(source, url, page.status))
   if (!page.ok) return []
   if (isPage(url)) {
     try {
@@ -148,10 +168,10 @@ export async function findAt(
     }
   }
   const feed = attempt(page.text, page.url)
-  if (feed) return [describe(url, feed)]
-  // Some addresses are pages that name their feed, such as a channel on YouTube.
-  const inside = addressInside(source, page.text)
-  return (await visit(inside ? [inside] : feedLinks(page.text, page.url), http)).feeds
+  // Behind the link of a post, WordPress has the feed of its comments. Only feeds of articles name this namespace.
+  const isComments = source.id === 'wordpress' && !page.text.includes('xmlns:slash=')
+  if (feed && !isComments) return [describe(url, feed)]
+  return (await visit(linksOf(page, source), http)).feeds
 }
 
 function attempt(source: string, url: string): ParsedFeed | undefined {

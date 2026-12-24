@@ -2,8 +2,9 @@ import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { Bookmark, House, type IconNode, Inbox, Rss, ScrollText } from 'lucide'
 import { around } from '../look.ts'
-import { navigate, type Route } from '../router.ts'
+import { navigate, type Place, type Route } from '../router.ts'
 import { Icon, Tap } from './index.tsx'
+import { goUp } from './top.ts'
 
 /** Without the room that Android needs below it. */
 export const tabsHeight = 59
@@ -16,7 +17,7 @@ interface Tab {
   dot?: boolean
 }
 
-export function Tabs({ route }: { route: Route }) {
+export function Tabs({ place }: { place: Place }) {
   const { insets } = around.use()
   const { data } = useData('home.get')
   const tabs: Tab[] = [
@@ -38,12 +39,12 @@ export function Tabs({ route }: { route: Route }) {
       style={{ paddingBottom: `${insets.bottom}px` }}
     >
       {tabs.map(({ label, icon, view, on, dot }) => {
-        const active = on.includes(route.view)
+        const active = on.includes(place.view)
         return (
           <Tap
             key={view}
             chosen={active}
-            onTap={() => navigate({ view })}
+            onTap={() => (active ? goUp(place.key) : navigate({ view }))}
             className="flex flex-1 flex-col items-center justify-center gap-1"
             style={{ height: `${tabsHeight - 1}px` }}
           >

@@ -14,7 +14,7 @@ import { Button, cx, Segments } from '../ui/index.tsx'
 import { AddFeed, useOpmlFiles } from './Feeds.tsx'
 import { ThemePicker } from './settings/Appearance.tsx'
 
-/** Two questions, both can be skipped: what to read, and how it should look. */
+/** Two questions, both can be left as they are: what to read, and how it should look. */
 export function Welcome({
   theme: { Scene },
   onDone,
@@ -32,9 +32,6 @@ export function Welcome({
       <Scene view="settings" reading={false} />
       <header className="top">
         <span className="brand">Flugpost</span>
-        <button type="button" className="ms-auto font-semibold hover:underline" onClick={onDone}>
-          {t('Skip')}
-        </button>
       </header>
       <main className="main page !pb-0 scroll-pb-28">
         <div className="page-inner panel page-panel mb-10 !max-w-3xl">

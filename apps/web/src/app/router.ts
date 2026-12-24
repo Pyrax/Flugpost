@@ -74,6 +74,14 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
 addEventListener('popstate', arrive)
 addEventListener('hashchange', arrive)
 
+/** A link to the page that is open already leads back to its top. */
+addEventListener('click', ({ target }) => {
+  const link = target instanceof Element && target.closest('a')
+  if (!link || link.getAttribute('href') !== pathOf(current)) return
+  for (const box of document.querySelectorAll('.home, .page, .pane-scroll'))
+    if (!box.contains(link)) box.scrollTo({ top: 0, behavior: 'smooth' })
+})
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => {

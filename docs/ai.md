@@ -10,8 +10,9 @@ AI is off until you connect one under Settings, AI. Feeds, alerts by words, sear
 | Claude Code, Codex, OpenCode        | desktop, server | what your subscription or model costs | the text goes to the provider of the program         |
 | OpenRouter                          | everywhere      | many free models                      | the provider of a free model may learn from the text |
 | Google Gemini                       | everywhere      | has a free tier                       | on the free tier Google may learn from the text      |
+| Mistral                             | everywhere      | has a free plan                       | on the free plan Mistral may learn from the text     |
 | Cloudflare Workers AI               | everywhere      | a free allowance each day             | the text goes to Cloudflare                          |
-| Anthropic, OpenAI, Mistral          | everywhere      | by use                                | the text goes to the provider                        |
+| Anthropic, OpenAI                   | everywhere      | by use                                | the text goes to the provider                        |
 | Any OpenAI-compatible API or router | everywhere      | depends                               | the text goes to that service                        |
 
 A label at every connection says the same. Keys stay on the device or server where you typed them and are left out of sync and export.
@@ -20,9 +21,9 @@ For Cloudflare, open [Workers AI](https://dash.cloudflare.com/?to=/:account/ai/w
 
 Programs such as Claude Code have to be installed and signed in already. Flugpost gives them the text and reads the answer. It switches off what they could otherwise do on your computer:
 
-- Claude Code gets no tools at all, no MCP servers and none of your settings.
+- Claude Code gets no tools at all, no MCP servers and none of your settings. A key or an address in its settings file is not used either. Sign in with `claude auth login`, or set them as environment variables.
 - Codex runs in its read-only sandbox, without commands, web search or plugins.
-- OpenCode gets no tool. Only version 1 is started, because the switch may change with version 2.
+- OpenCode gets no tool.
 
 It never asks for the login of such an account.
 
@@ -30,7 +31,7 @@ It never asks for the login of such an account.
 
 - A program has to be installed on the server and listed in `FLUGPOST_PROGRAMS`. The Docker image contains none of them.
 - Only administrators can use programs, because they run with the account that is signed in on the server.
-- Ollama and LM Studio are on the private network of the server, which is closed. `FLUGPOST_ALLOW_PRIVATE_NETWORK=localhost:11434` opens this one place. From Docker, a program on the same computer has the address `http://host.docker.internal:11434/v1`, and the setting is `host.docker.internal:11434`. Ollama has to listen to more than the computer itself for this: `OLLAMA_HOST=0.0.0.0`.
+- Ollama and LM Studio are on the private network of the server, which is closed. `FLUGPOST_ALLOW_PRIVATE_NETWORK=localhost:11434` opens this one place. From Docker, a program on the same computer has the address `http://host.docker.internal:11434/v1`, and the setting is `host.docker.internal:11434`. Ollama has to listen to more than the computer itself for this: `OLLAMA_HOST=0.0.0.0`. LM Studio has port 1234, and needs the switch “Serve on Local Network” in its server settings.
 
 ### For everyone on a server
 

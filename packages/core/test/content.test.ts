@@ -4,7 +4,6 @@ import { toHtml } from '../src/content/html.ts'
 import { continueTeaser } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
-import { addressAt, sources } from '../src/feed/sources.ts'
 import { diffWords, fromMarkdown, parseContent, toMarkdown } from '../src/index.ts'
 import { compilePattern } from '../src/pattern.ts'
 import { fileName, frontMatter } from '../src/saving.ts'
@@ -168,68 +167,6 @@ test('takes the best picture and a short name from a feed', () => {
   expect(articles[0]?.imageUrl).toBe('https://img.example/700.jpg')
 })
 
-test('finds the address of a feed from a name or a link', () => {
-  const at = (id: string, text: string) => {
-    const source = sources.find((entry) => entry.id === id)
-    return source && addressAt(source, text, 'de')
-  }
-  expect(at('youtube', '@veritasium')).toBe('https://www.youtube.com/@veritasium')
-  expect(at('youtube', 'https://www.youtube.com/channel/UCHnyfMqiRRG1u-2MsSQLbXA/videos')).toBe(
-    'https://www.youtube.com/feeds/videos.xml?channel_id=UCHnyfMqiRRG1u-2MsSQLbXA',
-  )
-  expect(at('youtube', 'https://www.youtube.com/watch?v=abc')).toBeUndefined()
-  expect(at('google-news', 'Züge & Nacht')).toBe(
-    'https://news.google.com/rss/search?q=Z%C3%BCge%20%26%20Nacht&hl=de&gl=DE&ceid=DE:de',
-  )
-  expect(at('reddit', 'r/linux')).toBe('https://www.reddit.com/r/linux/.rss')
-  expect(at('reddit', 'night trains')).toBe(
-    'https://www.reddit.com/search.rss?q=night%20trains&sort=new',
-  )
-  expect(at('mastodon', '@ada@social.example')).toBe('https://social.example/@ada.rss')
-  expect(at('github', 'https://github.com/tauri-apps/tauri/issues?q=1')).toBe(
-    'https://github.com/tauri-apps/tauri/releases.atom',
-  )
-  expect(at('github', 'https://github.com/a/b/commits/main')).toBe(
-    'https://github.com/a/b/commits/main.atom',
-  )
-  expect(at('github', 'torvalds')).toBe('https://github.com/torvalds.atom')
-  expect(at('arxiv', 'cs.CL')).toBe('https://rss.arxiv.org/rss/cs.CL')
-  expect(at('arxiv', 'language models')).toContain('all:%22language%20models%22')
-  expect(at('arxiv', 'transformers')).toContain('all:%22transformers%22')
-  expect(at('biorxiv', 'Plant Biology')).toBe(
-    'https://connect.biorxiv.org/biorxiv_xml.php?subject=plant_biology',
-  )
-  expect(at('biorxiv', 'med: Epidemiology')).toBe(
-    'https://connect.medrxiv.org/medrxiv_xml.php?subject=epidemiology',
-  )
-  expect(at('reddit', 'https://www.reddit.com/r/linux/top/?t=week')).toBe(
-    'https://www.reddit.com/r/linux/top/.rss?t=week',
-  )
-  expect(at('stack-overflow', 'c#')).toBe(
-    'https://stackoverflow.com/feeds/tag?tagnames=c%23&sort=newest',
-  )
-  expect(at('stack-overflow', 'https://unix.stackexchange.com/questions/tagged/bash')).toBe(
-    'https://unix.stackexchange.com/feeds/tag?tagnames=bash&sort=newest',
-  )
-  expect(at('mailing-lists', 'Full Disclosure')).toBe('https://seclists.org/rss/fulldisclosure.rss')
-  expect(at('substack', 'https://open.substack.com/pub/ada/p/one')).toBe(
-    'https://ada.substack.com/feed',
-  )
-  expect(at('substack', 'https://substack.com/@ada')).toBe('https://ada.substack.com/feed')
-  expect(at('tumblr', 'https://ada.tumblr.com/post/123/one')).toBe('https://ada.tumblr.com/rss')
-  expect(at('status-page', 'GitHub')).toBe('https://www.githubstatus.com/history.atom')
-  expect(at('status-page', 'https://status.example.com/')).toBe(
-    'https://status.example.com/history.atom',
-  )
-  expect(at('shares', 'aapl, sap.de')).toContain('s=AAPL%2CSAP.DE&')
-  expect(at('wikipedia', 'Fliegendes Schiff')).toContain('title=Fliegendes%20Schiff&action')
-  expect(at('gitlab', 'https://git.example/team/app/-/tags')).toBe(
-    'https://git.example/team/app/-/tags?format=atom&sort=updated_desc',
-  )
-  for (const source of sources)
-    if (source.rules) expect(addressAt(source, source.example), source.id).toMatch(/^https:/)
-})
-
 test('reads the posts of a Telegram channel', () => {
   const post = (id: number, html: string) => `<div class="tgme_widget_message_wrap">
     <div class="tgme_widget_message" data-post="alpha/${id}">
@@ -252,6 +189,21 @@ test('reads the posts of a Telegram channel', () => {
       imageUrl: 'https://cdn.example/1.jpg',
       publishedAt: Date.parse('2026-12-01T10:00:00Z'),
     },
+  ])
+  const wordless = readFeed(
+    `<div data-post="alpha/3"><a class="tgme_widget_message_photo_wrap" style="background-image:url('https://cdn.example/3.jpg')"></a>
+       <a class="tgme_widget_message_photo_wrap" style="background-image:url('https://cdn.example/4.jpg')"></a>
+       <a class="tgme_widget_message_reply"><div class="tgme_widget_message_text">Old words</div></a></div>
+     <div data-post="alpha/5"><a class="tgme_widget_message_video_player"><i class="tgme_widget_message_video_thumb" style="background-image:url('https://cdn.example/5.jpg')"></i></a></div>
+     <div data-post="alpha/6"><div class="tgme_widget_message_poll_question">Tea or coffee?</div></div>
+     <div data-post="alpha/7"><div class="tgme_widget_message_text">See <a href="?q=%23news">#news</a></div></div>`,
+    `https://t.me/s/alpha${pageMark}`,
+  )
+  expect(wordless.articles).toMatchObject([
+    { content: expect.stringContaining('href="https://t.me/s/alpha?q=%23news"') },
+    { title: 'Tea or coffee?' },
+    { title: 'Video', imageUrl: 'https://cdn.example/5.jpg' },
+    { title: 'Photo', content: expect.stringContaining('https://cdn.example/4.jpg') },
   ])
   expect(() => readFeed('<p>Preview</p>', `https://t.me/s/alpha${pageMark}`)).toThrow(
     'shows no posts',

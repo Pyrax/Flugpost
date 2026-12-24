@@ -22,9 +22,14 @@ export interface Surroundings {
   kept: Record<string, string>
 }
 
+/** Every date on the screen asks for these, so each text is read only once. */
+const read = new Map<string, unknown>()
+
 const parse = <Value>(text: unknown, other: Value): Value => {
+  if (typeof text !== 'string') return other
   try {
-    return typeof text === 'string' ? (JSON.parse(text) as Value) : other
+    if (!read.has(text)) read.set(text, JSON.parse(text))
+    return read.get(text) as Value
   } catch {
     return other
   }

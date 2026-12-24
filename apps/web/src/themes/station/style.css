@@ -279,12 +279,12 @@
   .reader-body::before {
     content: "";
     position: sticky;
-    float: left;
+    flex: none;
     top: 9vh;
     left: 0;
     width: 30px;
     height: 66vh;
-    margin: 1.2rem 0 -70vh 1rem;
+    margin: 1.2rem 0 calc(-66vh - 1.2rem) 1rem;
     background:
       linear-gradient(var(--accent), var(--accent)) no-repeat 0 calc(var(--progress, 0) * 100%) /
       26px 3px,

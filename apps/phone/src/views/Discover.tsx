@@ -186,7 +186,7 @@ const FeedOffer = ({
   </view>
 )
 
-/** Services such as YouTube or Reddit, where a name is enough. */
+/** Services such as YouTube or Bluesky, where a name is enough. */
 function Services({ query }: { query: string }) {
   const sources = useSources(query)
   const [all, setAll] = useState(false)

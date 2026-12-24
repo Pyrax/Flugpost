@@ -18,7 +18,7 @@ const to = Object.entries(groups).map(([id, name]) => [
 const from = sourceGroups.map((g) => [
   g,
   sources
-    .filter((s) => s.group === g)
+    .filter((s) => s.group === g && !s.gone)
     .map((s) => s.name)
     .join(', '),
 ])
@@ -28,7 +28,7 @@ writeFileSync(
 
 ## Bring things in
 
-Under Feeds, Discover, Follow by name, you choose a service and type a name. Nobody has to look for the address of a feed. The search field understands links to these services too, and short forms such as \`r/linux\` or \`@name@mastodon.social\`.
+Under Feeds, Discover, Follow by name, you choose a service and type a name. Nobody has to look for the address of a feed. The search field understands links to these services too, and short forms such as \`@name@mastodon.social\`.
 
 ${table(['Kind', 'Services'], from)}
 

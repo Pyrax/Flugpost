@@ -1,16 +1,27 @@
 import { type System, UserError } from '../context.ts'
-import { type Answer, estimate, problemOf, type Question, type ToolCall } from './ask.ts'
+import { type Answer, estimate, problemOf, type Question, type ToolCall } from './answer.ts'
 import type { Model } from './connections.ts'
 
 interface Delta {
-  content?: string | null
-  tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[]
+  content?: string | { type?: string; text?: string }[] | null
+  reasoning_content?: string | null
+  tool_calls?: {
+    index?: number
+    id?: string
+    function?: { name?: string; arguments?: string }
+    extra_content?: unknown
+  }[]
 }
 
 interface Chunk {
-  choices?: { delta?: Delta; message?: Delta }[]
-  usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } | null
-  error?: { message?: string }
+  choices?: { delta?: Delta; message?: Delta; finish_reason?: string | null }[]
+  usage?: {
+    prompt_tokens?: number
+    completion_tokens?: number
+    total_tokens?: number
+    cost?: number
+  } | null
+  error?: { message?: string } | string
 }
 
 export const headersOf = ({ connection }: Pick<Model, 'connection'>): Record<string, string> => ({
@@ -18,16 +29,62 @@ export const headersOf = ({ connection }: Pick<Model, 'connection'>): Record<str
   ...(connection.key ? { Authorization: `Bearer ${connection.key}` } : {}),
 })
 
+/** The examples of many services show the whole address, so its end may be there already. */
 export const urlOf = (
   { connection, provider }: Pick<Model, 'connection' | 'provider'>,
   path: string,
-) => (connection.baseUrl || provider.baseUrl || '').replace(/\/+$/, '') + path
+) => (connection.baseUrl || provider.baseUrl || '').replace(/(\/chat\/completions)?\/*$/, '') + path
 
-/** Cloudflare has its list of models and its decision models beside the OpenAI-compatible address. */
+/** Cloudflare, Ollama and LM Studio have more beside the address that is like the one of OpenAI. */
 export const urlBeside = (target: Pick<Model, 'connection' | 'provider'>, path: string) =>
   urlOf(target, '').replace(/\/v1$/, '') + path
 
-/** The chat completions format, which OpenRouter, Ollama, LM Studio, Gemini, Mistral and many others share. */
+/** Models of OpenAI that think, also behind an address or a router of one's own. */
+const gpt = /(^|\/)(gpt-[5-9]|o\d)/
+/** Of these, the ones that can stop. They take no tools while they think. The others refuse "none" or do not need it. */
+const gptThatStops = /(^|\/)gpt-(5\.6(-(luna|sol|terra))?|6-(luna|sol)|6\.1-terra)$/
+/** Models at Mistral that cannot stop thinking. Older ones refuse the setting. */
+const mistralThatThinks = /^(mistral-(large-(latest|4)|5-|flash-|nano-)|(zai-)?glm-)/
+
+/** Many models think before they write. That counts as part of the answer, so short ones stayed empty. */
+function thinkLess(target: Model): object {
+  const { provider, model } = target
+  if (provider.id === 'openrouter' && isFree(model)) return { reasoning: { effort: 'low' } }
+  if (provider.id === 'mistral' && mistralThatThinks.test(model)) return { reasoning_effort: 'low' }
+  if (provider.id === 'cloudflare') {
+    if (/\/(gemma-4-|glm-4\.7-|qwen3\.8-|deepseek-v4)/.test(model))
+      return { chat_template_kwargs: { enable_thinking: false } }
+    // These cannot stop, only think less.
+    return /\/(gpt-oss-|glm-5\.3)/.test(model) ? { reasoning_effort: 'low' } : {}
+  }
+  if (['openai', 'custom'].includes(provider.id) && gptThatStops.test(model))
+    return { reasoning_effort: 'none' }
+  return urlOf(target, '').includes('//api.deepseek.com') ? { thinking: { type: 'disabled' } } : {}
+}
+
+const isFree = (model: string) => /(^openrouter\/|:)free$/.test(model)
+
+/** How much a model may write, with room for its thoughts where they cannot be switched off. */
+function lengthOf({ provider, model }: Model, maxTokens: number): object {
+  // OpenAI renamed this field for its own models. Everyone else kept the old name.
+  if (provider.id === 'openai' || (provider.id === 'custom' && gpt.test(model)))
+    return { max_completion_tokens: gpt.test(model) ? Math.max(maxTokens, 8000) : maxTokens }
+  if (provider.id === 'openrouter' && isFree(model)) return { max_tokens: maxTokens + 16_000 }
+  const thinks = ['gemini', 'mistral', 'lm-studio'].includes(provider.id)
+  return { max_tokens: thinks ? Math.max(maxTokens, 8000) : maxTokens }
+}
+
+export const toolsOf = ({ tools }: Question): object =>
+  tools?.length
+    ? {
+        tools: tools.map(({ name, description, schema }) => ({
+          type: 'function',
+          function: { name, description, parameters: schema },
+        })),
+      }
+    : {}
+
+/** The chat completions format, which OpenRouter, LM Studio, Gemini, Mistral and many others share. */
 export async function askOpenAi(
   system: System,
   target: Model,
@@ -38,90 +95,151 @@ export async function askOpenAi(
     headers: headersOf(target),
     body: JSON.stringify({
       model: target.model,
-      // OpenAI itself renamed this field. Everyone else kept the old name.
-      [target.provider.id === 'openai' ? 'max_completion_tokens' : 'max_tokens']:
-        question.maxTokens,
-      // Gemma thinks at Cloudflare unless told not to. That counts as part of the answer, so short ones stayed empty.
-      ...(target.provider.id === 'cloudflare' && /\/gemma-4-/.test(target.model)
-        ? { chat_template_kwargs: { enable_thinking: false } }
-        : {}),
-      messages: [{ role: 'system', content: question.system }, ...question.messages.map(toMessage)],
-      ...(question.tools?.length
-        ? {
-            tools: question.tools.map(({ name, description, schema }) => ({
-              type: 'function',
-              function: { name, description, parameters: schema },
-            })),
-          }
-        : {}),
+      ...lengthOf(target, question.maxTokens),
+      ...thinkLess(target),
+      messages: [{ role: 'system', content: question.system }, ...toMessages(target, question)],
+      ...toolsOf(question),
       ...(question.onText ? { stream: true, stream_options: { include_usage: true } } : {}),
     }),
   })
   if (!response.ok) throw problemOf(response.status, await detailOf(response))
 
-  let text = ''
-  let usage: Chunk['usage']
-  const calls: { id: string; name: string; json: string }[] = []
-  const take = (chunk: Chunk) => {
-    if (chunk.error)
-      throw new UserError(
-        `The AI service reported a problem: ${chunk.error.message?.slice(0, 200) ?? 'unknown'}`,
-      )
-    if (chunk.usage) usage = chunk.usage
-    const delta = chunk.choices?.[0]?.delta ?? chunk.choices?.[0]?.message
-    if (delta?.content) {
-      text += delta.content
-      question.onText?.(delta.content)
-    }
-    for (const [position, part] of (delta?.tool_calls ?? []).entries()) {
-      const index = part.index ?? position
-      calls[index] ??= { id: '', name: '', json: '' }
-      const call = calls[index]
-      if (part.id) call.id = part.id
-      if (part.function?.name) call.name = part.function.name
-      call.json += part.function?.arguments ?? ''
-    }
-  }
+  const parts = new Parts(question)
   if (response.headers.get('content-type')?.includes('event-stream') && response.body) {
-    for await (const data of events(response.body)) if (data !== '[DONE]') take(JSON.parse(data))
-  } else take((await response.json()) as Chunk)
+    for await (const line of linesOf(response.body)) {
+      const data = line.startsWith('data:') ? line.slice(5).trim() : ''
+      if (data && data !== '[DONE]') parts.take(JSON.parse(data))
+    }
+  } else parts.take((await response.json()) as Chunk)
 
+  const { text, thoughts, calls, usage } = parts
   return {
     text,
     calls: calls.filter(Boolean).map(
-      ({ id, name, json }, index): ToolCall => ({
+      ({ id, name, json, extra }, index): ToolCall => ({
         id: id || `call-${index}`,
         name,
         input: parse(json),
+        ...(extra ? { extra } : {}),
       }),
     ),
     usage: usage
-      ? { input: usage.prompt_tokens ?? 0, output: usage.completion_tokens ?? 0, cost: usage.cost }
+      ? {
+          input: usage.prompt_tokens ?? 0,
+          // Gemini counts its thoughts only in the total.
+          output: Math.max(
+            usage.completion_tokens ?? 0,
+            (usage.total_tokens ?? 0) - (usage.prompt_tokens ?? 0),
+          ),
+          cost: usage.cost,
+        }
       : estimate(question, text),
+    ...(thoughts === undefined ? {} : { raw: { model: target.model, content: thoughts } }),
   }
 }
 
-function toMessage(message: Question['messages'][number]) {
+/** Puts an answer together, whether it arrives as a whole or in parts. */
+class Parts {
+  text = ''
+  thoughts: string | undefined
+  usage: Chunk['usage']
+  calls: { id: string; name: string; json: string; extra?: unknown }[] = []
+  private question: Question
+
+  constructor(question: Question) {
+    this.question = question
+  }
+
+  take({ error, usage, choices }: Chunk) {
+    if (error) {
+      const problem = typeof error === 'string' ? error : error.message
+      throw new UserError(
+        `The AI service reported a problem: ${problem?.slice(0, 200) ?? 'unknown'}`,
+      )
+    }
+    if (usage) this.usage = usage
+    const choice = choices?.[0]
+    // Mistral ends an answer like this when it had to break it off.
+    if (choice?.finish_reason === 'error')
+      throw new UserError('The AI service broke off its answer. Try again.')
+    const delta = choice?.delta ?? choice?.message
+    const words = wordsOf(delta?.content)
+    if (words) {
+      this.text += words
+      this.question.onText?.(words)
+    }
+    if (typeof delta?.reasoning_content === 'string')
+      this.thoughts = (this.thoughts ?? '') + delta.reasoning_content
+    for (const part of delta?.tool_calls ?? []) this.takeCall(part)
+  }
+
+  private takeCall(part: NonNullable<Delta['tool_calls']>[number]) {
+    const place = part.index ?? this.placeOf(part)
+    this.calls[place] ??= { id: '', name: '', json: '' }
+    const call = this.calls[place]
+    if (part.id) call.id = part.id
+    if (part.function?.name) call.name = part.function.name
+    if (part.extra_content) call.extra = part.extra_content
+    call.json += part.function?.arguments ?? ''
+  }
+
+  /** Gemini leaves out the number of a call. There, a new id or name begins a new one. */
+  private placeOf(part: NonNullable<Delta['tool_calls']>[number]): number {
+    const known = part.id ? this.calls.findIndex((call) => call?.id === part.id) : -1
+    if (known >= 0) return known
+    return part.id || part.function?.name ? this.calls.length : Math.max(this.calls.length - 1, 0)
+  }
+}
+
+/** Models that think send a list at Mistral, with their thoughts beside the text. */
+const wordsOf = (content: Delta['content']): string =>
+  typeof content === 'string'
+    ? content
+    : (content ?? []).map(({ type, text }) => (type === 'text' ? (text ?? '') : '')).join('')
+
+const toMessages = (target: Model, { messages }: Question): object[] =>
+  messages
+    // Several services refuse an answer that holds nothing.
+    .filter((message) => message.role !== 'assistant' || message.text || message.calls?.length)
+    .flatMap((message, index, all) => [
+      // At Cloudflare, Mistral refuses a person right after the result of a tool.
+      ...(target.model.startsWith('@cf/mistralai/') &&
+      message.role === 'user' &&
+      all[index - 1]?.role === 'tool'
+        ? [{ role: 'assistant', content: '' }]
+        : []),
+      toMessage(message, target),
+    ])
+
+function toMessage(message: Question['messages'][number], { provider, model }: Model): object {
   if (message.role === 'user') return { role: 'user', content: message.text }
   if (message.role === 'tool')
     return { role: 'tool', tool_call_id: message.callId, content: message.text }
+  const { text, calls, raw } = message
   return {
     role: 'assistant',
-    content: message.text || null,
-    ...(message.calls?.length
+    // Some models at Cloudflare refuse a message without content, also next to a call.
+    content: text || (provider.id === 'cloudflare' ? '' : null),
+    // DeepSeek and Kimi refuse to go on without their own thoughts.
+    ...(raw?.model === model && typeof raw.content === 'string'
+      ? { reasoning_content: raw.content }
+      : {}),
+    ...(calls?.length
       ? {
-          tool_calls: message.calls.map(({ id, name, input }) => ({
+          tool_calls: calls.map(({ id, name, input, extra }) => ({
             id,
             type: 'function',
             function: { name, arguments: JSON.stringify(input) },
+            // Nobody but Gemini knows this field.
+            ...(provider.id === 'gemini' && extra ? { extra_content: extra } : {}),
           })),
         }
       : {}),
   }
 }
 
-/** Reads the data lines of a server-sent event stream. */
-async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+/** Reads the lines of an answer that arrives in parts. */
+export async function* linesOf(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let rest = ''
@@ -130,7 +248,7 @@ async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<string>
     rest += done ? '\n' : decoder.decode(value, { stream: true })
     const lines = rest.split(/\r?\n/)
     rest = lines.pop() ?? ''
-    for (const line of lines) if (line.startsWith('data:')) yield line.slice(5).trim()
+    yield* lines
     if (done) return
   }
 }
@@ -148,8 +266,19 @@ export async function detailOf(response: Response): Promise<string> {
   const answer = parse(body)
   // Gemini puts its error into a list.
   const parsed = (Array.isArray(answer) ? answer[0] : answer) as
-    | { error?: { message?: string } | string; errors?: { message?: string }[] }
+    | {
+        error?: { message?: string } | string
+        errors?: { message?: string }[]
+        message?: unknown
+        detail?: unknown
+      }
     | undefined
   const error = parsed?.error
-  return (typeof error === 'string' ? error : error?.message) ?? parsed?.errors?.[0]?.message ?? ''
+  return (
+    (typeof error === 'string' ? error : error?.message) ??
+    parsed?.errors?.[0]?.message ??
+    // Mistral has its message at the top.
+    [parsed?.message, parsed?.detail].find((entry) => typeof entry === 'string') ??
+    ''
+  )
 }

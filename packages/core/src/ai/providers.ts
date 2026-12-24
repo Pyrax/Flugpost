@@ -2,7 +2,7 @@
 export interface Provider {
   id: string
   name: string
-  kind: 'openai' | 'anthropic' | 'program'
+  kind: 'openai' | 'ollama' | 'anthropic' | 'program'
   /** With ACCOUNT_ID in it when every account has an address of its own. */
   baseUrl?: string
   /** Where a person gets a key. */
@@ -34,7 +34,11 @@ export const providers: Provider[] = [
     checkUrl: 'https://openrouter.ai/api/v1/key',
     privacy: 'training',
     hint: 'A good start: free to use, works everywhere, and one key opens hundreds of models. Free models may learn from what you send.',
-    prefer: { texts: [/^openrouter\/free$/], chat: [/^openrouter\/free$/] },
+    // The second one takes a random free model, and many of those spend the whole answer on thinking.
+    prefer: {
+      texts: [/^nvidia\/nemotron-3-ultra-.*:free$/, /^openrouter\/free$/],
+      chat: [/^nvidia\/nemotron-3-ultra-.*:free$/, /^openrouter\/free$/],
+    },
     decisions: {
       style: 'questions',
       models: ['~typesafe/jev-latest', 'cloudflare/clef-flash', 'typesafe/jev-1.14'],
@@ -46,7 +50,7 @@ export const providers: Provider[] = [
     kind: 'program',
     program: 'claude',
     privacy: 'account',
-    hint: 'Uses the Claude Code you already signed in to on this computer.',
+    hint: 'Uses the Claude Code you already signed in to on this computer. Keys in its settings file are not used.',
     prefer: { texts: [/^haiku$/], chat: [/^sonnet$/] },
   },
   {
@@ -70,7 +74,7 @@ export const providers: Provider[] = [
   {
     id: 'ollama',
     name: 'Ollama',
-    kind: 'openai',
+    kind: 'ollama',
     baseUrl: 'http://localhost:11434/v1',
     downloadUrl: 'https://ollama.com/download',
     privacy: 'local',
@@ -92,7 +96,9 @@ export const providers: Provider[] = [
     name: 'Anthropic',
     kind: 'anthropic',
     baseUrl: 'https://api.anthropic.com',
-    keyUrl: 'https://platform.claude.com/settings/keys',
+    keyUrl: 'https://platform.claude.com/keys/api-keys',
+    keySteps:
+      'Choose “Create key”. Under “Scope”, pick one workspace, not the whole organization. Copy the key here.',
     privacy: 'cloud',
     hint: 'Claude through a paid API key.',
     prefer: {
@@ -130,8 +136,8 @@ export const providers: Provider[] = [
     kind: 'openai',
     baseUrl: 'https://api.mistral.ai/v1',
     keyUrl: 'https://console.mistral.ai/api-keys',
-    privacy: 'cloud',
-    hint: 'A European provider.',
+    privacy: 'training',
+    hint: 'A European provider with a free plan. On the free plan Mistral may learn from what you send.',
     prefer: {
       texts: [/^mistral-small-latest$/, /small/],
       chat: [/^mistral-medium-latest$/, /^mistral-large-latest$/, /mistral/],

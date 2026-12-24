@@ -9,7 +9,8 @@ import { catalog } from '../feed/catalog.ts'
 import { completeUrl } from '../feed/discover.ts'
 import { newId } from '../id.ts'
 import { readSettings } from '../settings.ts'
-import { askFor, type Message, type Tool, type ToolCall } from './ask.ts'
+import { type Message, noUse, type Tool, type ToolCall } from './answer.ts'
+import { askFor } from './ask.ts'
 
 /** A command the assistant wants to run but may not without a yes. */
 export interface Pending {
@@ -337,7 +338,7 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
     }
     await append(context, chatId, {
       role: 'assistant',
-      text: answer.text,
+      text: answer.text.trim() || answer.calls.length > 0 ? answer.text : noUse,
       calls: answer.calls,
       raw: answer.raw,
       ...(pending.length > 0 ? { pending } : {}),

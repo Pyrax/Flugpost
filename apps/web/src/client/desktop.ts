@@ -1,4 +1,4 @@
-import { type Client, createEngine, type Db, type Host, httpOver } from '@flugpost/core'
+import { type Client, createEngine, type Db, type Host, httpOver, UserError } from '@flugpost/core'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { fetch as send } from '@tauri-apps/plugin-http'
@@ -23,7 +23,11 @@ const computer: Pick<Host, 'files' | 'runProgram'> = {
     write: (folder, path, content) => invoke('file_write', { folder, path, content }),
     list: (folder) => invoke('file_list', { folder }),
   },
-  runProgram: (program, args, input) => invoke('run_program', { program, args, input }),
+  runProgram: (program, args, input) =>
+    invoke<string>('run_program', { program, args, input }).catch((problem) => {
+      // Tauri hands over the text alone, and only a UserError is shown to people.
+      throw new UserError(String(problem))
+    }),
 }
 
 const host: Host = {

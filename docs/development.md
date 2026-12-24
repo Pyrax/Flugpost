@@ -56,3 +56,5 @@ cd apps/phone/android && ./gradlew assembleRelease
 Both apps offer Google Drive, Dropbox and OneDrive only when they were built with a [registration](sync.md#registration).
 
 The engine of Lynx lacks some things that browsers have. `apps/phone/src/web` adds them, and the tests compare each one with the real thing.
+
+**The first frame is complete.** Lynx draws the first screen on the main thread, while the engine and the database are still starting on another one. So the app keeps what Home shows whenever someone leaves it and after every look for news ([`front.ts`](../packages/app/src/front.ts), `Front.kt`), and the next start draws that at once. Everything on Home therefore has to work before the engine is there: it may only show what `packFront` collects. When the engine is ready, the page stays as it is, and a button offers articles that arrived since.

@@ -1,3 +1,4 @@
+import { packFront } from '@flugpost/app/front'
 import { type Client, createEngine, type Db, type Engine, type Host, isHeld } from '@flugpost/core'
 import { ask, bridge, http, listen, stream } from './native.ts'
 import { keep } from './phone.ts'
@@ -31,32 +32,73 @@ const start = () => {
 const minute = 60_000
 
 /** The engine for the app on the screen. It looks for news every minute, as long as someone can see it. */
-export async function startClient(): Promise<Client> {
+async function startClient(): Promise<Client> {
   'background only'
-  const { tick, prune, client } = await start()
+  const { tick, prune, client: open } = await start()
+  const client = open()
   let isVisible = true
-  const work = () => {
-    if (isVisible) void tick().catch((error) => console.error('Flugpost:', error))
+  const work = async () => {
+    if (!isVisible) return
+    await tick()
+    await keepFront(client)
   }
+  const tryWork = () => void work().catch(report)
   listen('resume', () => {
     isVisible = true
-    work()
+    tryWork()
   })
   listen('pause', () => {
     isVisible = false
+    void keepFront(client).catch(report)
   })
-  setTimeout(work, 1500)
-  setInterval(work, minute)
+  setTimeout(tryWork, 1500)
+  setInterval(tryWork, minute)
   setTimeout(() => void prune().catch(() => {}), minute)
-  return client()
+  return client
+}
+
+const report = (error: unknown) => console.error('Flugpost:', error)
+
+/** Saves what the next start of the app shows in its very first frame. */
+async function keepFront(client: Client): Promise<void> {
+  const { text, photos } = await packFront(client)
+  bridge().keepFront(text, JSON.stringify(photos))
+}
+
+/** The screens do not have to wait for the engine. Their first questions are answered as soon as it is there. */
+export function earlyClient(): Client {
+  let started: Promise<Client> | undefined
+  const engine = () => {
+    started ??= startClient()
+    return started
+  }
+  return {
+    call: (name, input) => engine().then((client) => client.call(name, input)),
+    subscribe(listener) {
+      let stop: (() => void) | undefined
+      let isOver = false
+      void engine().then(
+        (client) => {
+          if (!isOver) stop = client.subscribe(listener)
+        },
+        () => {},
+      )
+      return () => {
+        isOver = true
+        stop?.()
+      }
+    },
+  }
 }
 
 /** One round of work while the app is closed, with a notification for everything that is new. */
 export async function workInBackground(): Promise<void> {
   'background only'
-  const { tick, client } = await start()
+  const { tick, client: open } = await start()
+  const client = open()
   await tick()
-  await notify(client())
+  await notify(client)
+  await keepFront(client)
 }
 
 const shownKey = 'flugpost:shown-notices'

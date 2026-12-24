@@ -2,13 +2,13 @@
 
 ## Bring things in
 
-Under Feeds, Discover, Follow by name, you choose a service and type a name. Nobody has to look for the address of a feed. The search field understands links to these services too, and short forms such as `r/linux` or `@name@mastodon.social`.
+Under Feeds, Discover, Follow by name, you choose a service and type a name. Nobody has to look for the address of a feed. The search field understands links to these services too, and short forms such as `@name@mastodon.social`.
 
 | Kind            | Services                                                                                                                            |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | News and blogs  | Google News, Bing News, Substack, Medium, WordPress, Tumblr, Wikipedia, Open RSS, RSSHub                                            |
 | Video and audio | YouTube, Podcasts, Vimeo, SoundCloud                                                                                                |
-| Social          | Reddit, Mastodon, Telegram channels, Bluesky, Lemmy, Hacker News, Google Trends, Lobsters, Discourse                                |
+| Social          | Mastodon, Telegram channels, Bluesky, Lemmy, Hacker News, Google Trends, Lobsters, Discourse                                        |
 | Development     | GitHub, GitLab, Codeberg and Forgejo, npm, PyPI, crates.io, Packagist, RubyGems, NuGet, Status pages, Stack Overflow, DEV Community |
 | Security        | New vulnerabilities, Security mailing lists                                                                                         |
 | Science         | arXiv, bioRxiv and medRxiv                                                                                                          |

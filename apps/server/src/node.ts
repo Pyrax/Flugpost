@@ -1,21 +1,18 @@
-import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import {
   access,
   chmod,
   constants,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   rename,
-  rm,
   writeFile,
 } from 'node:fs/promises'
-import { networkInterfaces, tmpdir } from 'node:os'
-import { delimiter, dirname, join, relative, resolve, sep } from 'node:path'
+import { networkInterfaces } from 'node:os'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createEngine, type Host, httpOver, programLimits, UserError } from '@flugpost/core'
+import { createEngine, type Host, httpOver, UserError } from '@flugpost/core'
 import { hasUsers } from '@flugpost/core/accounts'
 import { migrate } from '@flugpost/core/schema'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
@@ -28,6 +25,7 @@ import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
 import { createMailer } from './mail.ts'
 import { createFetch } from './network.ts'
+import { isInstalled, programs } from './programs.ts'
 import { createPush } from './push.ts'
 import { resetLink } from './reset.ts'
 import { restore } from './restore.ts'
@@ -66,7 +64,7 @@ if (config.folder)
 // The keys for push are in the database, so its tables must exist first.
 await migrate(db)
 
-for (const name of config.programs.map(programName))
+for (const name of config.programs)
   if (!isInstalled(name)) console.warn(`Flugpost cannot find ${name} (FLUGPOST_PROGRAMS).`)
 
 const send = createFetch(config.allowPrivate)
@@ -228,45 +226,5 @@ function filesBelow(root: string): NonNullable<Host['files']> {
         .filter((entry) => entry.isFile())
         .map((entry) => relative(top, join(entry.parentPath, entry.name)).split(sep).join('/'))
     },
-  }
-}
-
-/** The program of Claude Code is called claude. Both names work in the settings. */
-function programName(name: string): string {
-  return name.replace(/^claude-code$/, 'claude')
-}
-
-function isInstalled(name: string): boolean {
-  return (process.env.PATH ?? '').split(delimiter).some((folder) => existsSync(join(folder, name)))
-}
-
-/** Runs an AI program of the administrator in an empty folder, without the secrets of this server. */
-function programs(names: string[]): NonNullable<Host['runProgram']> {
-  const allowed = names.map(programName)
-  return async (program, args, input) => {
-    if (!allowed.includes(program)) throw new UserError(`This server does not run ${program}.`)
-    const folder = await mkdtemp(join(tmpdir(), 'flugpost-'))
-    const { SMTP_URL: _, GOOGLE_CLIENT_SECRET: __, FLUGPOST_SETUP_CODE: ___, ...env } = process.env
-    try {
-      return await new Promise<string>((done, fail) => {
-        const child = execFile(
-          program,
-          args,
-          {
-            cwd: folder,
-            env: { ...env, ...programLimits },
-            timeout: 300_000,
-            maxBuffer: 20_000_000,
-          },
-          (error, stdout, stderr) =>
-            error
-              ? fail(new UserError(stderr.trim().slice(0, 300) || `${program} failed.`))
-              : done(stdout),
-        )
-        child.stdin?.end(input)
-      })
-    } finally {
-      await rm(folder, { recursive: true, force: true })
-    }
   }
 }

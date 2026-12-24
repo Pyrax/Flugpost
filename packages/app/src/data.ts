@@ -5,11 +5,13 @@ import type {
   EngineEvent,
   Input,
   Output,
+  Settings,
   Topic,
 } from '@flugpost/core'
 import {
   type InfiniteData,
   keepPreviousData,
+  type Query,
   QueryClient,
   type UseQueryResult,
   useInfiniteQuery,
@@ -67,6 +69,48 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'stats.reading': ['feeds'],
 }
 
+/**
+ * Settings that the engine has not saved yet. What it answers in the meantime does not know about them,
+ * and would take back for a moment what someone has just chosen.
+ */
+const unsaved = new Set<Input<'settings.update'>>()
+
+/** The settings with some of them changed. Groups such as notifications can change in part. */
+export function patchSettings(settings: Settings, patch: Input<'settings.update'>): Settings {
+  const next = { ...settings } as Record<string, unknown>
+  for (const [key, value] of Object.entries(patch))
+    next[key] =
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? { ...(next[key] as object), ...value }
+        : value
+  return next as unknown as Settings
+}
+
+async function read<Name extends CommandName>(client: Client, name: Name, input: Input<Name>) {
+  const answer = await client.call(name, input)
+  if (name !== 'settings.get') return answer
+  return [...unsaved].reduce(patchSettings, answer as Settings) as Output<Name>
+}
+
+/** Shows a change of the settings until `save` is done, whatever the engine answers in between. */
+export async function changeSettings(
+  patch: Input<'settings.update'>,
+  save: () => Promise<Settings | false>,
+): Promise<boolean> {
+  const queryKey = ['settings.get', {}]
+  const show = (settings: Settings) => queries.setQueryData(queryKey, settings)
+  const before = queries.getQueryData<Settings>(queryKey)
+  unsaved.add(patch)
+  if (before) show(patchSettings(before, patch))
+  const saved = await save()
+  unsaved.delete(patch)
+  const after = saved || before
+  if (after) show([...unsaved].reduce(patchSettings, after))
+  // An answer that is still on its way may be older than the change, so it is asked for again.
+  void queries.invalidateQueries({ queryKey })
+  return saved !== false
+}
+
 /** These change without telling, such as with every answer of an AI, so their pages load them each time they open. */
 const changing = new Set<CommandName>(['ai.state', 'accounts.list'])
 
@@ -82,7 +126,7 @@ export function useData<Name extends CommandName>(
   const client = useClient()
   return useQuery<Output<Name>, Error>({
     queryKey: [name, input],
-    queryFn: () => client.call(name, input),
+    queryFn: () => read(client, name, input),
     enabled,
     refetchInterval: every,
     refetchOnMount: changing.has(name) ? 'always' : undefined,
@@ -208,34 +252,50 @@ export function useMarks() {
   }
 }
 
-/** Loads again what an event from the engine touches. Several events in a row are handled together. */
-export function useLiveUpdates(client: Client): void {
+/** Whether the answer of a query may be another one after a change. */
+function isTouched({ queryKey: [name], state }: Query, topics: Set<Topic>): boolean {
+  // New settings and rules change what belongs into a list. New articles only announce themselves.
+  const isOther = topics.has('settings') || topics.has('rules')
+  if (name === 'head') return isOther || topics.has('articles')
+  if (name !== 'articles.list')
+    return readsFrom[name as CommandName]?.some((topic) => topics.has(topic)) ?? false
+  // Nobody is reading in an empty list, so it fills on its own.
+  const [page] = (state.data as InfiniteData<ListPage> | undefined)?.pages ?? []
+  return isOther || (topics.has('articles') && page?.articles.length === 0)
+}
+
+/**
+ * Loads again what an event from the engine touches. Several events in a row are handled together. `stays` tells what
+ * has to be left alone, because someone is reading it, and `check` what to do instead when another device may have
+ * changed it.
+ */
+export function useLiveUpdates(
+  client: Client,
+  stays?: (query: Query) => boolean,
+  check?: (client: Client) => Promise<void>,
+): void {
   useEffect(() => {
     let topics = new Set<Topic>()
     const flush = () => {
       const now = topics
       topics = new Set()
+      let isHeldBack = false
       void queries.invalidateQueries({
-        predicate: ({ queryKey: [name] }) =>
-          readsFrom[name as CommandName]?.some((topic) => now.has(topic)) ?? false,
+        predicate: (query) => {
+          if (!isTouched(query, now)) return false
+          const isStaying = stays?.(query) ?? false
+          isHeldBack ||= isStaying
+          return !isStaying
+        },
       })
-      // New settings and rules change what belongs into a list. New articles only announce themselves.
-      if (now.has('settings') || now.has('rules'))
-        void queries.invalidateQueries({ queryKey: ['articles.list'] })
-      else if (now.has('articles')) {
-        void queries.invalidateQueries({ queryKey: ['head'] })
-        // Nobody is reading in an empty list, so it fills on its own.
-        void queries.invalidateQueries({
-          queryKey: ['articles.list'],
-          predicate: ({ state }) =>
-            (state.data as InfiniteData<ListPage> | undefined)?.pages[0]?.articles.length === 0,
-        })
-      }
+      // Data from other devices always comes with these two.
+      if (isHeldBack && (now.has('settings') || now.has('rules')))
+        void check?.(client).catch(() => {})
     }
     return client.subscribe((event: EngineEvent) => {
       if (event.type !== 'changed') return
       if (topics.size === 0) setTimeout(flush, 150)
       for (const topic of event.topics) topics.add(topic)
     })
-  }, [client])
+  }, [client, stays, check])
 }

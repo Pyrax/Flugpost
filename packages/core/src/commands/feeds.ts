@@ -101,7 +101,7 @@ const website = z.string().trim().min(1, howToAdd).max(2000, howToAdd)
 
 const find = command({
   summary:
-    'Find the feeds behind a web address, a short form such as r/linux, or the name of a well-known outlet',
+    'Find the feeds behind a web address, a short form such as @name@mastodon.social, or the name of a well-known outlet',
   effect: 'read',
   opens: 'url',
   input: z.object({ url: website }),

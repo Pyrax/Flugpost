@@ -21,7 +21,7 @@ import { Button, cx, Field, Icon, Segments, showOnScreen, Tap } from '../ui/inde
 import { Chip } from './Discover.tsx'
 import { ThemePicker } from './settings/Appearance.tsx'
 
-/** Two questions, both can be skipped: what to read, and how it should look. */
+/** Two questions, both can be left as they are: what to read, and how it should look. */
 export function Welcome({ onDone, onSync }: { onDone: () => void; onSync: () => void }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
   const run = useRun()
@@ -35,7 +35,6 @@ export function Welcome({ onDone, onSync }: { onDone: () => void; onSync: () => 
   if (step === 'feeds')
     return (
       <ChooseFeeds
-        onSkip={onDone}
         onSync={onSync}
         onNext={() => {
           void run('feeds.refresh', {})
@@ -71,13 +70,11 @@ function Step({
   title,
   about,
   action,
-  onSkip,
   children,
 }: {
   title: string
   about: string
   action: ReactNode
-  onSkip?: () => void
   children: ReactNode
 }) {
   const { Scene, Brand } = useTheme()
@@ -91,11 +88,6 @@ function Step({
           style={{ paddingTop: `${insets.top}px`, height: `${insets.top + 62}px` }}
         >
           <Brand />
-          {onSkip ? (
-            <Tap onTap={onSkip} className="px-3 py-3">
-              <text className="font-strong text-base text-scene">{t('Skip')}</text>
-            </Tap>
-          ) : null}
         </view>
         <view style={{ height: '110px' }} />
         <view
@@ -124,15 +116,7 @@ function Step({
   )
 }
 
-function ChooseFeeds({
-  onNext,
-  onSkip,
-  onSync,
-}: {
-  onNext: () => void
-  onSkip: () => void
-  onSync: () => void
-}) {
+function ChooseFeeds({ onNext, onSync }: { onNext: () => void; onSync: () => void }) {
   const opml = useOpmlFiles()
   const feeds = useFirstFeeds(languageFrom([surroundings().language]))
   const website = useAddFeed()
@@ -147,7 +131,6 @@ function ChooseFeeds({
       about={t(
         'Websites announce their new articles in a feed, and Flugpost collects them. Pick a few topics to start with. You can add any website later.',
       )}
-      onSkip={onSkip}
       action={
         <Button
           look={count === 0 && already.length === 0 ? 'line' : 'solid'}

@@ -36,20 +36,22 @@ const browse = command({
 
 const sourceList = command({
   summary:
-    'List the services that can be followed by a name instead of an address, such as YouTube, Reddit, GitHub, podcasts or a Google News search',
+    'List the services that can be followed by a name instead of an address, such as YouTube, Bluesky, GitHub, podcasts or a Google News search',
   effect: 'read',
   input: z.object({}),
   run: async () =>
-    sources.map(({ id, name, group, about, label, example, note, isPopular }) => ({
-      id,
-      name,
-      group,
-      about,
-      label,
-      example,
-      note,
-      isPopular,
-    })),
+    sources
+      .filter(({ gone }) => !gone)
+      .map(({ id, name, group, about, label, example, note, isPopular }) => ({
+        id,
+        name,
+        group,
+        about,
+        label,
+        example,
+        note,
+        isPopular,
+      })),
 })
 
 const findInSource = command({
@@ -66,7 +68,11 @@ const findInSource = command({
     const source = sources.find((entry) => entry.id === id) as FeedSource
     const feeds = await findAt(source, text, http, language).catch((error) => {
       if (error instanceof UserError) throw error
-      throw new UserError(`${source.name} could not be reached. Try again later.`)
+      throw new UserError(
+        source.id === 'wordpress'
+          ? 'This website could not be reached. Check the address and try again.'
+          : `${source.name} could not be reached. Try again later.`,
+      )
     })
     // The address may name its feed on the page, or have it in another usual place.
     if (feeds.length === 0 && completeUrl(text) && !source.search)

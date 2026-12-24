@@ -154,6 +154,12 @@ export const migrations: string[][] = [
         WHEN NEW.${name}_changed_at < OLD.${name}_changed_at
       BEGIN UPDATE subscriptions SET ${name}_changed_at = OLD.${name}_changed_at + 1 WHERE rowid = NEW.rowid; END`,
   ]),
+  [
+    // The website was asked, and has no more of this article than the feed.
+    'ALTER TABLE articles ADD COLUMN is_whole INTEGER NOT NULL DEFAULT 0',
+    // This many articles in a row turned out to be whole already.
+    'ALTER TABLE feeds ADD COLUMN without_more INTEGER NOT NULL DEFAULT 0',
+  ],
 ]
 
 export async function migrate(db: Db): Promise<void> {
