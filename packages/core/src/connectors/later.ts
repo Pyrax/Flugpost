@@ -2,10 +2,9 @@ import { type Context, UserError } from '../context.ts'
 import { asHtml } from './formats.ts'
 import { answerOf, at, basic, bearer, formOf, parsed, request } from './request.ts'
 import { cut, withNote } from './texts.ts'
-import { type Connector, key, type Request } from './types.ts'
+import { inGroup, key, type Request } from './types.ts'
 
 const address = (placeholder: string) => ({ id: 'url', label: 'Address', placeholder })
-const suggests = { bookmarks: true }
 
 /** Cuts to what fits into an address, where a letter of Russian takes six characters and one of Japanese nine. */
 const fitting = (text: string, most: number) => {
@@ -30,11 +29,10 @@ const changeEntry = async (context: Context, address: string, change: Request) =
  * Services that keep articles for later. They get the address and load the article on their own. A later note changes the
  * entry that is there already, and what a person deleted there is saved anew.
  */
-export const later: Connector[] = [
+export const later = inGroup({ group: 'later', suggests: { bookmarks: true } }, [
   {
     id: 'readwise',
     name: 'Readwise Reader',
-    group: 'later',
     help: 'Copy the access token from this page.',
     link: 'https://readwise.io/access_token',
     fields: [key],
@@ -70,13 +68,11 @@ export const later: Connector[] = [
   {
     id: 'instapaper',
     name: 'Instapaper',
-    group: 'later',
     help: 'Use the name and password of your account.',
     fields: [
       { id: 'user', label: 'E-mail or name' },
       { id: 'password', label: 'Password', secret: true, optional: true },
     ],
-    suggests,
     async send(context, { user, password }, item) {
       const { status } = await request(context, 'https://www.instapaper.com/api/add', {
         headers: basic(user, password),
@@ -89,11 +85,9 @@ export const later: Connector[] = [
   {
     id: 'raindrop',
     name: 'Raindrop.io',
-    group: 'later',
     help: 'Create an app on this page, open it and copy its test token.',
     link: 'https://app.raindrop.io/settings/integrations',
     fields: [{ ...key, label: 'Test token' }],
-    suggests,
     updates: true,
     async send(context, { key }, item, log) {
       const headers = bearer(key)
@@ -119,11 +113,9 @@ export const later: Connector[] = [
   {
     id: 'pinboard',
     name: 'Pinboard',
-    group: 'later',
     help: 'Copy the API token from this page. It looks like name:1234. Everyone can see your bookmarks and notes there, unless you made them private in the settings of Pinboard.',
     link: 'https://pinboard.in/settings/password',
     fields: [{ ...key, label: 'API token' }],
-    suggests,
     // The same address replaces the old entry there.
     updates: true,
     async send(context, { key = '' }, item) {
@@ -149,10 +141,8 @@ export const later: Connector[] = [
   {
     id: 'karakeep',
     name: 'Karakeep',
-    group: 'later',
     help: 'Create a key in Karakeep under Settings, API Keys.',
     fields: [address('https://keep.example.org'), key],
-    suggests,
     updates: true,
     async send(context, { url = '', key }, item, log) {
       const headers = bearer(key)
@@ -175,10 +165,8 @@ export const later: Connector[] = [
   {
     id: 'linkding',
     name: 'linkding',
-    group: 'later',
     help: 'Create an API token in linkding under Settings, Integrations. It is shown only once.',
     fields: [address('https://links.example.org'), key],
-    suggests,
     updates: true,
     async prepare(_, values) {
       // People copy what the browser shows, which is the list or the page with the token.
@@ -211,10 +199,8 @@ export const later: Connector[] = [
   {
     id: 'readeck',
     name: 'Readeck',
-    group: 'later',
     help: 'Create a token in Readeck under Settings, API Tokens. Your notes arrive in Readeck 0.23.2 or later.',
     fields: [address('https://read.example.org'), key],
-    suggests,
     updates: true,
     addsTwice: true,
     async send(context, { url = '', key }, item, log) {
@@ -237,10 +223,8 @@ export const later: Connector[] = [
   {
     id: 'linkwarden',
     name: 'Linkwarden',
-    group: 'later',
     help: 'Create a token in Linkwarden under Settings, Access Tokens.',
     fields: [{ ...address(''), value: 'https://cloud.linkwarden.app' }, key],
-    suggests,
     updates: true,
     async send(context, { url = '', key }, item, log) {
       type Answer = { response?: { id?: number } }
@@ -277,7 +261,6 @@ export const later: Connector[] = [
   {
     id: 'wallabag',
     name: 'wallabag',
-    group: 'later',
     help: 'Create a client in wallabag under API clients management. It has an ID and a secret. Your notes stay in Flugpost, because wallabag only knows notes on a passage.',
     fields: [
       { ...address(''), value: 'https://app.wallabag.it' },
@@ -286,7 +269,6 @@ export const later: Connector[] = [
       { id: 'user', label: 'Name' },
       { id: 'password', label: 'Password', secret: true },
     ],
-    suggests,
     updates: true,
     async send(context, { url = '', client = '', secret = '', user = '', password = '' }, item) {
       const login = at(url, '/oauth/v2/token')
@@ -310,4 +292,4 @@ export const later: Connector[] = [
       })
     },
   },
-]
+])

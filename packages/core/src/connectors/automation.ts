@@ -2,7 +2,7 @@ import { complete } from '../address.ts'
 import { UserError } from '../context.ts'
 import { bearer, detailOf, request } from './request.ts'
 import { asMarkdown, linkOf } from './texts.ts'
-import { type Connector, key, type Values, webhook } from './types.ts'
+import { inGroup, key, type Listed, type Values, webhook } from './types.ts'
 
 /** Sends everything as JSON with its Markdown. What happens then is up to the program at that address. */
 const hook = ({
@@ -18,14 +18,12 @@ const hook = ({
   /** Some services want their key in a header of their own. */
   keyLabel?: string
   authorize?: (key: string) => Record<string, string>
-}): Connector => ({
+}): Listed => ({
   ...about,
-  group: 'more',
   fields: [
     { ...webhook, label: 'Address', placeholder: about.placeholder ?? 'https://' },
     { id: 'secret', label: keyLabel, secret: true, optional: true },
   ],
-  suggests: { bookmarks: true, summaries: true, alerts: true },
   updates: true,
   async send(context, { url = '', secret }, { file, markdown, publishedAt, ...item }) {
     // Some services insist on the slash at the end.
@@ -41,7 +39,9 @@ const hook = ({
   },
 })
 
-export const automation: Connector[] = [
+const suggests = { bookmarks: true, summaries: true, alerts: true }
+
+export const automation = inGroup({ group: 'more', suggests }, [
   hook({
     id: 'n8n',
     name: 'n8n',
@@ -81,7 +81,6 @@ export const automation: Connector[] = [
   {
     id: 'api',
     name: 'Any other service',
-    group: 'more',
     help: 'For everything with an API that is not in this list. Write the request the way the service wants it, as JSON or as a form such as title={title}&link={url}. These words are replaced in the address and the content: {title}, {url}, {text}, {markdown}, {note}, {outlet}, {tags} and {date}.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://api.example.com/items' },
@@ -150,7 +149,6 @@ export const automation: Connector[] = [
   {
     id: 'ifttt',
     name: 'IFTTT',
-    group: 'more',
     help: 'Create an applet with "Receive a web request with a JSON payload" and enter the name of its event. This page shows the key under Documentation.',
     link: 'https://ifttt.com/maker_webhooks',
     fields: [{ id: 'event', label: 'Event', value: 'flugpost' }, key],
@@ -166,7 +164,7 @@ export const automation: Connector[] = [
       )
     },
   },
-]
+])
 
 const methods = ['POST', 'PUT', 'PATCH', 'GET'] as const
 type Method = (typeof methods)[number]

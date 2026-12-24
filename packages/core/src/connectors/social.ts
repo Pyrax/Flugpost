@@ -3,7 +3,7 @@ import { type Context, UserError } from '../context.ts'
 import { hashId } from '../id.ts'
 import { answerOf, at, bearer, request } from './request.ts'
 import { cut, paragraphs, withoutCalls } from './texts.ts'
-import { type Connector, key, type Values } from './types.ts'
+import { inGroup, key, type Values } from './types.ts'
 
 /** People copy the address of their profile, but the API is always at the start of the server. */
 const mastodonAt = (url: string, path: string) => at(new URL(complete(url)).origin, path)
@@ -21,17 +21,15 @@ async function checkScopes(context: Context, url: string, headers: Record<string
     )
 }
 
-export const social: Connector[] = [
+export const social = inGroup({ group: 'social', suggests: {} }, [
   {
     id: 'mastodon',
     name: 'Mastodon',
-    group: 'social',
     help: 'In Mastodon, create an application under Preferences, Development, with the permissions read:accounts and write:statuses. Everything you send becomes a public post.',
     fields: [
       { id: 'url', label: 'Server', placeholder: 'https://mastodon.social' },
       { ...key, label: 'Access token' },
     ],
-    suggests: {},
     async check(context, { url = '', key }) {
       const headers = bearer(key)
       // A web page that answers instead of the API is no answer.
@@ -52,7 +50,6 @@ export const social: Connector[] = [
   {
     id: 'bluesky',
     name: 'Bluesky',
-    group: 'social',
     help: 'Create an app password on this page. Everything you send becomes a public post. Name your server only if your account is not at Bluesky itself.',
     link: 'https://bsky.app/settings/app-passwords',
     fields: [
@@ -60,7 +57,6 @@ export const social: Connector[] = [
       { id: 'password', label: 'App password', secret: true },
       { id: 'url', label: 'Server', optional: true, placeholder: 'https://bsky.social' },
     ],
-    suggests: {},
     async check(context, values) {
       await signInToBluesky(context, values)
     },
@@ -86,7 +82,7 @@ export const social: Connector[] = [
       })
     },
   },
-]
+])
 
 const blueskyAt = ({ url }: Values, method: string) =>
   at(url || 'https://bsky.social', `/xrpc/com.atproto.${method}`)

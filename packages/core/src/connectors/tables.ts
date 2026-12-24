@@ -2,9 +2,8 @@ import { UserError } from '../context.ts'
 import { asText } from './formats.ts'
 import { answerOf, at, bearer, request } from './request.ts'
 import { withNote } from './texts.ts'
-import type { Connector, Item } from './types.ts'
+import { type Item, inGroup } from './types.ts'
 
-const suggests = { bookmarks: true }
 const token = { id: 'key', label: 'Token', secret: true }
 
 const row = (item: Item) => ({
@@ -26,18 +25,16 @@ function checkColumns(found: { name: string }[]): void {
 }
 
 /** One row for every item. */
-export const tables: Connector[] = [
+export const tables = inGroup({ group: 'tables', suggests: { bookmarks: true } }, [
   {
     id: 'airtable',
     name: 'Airtable',
-    group: 'tables',
     help: `Create a token on this page with the scope data.records:write for your base. ${columns}`,
     link: 'https://airtable.com/create/tokens',
     fields: [
       token,
       { id: 'table', label: 'Address of the table', placeholder: 'https://airtable.com/app…/tbl…' },
     ],
-    suggests,
     async prepare(_, values) {
       const table = /(app\w{10,})\/(tbl\w{10,})/.exec(values.table ?? '')
       if (!table) throw new UserError('This is not the address of a table in Airtable.')
@@ -53,7 +50,6 @@ export const tables: Connector[] = [
   {
     id: 'baserow',
     name: 'Baserow',
-    group: 'tables',
     help: `Create a database token in the settings of your account. ${columns}`,
     fields: [
       {
@@ -63,7 +59,6 @@ export const tables: Connector[] = [
       },
       token,
     ],
-    suggests,
     async prepare(context, values) {
       const [, server = '', id] =
         /^(https?:\/\/[^/]+)\/.*table\/(\d+)/.exec(values.table ?? '') ?? []
@@ -84,14 +79,12 @@ export const tables: Connector[] = [
   {
     id: 'nocodb',
     name: 'NocoDB',
-    group: 'tables',
     help: `Create a token under Account, Tokens, and copy the ID from the menu of the table. ${columns}`,
     fields: [
       { id: 'url', label: 'Address', value: 'https://app.nocodb.com' },
       { id: 'table', label: 'ID of the table', placeholder: 'm1a2b3c4d5e6f7g' },
       token,
     ],
-    suggests,
     async prepare(context, values) {
       // The browser shows /dashboard/#/… behind the address of a server, which is not part of it.
       const url = (values.url ?? '').replace(/(\/dashboard)?\/*([?#].*)?$/, '')
@@ -112,7 +105,6 @@ export const tables: Connector[] = [
   {
     id: 'grist',
     name: 'Grist',
-    group: 'tables',
     help: `Create an API key in the settings of your profile. The ID of the document is in its settings, and the ID of the table is under Raw data. ${columns}`,
     fields: [
       { id: 'url', label: 'Address', value: 'https://docs.getgrist.com' },
@@ -120,7 +112,6 @@ export const tables: Connector[] = [
       { id: 'table', label: 'ID of the table', value: 'Table1' },
       { ...token, label: 'API key' },
     ],
-    suggests,
     async send(context, { url = '', document = '', table = '', key }, item) {
       const path = [document, 'tables', table, 'records'].map(encodeURIComponent).join('/')
       await request(context, at(url, `/api/docs/${path}`), {
@@ -132,7 +123,6 @@ export const tables: Connector[] = [
   {
     id: 'coda',
     name: 'Coda',
-    group: 'tables',
     help: `Create an API token on this page. ${columns}`,
     link: 'https://coda.io/account',
     fields: [
@@ -140,7 +130,6 @@ export const tables: Connector[] = [
       { id: 'table', label: 'Name of the table' },
       { ...token, label: 'API token' },
     ],
-    suggests,
     async prepare(context, values) {
       // https://coda.io/d/Reading-list_dAbCdEf1234/… has the id behind "_d".
       const id = /\/d\/(?:[^/]*_)?d([\w-]{10})(?:[/?#]|$)/.exec(values.page ?? '')?.[1]
@@ -171,4 +160,4 @@ export const tables: Connector[] = [
       )
     },
   },
-]
+])

@@ -90,6 +90,15 @@ export interface Connector {
   send(context: Context, values: Values, item: Item, log: FileLog): Promise<void>
 }
 
+/** A connector in the list of its group. */
+export type Listed = Omit<Connector, 'group' | 'suggests'> & Partial<Pick<Connector, 'suggests'>>
+
+/** All connectors of one group. What it suggests counts for each that does not say it for itself. */
+export const inGroup = (
+  shared: Pick<Connector, 'group' | 'suggests'>,
+  list: Listed[],
+): Connector[] => list.map((connector) => ({ ...shared, ...connector }))
+
 /** What a connector can take on its own. News are messages, so they only fit where people look at messages. */
 export const takesOf = ({ takes, group }: Pick<Connector, 'takes' | 'group'>): (keyof Sends)[] =>
   takes ??

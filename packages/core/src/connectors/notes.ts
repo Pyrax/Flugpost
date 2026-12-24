@@ -3,9 +3,8 @@ import { type Context, UserError } from '../context.ts'
 import { asText, escapeMarkup, withoutHeadings } from './formats.ts'
 import { answerOf, ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
 import { asMarkdown, cut, cutBytes, toHtml } from './texts.ts'
-import { type Connector, type Item, key } from './types.ts'
+import { type Item, inGroup, key } from './types.ts'
 
-const suggests = { bookmarks: true, summaries: true }
 const url = { id: 'url', label: 'Address' }
 
 const notion = (key = '') => ({ ...bearer(key), 'Notion-Version': '2026-03-11' })
@@ -121,11 +120,10 @@ const siteOf = (url = '') =>
   url.replace(/([^/])\/(wp-(admin|json|login\.php)(?![\w-]).*)?([?#].*)?$/, '$1')
 
 /** Places for the text itself. */
-export const notes: Connector[] = [
+export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summaries: true } }, [
   {
     id: 'notion',
     name: 'Notion',
-    group: 'notes',
     help: 'Create an internal connection on this page and copy its API token under Configuration. Then open a page or a database in Notion and add the connection in the menu ••• under Connections. In a database, links, dates and tags go into their columns.',
     link: 'https://app.notion.com/developers/connections',
     fields: [
@@ -136,7 +134,6 @@ export const notes: Connector[] = [
         placeholder: 'https://www.notion.so/…',
       },
     ],
-    suggests,
     async prepare(context, values) {
       // The id is the last part of the address: 32 digits, with or without hyphens.
       const id = values.page
@@ -163,13 +160,11 @@ export const notes: Connector[] = [
   {
     id: 'joplin',
     name: 'Joplin',
-    group: 'notes',
     help: 'Switch on the Web Clipper in the settings of Joplin and copy its token. Everything lands in the notebook that you created last. Joplin has to be open and only answers on its own computer. For Flugpost on a server you need a tunnel, for example with SSH.',
     fields: [
       { ...url, value: 'http://127.0.0.1:41184' },
       { ...key, label: 'Token' },
     ],
-    suggests,
     async send(context, { url = '', key = '' }, item) {
       await request(context, at(url, `/notes?token=${encodeURIComponent(key)}`), {
         json: { title: item.title, body: asMarkdown(item), source_url: item.url ?? '' },
@@ -181,13 +176,11 @@ export const notes: Connector[] = [
   {
     id: 'logseq',
     name: 'Logseq',
-    group: 'notes',
     help: 'Switch on the HTTP APIs server in the settings of Logseq, start it and create a token there. Everything lands on the page Flugpost.',
     fields: [
       { ...url, value: 'http://127.0.0.1:12315' },
       { ...key, label: 'Token' },
     ],
-    suggests,
     async send(context, { url = '', key }, item) {
       await request(context, at(url, '/api'), {
         headers: bearer(key),
@@ -204,7 +197,6 @@ export const notes: Connector[] = [
   {
     id: 'confluence',
     name: 'Confluence',
-    group: 'notes',
     help: 'On this page, choose Create API token, not the one with scopes. The key of a space is in the address of its pages, after /spaces/. For Confluence on your own server, use a personal access token from your profile and leave the email address empty.',
     link: 'https://id.atlassian.com/manage-profile/security/api-tokens',
     fields: [
@@ -260,7 +252,6 @@ export const notes: Connector[] = [
   {
     id: 'outline',
     name: 'Outline',
-    group: 'notes',
     help: 'Create an API key in Outline under Settings, API. The collection is a name in the sidebar.',
     fields: [
       { ...url, value: 'https://app.getoutline.com' },
@@ -296,7 +287,6 @@ export const notes: Connector[] = [
   {
     id: 'bookstack',
     name: 'BookStack',
-    group: 'notes',
     help: 'Create an API token in BookStack in your profile. It has an ID and a secret. If you cannot create one, an administrator has to give your role the permission Access System API.',
     fields: [
       { ...url, placeholder: 'https://wiki.example.org' },
@@ -325,14 +315,12 @@ export const notes: Connector[] = [
   {
     id: 'trilium',
     name: 'Trilium Notes',
-    group: 'notes',
     help: 'Create a token in Trilium under Options, ETAPI. New notes land at the top of the tree unless you enter the ID of a note.',
     fields: [
       { ...url, value: 'http://127.0.0.1:37840' },
       { ...key, label: 'ETAPI token' },
       { id: 'parent', label: 'ID of the note above', value: 'root' },
     ],
-    suggests,
     async send(context, { url = '', key = '', parent }, item) {
       // People copy the address with an open note behind it, or with the path of ETAPI.
       const server = url.replace(/(\/etapi)?\/*([?#].*)?$/, '')
@@ -345,14 +333,12 @@ export const notes: Connector[] = [
   {
     id: 'siyuan',
     name: 'SiYuan',
-    group: 'notes',
     help: 'Copy the API token from SiYuan under Settings, Authentication. Before version 3.7 it is under Settings, About.',
     fields: [
       { ...url, value: 'http://127.0.0.1:6806' },
       { ...key, label: 'API token' },
       { id: 'notebook', label: 'Name of the notebook' },
     ],
-    suggests,
     async prepare(context, values) {
       type Answer = { data?: { notebooks: { id: string; name: string; closed?: boolean }[] } }
       const list = at(values.url ?? '', '/api/notebook/lsNotebooks')
@@ -383,7 +369,6 @@ export const notes: Connector[] = [
   {
     id: 'wordpress',
     name: 'WordPress (drafts)',
-    group: 'notes',
     help: 'Create an application password in WordPress in your profile. Your usual password does not work here. If a new one is refused too, look at Tools, Site Health in WordPress, because some servers drop it on the way. Everything arrives as a draft, for example for a link collection or a newsletter.',
     fields: [
       { ...url, placeholder: 'https://blog.example.org' },
@@ -414,7 +399,6 @@ export const notes: Connector[] = [
   {
     id: 'buttondown',
     name: 'Buttondown (drafts)',
-    group: 'notes',
     help: 'Copy an API key from this page, or create one. It must be allowed to write emails. Everything arrives as a draft for your newsletter.',
     link: 'https://buttondown.com/keys',
     fields: [{ ...key, label: 'API key' }],
@@ -434,14 +418,12 @@ export const notes: Connector[] = [
   {
     id: 'nextcloud',
     name: 'Nextcloud Notes',
-    group: 'notes',
     help: 'Create an app password in Nextcloud under Settings, Security. The user name is the one you signed in with there, which can be an e-mail address.',
     fields: [
       { ...url, placeholder: 'https://cloud.example.org' },
       { id: 'user', label: 'User name' },
       { id: 'password', label: 'App password', secret: true },
     ],
-    suggests,
     async send(context, { url = '', user, password }, item) {
       // The address of any page of Nextcloud is enough.
       const server = url
@@ -461,10 +443,8 @@ export const notes: Connector[] = [
   {
     id: 'memos',
     name: 'Memos',
-    group: 'notes',
     help: 'Create an access token in Memos under Settings, Access Tokens. Older versions have it under Settings, My Account.',
     fields: [{ ...url, placeholder: 'https://memos.example.org' }, key],
-    suggests,
     async send(context, { url = '', key }, item) {
       const tags = item.tags.map((tag) => `#${tag.trim().replace(/[\s,]+/g, '-')}`).join(' ')
       const text = `# ${escapeText(item.title)}\n\n${asMarkdown(item)}`
@@ -487,7 +467,6 @@ export const notes: Connector[] = [
   {
     id: 'zotero',
     name: 'Zotero',
-    group: 'notes',
     help: 'Create a private key with write access on this page. It also shows your user ID.',
     link: 'https://www.zotero.org/settings/keys',
     fields: [{ id: 'user', label: 'User ID', placeholder: '1234567' }, key],
@@ -518,4 +497,4 @@ export const notes: Connector[] = [
       if (problem) throw new UserError(`Zotero refused this: ${problem.message ?? 'unknown'}.`)
     },
   },
-]
+])
