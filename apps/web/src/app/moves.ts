@@ -67,8 +67,11 @@ function cutOf(element: HTMLElement | undefined): string {
   return `inset(${part(seen.top - top)} 0 ${part(bottom - seen.bottom)})`
 }
 
-/** Milliseconds that a tap may take until the next page is there. A slow page shows itself how far it is. */
-const patience = 400
+/**
+ * Milliseconds that a tap may take until the next page is there. A slow page shows itself how far it is. The Android app
+ * has everything on the phone, so it is there soon, and an empty page before it would only flash.
+ */
+const patience = () => (isAndroid() ? 1000 : 400)
 let latest = 0
 
 /** What moves in by itself is in its place at once. The depth of the pictures follows the page and not the clock. */
@@ -114,7 +117,7 @@ async function move(
   const isPair =
     before.view === after.view && before.id === after.id && Boolean(before.article) !== isOpening
   if (waiting) {
-    await Promise.race([waiting, wait(patience)])
+    await Promise.race([waiting, wait(patience())])
     if (turn !== latest) return
   }
   if (isSwitch(before, after)) return softly(show)

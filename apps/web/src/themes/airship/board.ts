@@ -28,6 +28,10 @@ interface Shown {
 let left: Shown | undefined
 /** What each board showed last. Home keeps its board while another page is there. */
 const kept = new WeakMap<HTMLCanvasElement, Shown>()
+/** The boards on which nothing moves now. */
+const still = new Map<HTMLCanvasElement, Shown>()
+/** In the Android app, a page fades over the other one, see glide.ts. A photo that is there so soon needs no entrance. */
+const soon = 250
 
 /** A change from one photo to the next. The times count from its start, and what may never happen is infinite. */
 interface Change {
@@ -123,7 +127,12 @@ export function showOnBoard(
 ): () => void {
   const context = board.getContext('2d')
   const start = performance.now()
-  const last = left && start - left.at < 300 ? left : kept.get(board)
+  const isFading = 'glide' in document.documentElement.dataset
+  const last = isFading
+    ? ([...still.values()].find((other) => other.photo === photo) ?? kept.get(board))
+    : left && start - left.at < 300
+      ? left
+      : kept.get(board)
   left = undefined
   const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches
   const isSame = last?.isWhole && last.photo === photo
@@ -143,7 +152,10 @@ export function showOnBoard(
     if (!context) return
     if (whole || isEmpty) {
       context.clearRect(0, 0, width, height)
-      if (whole) context.drawImage(whole, 0, 0)
+      if (whole) {
+        context.drawImage(whole, 0, 0)
+        still.set(board, { photo, picture: whole, isWhole: true, place, at: start })
+      }
     } else {
       paint(context, change, time)
       frame = requestAnimationFrame(show)
@@ -168,7 +180,7 @@ export function showOnBoard(
         const time = performance.now() - start
         change.after = loaded
         // The app starts with this photo, so it hangs there already.
-        if (!last && keptPhotos.has(photo)) whole = loaded
+        if (!last && (keptPhotos.has(photo) || (isFading && time < soon))) whole = loaded
         change.comes =
           change.before && change.ends === never ? Math.max(time, goes + out.each + beat) : time
         cancelAnimationFrame(frame)
@@ -179,6 +191,7 @@ export function showOnBoard(
 
   return () => {
     isOver = true
+    still.delete(board)
     clearTimeout(late)
     cancelAnimationFrame(frame)
     const [picture, copy] = paper()

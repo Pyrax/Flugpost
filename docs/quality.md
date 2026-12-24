@@ -43,7 +43,8 @@ The size of the web app is compressed. What a browser really loads on the first 
 | 24 December 2026, `54aaf4d` |        178 kB |      823 kB | not built | not built |        41,443 |                  9 |                     4 |     0.46 % |
 | 24 December 2026, `51defc9` |        216 kB |      873 kB |  29.67 MB |   8.61 MB |        48,721 |                 16 |                     7 |     0.40 % |
 | 24 December 2026, `0b1aeef` |        220 kB |      972 kB |  29.86 MB |   8.62 MB |        52,064 |                 18 |                    10 |     0.35 % |
+| 24 December 2026, `d19ee1c` |        206 kB |    the same | not built | not built |        48,561 |                  0 |                     0 |     0.00 % |
 
-Until `0b1aeef`, the Android app had screens of its own, written with Lynx. Now it is the web app as well.
+Until `0b1aeef`, the Android app had screens of its own, written with Lynx. Now it is the web app as well. Between `0b1aeef` and `d19ee1c`, parts that the browser never asks for left the web app: all of its files together went from 5.3 to 3.4 MB.
 
 Add a row with every release.
