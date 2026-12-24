@@ -207,10 +207,15 @@ test('newsletters from a mailbox come right after a flight too', async () => {
 
 test('a page that could not be asked for a picture is asked again', async () => {
   let isOffline = false
+  const titles = Array.from({ length: 30 }, (_, index) => `Story${index}`)
   const { client, engine, pass, requests } = await setup(
     {
-      [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
-      'https://site.example/One': '<meta property="og:image" content="https://site.example/a.jpg">',
+      [site('alpha')]: rss(
+        'Alpha',
+        titles.map((title) => ({ title })),
+      ),
+      'https://site.example/Story7':
+        '<meta property="og:image" content="https://site.example/a.jpg">',
     },
     {},
     () => {
@@ -227,17 +232,19 @@ test('a page that could not be asked for a picture is asked again', async () => 
   client.subscribe(({ type }) => {
     if (type === 'changed') changes++
   })
-  for (let minute = 0; minute < 5; minute++) {
+  for (let minute = 0; minute < 3; minute++) {
     await engine.tick()
     pass(1)
   }
-  // Not every minute, because that is work for nothing and for the screen too.
-  expect(requests.filter(({ url }) => url === 'https://site.example/One')).toHaveLength(1)
+  // This happens every minute, so a few pages have to be enough to see that there is no network.
+  expect(requests.length).toBeLessThan(30)
   expect(changes).toBe(0)
   isOffline = false
   await engine.tick()
   const { articles } = await client.call('articles.list', {})
-  expect(articles[0]?.imageUrl).toBe('https://site.example/a.jpg')
+  expect(articles.find(({ title }) => title === 'Story7')?.imageUrl).toBe(
+    'https://site.example/a.jpg',
+  )
 })
 
 test('articles of a clock that was ahead are marked as read with all others', async () => {

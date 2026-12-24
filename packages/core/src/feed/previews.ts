@@ -85,9 +85,9 @@ interface Row {
 
 /**
  * Many feeds leave out the picture or the teaser. The page of a new article is asked for them, once.
- * Tells whether there may be more to do, and whether there is a network for it.
+ * Returns whether there may be more to do.
  */
-export async function fillGaps(system: System, limit = 48): Promise<'done' | 'more' | 'offline'> {
+export async function fillGaps(system: System, limit = 48): Promise<boolean> {
   const { db, http, host, now } = system
   const begin = now()
   const rows = await db.all<Row>(
@@ -100,7 +100,7 @@ export async function fillGaps(system: System, limit = 48): Promise<'done' | 'mo
       ORDER BY a.published_at DESC LIMIT ?`,
     [now() - 48 * hour, limit],
   )
-  if (rows.length === 0) return 'done'
+  if (rows.length === 0) return false
   const statements: Statement[] = []
   /** The same for articles whose page gave no answer, and the websites of those. */
   const unanswered: Statement[] = []
@@ -108,6 +108,8 @@ export async function fillGaps(system: System, limit = 48): Promise<'done' | 'mo
   /** Feeds with a picture on one of these articles. */
   const withPicture = new Set<string>()
   const visits = rows.map((row) => async () => {
+    // Nobody has answered so far, so there is probably no network, and this happens every minute until there is one.
+    if (unanswered.length >= 8 && statements.length === 0) return
     let list = statements
     const page = mayOpen(row.url, row.feed_url)
       ? await visit(http, row.url).catch(() => {
@@ -130,7 +132,7 @@ export async function fillGaps(system: System, limit = 48): Promise<'done' | 'mo
   const isOver =
     silent.size > 0 && ((await host.wasAway?.(begin)) || (await isOnline(system, silent)) === false)
   if (!isOver) statements.push(...unanswered)
-  else if (statements.length === 0) return 'offline'
+  if (statements.length === 0) return false
   // The same picture on several articles is the logo of the site. A server pays for each row that
   // it reads, so only the latest articles are compared.
   for (const id of withPicture)
@@ -142,6 +144,5 @@ export async function fillGaps(system: System, limit = 48): Promise<'done' | 'mo
     })
   await db.batch(statements)
   system.emit({ type: 'changed', topics: ['articles'] })
-  if (isOver) return 'offline'
-  return rows.length === limit ? 'more' : 'done'
+  return rows.length === limit && !isOver
 }

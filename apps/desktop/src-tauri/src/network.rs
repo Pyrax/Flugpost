@@ -48,12 +48,17 @@ pub async fn load(request: Request) -> Result<Vec<u8>, String> {
         if problem.is_timeout() {
             return "The request timed out.".into();
         }
-        // Only the last reason says it, for example that a certificate is not valid. The others name the address.
         let mut reason: &dyn Error = problem;
         while let Some(source) = reason.source() {
             reason = source;
         }
-        format!("error sending request: {reason}")
+        // Of the last reasons, only this one helps someone. Another one is "connection abort", which sounds like a
+        // timeout to the engine.
+        let reason = reason.to_string();
+        if reason.starts_with("invalid peer certificate") {
+            return format!("error sending request: {reason}");
+        }
+        problem.to_string()
     })
 }
 
@@ -141,7 +146,7 @@ mod tests {
     }
 
     #[test]
-    fn says_why_there_is_no_answer() {
+    fn says_that_there_is_no_answer() {
         let nobody = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("https://{}/", nobody.local_addr().unwrap());
         // Not a word of this is encrypted.
@@ -154,8 +159,7 @@ mod tests {
         let request = serde_json::from_str(&request.replace("URL", &url)).unwrap();
         let problem = block_on(load(request)).unwrap_err();
         visit.join().unwrap();
-        assert!(problem.contains("corrupt message"), "{problem}");
-        assert!(!problem.contains(&url), "{problem}");
+        assert!(problem.starts_with("error sending request"), "{problem}");
     }
 
     #[test]

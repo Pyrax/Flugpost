@@ -282,6 +282,8 @@ Where several outlets report the same story and their view, emphasis or facts di
       },
     ],
     maxTokens: period.kind === 'visit' ? 700 : 3000,
+    // Without it, a slow model says nothing until it is done, and is given up after five minutes, see ai/ask.ts.
+    onText: () => {},
   })
   const content = answer.text.trim()
   // The briefing on Home is asked for again and again, so an empty one is kept and not shown.

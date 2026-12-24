@@ -371,6 +371,8 @@ const pressNote = async (title) => {
   await sleep(4000)
 }
 await step('a tap on several alerts opens all of them', async () => {
+  // For a moment, each one is also in the list of those that are on their way.
+  for (let time = 0; shownNotes().length !== 3 && time < 20; time++) await sleep(500)
   check(shownNotes().length === 3, 'two alerts and their bundle')
   shell('cmd statusbar expand-notifications')
   await snap('b0-bundle', 2500)
@@ -477,8 +479,8 @@ await step('Android makes the window anew', async () => {
   shell('settings put secure font_weight_adjustment 0')
   await sleep(2500)
   back()
-  // Home remembers that it showed what is unread.
-  await until(() => /^(#\/(home|unread)?)?$/.test(location.hash))
+  // The new window began with this page, and knows nothing of what was before.
+  await until(() => location.hash === '#/bookmarks')
   back()
   await sleep(2500)
   check(

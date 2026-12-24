@@ -182,6 +182,8 @@ export const demoAi: Host['fetch'] = async (url, init) => {
   const chunks = calls
     ? [{ tool_calls: calls }]
     : (text.match(/[\s\S]{1,14}/g) ?? []).map((content) => ({ content }))
+  // Nobody watches how a summary is written.
+  const isSeen = !/You brief|You write a news summary/.test(system)
   const encoder = new TextEncoder()
   return new Response(
     new ReadableStream({
@@ -190,7 +192,7 @@ export const demoAi: Host['fetch'] = async (url, init) => {
           controller.enqueue(
             encoder.encode(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`),
           )
-          await wait(18)
+          if (isSeen) await wait(18)
         }
         controller.enqueue(
           encoder.encode(`data: ${JSON.stringify({ choices: [], usage })}\n\ndata: [DONE]\n\n`),

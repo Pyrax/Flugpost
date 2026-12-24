@@ -130,16 +130,11 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     return work
   }
 
-  /** Without a network, the pages of new articles are not asked again every minute. */
-  let offlineAt = Number.NEGATIVE_INFINITY
   async function lookUp(): Promise<void> {
     const { visitsAtOnce } = host
-    if (Math.abs(system.now() - offlineAt) < 5 * 60_000) return
     try {
-      let state = 'more'
-      for (let round = 0; state === 'more' && round < (visitsAtOnce ? 1 : 6); round++)
-        state = await fillGaps(system, visitsAtOnce)
-      if (state === 'offline') offlineAt = system.now()
+      for (let round = 0; round < (visitsAtOnce ? 1 : 6); round++)
+        if (!(await fillGaps(system, visitsAtOnce))) return
     } catch (error) {
       console.error('Flugpost: looking up pictures failed.', error)
     }

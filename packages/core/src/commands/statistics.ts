@@ -99,14 +99,14 @@ const reading = command({
     const span = Math.min(days, keepDays || days)
     const since = time - span * day
     const isShown = 'ifnull(m.muted, 0) = 0'
-    const isRead = `m.opened_at IS NOT NULL OR m.note IS NOT NULL OR a.id IN read_with_others
+    const isRead = `m.opened_at IS NOT NULL OR m.note IS NOT NULL OR a.n IN read_with_others
       OR (m.bookmarked_at IS NOT NULL AND m.bookmark_changed_at > 1)`
     const [rows, times, rules] = await Promise.all([
       db.all<Row>(
         `WITH read_stories AS (SELECT b.story_id FROM marks n JOIN articles b ON b.id = n.article_id
             WHERE n.user_id = ? AND n.opened_at > ? AND ?),
           -- Asking each article for its story would read all of them, and not only the index.
-          read_with_others AS (SELECT id FROM articles WHERE story_id IN read_stories),
+          read_with_others AS (SELECT n FROM articles WHERE story_id IN read_stories),
           alerts AS (SELECT article_id FROM notices WHERE user_id = ? AND kind = 'alert' AND status IN ('new', 'seen', 'held'))
           SELECT s.feed_id AS feedId, s.added_at AS addedAt, s.folder_id AS folderId,
           s.group_id IS NOT NULL AS isAssigned, ifnull(s.options ->> 'keep', 0) AS isKept,

@@ -155,6 +155,11 @@
   }
 }
 
+/* The last entry of a list can be reached above the bar of the voice. */
+.app:has(> .speech) .list > .pane-scroll {
+  padding-bottom: 5rem;
+}
+
 /* On the first start, the fields and buttons that one needs next are at the lower edge. */
 body:has([data-kind="welcome"]) .toasts {
   inset-block: calc(var(--top) + var(--inset-top)) auto;
