@@ -369,7 +369,10 @@ const loadFull = command({
     ])
     if (!mayOpen(article.url, feed?.url ?? ''))
       throw new UserError('This article links to an address on your own network.')
-    const response = await context.http(article.url)
+    const response = await context.http(article.url).catch((error) => {
+      if (error instanceof UserError) throw error
+      throw new UserError(`${new URL(article.url ?? '').host} could not be reached.`)
+    })
     const full = response.ok ? extractArticle(response.text, response.url) : undefined
     if (!full || full.words < Math.max(60, article.words))
       throw new UserError('The website does not offer more text than the feed.')

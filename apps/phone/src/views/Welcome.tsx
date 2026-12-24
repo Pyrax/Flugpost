@@ -15,20 +15,20 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { useOpmlFiles } from '../files.ts'
 import { around } from '../look.ts'
 import { surroundings } from '../phone.ts'
-import { navigate } from '../router.ts'
 import { useTheme } from '../themes/index.ts'
 import { Button, cx, Field, Icon, Segments, showOnScreen, Tap } from '../ui/index.tsx'
 import { Chip } from './Discover.tsx'
 import { ThemePicker } from './settings/Appearance.tsx'
 
 /** Two questions, both can be skipped: what to read, and how it should look. */
-export function Welcome({ onDone }: { onDone: () => void }) {
+export function Welcome({ onDone, onSync }: { onDone: () => void; onSync: () => void }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
   const run = useRun()
   if (step === 'feeds')
     return (
       <ChooseFeeds
         onSkip={onDone}
+        onSync={onSync}
         onNext={() => {
           void run('feeds.refresh', {})
           toasts.set([])
@@ -116,7 +116,15 @@ function Step({
   )
 }
 
-function ChooseFeeds({ onNext, onSkip }: { onNext: () => void; onSkip: () => void }) {
+function ChooseFeeds({
+  onNext,
+  onSkip,
+  onSync,
+}: {
+  onNext: () => void
+  onSkip: () => void
+  onSync: () => void
+}) {
   const opml = useOpmlFiles()
   const feeds = useFirstFeeds(languageFrom([surroundings().language]))
   const website = useAddFeed()
@@ -146,13 +154,7 @@ function ChooseFeeds({ onNext, onSkip }: { onNext: () => void; onSkip: () => voi
         </Button>
       }
     >
-      <Tap
-        onTap={() => {
-          onSkip()
-          navigate({ view: 'settings', id: 'sync' })
-        }}
-        className="-mt-2 pb-1"
-      >
+      <Tap onTap={onSync} className="-mt-2 pb-1">
         <text className="text-base text-muted leading-normal">
           {`${t('Already using Flugpost elsewhere?')} `}
           <text className="text-accent">{t('Connect this device')}</text>
@@ -217,7 +219,7 @@ function ChooseFeeds({ onNext, onSkip }: { onNext: () => void; onSkip: () => voi
           onChange={website.setText}
           onDone={(url) => void website.find(url)}
           done="go"
-          placeholder={t('Website, r/community, @name@server')}
+          placeholder={t('Website or r/community')}
           problem={website.problem}
         />
         {website.text.trim() ? (

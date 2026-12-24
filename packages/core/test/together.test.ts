@@ -139,6 +139,49 @@ test('an export brings back what was removed after it', async () => {
   expect(await client.call('data.import', { data })).toEqual({ feeds: 0, bookmarks: 0 })
 })
 
+test('bookmarks keep their mark and their whole text on another server', async () => {
+  const teaser = { [feed]: rss('Alpha', [{ title: 'One' }, { title: 'Two' }]) }
+  const old = await setup({ ...teaser })
+  await old.client.call('feeds.add', { url: feed })
+  await old.client.call('rules.save', { kind: 'mute', name: 'Two', spec: { terms: ['Two'] } })
+  const ids = [await bookmark(old, 'One')]
+  const [two] = (await old.client.call('articles.list', { view: 'all' })).articles
+  expect(two?.title).toBe('One')
+  const whole = `<p>${'A long text goes on and on. '.repeat(40)}</p>`
+  await old.engine.system.db.run(
+    'UPDATE articles SET full_content = ?, words = 280 WHERE title = ?',
+    [whole, 'One'],
+  )
+  await old.engine.system.db.run(
+    "UPDATE marks SET bookmarked_at = 1, note = 'Mine', muted = 0, saved_at = 1, updated_at = 1 WHERE article_id = (SELECT id FROM articles WHERE title = 'Two')",
+  )
+  const data = await old.client.call('data.export', {})
+
+  const next = await setup({ ...teaser })
+  expect(await next.client.call('data.import', { data })).toEqual({ feeds: 1, bookmarks: 2 })
+  next.pass(5)
+  await next.engine.tick()
+  const { articles } = await next.client.call('articles.list', { view: 'bookmarks' })
+  expect(articles.map(({ title }) => title).sort()).toEqual(['One', 'Two'])
+  const [one] = articles.filter(({ title }) => title === 'One')
+  expect(ids).toContain(one?.id)
+  expect((await next.client.call('articles.get', { id: one?.id ?? '' })).content).toContain(
+    'goes on and on',
+  )
+})
+
+test('a folder that an export brings back gets its feeds again', async () => {
+  const { client, pass } = await setup(pages())
+  const folder = await client.call('folders.add', { name: 'Harbour' })
+  await client.call('feeds.add', { url: feed, folderId: folder.id })
+  const data = await client.call('data.export', {})
+  pass(1)
+  await client.call('folders.remove', { id: folder.id })
+  expect((await client.call('feeds.list', {})).feeds[0]?.folderId).toBeNull()
+  await client.call('data.import', { data })
+  expect((await client.call('feeds.list', {})).feeds[0]?.folderId).toBe(folder.id)
+})
+
 const bookmark = async ({ client }: Awaited<ReturnType<typeof setup>>, query: string) => {
   const [article] = (await client.call('articles.list', { query })).articles
   const id = article?.id ?? ''

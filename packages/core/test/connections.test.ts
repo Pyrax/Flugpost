@@ -222,6 +222,12 @@ test('tells colleagues which words come from an AI', () => {
   const words = { ...item, text: 'A test.', markdown: 'A test.', tags: [], outlet: 'Alpha', ai }
   expect(said(words)).toBe(`Alpha\n${ai}\nA test.`)
   expect(asMarkdown(words)).toContain('You will not believe this \\*phone\\*')
+  // The whole text of the outlet is not from an AI, only the title above it.
+  const outlet = { ...words, markdown: 'The *whole* text.' }
+  const both = 'AI title and summary. Original title: Shock'
+  const mixed = asMarkdown({ ...outlet, ai: both, originalTitle: 'Shock' })
+  expect(mixed).toContain('AI title. Original title: Shock')
+  expect(asMarkdown({ ...outlet, ai: 'AI summary.' })).not.toContain('AI')
 })
 
 test('says why a service refused', () => {

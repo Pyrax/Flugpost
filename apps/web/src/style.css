@@ -892,6 +892,35 @@
   }
 }
 
+/* The article someone asks about stays readable beside the assistant. The feeds step aside, see App.tsx, and then the list. */
+@media (min-width: 1000px) {
+  body:has(.chat-panel) .app:is([data-kind="reading"], [data-kind="article"]) {
+    width: calc(100% - 27rem);
+    .reading {
+      grid-template-columns: minmax(16rem, 0.6fr) minmax(0, 1fr);
+    }
+    @media (max-width: 1300px) {
+      .reading[data-open="true"] {
+        grid-template-columns: minmax(0, 1fr);
+        > .list {
+          display: none;
+        }
+      }
+    }
+    @media (max-width: 1180px) {
+      .brand {
+        display: none;
+      }
+      .top {
+        gap: 0.5rem;
+      }
+      .nav {
+        gap: 0.9rem;
+      }
+    }
+  }
+}
+
 @media (max-width: 820px) {
   :root {
     --top: 58px;

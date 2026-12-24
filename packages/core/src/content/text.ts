@@ -65,8 +65,9 @@ export function excerpt(text: string, max = 280): string {
 export function countWords(text: string): number {
   const dense = text.match(/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/g)?.length ?? 0
   const spaced =
-    text.replace(/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/g, ' ').match(/[\p{L}\p{N}]+/gu)
-      ?.length ?? 0
+    text
+      .replace(/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/g, ' ')
+      .match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)?.length ?? 0
   return spaced + Math.round(dense / 2)
 }
 

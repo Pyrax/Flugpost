@@ -28,12 +28,14 @@ const home = command({
     const since = before ?? now() - day
     const mine = `FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id WHERE ifnull(m.muted, 0) = 0`
+    // A feed that was just added brings its past along, which is not news.
+    const isNew = '(a.fetched_at > ? AND (a.fetched_at > s.added_at + 60000 OR a.published_at > ?))'
     const [counts, stories, readToday] = await Promise.all([
-      first<{ unread: number; fresh: number; today: number; feeds: number }>(
+      first<{ unread: number; fresh: number; arrived: number; today: number; feeds: number }>(
         db,
-        `SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS unread, ifnull(sum(a.fetched_at > ? AND ifnull(m.read, 0) = 0), 0) AS fresh,
-          ifnull(sum(a.published_at > ?), 0) AS today, count(DISTINCT CASE WHEN a.published_at > ? THEN a.feed_id END) AS feeds ${mine}`,
-        [since, now() - day, now() - day, userId],
+        `SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS unread, ifnull(sum(${isNew} AND ifnull(m.read, 0) = 0), 0) AS fresh,
+          ifnull(sum(${isNew}), 0) AS arrived, ifnull(sum(a.published_at > ?), 0) AS today, count(DISTINCT CASE WHEN a.published_at > ? THEN a.feed_id END) AS feeds ${mine}`,
+        [since, since, since, since, now() - day, now() - day, userId],
       ),
       db.all<{ storyId: string; id: string; title: string; outlets: number; publishedAt: number }>(
         `SELECT a.story_id AS storyId, a.id, a.title, count(DISTINCT a.feed_id) AS outlets, max(a.published_at) AS publishedAt
@@ -50,6 +52,8 @@ const home = command({
       since: before,
       unread: counts?.unread ?? 0,
       fresh: before ? (counts?.fresh ?? 0) : 0,
+      /** New since the last visit, read or not. */
+      arrived: before ? (counts?.arrived ?? 0) : 0,
       today: counts?.today ?? 0,
       feedsToday: counts?.feeds ?? 0,
       readToday: readToday?.count ?? 0,

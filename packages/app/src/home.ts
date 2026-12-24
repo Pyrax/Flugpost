@@ -88,7 +88,10 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
       ),
     [notices],
   )
-  const lead = best.find(({ imageUrl }) => imageUrl) ?? best[0]
+  // An old article does not get to the front because it has a picture.
+  const recent = best.filter(({ publishedAt }) => publishedAt > Date.now() - 3 * 24 * hour)
+  const front = recent.length > 0 ? recent : best
+  const lead = front.find(({ imageUrl }) => imageUrl) ?? front[0]
 
   useEffect(() => {
     const first = [...(lead ? [lead] : []), ...latest, ...(top ?? [])]
@@ -99,21 +102,15 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
   const from = counts?.since
   return {
     counts,
-    news: counts
-      ? from
-        ? {
-            count: counts.fresh > 0 ? t('{n} new', { n: counts.fresh }) : t('Nothing new'),
-            since: since(from),
-          }
-        : { count: plural(counts.unread, '{n} unread', '{n} unread'), since: '' }
-      : { count: '', since: '' },
+    news: newsOf(counts),
     lead,
-    features: best.filter((article) => article.imageUrl && article.id !== lead?.id),
+    features: front.filter((article) => article.imageUrl && article.id !== lead?.id),
     latest,
     alerts: latest.filter(({ id, read }) => alertIds.has(id) && !read),
     briefing,
     outletOf: ({ feedId }) => outlets.get(feedId),
-    isFresh: ({ fetchedAt, read }) => Boolean(from && fetchedAt > from && !read),
+    isFresh: ({ fetchedAt, publishedAt, read }) =>
+      Boolean(from && fetchedAt > from && publishedAt > from - 48 * hour && !read),
     isAlert: ({ id }) => alertIds.has(id),
     hasMore: list.hasNextPage,
     loadMore: () => {
@@ -122,6 +119,18 @@ export function useHome(): HomeModel & { isPending: boolean; error: Error | null
     isPending: list.isPending,
     error: list.error,
     retry: () => void list.refetch(),
+  }
+}
+
+/** The greeting: what is new, or that everything new was read. */
+function newsOf(counts: Output<'home.get'> | undefined): { count: string; since: string } {
+  if (!counts) return { count: '', since: '' }
+  const { since: from, fresh, arrived, unread } = counts
+  if (from && fresh > 0) return { count: t('{n} new', { n: fresh }), since: since(from) }
+  if (from && arrived === 0) return { count: t('Nothing new'), since: since(from) }
+  return {
+    count: unread > 0 ? plural(unread, '{n} unread', '{n} unread') : t('All read'),
+    since: '',
   }
 }
 

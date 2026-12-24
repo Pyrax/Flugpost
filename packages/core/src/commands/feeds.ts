@@ -377,9 +377,10 @@ const refresh = command({
       )
       return { added: feed ? await refreshFeed(context, feed) : 0, broken: await broken() }
     }
-    // Feeds checked in the last two minutes are left alone, so pressing the button twice does no harm.
+    // Feeds checked in the last two minutes are left alone, so pressing the button twice does no harm. One that failed
+    // is tried at once, because someone may just have repaired it.
     await context.db.run(
-      `UPDATE feeds SET next_fetch_at = 0 WHERE ifnull(fetched_at, 0) < ? AND id IN
+      `UPDATE feeds SET next_fetch_at = 0 WHERE (ifnull(fetched_at, 0) < ? OR error IS NOT NULL) AND id IN
         (SELECT feed_id FROM subscriptions WHERE user_id = ? AND deleted = 0)`,
       [context.now() - 120_000, context.userId],
     )
@@ -417,7 +418,10 @@ const importOpml = command({
         name: feed.title,
         folderId: name ? folders.get(name) : null,
       })
-      if (result.isNew) added++
+      if (!result.isNew) continue
+      added++
+      // On a server, others may have followed it for long.
+      await markOldRead(context, result.id, context.userId)
     }
     context.changed('feeds')
     return { added, skipped: feeds.length - added }

@@ -161,6 +161,44 @@ test('Home counts from the last visit, also when it asks before the new one is r
   expect((await client.call('home.get', {})).since).toBe(after.since)
 })
 
+test('Home tells news from the past of a feed that was just added', async () => {
+  const url = 'https://alpha.example/feed'
+  const late = 'https://beta.example/feed'
+  const old = { title: 'Release 1', age: 24 * 90 }
+  const web: Record<string, string> = {
+    [url]: rss('Alpha', [old]),
+    [late]: rss('Beta', [{ title: 'Release 2', age: 24 * 90 }]),
+  }
+  const { client, engine, pass } = await setup(web)
+  await client.call('feeds.add', { url })
+  await client.call('home.visit', {})
+  pass(24 * 60)
+  await client.call('feeds.add', { url: late })
+  const { fresh, arrived, unread } = await client.call('home.get', {})
+  expect({ fresh, arrived, unread }).toEqual({ fresh: 0, arrived: 0, unread: 2 })
+  web[url] = rss('Alpha', [{ title: 'Today', age: -23 }, old])
+  await engine.tick()
+  const news = await client.call('home.get', {})
+  expect([news.fresh, news.arrived]).toEqual([1, 1])
+  await client.call('articles.markAllRead', { view: 'all' })
+  const after = await client.call('home.get', {})
+  expect([after.fresh, after.arrived]).toEqual([0, 1])
+})
+
+test('checks a feed that failed again at once', async () => {
+  const url = 'https://alpha.example/feed'
+  const web: Record<string, string> = { [url]: rss('Alpha', [{ title: 'One' }]) }
+  const { client, engine, pass } = await setup(web)
+  await client.call('feeds.add', { url })
+  delete web[url]
+  pass(24 * 60)
+  await engine.tick()
+  expect((await client.call('feeds.list', {})).feeds[0]?.error).toBeTruthy()
+  web[url] = rss('Alpha', [{ title: 'Two' }, { title: 'One' }])
+  await client.call('feeds.refresh', {})
+  expect((await client.call('feeds.list', {})).feeds[0]?.error).toBeNull()
+})
+
 test('a damaged rule of one person does not stop a feed', async () => {
   const {
     client,

@@ -24,8 +24,12 @@ export function useReadOnOpen(id: string) {
   }, [id])
 }
 
-/** Articles whose website has nothing more. They are not asked again until the app starts anew. */
-const refused = new Set<string>()
+/** Articles whose website had nothing more, and when. After a while it is asked again. */
+const refusals = new Map<string, number>()
+const refused = {
+  add: (id: string) => refusals.set(id, Date.now()),
+  has: (id: string) => (refusals.get(id) ?? 0) > Date.now() - 10 * 60_000,
+}
 
 /** Films and sound stay what they are. */
 const isMedia = (url: string) => /\/\/([\w-]+\.)*(youtube\.com|youtu\.be|vimeo\.com)\//.test(url)

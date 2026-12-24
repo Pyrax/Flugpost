@@ -124,6 +124,8 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
     (item.summary && item.content ? toText(parseContent(item.summary, url ?? base)) : '') || text
   const title = toLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
   const date = item.date ? Date.parse(item.date) : Number.NaN
+  const width = Number(item.image?.width)
+  const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
   return {
     guid,
     url,
@@ -133,8 +135,8 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
     content: `${item.player ?? ''}${body}`,
     text,
     author: toLine(item.author ?? '') || undefined,
-    imageUrl: safeUrl(item.image?.url, base) ?? firstImage(nodes),
-    isImageSmall: Number(item.image?.width) < 400,
+    imageUrl: photo ?? firstImage(nodes),
+    isImageSmall: Boolean(photo) && width < 400,
     tags: [
       ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [toLine(tag)] : []))),
     ].slice(0, 12),
@@ -143,6 +145,10 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
     publishedAt: Number.isNaN(date) ? undefined : Math.min(date, now),
   }
 }
+
+/** Faces and logos would be blown up on a front page. */
+const isIcon = (address = '', width: number) =>
+  width < 64 || /^https:\/\/avatars\.githubusercontent\.com\//.test(address)
 
 /** "Phys.org - latest science and technology news stories" is a name with an advertisement behind it. */
 export function shortTitle(title: string): string {

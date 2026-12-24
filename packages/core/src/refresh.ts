@@ -327,24 +327,50 @@ async function storeNow(system: System, feed: FeedRow, parsed: ParsedFeed): Prom
  * the article itself.
  */
 async function adoptCopies(db: Db, feed: Pick<FeedRow, 'id' | 'url'>): Promise<void> {
-  const copies = await db.all<{ id: string }>(
-    `SELECT a.id FROM feeds f JOIN articles a ON a.feed_id = f.id WHERE f.url > ? AND f.url < ?
-      AND EXISTS (SELECT 1 FROM articles b WHERE b.id = substr(a.id, 1, instr(a.id, '~') - 1) AND b.feed_id = ?)`,
+  const copies = await db.all<{ id: string; isLonger: number }>(
+    `SELECT a.id, a.words >= ${teaserWords} AND b.words < ${teaserWords} AND b.full_content IS NULL AS isLonger
+      FROM feeds f JOIN articles a ON a.feed_id = f.id JOIN articles b ON b.id = substr(a.id, 1, instr(a.id, '~') - 1)
+      WHERE f.url > ? AND f.url < ? AND b.feed_id = ?`,
     // Every address of the form "feed#only-person".
     [`${feed.url}#only-`, `${feed.url}#only.`, feed.id],
   )
-  for (const { id } of copies)
+  if (copies.length === 0) return
+  const [people] = await db.all<{ count: number }>('SELECT count(*) AS count FROM users')
+  const isAlone = (people?.count ?? 0) < 2
+  for (const { id, isLonger } of copies) {
+    // The website may no longer have the whole text. But what one person brought is not for the others to read.
+    if (isLonger && !isAlone) continue
+    const article = realId(id)
+    const ofCopy = (column: string) =>
+      `(SELECT c.${column} FROM marks c WHERE c.user_id = marks.user_id AND c.article_id = ?)`
     await db.batch([
+      ...(isLonger
+        ? [
+            {
+              sql: 'UPDATE articles SET full_content = (SELECT content FROM articles WHERE id = ?), full_outdated = 1 WHERE id = ?',
+              params: [id, article],
+            },
+          ]
+        : []),
+      // A filter may have made a mark for the article already. It must not cost a bookmark or a note.
+      {
+        sql: `UPDATE marks SET bookmarked_at = coalesce(bookmarked_at, ${ofCopy('bookmarked_at')}), note = coalesce(note, ${ofCopy('note')}),
+          saved_at = coalesce(saved_at, ${ofCopy('saved_at')}), updated_at = max(updated_at, ${ofCopy('updated_at')}), muted = 0
+          WHERE article_id = ? AND EXISTS ${ofCopy('user_id')}`,
+        params: [id, id, id, id, article, id],
+      },
       ...[
         ['marks', 'article_id'],
         ['ai_texts', 'article_id'],
         ['deliveries', 'item_id'],
       ].map(([table, column]) => ({
         sql: `UPDATE OR IGNORE ${table} SET ${column} = ? WHERE ${column} = ?`,
-        params: [realId(id), id],
+        params: [article, id],
       })),
+      { sql: 'DELETE FROM marks WHERE article_id = ?', params: [id] },
       { sql: 'DELETE FROM articles WHERE id = ?', params: [id] },
     ])
+  }
 }
 
 const indexStatement = (id: string, title: string, excerpt: string, text: string): Statement => ({

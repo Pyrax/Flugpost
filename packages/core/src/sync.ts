@@ -291,6 +291,15 @@ export async function mergeSnapshot(
       ],
     )
   }
+  const removedFolders = new Set(
+    restores
+      ? (
+          await db.all<{ id: string }>('SELECT id FROM folders WHERE user_id = ? AND deleted = 1', [
+            userId,
+          ])
+        ).map(({ id }) => id)
+      : [],
+  )
   for (const feed of snapshot.feeds) {
     if (feed.url.includes('#only-')) continue
     const id = feedId(feed.url)
@@ -317,6 +326,14 @@ export async function mergeSnapshot(
       ],
     )
   }
+  // A folder that comes back gets its feeds again.
+  for (const { url, folderId, deleted } of snapshot.feeds)
+    if (folderId && !deleted && removedFolders.has(folderId))
+      add(
+        `UPDATE subscriptions SET folder_id = ?, updated_at = updated_at + 1
+          WHERE user_id = ? AND feed_id = ? AND folder_id IS NULL AND group_id IS NULL`,
+        [folderId, userId, feedId(url)],
+      )
   for (const setting of snapshot.settings) {
     if (isPrivate(setting.key)) continue
     add(

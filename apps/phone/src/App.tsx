@@ -79,6 +79,14 @@ export function Main() {
   const { data: feeds, error } = useData('feeds.list')
   // Someone without feeds sees the welcome screen until they are done there, also after they added the first one.
   const [welcoming, setWelcoming] = useState<boolean>()
+  // The way to a server lies over the first screen, so that going back leads there again.
+  const [syncing, setSyncing] = useState(false)
+  const isAtHome = places.use().length === 1
+  useEffect(() => {
+    if (!syncing || !isAtHome) return
+    setSyncing(false)
+    if (feeds?.feeds.length) setWelcoming(false)
+  }, [syncing, isAtHome, feeds])
   const offer = serverOffer.use()
   useEffect(() => {
     if (feeds && welcoming === undefined) setWelcoming(feeds.feeds.length === 0)
@@ -103,7 +111,20 @@ export function Main() {
   if (welcoming === undefined) return <Start />
   return (
     <view className="relative h-full overflow-hidden">
-      {welcoming ? <Welcome onDone={() => setWelcoming(false)} /> : <Screens />}
+      {welcoming ? (
+        <Welcome
+          onDone={() => setWelcoming(false)}
+          onSync={() => {
+            navigate({ view: 'settings', id: 'sync' })
+            setSyncing(true)
+          }}
+        />
+      ) : null}
+      {!welcoming || syncing ? (
+        <view className="absolute inset-0">
+          <Screens />
+        </view>
+      ) : null}
       <Toasts />
       <Sheets />
     </view>

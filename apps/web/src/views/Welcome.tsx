@@ -14,7 +14,15 @@ import { AddFeed, useOpmlFiles } from './Feeds.tsx'
 import { ThemePicker } from './settings/Appearance.tsx'
 
 /** Two questions, both can be skipped: what to read, and how it should look. */
-export function Welcome({ theme: { Scene }, onDone }: { theme: ThemeModule; onDone: () => void }) {
+export function Welcome({
+  theme: { Scene },
+  onDone,
+  onSync,
+}: {
+  theme: ThemeModule
+  onDone: () => void
+  onSync: () => void
+}) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
   const run = useRun()
   return (
@@ -35,10 +43,7 @@ export function Welcome({ theme: { Scene }, onDone }: { theme: ThemeModule; onDo
                 toasts.set([])
                 setStep('look')
               }}
-              onSync={() => {
-                onDone()
-                navigate({ view: 'settings', id: 'sync' })
-              }}
+              onSync={onSync}
             />
           ) : (
             <Step

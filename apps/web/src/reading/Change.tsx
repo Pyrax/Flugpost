@@ -71,7 +71,15 @@ export function TitleChange({ article, change }: { article: Article; change: AiC
           className="link"
           onClick={() => void run('articles.showOriginal', { id: article.id, original: !hidden })}
         >
-          {t(hidden ? 'Use the AI title' : 'Use the original title')}
+          {t(
+            hidden
+              ? title
+                ? 'Use the AI title'
+                : 'Use the AI summary'
+              : title
+                ? 'Use the original title'
+                : 'Use the original',
+          )}
         </button>
       </div>
       {open && (

@@ -57,7 +57,8 @@ export function Discover() {
         </label>
         <Select
           aria-label={t('Language')}
-          value={language}
+          // A search looks through every language.
+          value={query.trim() ? 'every' : language}
           onChange={(event) => setLanguage(event.target.value as Choice)}
         >
           <option value="every">{t('Every language')}</option>

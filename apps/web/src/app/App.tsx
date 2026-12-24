@@ -116,6 +116,13 @@ export function App() {
   const [welcoming, setWelcoming] = useState<boolean>()
   if (feeds && welcoming === undefined)
     setWelcoming(feeds.feeds.length === 0 && sessionStorage.getItem('flugpost:started') !== 'yes')
+  // Whoever only looks at the way to a server comes back to the first screen.
+  const [syncing, setSyncing] = useState(false)
+  const { view } = useRoute()
+  if (syncing && view !== 'settings') {
+    setSyncing(false)
+    if (feeds?.feeds.length) setWelcoming(false)
+  }
   useTimeZone()
   if (error && !feeds)
     return (
@@ -124,7 +131,7 @@ export function App() {
       </div>
     )
   if (!theme || !feeds) return <Loading />
-  if (welcoming)
+  if (welcoming && !syncing)
     return (
       <Suspense fallback={<Loading />}>
         <Welcome
@@ -132,6 +139,10 @@ export function App() {
           onDone={() => {
             sessionStorage.setItem('flugpost:started', 'yes')
             setWelcoming(false)
+          }}
+          onSync={() => {
+            navigate({ view: 'settings', id: 'sync' })
+            setSyncing(true)
           }}
         />
         <Toasts />
@@ -367,7 +378,9 @@ function Broken({ broken }: { broken: { id: string; title: string; error: string
 
 function Reading({ route, theme }: { route: Route; theme: ThemeModule }) {
   const { data } = useData('feeds.list')
-  const tree = treeOpen.use()
+  // The assistant needs the room of the feeds.
+  const isAsking = chatPanel.use().open
+  const tree = treeOpen.use() && !isAsking
   const feed = data?.feeds.find(({ id }) => id === route.id)
   const folder = data?.folders.find(({ id }) => id === route.id)
   const titles: Partial<Record<Route['view'], string>> = {

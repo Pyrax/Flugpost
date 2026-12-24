@@ -178,12 +178,19 @@ export const pick = <T>(list: T[] = [], name = '', nameOf: (entry: T) => string)
 /** For services that know neither Markdown nor plain text. */
 export const toHtml = (item: Item) => asHtml(asMarkdown(item))
 
+/** The Markdown of an article is mostly the outlet's own text, and then only the title can come from an AI. */
+function aiNoteOf({ kind, ai, originalTitle, text, markdown }: Item): string | undefined {
+  if (kind === 'summary' || !ai) return
+  if (!markdown || markdown === text) return escapeText(ai)
+  return originalTitle && escapeText(`AI title. Original title: ${originalTitle}`)
+}
+
 /** The article as Markdown with a link to where it came from. */
 export const asMarkdown = (item: Item) =>
   [
     item.url &&
       `[${item.outlet || new URL(item.url).host}](${/[()\s]/.test(item.url) ? `<${item.url}>` : item.url})`,
-    item.kind !== 'summary' && item.ai && escapeText(item.ai),
+    aiNoteOf(item),
     item.note && `> ${item.note.replace(/\n/g, '\n> ')}`,
     item.markdown || item.text,
   ]

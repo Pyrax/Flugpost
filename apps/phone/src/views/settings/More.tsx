@@ -31,7 +31,7 @@ export function Data() {
       {
         label: t('Import'),
         async run() {
-          const result = await run('data.import', { data })
+          const result = await run('data.import', { data: data ?? null })
           if (result) toast(imported(result))
         },
       },

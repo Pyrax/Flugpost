@@ -98,7 +98,7 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
         <input
           className="input"
           aria-label={t('Website or feed')}
-          placeholder={t('Website, r/community, @name@server')}
+          placeholder={t('Website or r/community')}
           autoCapitalize="none"
           spellCheck={false}
           // biome-ignore lint/a11y/noAutofocus: someone who came here to add a website types it straight away
