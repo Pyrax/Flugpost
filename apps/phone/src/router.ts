@@ -25,7 +25,8 @@ const tabs = new Set<Route['view']>([
   'summaries',
   'feeds',
 ])
-export const isTab = ({ view, id, article }: Route) => tabs.has(view) && !id && !article
+export const isTab = ({ view, id, article }: Route) =>
+  tabs.has(view) && (!id || view === 'bookmarks') && !article
 
 const top = () => places.get().at(-1) as Place
 export const readRoute = (): Route => top()

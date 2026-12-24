@@ -187,6 +187,18 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
           />
         </view>
       ) : null}
+      {view === 'bookmarks' ? (
+        <view className="border-line border-b px-5 py-2.5">
+          <Segments
+            value={id ?? 'all'}
+            options={[
+              ['all', t('Bookmarks')],
+              ['notes', t('With a note')],
+            ]}
+            onChange={(next) => navigate({ view, id: next === 'all' ? undefined : next })}
+          />
+        </view>
+      ) : null}
       <view className="relative min-h-0 flex-1">
         <Refreshable
           enabled={view !== 'bookmarks' && view !== 'search'}
@@ -303,6 +315,13 @@ function NothingHere({ route }: { route: Route }) {
         </Empty>
       )
     case 'bookmarks':
+      if (route.id === 'notes')
+        return (
+          <Empty
+            title={t('No notes yet')}
+            text={t('Write one from the menu of an article. It is saved with it as Markdown.')}
+          />
+        )
       return (
         <Empty
           title={t('No bookmarks yet')}

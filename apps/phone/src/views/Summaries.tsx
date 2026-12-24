@@ -1,6 +1,7 @@
 import { useAiTrouble } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
+import { listenToMarkdown } from '@flugpost/app/speech'
 import {
   factsOf,
   lengths,
@@ -20,6 +21,7 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  Volume2,
 } from 'lucide'
 import { useState } from 'react'
 import { copy } from '../reading/actions.ts'
@@ -134,7 +136,15 @@ function SummaryPage({ id }: { id: string }) {
       title={summary ? (summary.topic ?? t(summaryNames[summary.kind])) : t('Summary')}
       actions={
         summary ? (
-          <IconButton icon={Ellipsis} color="onScene" label={t('More')} onTap={more} />
+          <>
+            <IconButton
+              icon={Volume2}
+              color="onScene"
+              label={t('Read aloud')}
+              onTap={() => listenToMarkdown(id, summary.title, summary.content)}
+            />
+            <IconButton icon={Ellipsis} color="onScene" label={t('More')} onTap={more} />
+          </>
         ) : null
       }
     >

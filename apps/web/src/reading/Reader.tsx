@@ -4,6 +4,7 @@ import { langOf } from '@flugpost/app/content'
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
+import { canListen, listenToArticle } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
 import type { Article } from '@flugpost/core'
 import {
@@ -23,6 +24,7 @@ import {
   Send,
   Share2,
   Sparkles,
+  Volume2,
   WandSparkles,
 } from 'lucide-react'
 import { type ComponentType, useEffect, useRef, useState } from 'react'
@@ -392,6 +394,11 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 icon: <FileText />,
                 disabled: !article.url,
                 run: () => void actions.loadFull(article),
+              },
+              canListen() && {
+                label: t('Read aloud'),
+                icon: <Volume2 />,
+                run: () => listenToArticle(article),
               },
               {
                 label: t('Mark as unread'),

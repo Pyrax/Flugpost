@@ -1,4 +1,5 @@
 import { setPlayer } from '@flugpost/app/feedback'
+import { setVoice } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
 import type { Plugin, Settings } from '@flugpost/core'
 import {
@@ -10,7 +11,7 @@ import {
   type ThemeId,
   themeOf,
 } from '@flugpost/themes'
-import { bridge } from './native.ts'
+import { ask, bridge } from './native.ts'
 import { surroundings } from './phone.ts'
 
 export { fade } from './fade.ts'
@@ -70,6 +71,11 @@ export const preview = (theme: ThemeId, name: SoundName, volume: number) => {
   'background only'
   bridge().play(JSON.stringify({ recipe: themeOf(theme).sounds[name], volume }))
 }
+
+setVoice({
+  say: (text, lang, rate) => ask((native, done) => native.say(text, lang ?? '', rate, done)),
+  stop: () => bridge().hush(),
+})
 
 setPlayer((name) => {
   'background only'

@@ -3,7 +3,9 @@ import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import type { HomeModel } from '@flugpost/app/home'
 import { dayName, plural, t } from '@flugpost/app/language'
+import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import type { ArticleRow } from '@flugpost/core'
+import { Volume2 } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useRef } from 'react'
 import { navigate, pathOf } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
@@ -75,7 +77,18 @@ export function Briefing({ home, className }: { home: HomeModel; className?: str
   return (
     <section className={cx('briefing', className)} aria-label={t('Briefing')}>
       <AiText text={briefing.content} sources={briefing.sources} small />
-      {briefing.model && <p className="briefing-by">{t('Written by AI')}</p>}
+      <p className="briefing-by flex gap-3">
+        {briefing.model && <span>{t('Written by AI')}</span>}
+        {canListen() && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 hover:underline"
+            onClick={() => listenToMarkdown('briefing', t('Briefing'), briefing.content)}
+          >
+            <Volume2 className="size-4" /> {t('Read aloud')}
+          </button>
+        )}
+      </p>
     </section>
   )
 }

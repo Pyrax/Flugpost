@@ -1,6 +1,7 @@
 import { useAiTrouble } from '@flugpost/app/ai'
 import { useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
+import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import {
   factsOf,
   lengths,
@@ -19,6 +20,7 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  Volume2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { goBack, navigate, pathOf } from '../app/router.ts'
@@ -131,7 +133,15 @@ function SummaryView({ id }: { id: string }) {
         >
           <ArrowLeft className="size-5" /> {t('Back')}
         </Button>
-        <div className="ms-auto">
+        <div className="ms-auto flex items-center">
+          {canListen() && (
+            <Button
+              look="quiet"
+              onClick={() => listenToMarkdown(id, summary.title, summary.content)}
+            >
+              <Volume2 className="size-[1.1rem]" /> {t('Read aloud')}
+            </Button>
+          )}
           <Menu
             label={t('More')}
             trigger={<Ellipsis className="size-5" />}

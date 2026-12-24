@@ -125,6 +125,16 @@ class NativeModule(context: Context) : LynxModule(context) {
     fun play(sound: String) = Sounds.play(sound)
 
     @LynxMethod
+    fun say(text: String, lang: String, rate: Double, callback: Callback) {
+        Voice.say(app, text, lang, rate.toFloat()) { reply(callback, it) }
+    }
+
+    @LynxMethod
+    fun hush() {
+        Voice.stop(app)
+    }
+
+    @LynxMethod
     fun leave() {
         MainActivity.get()?.leave()
     }

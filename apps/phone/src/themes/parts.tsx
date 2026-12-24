@@ -2,14 +2,16 @@ import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { useData } from '@flugpost/app/data'
 import type { HomeModel } from '@flugpost/app/home'
 import { plural, t } from '@flugpost/app/language'
+import { listenToMarkdown } from '@flugpost/app/speech'
 import type { ArticleRow } from '@flugpost/core'
 import type { StandardProps } from '@lynx-js/types'
+import { Volume2 } from 'lucide'
 import type { ReactNode } from 'react'
 import { AiText } from '../reading/Content.tsx'
 import { Meta } from '../reading/Row.tsx'
 import { useRows } from '../reading/useRows.ts'
 import { navigate } from '../router.ts'
-import { cx, Photo, Tap } from '../ui/index.tsx'
+import { cx, Icon, Photo, Tap } from '../ui/index.tsx'
 
 const home = { view: 'home' } as const
 
@@ -121,11 +123,22 @@ export function Briefing({ home, scene }: { home: HomeModel; scene?: boolean }) 
         bare
         className={scene ? 'text-scene' : 'text-ink'}
       />
-      {briefing.model ? (
-        <text className={cx('text-xs', scene ? 'text-scene-muted' : 'text-muted')}>
-          {t('Written by AI')}
-        </text>
-      ) : null}
+      <view className="flex flex-row items-center gap-4">
+        {briefing.model ? (
+          <text className={cx('text-xs', scene ? 'text-scene-muted' : 'text-muted')}>
+            {t('Written by AI')}
+          </text>
+        ) : null}
+        <Tap
+          onTap={() => listenToMarkdown('briefing', t('Briefing'), briefing.content)}
+          className="flex flex-row items-center gap-1.5 py-1.5"
+        >
+          <Icon icon={Volume2} color={scene ? 'onScene' : 'muted'} size={15} />
+          <text className={cx('text-xs', scene ? 'text-scene-muted' : 'text-muted')}>
+            {t('Read aloud')}
+          </text>
+        </Tap>
+      </view>
     </view>
   )
 }

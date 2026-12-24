@@ -40,11 +40,14 @@
         </activity>
     </application>
 
-    <!-- Links open in the browser of the person. -->
+    <!-- Links open in the browser of the person, and the voices of Android read texts aloud. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 </manifest>

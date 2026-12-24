@@ -20,6 +20,9 @@ interface Bridge {
   share(text: string): void
   copy(text: string): void
   play(sound: string): void
+  /** Reads a text aloud. The answer is false when this language has no voice. */
+  say(text: string, lang: string, rate: number, done: Done): void
+  hush(): void
   leave(): void
   /** The first screen is there. */
   ready(): void

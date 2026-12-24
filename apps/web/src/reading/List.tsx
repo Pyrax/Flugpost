@@ -13,7 +13,7 @@ import type { ArticleRow, Settings } from '@flugpost/core'
 import { ArrowUp, CheckCheck, PanelLeft, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react'
 import { navigate, type Route } from '../app/router.ts'
-import { IconButton, Loading, Menu, Problem, Spinner } from '../ui/index.tsx'
+import { IconButton, Loading, Menu, Problem, Segments, Spinner } from '../ui/index.tsx'
 import { Row } from './Row.tsx'
 import { shown } from './shown.ts'
 
@@ -183,6 +183,22 @@ export function ArticleList({
         )}
         <LayoutMenu canFilter={route.view === 'feed' || route.view === 'folder'} />
       </header>
+      {route.view === 'bookmarks' && (
+        <div className="flex-none px-4 pt-3 pb-1">
+          <Segments
+            label={title}
+            value={route.id ?? 'all'}
+            options={[
+              ['all', t('Bookmarks')],
+              ['notes', t('With a note')],
+            ]}
+            onChange={(next) =>
+              navigate({ view: 'bookmarks', id: next === 'all' ? undefined : next })
+            }
+            className="segments-small"
+          />
+        </div>
+      )}
       <div ref={scroller} className="pane-scroll relative">
         {newer > 0 && (
           <div className="sticky top-2 z-2 grid h-0 justify-items-center">

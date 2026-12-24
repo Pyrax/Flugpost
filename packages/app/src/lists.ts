@@ -22,8 +22,9 @@ export const onlyUnread = store(false, 'only-unread')
 export function inputOf({ view, id }: Route, unread = onlyUnread.get()): ListInput {
   const only = unread ? ({ view: 'unread' } as const) : {}
   switch (view) {
-    case 'unread':
     case 'bookmarks':
+      return id === 'notes' ? { query: 'has:note' } : { view }
+    case 'unread':
     case 'alerts':
       return { view }
     case 'feed':

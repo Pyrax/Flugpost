@@ -10,6 +10,7 @@ import {
   useMarkAll,
   useRefresh,
 } from '@flugpost/app/lists'
+import { canListen, listenToArticle, pause, speech } from '@flugpost/app/speech'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import type { Plugin } from '@flugpost/core'
 import { Bell, Blocks, Settings as Gear, MessageCircle, Search } from 'lucide-react'
@@ -20,6 +21,7 @@ import { useArticleActions } from '../reading/actions.ts'
 import { ArticleList, treeOpen } from '../reading/List.tsx'
 import { noteEditor, Reader } from '../reading/Reader.tsx'
 import { SendTo, sendTo } from '../reading/SendTo.tsx'
+import { SpeechBar } from '../reading/SpeechBar.tsx'
 import { openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder, Tree } from '../reading/Tree.tsx'
 import { loadedTheme, loadTheme } from '../themes/index.ts'
@@ -43,6 +45,7 @@ import { goBack, navigate, pathOf, type Route, useRoute } from './router.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle } from './title.ts'
+import './voice.ts'
 
 const Summaries = lazy(() =>
   import('../views/Summaries.tsx').then((m) => ({ default: m.Summaries })),
@@ -199,6 +202,7 @@ function Main({ theme }: { theme: ThemeModule }) {
         </Suspense>
       </main>
       <Tabs route={route} />
+      <SpeechBar />
       <ChatPanel />
       <SendTo />
       <Suspense>
@@ -430,6 +434,12 @@ function NothingHere({ route }: { route: Route }) {
         </Empty>
       )
     case 'bookmarks':
+      if (route.id === 'notes')
+        return (
+          <Empty title={t('No notes yet')}>
+            {t('Press n in an article and write down what matters to you.')}
+          </Empty>
+        )
       return (
         <Empty title={t('No bookmarks yet')}>
           {t(
@@ -671,6 +681,13 @@ function useShortcuts(help: () => void) {
     s: async () => {
       const now = await article()
       if (now) await actions.bookmark(now.id, !now.bookmarked)
+    },
+    l: async () => {
+      const reading = speech.get()
+      if (reading && (!route.article || reading.id === route.article))
+        return pause(!reading.isPaused)
+      const now = await article()
+      if (now && canListen()) listenToArticle(now)
     },
     v: async () => {
       const now = await article()

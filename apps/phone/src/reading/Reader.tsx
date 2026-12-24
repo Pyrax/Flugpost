@@ -5,6 +5,7 @@ import { play } from '@flugpost/app/feedback'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { type RuleKind, ruleAbout } from '@flugpost/app/rules'
 import { shown } from '@flugpost/app/shown'
+import { listenToArticle } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
 import type { Article } from '@flugpost/core'
 import { useMainThreadRef } from '@lynx-js/react'
@@ -28,6 +29,7 @@ import {
   Send,
   Share2,
   Sparkles,
+  Volume2,
   WandSparkles,
 } from 'lucide'
 import { type ComponentType, useEffect, useState } from 'react'
@@ -364,6 +366,11 @@ function Toolbar({ article }: { article: Article | undefined }) {
           icon: FileText,
           run: () => void actions.loadFull(article),
         },
+      {
+        label: t('Read aloud'),
+        icon: Volume2,
+        run: () => listenToArticle(article),
+      },
       'line',
       { label: t('Send to'), icon: Send, run: () => void sendTo(article.id) },
       { label: t('Mute a topic'), icon: EyeOff, run: () => startRule('mute') },

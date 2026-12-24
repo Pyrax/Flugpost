@@ -632,6 +632,7 @@ export const shortcuts: [string[], string][] = [
   [['n'], 'Write a note'],
   [['o'], 'Send to'],
   [['v'], 'Open the website'],
+  [['l'], 'Read aloud, pause'],
   [['a'], 'Ask the assistant'],
   [['/'], 'Search'],
   [['r'], 'Check for new articles'],

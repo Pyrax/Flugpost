@@ -2,6 +2,7 @@ import { chatPanel, useChatEvents } from '@flugpost/app/chat'
 import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { play } from '@flugpost/app/feedback'
 import { t } from '@flugpost/app/language'
+import { speech } from '@flugpost/app/speech'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import type { Plugin } from '@flugpost/core'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
@@ -10,6 +11,7 @@ import { bridge, listen } from './native.ts'
 import { surroundings } from './phone.ts'
 import { ArticleList } from './reading/List.tsx'
 import { Reader } from './reading/Reader.tsx'
+import { SpeechBar } from './reading/SpeechBar.tsx'
 import {
   goBack,
   isTab,
@@ -246,13 +248,15 @@ function Tabs({ route }: { route: Route }) {
   )
 }
 
+/** What lies above the bar at the bottom: short news, and the text that is being read out. */
 function Toasts() {
   const list = toasts.use()
+  const isReading = Boolean(speech.use())
   const { insets } = around.use()
-  if (list.length === 0) return null
+  if (list.length === 0 && !isReading) return null
   return (
     <view
-      className="absolute right-4 left-4 flex flex-col gap-2"
+      className="absolute right-3 left-3 flex flex-col gap-2"
       style={{ bottom: `${insets.bottom + 68}px`, zIndex: 50 }}
       event-through={true}
     >
@@ -284,6 +288,7 @@ function Toasts() {
           )}
         </view>
       ))}
+      <SpeechBar />
     </view>
   )
 }
