@@ -68,9 +68,11 @@ export async function startEngine({
   const http: Http = async (url) => {
     await wait(120)
     const feed = outlets.get(url)
+    // Only the articles have a page. A front page would lead to an icon that is not there.
+    const isThere = feed || new URL(url).pathname !== '/'
     return {
-      ok: true,
-      status: 200,
+      ok: Boolean(isThere),
+      status: isThere ? 200 : 404,
       url,
       // The feeds of the demo send whole articles, so their websites have nothing to add.
       text: feed ? rss(feed, started, now(), photo) : '',

@@ -28,6 +28,7 @@ export const toTop = (id: string) => {
     { success: (info: { scrollY: number }) => up(info.scrollY), fail: () => up() },
   )
 }
+
 /** The same for a page that is not a list. */
 export const pageToTop = (id: string) => invoke(id, 'scrollTo', { offset: 0, smooth: true })
 
