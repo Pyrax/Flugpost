@@ -559,6 +559,38 @@ test('writes the first summary on the same day when its time is still to come', 
   ])
 })
 
+test('makes up for the week and the month when the phone was off on their day', async () => {
+  const pages: Record<string, string> = {}
+  const { client, engine, pass } = await setup(pages)
+  let today = 0
+  const news = () => rss('Alpha', [{ title: `Day ${today}`, age: 1 - 24 * today }])
+  pages[feed] = news()
+  await client.call('feeds.add', { url: feed })
+  await client.call('settings.update', { digests: { daily: false, weekly: true, monthly: true } })
+  const after = async (days: number) => {
+    today += days
+    pages[feed] = news()
+    pass(days * 24 * 60)
+    await engine.tick()
+    await engine.tick()
+    const written = await client.call('summaries.list', {})
+    return written.map(({ id, endsAt }) => `${id} ${new Date(endsAt).toISOString().slice(0, 10)}`)
+  }
+  // It is Wednesday 23 December, and the first day never looks back.
+  expect(await after(0)).toEqual([])
+  expect(await after(2)).toEqual([])
+  const week = 'week-2026-12-28 2026-12-28'
+  expect(await after(5)).toEqual([week])
+  // Whoever deletes it does not get it again.
+  await client.call('summaries.remove', { id: 'week-2026-12-28' })
+  expect(await after(1)).toEqual([])
+  // From Thursday to Monday, and both are due.
+  const both = ['week-2027-01-04 2027-01-04', 'month-2027-01-01 2027-01-01']
+  expect(await after(4)).toEqual(both)
+  // After more than a few days it is no news any more.
+  expect(await after(11)).toEqual(both)
+})
+
 test('reads the answers of all three kinds of decision models', () => {
   expect(
     readDecisions({ answers: { a: { noul: 0.2 } }, usage: { input_tokens: 5 } }),
