@@ -68,12 +68,12 @@ export async function startEngine({
   const http: Http = async (url) => {
     await wait(120)
     const feed = outlets.get(url)
-    if (!feed) throw new Error('The demo has no connection to the web.')
     return {
       ok: true,
       status: 200,
       url,
-      text: rss(feed, started, now(), photo),
+      // The feeds of the demo send whole articles, so their websites have nothing to add.
+      text: feed ? rss(feed, started, now(), photo) : '',
       headers: new Headers(),
     }
   }

@@ -1,9 +1,11 @@
 import { t } from '@flugpost/app/language'
 import { Plus, X } from 'lucide'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { usePlace } from '../router.ts'
 import { Header } from './header.tsx'
 import { Below, cx, Field, Icon, IconButton, Line, Tap } from './index.tsx'
 import { closeSheet, openSheet } from './sheet.tsx'
+import { pageToTop, useWayUp } from './top.ts'
 
 /** A screen with a title and everything else below it. */
 export const Page = ({
@@ -14,15 +16,19 @@ export const Page = ({
   title: string
   actions?: ReactNode
   children?: ReactNode
-}) => (
-  <view className="flex h-full flex-col bg-panel">
-    <Header title={title}>{actions}</Header>
-    <scroll-view className="min-h-0 flex-1" scroll-orientation="vertical">
-      {children}
-      <Below />
-    </scroll-view>
-  </view>
-)
+}) => {
+  const id = `page-${usePlace().key}`
+  useWayUp(useCallback(() => pageToTop(id), [id]))
+  return (
+    <view className="flex h-full flex-col bg-panel">
+      <Header title={title}>{actions}</Header>
+      <scroll-view id={id} className="min-h-0 flex-1" scroll-orientation="vertical">
+        {children}
+        <Below />
+      </scroll-view>
+    </view>
+  )
+}
 
 /** A line with the current choice. The others come up from the lower edge. */
 export const Choice = <Value extends string | number>({

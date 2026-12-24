@@ -9,7 +9,7 @@ import type { MainThread } from '@lynx-js/types'
 import { Bell, MessageCircle, Search, Settings } from 'lucide'
 import { useMemo } from 'react'
 import { around } from '../look.ts'
-import { Day, linesOf, Newer, toTop } from '../reading/List.tsx'
+import { Day, linesOf, Newer } from '../reading/List.tsx'
 import { Row } from '../reading/Row.tsx'
 import { openFeeds, useTrouble } from '../reading/trouble.tsx'
 import { useRows } from '../reading/useRows.ts'
@@ -27,9 +27,11 @@ import {
   Spinner,
 } from '../ui/index.tsx'
 import { Refreshable } from '../ui/refresh.tsx'
+import { toTop, useWayUp } from '../ui/top.ts'
 
 const home = { view: 'home' } as const
 const listId = 'front-page'
+const up = () => toTop(listId)
 
 /** The name of the app and the ways to everything that has no tab. */
 function Top() {
@@ -128,6 +130,7 @@ function FrontPage({ home: model }: { home: HomeModel }) {
   const { insets } = around.use()
   const { Front, pick } = useTheme()
   const refresh = useRefresh(openFeeds)
+  useWayUp(up)
   const { outlets, handlers, show, settings } = useRows(home)
   const client = useClient()
   // The bar for reading aloud lies above the tabs.
@@ -211,7 +214,7 @@ function FrontPage({ home: model }: { home: HomeModel }) {
         className={cx('appear', isReading ? 'bottom-20' : 'bottom-3')}
         count={newer}
         onTap={() => {
-          toTop(listId)
+          up()
           void renewHome(client).catch(() => {})
         }}
       />

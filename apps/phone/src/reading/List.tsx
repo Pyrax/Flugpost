@@ -12,7 +12,7 @@ import {
 import { shown } from '@flugpost/app/shown'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { ArrowUp, CheckCheck, SlidersHorizontal } from 'lucide'
-import { type ReactNode, useEffect, useMemo, useRef } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { navigate, type Route } from '../router.ts'
 import { Header } from '../ui/header.tsx'
 import {
@@ -28,6 +28,7 @@ import {
 } from '../ui/index.tsx'
 import { Refreshable } from '../ui/refresh.tsx'
 import { Entries, type Item, openSheet } from '../ui/sheet.tsx'
+import { toTop, useWayUp } from '../ui/top.ts'
 import { Row } from './Row.tsx'
 import { openFeeds, useTrouble } from './trouble.tsx'
 import { useRows } from './useRows.ts'
@@ -127,13 +128,6 @@ export const Newer = ({
     </view>
   ) : null
 
-export const toTop = (listId: string) =>
-  lynx
-    .createSelectorQuery()
-    .select(`#${listId}`)
-    .invoke({ method: 'scrollToPosition', params: { index: 0 } })
-    .exec()
-
 const titles: Partial<Record<Route['view'], () => string>> = {
   unread: () => t('Unread'),
   all: () => t('All articles'),
@@ -154,6 +148,7 @@ export function ArticleList({ route, search }: { route: Route; search?: ReactNod
   const markAll = useMarkAll()
   const marks = useMarks()
   const listId = useRef(`list-${Math.random().toString(36).slice(2, 9)}`)
+  useWayUp(useCallback(() => toTop(listId.current), []))
 
   const articles = useMemo(
     () => list.data?.pages.flatMap((page) => page.articles) ?? [],

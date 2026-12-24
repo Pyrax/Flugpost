@@ -244,7 +244,7 @@ function Screens() {
         className="absolute right-0 bottom-0 left-0"
         style={{ visibility: isTab(top) || !isCovered || old ? 'visible' : 'hidden' }}
       >
-        <Tabs route={isTab(top) ? top : lastTab} />
+        <Tabs place={isTab(top) ? top : lastTab} />
       </view>
       {layers.filter((place) => !isTab(place)).map(show)}
       {/* Three buttons need a quiet ground. The thin line for gestures does not. */}
