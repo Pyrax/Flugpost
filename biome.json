@@ -96,7 +96,7 @@
       }
     },
     {
-      "includes": ["apps/web/src/app/App.tsx", "apps/web/src/style.css"],
+      "includes": ["apps/web/src/app/App.tsx"],
       "linter": {
         "rules": {
           "style": {

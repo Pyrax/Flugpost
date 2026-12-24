@@ -1,0 +1,174 @@
+/* The frame of the app: the place of the theme behind everything, the header, the tabs and the page between them. */
+
+.app {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template: "top" auto "main" minmax(0, 1fr) "tabs" auto / minmax(0, 1fr);
+  height: 100dvh;
+  /* Unlike "hidden", this cannot be scrolled by focus either. */
+  overflow: clip;
+  padding-inline: var(--inset-left) var(--inset-right);
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* What a theme lays over its picture, so that text on it can be read. */
+.scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+[data-picture="false"] .scene {
+  background: var(--scrim);
+}
+
+/*
+ * Depth: what is further away moves less while the page scrolls. Nothing moves on its own, and nothing at all for
+ * people who asked for less motion. --deep says how far a layer has moved up when the page has gone --reach. These
+ * are lengths and no shares of the page, because lists grow while someone scrolls.
+ */
+.app {
+  timeline-scope: --page;
+}
+.home,
+.page {
+  scroll-timeline: --page;
+}
+.reader {
+  scroll-timeline: --article;
+}
+@supports (animation-timeline: --page) {
+  @media (prefers-reduced-motion: no-preference) {
+    .deep {
+      animation: deep linear both;
+      animation-timeline: --page;
+      animation-range: 0px var(--reach, 100vh);
+    }
+  }
+}
+/* A photo behind a window. The window goes with the page, the world outside stays behind a little. */
+.window-frame {
+  display: block;
+  overflow: hidden;
+}
+.window-frame > .photo {
+  --deep: -8%;
+  position: absolute;
+  inset: -9% 0 0;
+  width: 100%;
+  height: 109%;
+}
+[data-picture="false"] .scene > *,
+[data-picture="false"] .scene::after {
+  display: none;
+}
+.top {
+  /* Clearly above the moving picture. Otherwise WebKitGTK loses parts of it when the theme changes. */
+  position: relative;
+  z-index: 1;
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  min-height: calc(var(--top) + var(--inset-top));
+  padding: var(--inset-top) var(--gutter) 0;
+  color: var(--on-scene);
+  --focus: var(--on-scene);
+}
+.brand {
+  font-family: var(--brand, var(--head));
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+/* With large letters or in a narrow window it scrolls, so that the buttons beside it always stay. */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 1.6rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: 0.9688rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.nav > a {
+  padding-block: 0.6rem;
+  opacity: 0.86;
+}
+.nav > a:hover {
+  opacity: 1;
+}
+.nav > a[aria-current] {
+  opacity: 1;
+  color: var(--on-scene-accent);
+  font-weight: 600;
+}
+/* Every name has the room of its bold letters already, so nothing beside it moves. */
+.nav-name {
+  display: inline-grid;
+}
+.nav-name::after {
+  content: attr(data-name) / "";
+  height: 0;
+  overflow: hidden;
+  font-weight: 600;
+  visibility: hidden;
+}
+.nav .count {
+  margin-inline-start: 0.3rem;
+}
+.count {
+  font-variant-numeric: tabular-nums;
+}
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.15rem;
+  margin-inline-start: auto;
+  margin-inline-end: -0.6rem;
+}
+.checking {
+  position: absolute;
+  z-index: 5;
+  inset: var(--inset-top) 0 auto;
+  height: 2px;
+  background: var(--on-scene-accent);
+  /* It shows that something is going on before the first feed has answered. */
+  transform: scaleX(max(0.06, var(--part)));
+  transform-origin: left;
+  transition: transform 400ms;
+  /* A quick check is over before anyone has to see it. */
+  animation: appear 300ms 700ms backwards;
+}
+.main {
+  grid-area: main;
+  min-height: 0;
+  min-width: 0;
+}
+.tabs {
+  grid-area: tabs;
+  display: none;
+}
+.page {
+  height: 100%;
+  overflow-y: auto;
+  padding: 0.5rem var(--gutter) 3rem;
+  scrollbar-gutter: stable;
+}
+.page-inner {
+  margin-inline: auto;
+  max-width: 62rem;
+}
+.panel {
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: var(--radius);
+}

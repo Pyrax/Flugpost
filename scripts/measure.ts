@@ -36,8 +36,8 @@ const known: Known[] = [
   {
     rule: 'style/noExcessiveLinesPerFile',
     name: 'Files above 600 lines',
-    limit: 2,
-    worst: { name: 'Longest file', limit: 1_100 },
+    limit: 1,
+    worst: { name: 'Longest file', limit: 700 },
   },
   { rule: 'suspicious/noImportCycles', name: 'Imports in a circle', limit: 0 },
 ]

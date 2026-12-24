@@ -1,4 +1,4 @@
-/* Things that belong to certain screens. The frame and the controls are in style.css. */
+/* Things that belong to certain screens. */
 
 .skip {
   position: fixed;
@@ -382,7 +382,7 @@ body:has(.chat-panel) .toasts {
   }
 }
 
-/* These name two classes, because the general rules in style.css come later. */
+/* These name two classes, because the general rules in controls.css and frame.css come later. */
 @media (max-width: 1180px) {
   .icon-button.tree-toggle {
     display: none;

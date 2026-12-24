@@ -1,0 +1,252 @@
+/* Reading: the feeds, the list and the article, and what lies over them, the bar of the voice and the messages. */
+
+.reading {
+  display: grid;
+  grid-template-columns: var(--tree) var(--list) minmax(0, 1fr);
+  height: 100%;
+}
+.reading[data-tree="false"] {
+  grid-template-columns: var(--list) minmax(0, 1fr);
+}
+.pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* An article opened from Home stands alone here. Without a height it could not scroll. */
+.main > .pane {
+  height: 100%;
+}
+.list {
+  border-inline-end: 1px solid var(--line);
+}
+.pane-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pane-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 3.5rem;
+  padding: 0 0.6rem 0 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius);
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-align: start;
+}
+.tree-row:hover {
+  background: color-mix(in oklab, currentColor 10%, transparent);
+}
+.tree-row[aria-current] {
+  background: color-mix(in oklab, currentColor 16%, transparent);
+  font-weight: 600;
+}
+.tree-row .count {
+  margin-inline-start: auto;
+  font-size: 0.8125rem;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 1rem;
+  padding: 0.95rem 1.25rem;
+  width: 100%;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 6rem;
+}
+.row + .row::before {
+  content: "";
+  position: absolute;
+  inset: 0 1.25rem auto;
+  border-top: 1px solid var(--line);
+}
+@media (hover: hover) {
+  .row:hover {
+    background: color-mix(in oklab, var(--ink) 4%, transparent);
+  }
+}
+.row[aria-current] {
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
+}
+.row-title {
+  font-family: var(--head);
+  font-weight: var(--row-weight);
+  font-size: var(--row-size);
+  line-height: 1.28;
+  letter-spacing: calc(var(--head-tracking) * 0.4);
+  overflow-wrap: anywhere;
+  /* Some posts have no title and send all of their text as one. */
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+/* Lighter letters would break into other lines, and the list would jump. */
+.row[data-read="true"] .row-title {
+  color: var(--muted);
+}
+.row-excerpt {
+  margin-top: 0.3rem;
+  color: var(--muted);
+  font-size: 0.9063rem;
+  line-height: 1.42;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, 2);
+  overflow: hidden;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.55rem;
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.8438rem;
+  line-height: 1.4;
+}
+.row .minutes {
+  margin-inline-start: auto;
+}
+.meta > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meta .ai {
+  color: var(--ai);
+}
+.meta .alert {
+  color: var(--alert);
+  font-weight: 600;
+}
+.row .photo {
+  width: 5.75rem;
+  height: 4.1rem;
+  border-radius: var(--radius);
+}
+.fresh {
+  position: absolute;
+  top: 1.35rem;
+  left: 0.5rem;
+  width: 6px;
+  height: 6px;
+  border-radius: 9px;
+  background: var(--accent);
+}
+.day {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.55rem 1.25rem 0.45rem;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 0.8438rem;
+  font-weight: 600;
+}
+
+.cite {
+  display: inline-block;
+  min-width: 1.45em;
+  padding: 0 0.3em;
+  margin-inline: 0.12em;
+  border-radius: 99px;
+  background: color-mix(in oklab, var(--ai) 16%, transparent);
+  color: var(--cite, var(--ai)) !important;
+  font-size: 0.72em;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  text-decoration: none !important;
+  vertical-align: 0.18em;
+}
+ins {
+  text-decoration: none;
+  background: color-mix(in oklab, var(--ai) 22%, transparent);
+  border-radius: 2px;
+}
+del {
+  color: var(--muted);
+  text-decoration-thickness: 1px;
+}
+
+.speech {
+  position: fixed;
+  z-index: 40;
+  inset: auto 1.25rem calc(1.25rem + var(--inset-bottom)) auto;
+  display: flex;
+  align-items: center;
+  max-width: min(34rem, calc(100vw - 2rem));
+  padding: 0.35rem 0.5rem 0.35rem 1rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.28);
+}
+.speech-title {
+  flex: 1;
+  min-width: 0;
+  margin-inline-end: 0.5rem;
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.speech-progress {
+  position: absolute;
+  inset: auto auto 0 0;
+  height: 2px;
+  background: var(--accent);
+  transition: width 200ms;
+}
+.toasts {
+  position: fixed;
+  z-index: 60;
+  inset: auto 0 calc(1.25rem + var(--inset-bottom)) 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding-inline: 1rem;
+  pointer-events: none;
+  background: none;
+  width: auto;
+  height: max-content;
+  overflow: visible;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 34rem;
+  padding: 0.7rem 0.7rem 0.7rem 1.1rem;
+  background: var(--ink);
+  color: var(--panel);
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+  font-size: 0.9375rem;
+  pointer-events: auto;
+  animation: rise 220ms var(--ease);
+}
+.toast-error {
+  background: var(--alert-fill);
+  color: var(--on-alert-fill);
+}
