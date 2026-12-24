@@ -371,6 +371,19 @@ async function moveMarks({ db, userId, now }: Context, from: string, to: string)
   await runAll(db, statements)
 }
 
+/** How many articles a person got since then. A rule may have hidden some, and on a server others have their own feeds. */
+async function countNew({ db, userId }: Context, since: number, feed?: string): Promise<number> {
+  const row = await first<{ count: number }>(
+    db,
+    `SELECT count(*) AS count FROM articles a
+      JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
+      LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
+      WHERE a.fetched_at >= ? AND ifnull(m.muted, 0) = 0 ${feed ? 'AND a.feed_id = ?' : ''}`,
+    [userId, since, ...(feed ? [feed] : [])],
+  )
+  return row?.count ?? 0
+}
+
 const refresh = command({
   summary: 'Check feeds for new articles now',
   effect: 'write',
@@ -379,6 +392,7 @@ const refresh = command({
   }),
   async run(context, { id }) {
     const { db, userId } = context
+    const start = context.now()
     const broken = () =>
       db.all<{ id: string; title: string; error: string }>(
         `SELECT f.id, coalesce(s.title, f.title) AS title, f.error FROM feeds f
@@ -393,7 +407,8 @@ const refresh = command({
           WHERE f.id = ?`,
         [userId, id],
       )
-      return { added: feed ? await refreshFeed(context, feed) : 0, broken: await broken() }
+      const added = feed ? await refreshFeed(context, feed) : 0
+      return { added: added && (await countNew(context, start, id)), broken: await broken() }
     }
     // Feeds checked in the last two minutes are left alone, so pressing the button twice does no harm. One that failed
     // is tried at once, because someone may just have repaired it.
@@ -405,7 +420,7 @@ const refresh = command({
     const added = await refreshDue(context, context.host.visitsAtOnce ?? 500, (done, total) =>
       context.emit({ type: 'refresh', done, total, userId }),
     )
-    return { added, broken: await broken() }
+    return { added: added && (await countNew(context, start)), broken: await broken() }
   },
 })
 

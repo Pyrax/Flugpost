@@ -90,12 +90,7 @@ test('knows the feeds of sites that hide them', async () => {
 })
 
 test('mutes, bookmarks and alerts, with a daily maximum', async () => {
-  const {
-    client,
-    engine,
-    pages: web,
-    pass,
-  } = await setup({ [alpha]: rss('Alpha', [{ title: 'Start' }]) })
+  const { client, pages: web, pass } = await setup({ [alpha]: rss('Alpha', [{ title: 'Start' }]) })
   await client.call('feeds.add', { url: alpha })
   await client.call('rules.save', { kind: 'mute', name: 'Football', spec: { terms: ['football'] } })
   await client.call('rules.save', { kind: 'save', name: 'Papers', spec: { terms: ['study'] } })
@@ -111,7 +106,7 @@ test('mutes, bookmarks and alerts, with a daily maximum', async () => {
     { title: 'CVE-2 found' },
   ])
   pass(60)
-  await engine.tick()
+  expect(await client.call('feeds.refresh', {})).toMatchObject({ added: 3 })
 
   const { articles } = await client.call('articles.list', {})
   expect(articles.some((article) => article.title === 'Football tonight')).toBe(false)
