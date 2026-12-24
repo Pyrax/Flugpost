@@ -168,7 +168,7 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
   expect(continueTeaser([], whole)).toMatchObject({ start: [], rest: whole, goesOn: true })
 })
 
-test('keeps the player of a feed', () => {
+test('keeps the player of a feed, and shows its table once', () => {
   const read = (html: string) => parseContent(html, 'https://a.example/')
   const join = (teaser: string, whole: string) => {
     const { start, rest } = continueTeaser(read(teaser), read(whole))
@@ -186,6 +186,9 @@ test('keeps the player of a feed', () => {
     sound('1.mp3') + more,
   ])
   expect(join(sound('1.mp3?from=feed'), sound('1.mp3') + talk)).toEqual(['', sound('1.mp3') + talk])
+
+  const table = `<table>${'<tr><td>Hamburg to Helgoland</td><td>every hour</td></tr>'.repeat(5)}</table>`
+  expect(join(talk + table + more, talk + table + more + talk)).toEqual([talk + table + more, talk])
 })
 
 test('does not try to read a page that would take forever', () => {

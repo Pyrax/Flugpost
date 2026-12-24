@@ -61,7 +61,7 @@ export function continueTeaser(
   const kept = (nodes: Node[]) => playersIn(nodes).filter((node) => !files.has(fileOf(node)))
   const opening = teaser.findIndex((node) => !isSilent(node) && lettersOf([node]))
   if (opening < 0) return { start: kept(teaser), rest: whole, goesOn: true, isCut: false }
-  const known = lettersOf(teaser)
+  const known = lettersOf(teaser.filter((node) => !isSilent(node)))
   // Pictures above the first line would push it down. They follow after it.
   const first = whole.findIndex((node) => !isSilent(node))
   const above = first > 0 ? whole.slice(0, first) : []
