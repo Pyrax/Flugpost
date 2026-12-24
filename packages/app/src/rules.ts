@@ -33,14 +33,19 @@ export const ruleKinds: Record<
   },
 }
 
+/** The folders and feeds that a rule can be limited to. */
+function usePlaces() {
+  const { data } = useData('feeds.list')
+  return [
+    ...(data?.folders.map(({ id, name }) => ({ id, name, isFolder: true })) ?? []),
+    ...(data?.feeds.map(({ id, title }) => ({ id, name: title, isFolder: false })) ?? []),
+  ]
+}
+
 /** The rules of one kind, each with a line that says what it does. */
 export function useRules(kind: RuleKind) {
   const { data: rules } = useData('rules.list')
-  const { data: feeds } = useData('feeds.list')
-  const names = new Map([
-    ...(feeds?.feeds.map(({ id, title }): [string, string] => [id, title]) ?? []),
-    ...(feeds?.folders.map(({ id, name }): [string, string] => [id, name]) ?? []),
-  ])
+  const names = new Map(usePlaces().map(({ id, name }) => [id, name]))
   const describe = ({ name, spec, enabled }: Rule) =>
     [
       !enabled && t('Paused'),
@@ -74,7 +79,7 @@ export const ruleAbout = store<{ kind: RuleKind; article: Article } | undefined>
 /** Everything one can say about a rule while writing it. An article suggests words. */
 export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Article) {
   const run = useRun()
-  const { data: feeds } = useData('feeds.list')
+  const places = usePlaces()
   const { data: ai } = useData('ai.state')
   const [form, setForm] = useState({
     name: rule?.name ?? '',
@@ -87,7 +92,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const words = splitTerms(form.terms)
-  const folderIds = new Set(feeds?.folders.map(({ id }) => id))
+  const folderIds = new Set(places.flatMap(({ id, isFolder }) => (isFolder ? [id] : [])))
   const usualName = words.slice(0, 3).join(', ')
   const change = (patch: Partial<typeof form>) => {
     setProblem('')
@@ -128,10 +133,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     problem,
     busy,
     canAsk: kind === 'alert' && Boolean(ai?.ready.decisions || ai?.ready.texts),
-    places: [
-      ...(feeds?.folders.map(({ id, name }) => ({ id, name, isFolder: true })) ?? []),
-      ...(feeds?.feeds.map(({ id, title }) => ({ id, name: title, isFolder: false })) ?? []),
-    ],
+    places,
     async save() {
       if (words.length === 0 && form.where.length === 0) {
         setProblem(t('Enter at least one word, or choose feeds below.'))

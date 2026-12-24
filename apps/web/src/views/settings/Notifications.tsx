@@ -1,5 +1,4 @@
 import {
-  type Connection,
   type Service,
   stateOf,
   useConnections,
@@ -16,7 +15,7 @@ import { askToNotify } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
 import { Button, Choice, cx, Switch } from '../../ui/index.tsx'
-import { ConnectService, Services } from './Connections.tsx'
+import { Services, useConnectWindow } from './Connections.tsx'
 import { Section } from './parts.tsx'
 import { Rules } from './Rules.tsx'
 
@@ -194,7 +193,7 @@ const isMessenger = ({ group }: Service) => group === 'chat' || group === 'push'
 /** Chats and push services that get messages, and the ones that could. */
 function Messengers() {
   const { list, serviceOf } = useConnections()
-  const [open, setOpen] = useState<{ service: Service; connection?: Connection }>()
+  const [connectWindow, connect] = useConnectWindow()
   const connected = list?.flatMap((connection) => {
     const service = serviceOf(connection.connector)
     return service && isMessenger(service) ? [{ connection, service }] : []
@@ -211,7 +210,7 @@ function Messengers() {
                 key={connection.id}
                 type="button"
                 className="feed-row w-full text-start"
-                onClick={() => setOpen({ service, connection })}
+                onClick={() => connect({ service, connection })}
               >
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">{connection.name}</span>
@@ -224,14 +223,8 @@ function Messengers() {
           })}
         </Section>
       )}
-      <Services only={isMessenger} onOpen={(service) => setOpen({ service })} />
-      {open && (
-        <ConnectService
-          {...open}
-          // A test may end when another window is open already.
-          onClose={() => setOpen((now) => (now === open ? undefined : now))}
-        />
-      )}
+      <Services only={isMessenger} onOpen={(service) => connect({ service })} />
+      {connectWindow}
     </>
   )
 }
