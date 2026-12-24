@@ -57,6 +57,7 @@ export function AiOptions({
         className="mt-3"
         label={t('Rewrite other languages into')}
         placeholder={options.language || t('Never')}
+        maxLength={40}
         {...language}
       />
       <Choice<string>
@@ -70,6 +71,7 @@ export function AiOptions({
         className="mt-3"
         label={t('Extra instructions')}
         placeholder={t('For example: Always name the version number.')}
+        maxLength={2000}
         {...instructions}
       />
     </div>

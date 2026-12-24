@@ -415,6 +415,7 @@ function EditFeed({
         <Field
           label={t('Name')}
           hint={!feed.mail && t('Empty brings back the name of the publisher.')}
+          maxLength={200}
           {...title}
         />
         <div className="field">

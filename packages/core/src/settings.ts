@@ -153,7 +153,7 @@ const settingsSchema = z.object({
       at: hour.default('07:00'),
       topics: z
         .array(z.string().trim().min(1).max(80))
-        .max(12)
+        .max(12, 'At most 12 topics fit.')
         .default([])
         .describe('A daily summary for each of these topics'),
       notify: z.boolean().default(true),
@@ -178,7 +178,10 @@ const settingsSchema = z.object({
         .max(200)
         .default('')
         .describe('Name of the Obsidian vault for "Open in Obsidian"'),
-      tags: z.array(z.string().trim().min(1).max(60)).max(20).default(['flugpost']),
+      tags: z
+        .array(z.string().trim().min(1).max(60))
+        .max(20, 'At most 20 tags fit.')
+        .default(['flugpost']),
       fullText: z.boolean().default(true).describe('Save the whole article, not only its summary'),
       summaries: z.boolean().default(true).describe('Save summaries too'),
     })

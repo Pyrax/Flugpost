@@ -51,12 +51,15 @@ function Words({
     latest.current = next
     const isSaved = await onChange(next)
     if (!isSaved) latest.current = value
+    return isSaved
   }
-  const add = () => {
+  const add = async () => {
     const words = text.split(',').flatMap((word) => word.trim() || [])
     const next = [...new Set([...latest.current, ...words])]
     setText('')
-    if (next.length > latest.current.length) void change(next)
+    if (next.length === latest.current.length || (await change(next))) return
+    // What did not fit goes back into the field, where it can be shortened.
+    setText((now) => now || text)
   }
   return (
     <div className="field py-3">
@@ -84,11 +87,11 @@ function Words({
           placeholder={placeholder}
           value={text}
           onChange={(event) => setText(event.target.value)}
-          onBlur={add}
+          onBlur={() => void add()}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' && event.key !== ',') return
             event.preventDefault()
-            add()
+            void add()
           }}
         />
       </div>
@@ -222,6 +225,7 @@ export function MarkdownSettings() {
                 )
               }
               spellCheck={false}
+              maxLength={500}
               {...folder}
             />
             {pickFolder && (
@@ -257,6 +261,7 @@ export function MarkdownSettings() {
           className="py-3"
           label={t('Name of your vault')}
           hint={t('Adds an "Open in Obsidian" button to every article and summary.')}
+          maxLength={200}
           {...vault}
         />
       </Section>
