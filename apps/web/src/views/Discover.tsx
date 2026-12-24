@@ -43,7 +43,7 @@ export function Discover() {
           value={query}
           onChange={(event) => finder.setText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && isWebsite && !finder.busy) void finder.find()
+            if (event.key === 'Enter' && isWebsite) void finder.find()
           }}
         />
         <Select

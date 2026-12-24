@@ -77,7 +77,8 @@ function useFinder(
     add,
     /** Returns true when a feed was added. */
     async find(words = text): Promise<boolean> {
-      if (!words.trim()) return false
+      // Whoever presses Enter twice means the same search.
+      if (!words.trim() || (finding && words === latest.current.words)) return false
       const search = { words }
       latest.current = search
       setProblem('')
