@@ -4,6 +4,7 @@ import {
   stateOf,
   useConnectionForm,
   useConnections,
+  useMailHint,
   useServices,
   wishes,
 } from '@flugpost/app/connections'
@@ -100,6 +101,7 @@ export function Services({
   onOpen: (service: Service) => void
 }) {
   const [query, setQuery] = useState('')
+  const mailHint = useMailHint()
   const groups = useServices(query)
     .map((group) => ({ ...group, services: only ? group.services.filter(only) : group.services }))
     .filter(({ services }) => services.length > 0)
@@ -127,6 +129,7 @@ export function Services({
           {t('Not here yet. A webhook, Apprise or IFTTT can pass things on to almost any service.')}
         </p>
       )}
+      {mailHint && <p className="mt-4 text-muted text-sm">{mailHint}</p>}
       {groups.map(({ id, name, services }) => (
         <div key={id} className="mt-5">
           <h3 className="mb-2 text-muted text-sm">{t(name)}</h3>

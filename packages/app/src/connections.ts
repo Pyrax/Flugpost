@@ -56,6 +56,17 @@ export function useServices(query: string) {
   }, [data, query])
 }
 
+/** Email needs a mail server. Only those who run the server can change that, so only they read about it. */
+export function useMailHint(): string | undefined {
+  const { data } = useData('connections.catalog')
+  const { data: me } = useData('accounts.me')
+  if (!data || me?.host !== 'server' || me.role === 'member') return undefined
+  if (data.connectors.some(({ id }) => id === 'email')) return undefined
+  return t(
+    'Email is missing here because this server has no mail server yet. Set SMTP_URL to add it.',
+  )
+}
+
 /** Tells in one line how a connection is doing. */
 export function stateOf({ sentAt, error, waiting, lost }: Connection): {
   text: string
