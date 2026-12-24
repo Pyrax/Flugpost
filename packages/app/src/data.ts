@@ -22,7 +22,7 @@ import { createContext, useContext, useEffect } from 'react'
 import { play } from './feedback.ts'
 import { t } from './language.ts'
 import { followChanges } from './pace.ts'
-import { during, toast } from './toast.ts'
+import { during, rememberUndo, toast } from './toast.ts'
 
 export const ClientContext = createContext<Client | undefined>(undefined)
 
@@ -309,13 +309,12 @@ export function useMarks() {
       play(bookmarked ? 'save' : 'done')
       if ((await run('articles.mark', { ids: [id], bookmarked })) === false)
         return patchArticles([id], { bookmarked: !bookmarked })
-      if (!bookmarked)
-        toast(t('Bookmark removed'), {
-          undo: () => {
-            patchArticles([id], { bookmarked: true })
-            void run('articles.mark', { ids: [id], bookmarked: true })
-          },
-        })
+      const undo = () => {
+        patchArticles([id], { bookmarked: !bookmarked })
+        void run('articles.mark', { ids: [id], bookmarked: !bookmarked })
+      }
+      if (bookmarked) rememberUndo(undo)
+      else toast(t('Bookmark removed'), { undo })
     },
   }
 }

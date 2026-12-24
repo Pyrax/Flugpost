@@ -347,7 +347,8 @@ async function aiTextStatements(
     },
     ...news.map((text) => ({
       sql: `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, content, content_model, content_prompt,
-      created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
+      content_is_start, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
+      content_is_start = CASE WHEN content IS NULL THEN excluded.content_is_start ELSE content_is_start END,
       content = coalesce(content, excluded.content), content_model = coalesce(content_model, excluded.content_model),
       content_prompt = coalesce(content_prompt, excluded.content_prompt)`,
       params: [
@@ -361,6 +362,7 @@ async function aiTextStatements(
         text.content,
         text.contentModel,
         text.contentPrompt,
+        Number(text.contentIsStart ?? false),
         text.createdAt,
       ],
     })),

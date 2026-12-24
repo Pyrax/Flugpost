@@ -9,6 +9,7 @@ import { chatCommandsOf } from './commands/chat.ts'
 import { connectionCommands } from './commands/connections.ts'
 import { deviceCommands } from './commands/device.ts'
 import { discoverCommands } from './commands/discover.ts'
+import { extraCommandsOf } from './commands/extras.ts'
 import { feedCommands } from './commands/feeds.ts'
 import { mailCommands } from './commands/mail.ts'
 import { packageCommands } from './commands/packages.ts'
@@ -63,6 +64,7 @@ export const commands = {
   ...syncCommands,
   ...accountCommands,
   ...pluginCommandsOf(registry),
+  ...extraCommandsOf(registry),
 }
 
 export type Commands = typeof commands

@@ -1,0 +1,217 @@
+{
+  "themes": [
+    {
+      "id": "altitude",
+      "name": "Altitude",
+      "about": "The view from a window seat: clouds by day, the Milky Way by night."
+    },
+    {
+      "id": "night-market",
+      "name": "Night market",
+      "about": "Neon signs over wet cobblestones. Pink is the city, cyan is the machine."
+    },
+    {
+      "id": "airship",
+      "name": "Airship",
+      "about": "A slow airship carries the top story over a giant city."
+    },
+    {
+      "id": "station",
+      "name": "Station",
+      "about": "A round window and a ring that shows the last 24 hours."
+    },
+    {
+      "id": "archive",
+      "name": "Archive",
+      "about": "An endless hall of lit photos. The further back, the older the news."
+    }
+  ],
+  "colors": [
+    {
+      "id": "high-contrast",
+      "name": "High contrast",
+      "about": "Black, white and strong lines, for tired eyes and bright sun."
+    },
+    {
+      "id": "paper",
+      "name": "Paper",
+      "about": "Warm paper and brown ink."
+    },
+    {
+      "id": "nord",
+      "name": "Nord",
+      "about": "Cool, quiet colors of the north."
+    },
+    {
+      "id": "dracula",
+      "name": "Dracula",
+      "about": "The dark classic of code editors, with its light version Alucard."
+    },
+    {
+      "id": "gruvbox",
+      "name": "Gruvbox",
+      "about": "Warm retro colors with soft contrast."
+    },
+    {
+      "id": "solarized",
+      "name": "Solarized",
+      "about": "The precise colors by Ethan Schoonover, made for long reading."
+    },
+    {
+      "id": "catppuccin",
+      "name": "Catppuccin",
+      "about": "Soft pastels: Latte by day, Mocha by night."
+    },
+    {
+      "id": "phosphor",
+      "name": "Phosphor",
+      "about": "A terminal from another decade: green on black, or ink on green paper."
+    }
+  ],
+  "plugins": [
+    {
+      "id": "my-software",
+      "name": "My software",
+      "about": "Shows which news are about software you use. Takes a list, an SBOM file, or everything from Dependency-Track.",
+      "shows": "on a page of its own, below articles",
+      "readsAllArticles": true,
+      "contacts": "Your Dependency-Track"
+    },
+    {
+      "id": "vulnerabilities",
+      "name": "Vulnerabilities",
+      "about": "Finds CVE numbers in your articles and shows how likely an attack is and whether it already happens.",
+      "shows": "on a page of its own, below articles",
+      "readsAllArticles": true,
+      "contacts": "api.first.org, www.cisa.gov, cveawg.mitre.org"
+    },
+    {
+      "id": "indicators",
+      "name": "Indicators",
+      "about": "Collects addresses, domains and file hashes from reports about attacks, ready to copy or save.",
+      "shows": "below articles"
+    },
+    {
+      "id": "releases",
+      "name": "Releases",
+      "about": "New versions of software from your feeds on one page, the big ones and security fixes marked.",
+      "shows": "on a page of its own",
+      "readsAllArticles": true
+    },
+    {
+      "id": "repositories",
+      "name": "Repositories",
+      "about": "Shows the GitHub projects an article links to: what they do, how alive they are, their license.",
+      "shows": "below articles",
+      "contacts": "api.github.com"
+    },
+    {
+      "id": "background",
+      "name": "Background",
+      "about": "Explains names in an article with Wikipedia, and shows what your feeds wrote about them before.",
+      "shows": "below articles",
+      "readsAllArticles": true,
+      "contacts": "*.wikipedia.org"
+    },
+    {
+      "id": "outlet",
+      "name": "Who writes this",
+      "about": "Shows who owns the outlet of an article, where it is based and since when it exists.",
+      "shows": "below articles",
+      "contacts": "www.wikidata.org"
+    },
+    {
+      "id": "studies",
+      "name": "Studies",
+      "about": "Finds the studies an article is based on, and says if one was withdrawn.",
+      "shows": "below articles",
+      "contacts": "api.crossref.org"
+    },
+    {
+      "id": "discussions",
+      "name": "Discussions",
+      "about": "Shows below an article where people talk about it on Hacker News, Lemmy and Lobsters.",
+      "shows": "below articles",
+      "contacts": "hn.algolia.com, lemmy.world, lobste.rs"
+    },
+    {
+      "id": "units",
+      "name": "Units",
+      "about": "Turns miles, Fahrenheit, pounds and gallons in an article into kilometres, Celsius and kilograms, or the other way round.",
+      "shows": "below articles"
+    },
+    {
+      "id": "dates",
+      "name": "Dates",
+      "about": "Finds dates that are still to come in an article and saves them for your calendar.",
+      "shows": "below articles"
+    },
+    {
+      "id": "web-archive",
+      "name": "Web archive",
+      "about": "Opens the saved copy of an article at the Internet Archive, or saves one there.",
+      "shows": "in the menu of an article",
+      "contacts": "archive.org"
+    },
+    {
+      "id": "reading-plan",
+      "name": "Reading plan",
+      "about": "Say how much time you have, and get unread articles that fit into it.",
+      "shows": "on a page of its own",
+      "readsAllArticles": true
+    },
+    {
+      "id": "first-reports",
+      "name": "Who was first",
+      "about": "For stories that several of your feeds report: who had them first, and how much later the others came.",
+      "shows": "on a page of its own",
+      "readsAllArticles": true
+    },
+    {
+      "id": "trends",
+      "name": "Trends",
+      "about": "A page with the words that fill the headlines of your feeds.",
+      "shows": "on a page of its own",
+      "readsAllArticles": true
+    },
+    {
+      "id": "rediscover",
+      "name": "Rediscover",
+      "about": "Five articles from the past: bookmarks you may have forgotten and stories you never opened.",
+      "shows": "on a page of its own",
+      "readsAllArticles": true
+    },
+    {
+      "id": "reading-calendar",
+      "name": "Reading calendar",
+      "about": "A year of reading at a glance: one square for each day.",
+      "shows": "on a page of its own"
+    },
+    {
+      "id": "review",
+      "name": "Weekly review",
+      "about": "What you bookmarked and noted this week as one Markdown page, to copy or save for Obsidian, Logseq or a newsletter.",
+      "shows": "on a page of its own",
+      "readsAllArticles": true
+    },
+    {
+      "id": "magazine",
+      "name": "Magazine",
+      "about": "Puts bookmarks or unread articles into one file for a Kindle, another e-reader or the printer.",
+      "shows": "on a page of its own",
+      "readsAllArticles": true
+    },
+    {
+      "id": "cite",
+      "name": "Cite",
+      "about": "Copies an article as a citation, a BibTeX entry or a Markdown link.",
+      "shows": "in the menu of an article"
+    },
+    {
+      "id": "blogroll",
+      "name": "Blogroll",
+      "about": "A list of the feeds you recommend, for your own site or for friends: HTML, Markdown or OPML.",
+      "shows": "on a page of its own"
+    }
+  ]
+}

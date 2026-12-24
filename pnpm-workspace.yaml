@@ -1,3 +1,7 @@
 packages:
   - packages/*
   - apps/*
+# Packages that want to run a program of their own while they are installed. pnpm asks for a yes or no to each.
+allowBuilds:
+  # Works without. It would only start a few milliseconds faster.
+  esbuild: false

@@ -25,7 +25,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { siteOffer } from '../app/arrivals.ts'
-import { navigate, pathOf } from '../app/router.ts'
+import { leavePage, navigate, pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import {
   Button,
@@ -324,7 +324,7 @@ export function FeedTools({ id }: { id: string }) {
         feed={feed}
         onEdit={() => setOpen('edit')}
         onLook={() => setOpen('look')}
-        onGone={() => navigate({ view: 'home' }, { replace: true })}
+        onGone={() => leavePage(id)}
       />
       {open === 'edit' && <EditFeed feed={feed} folders={data.folders} onClose={close} />}
       {open === 'look' && <NewAddress feed={feed} onClose={close} />}

@@ -14,7 +14,6 @@ import { t } from './language.ts'
 import { listenToArticle } from './speech.ts'
 import { store } from './store.ts'
 import { during, toast } from './toast.ts'
-import { translateRest } from './translation.ts'
 
 /** Opening an article marks it as read, also when someone moves on before it is on the screen. */
 export function useReadOnOpen(id: string) {
@@ -60,7 +59,6 @@ export async function loadWhole(
   if (byHand || !isRunning) remember(id, { isLoading: true, byHand })
   if (isRunning) return undefined
   const isAwaited = () => asked.get().get(id)?.byHand ?? false
-  const before = queries.getQueryData<Article>(['articles.get', { id }])
   try {
     const whole = await client.call('articles.loadFull', { id })
     queries.setQueryData(['articles.get', { id }], whole)
@@ -69,9 +67,6 @@ export async function loadWhole(
     const note = t('The website does not offer more text than the feed.')
     const isMissed = !whole.full && isAwaited()
     remember(id, isMissed ? { isLoading: false, byHand: true, note } : undefined)
-    // A translation from before an edit has a rest already, the one from that time.
-    const isOld = whole.change && whole.change.createdAt < (whole.editedAt ?? 0)
-    if (whole.full && !before?.full && !isOld) void translateRest(client, id)
     return whole
   } catch (error) {
     remember(id, { isLoading: false, byHand: isAwaited(), note: messageOf(error) })
@@ -191,7 +186,10 @@ export function useWholeArticle(article: Article): {
   const isKnown = Boolean(settings && feeds)
   const isWanted = isKnown && isAutomatic && Boolean(url) && more !== 'no' && !answer
   useEffect(() => {
-    if (isWanted) void loadWhole(client, id)
+    if (!isWanted) return
+    // An answer is there a moment before this article changes.
+    const now = queries.getQueryData<Article>(['articles.get', { id }])
+    if (!now?.full && now?.more !== 'no') void loadWhole(client, id)
   }, [isWanted, client, id])
 
   useRenewal(article)

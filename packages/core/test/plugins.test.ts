@@ -363,3 +363,40 @@ test('who reported first, and which versions came out', async () => {
   expect(releases).toContain('v27.0.0 Major version Node.js')
   expect(releases).not.toMatch(/rc|Talks/)
 })
+
+test('lists for an AI what every plugin is for and which ones are installed, but no key and no code', async () => {
+  const { client } = await setup()
+  const add = (id: string, change: object = {}, isOurs = true) =>
+    client.call('plugins.install', {
+      source: JSON.stringify({ ...manifestOf(id), ...change }),
+      isOurs,
+    })
+  await add('repositories')
+  await client.call('plugins.configure', { id: 'repositories', values: { token: 'top-secret' } })
+  await add('magazine')
+  await add('trends')
+  await client.call('plugins.enable', { id: 'trends', enabled: false })
+  // Somebody else can use the same id, and it is still not the one that comes with the app.
+  await add('cite', { name: 'My cite' }, false)
+  const theme = { id: 'dusk', name: 'Dusk', theme: { base: 'altitude' } }
+  await client.call('plugins.install', {
+    source: JSON.stringify({ flugpost: 1, version: '1', ...theme }),
+  })
+
+  const extras = await client.call('extras.list', {})
+  const stateOf = (id: string) => {
+    const { installed, page } = extras.plugins.find((plugin) => plugin.id === id) ?? {}
+    return [installed, page]
+  }
+  expect(extras.plugins.map(({ id }) => id)).toEqual(ids)
+  expect(stateOf('repositories')).toEqual(['yes', undefined])
+  expect(stateOf('magazine')).toEqual(['yes', 'plugin/magazine'])
+  expect(stateOf('trends')).toEqual(['yes, but switched off', undefined])
+  expect(stateOf('cite')).toEqual(['no', undefined])
+  expect(extras.pluginsFromElsewhere.map(({ name, shows }) => [name, shows])).toEqual([
+    ['My cite', 'in the menu of an article'],
+    ['Dusk', 'as a theme'],
+  ])
+  expect(extras.themes.at(-1)).toMatchObject({ id: 'dusk', name: 'Dusk' })
+  expect(JSON.stringify(extras)).not.toMatch(/top-secret|flugpost\.on/)
+})

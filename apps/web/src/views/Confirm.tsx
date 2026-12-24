@@ -1,0 +1,68 @@
+import { askText, useAskLines } from '@flugpost/app/asking'
+import { useAnswer } from '@flugpost/app/chat'
+import { t } from '@flugpost/app/language'
+import type { Pending } from '@flugpost/core'
+import { ShieldQuestion } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Button } from '../ui/index.tsx'
+
+/** The assistant wants to change or delete something and waits for a yes. */
+export function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
+  const say = useAnswer()
+  const [busy, setBusy] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  // Nothing goes on without an answer to this, so it has to be seen.
+  useEffect(() => {
+    void box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [])
+  const answer = async (yes: boolean) => {
+    setBusy(true)
+    await say(chatId, yes ? pending.map(({ callId }) => callId) : [])
+    setBusy(false)
+  }
+  return (
+    <div ref={box} className="grid scroll-m-4 gap-3 rounded-ui border border-accent p-4">
+      <p className="flex items-center gap-2 font-semibold">
+        <ShieldQuestion className="size-5 text-accent" /> {t('May I do this?')}
+      </p>
+      <ul className="grid gap-2 text-[0.9375rem]">
+        {pending.map((question) => (
+          <li key={question.callId}>
+            {askText(question)}
+            <InputView question={question} />
+          </li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <Button look="solid" small disabled={busy} onClick={() => void answer(true)}>
+          {t('Yes, do it')}
+        </Button>
+        <Button small disabled={busy} onClick={() => void answer(false)}>
+          {t('No')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function InputView({ question }: { question: Pending }) {
+  const { lines, more } = useAskLines(question)
+  if (lines.length === 0) return null
+  return (
+    <>
+      <dl className="mt-1 text-muted text-sm">
+        {lines.map(([name, value]) => (
+          <div key={name} className="flex gap-2">
+            <dt>{name}:</dt>
+            <dd className="min-w-0 break-words text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {more && (
+        <button type="button" className="link mt-1 text-sm" onClick={more}>
+          {t('Show everything')}
+        </button>
+      )}
+    </>
+  )
+}

@@ -6,12 +6,13 @@
   position: fixed;
   z-index: 60;
   inset: auto 0 calc(1.25rem + var(--inset-bottom)) 0;
-  /* One column, so that messages above each other have the same width. */
-  display: grid;
-  justify-content: center;
+  /* As wide as the widest message. A grid would do it too, but WebKit loses that one below the window. */
+  display: flex;
+  flex-direction: column;
   gap: 0.5rem;
-  width: auto;
-  height: max-content;
+  width: fit-content;
+  height: fit-content;
+  margin: 0 auto;
   padding: 0 0.75rem;
   overflow: visible;
   background: none;
@@ -96,6 +97,9 @@ body:has(.speech) .toasts {
 }
 [data-runs="false"] > .toast-time {
   display: none;
+}
+.toast:hover > .toast-time {
+  animation-play-state: paused;
 }
 @keyframes run-out {
   to {

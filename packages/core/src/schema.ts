@@ -176,6 +176,14 @@ export const migrations: string[][] = [
     'ALTER TABLE notices ADD COLUMN mails TEXT',
     'ALTER TABLE notices ADD COLUMN outside TEXT',
   ],
+  // The articles whose page is still to be asked for a picture or a teaser. Without it, every minute would go through
+  // all articles of two days, which is most of what a day may read on Cloudflare. The condition is that of `fillGaps`.
+  [
+    `CREATE INDEX articles_with_gaps ON articles (published_at)
+      WHERE looked_up = 0 AND (image_url IS NULL OR image_small = 1 OR excerpt = '')`,
+  ],
+  // AI had only what the feed sent when it wrote the content. The website may have more by now.
+  ['ALTER TABLE ai_texts ADD COLUMN content_is_start INTEGER NOT NULL DEFAULT 0'],
   [
     // Older texts of articles that were edited. Without a user, a feed or website brought it here. Else it came from
     // another device of this person, and has no text when the same one is here without a user. `back_at` is when the

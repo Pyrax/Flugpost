@@ -113,7 +113,7 @@ async function rewriteWhole(
   const { draft, keep, drop } = draftFor(context.userId, prompt, wish.title, wish.text)
   const takesTitle = wish.style === 'translate' && !wish.keepsTitle
   const show = () => follower?.onText(paragraphs([...draft.texts, draft.begun]))
-  const setTitle = (title = '') => {
+  const setTitle = (title: string) => {
     if (!takesTitle || draft.title !== undefined) return
     draft.title = newTitle(title, wish)
     keep()
@@ -150,6 +150,11 @@ async function rewriteWhole(
         return contentOf(text, before)
       }
       const more = finishedIn(text)
+      if (round === mostRounds) {
+        // What repeats itself is of no use for another model either.
+        draft.begun = undefined
+        keep()
+      }
       if (!more || round === mostRounds) throw new UserError(noUse)
       setText(goOn(before, more))
     }
@@ -173,13 +178,18 @@ async function rewriteWhole(
   }
 }
 
-const titleIn = (text: string) => (readJson(text) as { title?: string } | undefined)?.title
+function titleIn(text: string): string {
+  const title = (readJson(text) as { title?: unknown } | undefined)?.title
+  return typeof title === 'string' ? title : ''
+}
 
 /** The text of a finished answer, below what was there before. */
 function contentOf(text: string, before: string): string {
-  const answer = readJson(text) as { text?: string } | undefined
+  const answer = readJson(text) as { text?: unknown } | undefined
+  // Some models send a list of paragraphs.
+  const written = [answer?.text].flat().filter((part) => typeof part === 'string')
   // JSON without an end is no article.
-  const content = answer?.text?.trim() || (answer || isJson(text) ? '' : text.trim())
+  const content = written.join('\n\n').trim() || (answer || isJson(text) ? '' : text.trim())
   if (content) return goOn(before, content)
   // Nothing was missing.
   if (answer && before) return before
@@ -199,7 +209,7 @@ const restAfter = (before: string): Question['messages'] =>
         { role: 'assistant', text: JSON.stringify({ text: before }) },
         {
           role: 'user',
-          text: 'Your answer broke off there. Write only what is still missing of the article, in the same JSON. Do not repeat what is there. When nothing is missing, the text is empty.',
+          text: `Your answer broke off there. Your last finished paragraph was:\n\n${before.split('\n\n').at(-1)}\n\nWrite only what follows after it in the article, in the same JSON. Do not repeat what is there. When nothing is missing, the text is empty.`,
         },
       ]
     : []

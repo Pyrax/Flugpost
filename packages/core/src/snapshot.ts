@@ -123,6 +123,8 @@ const snapshotSchema = z.object({
       content: z.string().nullable(),
       contentModel: z.string().nullable(),
       contentPrompt: z.string().nullable(),
+      /** It covers what the feed sent, and the website may have more. */
+      contentIsStart: z.boolean().optional(),
       createdAt: stamp,
     }),
   ),
@@ -323,6 +325,7 @@ export async function takeSnapshot(
       content: row.content,
       contentModel: row.content_model,
       contentPrompt: row.content_prompt,
+      contentIsStart: row.content_is_start === 1,
       createdAt: row.created_at,
     })),
     summaries: summaries.map((row) => ({
