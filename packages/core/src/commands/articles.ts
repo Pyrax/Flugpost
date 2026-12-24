@@ -389,6 +389,11 @@ const loadFull = command({
     if (!mayOpen(article.url, feed?.url ?? ''))
       throw new UserError('This article links to an address on your own network.')
     const { host } = new URL(article.url)
+    // Its links lead to a page that finds the article with a script, often behind a question about cookies.
+    if (host === 'news.google.com')
+      throw new UserError(
+        'Google News only sends the headline. Open the article in the browser to read it.',
+      )
     const response = await context.http(article.url).catch((error) => {
       if (error instanceof UserError) throw error
       throw new UserError(`${host} could not be reached.`)

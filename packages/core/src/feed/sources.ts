@@ -51,7 +51,7 @@ export function addressInside({ inside }: FeedSource, page: string): string | un
 export function sourceOf(url: string): FeedSource | undefined {
   const { hostname, pathname } = new URL(url)
   const host = hostname.replace(/^www\./, '')
-  return pathname.length > 1 || /\.(substack|tumblr)\.com$/.test(host)
+  return pathname.length > 1 || /\.(substack\.com|tumblr\.com|t\.me)$/.test(host)
     ? sources.find((source) => source.host?.test(host))
     : undefined
 }

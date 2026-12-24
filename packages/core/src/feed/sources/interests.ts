@@ -1,4 +1,7 @@
-import { anything, encode, type FeedSource, json } from './types.ts'
+import { encode, type FeedSource, json } from './types.ts'
+
+const paper =
+  'https://export.arxiv.org/api/query?search_query=all:%22$1%22&sortBy=submittedDate&sortOrder=descending&max_results=40'
 
 /** Security, science and leisure. */
 export const interests: FeedSource[] = [
@@ -7,18 +10,19 @@ export const interests: FeedSource[] = [
     name: 'New vulnerabilities',
     isPopular: true,
     group: 'Security',
-    about: 'CVE entries by severity, or for one vendor or product',
-    label: 'critical, all, or a vendor',
-    example: 'critical',
+    about: 'High and critical CVE entries, or news about one vendor or product',
+    label: 'high, all, or a vendor',
+    example: 'high',
     rules: [
       [/^(?:critical|high)$/i, 'https://cvefeed.io/rssfeed/severity/high.xml'],
       [/^all$/i, 'https://cvefeed.io/rssfeed/latest.xml'],
       [
-        anything,
+        // A link is opened as it is, and there is no list for the lower severities.
+        /^(?!https?:\/\/|(?:medium|low)$)(.+)$/is,
         'https://news.google.com/rss/search?q=$1+(CVE+OR+vulnerability)&hl=en&gl=US&ceid=US:en',
       ],
     ],
-    note: 'The list comes from cvefeed.io, vendors from a search on Google News.',
+    note: 'The list comes from cvefeed.io and holds only the newest 25 entries, so some can be missed when many appear at once. Vendors come from a search on Google News.',
   },
   {
     id: 'mailing-lists',
@@ -30,10 +34,14 @@ export const interests: FeedSource[] = [
     host: /^seclists\.org$/,
     rules: [
       [/^full[ -]?disclosure$/i, 'https://seclists.org/rss/fulldisclosure.rss'],
-      [/^oss[ -]?sec(?:urity)?$/i, 'https://seclists.org/rss/oss-sec.rss'],
-      [/^nmap[ -]?(\w+)$/i, 'https://seclists.org/rss/nmap-$1.rss'],
+      [/^(?:oss|open source)[ -]?sec(?:urity)?$/i, 'https://seclists.org/rss/oss-sec.rss'],
+      [/^nmap[ -]?(dev|announce)/, 'https://seclists.org/rss/nmap-$1.rss'],
+      [/^pen(?:etration)?[ -]?test/, 'https://seclists.org/rss/pen-test.rss'],
+      [/^(daily|secure) (dave|coding)$/, 'https://seclists.org/rss/$1$2.rss'],
+      [/^(\w+) (\w+)$/, 'https://seclists.org/rss/$1-$2.rss'],
       [/^(?:.*seclists\.org\/)?([\w-]+)/, 'https://seclists.org/rss/$1.rss'],
     ],
+    prepare: (text) => text.toLowerCase(),
   },
 
   {
@@ -47,15 +55,16 @@ export const interests: FeedSource[] = [
     host: /^(www\.)?arxiv\.org$/,
     rules: [
       [
-        // A field such as cs.AI or quant-ph. Any other single word is a search.
-        /^(?:.*\/list\/)?((?:[a-z]+-)?[a-z]+\.[A-Za-z-]{2,}|cs|econ|eess|gr-qc|hep-(?:ex|lat|ph|th)|math|math-ph|nlin|nucl-(?:ex|th)|physics|q-bio|q-fin|quant-ph|stat|astro-ph|cond-mat)(?:\/.*)?$/,
+        // A field such as cs.AI or quant-ph, or several with a plus. Any other single word is a search.
+        /^(?:.*\/(?:list|archive|rss|atom)\/)?((?:(?:astro-ph|cond-mat|cs|econ|eess|math|nlin|physics|q-bio|q-fin|stat)(?:\.[A-Za-z-]{2,})?|gr-qc|hep-(?:ex|lat|ph|th)|math-ph|nucl-(?:ex|th)|quant-ph)(?:\+[a-z-]+(?:\.[A-Za-z-]{2,})?)*)(?:[/?#].*)?$/,
         'https://rss.arxiv.org/rss/$1',
       ],
-      [
-        anything,
-        'https://export.arxiv.org/api/query?search_query=all:%22$1%22&sortBy=submittedDate&sortOrder=descending&max_results=40',
-      ],
+      [/arxiv\.org\/search\b.*?[?&]query=(?:%22)?([^&#]+?)(?:%22)?(?:[&#]|$)/, paper],
+      // Links to a paper or a person are no search words.
+      [/^(?!https?:\/\/|(?:[\w-]+\.)?arxiv\.org(?:\/|$))(.+)$/s, paper],
     ],
+    // The search page writes spaces as plus signs.
+    prepare: (text) => (/arxiv\.org\/search\b/.test(text) ? text.replaceAll('+', ' ') : text),
   },
   {
     id: 'biorxiv',
@@ -64,11 +73,26 @@ export const interests: FeedSource[] = [
     about: 'New preprints in a field of biology or medicine',
     label: 'Field, with med: in front for medRxiv',
     example: 'neuroscience',
+    host: /(^|\.)(bio|med)rxiv\.org$/,
     rules: [
-      [/^med(?:rxiv)?:_*(.+)$/i, 'https://connect.medrxiv.org/medrxiv_xml.php?subject=$1'],
-      [anything, 'https://connect.biorxiv.org/biorxiv_xml.php?subject=$1'],
+      [
+        /medrxiv\.org\/(?:collection\/|.*[?&]subject=)([^/?#&]+)/,
+        'https://connect.medrxiv.org/medrxiv_xml.php?subject=$1',
+      ],
+      [
+        /biorxiv\.org\/(?:collection\/|.*[?&]subject=)([^/?#&]+)/,
+        'https://connect.biorxiv.org/biorxiv_xml.php?subject=$1',
+      ],
+      [/^med(?:rxiv)?:_*([^/]+)$/, 'https://connect.medrxiv.org/medrxiv_xml.php?subject=$1'],
+      [/^([^/]+)$/, 'https://connect.biorxiv.org/biorxiv_xml.php?subject=$1'],
     ],
-    prepare: (text) => text.toLowerCase().replace(/ /g, '_'),
+    // Several fields are joined with a plus, which means the same as a space in an address.
+    prepare: (text) =>
+      text
+        .toLowerCase()
+        .replace('hiv/aids', 'hiv_aids')
+        .replace(/[ -]+/g, '_')
+        .replace(/_*\+_*/g, ' '),
   },
 
   {
@@ -82,8 +106,16 @@ export const interests: FeedSource[] = [
     host: /^store\.steampowered\.com$/,
     async search(text, http) {
       const feed = (id: string | number) => `https://store.steampowered.com/feeds/news/app/${id}/`
-      const id = /\/app\/(\d+)/.exec(text)?.[1]
-      if (id) return [{ url: feed(id), title: 'Steam' }]
+      const id = /\/(?:app|games)\/(\d+)/.exec(text)?.[1]
+      if (id) {
+        // The title stays as the name of the feed. Steam sometimes answers under the number of another edition.
+        const found = await json<Record<string, { data?: { name?: string } }> | null>(
+          http,
+          `https://store.steampowered.com/api/appdetails?appids=${id}&filters=basic&l=english&cc=US`,
+        ).catch(() => null)
+        const name = Object.values(found ?? {})[0]?.data?.name
+        return [{ url: feed(id), title: name ?? `Steam ${id}` }]
+      }
       const { items } = await json<{ items?: { id: number; name: string }[] }>(
         http,
         `https://store.steampowered.com/api/storesearch/?l=english&cc=US&term=${encode(text)}`,
@@ -96,10 +128,15 @@ export const interests: FeedSource[] = [
     name: 'Letterboxd',
     group: 'Leisure',
     about: 'Films someone watched and reviewed',
-    label: 'Name',
+    label: 'Username or link',
     example: 'davidehrlich',
     host: /^letterboxd\.com$/,
-    rules: [[/^(?:.*letterboxd\.com\/)?@?(\w+)/, 'https://letterboxd.com/$1/rss/']],
+    rules: [
+      [
+        /^(?:(?:https?:\/\/)?(?:[\w-]+\.)?letterboxd\.com\/|@)?(\w+)(?:[/?#].*)?$/i,
+        'https://letterboxd.com/$1/rss/',
+      ],
+    ],
   },
   {
     id: 'flickr',
@@ -110,7 +147,7 @@ export const interests: FeedSource[] = [
     example: 'airship',
     rules: [
       [
-        /^#?([\w ,-]+)$/,
+        /^#?([^/]+)$/,
         'https://www.flickr.com/services/feeds/photos_public.gne?format=atom&tags=$1',
       ],
     ],
@@ -123,12 +160,22 @@ export const interests: FeedSource[] = [
     label: 'Symbols',
     example: 'AAPL, SAP.DE',
     rules: [
+      // Everything is in capitals here, also a pasted link.
+      [
+        /\/QUOTE\/([^/?#]+)/,
+        'https://feeds.finance.yahoo.com/rss/2.0/headline?s=$1&region=US&lang=en-US',
+      ],
       [
         /^([\w.^=-]+(?:[ ,]+[\w.^=-]+)*)$/,
         'https://feeds.finance.yahoo.com/rss/2.0/headline?s=$1&region=US&lang=en-US',
       ],
     ],
-    prepare: (text) => text.toUpperCase().replace(/[ ,]+/g, ','),
+    // Yahoo writes BRK.B as BRK-B. Its endings for other exchanges, such as .L or .DE, stay.
+    prepare: (text) =>
+      text
+        .toUpperCase()
+        .replace(/[ ,]+/g, ',')
+        .replace(/\.(?=[AB](?:,|$))/g, '-'),
     note: 'From Yahoo Finance.',
   },
 ]

@@ -60,7 +60,10 @@ export const articleId = (feed: string, guid: string) => hashId(`${feed}\n${guid
 
 /** Reads RSS, Atom, RDF and JSON Feed into one shape. Throws if the text is not a feed. */
 export function parseFeed(source: string, feedUrl: string, now = Date.now()): ParsedFeed {
-  const { format, feed } = parse(source.trimStart()) as { format: string; feed: Loose }
+  const { format, feed } = parse(withNews(source, feedUrl).trimStart()) as {
+    format: string
+    feed: Loose
+  }
   const isAtom = format === 'atom'
   const site = isAtom ? pickLink(feed.links) : (feed.link ?? feed.home_page_url)
   const siteUrl = safeUrl(site, feedUrl)
@@ -89,6 +92,31 @@ export function parseFeed(source: string, feedUrl: string, now = Date.now()): Pa
     ttl: typeof feed.ttl === 'number' ? feed.ttl : undefined,
     articles,
   }
+}
+
+/**
+ * Google Trends gives no ids, links every search to the feed itself, and keeps the news about it in tags of its own.
+ * Read as they are, all of them would be one empty article.
+ */
+function withNews(xml: string, feedUrl: string): string {
+  if (!feedUrl.startsWith('https://trends.google.com/')) return xml
+  return xml.replace(/<item>.*?<\/item>/gs, (item) => {
+    const all = (tag: string, text = item) =>
+      [...text.matchAll(new RegExp(`<${tag}>(.*?)</${tag}>`, 'gs'))].map(([, found = '']) => found)
+    const [title = ''] = all('title')
+    const [date = ''] = all('pubDate')
+    const [picture] = all('ht:picture')
+    const news = all('ht:news_item').flatMap((entry) => {
+      const [name] = all('ht:news_item_title', entry)
+      const [url] = all('ht:news_item_url', entry)
+      return name && url ? [{ name, url }] : []
+    })
+    const list = news.map(({ name, url }) => `<li><a href="${url}">${name}</a></li>`).join('')
+    return `<item><guid isPermaLink="false">${title} ${date}</guid><title>${title}</title><pubDate>${date}</pubDate>
+      ${news[0] ? `<link>${news[0].url}</link>` : ''}
+      ${picture ? `<enclosure url="${picture}" type="image/jpeg" length="0"/>` : ''}
+      <description>${escapeHtml(list && `<ul>${list}</ul>`)}</description></item>`
+  })
 }
 
 /** The program or package whose new versions a feed announces, from its address. */
@@ -152,7 +180,11 @@ const isIcon = (address = '', width: number) =>
 
 /** "Phys.org - latest science and technology news stories" is a name with an advertisement behind it. */
 export function shortTitle(title: string): string {
-  if (title.length <= 32) return title
+  // arXiv calls a search 'arXiv Query: search_query=all:"night trains"&id_list=&start=0&max_results=40'.
+  const words = /^arXiv Query: search_query=all:"?(.+?)"?&id_list=/i.exec(title)?.[1]
+  if (words) return `${words} · arXiv`
+  // What a feed of Hacker News is about stands behind its name.
+  if (title.length <= 32 || title.startsWith('Hacker News')) return title
   const [name = ''] = title.split(/\s+[|–—:·»\\-]\s+|:\s/)
   return name.length >= 3 ? name : title
 }
@@ -176,6 +208,12 @@ function pickImage(media: Loose[]): Picture | undefined {
   return bySize.find((entry) => width(entry) >= 600) ?? bySize.at(-1)
 }
 
+/** Bing News leads every link through a page of its own, with a number that is new at every visit. */
+const unwrapped = (url?: string) =>
+  url && /^https?:\/\/www\.bing\.com\/news\/apiclick\.aspx\?/i.test(url)
+    ? new URL(url).searchParams.get('url') || url
+    : url
+
 function fromRss(item: Loose): RawItem {
   const media = [
     ...(item.media?.contents ?? []),
@@ -183,7 +221,7 @@ function fromRss(item: Loose): RawItem {
   ]
   return {
     guid: item.guid?.value ?? item.rdf?.about,
-    url: item.link ?? (item.guid?.isPermaLink !== false ? item.guid?.value : undefined),
+    url: unwrapped(item.link) ?? (item.guid?.isPermaLink !== false ? item.guid?.value : undefined),
     title: item.title ?? item.dc?.titles?.[0],
     summary: item.description,
     content: item.content?.encoded,
@@ -214,7 +252,8 @@ function fromAtom(entry: Loose): RawItem {
       ? fromPlain(value.value ?? '')
       : value?.value
   return {
-    guid: entry.id,
+    // arXiv gives each revision of a paper an id of its own, such as 2005.14124v2.
+    guid: entry.id?.replace(/^(https?:\/\/arxiv\.org\/abs\/.+?)v\d+$/, '$1v1'),
     url: pickLink(entry.links),
     base: entry.xml?.base,
     title: text(entry.title),

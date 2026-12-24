@@ -154,6 +154,12 @@ export function parseContent(
           stack.push({ name, element: top() })
           return
         }
+        // WordPress sends each emoji as a picture and keeps the sign itself in its description.
+        if (tag === 'img' && attributes.alt && /\bwp-smiley\b/.test(attributes.class ?? '')) {
+          top().children.push(attributes.alt)
+          stack.push({ name, element: top() })
+          return
+        }
         const built = build(tag, attributes, baseUrl)
         const element = built?.src && !mayShow(built.src) ? undefined : built
         if (element) top().children.push(element)

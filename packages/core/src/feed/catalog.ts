@@ -107,7 +107,7 @@ export const catalog: CatalogFeed[] = [
       'https://seclists.org/rss/oss-sec.rss',
       'Where flaws in open source are announced first',
     ],
-    ['New CVEs', 'https://cvefeed.io/rssfeed/latest.xml', 'Every new entry, many each hour'],
+    ['New CVEs', 'https://cvefeed.io/rssfeed/latest.xml', 'The newest entries, many each hour'],
     [
       'Zero Day Initiative',
       'https://www.zerodayinitiative.com/rss/published/',
