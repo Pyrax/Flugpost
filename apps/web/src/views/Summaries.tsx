@@ -32,7 +32,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { isNarrow } from '../app/platform.ts'
-import { closeLayers, goBack, navigate, pathOf } from '../app/router.ts'
+import { cameBack, closeLayers, goBack, navigate, pathOf } from '../app/router.ts'
 import { canShare, useFiles } from '../reading/actions.ts'
 import { AiText } from '../reading/Content.tsx'
 import {
@@ -48,8 +48,14 @@ import {
 } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 
+/** What the list showed last. An article of a summary takes the place of this page, and the way back leads here. */
+let lastFilter: SummaryFilter = 'every'
+
 export function Summaries({ id }: { id?: string }) {
-  const [filter, setFilter] = useState<SummaryFilter>('every')
+  const [filter, setFilter] = useState(() => (cameBack() ? lastFilter : 'every'))
+  useEffect(() => {
+    lastFilter = filter
+  }, [filter])
   const [creating, setCreating] = useState(false)
   const trouble = useAiTrouble()
   const kind = filter === 'every' ? undefined : filter
