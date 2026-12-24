@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { translationFor } from '../ai/translate.ts'
 import { isOtherText } from '../content/edits.ts'
 import { extractArticle } from '../content/extract.ts'
 import { toHtml } from '../content/html.ts'
@@ -47,6 +48,8 @@ const loadFull = command({
       full: true,
       stale: false,
       more: 'no',
+      // More text tells its language better, and some feeds send none at all.
+      translateInto: (await translationFor(context, id))?.language,
     }
   },
 })

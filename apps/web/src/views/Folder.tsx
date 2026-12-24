@@ -55,6 +55,12 @@ export function AiOptions({
         placeholder={options.language || t('Never')}
         {...language}
       />
+      <Choice<string>
+        label={t('Translate whole articles')}
+        value={answerOf(value.articles)}
+        options={options.articles}
+        onChange={(next) => onChange({ articles: fromAnswer(next) })}
+      />
       <TextArea
         className="mt-3"
         label={t('Extra instructions')}

@@ -1,4 +1,4 @@
-import { UserError } from '../context.ts'
+import { type System, UserError } from '../context.ts'
 import type { Usage } from './usage.ts'
 
 export interface ToolCall {
@@ -91,6 +91,18 @@ const meanings: [status: number[], words: RegExp, text: string][] = [
   [[404], /^/, 'The AI service does not know this model or address.'],
   [[429], /^/, 'The AI service is busy or its free limit is reached. Try again later.'],
 ]
+
+export const brokenOff = 'The AI service broke off its answer. Try again.'
+
+/** Sends a question to a service, and tells in words when it does not get there. */
+export async function send({ host }: System, url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await host.fetch(url, init)
+  } catch (error) {
+    if (error instanceof UserError) throw error
+    throw new UserError('The AI service could not be reached.')
+  }
+}
 
 /** Tells in words what a refusal means. */
 export function problemOf(status: number, detail: string): UserError {
