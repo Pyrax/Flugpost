@@ -2,7 +2,7 @@ import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import type { HomeModel } from '@flugpost/app/home'
-import { dayName, plural, t } from '@flugpost/app/language'
+import { dayName, t } from '@flugpost/app/language'
 import { plainRow } from '@flugpost/app/settings'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import type { ArticleRow } from '@flugpost/core'
@@ -117,23 +117,6 @@ export function Briefing({ home, className }: { home: HomeModel; className?: str
         )}
       </p>
     </section>
-  )
-}
-
-/** The numbers of the day, one short line. */
-export function Counts({ home, className }: { home: HomeModel; className?: string }) {
-  const { counts } = home
-  if (!counts) return null
-  return (
-    <p className={cx('counts', className)}>
-      {home.news.since && (
-        <a href={pathOf({ view: 'unread' })}>{t('{n} unread', { n: counts.unread })}</a>
-      )}
-      {counts.readToday > 0 && <span>{t('{n} read today', { n: counts.readToday })}</span>}
-      <a href={pathOf({ view: 'feeds', id: 'statistics' })}>
-        {plural(counts.feedsToday, '{n} active feed', '{n} active feeds')}
-      </a>
-    </p>
   )
 }
 

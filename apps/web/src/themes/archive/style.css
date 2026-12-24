@@ -420,6 +420,11 @@
       --axis: 52%;
       --eye: 30%;
     }
+    /* The floor is behind the texts here, and its reflections take more memory than a phone gives. */
+    .mirror,
+    .shine {
+      display: none;
+    }
     .deck {
       grid-template: auto auto auto / minmax(0, 1fr);
       gap: 1.6rem;

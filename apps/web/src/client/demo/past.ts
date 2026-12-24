@@ -353,7 +353,7 @@ export const interest: Record<string, number> = {
   'meridian.example': 0.4,
   'nikko.example': 0.3,
   'tagwerk.example': 0.3,
-  'ledger.example': 0.1,
+  'ledger.example': 0.01,
   'kernelweekly.example': 0.9,
   'cluster-notes.example': 0.7,
   'patchwork.example': 0.6,
@@ -361,8 +361,28 @@ export const interest: Record<string, number> = {
   'orbitreport.example': 0,
 }
 
-/** Spread over the two weeks before the articles in content.ts. */
-export const pastItems = (host: string, lang: string): DemoItem[] =>
+const goods =
+  'Copper, Cocoa, Wheat, Cotton, Steel, Olive oil, Timber, Sugar, Tin, Aluminium, Oats, Wool, Rubber'.split(
+    ', ',
+  )
+
+/** What a business paper sends all day long. One feed like this fills the lists, and Statistics tells about it. */
+const ticker = Array.from({ length: 130 }, (_, index): DemoItem => {
+  const change = (((index * 37) % 29) + 1) / 10
+  return {
+    age: 40 + index * 3.7,
+    title: `${goods[index % goods.length]} closes ${change} percent ${index % 3 ? 'higher' : 'lower'}`,
+    text: [`Traders expected ${((index * 11) % 23) / 10} percent.`],
+  }
+})
+
+/** Spread over the weeks before the articles in content.ts. */
+export const pastItems = (host: string, lang: string): DemoItem[] => [
+  ...shortNews(host, lang),
+  ...(host === 'ledger.example' ? ticker : []),
+]
+
+const shortNews = (host: string, lang: string): DemoItem[] =>
   (past[host] ?? []).map(([title, text, aiTitle, aiText], index) => ({
     age: 38 + index * 37 + ((index * 7 + host.length * 5) % 19),
     title,

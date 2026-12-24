@@ -69,7 +69,7 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
   {
     about: /hardly|drop|unsubscribe/,
     run: { command: 'stats.reading', input: {} },
-    text: 'You opened nothing from **Ledger & Loom** and **Orbit Report** in the last 30 days, although each sent 11 articles. Your favorite is **Kernel Weekly**.\n\nStatistics under Feeds shows all numbers. You can unsubscribe there, or tell me to do it.',
+    text: 'Of the 141 articles that **Ledger & Loom** sent in the last 90 days, you opened 2. Your favorite is **Kernel Weekly**, with 8 of 10.\n\nStatistics under Feeds shows all numbers. You can unsubscribe there, or tell me to do it.',
   },
   {
     about: /astronomy|add a/,

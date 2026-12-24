@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { navigate } from '../../app/router.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Button, Photo } from '../../ui/index.tsx'
-import { Briefing, Counts, Latest, Story, storyPath, useCompare } from '../parts.tsx'
+import { Briefing, Latest, Story, storyPath, useCompare } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 const Scene = () => <div className="scene" aria-hidden="true" />
@@ -247,10 +247,11 @@ function Home({ home }: { home: HomeModel }) {
         </div>
       </div>
       <div className="hold">
-        <div className="hold-side">
-          <Briefing home={home} />
-          <Counts home={home} />
-        </div>
+        {home.briefing !== null && (
+          <div className="hold-side">
+            <Briefing home={home} />
+          </div>
+        )}
         <Latest home={home} articles={rest()} title={t('Latest')} />
       </div>
     </div>

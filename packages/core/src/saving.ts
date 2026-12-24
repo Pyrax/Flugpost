@@ -46,7 +46,7 @@ export function fileName(title: string): string {
   return (cut(name, 150).trim() || 'Untitled').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '$1_')
 }
 
-const isoDay = (time: number, timeZone: string) =>
+export const isoDay = (time: number, timeZone: string) =>
   new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone }).format(time)
 const tagName = (text: string) =>
   text

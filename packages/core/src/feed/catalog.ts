@@ -21,13 +21,18 @@ export interface CatalogFeed {
   topic: (typeof topics)[number]
   language: (typeof languages)[number]
   about: string
+  /** About how many articles it sends each day, when that is a lot. */
+  perDay?: number
 }
 
 const list = (
   topic: CatalogFeed['topic'],
   language: CatalogFeed['language'],
-  feeds: [title: string, url: string, about: string][],
-) => feeds.map(([title, url, about]): CatalogFeed => ({ title, url, topic, language, about }))
+  feeds: [title: string, url: string, about: string, perDay?: number][],
+) =>
+  feeds.map(
+    ([title, url, about, perDay]): CatalogFeed => ({ title, url, topic, language, about, perDay }),
+  )
 
 /** A hand-picked start. `pnpm check:catalog` visits every address, so dead feeds get noticed. */
 export const catalog: CatalogFeed[] = [
@@ -36,21 +41,28 @@ export const catalog: CatalogFeed[] = [
       'BBC News',
       'https://feeds.bbci.co.uk/news/world/rss.xml',
       'World news from the British public broadcaster',
+      20,
     ],
-    ['The Guardian', 'https://www.theguardian.com/world/rss', 'World news and analysis'],
+    ['The Guardian', 'https://www.theguardian.com/world/rss', 'World news and analysis', 30],
     ['NPR', 'https://feeds.npr.org/1004/rss.xml', 'World news from US public radio'],
     [
       'Al Jazeera',
       'https://www.aljazeera.com/xml/rss/all.xml',
       'News with a focus on the Middle East and the Global South',
+      50,
     ],
     ['Deutsche Welle', 'https://rss.dw.com/rdf/rss-en-all', 'German view of the world, in English'],
-    ['France 24', 'https://www.france24.com/en/rss', 'International news from Paris'],
+    ['France 24', 'https://www.france24.com/en/rss', 'International news from Paris', 30],
   ]),
   ...list('World', 'de', [
-    ['tagesschau', 'https://www.tagesschau.de/index~rss2.xml', 'Nachrichten der ARD'],
-    ['ZEIT ONLINE', 'https://newsfeed.zeit.de/index', 'Nachrichten, Hintergründe und Debatten'],
-    ['DER SPIEGEL', 'https://www.spiegel.de/schlagzeilen/index.rss', 'Schlagzeilen'],
+    ['tagesschau', 'https://www.tagesschau.de/index~rss2.xml', 'Nachrichten der ARD', 50],
+    [
+      'ZEIT ONLINE',
+      'https://newsfeed.zeit.de/index',
+      'Nachrichten, Hintergründe und Debatten',
+      150,
+    ],
+    ['DER SPIEGEL', 'https://www.spiegel.de/schlagzeilen/index.rss', 'Schlagzeilen', 50],
     [
       'Deutschlandfunk',
       'https://www.deutschlandfunk.de/nachrichten-100.rss',
@@ -60,10 +72,10 @@ export const catalog: CatalogFeed[] = [
   ]),
   ...list('World', 'fr', [
     ['Le Monde', 'https://www.lemonde.fr/rss/une.xml', "À la une de l'actualité"],
-    ['France Info', 'https://www.franceinfo.fr/titres.rss', "L'actualité en continu"],
+    ['France Info', 'https://www.franceinfo.fr/titres.rss', "L'actualité en continu", 30],
   ]),
   ...list('World', 'es', [
-    ['El País', 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada', 'Portada'],
+    ['El País', 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada', 'Portada', 80],
     ['BBC Mundo', 'https://feeds.bbci.co.uk/mundo/rss.xml', 'Noticias de la BBC en español'],
   ]),
   ...list('Technology', 'en', [
@@ -75,8 +87,8 @@ export const catalog: CatalogFeed[] = [
     ['MIT Technology Review', 'https://www.technologyreview.com/feed/', 'New technology explained'],
   ]),
   ...list('Technology', 'de', [
-    ['heise online', 'https://www.heise.de/rss/heise-atom.xml', 'IT-Nachrichten'],
-    ['Golem.de', 'https://rss.golem.de/rss.php?feed=ATOM1.0', 'IT-News für Profis'],
+    ['heise online', 'https://www.heise.de/rss/heise-atom.xml', 'IT-Nachrichten', 30],
+    ['Golem.de', 'https://rss.golem.de/rss.php?feed=ATOM1.0', 'IT-News für Profis', 30],
     ['netzpolitik.org', 'https://netzpolitik.org/feed/', 'Digitale Freiheitsrechte'],
     ['t3n', 'https://t3n.de/rss.xml', 'Digitale Wirtschaft'],
   ]),
@@ -107,7 +119,7 @@ export const catalog: CatalogFeed[] = [
       'https://seclists.org/rss/oss-sec.rss',
       'Where flaws in open source are announced first',
     ],
-    ['New CVEs', 'https://cvefeed.io/rssfeed/latest.xml', 'The newest entries, many each hour'],
+    ['New CVEs', 'https://cvefeed.io/rssfeed/latest.xml', 'The newest entries', 150],
     [
       'Zero Day Initiative',
       'https://www.zerodayinitiative.com/rss/published/',
@@ -190,7 +202,7 @@ export const catalog: CatalogFeed[] = [
     ],
     ['Nature', 'https://www.nature.com/nature.rss', 'Research and news'],
     ['New Scientist', 'https://www.newscientist.com/feed/', 'Science news'],
-    ['Phys.org', 'https://phys.org/rss-feed/', 'New research every day'],
+    ['Phys.org', 'https://phys.org/rss-feed/', 'New research every day', 30],
   ]),
   ...list('Science', 'de', [
     [
@@ -218,6 +230,7 @@ export const catalog: CatalogFeed[] = [
       'Handelsblatt',
       'https://feeds.cms.handelsblatt.com/schlagzeilen',
       'Schlagzeilen aus der Wirtschaft',
+      50,
     ],
     ['manager magazin', 'https://www.manager-magazin.de/news/index.rss', 'Unternehmen und Köpfe'],
   ]),
@@ -266,7 +279,7 @@ export const catalog: CatalogFeed[] = [
     ],
   ]),
   ...list('Sport', 'en', [
-    ['BBC Sport', 'https://feeds.bbci.co.uk/sport/rss.xml', 'All sports'],
+    ['BBC Sport', 'https://feeds.bbci.co.uk/sport/rss.xml', 'All sports', 30],
     [
       'The Guardian Football',
       'https://www.theguardian.com/football/rss',

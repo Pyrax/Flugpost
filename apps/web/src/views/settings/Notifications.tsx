@@ -12,12 +12,13 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import type { Settings } from '@flugpost/core'
 import { useEffect, useState } from 'react'
+import { askToNotify } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
 import { Button, Choice, cx, Switch } from '../../ui/index.tsx'
 import { ConnectService, Services } from './Connections.tsx'
 import { Section } from './parts.tsx'
-import { askToNotify, Rules } from './Rules.tsx'
+import { Rules } from './Rules.tsx'
 
 type Channel = Settings['notifications']['channels'][number]
 

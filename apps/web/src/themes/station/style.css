@@ -243,11 +243,13 @@
     padding: 3rem 0 5rem;
     border-top: 1px solid var(--line);
   }
+  /* Without a briefing there is nothing beside the list. */
+  .hold:not(:has(.hold-side)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .hold-side {
     position: sticky;
     top: 2rem;
-    display: grid;
-    gap: 1.6rem;
   }
 
   /* Lists and articles */

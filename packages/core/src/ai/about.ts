@@ -49,7 +49,11 @@ const mainPages: Page[] = [
       .map(({ name }) => name)
       .join(', ')}. YouTube takes the @name or a link.`,
   ],
-  ['feeds/statistics', 'Statistics', 'what the person reads, and which feeds they never open.'],
+  [
+    'feeds/statistics',
+    'Statistics',
+    'how much each feed sends and how much of it the person opens. After two weeks it names feeds that fill the lists and are opened less than once a week, with **Keep** and **Unsubscribe**, and small ones that are mostly opened, with **Alert me**.',
+  ],
   ['search', 'Search', `titles, texts and outlets. ${searchHelp}`],
 ]
 
@@ -148,7 +152,7 @@ ${pagesOf(surroundings)
   .join('\n')}
 
 On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts. The icons at the top right are the search, you (speech bubble) and the settings (gear). At the top of this chat, the clock opens **Earlier chats**.
-Above a list are **Mark all as read** and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is there too, on a phone by pulling the page down.
+Above a list are **Mark all as read** (when much of it is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is there too, on a phone by pulling the page down.
 An open article has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article**, **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and **Use the original title**.
 With a finger, on Home and in lists, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu.${surroundings.host.kind === 'desktop' ? ' The right mouse button opens the same menu.' : ''} On a keyboard, ? shows all keys, such as j and k for the next and the previous article.
 
