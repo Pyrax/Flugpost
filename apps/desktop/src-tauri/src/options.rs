@@ -6,6 +6,7 @@ use std::{
     path::PathBuf,
     sync::{Mutex, MutexGuard},
 };
+use tauri::window::Color;
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -15,6 +16,9 @@ pub struct Values {
     pub folders: Vec<String>,
     /// How large everything in the window is, as in a browser.
     pub zoom: f64,
+    /// The look of the person. The window has it before the page is there.
+    pub is_dark: Option<bool>,
+    pub ground: Option<Color>,
 }
 
 impl Default for Values {
@@ -23,6 +27,8 @@ impl Default for Values {
             background: false,
             folders: Vec::new(),
             zoom: 1.0,
+            is_dark: None,
+            ground: None,
         }
     }
 }

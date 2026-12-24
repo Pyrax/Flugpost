@@ -281,7 +281,10 @@ function Note({ article }: { article: Article }) {
   const save = () => {
     noteEditor.set(undefined)
     // The keys j, k and s work again without a click.
-    requestAnimationFrame(() => editButton.current?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => {
+      const next = editButton.current ?? document.querySelector<HTMLElement>('.reader')
+      next?.focus({ preventScroll: true })
+    })
   }
   return (
     <section className="note">

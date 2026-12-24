@@ -2,6 +2,7 @@ import { useClient, useData, useRun } from '@flugpost/app/data'
 import { imported, readExport } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
 import { about, useSettings } from '@flugpost/app/settings'
+import { canListen } from '@flugpost/app/speech'
 import { during, toast } from '@flugpost/app/toast'
 import { FolderOpen, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -411,7 +412,10 @@ const windowShortcuts: typeof shortcuts = [
 
 export const Shortcuts = () => (
   <dl className="grid gap-x-10 gap-y-2.5 sm:grid-cols-2">
-    {[...shortcuts, ...(platform().computer ? windowShortcuts : [])].map(([keys, text]) => (
+    {[
+      ...shortcuts.filter(([[key]]) => key !== 'l' || canListen()),
+      ...(platform().computer ? windowShortcuts : []),
+    ].map(([keys, text]) => (
       <div key={text} className="flex items-center justify-between gap-4">
         <dt>{t(text)}</dt>
         <dd className="flex gap-1">

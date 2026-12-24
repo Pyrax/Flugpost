@@ -132,6 +132,10 @@ export function ActionList({
       aria-label={label}
       className="menu"
       onClose={onClose}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        if (event.target === event.currentTarget) onClose()
+      }}
       onClick={(event) => {
         // A click that nothing inside has taken happened beside the menu.
         if (event.target === event.currentTarget) onClose()

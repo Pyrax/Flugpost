@@ -12,6 +12,8 @@ mod network;
 mod options;
 #[cfg(desktop)]
 mod programs;
+#[cfg(desktop)]
+mod voice;
 
 #[cfg(desktop)]
 pub use computer::run;

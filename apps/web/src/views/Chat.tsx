@@ -104,7 +104,7 @@ function Chat({ page }: { page?: boolean }) {
           >
             <span className="block text-muted">{t('About')}</span>
             <span
-              className="outside block font-semibold"
+              className="outside wrap-anywhere block font-semibold"
               lang={langOf(article, 'title')}
               dir="auto"
             >

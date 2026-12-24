@@ -51,6 +51,9 @@
   background: color-mix(in oklab, var(--raised) 86%, var(--ink));
 }
 
+:root[data-pointer] :is(button, a):focus-visible {
+  outline: none;
+}
 /* The focus goes there for the keys that scroll, see app/keys.ts. */
 :is(.home, .page, .pane-scroll:not(.reader)):focus-visible {
   outline: none;

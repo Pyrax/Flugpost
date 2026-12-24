@@ -1,4 +1,7 @@
+import { messageOf } from '@flugpost/app/data'
 import { earlyClient } from '@flugpost/app/front'
+import { setVoice, type Voice } from '@flugpost/app/speech'
+import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import { type InvokeArgs, type InvokeOptions, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -7,6 +10,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { platform, setPlatform } from '../app/platform.ts'
 import { readRoute } from '../app/router.ts'
 import { shell } from '../app/shell.ts'
+import { look, mode } from '../app/theme.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
 import { onWork, report, startPhone } from './phone.ts'
@@ -57,6 +61,60 @@ const isDrawn = () =>
     setTimeout(done, 1000)
   })
 
+/** Whether this computer cannot show any notifications. */
+let isSilent = false
+
+/** What every browser does for the page in it, and a bare window does not. */
+function startWindow(): void {
+  // Its menu has nothing for an app, except for fields, texts and pictures. Links have their own, see LinkMenu.tsx.
+  addEventListener('contextmenu', (event) => {
+    const useful = 'input, textarea, .reader img'
+    const isUseful = event.target instanceof Element && event.target.closest(useful)
+    if (!isUseful && !getSelection()?.toString()) event.preventDefault()
+  })
+  if (navigator.userAgent.includes('Linux'))
+    addEventListener('keydown', (event) => {
+      const { target, ctrlKey, shiftKey, altKey } = event
+      const key = event.key.toLowerCase()
+      const isRedo = key === 'y' || (key === 'z' && shiftKey)
+      if (!ctrlKey || altKey || (key !== 'z' && !isRedo)) return
+      if (!(target instanceof Element && target.matches('input, textarea'))) return
+      event.preventDefault()
+      document.execCommand(isRedo ? 'redo' : 'undo')
+    })
+  // WebKit frames what a menu gives the focus back to, also for someone who only uses the mouse.
+  const root = document.documentElement
+  addEventListener('pointerdown', () => root.toggleAttribute('data-pointer', true), true)
+  addEventListener('keydown', () => root.removeAttribute('data-pointer'), true)
+
+  const tellLook = () => {
+    const isDark = look.get().mode === 'system' ? null : mode.get() === 'dark'
+    const ground = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+    void invoke('set_look', { isDark, ground }).catch(() => {})
+  }
+  look.subscribe(tellLook)
+  mode.subscribe(tellLook)
+  tellLook()
+
+  void invoke<boolean>('can_speak').then((canSpeak) => {
+    if (canSpeak) setVoice(voice)
+  })
+}
+
+/** Speech-dispatcher calls the usual speed 0. With 60 its voice eSpeak is twice as fast. */
+const voice: Voice = {
+  async say(text, lang = navigator.language, rate) {
+    await silent
+    const steps = Math.round((rate - 1) * (rate > 1 ? 60 : 190))
+    return invoke('speak', { text, lang: lang.split('-')[0], rate: steps })
+  },
+  stop() {
+    silent = invoke('stop_speaking')
+  },
+}
+/** The next text waits for the end of the last one. Otherwise it could be stopped instead. */
+let silent: Promise<unknown> = Promise.resolve()
+
 /**
  * What a browser cannot do goes through the commands of the app. The window begins with what Home showed last, and the
  * engine starts right after that.
@@ -69,7 +127,12 @@ export async function startDesktop(): Promise<Client> {
       pickFolder: async (title) =>
         (await invoke<string | null>('pick_folder', { title })) ?? undefined,
       openLink,
-      notify: ({ title, body }, path) => void invoke('notify', { title, body, path }),
+      notify: ({ title, body }, path) =>
+        void invoke('notify', { title, body, path }).catch((error) => {
+          // Once is enough to know why nothing arrives.
+          if (!isSilent) toast(messageOf(error), { tone: 'error' })
+          isSilent = true
+        }),
       mayNotify: async () => true,
       noticeState: () => 'yes',
       computer: {
@@ -81,30 +144,20 @@ export async function startDesktop(): Promise<Client> {
       files: { save: (name, content) => invoke('save_file', { name, content }) },
     })
 
-  // The buttons on the side of a mouse, which every browser knows.
-  if (!isPhone)
-    addEventListener('mouseup', ({ button }) => {
-      if (button === 3) history.back()
-      if (button === 4) history.forward()
-    })
-
-  // The menu of a browser has nothing for an app, except for a text and the address of a website.
-  if (!isPhone)
-    addEventListener('contextmenu', (event) => {
-      const isUseful =
-        event.target instanceof Element && event.target.closest('input, textarea, a[href^="http"]')
-      if (!isUseful && !getSelection()?.toString()) event.preventDefault()
-    })
+  if (!isPhone) startWindow()
 
   // Links to websites open in the browser of the person, never inside this window.
-  addEventListener('click', (event) => {
+  const onLink = (event: MouseEvent) => {
+    if (event.button > 1) return
     const link = (event.target as Element | null)?.closest?.('a[href]')
     if (!(link instanceof HTMLAnchorElement)) return
     // All places of the app are on this one page. An article could name another file of the app, such as plugin.html.
     if (link.href.split('#')[0] === location.href.split('#')[0]) return
     event.preventDefault()
     openLink(link.href)
-  })
+  }
+  addEventListener('click', onLink)
+  addEventListener('auxclick', onLink)
   window.open = (address) => {
     openLink(String(address))
     return null
