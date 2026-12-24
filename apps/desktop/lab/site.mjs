@@ -35,7 +35,11 @@ const papers = {
     name: 'Slow Post',
     lang: 'en',
     wait: 14_000,
-    list: [['CVE-2026-7777 stops the cranes', 'The harbour waits for an update.', 0]],
+    // The second one goes when someone asks for "/one".
+    list: [
+      ['CVE-2026-7777 stops the cranes', 'The harbour waits for an update.', 0],
+      ['Libraries close their old catalogue after CVE-2026-8888', 'Readers ask at the desk.', 0],
+    ],
   },
   8082: {
     name: 'Harbour Times',
@@ -100,6 +104,7 @@ for (const [port, { name, lang, list, wait = 0 }] of Object.entries(papers))
         `<!doctype html><html lang="${lang}"><head><title>${esc(title)} | ${name}</title><meta property="og:title" content="${esc(title)}"></head><body><nav><a href="/">Start</a></nav><article><h1>${esc(title)}</h1><p class="byline">Von Jörg Müßig</p>${Array.from({ length: 9 }, (_, i) => `${i === 3 ? `<figure><img src="/photo/${files[0]}" width="1200" height="800"><figcaption>The harbour in the morning</figcaption></figure>` : i === 7 ? `<p><img src="/photo/${files[1]}"></p>` : ''}<p>${port === '8082' && i === 0 ? 'Early in the morning everything was still quiet.' : text} Absatz ${i + 1}: Die Fähre fährt über die Förde, so heißt es, und die Leute an den Häfen warten geduldig, während der Wind stärker wird und die Wellen höher schlagen. ${cafe}.</p>`).join('')}</article></body></html>`,
       )
     }
+    if (req.url === '/one') return send('text/plain', String(list.splice(1).length))
     if (req.url === '/')
       return send(
         'text/html; charset=utf-8',

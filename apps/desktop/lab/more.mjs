@@ -265,6 +265,34 @@ await step('looks for news while Android keeps the app', async () => {
   check(kept && kept === shell(`pidof ${app}`), 'Android did not keep the app')
   check(isTold(), `nothing was told after ${seconds} seconds`)
 })
+/** Android 17 does not always show its test tools what lies there. */
+const pressNote = async (title) => {
+  for (let attempt = 1; ; attempt++) {
+    shell('cmd statusbar collapse')
+    await sleep(1000)
+    shell('cmd statusbar expand-notifications')
+    await sleep(2500)
+    const words = new RegExp(title.replace(/[^\p{L}\d ]/gu, '.').slice(0, 25), 'u')
+    const isPressed = await press(words, 3).then(
+      () => true,
+      () => false,
+    )
+    if (isPressed) break
+    check(attempt < 5, `Android does not show "${title}"`)
+  }
+  await sleep(4000)
+}
+await step('a tap on several alerts opens all of them', async () => {
+  check(shownNotes().length === 3, 'two alerts and their bundle')
+  shell('cmd statusbar expand-notifications')
+  await snap('b0-bundle', 2500)
+  await pressNote('CVE-2026-7777 stops')
+  await connect()
+  const place = await until(() => location.hash.startsWith('#/alerts') && location.hash)
+  await snap('b0-alerts', 2500)
+  check(place === '#/alerts', place)
+  log('left', shownNotes())
+})
 await step('looks for news while the app is closed', async () => {
   shell(`am force-stop ${app}`)
   shell(`am start -W -n ${main}`)
@@ -273,6 +301,7 @@ await step('looks for news while the app is closed', async () => {
   await sleep(4000)
   // A new database, so that there is something to tell about.
   fill('kill', slow)
+  log('fewer', await (await fetch('http://localhost:8083/one')).text())
   forget()
   log('closed', shell(`pidof ${app}`) || 'yes', shownNotes())
   adb(['logcat', '-c'])
@@ -290,24 +319,7 @@ await step('looks for news while the app is closed', async () => {
   check(isTold(), `nothing was told after ${seconds} seconds`)
 })
 await step('that notification opens its article', async () => {
-  const title = shownNotes().find((title) => title && title !== 'Flugpost') ?? 'nothing'
-  // Android 17 does not always show its test tools what lies there.
-  for (let attempt = 1; ; attempt++) {
-    shell('cmd statusbar collapse')
-    await sleep(1000)
-    shell('cmd statusbar expand-notifications')
-    await sleep(2500)
-    const isPressed = await press(
-      new RegExp(title.replace(/[^\p{L}\d ]/gu, '.').slice(0, 25), 'u'),
-      3,
-    ).then(
-      () => true,
-      () => false,
-    )
-    if (isPressed) break
-    check(attempt < 5, `Android does not show "${title}"`)
-  }
-  await sleep(4000)
+  await pressNote(shownNotes().find((title) => title && title !== 'Flugpost') ?? 'nothing')
   await connect()
   await until(() => Boolean(document.querySelector('.reader-text')))
   log(await ask(() => location.hash))
