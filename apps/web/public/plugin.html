@@ -65,7 +65,8 @@
         // them again, but nothing runs there without the word that only this script knows.
         for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection'])
           if (name in window) Object.defineProperty(window, name, { value: undefined })
-        const word = crypto.randomUUID()
+        // crypto.randomUUID() is missing where a server at home is opened without HTTPS.
+        const word = crypto.getRandomValues(new Uint32Array(4)).join('')
         const setNonce = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'nonce').set
         for (const kind of [HTMLElement, SVGElement, window.MathMLElement]) delete kind?.prototype.nonce
 

@@ -31,9 +31,7 @@ export interface AppOptions {
   /** The public key for push notifications. */
   pushKey?: string
   /** The address of the visitor, to slow down guessing of passwords. */
-  addressOf?: (c: Context) => string
-  /** Whether this process lives long enough to report changes as they happen. */
-  live?: boolean
+  addressOf: (c: Context) => string
 }
 
 type Env = { Variables: { session: Session; token: string } }
@@ -65,14 +63,12 @@ const deviceName = (agent = '') => {
 }
 
 async function fields(c: Context) {
-  const body = await c.req
-    .json<Record<string, unknown>>()
-    .catch(() => ({}) as Record<string, unknown>)
+  const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>
   const text = (name: string) => String(body[name] ?? '').slice(0, 400)
   return { name: text('name'), password: text('password'), code: text('code') }
 }
 
-export function createApp({ engine, setupCode, pushKey, addressOf, live = true }: AppOptions) {
+export function createApp({ engine, setupCode, pushKey, addressOf }: AppOptions) {
   const { system } = engine
   const app = new Hono<Env>()
   // An office shares one address, so wrong passwords count for each name, and only many of them for the address.
@@ -112,7 +108,7 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
 
   /** Only wrong answers count. The limit for the name comes with the address, so nobody locks out someone else. */
   const guard = (c: Context, name: string) => {
-    const visitor = addressOf?.(c) ?? 'all'
+    const visitor = addressOf(c)
     const both = `${visitor} ${name.trim().toLowerCase()}`
     const isFree = visitors.take(visitor)
     if (!isFree || !guesses.take(both)) {
@@ -149,13 +145,12 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
       },
     })
 
-  const door = new Hono<Env>()
-  door.on('POST', ['/setup', '/login', '/invite', '/invited', '/logout'], sizeLimit(20_000))
-  door.use(async (c, next) => {
+  const door = ['setup', 'login', 'invite', 'invited', 'logout'].map((name) => `/api/${name}`)
+  app.on('POST', door, sizeLimit(20_000), async (c, next) => {
     if (!isOwnPage(c)) throw new UserError('This came from another website.', 403)
     await next()
   })
-  door.post('/setup', async (c) => {
+  app.post('/api/setup', async (c) => {
     const { passed } = guard(c, 'setup')
     const { name, password, code } = await fields(c)
     if (await hasUsers(system)) throw new UserError('This server already has an account.', 403)
@@ -164,7 +159,7 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     passed()
     return signIn(c, await createUser(system, { name, password, role: 'owner' }))
   })
-  door.post('/login', async (c) => {
+  app.post('/api/login', async (c) => {
     const { name, password } = await fields(c)
     const { passed, failed } = guard(c, name)
     const userId = await login(system, name, password)
@@ -182,11 +177,11 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     return session
   }
   /** Whom a link is for, before they choose their password. Nobody guesses 256 bits, so tries are not counted. */
-  door.post('/invited', async (c) => {
+  app.post('/api/invited', async (c) => {
     const { userId, name } = await readInvitation((await fields(c)).code)
     return c.json({ name, isReset: await hasPassword(system, userId) })
   })
-  door.post('/invite', async (c) => {
+  app.post('/api/invite', async (c) => {
     const { code, password } = await fields(c)
     const session = await readInvitation(code)
     // Whoever needs a new password may have lost a phone too, so its key ends as well.
@@ -194,13 +189,12 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
     await endSession(system, code)
     return signIn(c, session.userId)
   })
-  door.post('/logout', async (c) => {
+  app.post('/api/logout', async (c) => {
     const token = getCookie(c, cookie)
     if (token) await endSession(system, token)
     deleteCookie(c, cookie, { path: '/' })
     return c.json({})
   })
-  app.route('/api', door)
 
   /** For apps, which have no page of their own here. */
   app.post('/api/pair', sizeLimit(20_000), async (c) => {
@@ -237,8 +231,6 @@ export function createApp({ engine, setupCode, pushKey, addressOf, live = true }
   })
 
   app.get('/api/events', signedIn, (c) => {
-    // An empty answer with 204 tells the browser not to ask again.
-    if (!live) return c.body(null, 204)
     const { userId } = c.get('session')
     const token = c.get('token')
     return streamSSE(c, async (stream) => {

@@ -128,7 +128,7 @@ export const automation = inGroup({ group: 'more', suggests }, [
         tags: item.tags.join(', '),
         date: new Date(item.publishedAt ?? context.now()).toISOString(),
       }
-      const [type, content] = contentOf(body, words, item.tags)
+      const [type, content] = contentOf(body, method === 'GET' ? {} : words, item.tags)
       const headers = linesOf(header).map((line) => {
         const colon = line.indexOf(':')
         return [line.slice(0, colon), line.slice(colon + 1).trim()]

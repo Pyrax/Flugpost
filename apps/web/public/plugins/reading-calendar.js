@@ -4,7 +4,7 @@ const day = 86_400_000
 flugpost.on('page', async () => {
   const { daily } = await flugpost.call('stats.reading', { days: 365 })
   // The answer counts days backwards from today.
-  const read = new Map(daily.map(({ day, opened, seconds }) => [day, { opened, seconds }]))
+  const read = new Map(daily.map(({ day, opened }) => [day, opened]))
   const most = Math.max(1, ...daily.map(({ opened }) => opened))
   const today = new Date()
   const weekday = (today.getDay() + 6) % 7
@@ -45,7 +45,7 @@ flugpost.on('page', async () => {
     <div class="scroll"><div class="year">
       ${months.map(({ date, column }) => html`<span style="grid-column: ${column}">${date.toLocaleDateString(undefined, { month: 'short' })}</span>`)}
       ${cells.map((back, index) => {
-        const opened = read.get(back)?.opened ?? 0
+        const opened = read.get(back) ?? 0
         const part = opened === 0 ? 0 : 25 + Math.round((opened / most) * 75)
         const date = new Date(Date.now() - back * day).toLocaleDateString()
         return html`<i title="${date}: ${opened}" style="--part: ${part}%; grid-column: ${Math.floor(index / 7) + 1}; grid-row: ${(index % 7) + 2}"></i>`

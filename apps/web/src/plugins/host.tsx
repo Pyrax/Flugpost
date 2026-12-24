@@ -13,7 +13,7 @@ const addressesOf = ({ settings, values }: Plugin) =>
   Object.fromEntries(
     settings
       .filter(({ id, kind }) => kind === 'address' && values[id])
-      .map(({ id }) => [id, complete(String(values[id])).replace(/\/+$/, '')]),
+      .map(({ id }) => [id, complete(String(values[id]).trim()).replace(/\/+$/, '')]),
   )
 
 let touchedAt = 0
@@ -106,6 +106,7 @@ function connect(
     done = resolve
   })
   const isShown = place === 'page' || place === 'panel'
+  let isStarted = false
   const send = (message: object) => frame.contentWindow?.postMessage(message, '*')
 
   const receive = async (event: MessageEvent) => {
@@ -145,7 +146,11 @@ function connect(
         fontFaces: isShown ? await fontsOf(style) : '',
       })
     }
-    if (message.type === 'started') send({ type: 'hook', name: hookAt[place], payload })
+    // A page or panel can load itself again and still has the same task. An action is done only once.
+    if (message.type === 'started' && (isShown || !isStarted)) {
+      isStarted = true
+      send({ type: 'hook', name: hookAt[place], payload })
+    }
     if (message.type === 'toast') toast(`${plugin.name}: ${String(message.text).slice(0, 200)}`)
     if (message.type === 'done') {
       done()

@@ -149,6 +149,8 @@ export const firstLine = (markdown: string) =>
     .replace(/[*_`]|^- /g, '')
     .trim()
     .slice(0, 240)
+    // An emoji has two halves, and half of one breaks an address.
+    .replace(/[\uD800-\uDBFF]$/, '')
 
 /** Escapes only what would change the look, so the files stay pleasant to read. */
 export const escapeText = (text: string) =>
