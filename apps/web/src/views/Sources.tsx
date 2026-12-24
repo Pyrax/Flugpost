@@ -44,12 +44,14 @@ export function Sources({ query, language }: { query: string; language: Language
         language={language}
         open={openFeed}
       />
-      <p className="packages text-muted text-sm">
-        {t('Building something? Follow the new versions of all its packages.')}{' '}
-        <button type="button" className="link" onClick={() => void packages.load()}>
-          {t('Choose its package.json, SBOM or requirements.txt')}
-        </button>
-      </p>
+      {(!query || sources.some(({ group }) => group === 'Development')) && (
+        <p className="packages text-muted text-sm">
+          {t('Building something? Follow the new versions of all its packages.')}{' '}
+          <button type="button" className="link text-start" onClick={() => void packages.load()}>
+            {t('Choose its package.json, SBOM or requirements.txt')}
+          </button>
+        </p>
+      )}
       <PackagesDialog packages={packages} />
     </section>
   )
@@ -85,7 +87,9 @@ export function NewsAbout({ finder, ...where }: Where & { finder: ReturnType<typ
   return (
     <>
       <Button className="max-w-full justify-self-start" onClick={() => setOpen(true)}>
-        <span className="truncate">{t('Follow “{name}” on Google News', { name })}</span>
+        <span className="wrap-anywhere min-w-0 whitespace-normal">
+          {t('Follow “{name}” on Google News', { name })}
+        </span>
       </Button>
       {isOpen && (
         <Dialog title={source.name} open onClose={() => setOpen(false)}>
