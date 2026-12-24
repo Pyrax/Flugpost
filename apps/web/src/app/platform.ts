@@ -1,4 +1,5 @@
 import type { Notice } from '@flugpost/core'
+import { useSyncExternalStore } from 'react'
 
 /** What the surroundings can do: a browser tab, the window of the desktop app, or the app on a phone. */
 export interface Platform {
@@ -65,7 +66,16 @@ export const setPlatform = (next: Platform) => {
 }
 
 /** A phone, or a window as narrow as one. The styles change at the same width. */
-export const isNarrow = () => matchMedia('(max-width: 820px)').matches
+const narrow = () => matchMedia('(max-width: 820px)')
+export const isNarrow = () => narrow().matches
+const onWidth = (change: () => void) => {
+  const query = narrow()
+  query.addEventListener('change', change)
+  return () => query.removeEventListener('change', change)
+}
+/** The same for a component that stays while someone turns or unfolds the phone. */
+export const useNarrow = () => useSyncExternalStore(onWidth, isNarrow)
+
 /** Whether people point with a finger here, and not with a mouse. */
 export const isTouch = () => matchMedia('(pointer: coarse)').matches
 

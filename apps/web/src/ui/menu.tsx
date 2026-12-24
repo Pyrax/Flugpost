@@ -85,6 +85,17 @@ export function ActionList({
     element.querySelector<HTMLElement>(buttons)?.focus()
   }, [open, align])
   useEffect(() => {
+    if (!open) return
+    // Someone turned the phone, or its keyboard went away.
+    const putAgain = () => {
+      menu.current?.removeAttribute('style')
+      const from = latest.current()
+      if (menu.current && from && !isNarrow()) put(menu.current, from, align)
+    }
+    addEventListener('resize', putAgain)
+    return () => removeEventListener('resize', putAgain)
+  }, [open, align])
+  useEffect(() => {
     const element = menu.current
     return () => element?.close()
   }, [])

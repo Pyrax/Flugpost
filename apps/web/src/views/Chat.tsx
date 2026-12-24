@@ -19,7 +19,7 @@ import type { Pending } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, ShieldQuestion, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { softly } from '../app/moves.ts'
-import { isNarrow, isTouch } from '../app/platform.ts'
+import { isTouch, useNarrow } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
@@ -351,7 +351,7 @@ export const closeChat = () => chatPanel.set((panel) => ({ ...panel, open: false
 export function ChatPanel() {
   const open = isAsking.use()
   // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone.
-  const coversAll = isNarrow()
+  const coversAll = useNarrow()
   useLayer(open && coversAll, closeChat)
   useEffect(() => {
     if (!open) return

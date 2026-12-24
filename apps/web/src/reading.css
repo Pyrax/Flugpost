@@ -167,7 +167,7 @@
 .speech {
   position: fixed;
   z-index: 40;
-  inset: auto 1.25rem calc(1.25rem + var(--inset-bottom)) auto;
+  inset: auto calc(1.25rem + var(--inset-right)) calc(1.25rem + var(--inset-bottom)) auto;
   display: flex;
   align-items: center;
   max-width: min(34rem, calc(100vw - 2rem));

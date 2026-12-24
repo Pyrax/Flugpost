@@ -1,5 +1,7 @@
+import { chatPanel } from '@flugpost/app/chat'
 import { useEffect } from 'react'
 import { finishMoves } from './moves.ts'
+import { isNarrow } from './platform.ts'
 import { useRoute } from './router.ts'
 import { mode } from './theme.ts'
 import { wait } from './wait.ts'
@@ -40,12 +42,21 @@ if (shell) {
   })
 }
 
+let brush: CanvasRenderingContext2D | null | undefined
+
+/** Red, green and blue of any color of CSS. The theme of a plugin may write it as "oklch(…)". */
+function mix(color: string): number[] {
+  brush ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  if (!brush) return []
+  brush.clearRect(0, 0, 1, 1)
+  brush.fillStyle = color.trim()
+  brush.fillRect(0, 0, 1, 1)
+  return [...brush.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+}
+
 /** Whether an element writes in a color that is closer to black than to white. */
 function writesDark(element: Element | null): boolean {
-  const [red = 0, green = 0, blue = 0] =
-    getComputedStyle(element ?? document.body)
-      .color.match(/[\d.]+/g)
-      ?.map(Number) ?? []
+  const [red = 0, green = 0, blue = 0] = mix(getComputedStyle(element ?? document.body).color)
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 140
 }
 
@@ -69,17 +80,21 @@ async function show(shell: Shell): Promise<void> {
 
 /** The symbols of Android have the color of the text beside them. */
 export function useShell(isReady: boolean): void {
-  // Both change the colors on the page.
+  // These change the colors on the page.
   useRoute()
   mode.use()
+  // On a phone the assistant covers the whole page.
+  chatPanel.use()
   useEffect(() => {
     if (!shell || !isReady) return
     // Waits for the styles of a new screen or theme.
     let frame = requestAnimationFrame(() => {
       const above =
-        document.querySelector('.app[data-alone] .reader-tools') ?? document.querySelector('.top')
-      const ground = getComputedStyle(document.documentElement).getPropertyValue('--bg')
-      shell.bars(writesDark(above), writesDark(document.body), ground)
+        (isNarrow() && document.querySelector('.chat-panel')) ||
+        (document.querySelector('.app[data-alone] .reader-tools') ?? document.querySelector('.top'))
+      const ground = mix(getComputedStyle(document.documentElement).getPropertyValue('--bg'))
+      const code = `#${ground.map((part) => part.toString(16).padStart(2, '0')).join('')}`
+      shell.bars(writesDark(above), writesDark(document.body), code)
       // The start picture goes when there is something to read, and not when the page still fetches it.
       const wait = () => {
         if (document.querySelector('.main .loading')) frame = requestAnimationFrame(wait)
