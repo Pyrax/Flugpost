@@ -2,8 +2,10 @@ import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
 import { runAll } from './db.ts'
+import { hashId } from './id.ts'
 import { mayLeave } from './mail/privacy.ts'
 import { matches, type RuleSpec, type RuleTarget, readSpec } from './rules.ts'
+import { readValue, saveValue } from './settings.ts'
 
 const day = 86_400_000
 /** For ever, as far as articles are concerned. */
@@ -34,11 +36,12 @@ interface Filter {
 }
 const isHidden: Filter = { sql: 'm.muted = 1', params: [] }
 
-/** Goes through recent articles of one person in small portions. */
+/** Goes through recent articles of one person in small portions, or only through those of some feeds. */
 async function* recent(
   context: Context,
   days: number,
   filter: Filter | undefined,
+  feeds?: string[],
 ): AsyncGenerator<Candidate> {
   const { db, userId, now, isForOthers } = context
   const reach = filter ? Number.POSITIVE_INFINITY : reachOf(context)
@@ -51,9 +54,11 @@ async function* recent(
         ${filter === isHidden ? '' : 'CROSS '}JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
         LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
         LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
-        WHERE ${filter ? `(${filter.sql}) AND ` : ''}${isForOthers ? `${mayLeave('a', 's.user_id')} AND ` : ''}a.published_at > ? AND a.published_at <= ? AND (a.published_at < ? OR a.id > ?) ORDER BY a.published_at DESC, a.id LIMIT 250`,
+        WHERE ${feeds ? 'a.feed_id IN (SELECT value FROM json_each(?)) AND ' : ''}${filter ? `(${filter.sql}) AND ` : ''}${isForOthers ? `${mayLeave('a', 's.user_id')} AND ` : ''}a.published_at > ? AND a.published_at <= ? AND (a.published_at < ? OR a.id > ?) ORDER BY a.published_at DESC, a.id LIMIT 250`,
       [
-        ...[userId, userId, userId, ...(filter?.params ?? [])],
+        ...[userId, userId, userId],
+        ...(feeds ? [JSON.stringify(feeds)] : []),
+        ...(filter?.params ?? []),
         now() - days * day,
         cursor.time,
         cursor.time,
@@ -120,15 +125,44 @@ function targetOf({ content, tags, newTitle, excerpt, newExcerpt, ...row }: Cand
   }
 }
 
-/** Makes the mute rules count for articles that are already here. Returns how many more or fewer are hidden now. */
+/**
+ * What the mute rules were last applied to: a fingerprint of the rules, and for each feed its folder and when it came
+ * or last changed. It is kept at the end, so that a phone does it again when Android closed the app in the middle.
+ */
+interface Applied {
+  rules: string
+  feeds: Record<string, string>
+}
+const appliedKey = 'device:mutes'
+
+/**
+ * Makes the mute rules count for articles that are already here: for all when a rule has changed, or for the feeds that
+ * have moved or come back since the last time. Returns how many more or fewer are hidden now.
+ */
 export async function applyMutes(context: Context): Promise<{ hidden: number; back: number }> {
   const { db, userId, changed } = context
   // Whoever changed the rule, it counts for private emails too. Nobody gets to see any of them here.
   const everything = { ...context, isForOthers: false }
-  const rules = await db.all<{ spec: string }>(
-    "SELECT spec FROM rules WHERE user_id = ? AND kind = 'mute' AND enabled = 1 AND deleted = 0",
-    [userId],
-  )
+  const [rules, followed, before] = await Promise.all([
+    db.all<{ spec: string }>(
+      "SELECT spec FROM rules WHERE user_id = ? AND kind = 'mute' AND enabled = 1 AND deleted = 0 ORDER BY id",
+      [userId],
+    ),
+    db.all<{ id: string; state: string }>(
+      "SELECT feed_id AS id, ifnull(folder_id, '') || ' ' || updated_at AS state FROM subscriptions WHERE user_id = ? AND deleted = 0",
+      [userId],
+    ),
+    readValue<Applied>(db, userId, appliedKey),
+  ])
+  const applied: Applied = {
+    rules: hashId(JSON.stringify(rules)),
+    feeds: Object.fromEntries(followed.map(({ id, state }) => [id, state])),
+  }
+  const feeds =
+    before?.rules === applied.rules
+      ? followed.flatMap(({ id, state }) => (before.feeds[id] === state ? [] : [id]))
+      : undefined
+  if (feeds?.length === 0) return { hidden: 0, back: 0 }
   const specs = rules.flatMap(({ spec }) => readSpec(spec) ?? [])
   const changes: { id: string; muted: boolean }[] = []
   const check = (article: Candidate) => {
@@ -138,12 +172,12 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
   }
   const seen = new Set<string>()
   if (specs.length > 0)
-    for await (const article of recent(everything, always, roughly(specs))) {
+    for await (const article of recent(everything, always, roughly(specs), feeds)) {
       seen.add(article.id)
       check(article)
     }
   // Without its rule, even something that was hidden long ago comes back.
-  for await (const article of recent(everything, always, isHidden))
+  for await (const article of recent(everything, always, isHidden, feeds))
     if (!seen.has(article.id)) check(article)
   await runAll(
     db,
@@ -154,6 +188,7 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
       params: [userId, id, Number(muted)],
     })),
   )
+  await saveValue(context, appliedKey, applied)
   if (changes.length > 0) changed('articles', 'feeds')
   const hidden = changes.filter(({ muted }) => muted).length
   return { hidden, back: changes.length - hidden }

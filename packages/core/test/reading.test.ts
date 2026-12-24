@@ -469,6 +469,44 @@ test('mute rules also count for articles that are already here, and can be taken
   expect((await client.call('articles.list', {})).articles).toHaveLength(2)
 })
 
+test('a mute rule for a folder follows the feeds that move', async () => {
+  const { client } = await setup({ [alpha]: rss('Alpha', [{ title: 'One' }]) })
+  const { id } = await client.call('feeds.add', { url: alpha })
+  const loud = await client.call('folders.add', { name: 'Loud' })
+  const rule = { kind: 'mute' as const, name: 'Loud', spec: { folders: [loud.id] } }
+  await client.call('rules.save', rule)
+  const count = async () => (await client.call('feeds.list', {})).unread
+  expect(await count()).toBe(1)
+  await client.call('feeds.update', { id, folderId: loud.id })
+  expect(await count()).toBe(0)
+  await client.call('feeds.move', { ids: [id], folder: '' })
+  expect(await count()).toBe(1)
+  await client.call('feeds.move', { ids: [id], folder: 'Loud' })
+  expect(await count()).toBe(0)
+  await client.call('folders.remove', { id: loud.id })
+  expect(await count()).toBe(1)
+})
+
+test('a feed that comes back follows the rules of today', async () => {
+  const { client, engine } = await setup({ [alpha]: rss('Alpha', [{ title: 'One' }]) })
+  const rule = { kind: 'mute' as const, name: 'Ones', spec: { terms: ['one'] } }
+  const { id } = await client.call('feeds.add', { url: alpha })
+  const count = async (one = client) => (await one.call('feeds.list', {})).unread
+  await client.call('feeds.remove', { id })
+  const { id: ruleId } = await client.call('rules.save', rule)
+  await client.call('feeds.restore', { id })
+  expect(await count()).toBe(0)
+  await client.call('feeds.setAside', { id })
+  await client.call('rules.remove', { id: ruleId })
+  await client.call('feeds.restore', { id })
+  expect(await count()).toBe(1)
+  // For someone else on the same server, it was never away, and still brings old articles.
+  const other = engine.client('ada', 'member')
+  await other.call('rules.save', rule)
+  await other.call('feeds.add', { url: alpha })
+  expect(await count(other)).toBe(0)
+})
+
 test('each mute rule looks only where it should', async () => {
   const { client } = await setup({
     [alpha]: rss('Alpha', [

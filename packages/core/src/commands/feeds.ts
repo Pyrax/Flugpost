@@ -206,6 +206,8 @@ const add = command({
     await firstVisit(context, id)
     if (isNew) await markOldRead(context, id, context.userId)
     if (isNew && input.folder) await move.run(context, { ids: [id], folder: input.folder })
+    // On a server, others may have followed it for long.
+    else if (isNew) await applyMutes(context)
     context.changed('feeds', 'articles')
     return { id, isNew }
   },
@@ -226,7 +228,8 @@ const update = command({
     folderId: z.string().nullable().optional(),
     options: options.optional().describe('Set a value to null to remove it'),
   }),
-  async run({ db, userId, now, changed }, { id, title, folderId, options }) {
+  async run(context, { id, title, folderId, options }) {
+    const { db, userId, now, changed } = context
     const time = now()
     const { params, put } = parameters()
     const sets = [
@@ -240,6 +243,7 @@ const update = command({
       `UPDATE subscriptions SET ${sets.join(', ')}, updated_at = ? WHERE user_id = ? AND feed_id = ?`,
       [...params, time, userId, id],
     )
+    if (folderId !== undefined) await applyMutes(context)
     changed('feeds')
     // An open email shows at once what is allowed now.
     if (options?.outside !== undefined || options?.pictures !== undefined) changed('articles')
@@ -273,6 +277,7 @@ const move = command({
         WHERE user_id = ? AND feed_id IN (SELECT value FROM json_each(?))`,
       [folderId, now(), now(), userId, JSON.stringify(ids)],
     )
+    await applyMutes(context)
     changed('feeds')
     return { folderId }
   },
@@ -439,6 +444,7 @@ const importOpml = command({
     }
     const added = await subscribeAll(context, wanted)
     await startCalmly(context, added)
+    await applyMutes(context)
     context.changed('feeds')
     return { added: added.length, skipped: feeds.length - added.length }
   },
@@ -527,7 +533,8 @@ const removeFolder = command({
   summary: 'Delete a folder. Its feeds are kept.',
   effect: 'danger',
   input: z.object({ id: z.string() }),
-  async run({ db, userId, now, changed }, { id }) {
+  async run(context, { id }) {
+    const { db, userId, now, changed } = context
     await db.batch([
       {
         sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?',
@@ -539,6 +546,7 @@ const removeFolder = command({
         params: [userId, id],
       },
     ])
+    await applyMutes(context)
     changed('feeds')
   },
 })

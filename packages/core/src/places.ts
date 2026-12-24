@@ -11,7 +11,7 @@ import {
 } from './clouds/types.ts'
 import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
-import { type Db, first } from './db.ts'
+import type { Db } from './db.ts'
 import { hashId, newId } from './id.ts'
 import { applyMutes } from './muting.ts'
 import { markOldRead } from './refresh.ts'
@@ -366,20 +366,14 @@ export async function bringIn(
         [userId],
       )
     ).map(({ id }) => id)
-  const rules = () =>
-    first<{ state: string }>(
-      db,
-      "SELECT count(*) || ' ' || total(updated_at) AS state FROM rules WHERE user_id = ?",
-      [userId],
-    )
-  const before = await rules()
   const known = new Set(await visited())
-  if (!(await mergeSnapshot(context, snapshot, restores))) return
+  const hasNews = await mergeSnapshot(context, snapshot, restores)
   // Someone else on this server follows the feed for long, so its first visit is over.
-  for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
-  const after = await rules()
-  if (before?.state !== after?.state) await applyMutes(context)
-  changed('feeds', 'articles', 'settings', 'rules', 'summaries')
+  if (hasNews)
+    for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
+  // Also without news, because the app may have been closed before this was done the last time.
+  await applyMutes(context)
+  if (hasNews) changed('feeds', 'articles', 'settings', 'rules', 'summaries')
 }
 
 /** Undefined when the text is not complete. */

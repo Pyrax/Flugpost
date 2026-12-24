@@ -2,6 +2,7 @@ import { type Context, type Role, type System, UserError } from './context.ts'
 import { chunk, first, marks } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
+import { applyMutes } from './muting.ts'
 import { markOldRead } from './refresh.ts'
 import { addedTime } from './snapshot.ts'
 
@@ -274,6 +275,8 @@ export async function applyGroups(context: Context): Promise<void> {
     )
     for (const { userId, feedId } of part) await markOldRead(context, feedId, userId)
   }
+  for (const userId of new Set(missing.map(({ userId }) => userId)))
+    await applyMutes({ ...context, userId })
   // A folder that a group brought goes when nothing is left in it.
   await db.run(
     `UPDATE folders SET deleted = 1, updated_at = ? WHERE group_id IS NOT NULL AND deleted = 0 AND NOT EXISTS
