@@ -149,6 +149,7 @@
   *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    /* A short duration instead would move every property of every element, and show the old place for a moment. */
+    transition: none !important;
   }
 }
