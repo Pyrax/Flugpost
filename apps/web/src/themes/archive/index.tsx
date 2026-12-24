@@ -126,7 +126,7 @@ function TimeBar({
   useEffect(() => {
     walked.set(place)
   }, [place])
-  const drag = (event: React.PointerEvent<HTMLDivElement>) => {
+  const drag = (event: React.MouseEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
     go(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)))
   }
@@ -143,9 +143,11 @@ function TimeBar({
         aria-valuetext={current ? `${shortTime(current.publishedAt)}, ${current.title}` : undefined}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
-          drag(event)
+          // A finger may only want to scroll the page from here.
+          if (event.pointerType === 'mouse') drag(event)
         }}
         onPointerMove={(event) => event.buttons === 1 && drag(event)}
+        onClick={drag}
         onKeyDown={(event) => {
           const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: list.length - 1 }[
             event.key
