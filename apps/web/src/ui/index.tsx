@@ -3,9 +3,7 @@ import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import { ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import {
-  type ButtonHTMLAttributes,
   type ComponentProps,
-  type InputHTMLAttributes,
   type ReactNode,
   useCallback,
   useEffect,
@@ -56,7 +54,7 @@ export function IconButton({
   className,
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; shortcut?: string }) {
+}: ComponentProps<'button'> & { label: string; shortcut?: string }) {
   return (
     <button
       type="button"
@@ -183,19 +181,17 @@ export function Dialog({
   )
 }
 
+interface Question {
+  title: string
+  text?: string
+  action: string
+}
+
 /** Asks before something is lost. The question names what happens; the button repeats the verb. */
-export function useConfirm(): [
-  ReactNode,
-  (question: { title: string; text?: string; action: string }) => Promise<boolean>,
-] {
-  const [question, setQuestion] = useState<{
-    title: string
-    text?: string
-    action: string
-    answer: (yes: boolean) => void
-  }>()
+export function useConfirm(): [ReactNode, (question: Question) => Promise<boolean>] {
+  const [question, setQuestion] = useState<Question & { answer: (yes: boolean) => void }>()
   const ask = useCallback(
-    (next: { title: string; text?: string; action: string }) =>
+    (next: Question) =>
       new Promise<boolean>((resolve) => setQuestion({ ...next, answer: resolve })),
     [],
   )
@@ -366,7 +362,7 @@ export function Field({
   hint,
   className,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode }) {
+}: ComponentProps<'input'> & { label: string; hint?: ReactNode }) {
   const id = useId()
   return (
     <div className={cx('field', className)}>
@@ -406,16 +402,13 @@ export const SearchField = ({
 )
 
 /** Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. */
-export function useDraft<Value extends string | number>(
-  value: Value,
-  save: (value: string) => void,
-) {
+export function useDraft(value: string, save: (value: string) => void) {
   const [draft, setDraft] = useState<string>()
   return {
-    value: draft ?? String(value),
+    value: draft ?? value,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
     onBlur: () => {
-      if (draft !== undefined && draft !== String(value)) save(draft)
+      if (draft !== undefined && draft !== value) save(draft)
       setDraft(undefined)
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
@@ -469,12 +462,10 @@ export function saveFile(name: string, content: string, type = 'text/plain'): vo
 
 /** Opens the file picker of the system and returns the text of the chosen file. */
 export const pickFile = async (accept: string): Promise<string | undefined> =>
-  (await choose(accept, false))[0]?.text
+  (await pickFiles(accept, false))[0]?.text
 
 /** The same for several files that belong together. */
-export const pickFiles = (accept: string) => choose(accept, true)
-
-const choose = (accept: string, several: boolean) =>
+export const pickFiles = (accept: string, several = true) =>
   platform()
     .files?.pick(several)
     .catch((error) => {

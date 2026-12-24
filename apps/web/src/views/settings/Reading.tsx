@@ -1,8 +1,8 @@
 import { t } from '@flugpost/app/language'
-import { choices, rowParts } from '@flugpost/app/settings'
+import { choices, rowParts, useSettings } from '@flugpost/app/settings'
 import { Fragment } from 'react'
 import { Choice, Switch } from '../../ui/index.tsx'
-import { Section, useSettings } from './parts.tsx'
+import { Section } from './parts.tsx'
 
 export function Reading() {
   const { settings, set } = useSettings()
