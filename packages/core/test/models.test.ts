@@ -566,7 +566,8 @@ test('changes the key or the address of a service and keeps its models', async (
   await connect({ id, key: 'new', baseUrl: 'https://other.example/v1' })
   expect([keys.at(-1), urls.at(-1)]).toEqual(['Bearer new', 'https://other.example/v1/models'])
   expect(await state()).toMatchObject({ roles, connections: [{ id }, { id: second.id }] })
-  expect(await names()).toEqual(['other.example', 'ai.example'])
+  // It keeps the number that people know by now.
+  expect(await names()).toEqual(['other.example', 'ai.example 2'])
   await expect(connect({ id: 'gone' })).rejects.toThrow('no longer exists')
   await expect(client.call('ai.connect', { id, provider: 'mistral' })).rejects.toThrow()
 

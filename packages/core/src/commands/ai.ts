@@ -27,14 +27,20 @@ import { wholeArticle } from './whole.ts'
 
 const roles = z.enum(['texts', 'chat', 'decisions'])
 
-const configOf = (context: Context, shared: boolean) =>
-  shared ? readShared(context) : readConfig(context, context.userId)
-
 /** Two connections of the same service are told apart by a number. */
-function nameIn(connections: Connection[], { id, name }: Connection): string {
-  const at = connections.filter((entry) => entry.name === name).findIndex((one) => one.id === id)
-  return at > 0 ? `${name} ${at + 1}` : name
+function numbered(config: AiConfig): AiConfig {
+  const names = new Set<string>()
+  const connections = config.connections.map((connection) => {
+    let { name } = connection
+    for (let n = 2; names.has(name); n++) name = `${connection.name} ${n}`
+    names.add(name)
+    return { ...connection, name }
+  })
+  return { ...config, connections }
 }
+
+const configOf = async (context: Context, shared: boolean) =>
+  numbered(await (shared ? readShared(context) : readConfig(context, context.userId)))
 
 /** Connections as interfaces see them. A key never leaves the engine again. */
 const publicView = (config: AiConfig) => ({
@@ -42,7 +48,6 @@ const publicView = (config: AiConfig) => ({
   monthlyTokens: config.monthlyTokens ?? 0,
   connections: config.connections.map(({ key, ...connection }) => ({
     ...connection,
-    name: nameIn(config.connections, connection),
     hasKey: Boolean(key),
     /** The AI of the phone itself, see ai.device. */
     isDevice: isOfPhone(connection),
@@ -70,8 +75,8 @@ const state = command({
   async run(context) {
     const { db, userId } = context
     const [own, shared, used, usedShared, usage, ...troubles] = await Promise.all([
-      readConfig(context, userId),
-      readShared(context),
+      configOf(context, false),
+      configOf(context, true),
       tokensThisMonth(context, userId),
       tokensThisMonth(context, userId, true),
       usageThisMonth(context, userId),
@@ -239,17 +244,20 @@ const addConnection = command({
     const connection = connectionOf(context, provider, input, old)
     const models = await tryConnection(context, provider, connection)
     const config = await configOf(context, shared)
-    const next = old
-      ? {
-          ...config,
-          connections: config.connections.map((entry) => (entry.id === id ? connection : entry)),
-        }
-      : withConnection(config, provider, connection, models)
+    const next = numbered(
+      old
+        ? {
+            ...config,
+            connections: config.connections.map((entry) => (entry.id === id ? connection : entry)),
+          }
+        : withConnection(config, provider, connection, models),
+    )
     // Someone pays for what everyone uses, so it starts with a limit.
     next.monthlyTokens ??= shared ? 1_000_000 : undefined
     await writeConfig(context, next, shared)
     await forgetTrouble(context)
-    return { id: connection.id, name: nameIn(next.connections, connection), models }
+    const name = next.connections.find((entry) => entry.id === connection.id)?.name ?? ''
+    return { id: connection.id, name, models }
   },
 })
 
