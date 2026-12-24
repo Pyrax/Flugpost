@@ -399,6 +399,13 @@
   .story-small .story-title {
     font-size: 1.0313rem;
   }
+  .sections {
+    gap: clamp(14px, 1.7vw, 26px);
+    margin-top: clamp(14px, 1.7vw, 26px);
+  }
+  .section {
+    padding: 1.3rem 1.55rem 0.9rem;
+  }
   .market-rest {
     display: grid;
     grid-template-columns: minmax(280px, 1fr) minmax(0, 1.93fr);

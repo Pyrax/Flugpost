@@ -1,4 +1,5 @@
 import { useData } from '@flugpost/app/data'
+import { editedFolder } from '@flugpost/app/feeds'
 import { number, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { Feed, Output } from '@flugpost/core'
@@ -100,6 +101,11 @@ export function Tree({ route }: { route: Route }) {
           onClick={() => hidesRead.set(!isShort)}
         >
           {t(isShort ? 'Show all feeds' : 'Hide feeds without news')}
+        </button>
+      )}
+      {data.feeds.length > 0 && (
+        <button type="button" className="tree-row !text-sm" onClick={() => editedFolder.set({})}>
+          {t('New folder')}
         </button>
       )}
       {data.folders.map((folder) => {

@@ -226,6 +226,9 @@
     width: 6.2rem;
     aspect-ratio: 4 / 3;
   }
+  .section-stories {
+    --column: 40%;
+  }
   .latest {
     margin-inline: -1.25rem;
   }

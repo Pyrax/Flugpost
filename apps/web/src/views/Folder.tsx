@@ -1,0 +1,231 @@
+import { answerOf, fromAnswer, useAiChoices } from '@flugpost/app/ai'
+import { useData, useRun } from '@flugpost/app/data'
+import { editedFolder, useFolderOnHome } from '@flugpost/app/feeds'
+import { reloadSections } from '@flugpost/app/home'
+import { t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
+import type { AiChoices, Folder } from '@flugpost/core'
+import { Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { navigate } from '../app/router.ts'
+import {
+  Button,
+  Checkbox,
+  Choice,
+  Dialog,
+  Field,
+  Switch,
+  TextArea,
+  useConfirm,
+  useDraft,
+} from '../ui/index.tsx'
+import { Menu, type MenuEntry } from '../ui/menu.tsx'
+
+/** What AI does in one feed or folder. An empty choice takes the setting from above. */
+export function AiOptions({
+  value,
+  onChange,
+}: {
+  value: AiChoices
+  onChange: (patch: AiChoices) => void
+}) {
+  const options = useAiChoices()
+  const language = useDraft(value.language ?? '', (next) => onChange({ language: next || null }))
+  const instructions = useDraft(value.instructions ?? '', (next) =>
+    onChange({ instructions: next || null }),
+  )
+  if (!options) return null
+  return (
+    <div>
+      <h3 className="mt-2 font-semibold text-ai text-sm">{t('AI')}</h3>
+      <Choice<string>
+        label={t('Rewrite titles')}
+        value={value.titles ?? ''}
+        options={options.titles}
+        onChange={(next) => onChange({ titles: (next || null) as AiChoices['titles'] })}
+      />
+      <Choice<string>
+        label={t('Write summaries')}
+        value={answerOf(value.summaries)}
+        options={options.summaries}
+        onChange={(next) => onChange({ summaries: fromAnswer(next) })}
+      />
+      <Field
+        className="mt-3"
+        label={t('Rewrite other languages into')}
+        placeholder={options.language || t('Never')}
+        {...language}
+      />
+      <TextArea
+        className="mt-3"
+        label={t('Extra instructions')}
+        placeholder={t('For example: Always name the version number.')}
+        {...instructions}
+      />
+    </div>
+  )
+}
+
+/** What can be done with a folder. `more` comes before the last entry. */
+export function FolderMenu({
+  folder: { id, name, options },
+  more = [],
+  onGone,
+}: {
+  folder: Folder
+  more?: MenuEntry[]
+  onGone?: () => void
+}) {
+  const run = useRun()
+  const show = useFolderOnHome()
+  const [dialog, confirm] = useConfirm()
+  const remove = async () => {
+    const yes = await confirm({
+      title: t('Delete the folder {name}?', { name }),
+      text: t('Its feeds stay. They move out of the folder.'),
+      action: t('Delete the folder'),
+    })
+    if (yes && (await run('folders.remove', { id })) !== false) onGone?.()
+  }
+  return (
+    <>
+      <Menu
+        label={t('Options for {name}', { name })}
+        trigger={<Ellipsis className="size-5" />}
+        items={[
+          { label: t('Edit'), icon: <Pencil />, run: () => editedFolder.set({ id }) },
+          {
+            label: t('Show on the front page'),
+            hint: t('A section with what is unread in it'),
+            icon: <House />,
+            checked: options.home ?? false,
+            run: async () => {
+              if (!(await show(id, !options.home)) || options.home) return
+              toast(t('{name} is on the front page', { name }), {
+                action: { label: t('Show'), run: () => navigate({ view: 'home' }) },
+              })
+            },
+          },
+          ...more,
+          'line',
+          {
+            label: t('Delete the folder'),
+            icon: <Trash2 />,
+            danger: true,
+            run: () => void remove(),
+          },
+        ]}
+      />
+      {dialog}
+    </>
+  )
+}
+
+/** The same menu on the page of a folder. */
+export function FolderTools({ id }: { id: string }) {
+  const { data } = useData('feeds.list')
+  const folder = data?.folders.find((folder) => folder.id === id)
+  if (!folder) return null
+  return <FolderMenu folder={folder} onGone={() => navigate({ view: 'home' }, { replace: true })} />
+}
+
+/** Makes a folder or changes one, wherever someone asked for it. */
+export function FolderDialog() {
+  const now = editedFolder.use()
+  const { data } = useData('feeds.list')
+  if (!now) return null
+  const close = () => editedFolder.set(undefined)
+  const folder = data?.folders.find(({ id }) => id === now.id)
+  return <EditFolder folder={folder ?? now.made} feed={now.feed} onClose={close} />
+}
+
+function EditFolder({
+  folder,
+  feed,
+  onClose,
+}: {
+  folder?: Folder
+  /** Goes into the new folder at once. */
+  feed?: string
+  onClose: () => void
+}) {
+  const run = useRun()
+  const show = useFolderOnHome()
+  const { data } = useData('feeds.list')
+  const [name, setName] = useState(folder?.name ?? '')
+  const set = (options: Folder['options']) =>
+    folder && void run('folders.update', { id: folder.id, options })
+  const move = async (id: string, folderId: string | null) => {
+    if ((await run('feeds.update', { id, folderId })) !== false) void reloadSections()
+  }
+  return (
+    <Dialog title={folder ? folder.name : t('New folder')} open onClose={onClose}>
+      <form
+        className="grid gap-4"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          if (folder) {
+            if ((await run('folders.update', { id: folder.id, name })) !== false) onClose()
+            return
+          }
+          const created = await run('folders.add', { name })
+          if (!created) return
+          if (feed) await move(feed, created.id)
+          // Stays open, because an empty folder is of no use yet.
+          editedFolder.set({ id: created.id, made: { ...created, name, options: {}, unread: 0 } })
+        }}
+      >
+        <div className="flex items-end gap-2">
+          <Field
+            className="flex-1"
+            label={t('Name')}
+            placeholder={folder ? undefined : t('For example: Rare but good')}
+            value={name}
+            required
+            onChange={(event) => setName(event.target.value)}
+          />
+          <Button look="solid" type="submit" disabled={!name.trim() || name === folder?.name}>
+            {t(folder ? 'Rename' : 'Create')}
+          </Button>
+        </div>
+        {folder && data && (
+          <fieldset>
+            <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
+            <div className="grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
+              {data.feeds.map((feed) => (
+                <Checkbox
+                  key={feed.id}
+                  checked={feed.folderId === folder.id}
+                  onChange={(isIn) => void move(feed.id, isIn ? folder.id : null)}
+                >
+                  <span className="min-w-0 flex-1 truncate">{feed.title}</span>
+                  {feed.folderId && feed.folderId !== folder.id && (
+                    <span className="flex-none text-muted text-sm">
+                      {data.folders.find(({ id }) => id === feed.folderId)?.name}
+                    </span>
+                  )}
+                </Checkbox>
+              ))}
+            </div>
+          </fieldset>
+        )}
+      </form>
+      {folder && (
+        <div>
+          <Switch
+            label={t('Show on the front page')}
+            hint={t('A section with what is unread in it')}
+            checked={folder.options.home ?? false}
+            onChange={(home) => void show(folder.id, home)}
+          />
+          <Switch
+            label={t('Include in notifications')}
+            checked={folder.options.notify ?? true}
+            onChange={(notify) => set({ notify })}
+          />
+          <AiOptions value={folder.options.ai ?? {}} onChange={(ai) => set({ ai })} />
+        </div>
+      )}
+    </Dialog>
+  )
+}

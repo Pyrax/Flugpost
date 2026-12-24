@@ -1,0 +1,75 @@
+/* The folders that have a place of their own on the front page. */
+.sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem;
+}
+/* Below the first screen, some themes have the briefing beside the list. A folder takes the whole width above both. */
+.hold > .sections {
+  grid-column: 1 / -1;
+}
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.6rem;
+}
+.section-title {
+  min-width: 0;
+  font-size: 1.5rem;
+}
+.section-more,
+.folders-here {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.9063rem;
+}
+/* As many columns as there are stories, up to four, two or one. */
+.section-stories {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(13rem, var(--column, 22%)), 1fr));
+  gap: 0 clamp(1.2rem, 2.2vw, 2rem);
+}
+.story-brief {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding-block: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+.story-brief .photo {
+  flex: none;
+  width: 5.2rem;
+  aspect-ratio: 10 / 7;
+}
+.story-brief .story-text {
+  min-width: 0;
+}
+.story-brief .story-title {
+  font-size: max(1.0313rem, var(--row-size) * 0.95);
+}
+.folders-here {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+}
+@media (hover: hover) {
+  .section-title > a:hover,
+  a.section-more:hover,
+  .folders-here:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.16em;
+  }
+}
+@media (max-width: 1100px) {
+  .section-stories {
+    --column: 40%;
+  }
+}
+@media (max-width: 620px) {
+  .section-stories {
+    --column: 100%;
+  }
+}

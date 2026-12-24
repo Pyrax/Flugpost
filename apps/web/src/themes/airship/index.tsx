@@ -31,6 +31,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Briefing, Latest, Story, storyPath } from '../parts.tsx'
+import { Sections } from '../Sections.tsx'
 import type { ThemeModule } from '../types.ts'
 import { height, showOnBoard, width } from './board.ts'
 
@@ -94,9 +95,10 @@ function Airship({ photo, className }: { photo: string | null; className: string
 }
 
 function Home({ home }: { home: HomeModel }) {
-  const { take, rest } = places(home)
+  const { take, rest, sections } = places(home)
   const [lead] = take([...(home.lead ? [home.lead] : []), ...home.latest], 1)
   const alerts = take(home.alerts, 1)
+  const folders = sections()
   const cards = take([...home.features, ...home.latest], 4 - alerts.length)
   return (
     <div className="home">
@@ -121,6 +123,7 @@ function Home({ home }: { home: HomeModel }) {
         </div>
       </div>
       <div className="hold">
+        <Sections home={home} sections={folders} />
         {home.briefing !== null && (
           <div className="hold-side">
             <Briefing home={home} />

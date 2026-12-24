@@ -361,6 +361,9 @@ function newsOf(counts: Output<'home.get'> | undefined): { count: string; since:
   }
 }
 
+/** A folder on the front page with the stories that stand there. */
+export type PlacedSection = ReturnType<ReturnType<typeof places>['sections']>[number]
+
 /** Takes stories for the places of a front page, so none appears twice, also not from another outlet. */
 export function places(home: HomeModel) {
   const used = new Set<string>()
@@ -376,13 +379,11 @@ export function places(home: HomeModel) {
   }
   return {
     take,
-    /** The folders with a place of their own. One whose only story stands further up already needs none. */
+    /** The folders with a place of their own. `isAbove` tells that every story of one stands further up already. */
     sections: () =>
-      home.sections.flatMap((section) => {
-        const articles = take(section.articles, 4)
-        return articles.length > 0 || section.articles.length === 0
-          ? [{ ...section, articles }]
-          : []
+      home.sections.map(({ id, name, articles }) => {
+        const left = take(articles, 4)
+        return { id, name, articles: left, isAbove: articles.length > 0 && left.length === 0 }
       }),
     rest: () => home.latest.filter(({ storyId }) => !used.has(storyId)),
   }

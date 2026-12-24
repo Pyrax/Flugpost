@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Photo } from '../../ui/index.tsx'
 import { Briefing, Latest, Story, storyPath } from '../parts.tsx'
+import { Sections } from '../Sections.tsx'
 import type { ThemeModule } from '../types.ts'
 
 /** The photos on the walls. The hall stays the same while someone moves through the app. */
@@ -215,7 +216,7 @@ function useTravel() {
 function Home({ home }: { home: HomeModel }) {
   const { at, move, front: place, isNew, settle, tall } = useTravel()
   const { latest, lead: top } = home
-  const { take, rest } = places(home)
+  const { take, rest, sections } = places(home)
   const photos = useMemo(
     () => [...new Set(home.features.flatMap(({ imageUrl }) => imageUrl ?? []))].slice(0, 16),
     [home.features],
@@ -229,6 +230,7 @@ function Home({ home }: { home: HomeModel }) {
 
   const front: ArticleRow | undefined = at === 0 ? (top ?? latest[0]) : latest[at]
   if (front) take([front], 1)
+  const folders = sections()
   const list = at === 0 ? take(latest, 7) : latest.slice(at + 1, at + 8)
   const outlets = front ? outletCount(front) : 0
   return (
@@ -283,6 +285,7 @@ function Home({ home }: { home: HomeModel }) {
         <TimeBar home={home} at={at} onMove={move} />
       </div>
       <div className="hold">
+        <Sections home={home} sections={folders} />
         <div className="hold-side">
           <h1 className="head text-3xl">
             {home.news.count} {home.news.since}

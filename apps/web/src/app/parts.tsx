@@ -37,6 +37,8 @@ function part<Props extends object>(load: Load<Props>) {
 export const Summaries = part(() => import('../views/Summaries.tsx').then((m) => m.Summaries))
 export const Feeds = part(() => import('../views/Feeds.tsx').then((m) => m.Feeds))
 export const FeedTools = part(() => import('../views/Feeds.tsx').then((m) => m.FeedTools))
+export const FolderDialog = part(() => import('../views/Folder.tsx').then((m) => m.FolderDialog))
+export const FolderTools = part(() => import('../views/Folder.tsx').then((m) => m.FolderTools))
 export const SettingsView = part(() =>
   import('../views/settings/index.tsx').then((m) => m.SettingsView),
 )

@@ -9,6 +9,7 @@ import { navigate } from '../../app/router.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Button, Photo } from '../../ui/index.tsx'
 import { Briefing, Latest, Story, storyPath, useCompare } from '../parts.tsx'
+import { Sections } from '../Sections.tsx'
 import type { ThemeModule } from '../types.ts'
 
 const Scene = () => <div className="scene" aria-hidden="true" />
@@ -153,8 +154,9 @@ function Home({ home }: { home: HomeModel }) {
     const timer = setInterval(() => setNow(Date.now()), 60_000)
     return () => clearInterval(timer)
   }, [])
-  const { take, rest } = places(home)
+  const { take, rest, sections } = places(home)
   const [lead] = take([...(home.lead ? [home.lead] : []), ...home.latest], 1)
+  const folders = sections()
   const orbit = take(home.latest, 4)
   const today = home.latest.filter(({ publishedAt }) => now - publishedAt < day).slice(0, 60)
   const { box, lines } = useLines(
@@ -247,6 +249,7 @@ function Home({ home }: { home: HomeModel }) {
         </div>
       </div>
       <div className="hold">
+        <Sections home={home} sections={folders} />
         {home.briefing !== null && (
           <div className="hold-side">
             <Briefing home={home} />

@@ -1,6 +1,7 @@
 import { readAloud } from '@flugpost/app/article'
 import { chatPanel, openChat, useChatEvents } from '@flugpost/app/chat'
 import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
+import { editedFolder } from '@flugpost/app/feeds'
 import { checkHome, isOnHome } from '@flugpost/app/home'
 import { number, plural, t } from '@flugpost/app/language'
 import {
@@ -45,6 +46,8 @@ import {
   Careful,
   Feeds,
   FeedTools,
+  FolderDialog,
+  FolderTools,
   loadParts,
   RuleAboutArticle,
   SettingsView,
@@ -225,6 +228,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useMoveSound(route)
   useReturnToPlace(route)
   const isRule = Boolean(ruleAbout.use())
+  const isFolder = Boolean(editedFolder.use())
   useEffect(() => {
     const timer = setTimeout(loadParts, 3000)
     return () => clearTimeout(timer)
@@ -305,6 +309,13 @@ function Main({ theme }: { theme: ThemeModule }) {
           </Suspense>
         </Careful>
       )}
+      {isFolder && (
+        <Careful place="folder">
+          <Suspense>
+            <FolderDialog />
+          </Suspense>
+        </Careful>
+      )}
       <Dialog title={t('Keyboard')} open={help} onClose={() => setHelp(false)} wide>
         <Careful place="keyboard">
           <Suspense fallback={<Loading />}>
@@ -371,10 +382,10 @@ function Reading({ route, theme }: { route: Route; theme: ThemeModule }) {
         title={titles[route.view] ?? ''}
         heading={route.view === 'search' ? <SearchBox route={route} /> : undefined}
         tools={
-          route.view === 'feed' &&
-          route.id && (
+          route.id &&
+          (route.view === 'feed' || route.view === 'folder') && (
             <Suspense>
-              <FeedTools id={route.id} />
+              {route.view === 'feed' ? <FeedTools id={route.id} /> : <FolderTools id={route.id} />}
             </Suspense>
           )
         }

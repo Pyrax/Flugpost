@@ -1,11 +1,13 @@
-import { type FeedCandidate, languages, type Output, topics } from '@flugpost/core'
+import { type FeedCandidate, type Folder, languages, type Output, topics } from '@flugpost/core'
 import { escapeHtml } from '@flugpost/core/content/text'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
+import { reloadSections } from './home.ts'
 import { number, plural, t } from './language.ts'
 import { useVisit } from './lists.ts'
+import { store } from './store.ts'
 import { toast } from './toast.ts'
 
 export type Language = (typeof languages)[number]
@@ -22,6 +24,24 @@ export const languageNames: Record<Language, string> = {
 export const languageFrom = (codes: readonly string[]): Language => {
   const own = codes.map((code) => code.slice(0, 2))
   return languages.find((code) => own.includes(code)) ?? 'en'
+}
+
+/**
+ * The folder whose dialog is open, or an empty object for a new one. `feed` goes into the new folder at once, and `made`
+ * is the folder that was just made, until the list of all feeds has it.
+ */
+export const editedFolder = store<{ id?: string; feed?: string; made?: Folder } | undefined>(
+  undefined,
+)
+
+/** Gives a folder a section of its own on the front page, or takes it away. */
+export function useFolderOnHome() {
+  const run = useRun()
+  return async (id: string, home: boolean) => {
+    if ((await run('folders.update', { id, options: { home } })) === false) return false
+    void reloadSections()
+    return true
+  }
 }
 
 /** Adds a feed and offers to open it, where that is possible. */

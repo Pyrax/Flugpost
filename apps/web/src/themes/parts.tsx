@@ -13,6 +13,7 @@ import { AiText } from '../reading/Content.tsx'
 import { Meta, Row } from '../reading/Row.tsx'
 import { SwipeHint } from '../reading/Swipes.tsx'
 import { cx, Photo } from '../ui/index.tsx'
+import { FoldersHere } from './FoldersHere.tsx'
 
 export const storyPath = (article: ArticleRow) => pathOf({ view: 'home', article: article.id })
 
@@ -153,7 +154,12 @@ export function Latest({
   let day = title ? dayName(Date.now()) : ''
   return (
     <section className="latest">
-      {title && <h2 className="head latest-title">{title}</h2>}
+      {title && (
+        <div className="latest-title">
+          <h2 className="head">{title}</h2>
+          <FoldersHere />
+        </div>
+      )}
       <SwipeHint />
       {articles.map((article) => {
         const name = dayName(article.publishedAt)

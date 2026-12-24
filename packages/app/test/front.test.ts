@@ -142,7 +142,7 @@ test('a folder on Home keeps its stories during a visit, and begins the next one
   expect(sections()).toEqual([{ id, articles: [] }])
 })
 
-test('no story stands twice on Home, and a folder without unread ones says so', async () => {
+test('no story stands twice on Home, and a folder without stories tells why', async () => {
   const { client } = await visited()
   const { articles } = await client.call('articles.list', homeInput)
   const [one, two] = articles
@@ -156,9 +156,10 @@ test('no story stands twice on Home, and a folder without unread ones says so', 
     ],
   } as unknown as HomeModel)
   expect(page.take(articles, 1)).toEqual([one])
-  expect(page.sections().map(({ id, articles }) => [id, articles])).toEqual([
-    ['a', [two]],
-    ['c', []],
+  expect(page.sections().map(({ id, articles, isAbove }) => [id, articles, isAbove])).toEqual([
+    ['a', [two], false],
+    ['b', [], true],
+    ['c', [], false],
   ])
   expect(page.rest()).toEqual([])
 })
