@@ -122,6 +122,7 @@ export function Appearance() {
             value={settings.mode}
             options={choices.mode()}
             onChange={(mode) => void set({ mode })}
+            className="segments-tabs"
           />
         </div>
         <Choice

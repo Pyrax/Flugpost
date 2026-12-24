@@ -90,7 +90,7 @@ export function SettingsView({ id }: { id?: string }) {
                   </span>
                 )}
               </span>
-              <ChevronRight className="ms-auto size-4 opacity-50 md:hidden" />
+              <ChevronRight className="ms-auto size-4 flex-none opacity-50 md:hidden" />
             </a>
           ))}
         </nav>
