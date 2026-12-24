@@ -139,7 +139,8 @@ async function follow(
   const { messages = [], isUnanswered } = readChat(chatId) ?? {}
   const turns = turnsOf(messages)
   // A question that is asked again stands there already.
-  const before = turns.length - Number(isUnanswered && turns.at(-1)?.question === question)
+  const isAgain = isUnanswered && turns.at(-1)?.question === question
+  const before = turns.length - (isAgain ? 1 : 0)
   const key = ++lastKey
   lives.set((all) => [
     ...all.filter((live) => live.chatId !== chatId),
