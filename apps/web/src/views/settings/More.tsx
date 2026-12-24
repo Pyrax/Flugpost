@@ -8,7 +8,7 @@ import { during, toast } from '@flugpost/app/toast'
 import { FolderOpen, X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
-import { askToNotify } from '../../app/notify.ts'
+import { askToNotify, useNoticeState } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import {
   Button,
@@ -102,6 +102,7 @@ function Words({
 
 export function SummarySettings() {
   const { settings, set } = useSettings()
+  const notices = useNoticeState()
   if (!settings) return null
   const { digests, notifications } = settings
   const tellsHere = notifications.channels.includes('app')
@@ -149,7 +150,7 @@ export function SummarySettings() {
           if (notify && tellsHere) void askToNotify()
         }}
       />
-      {digests.notify && tellsHere && platform().noticeState() !== 'yes' && <Permission />}
+      {digests.notify && tellsHere && notices !== 'yes' && <Permission />}
       <Switch
         label={t('Show the newest one on Home')}
         hint={t('Its beginning, until there is a newer one. Only for those written by an AI.')}
