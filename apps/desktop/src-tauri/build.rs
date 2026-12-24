@@ -8,6 +8,7 @@ fn main() {
         .commands(&[
             "read_aloud",
             "rest",
+            "pace",
             "hush",
             "note",
             "may_note",

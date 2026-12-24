@@ -10,6 +10,8 @@ export interface Voice {
   read(reading: Reading, rate: number, tell: (news: Heard) => void): void
   /** Stays ready to go on. */
   pause(): void
+  /** Another speed for later, where something else than this page can go on, such as the lock screen of a phone. */
+  pace?(rate: number): void
   stop(): void
 }
 
@@ -114,6 +116,7 @@ export function skip(step: number): void {
 export function setSpeed(rate: number): void {
   speed.set(rate)
   if (speech.get()?.isPaused === false) speak()
+  else voice?.pace?.(rate)
 }
 
 /** Android takes no more than 4000 characters at once. Some transcripts have no full stop for much longer. */

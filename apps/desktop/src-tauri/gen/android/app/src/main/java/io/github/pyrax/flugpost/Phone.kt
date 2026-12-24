@@ -58,6 +58,12 @@ class Phone(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun pace(invoke: Invoke) {
+        Voice.pace(invoke.getArgs().getDouble("rate").toFloat())
+        invoke.resolve()
+    }
+
+    @Command
     fun hush(invoke: Invoke) {
         Voice.stop()
         invoke.resolve()
