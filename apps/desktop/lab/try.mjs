@@ -150,7 +150,12 @@ const open = async () => {
   )
   log('started', answer.match(/TotalTime: \d+/)?.[0] ?? answer.slice(0, 200))
   await connect()
-  await until(() => Boolean(document.querySelector('.app')))
+  // An emulator can be busy with itself for a while after an installation.
+  for (let attempt = 0; attempt < 120; attempt++) {
+    if (await ask(() => Boolean(document.querySelector('.app'))).catch(() => false)) return
+    await sleep(500)
+  }
+  throw new Error('the first screen never came')
 }
 const film = async (name, seconds, run) => {
   const camera = spawn(
@@ -243,7 +248,17 @@ await step('first start', async () => {
 })
 await step('add a website over the network, with the keyboard', async () => {
   await tap('.page-inner form input')
-  await sleep(2500)
+  for (let i = 0; i < 12 && (await ask(() => innerHeight > 700)); i++) await sleep(500)
+  await sleep(1500)
+  log(
+    'before typing',
+    await ask(() => {
+      const { left, top, bottom } = document.activeElement.getBoundingClientRect()
+      const seen = document.elementFromPoint(left + 20, (top + bottom) / 2)
+      return { height: innerHeight, bottom, seen: seen === document.activeElement }
+    }),
+  )
+  await snap('a2-field')
   shell('input text http://10.0.2.2:8082/')
   await sleep(1000)
   const { height, field } = await ask(() => ({
@@ -268,7 +283,8 @@ await step('the whole article comes from its website', async () => {
   await tap('#main a[href*="home/"]', 'Paulo')
   await until(() => Boolean(document.querySelector('.reader-text')))
   await snap('a5-article', 2500)
-  await tap('[data-whole]')
+  // It comes by itself, or on demand when a setting says so.
+  if (await ask(() => Boolean(document.querySelector('[data-whole]')))) await tap('[data-whole]')
   await until(() => document.querySelector('.reader-text').textContent.includes('Absatz 9'))
   await snap('a6-whole', 1500)
   back()
@@ -434,8 +450,23 @@ await step('follows the system into the night', async () => {
   await go('#/feeds')
   await until(() => document.querySelector('#main').textContent.includes('Hafenpost'))
   await snap('f1-night', 4000)
-  shell('cmd uimode night no')
 })
+await step('marks the theme that was chosen', async () => {
+  await go('#/settings/appearance')
+  for (const name of ['Station', 'Night market', 'Archive', 'Airship', 'Altitude']) {
+    await tap('.theme-card', name)
+    await sleep(1800)
+    const chosen = await ask(() =>
+      [...document.querySelectorAll('.theme-card')]
+        .filter((card) => card.matches('.theme-card-chosen') || card.querySelector('svg'))
+        .map((card) => card.textContent.trim().slice(0, 14)),
+    )
+    log('chose', name, 'marked', chosen)
+    await snap(`f2-${name.toLowerCase().replace(' ', '-')}`)
+    check(chosen.length === 1 && chosen[0].startsWith(name), 'the wrong theme is marked')
+  }
+})
+shell('cmd uimode night no')
 await step('leaves with the back button and comes back', async () => {
   await open()
   await until(() => Boolean(document.querySelector('.home a')))
