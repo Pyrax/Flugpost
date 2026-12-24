@@ -513,8 +513,10 @@ test('a very long article leaves room for the versions of others', async () => {
   await phone.sync()
   await phone.visit([blog(9), story(second)])
   expect(await versionsOf(phone, id)).toEqual([first, second])
-  const texts = await versionsOf(phone, long)
-  expect(texts.map((text) => text?.slice(0, 5))).toEqual(['Now 1', 'Now 9'])
+  // Only the first one and the latest at the time of each round travel, and the last visit came between two rounds.
+  const texts = (await versionsOf(phone, long)).map((text) => text?.slice(0, 5))
+  expect([texts[0], texts.at(-1)]).toEqual(['Now 1', 'Now 9'])
+  expect(texts.length).toBeLessThan(4)
 })
 
 test('a server and a device tell each other every version only once', async () => {
