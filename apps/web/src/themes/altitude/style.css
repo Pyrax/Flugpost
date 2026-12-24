@@ -164,6 +164,7 @@
   }
   .ground {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2rem;
     max-width: 74rem;
     padding: 0.6rem var(--gutter) 4rem;
