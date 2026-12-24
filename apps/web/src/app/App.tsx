@@ -46,7 +46,7 @@ import { isList, navigate, type Route, readRoute, useReturnToPlace, useRoute } f
 import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
-import { usePageTitle } from './title.ts'
+import { usePageTitle, useUnseen } from './title.ts'
 import './voice.ts'
 
 /** Whoever skipped the first screen is not asked again on this device. */
@@ -217,6 +217,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useShortcuts(() => setHelp(true))
   useNewArticleHooks()
   useAlerts()
+  useUnseen()
   useSyncStopped(route.view === 'settings', () => navigate({ view: 'settings', id: 'sync' }))
   useFolderSaving()
   useMoves((route, isReturn) => prepare(client, route, isReturn))
