@@ -54,6 +54,8 @@ interface Desk {
   /** Whether any website has answered, and the feeds whose website was not found, see `tellMissing`. */
   isOnline: boolean
   missing: string[]
+  /** Feeds that got no answer at all, with their websites, see `forgive`. */
+  unanswered: Map<string, string>
   /** Feeds that were asked for since nothing was under way, and those of them that were visited. */
   total: number
   done: number
@@ -72,6 +74,7 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
     icons: [],
     isOnline: false,
     missing: [],
+    unanswered: new Map(),
     total: 0,
     done: 0,
     users: 0,
@@ -81,6 +84,7 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
   try {
     const result = await work(desk)
     await tellMissing(system, desk)
+    if (desk.unanswered.size > 0) await forgive(system, desk)
     await sideBySide(desk.icons, parallel)
     return result
   } finally {
@@ -101,6 +105,21 @@ async function tellMissing({ db, emit }: System, desk: Desk): Promise<void> {
       ...ids,
     ])
   emit({ type: 'changed', topics: ['feeds'] })
+}
+
+/**
+ * When several websites are asked and none of them answers, this device was offline. That is no fault of the feeds, so
+ * they do not have to wait for hours once the network is back. A website that fails alone may really be gone.
+ */
+async function forgive({ db, now }: System, desk: Desk): Promise<void> {
+  const unanswered = [...desk.unanswered]
+  desk.unanswered.clear()
+  if (desk.isOnline || new Set(unanswered.map(([, host]) => host)).size < 2) return
+  for (const ids of chunk(unanswered.map(([id]) => id)))
+    await db.run(
+      `UPDATE feeds SET failures = max(failures - 1, 0), next_fetch_at = ? WHERE id IN (${marks(ids.length)})`,
+      [now() + 5 * minute, ...ids],
+    )
 }
 
 /**
@@ -206,6 +225,7 @@ function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promi
 /** Visits a feed and stores what is new. Never throws: a failure is saved with the feed and shown to the reader. */
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const { db, http, now } = system
+  let hasAnswer = false
   try {
     if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
     const headers = wantsFeed(feed.fetch_url)
@@ -213,6 +233,7 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
     const found = feed.fetched_at ? undefined : takePage(http, feed.fetch_url)
     const response = found ?? (await http(feed.fetch_url, { headers }))
+    hasAnswer = true
     if (!isAtHome(feed.url)) desk.isOnline = true
     // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
     // the days that articles are kept, and on this version of the app.
@@ -235,6 +256,8 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
     const problem = explain(error)
     const isUnsure = problem === noWebsite && feed.error !== noWebsite
     if (isUnsure) desk.missing.push(feed.id)
+    if (!hasAnswer && !feed.mail && !isAtHome(feed.url))
+      desk.unanswered.set(feed.id, new URL(feed.fetch_url).host)
     const failures = feed.failures + 1
     const wait = Math.min(day, 15 * minute * 2 ** Math.min(failures, 7))
     // The visit does not count, so that the next one is still the first where none worked yet.

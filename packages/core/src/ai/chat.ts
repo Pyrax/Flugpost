@@ -196,6 +196,7 @@ export async function send(
     await settle(context, registry, chatId, [])
   } else {
     chatId = newId(now())
+    const title = excerpt(input.text, 80)
     await db.run(
       'INSERT INTO chats (id, user_id, title, article_id, updated_at) VALUES (?, ?, ?, ?, ?)',
       [chatId, userId, excerpt(input.text, 80), input.articleId ?? null, now()],

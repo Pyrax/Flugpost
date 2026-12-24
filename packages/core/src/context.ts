@@ -25,6 +25,8 @@ export interface Host {
   deviceAi?: DeviceAi
   /** Some hosts allow only a few requests each time they wake up. This many feeds and this many pages are visited then. */
   visitsAtOnce?: number
+  /** A phone wakes the app only now and then, so each time it looks at every feed that is due. */
+  wakesRarely?: boolean
   /** Pictures from here are shown although the address is on this computer. The demo brings its own. */
   pictures?: string
   /** The address under which people open this server. */

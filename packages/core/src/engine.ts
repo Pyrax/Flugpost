@@ -141,7 +141,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 
   async function fetchNews(): Promise<number> {
-    const added = await refreshDue(system, host.visitsAtOnce)
+    const added = await refreshDue(system, host.visitsAtOnce ?? (host.wakesRarely ? 500 : 40))
     await lookUp()
     return added
   }
@@ -198,6 +198,8 @@ async function thinkFor(context: Context): Promise<boolean> {
   return Boolean(asked || wrote)
 }
 
+const rest = 10 * 60_000
+
 /**
  * After a failure, a step rests for ten minutes instead of failing every minute. The steps do not depend on each other:
  * a failing AI service must not stop messages or syncing.
@@ -209,7 +211,8 @@ async function quietly<T>(
 ): Promise<T | undefined> {
   const { db, userId, now } = context
   const trouble = await readTrouble(db, userId, step)
-  if (trouble && trouble.until > now()) return undefined
+  // A later time is from a clock that was ahead for a while.
+  if (trouble && trouble.until > now() && trouble.until <= now() + rest) return undefined
   let next: Trouble | null = null
   let result: T | undefined
   try {
@@ -217,7 +220,7 @@ async function quietly<T>(
   } catch (error) {
     next = {
       message: error instanceof UserError ? error.message : 'This failed for an unknown reason.',
-      until: now() + 10 * 60_000,
+      until: now() + rest,
     }
     if (!(error instanceof UserError)) console.error(`Flugpost: ${step} failed. ${error}`, error)
   }
