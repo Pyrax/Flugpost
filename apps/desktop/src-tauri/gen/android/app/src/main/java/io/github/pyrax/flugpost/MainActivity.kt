@@ -34,6 +34,7 @@ import kotlin.time.Duration.Companion.hours
 /** The window around the web app. What else Android does for the page is in Phone.kt. */
 class MainActivity : TauriActivity() {
     private var web: WebView? = null
+    private val fullScreen = FullScreen(this)
 
     @Volatile private var insets = "0 0 0 0"
 
@@ -178,6 +179,7 @@ class MainActivity : TauriActivity() {
     override fun onWebViewCreate(webView: WebView) {
         web = webView
         onBackPressedDispatcher.addCallback(this) {
+            if (fullScreen.leave()) return@addCallback
             // The web view itself would skip every place that nobody has touched yet, such as Home behind an article
             // from a notification. The page counts its steps, see apps/web/src/app/router.ts.
             webView.evaluateJavascript("window.stepBack?.()") { if (it != "true") moveTaskToBack(true) }
@@ -219,6 +221,7 @@ class MainActivity : TauriActivity() {
 
         @JavascriptInterface
         fun ready() = runOnUiThread {
+            web?.webChromeClient = fullScreen
             if (cover == null) return@runOnUiThread
             // What the page knows is not yet what it shows. Android says when that is drawn.
             val isDrawn = object : WebView.VisualStateCallback() {
