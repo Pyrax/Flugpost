@@ -3,8 +3,7 @@ import { longTime, shortTime, t } from '@flugpost/app/language'
 import { about } from '@flugpost/app/settings'
 import { type PlaceKind, placeNames, syncPlaces, useDriveCode } from '@flugpost/app/sync'
 import { toast } from '@flugpost/app/toast'
-import type { Manifest } from '@flugpost/core'
-import { Copy, FolderOpen, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { Copy, FolderOpen, Plus, RefreshCw, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
 import { platform } from '../../app/platform.ts'
@@ -12,7 +11,6 @@ import {
   Button,
   Dialog,
   Field,
-  IconButton,
   Loading,
   pickFile,
   Switch,
@@ -556,175 +554,6 @@ function Password({ name }: { name: string }) {
           )}
         </div>
       </form>
-    </Section>
-  )
-}
-
-/** Plugins that come with the app. They are also the examples for writing one. */
-const included = [
-  { id: 'trends', name: 'Trends', about: 'A page with the words that fill your headlines' },
-  { id: 'paper', name: 'Paper', about: 'A theme in warm paper and ink colors' },
-]
-
-async function readIncluded(id: string): Promise<{ source: string }> {
-  const read = async (file: string) => (await fetch(`./plugins/${file}`)).text()
-  const { main, ...manifest } = JSON.parse(await read(`${id}.json`)) as Manifest
-  return { source: JSON.stringify({ ...manifest, code: main && (await read(main)) }) }
-}
-
-export function Plugins() {
-  const run = useRun()
-  const client = useClient()
-  const { data: plugins } = useData('plugins.list')
-  const [url, setUrl] = useState('')
-  const [preview, setPreview] = useState<{
-    origin: { url?: string; source?: string }
-    plugin: Omit<Manifest, 'code' | 'main'> & { can: string[]; size: number }
-  }>()
-  const [busy, setBusy] = useState(false)
-  const [dialog, confirm] = useConfirm()
-
-  const look = async (origin: { url?: string; source?: string }) => {
-    setBusy(true)
-    const plugin = await run('plugins.preview', origin)
-    setBusy(false)
-    if (plugin) setPreview({ origin, plugin })
-  }
-
-  return (
-    <Section
-      about={t(
-        'Plugins add themes, article actions and pages. They run in a closed frame and can only use what you agree to.',
-      )}
-    >
-      {plugins?.map((plugin) => (
-        <div key={plugin.id} className="feed-row">
-          <div className="min-w-0 flex-1">
-            <div className="font-semibold">
-              {plugin.name} <span className="font-normal text-muted text-sm">{plugin.version}</span>
-            </div>
-            <div className="text-muted text-sm">{plugin.description}</div>
-          </div>
-          <input
-            type="checkbox"
-            role="switch"
-            className="switch"
-            aria-label={plugin.name}
-            checked={plugin.enabled}
-            onChange={(event) =>
-              void run('plugins.enable', { id: plugin.id, enabled: event.target.checked })
-            }
-          />
-          <IconButton
-            label={t('Remove {name}', { name: plugin.name })}
-            onClick={async () => {
-              if (
-                await confirm({
-                  title: t('Remove {name}?', { name: plugin.name }),
-                  action: t('Remove'),
-                })
-              )
-                await run('plugins.remove', { id: plugin.id })
-            }}
-          >
-            <Trash2 className="size-[1.1rem]" />
-          </IconButton>
-        </div>
-      ))}
-      <form
-        className="flex flex-wrap items-end gap-2 py-3"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void look({ url })
-        }}
-      >
-        <Field
-          className="min-w-56 flex-1"
-          label={t('Address of a plugin')}
-          placeholder="https://example.com/plugin.json"
-          spellCheck={false}
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
-        />
-        <Button type="submit" busy={busy} disabled={!url.trim()}>
-          {t('Continue')}
-        </Button>
-        <Button
-          onClick={async () => {
-            const source = await pickFile('.json,application/json')
-            if (source) await look({ source })
-          }}
-        >
-          {t('From a file')}
-        </Button>
-      </form>
-      {included
-        .filter(({ id }) => plugins && !plugins.some((plugin) => plugin.id === id))
-        .map(({ id, name, about }) => (
-          <div key={id} className="feed-row">
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold">{name}</div>
-              <div className="text-muted text-sm">{t(about)}</div>
-            </div>
-            <Button
-              small
-              aria-label={t('Add {name}', { name })}
-              onClick={async () => void look(await readIncluded(id))}
-            >
-              {t('Add')}
-            </Button>
-          </div>
-        ))}
-      <Dialog
-        title={preview?.plugin.name ?? ''}
-        open={Boolean(preview)}
-        onClose={() => setPreview(undefined)}
-      >
-        {preview && (
-          <>
-            <p className="text-muted">
-              {preview.plugin.description}{' '}
-              {preview.plugin.author && t('By {name}.', { name: preview.plugin.author })}{' '}
-              {preview.plugin.version}
-            </p>
-            {preview.plugin.can.length > 0 ? (
-              <div>
-                <p className="font-semibold">{t('This plugin can:')}</p>
-                <ul className="mt-1.5 list-disc ps-5 leading-relaxed">
-                  {preview.plugin.can.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <p>{t('It cannot read or change anything.')}</p>
-            )}
-            {preview.plugin.hosts.length > 0 && (
-              <p className="rounded-ui bg-alert-fill p-3 text-on-alert-fill">
-                {t('It can send data to: {hosts}', { hosts: preview.plugin.hosts.join(', ') })}
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button onClick={() => setPreview(undefined)}>{t('Cancel')}</Button>
-              <Button
-                look="solid"
-                onClick={async () => {
-                  if (await run('plugins.install', preview.origin)) {
-                    toast(t('{name} is installed', { name: preview.plugin.name }))
-                    if (preview.plugin.theme)
-                      await client.call('settings.update', { theme: preview.plugin.id })
-                    setPreview(undefined)
-                    setUrl('')
-                  }
-                }}
-              >
-                {t('Install')}
-              </Button>
-            </div>
-          </>
-        )}
-      </Dialog>
-      {dialog}
     </Section>
   )
 }

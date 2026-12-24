@@ -35,13 +35,13 @@ import { Summaries } from './views/Summaries.tsx'
 import { Welcome } from './views/Welcome.tsx'
 
 export function App({ children }: { children?: ReactNode }) {
-  const { theme, textSize } = look.use()
+  const { theme, palette, textSize } = look.use()
   const mode = useMode()
   around.use()
   useEffect(() => bridge().bars(mode === 'light' && theme !== 'altitude'), [mode, theme])
   return (
     <page
-      className={cx('app bg-bg', `${theme}-${mode}`)}
+      className={cx('app bg-bg', `${palette ?? theme}-${mode}`)}
       style={{ fontSize: `${rootSize(textSize)}px` }}
     >
       {children}

@@ -1,5 +1,17 @@
 import { UserError } from '../context.ts'
-import { asMarkdown, at, basic, bearer, parsed, request, toBase64 } from './request.ts'
+import {
+  asMarkdown,
+  at,
+  basic,
+  bearer,
+  cut,
+  parsed,
+  pick,
+  request,
+  toBase64,
+  toHtml,
+  withNote,
+} from './request.ts'
 import type { Connector, Item } from './types.ts'
 
 const suggests = { bookmarks: true, summaries: true }
@@ -101,6 +113,216 @@ export const notes: Connector[] = [
             `**${item.title}** ${item.tags.map((tag) => `#${tag}`).join(' ')}\n${asMarkdown(item)}`,
           ],
         },
+      })
+    },
+  },
+  {
+    id: 'confluence',
+    name: 'Confluence',
+    group: 'notes',
+    help: 'Create an API token on this page. The key of a space is in the address of its pages, after /spaces/.',
+    link: 'https://id.atlassian.com/manage-profile/security/api-tokens',
+    fields: [
+      { ...url, placeholder: 'https://company.atlassian.net' },
+      { id: 'user', label: 'Email address of your account' },
+      { ...key, label: 'API token' },
+      { id: 'space', label: 'Key of the space', placeholder: 'NEWS' },
+    ],
+    suggests: { summaries: true },
+    async prepare(context, values) {
+      const { results } = parsed<{ results: { id: string }[] }>(
+        await request(
+          context,
+          at(
+            values.url ?? '',
+            `/wiki/api/v2/spaces?keys=${encodeURIComponent(values.space ?? '')}`,
+          ),
+          { method: 'GET', headers: basic(values.user, values.key) },
+        ),
+      )
+      if (!results[0]) throw new UserError('Confluence has no space with this key.')
+      return { ...values, spaceId: results[0].id }
+    },
+    async send(context, { url = '', user, key, spaceId }, item) {
+      // Every title may exist only once in a space.
+      const day = new Date(item.publishedAt || context.now()).toISOString().slice(0, 10)
+      await request(context, at(url, '/wiki/api/v2/pages'), {
+        headers: basic(user, key),
+        json: {
+          spaceId,
+          status: 'current',
+          title: `${cut(item.title, 230)} (${day})`,
+          body: { representation: 'storage', value: toHtml(item) },
+        },
+      })
+    },
+  },
+  {
+    id: 'outline',
+    name: 'Outline',
+    group: 'notes',
+    help: 'Create an API key in Outline under Settings, API. The collection is a name in the sidebar.',
+    fields: [
+      { ...url, value: 'https://app.getoutline.com' },
+      key,
+      { id: 'collection', label: 'Collection', placeholder: 'News' },
+    ],
+    suggests: { summaries: true },
+    async prepare(context, values) {
+      const { data } = parsed<{ data: { id: string; name: string }[] }>(
+        await request(context, at(values.url ?? '', '/api/collections.list'), {
+          headers: bearer(values.key),
+          json: { limit: 100 },
+        }),
+      )
+      const collection = pick(data, values.collection, ({ name }) => name)
+      if (!collection) throw new UserError('Outline has no collection with this name.')
+      return { ...values, collectionId: collection.id }
+    },
+    async send(context, { url = '', key, collectionId }, item) {
+      await request(context, at(url, '/api/documents.create'), {
+        headers: bearer(key),
+        json: {
+          collectionId,
+          title: cut(item.title, 95),
+          text: asMarkdown(item),
+          publish: true,
+        },
+      })
+    },
+  },
+  {
+    id: 'bookstack',
+    name: 'BookStack',
+    group: 'notes',
+    help: 'Create an API token in BookStack in your profile. It has an ID and a secret.',
+    fields: [
+      { ...url, placeholder: 'https://wiki.example.org' },
+      { id: 'id', label: 'Token ID' },
+      { ...key, label: 'Token secret' },
+      { id: 'book', label: 'Name of the book' },
+    ],
+    suggests: { summaries: true },
+    async prepare(context, values) {
+      const { data } = parsed<{ data: { id: number; name: string }[] }>(
+        await request(context, at(values.url ?? '', '/api/books?count=500'), {
+          method: 'GET',
+          headers: { Authorization: `Token ${values.id}:${values.key}` },
+        }),
+      )
+      const book = pick(data, values.book, ({ name }) => name)
+      if (!book) throw new UserError('BookStack has no book with this name.')
+      return { ...values, bookId: String(book.id) }
+    },
+    async send(context, { url = '', id, key, bookId }, item) {
+      await request(context, at(url, '/api/pages'), {
+        headers: { Authorization: `Token ${id}:${key}` },
+        json: { book_id: Number(bookId), name: cut(item.title, 250), markdown: asMarkdown(item) },
+      })
+    },
+  },
+  {
+    id: 'trilium',
+    name: 'Trilium Notes',
+    group: 'notes',
+    help: 'Create a token in Trilium under Options, ETAPI. New notes land at the top of the tree unless you enter the ID of a note.',
+    fields: [
+      { ...url, value: 'http://127.0.0.1:37840' },
+      { ...key, label: 'ETAPI token' },
+      { id: 'parent', label: 'ID of the note above', value: 'root' },
+    ],
+    suggests,
+    async send(context, { url = '', key = '', parent }, item) {
+      await request(context, at(url, '/etapi/create-note'), {
+        headers: { Authorization: key },
+        json: { parentNoteId: parent, title: item.title, type: 'text', content: toHtml(item) },
+      })
+    },
+  },
+  {
+    id: 'siyuan',
+    name: 'SiYuan',
+    group: 'notes',
+    help: 'Copy the API token from SiYuan under Settings, About.',
+    fields: [
+      { ...url, value: 'http://127.0.0.1:6806' },
+      { ...key, label: 'API token' },
+      { id: 'notebook', label: 'Name of the notebook' },
+    ],
+    suggests,
+    async prepare(context, values) {
+      const { data } = parsed<{ data?: { notebooks: { id: string; name: string }[] } }>(
+        await request(context, at(values.url ?? '', '/api/notebook/lsNotebooks'), {
+          headers: { Authorization: `Token ${values.key}` },
+          json: {},
+        }),
+      )
+      const notebook = pick(data?.notebooks, values.notebook, ({ name }) => name)
+      if (!notebook) throw new UserError('SiYuan has no notebook with this name.')
+      return { ...values, notebookId: notebook.id }
+    },
+    async send(context, { url = '', key, notebookId }, item) {
+      await request(context, at(url, '/api/filetree/createDocWithMd'), {
+        headers: { Authorization: `Token ${key}` },
+        json: {
+          notebook: notebookId,
+          path: `/Flugpost/${item.title.replaceAll('/', ' ')}`,
+          markdown: asMarkdown(item),
+        },
+      })
+    },
+  },
+  {
+    id: 'airtable',
+    name: 'Airtable',
+    group: 'notes',
+    help: 'Create a token on this page with the scope data.records:write for your base. The table needs the text columns Title, Link, Text, Outlet and Tags.',
+    link: 'https://airtable.com/create/tokens',
+    fields: [
+      { ...key, label: 'Token' },
+      { id: 'table', label: 'Address of the table', placeholder: 'https://airtable.com/app…/tbl…' },
+    ],
+    suggests: { bookmarks: true },
+    async prepare(_, values) {
+      const table = /(app\w{10,})\/(tbl\w{10,})/.exec(values.table ?? '')
+      if (!table) throw new UserError('This is not the address of a table in Airtable.')
+      return { ...values, tableId: `${table[1]}/${table[2]}` }
+    },
+    async send(context, { key, tableId }, item) {
+      await request(context, `https://api.airtable.com/v0/${tableId}`, {
+        headers: bearer(key),
+        json: {
+          typecast: true,
+          records: [
+            {
+              fields: {
+                Title: item.title,
+                Link: item.url ?? '',
+                Text: withNote(item),
+                Outlet: item.outlet ?? '',
+                Tags: item.tags.join(', '),
+              },
+            },
+          ],
+        },
+      })
+    },
+  },
+  {
+    id: 'wordpress',
+    name: 'WordPress (drafts)',
+    group: 'notes',
+    help: 'Create an application password in WordPress in your profile. Everything arrives as a draft, for example for a link collection or a newsletter.',
+    fields: [
+      { ...url, placeholder: 'https://blog.example.org' },
+      { id: 'user', label: 'Name' },
+      { ...key, label: 'Application password' },
+    ],
+    suggests: {},
+    async send(context, { url = '', user, key }, item) {
+      await request(context, at(url, '/wp-json/wp/v2/posts'), {
+        headers: basic(user, key),
+        json: { status: 'draft', title: item.title, content: toHtml(item) },
       })
     },
   },

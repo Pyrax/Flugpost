@@ -30,6 +30,8 @@ export interface Field {
   placeholder?: string
   /** Filled in at the start. */
   value?: string
+  /** Has room for more than one line. */
+  isLong?: boolean
 }
 
 export type Values = Record<string, string>
@@ -40,6 +42,7 @@ export const groups = {
   chat: 'Chats',
   push: 'Notifications',
   work: 'Tasks and issues',
+  security: 'Security teams',
   social: 'Social networks',
   more: 'Automation',
 }
@@ -78,7 +81,7 @@ export interface Sends {
 
 /** Address, headers and body of a request, with either JSON or a form. */
 export interface Request {
-  method?: 'GET' | 'POST' | 'PUT'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH'
   headers?: Record<string, string>
   json?: unknown
   form?: Record<string, string>

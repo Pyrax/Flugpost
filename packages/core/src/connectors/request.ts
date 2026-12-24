@@ -1,3 +1,5 @@
+import { marked } from 'marked'
+import { escapeHtml } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
 import type { HttpResponse } from '../http.ts'
 import type { Item, Request } from './types.ts'
@@ -86,6 +88,26 @@ export const plain = (item: Item, length = 3000) =>
       .join('\n\n') || item.title,
     length,
   )
+
+export const linked = (item: Item) =>
+  item.url ? `[${item.title.replace(/[[\]]/g, '')}](${item.url})` : `**${item.title}**`
+
+/** Finds what a person named in a list from the service. Names are rarely typed exactly. */
+export const pick = <T>(list: T[] = [], name = '', nameOf: (entry: T) => string) => {
+  const plain = (text: string) => text.trim().toLowerCase()
+  return (
+    list.find((entry) => plain(nameOf(entry)) === plain(name)) ??
+    list.find((entry) => plain(nameOf(entry)).includes(plain(name)))
+  )
+}
+
+/** For services that know neither Markdown nor plain text. */
+export const toHtml = (item: Item) =>
+  marked
+    // The articles come from the web, so their Markdown must not bring HTML along.
+    .parse(escapeHtml(asMarkdown(item)).replaceAll('&gt; ', '> '), { async: false })
+    // Confluence reads XML, where every tag has to be closed.
+    .replace(/<(img|br|hr|input)\b([^>]*?)\s*\/?>/g, '<$1$2 />')
 
 /** The article as Markdown with a link to where it came from. */
 export const asMarkdown = (item: Item) =>

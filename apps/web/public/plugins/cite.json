@@ -1,0 +1,25 @@
+{
+  "flugpost": 1,
+  "id": "cite",
+  "name": "Cite",
+  "version": "1.0.0",
+  "description": "Copies an article as a citation, a BibTeX entry or a Markdown link.",
+  "author": "Flugpost",
+  "hooks": {
+    "articleActions": [
+      { "id": "citation", "title": "Copy citation" },
+      { "id": "bibtex", "title": "Copy BibTeX" },
+      { "id": "link", "title": "Copy Markdown link" }
+    ]
+  },
+  "settings": [
+    {
+      "id": "style",
+      "label": "Style of the citation",
+      "kind": "choice",
+      "options": [["apa", "APA"], ["mla", "MLA"], ["chicago", "Chicago"], ["din", "DIN ISO 690"]],
+      "default": "apa"
+    }
+  ],
+  "main": "cite.js"
+}

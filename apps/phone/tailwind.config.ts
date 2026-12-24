@@ -1,4 +1,4 @@
-import { type Mode, type ThemeId, themes } from '@flugpost/themes'
+import { type Mode, palettes, type ThemeId, themeOf, themes } from '@flugpost/themes'
 import lynx from '@lynx-js/tailwind-preset'
 import type { Config } from 'tailwindcss'
 import plugin from 'tailwindcss/plugin'
@@ -46,8 +46,19 @@ const letters: Record<ThemeId, Record<string, string>> = {
   },
 }
 
+const altitude = themeOf('altitude')
+const looks = [
+  ...themes.map((theme) => ({ ...theme, base: theme.id })),
+  ...palettes.map(({ id, light, dark }) => ({
+    id,
+    base: altitude.id,
+    light: { ...altitude.light, ...light },
+    dark: { ...altitude.dark, ...dark },
+  })),
+]
+
 const variables = Object.fromEntries(
-  themes.flatMap(({ id, ...theme }) =>
+  looks.flatMap(({ id, base, ...theme }) =>
     (['light', 'dark'] as Mode[]).map((mode) => {
       const colors = theme[mode]
       const { ink, muted, bg, accent, scrim, onScene } = colors
@@ -55,9 +66,9 @@ const variables = Object.fromEntries(
         `.${id}-${mode}`,
         {
           ...Object.fromEntries(
-            Object.entries(letters[id]).map(([name, value]) => [cssName(name), value]),
+            Object.entries(letters[base]).map(([name, value]) => [cssName(name), value]),
           ),
-          '--strong': `${letters[id].body}-strong`,
+          '--strong': `${letters[base].body}-strong`,
           ...Object.fromEntries(
             Object.entries(colors).map(([name, value]) => [cssName(name), value]),
           ),

@@ -1,30 +1,37 @@
 import { t } from '@flugpost/app/language'
 import day from '@flugpost/themes/pictures/altitude/day.webp'
 import night from '@flugpost/themes/pictures/altitude/night.webp'
-import { useMode } from '../look.ts'
+import { look, useMode } from '../look.ts'
 import { Photo } from '../ui/index.tsx'
 import { Briefing, Counts, SmallStory, StoryMeta, StoryTap, titleOf } from './parts.tsx'
 import type { PhoneTheme } from './types.ts'
 
-const useSky = () => (useMode() === 'dark' ? night : day)
+function Sky({ className, style }: { className: string; style?: Record<string, string> }) {
+  const mode = useMode()
+  // Other colors come without the picture.
+  if (look.use().palette) return null
+  return (
+    <image
+      src={mode === 'dark' ? night : day}
+      mode="aspectFill"
+      className={className}
+      style={style}
+    />
+  )
+}
 
 /** The view from a window seat. The sheet with the news slides over the sky. */
 export const altitude: PhoneTheme = {
   Scene: () => (
     <view className="absolute inset-0 overflow-hidden bg-scrim">
-      <image src={useSky()} mode="aspectFill" className="absolute inset-0 h-full w-full" />
+      <Sky className="absolute inset-0 h-full w-full" />
       <view className="absolute inset-0 sky-shade" />
     </view>
   ),
 
   Band: () => (
     <view className="absolute inset-0 overflow-hidden bg-scrim">
-      <image
-        src={useSky()}
-        mode="aspectFill"
-        className="absolute left-0 w-full"
-        style={{ top: '-60px', height: '420px' }}
-      />
+      <Sky className="absolute left-0 w-full" style={{ top: '-60px', height: '420px' }} />
       <view className="absolute inset-0 band-shade" />
     </view>
   ),

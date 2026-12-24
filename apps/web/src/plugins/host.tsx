@@ -7,6 +7,11 @@ import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
 import { Empty, saveFile, toClipboard } from '../ui/index.tsx'
 
+const pluginColors = [
+  ...['bg', 'panel', 'raised', 'ink', 'muted', 'line', 'accent', 'on-accent', 'ai'],
+  ...['alert', 'alert-fill', 'on-alert-fill'],
+]
+
 /**
  * Plugins run in a frame without any rights: no cookies, no storage, no access to this page. The frame allows
  * network access only to the hosts the plugin named, and every command goes through the list the person agreed to.
@@ -41,9 +46,7 @@ function connect(
     if (message.type === 'loaded') {
       const style = getComputedStyle(document.documentElement)
       const colors = Object.fromEntries(
-        ['bg', 'panel', 'raised', 'ink', 'muted', 'line', 'accent', 'on-accent', 'ai'].map(
-          (name) => [name, style.getPropertyValue(`--${name}`)],
-        ),
+        pluginColors.map((name) => [name, style.getPropertyValue(`--${name}`)]),
       )
       send({
         type: 'start',

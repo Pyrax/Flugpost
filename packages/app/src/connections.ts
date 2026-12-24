@@ -40,8 +40,9 @@ export function useServices(query: string) {
   const { data } = useData('connections.catalog')
   return useMemo(() => {
     const words = query.trim().toLowerCase()
-    const found = (data?.connectors ?? []).filter(({ name, id }) =>
-      `${name} ${id}`.toLowerCase().includes(words),
+    // The help names more services that work through a connector, such as Zapier or Kindle.
+    const found = (data?.connectors ?? []).filter(({ name, id, help }) =>
+      `${name} ${id} ${help}`.toLowerCase().includes(words),
     )
     return Object.entries(data?.groups ?? {})
       .map(([id, name]) => ({

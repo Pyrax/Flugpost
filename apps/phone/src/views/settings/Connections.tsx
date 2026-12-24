@@ -146,11 +146,12 @@ function Form({ service, connection }: { service: Service; connection?: Connecti
           </Button>
         </view>
       ) : null}
-      {service.fields.map(({ id, label, placeholder, secret, optional }) => (
+      {service.fields.map(({ id, label, placeholder, secret, optional, isLong }) => (
         <Field
           key={id}
           label={optional ? t('{label} (optional)', { label }) : label}
           type={secret ? 'password' : 'text'}
+          lines={isLong ? 6 : undefined}
           placeholder={secret && connection ? t('Saved. Type to replace it.') : placeholder}
           value={form.values[id] ?? ''}
           onChange={(value) => form.change(id, value)}

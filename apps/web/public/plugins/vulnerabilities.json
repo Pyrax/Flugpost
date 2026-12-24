@@ -1,0 +1,12 @@
+{
+  "flugpost": 1,
+  "id": "vulnerabilities",
+  "name": "Vulnerabilities",
+  "version": "1.0.0",
+  "description": "Finds CVE numbers in your articles and shows how likely an attack is and whether it already happens.",
+  "author": "Flugpost",
+  "commands": ["articles.list", "articles.get"],
+  "hosts": ["api.first.org", "www.cisa.gov", "cveawg.mitre.org"],
+  "hooks": { "page": { "title": "Vulnerabilities" }, "articlePanel": true },
+  "main": "vulnerabilities.js"
+}

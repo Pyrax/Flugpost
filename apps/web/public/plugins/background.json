@@ -1,0 +1,21 @@
+{
+  "flugpost": 1,
+  "id": "background",
+  "name": "Background",
+  "version": "1.0.0",
+  "description": "Explains names in an article with Wikipedia, and shows what your feeds wrote about them before.",
+  "author": "Flugpost",
+  "commands": ["articles.list"],
+  "hosts": ["*.wikipedia.org"],
+  "hooks": { "articlePanel": true },
+  "settings": [
+    {
+      "id": "count",
+      "label": "Names to explain",
+      "kind": "choice",
+      "options": [["2", "2"], ["4", "4"], ["6", "6"]],
+      "default": "4"
+    }
+  ],
+  "main": "background.js"
+}

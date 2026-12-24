@@ -427,6 +427,16 @@
     overflow: hidden;
     pointer-events: none;
   }
+  [data-picture="false"] .scene {
+    background: var(--scrim);
+  }
+  [data-picture="false"] :is(.sky, .tree) {
+    text-shadow: none;
+  }
+  [data-picture="false"] .scene > *,
+  [data-picture="false"] .scene::after {
+    display: none;
+  }
   .top {
     grid-area: top;
     display: flex;

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { createSession, createUser, login, readSession, setPassword } from '../src/accounts.ts'
 import { connectors } from '../src/connectors/index.ts'
 import { forUser, type Host } from '../src/context.ts'
+import type { Http } from '../src/http.ts'
 import { rss, setup } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
@@ -156,6 +157,19 @@ test('sends bookmarks and alerts to a connection and tries again after a failure
 
 test('knows how to talk to every service', async () => {
   const requests: string[] = []
+  const bodies: Record<string, string> = {}
+  const entry = { id: 3, name: 'me@my.example', title: 'me@my.example' }
+  /** Services that are asked for a list first, to find what the person named. */
+  const lists: Record<string, unknown> = {
+    'webexapis.com/v1/rooms': { items: [entry] },
+    'api.linear.app': { data: { teams: { nodes: [entry] } } },
+    'api.trello.com/1/boards': [entry],
+    'api/v1/projects?': [{ id: 3, title: 'inbox' }],
+    'wiki/api/v2/spaces': { results: [entry] },
+    'collections.list': { data: [entry] },
+    'api/books': { data: [entry] },
+    lsNotebooks: { data: { notebooks: [entry] } },
+  }
   const answer = JSON.stringify({
     id: 1,
     key: 'k',
@@ -172,17 +186,33 @@ test('knows how to talk to every service', async () => {
     data: [],
   })
   const { engine } = await setup({}, { sendMail: async (to) => void requests.push(to) })
-  const http = async (url: string) => {
+  let current = ''
+  const http: Http = async (url, options) => {
     requests.push(new URL(url).host)
-    return { ok: true, status: 200, url, text: answer, headers: new Headers() }
+    bodies[current] = options?.body ?? ''
+    const list = Object.entries(lists).find(([part]) => url.includes(part))?.[1]
+    const text = list ? JSON.stringify(list) : answer
+    return { ok: true, status: 200, url, text, headers: new Headers() }
   }
   const context = forUser({ ...engine.system, http }, 'local')
+  const places: Record<string, string> = {
+    ntfy: 'https://ntfy.sh/mine',
+    notion: `Notes-${'0a'.repeat(16)}`,
+    asana: 'https://app.asana.com/0/1200000001/list',
+    clickup: 'https://app.clickup.com/9001/v/l/8cb-901100123456-1',
+    airtable: 'https://airtable.com/appAAAAAAAAAAAAAA/tblBBBBBBBBBBBBBB',
+    trello: 'https://trello.com/b/AbCd1234/news',
+  }
   for (const connector of connectors) {
+    current = connector.id
     const values = Object.fromEntries(
       connector.fields.map(({ id, value, placeholder }) => [
         id,
         value ||
-          { ntfy: 'https://ntfy.sh/mine', notion: `Notes-${'0a'.repeat(16)}` }[connector.id] ||
+          (id === 'header' && 'X-Key: 1') ||
+          (/^(url|page|project|list|table|board)$/.test(id) && !placeholder?.startsWith('To')
+            ? places[connector.id]
+            : '') ||
           (/url|server|address|homeserver/i.test(id)
             ? 'https://my.example'
             : placeholder?.includes('/')
@@ -198,8 +228,8 @@ test('knows how to talk to every service', async () => {
         kind,
         title: 'A <title>',
         url: kind === 'summary' ? null : 'https://site.example/a',
-        text: 'Text',
-        markdown: 'Some **text**',
+        text: 'Text about CVE-2026-12345',
+        markdown: 'Some **text**\nand "more"',
         tags: ['news'],
         outlet: 'Alpha',
         publishedAt: 0,
@@ -208,6 +238,15 @@ test('knows how to talk to every service', async () => {
       })
     expect(requests.length, connector.id).toBeGreaterThan(1)
   }
+  expect(JSON.parse(bodies.api ?? '')).toEqual({
+    title: 'A <title>',
+    link: 'https://site.example/a',
+    text: '[Alpha](https://site.example/a)\n\n> Mine\n\nSome **text**\nand "more"',
+  })
+  expect(JSON.parse(bodies.clickup ?? '')).toMatchObject({ name: 'A <title>' })
+  expect(JSON.parse(bodies.misp ?? '').Attribute).toContainEqual(
+    expect.objectContaining({ type: 'vulnerability', value: 'CVE-2026-12345' }),
+  )
 })
 
 test('keeps plugins on the device where they were installed', async () => {

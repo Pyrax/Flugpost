@@ -21,6 +21,7 @@ import {
   IconButton,
   Loading,
   Menu,
+  TextArea,
   useConfirm,
 } from '../../ui/index.tsx'
 import { Section, useSettings } from './parts.tsx'
@@ -212,18 +213,30 @@ export function ConnectService({
             {t('Open {site}', { site: hostOf(service.link) })} <ExternalLink className="size-4" />
           </a>
         )}
-        {service.fields.map(({ id, label, placeholder, secret, optional }) => (
-          <Field
-            key={id}
-            label={optional ? t('{label} (optional)', { label }) : label}
-            type={secret ? 'password' : 'text'}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={secret && connection ? t('Saved. Type to replace it.') : placeholder}
-            value={form.values[id] ?? ''}
-            onChange={(event) => form.change(id, event.target.value)}
-          />
-        ))}
+        {service.fields.map(({ id, label, placeholder, secret, optional, isLong }) => {
+          const shared = {
+            label: optional ? t('{label} (optional)', { label }) : label,
+            spellCheck: false,
+            placeholder: secret && connection ? t('Saved. Type to replace it.') : placeholder,
+            value: form.values[id] ?? '',
+          }
+          return isLong ? (
+            <TextArea
+              key={id}
+              {...shared}
+              rows={6}
+              onChange={(event) => form.change(id, event.target.value)}
+            />
+          ) : (
+            <Field
+              key={id}
+              {...shared}
+              type={secret ? 'password' : 'text'}
+              autoComplete="off"
+              onChange={(event) => form.change(id, event.target.value)}
+            />
+          )
+        })}
         <div>
           <h3 className="font-semibold text-[0.9375rem]">{t('Goes there on its own')}</h3>
           <Wishes label={t('Goes there on its own')} sends={form.sends} onChange={form.wish} />

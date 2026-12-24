@@ -2,7 +2,7 @@ import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { choices, useSettings } from '@flugpost/app/settings'
 import type { Plugin } from '@flugpost/core'
-import { themes } from '@flugpost/themes'
+import { palettes, themeOf, themes } from '@flugpost/themes'
 import { thumbs } from '@flugpost/themes/thumbs-phone'
 import { Check, Volume2 } from 'lucide'
 import { lookOf, preview, useMode } from '../../look.ts'
@@ -15,7 +15,8 @@ export function ThemePicker() {
   const { data: plugins } = useData('plugins.list')
   const mode = useMode()
   if (!settings) return null
-  const now = lookOf(settings, (plugins ?? []) as Plugin[]).theme
+  const { theme, palette } = lookOf(settings, (plugins ?? []) as Plugin[])
+  const now = palette ?? theme
   return (
     <view className="flex flex-col gap-4">
       {themes.map(({ id, name, about }) => {
@@ -56,6 +57,38 @@ export function ThemePicker() {
           </Tap>
         )
       })}
+      <view className="flex flex-col gap-2">
+        {palettes.map((entry) => {
+          const isOn = entry.id === now
+          const colors = { ...themeOf('altitude')[mode], ...entry[mode] }
+          return (
+            <Tap
+              key={entry.id}
+              chosen={isOn}
+              label={`${entry.name}. ${entry.about}`}
+              onTap={() => void set({ theme: entry.id })}
+              className={cx(
+                'flex flex-row items-center gap-3 rounded-ui border-2 bg-raised p-1.5 pr-4',
+                isOn ? 'border-accent' : 'border-transparent',
+              )}
+            >
+              <view
+                className="flex flex-row overflow-hidden rounded-ui"
+                style={{ width: '64px', height: '44px', backgroundColor: colors.panel }}
+              >
+                <view style={{ width: '16px', height: '44px', backgroundColor: colors.scrim }} />
+                <view className="flex flex-1 items-center justify-center">
+                  <text className="font-strong text-base" style={{ color: colors.accent }}>
+                    Aa
+                  </text>
+                </view>
+              </view>
+              <text className="flex-1 font-strong text-base text-ink">{entry.name}</text>
+              {isOn ? <Icon icon={Check} color="accent" size={17} /> : null}
+            </Tap>
+          )
+        })}
+      </view>
     </view>
   )
 }

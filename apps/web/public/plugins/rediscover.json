@@ -1,0 +1,15 @@
+{
+  "flugpost": 1,
+  "id": "rediscover",
+  "name": "Rediscover",
+  "version": "1.0.0",
+  "description": "Five articles from the past: bookmarks you may have forgotten and stories you never opened.",
+  "author": "Flugpost",
+  "commands": ["articles.list", "feeds.list"],
+  "hooks": {
+    "page": {
+      "title": "Rediscover"
+    }
+  },
+  "main": "rediscover.js"
+}

@@ -7,9 +7,10 @@ import { Button, cx } from '../../ui/index.tsx'
 import { Ai } from './Ai.tsx'
 import { Appearance } from './Appearance.tsx'
 import { Connections } from './Connections.tsx'
-import { About, Data, MarkdownSettings, Plugins, SummarySettings, SyncSettings } from './More.tsx'
+import { About, Data, MarkdownSettings, SummarySettings, SyncSettings } from './More.tsx'
 import { Notifications, Rules } from './Notifications.tsx'
 import { People } from './People.tsx'
+import { Plugins } from './Plugins.tsx'
 import { Reading } from './Reading.tsx'
 
 const Filters = () => (

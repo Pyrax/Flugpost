@@ -1,0 +1,23 @@
+{
+  "flugpost": 1,
+  "id": "reading-plan",
+  "name": "Reading plan",
+  "version": "1.0.0",
+  "description": "Say how much time you have, and get unread articles that fit into it.",
+  "author": "Flugpost",
+  "commands": ["articles.list", "feeds.list", "stats.reading"],
+  "hooks": {
+    "page": {
+      "title": "Reading plan"
+    }
+  },
+  "settings": [
+    {
+      "id": "speed",
+      "label": "Words you read per minute",
+      "kind": "number",
+      "default": 220
+    }
+  ],
+  "main": "reading-plan.js"
+}

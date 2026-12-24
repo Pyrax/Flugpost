@@ -169,16 +169,17 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
       }),
       async run(context, { id, url, ...options }) {
         const plugin = (await read(context)).find((entry) => entry.id === id && entry.enabled)
-        const { hostname } = new URL(url)
-        const isNamed = plugin?.hosts.some((host) =>
-          host.startsWith('*.') ? hostname.endsWith(host.slice(1)) : hostname === host,
-        )
-        if (!isNamed) throw new UserError(`This plugin may not contact ${hostname}.`)
+        const check = (address: string) => {
+          const { hostname } = new URL(address)
+          const isNamed = plugin?.hosts.some((host) =>
+            host.startsWith('*.') ? hostname.endsWith(host.slice(1)) : hostname === host,
+          )
+          if (!isNamed) throw new UserError(`This plugin may not contact ${hostname}.`)
+        }
+        check(url)
         const response = await context.http(url, { ...options, maxBytes: 4_000_000 })
-        // A redirect must not lead the plugin to a host the person never saw.
-        const end = new URL(response.url).hostname
-        if (end !== hostname && !plugin?.hosts.includes(end))
-          throw new UserError(`This plugin may not contact ${end}.`)
+        // A redirect must not bring back something from a host the person never saw.
+        check(response.url)
         return { ok: response.ok, status: response.status, text: response.text }
       },
     }),

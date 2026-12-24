@@ -1,0 +1,10 @@
+{
+  "flugpost": 1,
+  "id": "indicators",
+  "name": "Indicators",
+  "version": "1.0.0",
+  "description": "Collects addresses, domains and file hashes from reports about attacks, ready to copy or save.",
+  "author": "Flugpost",
+  "hooks": { "articlePanel": true },
+  "main": "indicators.js"
+}

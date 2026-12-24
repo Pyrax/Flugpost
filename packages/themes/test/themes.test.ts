@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { type Colors, contrast, themes } from '../src/index.ts'
+import { type Colors, contrast, palettes, themeOf, themes } from '../src/index.ts'
 
 /** Text color, background and the contrast it needs (WCAG AA). */
 const pairs: [keyof Colors, keyof Colors, number][] = [
@@ -23,8 +23,18 @@ const pairs: [keyof Colors, keyof Colors, number][] = [
   ['onSceneAccent', 'scrim', 4.5],
 ]
 
+const base = themeOf('altitude')
+const all = [
+  ...themes,
+  ...palettes.map(({ id, light, dark }) => ({
+    id,
+    light: { ...base.light, ...light },
+    dark: { ...base.dark, ...dark },
+  })),
+]
+
 test.each(
-  themes.flatMap((theme) => (['light', 'dark'] as const).map((mode) => [theme, mode] as const)),
+  all.flatMap((theme) => (['light', 'dark'] as const).map((mode) => [theme, mode] as const)),
 )('text in %s stays readable', (theme, mode) => {
   const weak = pairs
     .map(([text, back, need]) => ({

@@ -2,8 +2,19 @@ import { escapeHtml } from '../content/text.ts'
 import { UserError } from '../context.ts'
 import { newId } from '../id.ts'
 import { mailOf } from './mail.ts'
-import { github, repoOf } from './notes.ts'
-import { asMarkdown, at, basic, bearer, cut, parsed, plain, request, withNote } from './request.ts'
+import {
+  asMarkdown,
+  at,
+  basic,
+  bearer,
+  cut,
+  linked,
+  parsed,
+  pick,
+  plain,
+  request,
+  withNote,
+} from './request.ts'
 import type { Connector, Item } from './types.ts'
 
 const suggests = { alerts: true, summaries: true }
@@ -13,9 +24,6 @@ const webhook = { id: 'url', label: 'Webhook address', secret: true }
 /** What a chat shows below the linked title. Articles are short here, because everyone can open them. */
 const bodyOf = (item: Item, length: number) =>
   cut(item.kind === 'summary' ? item.markdown : withNote(item), length)
-
-const linked = (item: Item) =>
-  item.url ? `[${item.title.replace(/[[\]]/g, '')}](${item.url})` : `**${item.title}**`
 
 /** Slack has its own signs: <address|text> and one star for bold. */
 const slackText = (text: string) =>
@@ -205,6 +213,56 @@ export const messages: Connector[] = [
     },
   },
   {
+    id: 'zulip',
+    name: 'Zulip',
+    group: 'chat',
+    help: 'Create a bot in Zulip under Personal settings, Bots, of the type Incoming webhook. Copy its email address and its key.',
+    fields: [
+      { id: 'url', label: 'Address', placeholder: 'https://company.zulipchat.com' },
+      { id: 'user', label: 'Email address of the bot' },
+      key,
+      { id: 'channel', label: 'Channel', placeholder: 'news' },
+      { id: 'topic', label: 'Topic', value: 'Flugpost' },
+    ],
+    suggests,
+    async send(context, { url = '', user, key, channel = '', topic = '' }, item) {
+      const content = `**${linked(item)}**\n${bodyOf(item, 9000)}`
+      await request(context, at(url, '/api/v1/messages'), {
+        headers: basic(user, key),
+        form: { type: 'stream', to: channel.replace(/^#/, ''), topic, content },
+      })
+    },
+  },
+  {
+    id: 'webex',
+    name: 'Webex',
+    group: 'chat',
+    help: 'Create a bot on this page, copy its access token and add the bot to the space.',
+    link: 'https://developer.webex.com/my-apps/new/bot',
+    fields: [
+      { ...key, label: 'Access token of the bot' },
+      { id: 'room', label: 'Name of the space' },
+    ],
+    suggests,
+    async prepare(context, values) {
+      const { items } = parsed<{ items: { id: string; title: string }[] }>(
+        await request(context, 'https://webexapis.com/v1/rooms?max=500', {
+          method: 'GET',
+          headers: bearer(values.key),
+        }),
+      )
+      const room = pick(items, values.room, ({ title }) => title)
+      if (!room) throw new UserError('The bot is in no space with this name.')
+      return { ...values, roomId: room.id }
+    },
+    async send(context, { key, roomId }, item) {
+      await request(context, 'https://webexapis.com/v1/messages', {
+        headers: bearer(key),
+        json: { roomId, markdown: `**${linked(item)}**\n\n${bodyOf(item, 6000)}` },
+      })
+    },
+  },
+  {
     id: 'signal',
     name: 'Signal',
     group: 'chat',
@@ -297,6 +355,27 @@ export const messages: Connector[] = [
     },
   },
   {
+    id: 'pushbullet',
+    name: 'Pushbullet',
+    group: 'push',
+    help: 'Create an access token on this page.',
+    link: 'https://www.pushbullet.com/#settings/account',
+    fields: [{ ...key, label: 'Access token' }],
+    suggests: { alerts: true },
+    async send(context, { key = '' }, item) {
+      const { title, url } = item
+      await request(context, 'https://api.pushbullet.com/v2/pushes', {
+        headers: { 'Access-Token': key },
+        json: {
+          type: url ? 'link' : 'note',
+          title,
+          body: cut(item.text, 1000),
+          url: url ?? undefined,
+        },
+      })
+    },
+  },
+  {
     id: 'gotify',
     name: 'Gotify',
     group: 'push',
@@ -360,91 +439,6 @@ export const messages: Connector[] = [
           type: item.kind === 'alert' ? 'warning' : 'info',
           format: 'markdown',
           ...(tag ? { tag } : {}),
-        },
-      })
-    },
-  },
-]
-
-/** Where something should happen with an article. */
-export const work: Connector[] = [
-  {
-    id: 'todoist',
-    name: 'Todoist',
-    group: 'work',
-    help: 'Copy the API token from this page. Each item becomes a task in the inbox.',
-    link: 'https://app.todoist.com/app/settings/integrations/developer',
-    fields: [{ ...key, label: 'API token' }],
-    suggests: {},
-    async send(context, { key }, item) {
-      await request(context, 'https://api.todoist.com/api/v1/tasks', {
-        headers: bearer(key),
-        json: { content: linked(item), description: cut(withNote(item), 2000) },
-      })
-    },
-  },
-  {
-    id: 'github',
-    name: 'GitHub issues',
-    group: 'work',
-    help: 'For example an issue for every alert about a vulnerability. The token needs the permission Issues: Read and write.',
-    link: 'https://github.com/settings/personal-access-tokens/new',
-    fields: [
-      { id: 'repo', label: 'Repository', placeholder: 'name/repository' },
-      { ...key, label: 'Token' },
-      { id: 'labels', label: 'Labels', optional: true, placeholder: 'news, security' },
-    ],
-    suggests: {},
-    async send(context, { repo = '', key, labels = '' }, item) {
-      await request(context, `https://api.github.com/repos/${repoOf(repo)}/issues`, {
-        headers: github(key),
-        json: { title: item.title, body: issueText(item), labels: wordsOf(labels) },
-      })
-    },
-  },
-  {
-    id: 'gitlab',
-    name: 'GitLab issues',
-    group: 'work',
-    help: 'Create a token with the scope api in GitLab under Preferences, Access tokens.',
-    fields: [
-      { id: 'url', label: 'Address', value: 'https://gitlab.com' },
-      { id: 'project', label: 'Project', placeholder: 'group/project' },
-      { ...key, label: 'Token' },
-      { id: 'labels', label: 'Labels', optional: true, placeholder: 'news, security' },
-    ],
-    suggests: {},
-    async send(context, { url = '', project = '', key = '', labels = '' }, item) {
-      await request(context, at(url, `/api/v4/projects/${encodeURIComponent(project)}/issues`), {
-        headers: { 'PRIVATE-TOKEN': key },
-        json: { title: item.title, description: issueText(item), labels },
-      })
-    },
-  },
-  {
-    id: 'jira',
-    name: 'Jira',
-    group: 'work',
-    help: 'Create an API token on this page. The project key is the short name in front of every issue number.',
-    link: 'https://id.atlassian.com/manage-profile/security/api-tokens',
-    fields: [
-      { id: 'url', label: 'Address', placeholder: 'https://company.atlassian.net' },
-      { id: 'user', label: 'Email address of your account' },
-      { ...key, label: 'API token' },
-      { id: 'project', label: 'Project key', placeholder: 'SEC' },
-      { id: 'type', label: 'Type of issue', value: 'Task' },
-    ],
-    suggests: {},
-    async send(context, { url = '', user, key, project, type }, item) {
-      await request(context, at(url, '/rest/api/2/issue'), {
-        headers: basic(user, key),
-        json: {
-          fields: {
-            project: { key: project },
-            issuetype: { name: type },
-            summary: cut(item.title.replace(/\s+/g, ' '), 250),
-            description: plain(item, 20_000),
-          },
         },
       })
     },
@@ -530,6 +524,76 @@ export const more: Connector[] = [
     },
   },
   {
+    id: 'api',
+    name: 'Any other service',
+    group: 'more',
+    help: 'For everything with an API that is not in this list. Write the request the way the service wants it. These words are replaced: {title}, {url}, {text}, {markdown}, {note}, {outlet}, {tags} and {date}.',
+    fields: [
+      { id: 'url', label: 'Address', placeholder: 'https://api.example.com/items' },
+      { id: 'method', label: 'Method', value: 'POST' },
+      {
+        id: 'header',
+        label: 'Header',
+        secret: true,
+        optional: true,
+        placeholder: 'Authorization: Bearer 1234',
+      },
+      {
+        id: 'body',
+        label: 'Content',
+        isLong: true,
+        optional: true,
+        value: '{\n  "title": "{title}",\n  "link": "{url}",\n  "text": "{markdown}"\n}',
+      },
+    ],
+    suggests: {},
+    async prepare(_, values) {
+      const method = values.method?.trim().toUpperCase() ?? ''
+      if (!methods.includes(method as Method))
+        throw new UserError(`The method is one of ${methods.join(', ')}.`)
+      if (values.header && !/^[\w-]+:\s*\S/.test(values.header))
+        throw new UserError('Write the header as a name, a colon and its value.')
+      if (isJson(values.body)) {
+        try {
+          JSON.parse(fill(values.body ?? '', () => ''))
+        } catch {
+          throw new UserError('The content is not valid JSON. Put every {word} in quotation marks.')
+        }
+      }
+      return { ...values, method }
+    },
+    async send(context, { url = '', method, header = '', body = '' }, item) {
+      const colon = header.indexOf(':')
+      const words: Record<string, string> = {
+        title: item.title,
+        url: item.url ?? '',
+        text: item.text,
+        markdown: asMarkdown(item),
+        note: item.note ?? '',
+        outlet: item.outlet ?? '',
+        tags: item.tags.join(', '),
+        date: new Date(item.publishedAt ?? context.now()).toISOString(),
+      }
+      // Inside JSON a quotation mark or a line break in a title would end the text.
+      const quoted = isJson(body) ? (text: string) => JSON.stringify(text).slice(1, -1) : String
+      await request(
+        context,
+        at(
+          fill(url, (name) => encodeURIComponent(words[name] ?? '')),
+          '',
+        ),
+        {
+          method: method as Method,
+          headers: {
+            ...(isJson(body) ? { 'Content-Type': 'application/json' } : {}),
+            ...(colon > 0 ? { [header.slice(0, colon)]: header.slice(colon + 1).trim() } : {}),
+          },
+          body: method === 'GET' ? undefined : fill(body, (name) => quoted(words[name] ?? '')),
+        },
+      )
+    },
+  },
+  {
     id: 'ifttt',
     name: 'IFTTT',
     group: 'more',
@@ -548,9 +612,11 @@ export const more: Connector[] = [
   },
 ]
 
-const issueText = (item: Item) => cut(asMarkdown(item), 60_000)
-const wordsOf = (text: string) =>
-  text
-    .split(',')
-    .map((word) => word.trim())
-    .filter(Boolean)
+const methods = ['POST', 'PUT', 'PATCH', 'GET'] as const
+type Method = (typeof methods)[number]
+
+const isJson = (body = '') => /^\s*[[{]\s*["{[\]}]/.test(body)
+
+/** Replaces words such as {title}. Everything else in braces stays, because JSON has them too. */
+const fill = (text: string, wordOf: (name: string) => string) =>
+  text.replace(/\{(title|url|text|markdown|note|outlet|tags|date)\}/g, (_, name) => wordOf(name))

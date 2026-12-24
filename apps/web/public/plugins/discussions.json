@@ -1,0 +1,11 @@
+{
+  "flugpost": 1,
+  "id": "discussions",
+  "name": "Discussions",
+  "version": "1.0.0",
+  "description": "Shows below an article where people talk about it on Hacker News, Lemmy and Lobsters.",
+  "author": "Flugpost",
+  "hosts": ["hn.algolia.com", "lemmy.world", "lobste.rs"],
+  "hooks": { "articlePanel": true },
+  "main": "discussions.js"
+}

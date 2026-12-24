@@ -1,0 +1,16 @@
+{
+  "flugpost": 1,
+  "id": "web-archive",
+  "name": "Web archive",
+  "version": "1.0.0",
+  "description": "Opens the saved copy of an article at the Internet Archive, or saves one there.",
+  "author": "Flugpost",
+  "hosts": ["archive.org"],
+  "hooks": {
+    "articleActions": [
+      { "id": "open", "title": "Open archived copy" },
+      { "id": "save", "title": "Save to the web archive" }
+    ]
+  },
+  "main": "web-archive.js"
+}

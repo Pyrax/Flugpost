@@ -1,7 +1,14 @@
 import { setPlayer } from '@flugpost/app/feedback'
 import { store } from '@flugpost/app/store'
 import type { Plugin, Settings } from '@flugpost/core'
-import { type Colors, type Mode, type SoundName, type ThemeId, themeOf } from '@flugpost/themes'
+import {
+  type Colors,
+  type Mode,
+  paletteOf,
+  type SoundName,
+  type ThemeId,
+  themeOf,
+} from '@flugpost/themes'
 import { bridge } from './native.ts'
 import { surroundings } from './phone.ts'
 
@@ -9,6 +16,8 @@ export { fade } from './fade.ts'
 
 export interface Look {
   theme: ThemeId
+  /** The id of other colors in the layout of Altitude. */
+  palette?: string
   mode: Settings['mode']
   textSize: Settings['textSize']
   sounds: boolean
@@ -27,6 +36,7 @@ export function lookOf(settings: Settings, plugins: Plugin[]): Look {
   const plugin = plugins.find(({ id, enabled, theme }) => id === settings.theme && enabled && theme)
   return {
     theme: plugin?.theme?.base ?? themeOf(settings.theme).id,
+    palette: paletteOf(settings.theme)?.id,
     mode: settings.mode,
     textSize: settings.textSize,
     sounds: settings.sounds,
@@ -41,8 +51,9 @@ export function useMode(): Mode {
 }
 
 export function useColors(): Colors {
-  const { theme } = look.use()
-  return themeOf(theme)[useMode()]
+  const { theme, palette = '' } = look.use()
+  const mode = useMode()
+  return { ...themeOf(theme)[mode], ...paletteOf(palette)?.[mode] }
 }
 
 const sizes = { small: 14.5, medium: 16, large: 18, huge: 20.5 }

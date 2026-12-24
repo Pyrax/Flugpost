@@ -12,7 +12,7 @@ import {
 } from '@flugpost/app/lists'
 import { dismiss, toasts } from '@flugpost/app/toast'
 import type { Plugin } from '@flugpost/core'
-import { Bell, Settings as Gear, MessageCircle, Search } from 'lucide-react'
+import { Bell, Blocks, Settings as Gear, MessageCircle, Search } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PluginPage, useNewArticleHooks, usePlugins } from '../plugins/host.tsx'
@@ -24,7 +24,17 @@ import { openNeighbor } from '../reading/shown.ts'
 import { Tree } from '../reading/Tree.tsx'
 import { loadedTheme, loadTheme } from '../themes/index.ts'
 import type { ThemeModule } from '../themes/types.ts'
-import { Button, cx, Dialog, Empty, IconButton, Loading, Problem, Spinner } from '../ui/index.tsx'
+import {
+  Button,
+  cx,
+  Dialog,
+  Empty,
+  IconButton,
+  Loading,
+  Menu,
+  Problem,
+  Spinner,
+} from '../ui/index.tsx'
 import { ChatPage, ChatPanel } from '../views/Chat.tsx'
 import { saveToBrowserFolder } from './folder.ts'
 import { useKeys } from './keys.ts'
@@ -469,7 +479,6 @@ const SearchHelp = () => (
 
 function useNav(route: Route) {
   const { data } = useData('home.get')
-  const plugins = usePlugins()
   const inside = (view: Route['view']) => route.view === view
   return [
     { label: t('Home'), to: { view: 'home' } as Route, on: inside('home') },
@@ -482,19 +491,13 @@ function useNav(route: Route) {
     { label: t('Bookmarks'), to: { view: 'bookmarks' } as Route, on: inside('bookmarks') },
     { label: t('Summaries'), to: { view: 'summaries' } as Route, on: inside('summaries') },
     { label: t('Feeds'), to: { view: 'feeds' } as Route, on: inside('feeds') },
-    ...plugins
-      .filter(({ hooks }) => hooks.page)
-      .map((plugin) => ({
-        label: plugin.hooks.page?.title ?? plugin.name,
-        to: { view: 'plugin', id: plugin.id } as Route,
-        on: inside('plugin') && route.id === plugin.id,
-      })),
   ]
 }
 
 function Top({ route }: { route: Route }) {
   const { data: notices } = useData('notices.list', { status: 'new' })
   const alerts = notices?.filter(({ kind }) => kind === 'alert').length ?? 0
+  const pages = usePlugins().filter(({ hooks }) => hooks.page)
   return (
     <header className="top">
       <a href={pathOf({ view: 'home' })} className="brand">
@@ -525,6 +528,23 @@ function Top({ route }: { route: Route }) {
         <IconButton label={t('Assistant')} shortcut="a" onClick={() => openChat()}>
           <MessageCircle className="size-[1.2rem]" />
         </IconButton>
+        {pages.length > 0 && (
+          <Menu
+            label={t('Plugins')}
+            trigger={<Blocks className="size-[1.2rem]" />}
+            items={[
+              ...pages.map((plugin) => ({
+                label: plugin.hooks.page?.title ?? plugin.name,
+                run: () => navigate({ view: 'plugin', id: plugin.id }),
+              })),
+              'line' as const,
+              {
+                label: t('Manage plugins'),
+                run: () => navigate({ view: 'settings', id: 'plugins' }),
+              },
+            ]}
+          />
+        )}
         <IconButton
           label={t('Settings')}
           onClick={() => navigate({ view: 'settings' })}

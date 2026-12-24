@@ -1,7 +1,7 @@
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { choices } from '@flugpost/app/settings'
-import { type Mode, themes } from '@flugpost/themes'
+import { type Mode, palettes, themeOf, themes } from '@flugpost/themes'
 import { thumbs } from '@flugpost/themes/thumbs'
 import { Check, Volume2 } from 'lucide-react'
 import { preview } from '../../app/sound.ts'
@@ -54,10 +54,7 @@ export function ThemePicker() {
                 checked={chosen}
                 onChange={() => void set({ theme: id })}
               />
-              <span
-                className="theme-thumb"
-                style={{ ...colorsOf(theme, now), ...(colors as object) }}
-              >
+              <span className="theme-thumb" style={colorsOf({ ...theme[now], ...colors })}>
                 <img src={thumbs[theme.id][now]} alt="" loading="lazy" />
               </span>
               <span className="flex items-center gap-2 px-4 pt-3 font-semibold">
@@ -77,6 +74,36 @@ export function ThemePicker() {
           </div>
         )
       })}
+      <div className="palettes col-span-full">
+        {palettes.map((palette) => {
+          const chosen = settings.theme === palette.id
+          return (
+            <label
+              key={palette.id}
+              className={cx('palette', chosen && 'palette-chosen')}
+              title={palette.about}
+            >
+              <input
+                type="radio"
+                name="theme"
+                className="sr-only"
+                checked={chosen}
+                onChange={() => void set({ theme: palette.id })}
+              />
+              <span
+                aria-hidden
+                className="palette-colors"
+                style={colorsOf({ ...themeOf('altitude')[now], ...palette[now] })}
+              >
+                <i />
+                <b>Aa</b>
+              </span>
+              {palette.name}
+              {chosen && <Check aria-hidden className="size-4 text-accent" />}
+            </label>
+          )
+        })}
+      </div>
     </fieldset>
   )
 }

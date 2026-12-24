@@ -1,13 +1,13 @@
 import { store } from '@flugpost/app/store'
 import type { Plugin, Settings } from '@flugpost/core'
-import { type Mode, type Theme, type ThemeId, themeOf } from '@flugpost/themes'
+import { type Mode, paletteOf, type ThemeId, themeOf } from '@flugpost/themes'
 
 export interface Look {
   theme: ThemeId
   mode: Settings['mode']
   textSize: Settings['textSize']
-  /** Colors of a theme from a plugin, which borrows the layout of a built-in one. */
-  colors?: { light: Record<string, string>; dark: Record<string, string> }
+  /** Other colors in the layout of this theme, from the list of palettes or from a plugin. */
+  colors?: { picture: boolean; light: object; dark: object }
 }
 
 /** Remembered in the browser, so the right theme is there before the settings have arrived. */
@@ -17,23 +17,21 @@ const prefersDark = matchMedia('(prefers-color-scheme: dark)')
 export const mode = store<Mode>('light')
 
 export function lookOf(settings: Settings, plugins: Plugin[]): Look {
-  const plugin = plugins.find(({ id, enabled, theme }) => id === settings.theme && enabled && theme)
+  const plugin = plugins.find(({ id, enabled }) => id === settings.theme && enabled)?.theme
+  const palette = paletteOf(settings.theme)
   return {
-    theme: plugin?.theme?.base ?? themeOf(settings.theme).id,
+    theme: plugin?.base ?? themeOf(settings.theme).id,
     mode: settings.mode,
     textSize: settings.textSize,
-    colors: plugin?.theme && { light: plugin.theme.light, dark: plugin.theme.dark },
+    colors: palette ? { ...palette, picture: false } : plugin,
   }
 }
 
 const cssName = (name: string) =>
   `--${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
 
-export function colorsOf(theme: Theme, mode: Mode): React.CSSProperties {
-  return Object.fromEntries(
-    Object.entries(theme[mode]).map(([name, value]) => [cssName(name), value]),
-  )
-}
+export const colorsOf = (colors: object): React.CSSProperties =>
+  Object.fromEntries(Object.entries(colors).map(([name, value]) => [cssName(name), value]))
 
 export function applyLook(next: Look): void {
   const theme = themeOf(next.theme)
@@ -42,6 +40,7 @@ export function applyLook(next: Look): void {
   root.dataset.theme = theme.id
   root.dataset.mode = now
   root.dataset.text = next.textSize
+  root.dataset.picture = String(next.colors?.picture ?? true)
   root.style.colorScheme = now
   for (const [name, value] of Object.entries({ ...theme[now], ...next.colors?.[now] }))
     root.style.setProperty(cssName(name), value)
