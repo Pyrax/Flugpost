@@ -46,9 +46,9 @@ export function useJumps(scroller: RefObject<HTMLElement | null>, id: string): v
       event.preventDefault()
       land(box, to)
       setWay((way) => {
-        const from = way?.from ?? link
-        // Back at the number, there is no way left to go back.
-        return isNear(box, from) ? undefined : { from, to }
+        // The arrow of a note leads to the number again, and then there is no way left to go back.
+        const isBack = isNear(box, link) || (way && isNear(box, way.from))
+        return isBack ? undefined : { from: link, to }
       })
     }
     box.addEventListener('click', onClick)
