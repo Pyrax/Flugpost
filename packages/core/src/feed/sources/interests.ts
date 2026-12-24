@@ -2,6 +2,7 @@ import { encode, inGroup, json } from './types.ts'
 
 const paper =
   'https://export.arxiv.org/api/query?search_query=all:%22$1%22&sortBy=submittedDate&sortOrder=descending&max_results=40'
+const headlines = 'https://feeds.finance.yahoo.com/rss/2.0/headline?s=$1&region=US&lang=en-US'
 
 export const security = inGroup('Security', [
   {
@@ -156,14 +157,8 @@ export const leisure = inGroup('Leisure', [
     example: 'AAPL, SAP.DE',
     rules: [
       // Everything is in capitals here, also a pasted link.
-      [
-        /\/QUOTE\/([^/?#]+)/,
-        'https://feeds.finance.yahoo.com/rss/2.0/headline?s=$1&region=US&lang=en-US',
-      ],
-      [
-        /^([\w.^=-]+(?:[ ,]+[\w.^=-]+)*)$/,
-        'https://feeds.finance.yahoo.com/rss/2.0/headline?s=$1&region=US&lang=en-US',
-      ],
+      [/\/QUOTE\/([^/?#]+)/, headlines],
+      [/^([\w.^=-]+(?:[ ,]+[\w.^=-]+)*)$/, headlines],
     ],
     // Yahoo writes BRK.B as BRK-B. Its endings for other exchanges, such as .L or .DE, stay.
     prepare: (text) =>
