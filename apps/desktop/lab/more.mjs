@@ -25,8 +25,10 @@ import {
 
 const main = `${app}/.MainActivity`
 /** What Android itself shows, such as its question about notifications. */
+let answer = ''
 const screen = () => {
-  shell('uiautomator dump /sdcard/screen.xml', 40_000)
+  shell('rm -f /sdcard/screen.xml')
+  answer = shell('uiautomator dump /sdcard/screen.xml 2>&1', 40_000)
   return adb(['exec-out', 'cat', '/sdcard/screen.xml'])
 }
 const spots = (pattern) =>
@@ -51,7 +53,7 @@ const press = async (pattern, times = 12) => {
     }
     await sleep(700)
   }
-  throw new Error(`Android shows nothing like ${pattern}`)
+  throw new Error(`Android shows nothing like ${pattern}, ${answer}`)
 }
 
 fill()

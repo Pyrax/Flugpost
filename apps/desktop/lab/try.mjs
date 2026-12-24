@@ -34,6 +34,10 @@ const setBar = async (name) => {
     const bar = shell('dumpsys window | grep "type=navigationBars" | head -1')
     const [top, bottom] = [...bar.matchAll(/\[\d+,(\d+)\]/g)].map(([, edge]) => Number(edge))
     log('navigation', name, bottom - top)
+    // Android 15 says it in another way.
+    if (!bar.includes('['))
+      if (shell('settings get secure navigation_mode') === (name === 'threebutton' ? '0' : '2'))
+        return
     if (bottom - top > 0 && bottom - top > 90 === (name === 'threebutton')) return
   }
 }
@@ -187,16 +191,18 @@ for (const [theme, mode] of [
         const move = (from, to, steps) =>
           swipe(width / 2, height * from, width / 2, height * to, steps)
         const top = () => ask(() => Math.round(document.querySelector('.home').scrollTop))
-        await move(0.7, 0.45, 12)
-        await sleep(900)
-        const first = await top()
+        // A slow emulator shows some seconds later what the finger did.
+        const moveFrom = async (before, ...way) => {
+          await move(...way)
+          for (let i = 0; i < 12 && (await top()) === before; i++) await sleep(500)
+          await sleep(1200)
+          return top()
+        }
+        const first = await moveFrom(0, 0.7, 0.45, 12)
         await snap(`p-${name}`, 500)
-        await move(0.7, 0.3, 5)
-        await sleep(1500)
-        const far = await top()
-        await move(0.3, 0.8, 5)
-        await sleep(1500)
-        log('Home at', first, far, await top())
+        const far = await moveFrom(first, 0.7, 0.3, 5)
+        const last = await moveFrom(far, 0.3, 0.8, 5)
+        log('Home at', first, far, last)
         check(first > 50 && far > first, 'Home did not scroll')
       })
     await ask(() => document.querySelector('.home').scrollTo(0, 0))
@@ -209,8 +215,33 @@ for (const [theme, mode] of [
         : ['#main a[href*="home/"]']
     await film(`c-${name}`, stories.length * 7 + 2, async () => {
       for (const story of stories) {
+        await ask(() => {
+          window.touches = []
+          for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click'])
+            document.addEventListener(
+              type,
+              (event) =>
+                window.touches.push([
+                  type,
+                  Math.round(event.timeStamp),
+                  Math.round(performance.now()),
+                ]),
+              { capture: true, once: true },
+            )
+        })
         await tap(story)
-        await until(() => Boolean(document.querySelector('.reader-text')))
+        const isHeld = await until(() =>
+          document.querySelector('dialog[open]')
+            ? 'held'
+            : document.querySelector('.reader-text') && 'opened',
+        )
+        if (isHeld === 'held') {
+          log('HELD instead of tapped', await ask(() => window.touches))
+          back()
+          await until(() => !document.querySelector('dialog[open]'))
+          await tap(story)
+          await until(() => Boolean(document.querySelector('.reader-text')))
+        }
         await sleep(2200)
         if (story === stories[0]) await snap(`b-${name}-article`)
         back()
@@ -220,6 +251,7 @@ for (const [theme, mode] of [
     })
     const moves = (await ask(() => window.moves)) - before
     log(theme, mode, 'transitions', moves, 'of', stories.length * 2)
+    log('too much to draw', shell('logcat -d | grep -c "tile memory limits" || true'))
     check(moves === stories.length * 2, 'a transition is missing')
     const left = await ask(() => document.querySelectorAll('.flight, .leaving, .veil').length)
     check(left === 0, 'a transition left something behind')
