@@ -164,6 +164,21 @@ test.describe('with a finger', () => {
     await expect(page.locator('.main')).toHaveCSS('content-visibility', 'visible')
   })
 
+  test('Home fits the screen again after the phone was turned', async ({ page }) => {
+    await page.goto('/#/home')
+    const latest = page.locator('.latest')
+    await expect(latest).toBeVisible()
+    const right = () => latest.evaluate((list) => list.getBoundingClientRect().right)
+    await page.setViewportSize({ width: 915, height: 412 })
+    await expect.poll(right).toBeGreaterThan(800)
+    // The rows out of sight remember how wide they were here once two pictures were drawn.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    )
+    await page.setViewportSize({ width: 412, height: 915 })
+    await expect.poll(right).toBeLessThanOrEqual(412)
+  })
+
   /** A finger on the middle of something, which can move from there. */
   const fingerOn = async (page: Page, place: Locator) => {
     await place.scrollIntoViewIfNeeded()
@@ -201,6 +216,11 @@ test.describe('with a finger', () => {
 
     await finger.down()
     await page.getByRole('menuitem', { name: 'Bookmark' }).waitFor()
+    // Android sends this a moment later, to whatever lies below the finger by then.
+    await page.locator('.menu[open]').evaluate((menu) => {
+      const init = { bubbles: true, cancelable: true, pointerType: 'touch' }
+      menu.dispatchEvent(new PointerEvent('contextmenu', init))
+    })
     await finger.up()
     await page.getByRole('menuitem', { name: 'Bookmark' }).tap()
     await expect(story.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
