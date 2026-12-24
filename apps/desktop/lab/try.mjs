@@ -456,6 +456,22 @@ await step('follows the system into the night', async () => {
   await until(() => document.querySelector('#main').textContent.includes('Hafenpost'))
   await snap('f1-night', 4000)
 })
+await step('opens the window of a service, and the back button closes it', async () => {
+  await go('#/feeds/discover')
+  for (const name of ['Google News', 'YouTube']) {
+    await tap('.services button', name)
+    const height = await until(
+      () => document.querySelector('dialog[open]')?.getBoundingClientRect().height,
+    )
+    log(name, 'opened a window as high as', height)
+    await snap(`h-${name.slice(0, 3).toLowerCase()}`, 700)
+    back()
+    // The first press may only put the keyboard away.
+    await sleep(1500)
+    if (await ask(() => Boolean(document.querySelector('dialog[open]')))) back()
+    await until(() => !document.querySelector('dialog[open]'))
+  }
+})
 await step('shows a short message above the tabs, and takes the change back', async () => {
   const unread = () => ask(() => document.querySelector('.filter[aria-current]')?.textContent)
   for (const theme of ['Night market', 'Archive', 'Altitude']) {
