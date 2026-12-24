@@ -52,7 +52,8 @@ jobs:
         env:
           ANDROID_KEY_PASSWORD: flugpost-test
           FLUGPOST_TEST: "yes"
-      - run: cat build/permissions.txt; ls -l build; grep -E 'E: (service|receiver|provider|activity|queries)|unifiedpush|c2dm|exported' build/manifest.txt
+      - run: |
+          cat build/permissions.txt; ls -l build; grep -E 'E: (service|receiver|provider|activity|queries)|unifiedpush|c2dm|exported' build/manifest.txt
       - uses: actions/upload-artifact@v7
         with: { name: apk, path: build }
 

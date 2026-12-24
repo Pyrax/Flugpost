@@ -175,7 +175,7 @@ await step('an alert without push does not come at once', async () => {
 await step('turns it on', async () => {
   await go('#/settings/notifications')
   await until(theSwitch)
-  await tap('label, .setting', 'At once from')
+  await tap('label', 'At once from')
   await press(/^Allow$/, 6).catch(() => log('Android did not ask'))
   for (let i = 0; i < 60; i++) {
     const state = await ask(theSwitch)
@@ -282,7 +282,7 @@ await step('turning it off stops everything', async () => {
   await connect()
   await go('#/settings/notifications')
   await until(theSwitch)
-  await tap('label, .setting', 'At once from')
+  await tap('label', 'At once from')
   for (let i = 0; i < 20 && (await ask(theSwitch))?.isOn; i++) await sleep(700)
   log(await ask(theSwitch))
   check(!(await ask(theSwitch)).isOn, 'it is still on')
@@ -298,7 +298,7 @@ await step('a phone that is signed out hears nothing more', async () => {
   await connect()
   await go('#/settings/notifications')
   await until(theSwitch)
-  await tap('label, .setting', 'At once from')
+  await tap('label', 'At once from')
   for (let i = 0; i < 40 && !(await ask(theSwitch))?.isOn; i++) await sleep(1000)
   check((await ask(theSwitch)).isOn, 'it did not turn on again')
   const devices = await call('accounts.devices')
