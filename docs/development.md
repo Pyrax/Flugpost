@@ -26,7 +26,7 @@ packages/app      the logic of the screens: data, language, lists, reading aloud
 packages/themes   colors, sounds and pictures of the five themes
 apps/web          React and Tailwind
 apps/server       Hono on Node or Cloudflare, serves the web app, the API and MCP
-apps/desktop      Tauri around the web app, for Linux, Android and the first try of an iPhone app
+apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 ```
 
 **One engine everywhere.** It is TypeScript without any dependency on a platform and works on SQLite. The server runs it, the apps for Linux and Android run it themselves, and the demo runs it in the browser. Each host only brings a database, a way to fetch and a few abilities such as writing files.
@@ -83,7 +83,7 @@ The folder is called `gen`, but only `buildSrc` and the settings of Gradle come 
 
 ## iPhone app
 
-There is a first version to try things out, and no release. So far it has only run in the simulator. On the computers of GitHub, Apple Intelligence says there that it is ready, but answers nothing. Notifications, news in the background and folders for files are missing.
+It is the web app as well, and there is no release yet. So far it has only run in the simulator.
 
 Only a Mac with Xcode 26 can build it. Without one, start the workflow "iPhone" on GitHub and download the result.
 
@@ -97,4 +97,15 @@ Nobody has signed this file, and an iPhone only opens signed apps. There are two
 - **With a free Apple account:** a program such as [Sideloadly](https://sideloadly.io) signs it on a Windows computer or a Mac and puts it on the iPhone. Apple lets such an app run for 7 days, then it has to be done again.
 - **With the [Apple Developer Program](https://developer.apple.com/programs/)** for 99 US dollars a year: the app can go to TestFlight and the App Store. GitHub can sign it then, so it takes no Mac.
 
-Tauri makes the project for Xcode anew each time, in `gen/apple`. Our own part is in [`ios/Sources`](../apps/desktop/src-tauri/ios/Sources): `Phone.swift` answers the page and `Ai.swift` asks Apple Intelligence. `Info.ios.plist` and `tauri.ios.conf.json` hold the settings.
+Tauri makes the project for Xcode anew each time, in `gen/apple`. What an iPhone adds is in [`ios/Sources`](../apps/desktop/src-tauri/ios/Sources):
+
+- `Phone.swift` answers the page, as `Phone.kt` does on Android. The commands have the same names.
+- `Frame.swift` is what lies around the page: the start picture, the color of the clock at the top, room for the keyboard, and the swipe from the left edge that goes back.
+- `Notes.swift` shows notifications, and `Arrival.swift` keeps where a notification or a link leads until the page asks for it.
+- `Refresh.swift` looks for news while nobody sees the app. iOS decides when: a round of half a minute now and then, and a longer one at night while the iPhone charges. The page of the window does the work, so it must not sleep.
+- `Folders.swift` keeps access to a folder that the person chose, and `Chooser.swift` shows the window for that.
+- `Voice.swift` reads aloud, `Network.swift` knows about Wi-Fi, and `Ai.swift` asks Apple Intelligence.
+
+`Info.ios.plist` and `tauri.ios.conf.json` hold the settings, and `ios/Start` the start picture.
+
+The simulator leaves out some of it. It never wakes the app for news, and it lets the app into every folder. On the computers of GitHub, Apple Intelligence says there that it is ready, but answers nothing. Before the App Store, the app also needs a [privacy manifest](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files).

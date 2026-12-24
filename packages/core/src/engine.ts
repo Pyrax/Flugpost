@@ -140,11 +140,12 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     }
   }
 
+  // A server spreads the feeds of all its people over the next minutes. On a device, one person waits for all of theirs.
+  const limit = host.visitsAtOnce ?? (host.kind === 'server' ? 40 : 500)
+
   /** A round that is running does not know what a hub has told since it began. So another one follows it. */
   let isWaiting = false
   async function fetchNews(): Promise<number> {
-    // A server spreads the feeds of all its people over the next minutes. On a device, one person waits for all of theirs.
-    const limit = host.visitsAtOnce ?? (host.kind === 'server' ? 40 : 500)
     let added = 0
     do {
       isWaiting = false
@@ -161,12 +162,14 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
       return quietly(context, 'sync', () => syncIfDue(context))
     })
 
-  const sendTo = (userId: string) =>
-    once(`send ${userId}`, async () => {
-      // What was read on another device is no news here. But a slow storage does not hold up messages.
-      await isDoneIn(syncFor(userId), 30_000)
-      await sendFor(forUser(system, userId))
-    })
+  async function sendTo(userId: string, patience = 30_000): Promise<void> {
+    const context = forUser(system, userId)
+    // What was read on another device is no news here. But a slow storage does not hold up messages.
+    await isDoneIn(syncFor(userId), patience)
+    // Messages can take long, and an iPhone may have stood still in the middle of it. News never wait for that.
+    await once(`news ${userId}`, () => quietly(context, 'news', () => announceNews(context)))
+    await once(`send ${userId}`, () => quietly(context, 'messages', () => deliver(context)))
+  }
 
   /** Messages go first and people do not wait for each other, because an AI can take minutes to answer. */
   async function workFor(userId: string): Promise<void> {
@@ -204,11 +207,27 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     return added
   }
 
+  /**
+   * An iPhone may give a hidden app only half a minute. Then the news come first, also when a slow website is still
+   * missing, and pictures and the AI wait for a longer round. A longer one that iOS had stopped hours ago does not know
+   * what is due now, so this one never joins it.
+   */
+  async function workShortly(): Promise<number> {
+    let added = 0
+    forEveryone(syncFor).catch(() => {})
+    const visits = refreshDue(system, limit).then((count) => {
+      added = count
+    })
+    await isDoneIn(visits, 12_000)
+    await forEveryone((userId) => sendTo(userId, 3000))
+    return added
+  }
+
   return {
     system,
     call,
     /** Called on a timer by the host, about once a minute. Returns the number of new articles. */
-    tick: work,
+    tick: (isShort = false) => (isShort ? workShortly() : work()),
     prune: () => prune(system),
     subscribe,
     client: (userId = 'local', role: Role = 'owner'): Client => ({
@@ -232,11 +251,6 @@ async function isDoneIn(work: Promise<unknown>, time: number): Promise<boolean> 
     () => true,
   )
   return Promise.race([isDone, isLate]).finally(() => clearTimeout(timer))
-}
-
-async function sendFor(context: Context): Promise<void> {
-  await quietly(context, 'news', () => announceNews(context))
-  await quietly(context, 'messages', () => deliver(context))
 }
 
 /** Tells whether there is something new to send. */

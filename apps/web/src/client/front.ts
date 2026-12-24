@@ -56,7 +56,10 @@ async function pack(
   const scale = Math.min(1, (screen.width * devicePixelRatio) / picture.width, 1600 / picture.width)
   const canvas = new OffscreenCanvas(picture.width * scale, picture.height * scale)
   canvas.getContext('2d')?.drawImage(picture, 0, 0, canvas.width, canvas.height)
-  const small = await canvas.convertToBlob({ type: 'image/webp', quality: 0.8 })
+  const write = (type: string) => canvas.convertToBlob({ type, quality: 0.8 })
+  const webp = await write('image/webp')
+  // WebKit cannot write it and hands over a PNG. That is much larger for a photo, but JPEG would turn a clear ground black.
+  const small = webp.size <= largest ? webp : await write('image/jpeg')
   if (small.size > largest) return
   return asData(small)
 }

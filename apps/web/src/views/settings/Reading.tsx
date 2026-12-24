@@ -8,7 +8,7 @@ import { isTouch } from '../../app/platform.ts'
 import { Choice, Switch } from '../../ui/index.tsx'
 import { Section } from './parts.tsx'
 
-const cannotTell = !tellsNetwork()
+const cannotTell = () => !tellsNetwork()
 
 const hintFor = (minutes: number, isOnServer: boolean) =>
   minutes > 0
@@ -72,7 +72,7 @@ export function Reading() {
         <Choice
           label={t('Load pictures in articles')}
           hint={
-            settings.pictures === 'wifi' && cannotTell
+            settings.pictures === 'wifi' && cannotTell()
               ? t(
                   'This device does not tell whether it is on Wi-Fi, so pictures always load. To save data, choose Never.',
                 )

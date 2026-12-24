@@ -42,7 +42,7 @@ test('names only what is on the screen', () => {
 test('knows what an iPhone cannot do', () => {
   const deviceAi = { provider: 'apple-intelligence' } as Host['deviceAi']
   const text = guide({ host: { kind: 'phone', deviceAi }, role: 'owner' })
-  expect(text).toContain('looks for news only while it is open')
+  expect(text).toContain('iOS decides when Flugpost may look for news')
   expect(text).not.toContain('the Android app')
 })
 

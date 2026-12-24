@@ -30,7 +30,7 @@ The first line starts in March. …
 
 Choose a folder under Settings, Markdown and Obsidian. New bookmarks, notes and summaries appear there by themselves, in `Articles` and `Summaries`.
 
-- **Obsidian**: choose a folder in your vault. With the name of the vault, every article also gets an "Open in Obsidian" button.
+- **Obsidian**: choose a folder in your vault. With the name of the vault, every article also gets an "Open in Obsidian" button. On an iPhone, your vaults are in the folder "Obsidian" under "On My iPhone" or "iCloud Drive".
 - **Logseq, Zettlr, Hugo, a Git repository**: the same files work everywhere.
 - In the browser the folder is on your computer (Chrome and Edge) or on the server, if it has `FLUGPOST_FOLDER`.
 
