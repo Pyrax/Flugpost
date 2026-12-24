@@ -24,6 +24,8 @@ export interface DemoItem {
   title: string
   photo?: string
   text: string[]
+  /** What it said before the outlet edited it. */
+  before?: { title: string; text: string[] }
   /** What AI made of it. */
   ai?: { title?: string; excerpt?: string; reason?: string; content?: string }
   author?: string
@@ -434,7 +436,18 @@ The developers plan a list of devices on which the setting stays on. It should b
         text: [
           'The copied page looks real. The address has one letter too many.',
           'Get updates only inside the program or from the address you saved yourself. The adverts were online for nine hours.',
+          'About 2,300 people downloaded the file. The maker now writes to all of them.',
+          'Whoever has installed it should change the main password on another device, and then the passwords of the bank and the mailbox.',
         ],
+        before: {
+          title: 'Fake update for a password manager tops the search results',
+          text: [
+            'The copied page looks real. The address has one letter too many.',
+            'Get updates only inside the program or from the address you saved yourself. The adverts are still online.',
+            'It is not known yet how many people downloaded the file.',
+            'Whoever has installed it should change the main password on another device, and then the passwords of the bank and the mailbox.',
+          ],
+        },
       },
     ],
   },

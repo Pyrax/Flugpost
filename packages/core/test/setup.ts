@@ -8,6 +8,8 @@ export const start = Date.UTC(2026, 11, 23, 12)
 
 export interface Item {
   title: string
+  /** Stays the same when the title is edited. */
+  guid?: string
   text?: string
   /** Hours before the start of the test. */
   age?: number
@@ -23,10 +25,11 @@ export const rss = (
     .map(
       ({
         title,
+        guid = title,
         text = '',
         age = 1,
-      }) => `<item><title>${title}</title><guid isPermaLink="false">${title}</guid>
-      <link>https://site.example/${encodeURIComponent(title)}</link><pubDate>${new Date(start - age * 3600_000).toUTCString()}</pubDate>
+      }) => `<item><title>${title}</title><guid isPermaLink="false">${guid}</guid>
+      <link>https://site.example/${encodeURIComponent(guid)}</link><pubDate>${new Date(start - age * 3600_000).toUTCString()}</pubDate>
       <description><![CDATA[${text || `<p>${title}.</p>`}]]></description></item>`,
     )
     .join('')}</channel></rss>`

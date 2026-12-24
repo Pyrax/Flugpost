@@ -15,6 +15,7 @@ const lists = [
   'rules',
   'marks',
   'bookmarks',
+  'versions',
   'aiTexts',
   'summaries',
 ] as const
@@ -36,17 +37,42 @@ export const lately = (now: number) => ({ since: now - 2 * day })
 // Should two entries ever share such a short name, one of them arrives a day later.
 const nameOf = (entry: unknown) => hashId(JSON.stringify(entry)).slice(0, 8)
 
-export const namesOf = (snapshot: Snapshot): string[] =>
-  lists.flatMap((list) => snapshot[list].map(nameOf))
+/** All entries with their names, list by list. */
+function named(snapshot: Snapshot): [list: (typeof lists)[number], entries: [string, unknown][]][] {
+  // A mark says little without the text that was read, and a version little without the others of its article. So they
+  // share a name, and travel together.
+  const texts = new Map(snapshot.readTexts)
+  const versions = new Map(
+    [...Map.groupBy(snapshot.versions ?? [], ({ id }) => id)].map(([id, all]) => [id, nameOf(all)]),
+  )
+  return lists.map((list) => {
+    if (list === 'marks')
+      return [list, snapshot.marks.map((mark) => [nameOf([mark, texts.get(mark[0])]), mark])]
+    if (list === 'versions')
+      return [list, (snapshot.versions ?? []).map((one) => [versions.get(one.id) ?? '', one])]
+    return [list, snapshot[list].map((entry) => [nameOf(entry), entry])]
+  })
+}
+
+export const namesOf = (snapshot: Snapshot): string[] => [
+  ...new Set(named(snapshot).flatMap(([, entries]) => entries.map(([name]) => name))),
+]
 
 export function without(snapshot: Snapshot, names: Iterable<string>): Snapshot {
   const seen = new Set(names)
-  const rest = lists.map((list) => [
-    list,
-    (snapshot[list] as unknown[]).filter((entry) => !seen.has(nameOf(entry))),
-  ])
-  return { ...snapshot, ...Object.fromEntries(rest), isPart: true }
+  const rest: Snapshot = {
+    ...snapshot,
+    ...Object.fromEntries(
+      named(snapshot).map(([list, entries]) => [
+        list,
+        entries.flatMap(([name, entry]) => (seen.has(name) ? [] : [entry])),
+      ]),
+    ),
+    isPart: true,
+  }
+  const marks = new Set(rest.marks.map(([id]) => id))
+  return { ...rest, readTexts: snapshot.readTexts?.filter(([id]) => marks.has(id)) }
 }
 
 export const isEmpty = (snapshot: Snapshot): boolean =>
-  lists.every((list) => snapshot[list].length === 0)
+  lists.every((list) => !snapshot[list]?.length)

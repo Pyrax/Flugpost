@@ -6,7 +6,7 @@ import { WandSparkles } from 'lucide-react'
 import { navigate } from '../app/router.ts'
 import { Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
-import { preferOriginal } from './Change.tsx'
+import { hideEdits, preferOriginal } from './Change.tsx'
 import { isPrivate, useOpenUp } from './Email.tsx'
 
 /** The article whose rewrite is being written right now. */
@@ -31,6 +31,7 @@ export function Rewrite({ article }: { article: Article }) {
     if (done) {
       queries.setQueryData(['articles.get', { id }], done)
       preferOriginal(id, false)
+      hideEdits(id)
     }
     rewriting.set((now) => (now === id ? undefined : now))
   }

@@ -126,11 +126,11 @@ test('goes on after the clock was ahead, and after someone deleted the files', a
 /** A server and devices that sync with it. `older` is one that only knows how to answer with everything. */
 async function withServer(older = false) {
   const server = await setup(pages)
-  const requests: { data: Snapshot; known?: string[]; answer: Snapshot }[] = []
+  const requests: { data: Snapshot; seen?: string[]; answer: Snapshot }[] = []
   const service: Http = async (url, { body = '' } = {}) => {
-    const { data, known } = JSON.parse(body)
-    const answer = await server.client.call('sync.exchange', older ? { data } : { data, known })
-    requests.push({ data, known, answer })
+    const { data, seen } = JSON.parse(body)
+    const answer = await server.client.call('sync.exchange', older ? { data } : { data, seen })
+    requests.push({ data, seen, answer })
     return { ok: true, status: 200, url, text: JSON.stringify(answer), headers: new Headers() }
   }
   const device = async () => {

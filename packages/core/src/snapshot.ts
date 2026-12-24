@@ -6,6 +6,7 @@ import type { Db } from './db.ts'
 import { realId } from './id.ts'
 import { isNoMail } from './mail/privacy.ts'
 import { pluginsKey } from './plugins.ts'
+import { changedVersions, sentVersions } from './versions.ts'
 
 const phoneModels = providers.flatMap(({ kind, name }) => (kind === 'device' ? [`'${name}'`] : []))
 /** SQL for articles that the small AI of a phone left alone. A larger one on another device may still improve them. */
@@ -94,6 +95,21 @@ const snapshotSchema = z.object({
       publishedAt: stamp,
     }),
   ),
+  /** Texts that articles had before and after an edit, see versions.ts. Older files have none. */
+  versions: z
+    .array(
+      z.object({
+        id: z.string(),
+        at: stamp,
+        backAt: stamp.nullable(),
+        title: z.string(),
+        content: z.string(),
+        whole: z.string().nullable(),
+      }),
+    )
+    .optional(),
+  /** For articles with versions: since when the text is known that was read last. */
+  readTexts: z.array(z.tuple([z.string(), stamp])).optional(),
   /** What an AI wrote, so that a phone shows the work of a computer or server. */
   aiTexts: z.array(
     z.object({
@@ -204,8 +220,8 @@ function readAll(db: Db, userId: string, now: number, span: Span) {
     db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
     // There are tens of thousands of them. In one row for a thousand, they are there much sooner. A note can be long, so
     // it gets a row of its own.
-    db.all<{ marks: string }>(
-      `SELECT json_group_array(json(mark)) AS marks FROM (${[
+    db.all<{ marks: string; texts: string }>(
+      `SELECT json_group_array(json(mark)) AS marks, json_group_array(json(text)) FILTER (WHERE text IS NOT NULL) AS texts FROM (${[
         'm.updated_at > ?',
         `NOT m.updated_at > ? AND ${keptAfter('m')}`,
       ]
@@ -213,7 +229,10 @@ function readAll(db: Db, userId: string, now: number, span: Span) {
           (
             condition,
           ) => `SELECT json_array(m.article_id, m.read, m.bookmarked_at, m.opened_at, m.seconds, m.updated_at, m.note,
-            m.bookmark_changed_at, m.note_changed_at) AS mark, iif(m.note IS NULL, m.rowid / 1000, -m.rowid) AS part
+            m.bookmark_changed_at, m.note_changed_at) AS mark, iif(m.note IS NULL, m.rowid / 1000, -m.rowid) AS part,
+            CASE WHEN m.opened_at IS NOT NULL AND m.text_at IS NOT NULL
+              AND EXISTS (SELECT 1 FROM versions v WHERE v.article_id = m.article_id AND v.user_id IN ('', m.user_id))
+              THEN json_array(m.article_id, m.text_at) END AS text
             FROM marks m WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${condition}`,
         )
         .join(' UNION ALL ')}) GROUP BY part`,
@@ -235,6 +254,7 @@ function readAll(db: Db, userId: string, now: number, span: Span) {
       `SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR (deleted = 1 AND created_at > ?)) AND sources NOT LIKE '%"id":"mail-%'`,
       [userId, since, keptSince],
     ),
+    isRecent ? changedVersions(db, userId, span.since) : sentVersions(db, userId, today),
   ])
 }
 
@@ -244,12 +264,8 @@ export async function takeSnapshot(
   now: number,
   span: Span = { days: sentDays },
 ): Promise<Snapshot> {
-  const [folders, feeds, settings, rules, states, bookmarks, texts, summaries] = await readAll(
-    db,
-    userId,
-    now,
-    span,
-  )
+  const [folders, feeds, settings, rules, states, bookmarks, texts, summaries, versions] =
+    await readAll(db, userId, now, span)
   return {
     format: 'flugpost',
     version: 1,
@@ -308,6 +324,10 @@ export async function takeSnapshot(
       words: row.words,
       publishedAt: row.published_at,
     })),
+    versions: versions.map((version) => ({ ...version, id: realId(version.id) })),
+    readTexts: states
+      .flatMap(({ texts }) => JSON.parse(texts) as [string, number][])
+      .map(([id, at]) => [realId(id), at]),
     aiTexts: texts.map((row) => ({
       id: realId(row.article_id),
       title: row.title,

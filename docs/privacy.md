@@ -4,7 +4,7 @@ Flugpost is a program that runs on your own device or on a server of your own. T
 
 ## What stays with you
 
-Your feeds, folders, rules, settings, bookmarks, notes, summaries and what you have read are in one database on your device or your server. The statistics in the app are made from it and shown only to you. Keys for AI and other services and the passwords of mailboxes are in the same database and are never synced.
+Your feeds, folders, rules, settings, bookmarks, notes, summaries, what you have read and older versions of articles that a website edited are in one database on your device or your server. The statistics in the app are made from it and shown only to you. Keys for AI and other services and the passwords of mailboxes are in the same database and are never synced.
 
 ## Who your device talks to
 
@@ -32,7 +32,7 @@ Emails that you [read as feeds](connectors.md#emails) are more private than news
 
 If you sync through one of these, Flugpost asks for one permission: a folder of its own. It cannot see, change or delete any other file in your storage.
 
-- **What is stored there:** one file for each of your devices, with your feeds, folders, rules, settings, bookmarks with their text, notes, summaries, texts an AI wrote for you and which articles you read, when and for how long. Never a password or a key of a service. The address of a private feed can have a key in it, and then that is in the file as well.
+- **What is stored there:** two files for each of your devices, with your feeds, folders, rules, settings, bookmarks with their text, notes, summaries, texts an AI wrote for you, which articles you read, when and for how long, and the versions of those that a website edited. Never a password or a key of a service. The address of a private feed can have a key in it, and then that is in the file as well.
 - **What it is used for:** only to keep your own devices the same. It is not passed on, sold, used for advertising or used to train an AI, and no person reads it.
 - **How it gets there:** straight from your device to the storage over HTTPS, or from your server if you connected the storage there. The files are not encrypted beyond that, so the provider could read them, as with any other file you keep there.
 - **The sign-in:** you sign in on the page of the provider. Flugpost never sees your password. It keeps a token on your device or server, which opens only this folder.

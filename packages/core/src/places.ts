@@ -264,7 +264,7 @@ async function exchangeWithServer({
     context,
     place,
     told
-      ? { data: without(recent, told.names), known: [...names] }
+      ? { data: without(recent, told.names), seen: [...names] }
       : { data: await takeSnapshot(db, userId, now) },
   )
   const answer = check(read(text))
@@ -382,11 +382,11 @@ async function readFiles(
   return { own, names, state, problem }
 }
 
-/** Without `known`, the answer is everything of both. */
+/** Without `seen`, the answer is everything of both. */
 async function askServer(
   { http }: Context,
   { url, token }: ServerPlace,
-  input: { data: Snapshot; known?: string[] },
+  input: { data: Snapshot; seen?: string[] },
 ): Promise<string> {
   const response = await http(`${url.replace(/\/+$/, '')}/api/call/sync.exchange`, {
     method: 'POST',
@@ -561,16 +561,12 @@ const reachable = (error: unknown, name: string) =>
   error instanceof UserError ? error : new UserError(`${name} could not be reached.`, 503)
 
 /** With the names of what the other device has seen, only the rest of the latest changes comes back. */
-export async function receive(
-  context: Context,
-  data: unknown,
-  known?: string[],
-): Promise<Snapshot> {
+export async function receive(context: Context, data: unknown, seen?: string[]): Promise<Snapshot> {
   const { db, userId } = context
   const problem = 'This device uses another version of Flugpost. Update both.'
   await bringIn(context, checkSnapshot(data, problem))
   const now = context.now()
-  return known
-    ? without(await takeSnapshot(db, userId, now, lately(now)), known)
+  return seen
+    ? without(await takeSnapshot(db, userId, now, lately(now)), seen)
     : takeSnapshot(db, userId, now)
 }

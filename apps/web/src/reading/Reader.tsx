@@ -1,4 +1,10 @@
-import { loadWhole, readAloud, useReadOnOpen, useWholeArticle } from '@flugpost/app/article'
+import {
+  loadWhole,
+  lookForEdits,
+  readAloud,
+  useReadOnOpen,
+  useWholeArticle,
+} from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf } from '@flugpost/app/content'
 import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
@@ -8,7 +14,7 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { store } from '@flugpost/app/store'
-import type { Article } from '@flugpost/core'
+import type { Article, Client } from '@flugpost/core'
 import {
   ALargeSmall,
   ArrowLeft,
@@ -25,6 +31,7 @@ import {
   MessageCircle,
   NotebookPen,
   Puzzle,
+  RefreshCw,
   Send,
   Share2,
   Sparkles,
@@ -39,7 +46,7 @@ import { ArticlePanels, runArticleAction, usePlugins } from '../plugins/host.tsx
 import { Button, cx, IconButton, Loading, Photo, Problem } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
-import { compare, TitleChange, useIsComparing } from './Change.tsx'
+import { compare, Edited, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText } from './Content.tsx'
 import { isPrivate } from './Email.tsx'
 import { PullForMore } from './Pulls.tsx'
@@ -47,6 +54,7 @@ import { Rewrite } from './Rewrite.tsx'
 import { sendTo } from './SendTo.tsx'
 import { neighbor, openNeighbor } from './shown.ts'
 import { useText } from './Text.tsx'
+import { useTracking } from './tracking.ts'
 
 export type Hero = ComponentType<{ article: Article }>
 
@@ -135,6 +143,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
                 {t('{n} min', { n: article.minutes ?? 10 })}
               </span>
             )}
+            <Edited article={article} />
           </div>
           {head.change && <TitleChange article={head} change={head.change} />}
           <Others article={article} list={list} />
@@ -422,13 +431,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 disabled: !article.url,
                 run: () => actions.openOriginal(article),
               },
-              !article.full &&
-                !article.mail && {
-                  label: t('Load the whole article'),
-                  icon: <FileText />,
-                  disabled: !article.url,
-                  run: () => void loadWhole(client, article.id, true),
-                },
+              wholeText(client, article),
               canListen() && {
                 label: t('Read aloud'),
                 icon: <Volume2 />,
@@ -509,48 +512,21 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
   )
 }
 
-/** Whoever only passes an article on the way to the next one has not read it. */
-const glance = 3
-
-/** Remembers that an article was opened, and for how long. */
-function useTracking(id: string) {
-  const client = useClient()
-  useEffect(() => {
-    let since = performance.now()
-    let seconds = 0
-    // Someone who walked away did not read for hours.
-    let left = 1200
-    let isOpened = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const send = () => {
-      const now = performance.now()
-      seconds += (now - since) / 1000
-      since = now
-      const read = Math.min(seconds, left)
-      if (read < (isOpened ? 1 : glance)) return
-      isOpened = true
-      seconds = 0
-      left -= read
-      void client.call('articles.track', { id, seconds: read }).catch(() => {})
-    }
-    // It counts at once and not only at the end, because a page may be gone before it can tell.
-    const wait = () => {
-      since = performance.now()
-      if (!isOpened) timer = setTimeout(send, (glance - seconds) * 1000 + 50)
-    }
-    const stop = () => {
-      clearTimeout(timer)
-      send()
-    }
-    const onChange = () => (document.hidden ? stop() : wait())
-    if (!document.hidden) wait()
-    document.addEventListener('visibilitychange', onChange)
-    return () => {
-      document.removeEventListener('visibilitychange', onChange)
-      if (!document.hidden) stop()
-    }
-  }, [client, id])
-}
+/** What the menu offers for the whole text. An email has all of it. */
+const wholeText = (client: Client, article: Article) =>
+  !article.mail &&
+  (article.full
+    ? {
+        label: t('Look for a newer version'),
+        icon: <RefreshCw />,
+        run: () => void lookForEdits(client, article),
+      }
+    : {
+        label: t('Load the whole article'),
+        icon: <FileText />,
+        disabled: !article.url,
+        run: () => void loadWhole(client, article.id, true),
+      })
 
 function usePrefetchNext(id: string) {
   const client = useClient()
