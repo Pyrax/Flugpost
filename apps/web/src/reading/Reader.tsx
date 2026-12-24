@@ -1,7 +1,7 @@
 import { loadWhole, readAloud, useReadOnOpen, useWholeArticle } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf } from '@flugpost/app/content'
-import { queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
+import { patchArticles, queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rules'
 import { choices, useSettings } from '@flugpost/app/settings'
@@ -262,7 +262,9 @@ function Note({ article }: { article: Article }) {
   }, [open])
   const keep = async () => {
     if (text.trim() === article.noteText.trim()) return
-    if ((await run('articles.note', { id: article.id, text })) !== false) play('save')
+    if ((await run('articles.note', { id: article.id, text })) === false) return
+    patchArticles([article.id], { note: Boolean(text.trim()) })
+    play('save')
   }
   const latest = useRef(keep)
   latest.current = keep
