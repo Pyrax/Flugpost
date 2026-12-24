@@ -57,6 +57,10 @@ const notAsked =
 const isBroken =
   'This is not valid JSON, so nothing was done. If the answer broke off because it was too long, send only a part of the changes now and the rest after the person has answered.'
 
+/** For a call without a result, because the app was closed while it ran. */
+const wasClosed =
+  'The app was closed before this was finished. Look whether it was done before you do it again.'
+
 /** One line for each command, such as: feeds.add {url, folderId?, title?}: Subscribe to a feed. */
 function signature(name: string, { summary, input }: Command): string {
   const schema = z.toJSONSchema(input, { io: 'input' }) as {
@@ -189,8 +193,24 @@ export const stopAnswer = (context: Context, chatId: string) =>
   answering.get(keyOf(context, chatId))?.abort()
 
 /** Whether a chat ends without an answer and none is on its way: it failed, or the app was closed too early. */
-const isUnanswered = (context: Context, chatId: string, stored: Stored[]) =>
-  !answering.has(keyOf(context, chatId)) && stored.length > 0 && stored.at(-1)?.role !== 'assistant'
+function isUnanswered(context: Context, chatId: string, stored: Stored[]): boolean {
+  const last = stored.at(-1)
+  if (!last || answering.has(keyOf(context, chatId))) return false
+  return last.role !== 'assistant' || Boolean(last.calls?.length && !last.pending)
+}
+
+/** AI services refuse a chat in which a call has no result. */
+const withResults = (messages: Stored[]): Stored[] =>
+  messages.flatMap((message, index) => {
+    if (message.role !== 'assistant' || !message.calls) return [message]
+    const known = new Set<string>()
+    for (const next of messages.slice(index + 1)) {
+      if (next.role !== 'tool') break
+      known.add(next.callId)
+    }
+    const missing = message.calls.filter(({ id }) => !known.has(id))
+    return [message, ...missing.map((call) => refuse(call, wasClosed))]
+  })
 
 /** In the order in which it happened, so that nothing new ever appears above what a person reads already. */
 export async function readChat(
@@ -333,7 +353,9 @@ async function think(
     systemPrompt(context, registry, settings) +
     (chat?.articleId ? await unlessStopped(signal, openArticle(context, chat.articleId)) : '')
   for (let step = 0; step < maxSteps; step++) {
-    const messages = trim(await withoutHidden(context, await readStored(context, chatId)))
+    const messages = trim(
+      withResults(await withoutHidden(context, await readStored(context, chatId))),
+    )
     const typed = typedIn(messages)
     const messageId = newId(context.now())
     let written = ''

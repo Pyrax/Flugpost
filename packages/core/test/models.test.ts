@@ -207,6 +207,34 @@ test('keeps a question for which something was done already, and asks it again w
   })
 })
 
+test('goes on with a chat although the app was closed while a command ran', async () => {
+  const calls = ['c0', 'c1'].map((id) => ({ id, function: run('feeds.list') }))
+  const reply: Reply = ({ messages }) =>
+    messages.at(-1).role === 'tool'
+      ? said('Nothing yet.')
+      : { choices: [{ message: { tool_calls: calls } }] }
+  for (const done of [0, 1]) {
+    const { asked, client, engine, send } = await connected('mistral', { reply })
+    await send('Which feeds?')
+    // The question, the calls, and what was done until then.
+    await engine.system.db.run(
+      'DELETE FROM chat_messages WHERE id NOT IN (SELECT id FROM chat_messages ORDER BY created_at, id LIMIT ?)',
+      [2 + done],
+    )
+    const [chat] = await client.call('chat.list', {})
+    const id = chat?.id ?? ''
+    expect((await client.call('chat.get', { id })).isUnanswered).toBe(true)
+    expect((await send('Which feeds?', id))?.text).toBe('Nothing yet.')
+    const sent = asked.at(-1)?.body.messages.slice(1)
+    expect(sent.map((message: any) => message.tool_call_id ?? message.role).sort()).toEqual([
+      'assistant',
+      'c0',
+      'c1',
+      'user',
+    ])
+  }
+})
+
 test('keeps what was read when somebody stops an answer, and says nothing about a deleted chat', async () => {
   const part = JSON.stringify({ choices: [{ delta: { content: 'Some words' } }] })
   const start = new TextEncoder().encode(`data: ${part}\n\n`)
