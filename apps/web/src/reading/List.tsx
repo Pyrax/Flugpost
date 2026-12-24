@@ -102,7 +102,7 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
         </div>
         {list.isPending && !isIdle ? (
           <Loading />
-        ) : list.isError ? (
+        ) : list.isError && !list.isFetchNextPageError ? (
           <Problem error={list.error} retry={() => void list.refetch()} />
         ) : (
           articles.length === 0 && <NothingHere route={route} />
@@ -132,6 +132,10 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
           <div className="grid place-items-center p-5 text-muted">
             <Spinner />
           </div>
+        )}
+        {/* Here and not at the top, where nobody would see why the list goes no further. */}
+        {list.isFetchNextPageError && (
+          <Problem error={list.error} retry={() => void fetchNextPage()} />
         )}
         <div ref={end} />
       </div>
