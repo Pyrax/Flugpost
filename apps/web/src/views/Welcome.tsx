@@ -49,7 +49,9 @@ export function Welcome({ theme: { Scene }, onDone }: { theme: ThemeModule; onDo
               action={
                 <Button
                   look="solid"
-                  onClick={() => {
+                  onClick={({ detail }) => {
+                    // The second half of a double click on the button before, which was in the same place.
+                    if (detail > 1) return
                     play('news')
                     onDone()
                     navigate({ view: 'home' })

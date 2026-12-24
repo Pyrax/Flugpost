@@ -1,0 +1,11 @@
+{
+  "flugpost": 1,
+  "id": "blogroll",
+  "name": "Blogroll",
+  "version": "1.0.0",
+  "description": "A list of the feeds you recommend, for your own site or for friends: HTML, Markdown or OPML.",
+  "author": "Flugpost",
+  "commands": ["feeds.list"],
+  "hooks": { "page": { "title": "Blogroll" } },
+  "main": "blogroll.js"
+}

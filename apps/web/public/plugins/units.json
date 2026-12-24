@@ -1,0 +1,22 @@
+{
+  "flugpost": 1,
+  "id": "units",
+  "name": "Units",
+  "version": "1.0.0",
+  "description": "Turns miles, Fahrenheit, pounds and gallons in an article into kilometres, Celsius and kilograms, or the other way round.",
+  "author": "Flugpost",
+  "hooks": { "articlePanel": true },
+  "settings": [
+    {
+      "id": "to",
+      "label": "I think in",
+      "kind": "choice",
+      "options": [
+        ["metric", "Kilometres, Celsius, kilograms"],
+        ["us", "Miles, Fahrenheit, pounds"]
+      ],
+      "default": "metric"
+    }
+  ],
+  "main": "units.js"
+}

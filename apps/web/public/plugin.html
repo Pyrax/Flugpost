@@ -71,6 +71,10 @@
             main.innerHTML = write(content)
             return main
           },
+          async keep(value) {
+            flugpost.kept = value
+            await ask({ type: 'keep', input: { value } })
+          },
           toast: (text) => send({ type: 'toast', text: String(text) }),
           copy: (text) => send({ type: 'copy', text: String(text) }),
           save: (name, text) => send({ type: 'save', name: String(name), text: String(text) }),
@@ -107,7 +111,8 @@
                 send({ type: 'height', height: main.childNodes.length ? main.scrollHeight : 0 }),
               ).observe(main)
             flugpost.settings = Object.freeze(message.settings)
-            window.flugpost = Object.freeze(flugpost)
+            flugpost.kept = message.memory
+            window.flugpost = flugpost
             const script = document.createElement('script')
             script.textContent = `(async () => {\n${message.code}\n})().catch((error) => flugpost.toast(error.message)).finally(() => dispatchEvent(new Event('plugin-ready')))`
             addEventListener('plugin-ready', () => send({ type: 'started' }), { once: true })

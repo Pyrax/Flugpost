@@ -122,6 +122,7 @@ export type Snapshot = z.infer<typeof snapshotSchema>
 const isPrivate = (key: string) =>
   key.startsWith('secret:') ||
   key.startsWith('device:') ||
+  key.startsWith('plugin:') ||
   key === 'news-sent' ||
   key === pluginsKey
 

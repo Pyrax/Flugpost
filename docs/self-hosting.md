@@ -58,19 +58,19 @@ services:
 
 The folder for Markdown has to belong to the user of the container: `sudo chown 1000 vault`.
 
-| Name                                       | What it does                                                                                                     |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `FLUGPOST_URL`                             | The address people open. Used for links in e-mails.                                                              |
-| `FLUGPOST_SETUP_CODE`                      | The code for the first account. Without it, a new one is shown in the log.                                       |
-| `FLUGPOST_TRUST_PROXY`                     | `yes` when a proxy is in front. The limit for wrong passwords then counts the visitor and not the proxy.         |
-| `FLUGPOST_DATA`                            | The folder of the database. `/data` in Docker, `apps/server/data` otherwise.                                     |
-| `FLUGPOST_FOLDER`                          | A folder on the server for [Markdown files](markdown.md). Members write into `people/<name>` below it.           |
-| `FLUGPOST_PROGRAMS`                        | AI programs that the server may start, such as `claude-code,codex`. See [AI](ai.md).                             |
-| `FLUGPOST_ALLOW_PRIVATE_NETWORK`           | `yes` allows feeds from your own network. Otherwise members cannot use the server to look around in it.          |
-| `SMTP_URL`, `MAIL_FROM`                    | Notifications by e-mail, for example `smtps://name:password@mail.example.org` and `Flugpost <news@example.org>`. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sync through Google Drive, with a [client of your own](https://console.cloud.google.com/auth/clients).           |
-| `BIND`                                     | Docker only. `0.0.0.0` opens Flugpost to your home network. Otherwise only this computer can reach it.           |
-| `HOST`, `PORT`                             | Where the server listens. `0.0.0.0` and `4400` by default. On `127.0.0.1` no setup code is needed.               |
+| Name                                       | What it does                                                                                                                                                   |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FLUGPOST_URL`                             | The address people open. Used for links in e-mails.                                                                                                            |
+| `FLUGPOST_SETUP_CODE`                      | The code for the first account. Without it, a new one is shown in the log.                                                                                     |
+| `FLUGPOST_TRUST_PROXY`                     | `yes` when a proxy is in front. The limit for wrong passwords then counts the visitor and not the proxy.                                                       |
+| `FLUGPOST_DATA`                            | The folder of the database. `/data` in Docker, `apps/server/data` otherwise.                                                                                   |
+| `FLUGPOST_FOLDER`                          | A folder on the server for [Markdown files](markdown.md). Members write into `people/<name>` below it.                                                         |
+| `FLUGPOST_PROGRAMS`                        | AI programs that the server may start, such as `claude-code,codex`. See [AI](ai.md).                                                                           |
+| `FLUGPOST_ALLOW_PRIVATE_NETWORK`           | `yes` allows feeds and services in your own network, such as Home Assistant or Dependency-Track. Otherwise members cannot use the server to look around in it. |
+| `SMTP_URL`, `MAIL_FROM`                    | Notifications by e-mail, for example `smtps://name:password@mail.example.org` and `Flugpost <news@example.org>`.                                               |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sync through Google Drive, with a [client of your own](https://console.cloud.google.com/auth/clients).                                                         |
+| `BIND`                                     | Docker only. `0.0.0.0` opens Flugpost to your home network. Otherwise only this computer can reach it.                                                         |
+| `HOST`, `PORT`                             | Where the server listens. `0.0.0.0` and `4400` by default. On `127.0.0.1` no setup code is needed.                                                             |
 
 ## Backup and updates
 

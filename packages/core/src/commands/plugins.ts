@@ -1,10 +1,12 @@
 import { z } from 'zod'
+import { webAddress } from '../address.ts'
 import { type Command, type Context, command, UserError } from '../context.ts'
 import { completeUrl } from '../feed/discover.ts'
 import {
   installedSchema,
   type Manifest,
   manifestSchema,
+  memoryKey,
   type Plugin,
   pluginsKey,
 } from '../plugins.ts'
@@ -32,6 +34,15 @@ const origin = z.object({
     .optional()
     .describe('The manifest itself, from a file or as the preview returned it'),
 })
+
+/** The hosts of the person's own services, from the settings they filled in. */
+const ownHosts = ({ settings, values }: Plugin) =>
+  settings
+    .filter(({ kind }) => kind === 'address')
+    .flatMap(({ id }) => {
+      const parsed = webAddress.safeParse(values[id])
+      return parsed.success ? [new URL(parsed.data).host] : []
+    })
 
 /** With these, code can open any address, and an address can carry away what the code has read. */
 const reachesAnywhere = ['feeds.add', 'feeds.find']
@@ -172,28 +183,54 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
         )
       },
     }),
+    'plugins.memory': command({
+      summary: 'Read what a plugin kept',
+      effect: 'read',
+      access: 'person',
+      input: z.object({ id: z.string() }),
+      run: async ({ db, userId }, { id }) =>
+        (await readValue<unknown>(db, userId, memoryKey(id))) ?? null,
+    }),
+    'plugins.keep': command({
+      summary: 'Keep something for a plugin until its next start',
+      effect: 'write',
+      access: 'person',
+      input: z.object({ id: z.string(), value: z.json() }),
+      async run(context, { id, value }) {
+        if (!(await read(context)).some((plugin) => plugin.id === id)) return
+        if (JSON.stringify(value).length > 1_000_000)
+          throw new UserError('A plugin cannot keep more than one megabyte.')
+        const { sql, params } = writeValue(context.userId, memoryKey(id), value, context.now())
+        await context.db.run(sql, params)
+      },
+    }),
     'plugins.fetch': command({
       summary: 'Load something from a host that an installed plugin named',
       effect: 'write',
       access: 'person',
       input: z.object({
         id: z.string(),
-        url: z.url({ protocol: /^https$/ }),
+        url: z.url({ protocol: /^https?$/ }),
         method: z.enum(['GET', 'POST', 'PUT', 'PATCH']).default('GET'),
         headers: z.record(z.string().max(80), z.string().max(4000)).default({}),
         body: z.string().max(1_000_000).optional(),
       }),
       async run(context, { id, url, ...options }) {
         const plugin = (await read(context)).find((entry) => entry.id === id && entry.enabled)
+        const own = plugin ? ownHosts(plugin) : []
+        const isOwn = own.includes(new URL(url).host)
         const check = (address: string) => {
-          const { hostname } = new URL(address)
-          const isNamed = plugin?.hosts.some((host) =>
-            host.startsWith('*.') ? hostname.endsWith(host.slice(1)) : hostname === host,
-          )
-          if (!isNamed) throw new UserError(`This plugin may not contact ${hostname}.`)
+          const { host, hostname, protocol } = new URL(address)
+          const isNamed =
+            protocol === 'https:' &&
+            plugin?.hosts.some((name) =>
+              name.startsWith('*.') ? hostname.endsWith(name.slice(1)) : hostname === name,
+            )
+          if (!isNamed && !own.includes(host))
+            throw new UserError(`This plugin may not contact ${hostname}.`)
         }
         check(url)
-        const response = await context.http(url, { ...options, maxBytes: 4_000_000 })
+        const response = await context.http(url, { ...options, own: isOwn, maxBytes: 12_000_000 })
         // A redirect must not bring back something from a host the person never saw.
         check(response.url)
         return { ok: response.ok, status: response.status, text: response.text }
@@ -209,6 +246,10 @@ export const pluginCommandsOf = (registry: () => Record<string, Command>) => {
           context,
           (await read(context)).filter((plugin) => plugin.id !== id),
         )
+        await context.db.run('DELETE FROM settings WHERE user_id = ? AND key = ?', [
+          context.userId,
+          memoryKey(id),
+        ])
       },
     }),
   }

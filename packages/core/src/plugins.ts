@@ -5,14 +5,15 @@ const color = z
   .regex(/^(#[0-9a-f]{3,8}|(rgb|hsl|oklch|oklab|color)\([\w\s.,%/+-]+\))$/i, 'Use a CSS color.')
 const colors = z.record(z.string().regex(/^[a-z][a-zA-Z0-9-]{0,30}$/), color)
 
-const value = z.union([z.string().max(2000), z.number(), z.boolean()])
+const value = z.union([z.string().max(20_000), z.number(), z.boolean()])
 
 /** One thing a person can set for a plugin. The app draws the field. */
 const setting = z.object({
   id: z.string().regex(/^[a-zA-Z][\w]{0,30}$/),
   label: z.string().min(1).max(80),
   hint: z.string().max(200).default(''),
-  kind: z.enum(['text', 'password', 'number', 'switch', 'choice']),
+  /** `address` is a service of the person's own: the code may contact it once it is filled in. */
+  kind: z.enum(['text', 'lines', 'password', 'number', 'switch', 'choice', 'address']),
   /** For a choice: the value and its name. */
   options: z
     .array(z.tuple([z.string().max(100), z.string().max(80)]))
@@ -86,3 +87,6 @@ export const installedSchema = manifestSchema.omit({ main: true }).extend({
 export type Plugin = z.infer<typeof installedSchema>
 
 export const pluginsKey = 'plugins'
+
+/** Where a plugin keeps what it wants to find again. */
+export const memoryKey = (id: string) => `plugin:${id}`

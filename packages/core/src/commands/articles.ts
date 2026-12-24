@@ -25,7 +25,7 @@ export interface ArticleRow {
   /** Which parts were written by AI. The originals are always kept. */
   ai: { title: boolean; excerpt: boolean }
   /** The same story from other feeds, newest first. */
-  others: { id: string; feedId: string; title: string }[]
+  others: { id: string; feedId: string; title: string; publishedAt: number }[]
 }
 
 export interface Article extends ArticleRow {
@@ -137,6 +137,11 @@ const list = command({
       .int()
       .optional()
       .describe('Only articles published after this time in milliseconds'),
+    arrivedSince: z
+      .number()
+      .int()
+      .optional()
+      .describe('Only articles that arrived here after this time in milliseconds'),
   }),
   async run({ db, userId, now }, input) {
     const { order, mergeStories } = await readSettings(db, userId)
@@ -147,6 +152,10 @@ const list = command({
     if (input.since) {
       sql += ' AND a.published_at > ?'
       params.push(input.since)
+    }
+    if (input.arrivedSince) {
+      sql += ' AND a.fetched_at > ?'
+      params.push(input.arrivedSince)
     }
     const merge = mergeStories && !input.feedId && !input.query && input.view !== 'bookmarks'
     if (merge) {
@@ -217,8 +226,9 @@ const toRow = ({ aiTitle, aiExcerpt, ...row }: RawRow): ArticleRow => ({
 async function attachOthers({ db, userId }: Pick<Context, 'db' | 'userId'>, page: ArticleRow[]) {
   const byStory = new Map(page.map((article) => [article.storyId, article]))
   for (const stories of chunk([...byStory.keys()])) {
-    const rows = await db.all<{ id: string; feedId: string; title: string; storyId: string }>(
-      `SELECT a.id, a.feed_id AS feedId, coalesce(t.title, a.title) AS title, a.story_id AS storyId FROM articles a
+    const rows = await db.all<ArticleRow['others'][number] & { storyId: string }>(
+      `SELECT a.id, a.feed_id AS feedId, coalesce(t.title, a.title) AS title, a.published_at AS publishedAt,
+        a.story_id AS storyId FROM articles a
         JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
         LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin}
         WHERE a.story_id IN (${marks(stories.length)}) AND ifnull(m.muted, 0) = 0 ORDER BY a.published_at DESC`,

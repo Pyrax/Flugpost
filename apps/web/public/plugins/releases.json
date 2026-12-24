@@ -1,0 +1,20 @@
+{
+  "flugpost": 1,
+  "id": "releases",
+  "name": "Releases",
+  "version": "1.0.0",
+  "description": "New versions of software from your feeds on one page, the big ones and security fixes marked.",
+  "author": "Flugpost",
+  "commands": ["articles.list", "feeds.list"],
+  "hooks": { "page": { "title": "Releases" } },
+  "settings": [
+    {
+      "id": "drafts",
+      "label": "Show test versions too",
+      "kind": "switch",
+      "default": false,
+      "hint": "Such as 3.0.0-beta.2"
+    }
+  ],
+  "main": "releases.js"
+}

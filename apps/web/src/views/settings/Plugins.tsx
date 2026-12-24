@@ -13,6 +13,7 @@ import {
   IconButton,
   pickFile,
   Switch,
+  TextArea,
   useConfirm,
   useDraft,
 } from '../../ui/index.tsx'
@@ -20,7 +21,8 @@ import { Section } from './parts.tsx'
 
 /** The folder with the plugins that come with the app. They are also the examples for writing one. */
 const folder = './plugins/'
-type Card = Partial<Plugin> & Pick<Manifest, 'id' | 'name' | 'description' | 'version' | 'main'>
+type Card = Partial<Plugin> &
+  Pick<Manifest, 'id' | 'name' | 'description' | 'version' | 'main'> & { group: string }
 
 const read = async (file: string) => {
   const response = await fetch(folder + file)
@@ -33,9 +35,13 @@ function useGallery() {
   useEffect(() => {
     let isOpen = true
     void read('index.json')
-      .then((text) => JSON.parse(text) as string[])
-      .then((ids) => Promise.all(ids.map((id) => read(`${id}.json`))))
-      .then((texts) => isOpen && setCards(texts.map((text) => JSON.parse(text) as Card)))
+      .then((text) =>
+        Object.entries(JSON.parse(text) as Record<string, string[]>).flatMap(([group, ids]) =>
+          ids.map(async (id) => ({ ...JSON.parse(await read(`${id}.json`)), group }) as Card),
+        ),
+      )
+      .then((loading) => Promise.all(loading))
+      .then((loaded) => isOpen && setCards(loaded))
       .catch(() => {})
     return () => {
       isOpen = false
@@ -46,15 +52,20 @@ function useGallery() {
 
 /** Where a plugin shows up, so that nobody has to look for it. */
 const placeOf = ({ hooks }: Pick<Card, 'hooks'>) =>
-  hooks?.page
-    ? t('A page of its own')
-    : hooks?.articlePanel
-      ? t('Below articles')
-      : hooks?.articleActions?.length
-        ? t('In the menu of an article')
-        : hooks?.newArticles
-          ? t('In the background')
-          : t('A theme')
+  [
+    hooks?.page && t('A page of its own'),
+    hooks?.articlePanel && t('Below articles'),
+    hooks?.articleActions?.length && t('In the menu of an article'),
+  ]
+    .filter((place) => typeof place === 'string')
+    .map((place, index) => (index === 0 ? place : place[0]?.toLowerCase() + place.slice(1)))
+    .join(', ') || (hooks?.newArticles ? t('In the background') : t('A theme'))
+
+/** The hosts a plugin asks. An address that the person has yet to enter goes by the name of its field. */
+const hostsOf = ({ hosts = [], settings = [] }: Pick<Card, 'hosts' | 'settings'>) =>
+  [...hosts, ...settings.filter(({ kind }) => kind === 'address').map(({ label }) => label)].join(
+    ', ',
+  )
 
 export function Plugins() {
   const run = useRun()
@@ -96,7 +107,7 @@ export function Plugins() {
     return true
   }
 
-  const add = async ({ main, ...card }: Card) => {
+  const add = async ({ main, group: _, ...card }: Card) => {
     setBusy(card.id)
     try {
       const code = main && (await read(main))
@@ -173,32 +184,39 @@ export function Plugins() {
             'Each one runs in a closed frame. It reads your articles only if it says so, and reaches only the sites it names.',
           )}
         >
-          <div className="plugin-cards">
-            {gallery.filter(isNew).map((card) => (
-              <article key={card.id} className="plugin-card">
-                <h3 className="font-semibold">{card.name}</h3>
-                <p className="flex-1 text-[0.9375rem] leading-normal">{card.description}</p>
-                <p className="text-muted text-sm">
-                  {placeOf(card)}
-                  {card.hosts?.length ? (
-                    <>
-                      <br />
-                      {t('Asks {hosts}', { hosts: card.hosts.join(', ') })}
-                    </>
-                  ) : null}
-                </p>
-                <Button
-                  small
-                  className="justify-self-start"
-                  busy={busy === card.id}
-                  aria-label={t('Add {name}', { name: card.name })}
-                  onClick={() => void add(card)}
-                >
-                  {t('Add')}
-                </Button>
-              </article>
-            ))}
-          </div>
+          {[...new Set(gallery.filter(isNew).map(({ group }) => group))].map((group) => (
+            <div key={group}>
+              <h3 className="mt-4 text-muted text-sm">{t(group)}</h3>
+              <div className="plugin-cards">
+                {gallery
+                  .filter((card) => card.group === group && isNew(card))
+                  .map((card) => (
+                    <article key={card.id} className="plugin-card">
+                      <h4 className="font-semibold">{card.name}</h4>
+                      <p className="flex-1 text-[0.9375rem] leading-normal">{card.description}</p>
+                      <p className="text-muted text-sm">
+                        {placeOf(card)}
+                        {hostsOf(card) ? (
+                          <>
+                            <br />
+                            {t('Asks {hosts}', { hosts: hostsOf(card) })}
+                          </>
+                        ) : null}
+                      </p>
+                      <Button
+                        small
+                        className="justify-self-start"
+                        busy={busy === card.id}
+                        aria-label={t('Add {name}', { name: card.name })}
+                        onClick={() => void add(card)}
+                      >
+                        {t('Add')}
+                      </Button>
+                    </article>
+                  ))}
+              </div>
+            </div>
+          ))}
         </Section>
       )}
       <Section
@@ -269,11 +287,11 @@ export function Plugins() {
                   : t('It cannot read or change anything.')}
               </p>
             )}
-            {(preview.plugin.reachesAnywhere || preview.plugin.hosts.length > 0) && (
+            {(preview.plugin.reachesAnywhere || hostsOf(preview.plugin)) && (
               <p className="rounded-ui bg-alert-fill p-3 text-on-alert-fill">
                 {preview.plugin.reachesAnywhere
                   ? t('It can open any website, and so pass on what it reads.')
-                  : t('It can send data to: {hosts}', { hosts: preview.plugin.hosts.join(', ') })}
+                  : t('It can send data to: {hosts}', { hosts: hostsOf(preview.plugin) })}
               </p>
             )}
             <div className="flex justify-end gap-2">
@@ -323,6 +341,8 @@ function PluginSetting({
   save: (value: Value) => void
 }) {
   const draft = useDraft(String(value), (text) => save(kind === 'number' ? Number(text) : text))
+  if (kind === 'lines')
+    return <TextArea label={label} hint={hint} rows={6} spellCheck={false} {...draft} />
   if (kind === 'switch')
     return <Switch label={label} hint={hint} checked={value === true} onChange={save} />
   if (kind === 'choice')
@@ -330,6 +350,14 @@ function PluginSetting({
       <Choice label={label} hint={hint} value={String(value)} options={options} onChange={save} />
     )
   return (
-    <Field label={label} hint={hint} type={kind} autoComplete="off" spellCheck={false} {...draft} />
+    <Field
+      label={label}
+      hint={hint}
+      type={kind === 'address' ? 'text' : kind}
+      inputMode={kind === 'address' ? 'url' : undefined}
+      autoComplete="off"
+      spellCheck={false}
+      {...draft}
+    />
   )
 }

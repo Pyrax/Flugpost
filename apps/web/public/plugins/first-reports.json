@@ -1,0 +1,11 @@
+{
+  "flugpost": 1,
+  "id": "first-reports",
+  "name": "Who was first",
+  "version": "1.0.0",
+  "description": "For stories that several of your feeds report: who had them first, and how much later the others came.",
+  "author": "Flugpost",
+  "commands": ["articles.list", "feeds.list"],
+  "hooks": { "page": { "title": "Who was first" } },
+  "main": "first-reports.js"
+}

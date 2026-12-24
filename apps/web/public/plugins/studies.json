@@ -1,0 +1,11 @@
+{
+  "flugpost": 1,
+  "id": "studies",
+  "name": "Studies",
+  "version": "1.0.0",
+  "description": "Finds the studies an article is based on, and says if one was withdrawn.",
+  "author": "Flugpost",
+  "hosts": ["api.crossref.org"],
+  "hooks": { "articlePanel": true },
+  "main": "studies.js"
+}

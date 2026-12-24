@@ -19,6 +19,7 @@ import {
   FileText,
   Link,
   MailOpen,
+  MessageCircle,
   NotebookPen,
   Puzzle,
   Send,
@@ -170,7 +171,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
               {t('Open in Obsidian')}
             </Button>
           )}
-          {article.url && (
+          {article.url && !whole.isTeaser && (
             <a
               href={article.url}
               target="_blank"
@@ -366,7 +367,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             title={`${t('Ask the assistant')} (a)`}
             onClick={() => openChat({ articleId: article.id })}
           >
-            <Sparkles className="size-[1.1rem] text-ai" />
+            <MessageCircle className="size-[1.1rem] text-ai" />
             <span className="tool-label">{t('Ask')}</span>
           </Button>
           <Menu

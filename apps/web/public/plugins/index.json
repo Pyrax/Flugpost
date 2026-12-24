@@ -1,14 +1,26 @@
-[
-  "vulnerabilities",
-  "discussions",
-  "background",
-  "reading-plan",
-  "indicators",
-  "cite",
-  "review",
-  "magazine",
-  "trends",
-  "web-archive",
-  "rediscover",
-  "reading-calendar"
-]
+{
+  "Security and software": [
+    "my-software",
+    "vulnerabilities",
+    "indicators",
+    "releases",
+    "repositories"
+  ],
+  "About an article": [
+    "background",
+    "outlet",
+    "studies",
+    "discussions",
+    "units",
+    "dates",
+    "web-archive"
+  ],
+  "Across your feeds": [
+    "reading-plan",
+    "first-reports",
+    "trends",
+    "rediscover",
+    "reading-calendar"
+  ],
+  "To pass on or keep": ["review", "magazine", "cite", "blogroll"]
+}

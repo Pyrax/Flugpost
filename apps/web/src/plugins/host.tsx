@@ -44,6 +44,7 @@ function connect(
       error?: string
     }
     if (message.type === 'loaded') {
+      const memory = await client.call('plugins.memory', { id: plugin.id }).catch(() => null)
       const style = getComputedStyle(document.documentElement)
       const colors = Object.fromEntries(
         pluginColors.map((name) => [name, style.getPropertyValue(`--${name}`)]),
@@ -57,6 +58,7 @@ function connect(
           ...Object.fromEntries(plugin.settings.map((entry) => [entry.id, entry.default])),
           ...plugin.values,
         },
+        memory,
         mode: mode.get(),
         colors,
         font: style.getPropertyValue('--body'),
@@ -69,14 +71,14 @@ function connect(
       if (message.error) toast(`${plugin.name}: ${message.error.slice(0, 200)}`, { tone: 'error' })
     }
     if (message.type === 'height') onHeight?.(Number(message.height) || 0)
-    if (message.type === 'call' || message.type === 'fetch') {
+    if (message.type === 'call' || message.type === 'fetch' || message.type === 'keep') {
       try {
         if (message.type === 'call' && !plugin.commands.includes(message.name))
           throw new Error(`This plugin may not use ${message.name}.`)
         const result =
           message.type === 'call'
             ? await client.call(message.name as CommandName, message.input as never)
-            : await client.call('plugins.fetch', {
+            : await client.call(message.type === 'keep' ? 'plugins.keep' : 'plugins.fetch', {
                 ...(message.input as object),
                 id: plugin.id,
               } as never)
@@ -118,7 +120,7 @@ function connect(
 
 const frameFor = (plugin: Plugin) => {
   const frame = document.createElement('iframe')
-  frame.setAttribute('sandbox', 'allow-scripts')
+  frame.setAttribute('sandbox', 'allow-scripts allow-forms')
   frame.title = plugin.name
   frame.src = new URL('./plugin.html', document.baseURI).href
   return frame
@@ -256,9 +258,14 @@ export function useNewArticleHooks(): void {
     let timer: ReturnType<typeof setTimeout> | undefined
     const run = async () => {
       timer = undefined
-      const { articles } = await client.call('articles.list', { since, limit: 50 })
+      const { articles, loadedAt } = await client.call('articles.list', {
+        arrivedSince: since,
+        // A feed that was just added brings its whole past along.
+        since: since - 2 * 86_400_000,
+        limit: 50,
+      })
+      since = loadedAt
       if (articles.length === 0) return
-      since = Math.max(...articles.map(({ publishedAt }) => publishedAt))
       for (const plugin of list.current) void runHidden(client, plugin, 'newArticles', { articles })
     }
     const stop = client.subscribe((event) => {

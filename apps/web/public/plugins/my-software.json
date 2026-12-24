@@ -1,0 +1,25 @@
+{
+  "flugpost": 1,
+  "id": "my-software",
+  "name": "My software",
+  "version": "1.0.0",
+  "description": "Shows which news are about software you use. Takes a list, an SBOM file, or everything from Dependency-Track.",
+  "author": "Flugpost",
+  "commands": ["articles.list", "articles.get"],
+  "hooks": { "page": { "title": "My software" }, "articlePanel": true, "newArticles": true },
+  "settings": [
+    {
+      "id": "address",
+      "label": "Your Dependency-Track",
+      "kind": "address",
+      "hint": "The address of the API server, such as https://dtrack.example.com. Leave it empty without Dependency-Track."
+    },
+    {
+      "id": "key",
+      "label": "API key of Dependency-Track",
+      "kind": "password",
+      "hint": "From Administration, Access Management, Teams. The permission VIEW_PORTFOLIO is enough."
+    }
+  ],
+  "main": "my-software.js"
+}

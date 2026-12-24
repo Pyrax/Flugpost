@@ -1,21 +1,30 @@
 # Plugins
 
-Twelve plugins come with the app. Add them with one tap under Settings, Plugins. A plugin is one small file, so you can also write your own and install it by its address or from a file.
+Twenty-one plugins come with the app. Add them with one tap under Settings, Plugins. A plugin is one small file, so you can also write your own and install it by its address or from a file.
 
 | Plugin           | What it does                                                                                      |
 | ---------------- | ------------------------------------------------------------------------------------------------- |
+| My software      | News about the software you use: from a list, an SBOM file (CycloneDX, SPDX) or Dependency-Track  |
 | Vulnerabilities  | Finds CVE numbers in your articles, with the chance of an attack (FIRST) and known attacks (CISA) |
 | Indicators       | Collects addresses, domains and hashes from reports about attacks, to copy or save                |
-| Discussions      | Shows where people talk about an article: Hacker News, Lemmy, Lobsters                            |
+| Releases         | New versions from your feeds, with major versions and security fixes marked                       |
+| Repositories     | The GitHub projects an article links to: what they do, how alive they are, their license          |
 | Background       | Explains names with Wikipedia and shows what your feeds wrote about them before                   |
-| Reading plan     | Picks unread articles that fit into the time you have                                             |
-| Weekly review    | Your bookmarks and notes of the week as one Markdown page                                         |
-| Magazine         | Many articles in one file, for a Kindle, another e-reader or the printer                          |
-| Cite             | Copies a citation, BibTeX or a Markdown link                                                      |
+| Who writes this  | Who owns the outlet of an article, where it is based and since when it exists (Wikidata)          |
+| Studies          | The studies an article is based on, and if one was withdrawn (Crossref, Retraction Watch)         |
+| Discussions      | Shows where people talk about an article: Hacker News, Lemmy, Lobsters                            |
+| Units            | Miles, Fahrenheit and pounds as kilometres, Celsius and kilograms, or the other way round         |
+| Dates            | Dates that are still to come in an article, to save for your calendar                             |
 | Web archive      | Opens the saved copy at the Internet Archive, or saves one there                                  |
+| Reading plan     | Picks unread articles that fit into the time you have                                             |
+| Who was first    | Which of your feeds had a story first, and how much later the others came                         |
 | Trends           | The words that fill your headlines                                                                |
 | Rediscover       | Five articles from the past                                                                       |
 | Reading calendar | A year of reading, one square for each day                                                        |
+| Weekly review    | Your bookmarks and notes of the week as one Markdown page                                         |
+| Magazine         | Many articles in one file, for a Kindle, another e-reader or the printer                          |
+| Cite             | Copies a citation, BibTeX or a Markdown link                                                      |
+| Blogroll         | The feeds you recommend as HTML, Markdown or OPML                                                 |
 
 Their code is in [apps/web/public/plugins](../apps/web/public/plugins). Each one is a good start for your own.
 
@@ -52,17 +61,17 @@ flugpost.on('articleAction', async ({ article }) => {
 
 ### The manifest
 
-| Field                  | Meaning                                                                                                                                                  |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `commands`             | Commands the code may call, the same as in the [HTTP API](markdown.md#http-api)                                                                          |
-| `hosts`                | Hosts the code may contact, such as `api.example.com` or `*.example.com`                                                                                 |
-| `hooks.page`           | `{ "title": "Trends" }` adds a page                                                                                                                      |
-| `hooks.articlePanel`   | `true` gives the plugin a place below every article. It stays hidden until the code shows something                                                      |
-| `hooks.articleActions` | Entries in the menu of an article                                                                                                                        |
-| `hooks.newArticles`    | `true` calls the plugin with articles that arrive while the app is open                                                                                  |
-| `settings`             | Fields for the person to fill in: `id`, `label`, `kind` (`text`, `password`, `number`, `switch` or `choice` with `options`), and maybe `hint`, `default` |
-| `theme`                | Colors, see below                                                                                                                                        |
-| `code` or `main`       | The code itself, or its address next to the manifest                                                                                                     |
+| Field                  | Meaning                                                                                                                                                                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commands`             | Commands the code may call, the same as in the [HTTP API](markdown.md#http-api)                                                                                                                                                                                           |
+| `hosts`                | Hosts the code may contact, such as `api.example.com` or `*.example.com`                                                                                                                                                                                                  |
+| `hooks.page`           | `{ "title": "Trends" }` adds a page                                                                                                                                                                                                                                       |
+| `hooks.articlePanel`   | `true` gives the plugin a place below every article. It stays hidden until the code shows something                                                                                                                                                                       |
+| `hooks.articleActions` | Entries in the menu of an article                                                                                                                                                                                                                                         |
+| `hooks.newArticles`    | `true` calls the plugin with articles that arrive while the app is open                                                                                                                                                                                                   |
+| `settings`             | Fields for the person to fill in: `id`, `label`, `kind` (`text`, `lines`, `password`, `number`, `switch`, `address` or `choice` with `options`), and maybe `hint`, `default`. The code may contact an `address` once the person has entered it, also in their own network |
+| `theme`                | Colors, see below                                                                                                                                                                                                                                                         |
+| `code` or `main`       | The code itself, or its address next to the manifest                                                                                                                                                                                                                      |
 
 ### The code
 
@@ -73,13 +82,15 @@ flugpost.on('articleAction', async ({ article }) => {
 | ``flugpost.html`<b>${text}</b>`` `` | Builds HTML. Values are escaped, so a headline can never become code                         |
 | `flugpost.call(command, input)`     | Returns what the command returns                                                             |
 | `flugpost.fetch(url, options)`      | Loads something from a named host: `ok`, `status`, `text` and `json()`. CORS does not matter |
+| `flugpost.keep(value)`              | Keeps something until the next start: anything that fits into JSON, up to one megabyte       |
+| `flugpost.kept`                     | What was kept, or `null`                                                                     |
 | `flugpost.settings`                 | What the person chose                                                                        |
 | `flugpost.copy(text)`               | Copies                                                                                       |
 | `flugpost.save(name, text)`         | Saves a file                                                                                 |
 | `flugpost.open(target)`             | Opens a link, or an article by its id. `<a data-article="…">` does the same                  |
 | `flugpost.toast(text)`              | Shows a short message                                                                        |
 
-`articlePanel` and `articleAction` receive `{ article }` with `id`, `title`, `url`, `excerpt`, `author`, `publishedAt`, `feedTitle`, `lang`, `words`, `tags`, `text` and `markdown`.
+`articleAction` receives `{ action, article }`, where `action` is the `id` of the entry. `articlePanel` receives `{ article }`. An article has `id`, `title`, `url`, `excerpt`, `author`, `publishedAt`, `feedTitle`, `lang`, `words`, `tags`, `text` and `markdown`. `newArticles` receives `{ articles }`, up to 50 as `articles.list` returns them: with `title` and `excerpt`, but without the text.
 
 Headings, buttons, links, `.muted`, `.row` and `nav` already look like the app. The colors of the theme are there as `--panel`, `--ink`, `--muted`, `--line`, `--accent`, `--on-accent` and `--alert`.
 

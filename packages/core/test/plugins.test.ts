@@ -5,7 +5,7 @@ import { setup, start } from './setup.ts'
 
 const read = (file: string) =>
   readFileSync(new URL(`../../../apps/web/public/plugins/${file}`, import.meta.url), 'utf8')
-const ids = JSON.parse(read('index.json')) as string[]
+const ids = Object.values(JSON.parse(read('index.json')) as Record<string, string[]>).flat()
 const manifestOf = (id: string) => {
   const { main, ...manifest } = manifestSchema.parse(JSON.parse(read(`${id}.json`)))
   return { ...manifest, code: read(main ?? '') }
@@ -18,6 +18,7 @@ async function run(
   payload: object,
   answers: Record<string, unknown> = {},
   commands: Record<string, unknown> = {},
+  chosen: { settings?: Record<string, unknown>; kept?: unknown } = {},
 ) {
   const { code, settings } = manifestOf(id)
   const said: string[] = []
@@ -28,12 +29,19 @@ async function run(
   const flugpost = {
     html: (parts: string[], ...values: unknown[]) =>
       parts.reduce((text, part, index) => text + flat(values[index - 1]) + part),
-    settings: Object.fromEntries(settings.map((entry) => [entry.id, entry.default])),
+    settings: {
+      ...Object.fromEntries(settings.map((entry) => [entry.id, entry.default])),
+      ...chosen.settings,
+    },
+    kept: chosen.kept,
+    async keep(value: unknown) {
+      flugpost.kept = value
+    },
     on: (name: string, listen: (payload: object) => unknown) => hooks.set(name, listen),
     call: async (name: string) => commands[name],
     fetch: async (url: string) => {
       const found = Object.entries(answers).find(([start]) => url.startsWith(start))?.[1]
-      return { ok: found !== undefined, status: 200, json: () => found }
+      return { ok: found !== undefined, status: found === undefined ? 404 : 200, json: () => found }
     },
     show(content: string) {
       said.push(
@@ -42,7 +50,7 @@ async function run(
           .replace(/\s+/g, ' ')
           .trim(),
       )
-      return {}
+      return { querySelector: () => ({}) }
     },
     copy: say('copy'),
     open: say('open'),
@@ -97,6 +105,28 @@ test('a plugin reaches only the hosts it named', async () => {
   await client.call('plugins.enable', { id: 'asker', enabled: false })
   await expect(ask('https://api.good.example/x')).rejects.toThrow('may not contact')
   expect(requests).toHaveLength(1)
+})
+
+test('a plugin reaches a service of the person, and keeps what it wants to find again', async () => {
+  const { client, requests } = await setup({ 'http://dtrack.lan:8081/api': '[]' })
+  const source = {
+    flugpost: 1,
+    id: 'asker',
+    name: 'Asker',
+    version: '1',
+    settings: [{ id: 'server', label: 'Server', kind: 'address' }],
+  }
+  await client.call('plugins.install', { source: JSON.stringify(source) })
+  const ask = (url: string) => client.call('plugins.fetch', { id: 'asker', url })
+  await expect(ask('http://dtrack.lan:8081/api')).rejects.toThrow('may not contact')
+  await client.call('plugins.configure', { id: 'asker', values: { server: 'dtrack.lan:8081' } })
+  expect(await ask('http://dtrack.lan:8081/api')).toMatchObject({ ok: true })
+  await expect(ask('http://dtrack.lan:9090/api')).rejects.toThrow('may not contact')
+  expect(requests).toHaveLength(1)
+  await client.call('plugins.keep', { id: 'asker', value: { seen: [1] } })
+  expect(await client.call('plugins.memory', { id: 'asker' })).toEqual({ seen: [1] })
+  await client.call('plugins.remove', { id: 'asker' })
+  expect(await client.call('plugins.memory', { id: 'asker' })).toBeNull()
 })
 
 test('settings of a plugin survive an update', async () => {
@@ -158,4 +188,145 @@ test('plugins show what they promise', async () => {
   expect(await run('cite', 'articleAction', { action: 'citation', article })).toBe(
     'copy: Ada Lovelace. (2026, December 23). Old flaw is back. The News. https://news.example/flaw',
   )
+})
+
+test('news about the software someone uses', async () => {
+  const open = (text: string, chosen: object) =>
+    run('my-software', 'articlePanel', { article: { ...article, text } }, {}, {}, chosen)
+  const kept = {
+    parts: [
+      ['org.apache.logging.log4j/log4j-core', '2.14.1', 'Shop'],
+      ['org.springframework.boot/spring-boot-starter-web', '3.4.0', 'Billing'],
+      ['npm/request', '2.88.2', 'Shop'],
+    ],
+  }
+  expect(await open('A new vulnerability in Log4j puts servers at risk.', { kept })).toBe(
+    'You use this software log4j org.apache.logging.log4j/log4j-core 2.14.1 in Shop',
+  )
+  expect(await open('Spring Boot 4 is a big release.', { kept })).toContain('3.4.0 in Billing')
+  // Everyday words and articles about something else are no hits.
+  expect(await open('The court received a request about a vulnerability.', { kept })).toBe('')
+  expect(await open('The log4j statue in the park is made of wood.', { kept })).toBe('')
+  const typed = { kept: { typed: 'nginx 1.27\nMicrosoft Exchange' } }
+  expect(await open('Microsoft Exchange has a new zero-day.', typed)).toContain(
+    'Microsoft Exchange',
+  )
+  expect(
+    await run(
+      'my-software',
+      'newArticles',
+      {
+        articles: [{ title: 'Exploit for nginx published', excerpt: '' }],
+      },
+      {},
+      {},
+      typed,
+    ),
+  ).toBe('toast: nginx: Exploit for nginx published')
+})
+
+test('facts about an outlet come from the entry with its website, and are kept', async () => {
+  const value = (data: unknown) => ({ rank: 'normal', mainsnak: { datavalue: { value: data } } })
+  const wikidata = 'https://www.wikidata.org/w/api.php?format=json&action='
+  const answers = {
+    [`${wikidata}wbsearchentities`]: { search: [{ id: 'Q1' }, { id: 'Q2' }] },
+    [`${wikidata}wbgetentities&ids=Q1`]: {
+      entities: {
+        Q1: { id: 'Q1', labels: { en: { value: 'A band' } }, claims: {} },
+        Q2: {
+          id: 'Q2',
+          labels: { en: { value: 'The News' } },
+          descriptions: { en: { value: 'daily newspaper' } },
+          claims: {
+            P856: [value('https://www.news.example/')],
+            P127: [{ ...value({ id: 'Q8' }), qualifiers: { P582: [{}] } }, value({ id: 'Q9' })],
+            P571: [value({ time: '+1901-01-01T00:00:00Z' })],
+          },
+        },
+      },
+    },
+    [`${wikidata}wbgetentities&ids=Q9`]: {
+      entities: { Q9: { labels: { en: { value: 'A Foundation' } } } },
+    },
+  }
+  expect(await run('outlet', 'articlePanel', { article }, answers)).toBe(
+    'Who writes this The News daily newspaper Owned by A Foundation Since 1901 From Wikidata',
+  )
+})
+
+test('studies, projects, units and dates in an article', async () => {
+  const markdown =
+    'See [the study](https://doi.org/10.1000/xyz123) and [the code](https://github.com/ada/engine/issues).'
+  const withLinks = { article: { ...article, markdown } }
+  const study = await run('studies', 'articlePanel', withLinks, {
+    'https://api.crossref.org/works/10.1000%2Fxyz123': {
+      message: {
+        title: ['Engines <i>in vivo</i>'],
+        author: [{ family: 'Lovelace' }],
+        'container-title': ['Journal of Engines'],
+        issued: { 'date-parts': [[2024]] },
+        'is-referenced-by-count': 12,
+      },
+    },
+    'https://api.crossref.org/works?filter=updates:': {
+      message: { items: [{ 'update-to': [{ type: 'retraction', DOI: '10.1000/XYZ123' }] }] },
+    },
+  })
+  expect(study).toContain(
+    'Engines in vivo Withdrawn Lovelace, Journal of Engines, 2024, cited 12 times',
+  )
+  const project = await run('repositories', 'articlePanel', withLinks, {
+    'https://api.github.com/repos/ada/engine': {
+      full_name: 'ada/engine',
+      description: 'An engine',
+      stargazers_count: 12_345,
+      language: 'Rust',
+      license: { spdx_id: 'MIT' },
+      archived: true,
+    },
+  })
+  expect(project).toContain('ada/engine An engine 12k stars, Rust, MIT, no longer maintained')
+  const text =
+    'At 70 miles per hour and 95°F the car drove 1,200 miles. The trial starts on 12 January. It cost $20 million.'
+  const units = await run('units', 'articlePanel', { article: { ...article, text } })
+  expect(units).toContain('70 miles per hour 110 km/h')
+  expect(units).toContain('1,200 miles 1,900 km')
+  expect(units).toContain('95°F 35 °C')
+  expect(units).not.toContain('$20')
+  const dates = await run('dates', 'articlePanel', { article: { ...article, text } })
+  expect(dates).toContain('The trial starts on 12 January.')
+})
+
+test('who reported first, and which versions came out', async () => {
+  const feeds = [
+    { id: 'f', title: 'Fast News', url: 'https://fast.example/feed' },
+    { id: 's', title: 'Slow News', url: 'https://slow.example/feed' },
+    { id: 'n', title: 'Node.js', url: 'https://github.com/nodejs/node/releases.atom' },
+  ]
+  const story = (feedId: string, minutes: number) => ({
+    id: feedId,
+    feedId,
+    storyId: 'x',
+    title: 'It happened',
+    excerpt: '',
+    publishedAt: start + minutes * 60_000,
+    others: [] as object[],
+  })
+  const commands = {
+    'feeds.list': { feeds, folders: [] },
+    'articles.list': {
+      articles: [
+        { ...story('s', 90), others: [story('f', 0)] },
+        { ...story('n', 5), title: 'v27.0.0', storyId: 'y' },
+        { ...story('n', 6), title: 'v26.3.1-rc.1', storyId: 'z' },
+        { ...story('f', 7), title: 'Talks fail after 2.5 hours', storyId: 'w' },
+      ],
+    },
+  }
+  const first = await run('first-reports', 'page', {}, {}, commands)
+  expect(first).toContain('Fast News 1 1 Slow News 0 1')
+  expect(first).toContain('2 h later Slow News')
+  const releases = await run('releases', 'page', {}, {}, commands)
+  expect(releases).toContain('v27.0.0 Major version Node.js')
+  expect(releases).not.toMatch(/rc|Talks/)
 })

@@ -60,7 +60,7 @@ async function show() {
     const ids = [...main.querySelectorAll('input:checked')].map(({ value }) => value)
     if (ids.length === 0) return flugpost.toast('Choose at least one article.')
     const title = `Flugpost, ${new Date().toLocaleDateString()}`
-    flugpost.save(`${title.replace(/[/,]/g, ' ')}.html`, await build(ids, title))
+    flugpost.save(`${title.replace(/[/,.\s]+/g, ' ')}.html`, await build(ids, title))
   }
 }
 
