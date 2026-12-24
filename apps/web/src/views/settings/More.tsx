@@ -138,7 +138,7 @@ export function SummarySettings() {
       {digests.notify && tellsHere && platform().noticeState() !== 'yes' && <Permission />}
       <Switch
         label={t('Show the newest one on Home')}
-        hint={t('Its beginning, until you have looked at it. Only for those written by an AI.')}
+        hint={t('Its beginning, until there is a newer one. Only for those written by an AI.')}
         checked={digests.home}
         onChange={(home) => void set({ digests: { home } })}
       />

@@ -1,4 +1,4 @@
-import { type System, UserError } from '../context.ts'
+import type { System } from '../context.ts'
 import {
   type Answer,
   brokenOff,
@@ -109,20 +109,22 @@ export async function askOpenAi(
       ...toolsOf(question),
       ...(question.onText ? { stream: true, stream_options: { include_usage: true } } : {}),
     }),
+    signal: question.signal,
   })
   if (!response.ok) throw problemOf(response.status, await detailOf(response))
 
   const parts = new Parts()
   if (response.headers.get('content-type')?.includes('event-stream') && response.body) {
-    for await (const line of linesOf(response.body)) {
+    for await (const line of linesOf(response.body, question.onSign)) {
       const data = line.startsWith('data:') ? line.slice(5).trim() : ''
       if (data && data !== '[DONE]') parts.take(JSON.parse(data), question.onText)
     }
   } else parts.take((await response.json()) as Chunk, question.onText)
 
-  const { text, thoughts, calls, usage } = parts
+  const { text, thoughts, calls, usage, isCut } = parts
   return {
     text,
+    isCut,
     calls: calls.filter(Boolean).map(
       ({ id, name, json, extra }, index): ToolCall => ({
         id: id || `call-${index}`,
@@ -150,6 +152,7 @@ export async function askOpenAi(
 class Parts {
   text = ''
   thoughts: string | undefined
+  isCut = false
   usage: Chunk['usage']
   calls: { id: string; name: string; json: string; extra?: unknown }[] = []
 
@@ -158,7 +161,8 @@ class Parts {
     if (usage) this.usage = usage
     const choice = choices?.[0]
     // Mistral ends an answer like this when it had to break it off.
-    if (choice?.finish_reason === 'error') throw new UserError(brokenOff)
+    if (choice?.finish_reason === 'error') throw brokenOff()
+    if (choice?.finish_reason === 'length') this.isCut = true
     const delta = choice?.delta ?? choice?.message
     const words = wordsOf(delta?.content)
     if (words) {
@@ -237,14 +241,18 @@ function toMessage(message: Question['messages'][number], { provider, model }: M
 }
 
 /** Reads the lines of an answer that arrives in parts. */
-export async function* linesOf(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+export async function* linesOf(
+  body: ReadableStream<Uint8Array>,
+  onSign?: () => void,
+): AsyncGenerator<string> {
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let rest = ''
   for (;;) {
     const { done, value } = await reader.read().catch(() => {
-      throw new UserError(brokenOff)
+      throw brokenOff()
     })
+    onSign?.()
     rest += done ? '\n' : decoder.decode(value, { stream: true })
     const lines = rest.split(/\r?\n/)
     rest = lines.pop() ?? ''

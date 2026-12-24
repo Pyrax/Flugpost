@@ -103,16 +103,8 @@ export const Content = memo(function Content({ nodes, lang }: { nodes: Node[]; l
 })
 
 /** Only the words of a text, without its pictures and links. */
-export const Words = ({
-  nodes,
-  lang,
-  small,
-}: {
-  nodes: Node[]
-  lang?: string
-  small?: boolean
-}) => (
-  <div className={small ? 'prose prose-small' : 'prose'} lang={lang} dir="auto">
+export const Words = ({ nodes, lang }: { nodes: Node[]; lang?: string }) => (
+  <div className="prose" lang={lang} dir="auto">
     {render(nodes, { trusted: false })}
   </div>
 )
@@ -143,7 +135,7 @@ export const AiText = memo(function AiText({
     )
   }
   return (
-    <div className={small ? 'prose prose-small' : 'prose'} lang={guessLanguage(text)}>
+    <div className={small ? 'prose prose-small' : 'prose'} lang={guessLanguage(text)} dir="auto">
       {render(nodes, { trusted: false, link })}
     </div>
   )

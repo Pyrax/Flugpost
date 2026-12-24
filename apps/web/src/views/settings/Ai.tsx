@@ -11,6 +11,7 @@ import {
 } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
 import { number, plural, t } from '@flugpost/app/language'
+import { problemWith } from '@flugpost/app/languages'
 import { choices, useSettings } from '@flugpost/app/settings'
 import type { AiRole } from '@flugpost/core'
 import { CloudUpload, Laptop, Plus, ShieldAlert, Smartphone, Trash2, UserRound } from 'lucide-react'
@@ -314,6 +315,7 @@ function Wishes({ hasChat }: { hasChat: boolean }) {
   )
   if (!settings) return null
   const { ai } = settings
+  const problem = problemWith(ai.language)
   return (
     <Section
       title={t('What AI changes')}
@@ -351,13 +353,14 @@ function Wishes({ hasChat }: { hasChat: boolean }) {
       />
       <Switch
         label={t('Translate whole articles')}
-        hint={t(
-          ai.language
-            ? 'As soon as you open one in another language. This uses more AI than titles and summaries.'
-            : 'Enter a language above first.',
-        )}
-        checked={ai.articles && Boolean(ai.language)}
-        disabled={!ai.language}
+        hint={
+          problem ??
+          t(
+            'As soon as you open one in another language. This uses more AI than titles and summaries.',
+          )
+        }
+        checked={ai.articles && !problem}
+        disabled={Boolean(problem)}
         onChange={(articles) => void set({ ai: { articles } })}
       />
       <TextArea

@@ -1,0 +1,128 @@
+import { useParts, type useWholeArticle } from '@flugpost/app/article'
+import { langOf } from '@flugpost/app/content'
+import { t } from '@flugpost/app/language'
+import { useTranslation } from '@flugpost/app/translation'
+import type { Article } from '@flugpost/core'
+import { ChevronsDown } from 'lucide-react'
+import { useState } from 'react'
+import { Button, cx, Spinner } from '../ui/index.tsx'
+import { ArticleText, useIsOriginal } from './Change.tsx'
+import { Content } from './Content.tsx'
+import { Translating } from './Translating.tsx'
+
+type Whole = ReturnType<typeof useWholeArticle>
+
+/** The text of an article in the version that someone wants, and what the rest of the page has to know about it. */
+export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
+  const isOriginal = useIsOriginal(article.id)
+  const translation = useTranslation(article, !whole.isBusy && !isOriginal)
+  const note = translation && <Translating {...translation} />
+  /** Without a single paragraph, there is only the original to read. Whoever reads it already is not disturbed. */
+  const hasFailed = Boolean(translation?.problem && !translation.text && !isOriginal)
+  const isGrowing = whole.isComing || Boolean(translation && !translation.problem && !isOriginal)
+  const [before] = useState(article)
+  const { start } = useParts(before)
+  // Its language was in doubt until the whole article came. By then, someone is reading what was there.
+  const until = !before.translateInto && <Content nodes={start} lang={langOf(before)} />
+  // A title that is translated together with the text would move the original while someone reads it.
+  const head = isOriginal && !before.change?.title ? withTitleOf(before, article) : article
+  return {
+    /** The article with the title that belongs to this text. */
+    head,
+    isGrowing,
+    text: (
+      <ArticleText
+        article={article}
+        coming={translation && !hasFailed ? { text: translation.text, until } : undefined}
+        end={note ?? (article.change?.isTranslation && <More article={article} whole={whole} />)}
+      >
+        {hasFailed && note}
+        <Text article={article} whole={whole} showsMinutes={showsMinutes} />
+      </ArticleText>
+    ),
+  }
+}
+
+/** The article with the title that it had before AI wrote one. */
+const withTitleOf = (before: Article, article: Article): Article => ({
+  ...article,
+  title: before.title,
+  change: article.change && before.change && { ...article.change, title: null },
+})
+
+/** What the feed sent stays at the top. The whole article follows below it, by itself or on demand. */
+function Text({
+  article,
+  whole,
+  showsMinutes,
+}: {
+  article: Article
+  whole: ReturnType<typeof useWholeArticle>
+  /** The facts at the top do not tell how long the whole article is. */
+  showsMinutes: boolean
+}) {
+  const { start, rest, goesOn } = useParts(article)
+  const lang = langOf(article)
+  const [wasWhole] = useState(whole.state === 'here')
+  return (
+    <div className="grid grid-cols-1 gap-5">
+      <Content nodes={start} lang={lang} />
+      {!whole.isComing && rest.length > 0 && !goesOn && (
+        <p className="rest">
+          {t('The whole article')}
+          {showsMinutes && article.minutes && <span>{t('{n} min', { n: article.minutes })}</span>}
+        </p>
+      )}
+      {rest.length > 0 && (
+        <div className={cx('grid grid-cols-1 gap-5', !wasWhole && 'appear')}>
+          <Content nodes={rest} lang={lang} />
+        </div>
+      )}
+      <More article={article} whole={whole} />
+    </div>
+  )
+}
+
+/** Below a teaser: the way to the whole article, that it is coming, or why it is not. */
+function More({
+  article,
+  whole: { state, isComing, note, load },
+}: {
+  article: Article
+  whole: ReturnType<typeof useWholeArticle>
+}) {
+  if (isComing)
+    return (
+      <p className="rest" role="status">
+        <Spinner /> {t('Loading the whole article')}
+      </p>
+    )
+  if (state === 'refused')
+    return (
+      <p className="text-[0.9375rem] text-muted" role="status">
+        {note}{' '}
+        {article.more !== 'no' && (
+          <button
+            type="button"
+            className="ms-1 text-accent underline-offset-4 hover:underline"
+            onClick={() => void load()}
+          >
+            {t('Try again')}
+          </button>
+        )}
+      </p>
+    )
+  if (state === 'here') return null
+  return (
+    <Button
+      look="solid"
+      data-whole
+      className="justify-self-start"
+      disabled={state === 'loading'}
+      onClick={() => void load()}
+    >
+      {state === 'loading' ? <Spinner /> : <ChevronsDown className="size-[1.1rem]" />}
+      {t(state === 'loading' ? 'Loading the whole article' : 'Read the whole article')}
+    </Button>
+  )
+}
