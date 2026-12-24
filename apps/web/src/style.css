@@ -70,6 +70,10 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
+  /* Holds its hidden legend, which would otherwise move the page. */
+  fieldset {
+    position: relative;
+  }
   button,
   select,
   input[type="checkbox"],
@@ -605,6 +609,11 @@
     line-height: 1.28;
     letter-spacing: calc(var(--head-tracking) * 0.4);
     overflow-wrap: anywhere;
+    /* Some posts have no title and send all of their text as one. */
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
   }
   .row[data-read="true"] .row-title {
     color: var(--muted);

@@ -275,18 +275,29 @@ const get = command({
         siteUrl: string | null
         noteText: string | null
         bookmarkedAt: number | null
+        feedUrl: string
       }
     >(
       db,
       `SELECT ${columns}, a.content, a.full_content AS fullContent, a.tags, coalesce(s.title, f.title) AS feedTitle,
-        f.site_url AS siteUrl, m.note AS noteText, m.bookmarked_at AS bookmarkedAt
+        f.site_url AS siteUrl, f.url AS feedUrl, m.note AS noteText, m.bookmarked_at AS bookmarkedAt
         FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ? AND s.feed_id = f.id
         LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin}
         WHERE a.id = ? AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
       [userId, userId, userId, id],
     )
     if (!row) throw new UserError('This article is no longer available.', 404)
-    const { fullContent, content, tags, feedTitle, siteUrl, noteText, bookmarkedAt, ...rest } = row
+    const {
+      fullContent,
+      content,
+      tags,
+      feedTitle,
+      siteUrl,
+      feedUrl,
+      noteText,
+      bookmarkedAt,
+      ...rest
+    } = row
     const article = toRow(rest)
     const [change] = await Promise.all([
       changeOf(db, userId, id),
@@ -295,7 +306,7 @@ const get = command({
     return {
       ...article,
       // Plugins and scripts get this too, and may put it into a page.
-      content: toHtml(parseContent(fullContent ?? content, rest.url)),
+      content: toHtml(parseContent(fullContent ?? content, rest.url, feedUrl)),
       full: fullContent !== null,
       tags: JSON.parse(tags),
       feedTitle,
@@ -356,7 +367,7 @@ const loadFull = command({
       full.words,
       id,
     ])
-    const html = toHtml(parseContent(full.html, article.url))
+    const html = toHtml(parseContent(full.html, article.url, feed?.url))
     return { ...article, content: html, words: full.words, full: true }
   },
 })

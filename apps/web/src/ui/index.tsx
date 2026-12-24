@@ -9,6 +9,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -250,6 +251,11 @@ export function Dialog({
     }
     if (!open && dialog.current?.open) dialog.current.close()
   }, [open])
+  // When it leaves the page while it is open, closing it first brings the focus back to where it was.
+  useLayoutEffect(() => {
+    const element = dialog.current
+    return () => element?.close()
+  }, [])
   useLayer(open, onClose)
   return (
     <dialog

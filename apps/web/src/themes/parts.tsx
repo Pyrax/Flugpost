@@ -41,11 +41,11 @@ export function Story({
     >
       {photo && <Photo src={article.imageUrl} />}
       <span className="story-text">
-        <span className="story-title" lang={langOf(article, 'title')}>
+        <span className="story-title" dir="auto" lang={langOf(article, 'title')}>
           {article.title || article.excerpt || t('Untitled')}
         </span>
         {excerpt && article.excerpt && (
-          <span className="story-excerpt" lang={langOf(article, 'excerpt')}>
+          <span className="story-excerpt" dir="auto" lang={langOf(article, 'excerpt')}>
             {article.excerpt}
           </span>
         )}

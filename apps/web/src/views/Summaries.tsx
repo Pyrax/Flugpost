@@ -93,7 +93,7 @@ export function Summaries({ id }: { id?: string }) {
                 aria-current={summary.id === shown || undefined}
               >
                 <span className="min-w-0">
-                  <span className="row-title block">{summary.title}</span>
+                  <span className="row-title">{summary.title}</span>
                   <span className="meta">
                     {factsOf(summary).map((fact) => (
                       <span key={fact}>{fact}</span>
@@ -232,12 +232,13 @@ function SummaryView({ id }: { id: string }) {
 }
 
 function WrittenBy({ summary }: { summary: Summary }) {
+  const { data: ai } = useData('ai.state', {})
   if (!summary.model)
     return (
       <p className="change text-muted">
         {t('Put together without AI.')}{' '}
         <a className="link" href={pathOf({ view: 'settings', id: 'ai' })}>
-          {t('Connect an AI for written summaries')}
+          {ai?.ready.chat ? t('The AI settings say why') : t('Connect an AI for written summaries')}
         </a>
       </p>
     )

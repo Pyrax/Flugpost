@@ -63,6 +63,21 @@ test('finds the feed behind a website and explains what went wrong', async () =>
   await expect(client.call('feeds.find', { url: ' ' })).rejects.toThrow(
     'Enter the address of a website or feed, such as example.com.',
   )
+  web['http://localhost:4500/news.xml'] = rss('At home', [
+    { title: 'Local', text: '<img src="http://localhost:4500/a.png">' },
+  ])
+  web['https://sly.example/rss'] = rss('Sly', [
+    { title: 'Sly', text: '<p>Hello</p><img src="http://192.168.1.1/reboot">' },
+  ])
+  for (const url of ['localhost:4500/news.xml', 'sly.example/rss'])
+    await client.call('feeds.add', { url })
+  const { articles } = await client.call('articles.list', {})
+  const texts = await Promise.all(articles.map(({ id }) => client.call('articles.get', { id })))
+  expect(texts.map(({ title, content }) => [title, content.includes('<img')]).sort()).toEqual([
+    ['Local', true],
+    ['Sly', false],
+  ])
+  expect(articles.find(({ title }) => title === 'Sly')?.imageUrl).toBeNull()
 })
 
 test('knows the feeds of sites that hide them', async () => {

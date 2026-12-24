@@ -19,9 +19,11 @@ import { createEngine, type Host, httpOver, programLimits, UserError } from '@fl
 import { hasUsers } from '@flugpost/core/accounts'
 import { migrate } from '@flugpost/core/schema'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
-import { serve } from '@hono/node-server'
+import { type HttpBindings, serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { serveStatic } from '@hono/node-server/serve-static'
+import { Hono } from 'hono'
+import { compress } from 'hono/compress'
 import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
 import { createMailer } from './mail.ts'
@@ -120,17 +122,25 @@ app.notFound((c) =>
   ),
 )
 
-const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, async () => {
-  const address =
-    config.url ??
-    `http://${config.host === '0.0.0.0' ? localAddress() : config.host}:${config.outsidePort}`
-  if (await hasUsers(engine.system)) console.log(`Flugpost is running at ${address}`)
-  else if (config.setupCode)
-    console.log(
-      `\n  Flugpost is running. Create the first account here:\n\n  ${address}/#/setup/${config.setupCode}\n\n  Setup code: ${config.setupCode}\n`,
-    )
-  else console.log(`Flugpost is running. Create the first account at ${address}`)
-})
+// Its answers are mostly text, so a phone far from home waits for a fraction of it.
+const outside = new Hono<{ Bindings: HttpBindings }>()
+outside.use(compress())
+outside.all('*', (c) => app.fetch(c.req.raw, c.env))
+
+const server = serve(
+  { fetch: outside.fetch, port: config.port, hostname: config.host },
+  async () => {
+    const address =
+      config.url ??
+      `http://${config.host === '0.0.0.0' ? localAddress() : config.host}:${config.outsidePort}`
+    if (await hasUsers(engine.system)) console.log(`Flugpost is running at ${address}`)
+    else if (config.setupCode)
+      console.log(
+        `\n  Flugpost is running. Create the first account here:\n\n  ${address}/#/setup/${config.setupCode}\n\n  Setup code: ${config.setupCode}\n`,
+      )
+    else console.log(`Flugpost is running. Create the first account at ${address}`)
+  },
+)
 
 const work = () => engine.tick().catch((error) => console.error('Flugpost:', error))
 const clean = () => engine.prune().catch((error) => console.error('Flugpost:', error))

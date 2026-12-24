@@ -199,6 +199,7 @@ function SummaryPage({ id }: { id: string }) {
 
 /** Who wrote it, and with which words the AI was asked. */
 function WrittenBy({ summary }: { summary: Summary }) {
+  const { data: ai } = useData('ai.state', {})
   const [open, setOpen] = useState(false)
   const { model, prompt } = summary
   if (!model)
@@ -210,7 +211,11 @@ function WrittenBy({ summary }: { summary: Summary }) {
       >
         <text className="text-muted text-sm leading-snug">
           {`${t('Put together without AI.')} `}
-          <text className="text-accent">{t('Connect an AI for written summaries')}</text>
+          <text className="text-accent">
+            {ai?.ready.chat
+              ? t('The AI settings say why')
+              : t('Connect an AI for written summaries')}
+          </text>
         </text>
       </Tap>
     )

@@ -98,7 +98,7 @@ Headings, buttons, links, `.muted`, `.row` and `nav` already look like the app. 
 
 ### What it cannot do
 
-The code runs in a closed frame without access to the app, cookies or storage. It reaches only the commands and hosts it named, and the person sees both before installing. Commands for accounts, settings, sync, the assistant and those that delete something are never available. A plugin that works in the background cannot copy, save or open anything.
+The code runs in a closed frame without access to the app, cookies or storage. It reaches only the commands and hosts it named, and the person sees both before installing. Commands for accounts, settings, sync, the assistant and those that delete something are never available. A plugin that works in the background cannot copy, save or open anything, and any other does so only right after a click on something of its own. Otherwise the person is asked. Frames and WebRTC do not work inside of it.
 
 Pages, panels and actions need a browser, so they are not in the phone app.
 

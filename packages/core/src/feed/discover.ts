@@ -1,7 +1,7 @@
 import { Parser } from 'htmlparser2'
 import { safeUrl } from '../content/nodes.ts'
 import { UserError } from '../context.ts'
-import type { Http } from '../http.ts'
+import { type Http, isAtHome } from '../http.ts'
 import { catalog } from './catalog.ts'
 import { isPage, pageMark, parsePage, readFeed } from './page.ts'
 import { hostOf, type ParsedFeed, parseFeed } from './parse.ts'
@@ -37,8 +37,11 @@ export function completeUrl(input: string): string | undefined {
   if (!text || /\s/.test(text) || text.includes('#only-')) return undefined
   const isComplete = /^https?:\/\//i.test(text)
   const url = safeUrl(isComplete ? text : `https://${text}`)
-  // Without https:// in front, a single word is more likely a search than the name of a computer at home.
-  return url && (isComplete || new URL(url).hostname.includes('.')) ? url : undefined
+  if (!url || isComplete) return url
+  // A single word is more likely a search than the name of a computer at home, unless a port follows.
+  const { hostname, port } = new URL(url)
+  if (!hostname.includes('.') && !port) return undefined
+  return isAtHome(url) ? url.replace('https:', 'http:') : url
 }
 
 /** Finds the feeds behind any address: a feed itself, a page that links to one, or a page with one in a usual place. */
@@ -62,8 +65,10 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
   const links = feedLinks(page.text, page.url)
   const more = known.length > 0 ? known : guesses.map((path) => new URL(path, page.url).href)
   const urls = links.length > 0 ? links : more
-  const { feeds, refused } = await visit(urls, http)
+  const { feeds, refused, problem } = await visit(urls, http)
   if (feeds.length > 0) return feeds
+  // Its feeds are known, so without an answer the network is to blame, not the website.
+  if (problem && urls === known) throw problem
   // The website has a feed and does not hand it out, or lets nobody but browsers in.
   if (links.length > 0 && refused) throw new UserError(refusal(links[0] ?? url, refused))
   if ('status' in page && page.status >= 400 && page.status !== 404)
@@ -83,8 +88,9 @@ const refusal = (url: string, status: number) =>
 async function visit(
   urls: string[],
   http: Http,
-): Promise<{ feeds: FeedCandidate[]; refused?: number }> {
+): Promise<{ feeds: FeedCandidate[]; refused?: number; problem?: unknown }> {
   let refused: number | undefined
+  let problem: unknown
   const found = await Promise.all(
     urls.slice(0, 8).map(async (candidate) => {
       try {
@@ -92,7 +98,8 @@ async function visit(
         if (!response.ok && response.status !== 404) refused = response.status
         const feed = response.ok ? attempt(response.text, response.url) : undefined
         return feed ? describe(candidate, feed) : undefined
-      } catch {
+      } catch (error) {
+        problem = error
         return undefined
       }
     }),
@@ -101,7 +108,7 @@ async function visit(
   for (const feed of found)
     if (feed && !unique.has(feed.title + feed.articles))
       unique.set(feed.title + feed.articles, feed)
-  return { feeds: [...unique.values()], refused }
+  return { feeds: [...unique.values()], refused, problem }
 }
 
 /** The part of a host that names the site: news.example.org and www.example.org are both example.org. */

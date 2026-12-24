@@ -254,7 +254,7 @@ async function storeNow(system: System, feed: FeedRow, parsed: ParsedFeed): Prom
           article.excerpt,
           article.content.slice(0, maxContent),
           article.author ?? null,
-          article.imageUrl ?? null,
+          article.imageUrl && mayOpen(article.imageUrl, feed.url) ? article.imageUrl : null,
           parsed.lang ?? null,
           JSON.stringify(article.tags),
           article.words,

@@ -89,7 +89,7 @@ export const Row = memo(function Row({
       )}
       <span className="min-w-0">
         {(show.title || !show.summary) && (
-          <span className="row-title block" lang={langOf(article, 'title')} dir="auto">
+          <span className="row-title" lang={langOf(article, 'title')} dir="auto">
             {title}
           </span>
         )}

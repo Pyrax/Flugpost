@@ -37,6 +37,13 @@ function Local({ start }: { start: () => Promise<Client> }) {
 }
 
 /** The app of a server, with its door in front. */
+/** What was kept for one person, such as marks that still wait for the server, is not for the next one. */
+async function meet(client: Client) {
+  const { name } = await client.call('accounts.me', {}).catch(() => ({ name: '' }))
+  if (localStorage.getItem('flugpost:person') !== name) await forgetAnswers()
+  localStorage.setItem('flugpost:person', name ?? '')
+}
+
 function Remote() {
   const [door, setDoor] = useState<DoorState | 'offline'>()
   const [client] = useState(() =>
@@ -55,8 +62,9 @@ function Remote() {
     <>
       <Door
         state={door}
-        onOpen={() => {
+        onOpen={async () => {
           queries.clear()
+          await meet(client)
           setDoor({ fresh: false, needsCode: false, signedIn: true })
         }}
       />

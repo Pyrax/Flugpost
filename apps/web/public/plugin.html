@@ -22,6 +22,8 @@
       button { font: inherit; padding: 8px 14px; border: 0; border-radius: 4px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
       nav button, button.quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
       nav button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+      input[type="checkbox"], input[type="radio"] { flex: none; accent-color: var(--accent); }
+      ::placeholder { color: var(--muted); opacity: 1; }
       :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     </style>
   </head>

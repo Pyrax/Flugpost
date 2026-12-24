@@ -90,7 +90,8 @@ export async function fillGaps(system: System, limit = 48, parallel = 8): Promis
       const page = mayOpen(row.url, row.feed_url)
         ? await visit(http, row.url).catch(() => undefined)
         : undefined
-      const found = page?.ok ? readPreview(page.text, page.url) : {}
+      const found: Preview = page?.ok ? readPreview(page.text, page.url) : {}
+      if (found.imageUrl && !mayOpen(found.imageUrl, row.feed_url)) found.imageUrl = undefined
       statements.push({
         sql: 'UPDATE articles SET looked_up = 1, image_url = ?, excerpt = ? WHERE id = ?',
         params: [

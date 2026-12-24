@@ -53,7 +53,16 @@ export function httpClient(base = './api', onSignedOut: () => void = () => {}): 
     const list = readWaiting()
     if (list.length === 0) return
     localStorage.removeItem(waitingKey)
-    for (const [name, input] of list) await post(name, input).catch(() => {})
+    for (const [index, [name, input]] of list.entries())
+      try {
+        await post(name, input)
+      } catch (error) {
+        // The server refused this one for good, unless it was not reached or wants a new sign-in first.
+        if (!(error instanceof TypeError || error instanceof SignedOut)) continue
+        const rest = [...list.slice(index), ...readWaiting()]
+        localStorage.setItem(waitingKey, JSON.stringify(rest.slice(-500)))
+        return
+      }
   }
 
   return {
