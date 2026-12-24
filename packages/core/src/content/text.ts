@@ -69,7 +69,9 @@ export const escapeHtml = (text: string) =>
     (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[sign] ?? sign,
   )
 
-const address = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]}'*_]/g
+// Japanese and Chinese put no space between an address and the sign after it.
+const address =
+  /https?:\/\/[^\s<>"\u3001-\u3011\uff01-\uff1f]+[^\s<>"\u3001-\u3011\uff01-\uff1f.,;:!?)\]}'*_]/g
 
 /** Plain text as HTML, in which addresses are links. */
 export function withLinks(text: string): string {

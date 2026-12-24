@@ -522,10 +522,10 @@ test('finds the author, the number and the picture in every kind of feed', () =>
   ])
   const note = {
     ...json,
-    items: [{ id: 1, content_text: 'Shop:\nhttps://a.example/x?a=1&b=2.\n\nBye' }],
+    items: [{ id: 1, content_text: 'Shop:\nhttps://a.example/x?a=1&b=2。\n\nBye' }],
   }
   expect(parseFeed(JSON.stringify(note), 'https://a.example/feed.json').articles[0]?.content).toBe(
-    'Shop:<br><a href="https://a.example/x?a=1&amp;b=2">https://a.example/x?a=1&amp;b=2</a>.<p>Bye',
+    'Shop:<br><a href="https://a.example/x?a=1&amp;b=2">https://a.example/x?a=1&amp;b=2</a>。<p>Bye',
   )
   const { articles } = parseFeed(
     `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><title>Ada</title>
