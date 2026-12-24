@@ -42,6 +42,8 @@ export interface HomeModel {
   newer: number
   hasMore: boolean
   loadMore(): void
+  /** Why there is no more, although there should be. */
+  problem: Error | null
   /** Every story of the page by its id, for whoever reads one after the other. */
   ids: string[]
 }
@@ -484,9 +486,11 @@ export function useHome(
     loadMore: () => {
       if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage()
     },
+    problem: list.isFetchNextPageError ? list.error : null,
     // Whoever comes back keeps the page, also when a folder on it has to be loaded again.
     isPending: list.isPending || (isFinding && !isReturn()),
-    error: list.error,
+    // Whoever reads the page keeps it when something more could not be loaded.
+    error: list.isLoadingError ? list.error : null,
     retry: () => void list.refetch(),
   }
 }

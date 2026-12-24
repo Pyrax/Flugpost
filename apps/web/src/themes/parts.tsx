@@ -13,7 +13,7 @@ import { navigate, pathOf } from '../app/router.ts'
 import { AiText } from '../reading/Content.tsx'
 import { Meta, Row } from '../reading/Row.tsx'
 import { SwipeHint } from '../reading/Swipes.tsx'
-import { cx, Photo } from '../ui/index.tsx'
+import { cx, Photo, Problem } from '../ui/index.tsx'
 import { FoldersHere } from './FoldersHere.tsx'
 
 export const storyPath = (article: ArticleRow) => pathOf({ view: 'home', article: article.id })
@@ -205,6 +205,7 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
           </Fragment>
         )
       })}
+      {home.problem && <Problem error={home.problem} retry={loadMore} />}
       <div ref={end} />
     </section>
   )
