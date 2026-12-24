@@ -209,8 +209,8 @@ export function Dialog({
                 <ArrowLeft className="size-5" />
               </IconButton>
             )}
-            <h2 className="head hyphens-auto wrap-anywhere min-w-0 flex-1 text-2xl">{title}</h2>
-            <IconButton label={t('Close')} className="flex-none" onClick={onClose}>
+            <h2 className="head hyphens-auto wrap-anywhere min-w-0 flex-1">{title}</h2>
+            <IconButton label={t('Close')} className="-me-2.5 flex-none" onClick={onClose}>
               <X className="size-5" />
             </IconButton>
           </header>
@@ -307,8 +307,8 @@ export function Choice<Value extends string | number>({
   const id = useId()
   return (
     <div className="setting">
-      {/* On a small phone the choice goes below an explanation, and below a word that does not fit beside it. */}
-      <div className={cx('max-w-full flex-1', Boolean(hint) && 'basis-40')}>
+      {/* Where little would be left for these words, the choice goes below them. */}
+      <div className={cx('min-w-0 max-w-full flex-1', hint ? 'basis-40' : 'basis-28')}>
         <label htmlFor={id}>{label}</label>
         {hint && <div className="hint wrap-anywhere">{hint}</div>}
       </div>

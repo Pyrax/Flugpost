@@ -160,9 +160,9 @@
 .meta .edited {
   color: var(--accent);
 }
-/* With very large text, most of the width belongs to the title. */
+/* With large letters or on a small phone, the words need the room more than the photo. */
 .row .photo {
-  width: min(5.75rem, 29vw);
+  width: min(5.75rem, 26vw, 100px);
   height: auto;
   aspect-ratio: 7 / 5;
   margin-inline-start: 1rem;
@@ -203,6 +203,7 @@
   /* Where nothing would be left of the title beside the buttons, it stands above them. */
   flex-wrap: wrap;
   align-items: center;
+  justify-content: end;
   max-width: min(34rem, calc(100vw - 2rem));
   padding: 0.35rem 0.5rem 0.35rem 1rem;
   overflow: hidden;
@@ -219,6 +220,7 @@
   align-self: stretch;
   min-width: 0;
   margin-inline-end: 0.5rem;
+  padding-block: 0.15rem;
   font-weight: 600;
   font-size: 0.875rem;
   line-height: 1.25;

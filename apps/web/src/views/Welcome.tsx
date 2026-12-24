@@ -105,7 +105,7 @@ function Step({
         <p className="mt-2 text-muted leading-relaxed">{about}</p>
       </div>
       {children}
-      <div className="sticky bottom-0 -mx-1 -mb-3 flex justify-end border-line border-t bg-panel px-1 pt-4 pb-[calc(0.75rem+var(--inset-bottom))]">
+      <div className="sticky bottom-0 -mx-1 -mb-3 flex justify-end gap-1 border-line border-t bg-panel px-1 pt-4 pb-[calc(0.75rem+var(--inset-bottom))]">
         {back}
         <span className="flex-1" />
         {action}
