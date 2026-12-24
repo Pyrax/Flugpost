@@ -89,6 +89,46 @@ const hookAt = {
   background: 'newArticles',
 }
 
+interface Message {
+  type: string
+  id: number
+  name: string
+  input: unknown
+  text: string
+  target: string
+  height: number
+  error?: string
+}
+
+/** Copies, saves or opens something. An address can carry away what the code has read, so only a click does it. */
+function reachOut(plugin: Plugin, message: Message): void {
+  const ask = (question: string, label: string, run: () => void) => {
+    if (isClicked(plugin)) run()
+    else toast(question, { action: { label, run } })
+  }
+  const { name } = plugin
+  if (message.type === 'copy')
+    ask(t('{name} wants to copy something for you.', { name }), t('Copy'), async () => {
+      if (await toClipboard(String(message.text).slice(0, 200_000))) toast(t('Copied'))
+    })
+  if (message.type === 'save') {
+    const file = String(message.name).replace(/[\\/]/g, ' ').slice(0, 120)
+    ask(t('{name} wants to save the file {file}.', { name, file }), t('Save'), () =>
+      saveFile(file, String(message.text)),
+    )
+  }
+  if (message.type === 'open') {
+    const target = String(message.target)
+    if (/^https?:\/\//.test(target))
+      ask(
+        t('{name} wants to open {address}', { name, address: target.slice(0, 160) }),
+        t('Open'),
+        () => open(target, '_blank', 'noopener,noreferrer'),
+      )
+    else navigate({ view: 'home', article: target })
+  }
+}
+
 /**
  * Plugins run in a frame without any rights: no cookies, no storage, no access to this page. The frame allows
  * network access only to the hosts the plugin named, and every command goes through the list the person agreed to.
@@ -109,98 +149,68 @@ function connect(
   let isStarted = false
   const send = (message: object) => frame.contentWindow?.postMessage(message, '*')
 
+  const start = async () => {
+    const memory = await client.call('plugins.memory', { id: plugin.id }).catch(() => null)
+    const style = getComputedStyle(document.documentElement)
+    const colors = Object.fromEntries(
+      pluginColors.map((name) => [name, style.getPropertyValue(`--${name}`)]),
+    )
+    send({
+      type: 'start',
+      code: plugin.code,
+      hosts: plugin.hosts,
+      place,
+      settings: {
+        ...Object.fromEntries(plugin.settings.map((entry) => [entry.id, entry.default])),
+        ...plugin.values,
+        ...addressesOf(plugin),
+      },
+      memory,
+      mode: mode.get(),
+      colors,
+      font: style.getPropertyValue('--body'),
+      head: style.getPropertyValue('--head'),
+      headWeight: style.getPropertyValue('--head-weight'),
+      fontFaces: isShown ? await fontsOf(style) : '',
+    })
+  }
+
+  const answer = async ({ type, id, name, input }: Message) => {
+    try {
+      if (type === 'call' && !plugin.commands.includes(name))
+        throw new Error(`This plugin may not use ${name}.`)
+      const result =
+        type === 'call'
+          ? await client.call(name as CommandName, input as never)
+          : await client.call(type === 'keep' ? 'plugins.keep' : 'plugins.fetch', {
+              ...(input as object),
+              id: plugin.id,
+            } as never)
+      send({ type: 'result', id, result })
+    } catch (error) {
+      send({ type: 'result', id, error: messageOf(error) })
+    }
+  }
+
   const receive = async (event: MessageEvent) => {
     if (event.source !== frame.contentWindow) return
-    const message = event.data as {
-      type: string
-      id: number
-      name: string
-      input: unknown
-      text: string
-      target: string
-      height: number
-      error?: string
-    }
-    if (message.type === 'loaded') {
-      const memory = await client.call('plugins.memory', { id: plugin.id }).catch(() => null)
-      const style = getComputedStyle(document.documentElement)
-      const colors = Object.fromEntries(
-        pluginColors.map((name) => [name, style.getPropertyValue(`--${name}`)]),
-      )
-      send({
-        type: 'start',
-        code: plugin.code,
-        hosts: plugin.hosts,
-        place,
-        settings: {
-          ...Object.fromEntries(plugin.settings.map((entry) => [entry.id, entry.default])),
-          ...plugin.values,
-          ...addressesOf(plugin),
-        },
-        memory,
-        mode: mode.get(),
-        colors,
-        font: style.getPropertyValue('--body'),
-        head: style.getPropertyValue('--head'),
-        headWeight: style.getPropertyValue('--head-weight'),
-        fontFaces: isShown ? await fontsOf(style) : '',
-      })
-    }
+    const message = event.data as Message
+    const { type } = message
+    if (type === 'loaded') await start()
     // A page or panel can load itself again and still has the same task. An action is done only once.
-    if (message.type === 'started' && (isShown || !isStarted)) {
+    if (type === 'started' && (isShown || !isStarted)) {
       isStarted = true
       send({ type: 'hook', name: hookAt[place], payload })
     }
-    if (message.type === 'toast') toast(`${plugin.name}: ${String(message.text).slice(0, 200)}`)
-    if (message.type === 'done') {
+    if (type === 'toast') toast(`${plugin.name}: ${String(message.text).slice(0, 200)}`)
+    if (type === 'done') {
       done()
       if (message.error) toast(`${plugin.name}: ${message.error.slice(0, 200)}`, { tone: 'error' })
     }
-    if (message.type === 'height') onHeight?.(Number(message.height) || 0)
-    if (message.type === 'call' || message.type === 'fetch' || message.type === 'keep') {
-      try {
-        if (message.type === 'call' && !plugin.commands.includes(message.name))
-          throw new Error(`This plugin may not use ${message.name}.`)
-        const result =
-          message.type === 'call'
-            ? await client.call(message.name as CommandName, message.input as never)
-            : await client.call(message.type === 'keep' ? 'plugins.keep' : 'plugins.fetch', {
-                ...(message.input as object),
-                id: plugin.id,
-              } as never)
-        send({ type: 'result', id: message.id, result })
-      } catch (error) {
-        send({ type: 'result', id: message.id, error: messageOf(error) })
-      }
-    }
-    // These touch what the person is doing, so a plugin that works in the background cannot use them.
-    if (place === 'background') return
-    /** An address can carry away what the code has read, so only a click opens one. */
-    const ask = (question: string, label: string, run: () => void) => {
-      if (isClicked(plugin)) run()
-      else toast(question, { action: { label, run } })
-    }
-    const { name } = plugin
-    if (message.type === 'copy')
-      ask(t('{name} wants to copy something for you.', { name }), t('Copy'), async () => {
-        if (await toClipboard(String(message.text).slice(0, 200_000))) toast(t('Copied'))
-      })
-    if (message.type === 'save') {
-      const file = String(message.name).replace(/[\\/]/g, ' ').slice(0, 120)
-      ask(t('{name} wants to save the file {file}.', { name, file }), t('Save'), () =>
-        saveFile(file, String(message.text)),
-      )
-    }
-    if (message.type === 'open') {
-      const target = String(message.target)
-      if (/^https?:\/\//.test(target))
-        ask(
-          t('{name} wants to open {address}', { name, address: target.slice(0, 160) }),
-          t('Open'),
-          () => open(target, '_blank', 'noopener,noreferrer'),
-        )
-      else navigate({ view: 'home', article: target })
-    }
+    if (type === 'height') onHeight?.(Number(message.height) || 0)
+    if (type === 'call' || type === 'fetch' || type === 'keep') await answer(message)
+    // The rest touches what the person is doing, so a plugin that works in the background cannot use it.
+    else if (place !== 'background') reachOut(plugin, message)
   }
   addEventListener('message', receive)
 

@@ -1,13 +1,13 @@
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { choices } from '@flugpost/app/settings'
+import { choices, useSettings } from '@flugpost/app/settings'
 import { type Mode, palettes, themeOf, themes } from '@flugpost/themes'
 import { thumbs } from '@flugpost/themes/thumbs'
 import { Check, Volume2 } from 'lucide-react'
 import { preview } from '../../app/sound.ts'
-import { colorsOf, mode } from '../../app/theme.ts'
+import { colorsOf, look, mode } from '../../app/theme.ts'
 import { Choice, cx, IconButton, Segments, Switch, soft } from '../../ui/index.tsx'
-import { Section, useSettings } from './parts.tsx'
+import { Section } from './parts.tsx'
 
 /** Small pictures of the themes. Used here and when someone starts. */
 export function ThemePicker() {
@@ -157,7 +157,7 @@ export function Appearance() {
               className="w-52 max-w-full accent-accent"
               onChange={(event) => {
                 const volume = Number(event.target.value)
-                void set({ volume }).then(() => preview(themeId()))
+                void set({ volume }).then(() => preview(look.get().theme))
               }}
             />
           </div>
@@ -166,6 +166,3 @@ export function Appearance() {
     </>
   )
 }
-
-const themeId = () =>
-  (document.documentElement.dataset.theme ?? 'altitude') as (typeof themes)[number]['id']

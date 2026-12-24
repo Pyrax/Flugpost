@@ -1,7 +1,7 @@
 import { answerOf, fromAnswer, useAiChoices } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
 import { useAddFeed, useOpml, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
-import { shortTime, t } from '@flugpost/app/language'
+import { t } from '@flugpost/app/language'
 import { useRefresh } from '@flugpost/app/lists'
 import { toast } from '@flugpost/app/toast'
 import type { AiChoices, Feed, Folder } from '@flugpost/core'
@@ -26,6 +26,7 @@ import { navigate, pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import {
   Button,
+  Checkbox,
   Choice,
   cx,
   Dialog,
@@ -34,6 +35,7 @@ import {
   Loading,
   Problem,
   pickFile,
+  SearchField,
   Segments,
   Select,
   Switch,
@@ -44,9 +46,9 @@ import {
 } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { Discover } from './Discover.tsx'
-import { AsideFeeds, BrokenFeeds, NewAddress } from './Leaving.tsx'
+import { AsideFeeds, BrokenFeeds, lastArticle, NewAddress } from './Leaving.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
-import { Found } from './Sources.tsx'
+import { Found, openFeed } from './Sources.tsx'
 import { Statistics } from './Statistics.tsx'
 
 type Tab = 'yours' | 'discover' | 'statistics'
@@ -81,8 +83,6 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
     </div>
   )
 }
-
-const openFeed = (id: string) => navigate({ view: 'feed', id })
 
 /** Adds a feed by the address of a feed or a website. When a site offers several, the person chooses. */
 export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
@@ -138,9 +138,6 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   const run = useRun()
   const opml = useOpmlFiles()
   const packages = usePackageFile()
-  const refresh = useRefresh()
-  const remove = useUnsubscribe()
-  const setAside = useSetAside()
   const [filter, setFilter] = useState('')
   const [editing, setEditing] = useState<Feed>()
   const [looking, setLooking] = useState<Feed>()
@@ -149,70 +146,27 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   if (error) return <Problem error={error} />
   if (!data) return <Loading />
 
-  const sort = (id: string, step: -1 | 1) => {
-    const ids = data.folders.map((folder) => folder.id)
-    const at = ids.indexOf(id)
-    ids.splice(at + step, 0, ...ids.splice(at, 1))
-    return run('folders.sort', { ids })
+  const removeFolder = async ({ id, name }: Folder) => {
+    const yes = await confirm({
+      title: t('Delete the folder {name}?', { name }),
+      text: t('Its feeds stay. They move out of the folder.'),
+      action: t('Delete the folder'),
+    })
+    if (yes) await run('folders.remove', { id })
   }
 
   const words = filter.trim().toLowerCase()
   const matching = (feeds: Feed[]) =>
     feeds.filter(({ title, url }) => `${title} ${url}`.toLowerCase().includes(words))
   const matches = matching(data.feeds)
-
+  const rest = matches.filter(({ folderId }) => !folderId)
   const row = (feed: Feed) => (
-    <div key={feed.id} className="feed-row">
-      <FeedIcon feed={feed} className="!size-5" />
-      <div className="min-w-0 flex-1">
-        <a
-          href={pathOf({ view: 'feed', id: feed.id })}
-          className="block truncate font-medium hover:underline"
-        >
-          {feed.title}
-        </a>
-        <div className={cx('truncate text-sm', feed.error ? 'text-alert' : 'text-muted')}>
-          {feed.error ??
-            (feed.lastArticleAt
-              ? t('Last article {time}', { time: shortTime(feed.lastArticleAt) })
-              : t('No articles yet'))}
-        </div>
-      </div>
-      <span className="text-muted text-sm tabular-nums">{feed.unread > 0 && feed.unread}</span>
-      <Menu
-        label={t('Options for {name}', { name: feed.title })}
-        trigger={<Ellipsis className="size-5" />}
-        items={[
-          { label: t('Edit'), icon: <Pencil />, run: () => setEditing(feed) },
-          { label: t('Check now'), icon: <RefreshCw />, run: () => void refresh(feed.id) },
-          ...(feed.error && !feed.groupId
-            ? [
-                {
-                  label: t('Look for a new address'),
-                  icon: <Search />,
-                  run: () => setLooking(feed),
-                },
-              ]
-            : []),
-          'line',
-          {
-            label: t('Set aside'),
-            hint: t('Not checked until you bring it back'),
-            icon: <Archive />,
-            disabled: Boolean(feed.groupId),
-            run: () => void setAside(feed),
-          },
-          {
-            label: t('Unsubscribe'),
-            icon: <Trash2 />,
-            danger: true,
-            disabled: Boolean(feed.groupId),
-            hint: feed.groupId ? t('Assigned by your administrator') : undefined,
-            run: () => void remove(feed),
-          },
-        ]}
-      />
-    </div>
+    <FeedRow
+      key={feed.id}
+      feed={feed}
+      onEdit={() => setEditing(feed)}
+      onLook={() => setLooking(feed)}
+    />
   )
 
   return (
@@ -220,19 +174,12 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
       <AddFeed focus={isNew} />
       {data.feeds.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-40 flex-1">
-            <Search
-              aria-hidden
-              className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-            />
-            <input
-              className="input !ps-9"
-              aria-label={t('Filter your feeds')}
-              placeholder={t('Filter your feeds')}
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-            />
-          </label>
+          <SearchField
+            className="min-w-40"
+            label={t('Filter your feeds')}
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          />
           <Button onClick={() => setFolder('new')}>
             <FolderPlus className="size-4" /> {t('New folder')}
           </Button>
@@ -286,45 +233,12 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
         if (words && feeds.length === 0) return null
         return (
           <section key={entry.id}>
-            <div className="flex items-center gap-2 border-line border-b pb-1.5">
-              <h2 className="head flex-1 text-xl">
-                <a href={pathOf({ view: 'folder', id: entry.id })} className="hover:underline">
-                  {entry.name}
-                </a>
-              </h2>
-              <Menu
-                label={t('Options for {name}', { name: entry.name })}
-                trigger={<Ellipsis className="size-5" />}
-                items={[
-                  { label: t('Edit'), icon: <Pencil />, run: () => setFolder(entry) },
-                  {
-                    label: t('Move up'),
-                    icon: <ArrowUp />,
-                    disabled: entry.id === data.folders[0]?.id,
-                    run: () => void sort(entry.id, -1),
-                  },
-                  {
-                    label: t('Move down'),
-                    icon: <ArrowDown />,
-                    disabled: entry.id === data.folders.at(-1)?.id,
-                    run: () => void sort(entry.id, 1),
-                  },
-                  {
-                    label: t('Delete the folder'),
-                    icon: <Trash2 />,
-                    danger: true,
-                    run: async () => {
-                      const yes = await confirm({
-                        title: t('Delete the folder {name}?', { name: entry.name }),
-                        text: t('Its feeds stay. They move out of the folder.'),
-                        action: t('Delete the folder'),
-                      })
-                      if (yes) await run('folders.remove', { id: entry.id })
-                    },
-                  },
-                ]}
-              />
-            </div>
+            <FolderHead
+              folder={entry}
+              folders={data.folders}
+              onEdit={() => setFolder(entry)}
+              onRemove={() => void removeFolder(entry)}
+            />
             {feeds.length > 0 ? (
               feeds.map(row)
             ) : (
@@ -333,18 +247,14 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           </section>
         )
       })}
-      {(() => {
-        const rest = matches.filter(({ folderId }) => !folderId)
-        if (rest.length === 0) return null
-        return (
-          <section>
-            {data.folders.length > 0 && (
-              <h2 className="head border-line border-b pb-2.5 text-xl">{t('Without a folder')}</h2>
-            )}
-            {rest.map(row)}
-          </section>
-        )
-      })()}
+      {rest.length > 0 && (
+        <section>
+          {data.folders.length > 0 && (
+            <h2 className="head border-line border-b pb-2.5 text-xl">{t('Without a folder')}</h2>
+          )}
+          {rest.map(row)}
+        </section>
+      )}
       {/* What the app kept from the time before there was such a list does not have it. */}
       <AsideFeeds feeds={matching(data.aside ?? [])} onLook={setLooking} />
       {looking && <NewAddress feed={looking} onClose={() => setLooking(undefined)} />}
@@ -368,6 +278,107 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
       )}
       <PackagesDialog packages={packages} />
       {dialog}
+    </div>
+  )
+}
+
+function FeedRow({ feed, onEdit, onLook }: { feed: Feed; onEdit: () => void; onLook: () => void }) {
+  const refresh = useRefresh()
+  const remove = useUnsubscribe()
+  const setAside = useSetAside()
+  return (
+    <div className="feed-row">
+      <FeedIcon feed={feed} className="!size-5" />
+      <div className="min-w-0 flex-1">
+        <a
+          href={pathOf({ view: 'feed', id: feed.id })}
+          className="block truncate font-medium hover:underline"
+        >
+          {feed.title}
+        </a>
+        <div className={cx('truncate text-sm', feed.error ? 'text-alert' : 'text-muted')}>
+          {feed.error ?? lastArticle(feed)}
+        </div>
+      </div>
+      <span className="text-muted text-sm tabular-nums">{feed.unread > 0 && feed.unread}</span>
+      <Menu
+        label={t('Options for {name}', { name: feed.title })}
+        trigger={<Ellipsis className="size-5" />}
+        items={[
+          { label: t('Edit'), icon: <Pencil />, run: onEdit },
+          { label: t('Check now'), icon: <RefreshCw />, run: () => void refresh(feed.id) },
+          Boolean(feed.error && !feed.groupId) && {
+            label: t('Look for a new address'),
+            icon: <Search />,
+            run: onLook,
+          },
+          'line',
+          {
+            label: t('Set aside'),
+            hint: t('Not checked until you bring it back'),
+            icon: <Archive />,
+            disabled: Boolean(feed.groupId),
+            run: () => void setAside(feed),
+          },
+          {
+            label: t('Unsubscribe'),
+            icon: <Trash2 />,
+            danger: true,
+            disabled: Boolean(feed.groupId),
+            hint: feed.groupId ? t('Assigned by your administrator') : undefined,
+            run: () => void remove(feed),
+          },
+        ]}
+      />
+    </div>
+  )
+}
+
+function FolderHead({
+  folder: { id, name },
+  folders,
+  onEdit,
+  onRemove,
+}: {
+  folder: Folder
+  folders: Folder[]
+  onEdit: () => void
+  onRemove: () => void
+}) {
+  const run = useRun()
+  const move = (step: -1 | 1) => {
+    const ids = folders.map((folder) => folder.id)
+    const at = ids.indexOf(id)
+    ids.splice(at + step, 0, ...ids.splice(at, 1))
+    void run('folders.sort', { ids })
+  }
+  return (
+    <div className="flex items-center gap-2 border-line border-b pb-1.5">
+      <h2 className="head flex-1 text-xl">
+        <a href={pathOf({ view: 'folder', id })} className="hover:underline">
+          {name}
+        </a>
+      </h2>
+      <Menu
+        label={t('Options for {name}', { name })}
+        trigger={<Ellipsis className="size-5" />}
+        items={[
+          { label: t('Edit'), icon: <Pencil />, run: onEdit },
+          {
+            label: t('Move up'),
+            icon: <ArrowUp />,
+            disabled: id === folders[0]?.id,
+            run: () => move(-1),
+          },
+          {
+            label: t('Move down'),
+            icon: <ArrowDown />,
+            disabled: id === folders.at(-1)?.id,
+            run: () => move(1),
+          },
+          { label: t('Delete the folder'), icon: <Trash2 />, danger: true, run: onRemove },
+        ]}
+      />
     </div>
   )
 }
@@ -550,25 +561,20 @@ function EditFolder({
             <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
             <div className="grid max-h-56 gap-1 overflow-y-auto rounded-ui border border-line p-3">
               {data.feeds.map((feed) => (
-                <label key={feed.id} className="flex items-center gap-2.5 py-0.5 text-[0.9375rem]">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-accent"
-                    checked={feed.folderId === folder.id}
-                    onChange={(event) =>
-                      void run('feeds.update', {
-                        id: feed.id,
-                        folderId: event.target.checked ? folder.id : null,
-                      })
-                    }
-                  />
+                <Checkbox
+                  key={feed.id}
+                  checked={feed.folderId === folder.id}
+                  onChange={(isIn) =>
+                    void run('feeds.update', { id: feed.id, folderId: isIn ? folder.id : null })
+                  }
+                >
                   <span className="min-w-0 flex-1 truncate">{feed.title}</span>
                   {feed.folderId && feed.folderId !== folder.id && (
                     <span className="flex-none text-muted text-sm">
                       {data.folders.find(({ id }) => id === feed.folderId)?.name}
                     </span>
                   )}
-                </label>
+                </Checkbox>
               ))}
             </div>
           </fieldset>

@@ -1,11 +1,9 @@
 import { messageOf } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
-import { ChevronDown, LoaderCircle, X } from 'lucide-react'
+import { ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import {
-  type ButtonHTMLAttributes,
   type ComponentProps,
-  type InputHTMLAttributes,
   type ReactNode,
   useCallback,
   useEffect,
@@ -27,12 +25,20 @@ type ButtonProps = ComponentProps<'button'> & {
   busy?: boolean
 }
 
-export function Button({ look = 'line', small, busy, className, children, ...props }: ButtonProps) {
+export function Button({
+  look = 'line',
+  small,
+  busy,
+  disabled,
+  className,
+  children,
+  ...props
+}: ButtonProps) {
   return (
     <button
       type="button"
       aria-busy={busy || undefined}
-      disabled={busy || props.disabled}
+      disabled={busy || disabled}
       {...props}
       className={cx('button', `button-${look}`, small && 'button-small', className)}
     >
@@ -42,6 +48,13 @@ export function Button({ look = 'line', small, busy, className, children, ...pro
   )
 }
 
+/** A link that leaves the app. */
+export const WebLink = ({ className, children, ...props }: ComponentProps<'a'>) => (
+  <a target="_blank" rel="noopener noreferrer" {...props} className={cx('link', className)}>
+    {children}
+  </a>
+)
+
 /** A button that shows only an icon. The label is read aloud and appears as a tooltip. */
 export function IconButton({
   label,
@@ -49,7 +62,7 @@ export function IconButton({
   className,
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; shortcut?: string }) {
+}: ComponentProps<'button'> & { label: string; shortcut?: string }) {
   return (
     <button
       type="button"
@@ -152,7 +165,8 @@ export function Dialog({
       ref={dialog}
       aria-label={title}
       className={cx('dialog', wide && 'dialog-wide')}
-      onClose={onClose}
+      // A question inside of it tells this one when it closes too.
+      onClose={(event) => event.target === event.currentTarget && onClose()}
       onPointerDown={(event) => {
         isBeside.current = event.target === event.currentTarget
       }}
@@ -176,19 +190,17 @@ export function Dialog({
   )
 }
 
+interface Question {
+  title: string
+  text?: string
+  action: string
+}
+
 /** Asks before something is lost. The question names what happens; the button repeats the verb. */
-export function useConfirm(): [
-  ReactNode,
-  (question: { title: string; text?: string; action: string }) => Promise<boolean>,
-] {
-  const [question, setQuestion] = useState<{
-    title: string
-    text?: string
-    action: string
-    answer: (yes: boolean) => void
-  }>()
+export function useConfirm(): [ReactNode, (question: Question) => Promise<boolean>] {
+  const [question, setQuestion] = useState<Question & { answer: (yes: boolean) => void }>()
   const ask = useCallback(
-    (next: { title: string; text?: string; action: string }) =>
+    (next: Question) =>
       new Promise<boolean>((resolve) => setQuestion({ ...next, answer: resolve })),
     [],
   )
@@ -329,12 +341,37 @@ export function Segments<Value extends string>({
   )
 }
 
+/** One of several things that can be chosen, such as the feeds of a folder. */
+export function Checkbox({
+  checked,
+  onChange,
+  className = 'gap-2.5 py-0.5',
+  children,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <label className={cx('flex items-center text-[0.9375rem]', className)}>
+      <input
+        type="checkbox"
+        className="size-4 accent-accent"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      {children}
+    </label>
+  )
+}
+
 export function Field({
   label,
   hint,
   className,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode }) {
+}: ComponentProps<'input'> & { label: string; hint?: ReactNode }) {
   const id = useId()
   return (
     <div className={cx('field', className)}>
@@ -361,17 +398,26 @@ export function TextArea({
   )
 }
 
+/** A field with a magnifying glass, which narrows down what is below it. */
+export const SearchField = ({
+  label,
+  className,
+  ...props
+}: ComponentProps<'input'> & { label: string }) => (
+  <label className={cx('relative flex-1', className)}>
+    <Search aria-hidden className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+    <input {...props} className="input !ps-9" aria-label={label} placeholder={label} />
+  </label>
+)
+
 /** Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. */
-export function useDraft<Value extends string | number>(
-  value: Value,
-  save: (value: string) => void,
-) {
+export function useDraft(value: string, save: (value: string) => void) {
   const [draft, setDraft] = useState<string>()
   return {
-    value: draft ?? String(value),
+    value: draft ?? value,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
     onBlur: () => {
-      if (draft !== undefined && draft !== String(value)) save(draft)
+      if (draft !== undefined && draft !== value) save(draft)
       setDraft(undefined)
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
@@ -445,12 +491,10 @@ export function saveFile(name: string, content: string, type = 'text/plain'): vo
 
 /** Opens the file picker of the system and returns the text of the chosen file. */
 export const pickFile = async (accept: string): Promise<string | undefined> =>
-  (await choose(accept, false))[0]?.text
+  (await pickFiles(accept, false))[0]?.text
 
 /** The same for several files that belong together. */
-export const pickFiles = (accept: string) => choose(accept, true)
-
-const choose = (accept: string, several: boolean) =>
+export const pickFiles = (accept: string, several = true) =>
   platform()
     .files?.pick(several)
     .catch((error) => {

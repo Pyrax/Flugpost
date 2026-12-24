@@ -100,6 +100,27 @@ const harmless = new Set([
   'user-agent',
 ])
 
+interface Step {
+  url: URL
+  method: NonNullable<HttpOptions['method']>
+  headers: Headers
+  body?: string
+}
+
+/** The request that a redirect asks for. */
+function redirected({ url, method, headers, body }: Step, status: number, location: string): Step {
+  const next = new URL(location, url)
+  const isSame = next.host === url.host
+  // A key for one website must not follow the redirect to another. Services have many names for its header.
+  const isSafe = isSame && !(url.protocol === 'https:' && next.protocol === 'http:')
+  const kept = new Headers([...headers].filter(([name]) => isSafe || harmless.has(name)))
+  // Many servers at home only send people to their address with https, and mean the same request there.
+  const isMeant = status > 303 || (status < 303 && isSame && next.pathname === url.pathname)
+  return isMeant
+    ? { url: next, method, headers: kept, body }
+    : { url: next, method: 'GET', headers: kept }
+}
+
 /**
  * Builds an Http from any fetch that can leave redirects to us. `check` sees every address on the way
  * and throws for the ones this host must not visit.
@@ -111,52 +132,39 @@ export const httpOver =
   ): Http =>
   async (address, options = {}) => {
     const { maxBytes = 12_000_000, onlyStart = false, timeout = 20_000, own = false } = options
-    const signal = AbortSignal.timeout(timeout)
-    let { method = 'GET', body } = options
-    const headers = new Headers({ 'User-Agent': userAgent, ...options.headers })
+    const { method = 'GET', body } = options
     if (!URL.canParse(address)) throw new UserError('This is not a web address.')
-    let url = new URL(address)
-    let permanent = true
-    let turnedToGet = false
+    const signal = AbortSignal.timeout(timeout)
     const init = { redirect: 'manual', signal, maxBytes, onlyStart, timeout } as const
+    const headers = new Headers({ 'User-Agent': userAgent, ...options.headers })
+    let step: Step = { url: new URL(address), method, headers, body }
+    let permanent = true
     for (let hop = 0; hop < 7; hop++) {
+      const { url, ...request } = step
       if (url.protocol !== 'https:' && url.protocol !== 'http:')
         throw new UserError('Only web addresses work here.')
       await check?.(url, own)
-      const response = await send(url.href, { ...init, method, headers, body })
-      const location = redirects.has(response.status) ? response.headers.get('location') : null
-      if (!location) {
-        const text = decodeBody(
-          await readLimited(response, maxBytes, onlyStart),
-          response.headers.get('content-type'),
-        )
+      const response = await send(url.href, { ...init, ...request })
+      const { ok, status } = response
+      const location = redirects.has(status) ? response.headers.get('location') : null
+      if (!location)
         return {
-          ok: response.ok,
-          status: response.status,
+          ok,
+          status,
           url: url.href,
           movedTo: hop > 0 && permanent ? url.href : undefined,
-          turnedToGet: turnedToGet || undefined,
-          text,
+          turnedToGet: step.method !== method || undefined,
+          text: decodeBody(
+            await readLimited(response, maxBytes, onlyStart),
+            response.headers.get('content-type'),
+          ),
           headers: response.headers,
         }
-      }
       await response.body?.cancel()
-      permanent &&= response.status === 301 || response.status === 308
-      const next = new URL(location, url)
-      if (!own && !mayOpen(next.href, address))
+      permanent &&= status === 301 || status === 308
+      step = redirected(step, status, location)
+      if (!own && !mayOpen(step.url.href, address))
         throw new UserError('This website leads to an address on your own network.')
-      // A key for one website must not follow the redirect to another. Services have many names for its header.
-      const isSame = next.host === url.host
-      if (!isSame || (url.protocol === 'https:' && next.protocol === 'http:'))
-        for (const name of [...headers.keys()]) if (!harmless.has(name)) headers.delete(name)
-      // Many servers at home only send people to their address with https, and mean the same request there.
-      const isMeant = response.status > 303 || (isSame && next.pathname === url.pathname)
-      if (method !== 'GET' && (response.status === 303 || !isMeant)) {
-        method = 'GET'
-        body = undefined
-        turnedToGet = true
-      }
-      url = next
     }
     throw new UserError('This address leads in circles.')
   }

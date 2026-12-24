@@ -1,10 +1,10 @@
 import { t } from '@flugpost/app/language'
 import { tellsNetwork } from '@flugpost/app/pictures'
-import { choices, rowParts } from '@flugpost/app/settings'
+import { choices, rowParts, useSettings } from '@flugpost/app/settings'
 import { swipeChoices, swipes } from '@flugpost/app/swipes'
 import { Fragment } from 'react'
 import { Choice, Switch } from '../../ui/index.tsx'
-import { Section, useSettings } from './parts.tsx'
+import { Section } from './parts.tsx'
 
 /** Computers have no need to tell. On a phone it matters. */
 const cannotTell = !tellsNetwork() && matchMedia('(pointer: coarse)').matches

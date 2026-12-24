@@ -1,5 +1,5 @@
 import { useAiTrouble } from '@flugpost/app/ai'
-import { useClient, useData, useRun } from '@flugpost/app/data'
+import { useData, useRun } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import {
@@ -9,7 +9,6 @@ import {
   summaryFilters,
   useNewSummary,
 } from '@flugpost/app/summaries'
-import { toast } from '@flugpost/app/toast'
 import type { Summary } from '@flugpost/core'
 import {
   ArrowLeft,
@@ -23,12 +22,11 @@ import {
   Volume2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { openProgram } from '../app/platform.ts'
 import { goBack, navigate, pathOf } from '../app/router.ts'
+import { useFiles } from '../reading/actions.ts'
 import { AiText } from '../reading/Content.tsx'
 import {
   Button,
-  cx,
   Dialog,
   Empty,
   Field,
@@ -36,8 +34,6 @@ import {
   Problem,
   Segments,
   Spinner,
-  saveFile,
-  toClipboard,
   useConfirm,
 } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
@@ -115,15 +111,14 @@ export function Summaries({ id }: { id?: string }) {
 }
 
 function SummaryView({ id }: { id: string }) {
-  const client = useClient()
   const run = useRun()
+  const files = useFiles('summaryId')
   const { data: summary, error } = useData('summaries.get', { id })
   const { data: settings } = useData('settings.get')
   const [dialog, confirm] = useConfirm()
   if (error) return <Problem error={error} />
   if (!summary) return <Loading />
 
-  const file = () => client.call('markdown.get', { summaryId: id })
   return (
     <>
       <div className="reader-tools">
@@ -150,31 +145,17 @@ function SummaryView({ id }: { id: string }) {
               {
                 label: t('Copy as Markdown'),
                 icon: <FileText />,
-                run: async () => {
-                  if (!(await toClipboard((await file()).content))) return
-                  toast(t('Copied as Markdown'))
-                },
+                run: () => void files.copyMarkdown(id),
               },
               {
                 label: t('Save as Markdown file'),
                 icon: <FileDown />,
-                run: async () => {
-                  const { path, content } = await file()
-                  saveFile(path.split('/').at(-1) ?? 'summary.md', content, 'text/markdown')
-                },
+                run: () => void files.saveMarkdown(id),
               },
               Boolean(settings?.markdown.vault) && {
                 label: t('Open in Obsidian'),
                 icon: <NotebookPen />,
-                run: async () => {
-                  const { path, content } = await file()
-                  const target = new URLSearchParams({
-                    vault: settings?.markdown.vault ?? '',
-                    file: path.replace(/\.md$/, ''),
-                    content,
-                  })
-                  openProgram(`obsidian://new?${target.toString().replace(/\+/g, '%20')}`)
-                },
+                run: () => void files.openInObsidian(id, settings?.markdown.vault ?? ''),
               },
               'line',
               {
@@ -233,7 +214,7 @@ function SummaryView({ id }: { id: string }) {
 }
 
 function WrittenBy({ summary }: { summary: Summary }) {
-  const { data: ai } = useData('ai.state', {})
+  const { data: ai } = useData('ai.state')
   if (!summary.model)
     return (
       <p className="change text-muted">
@@ -292,7 +273,7 @@ function Create({ open, onClose }: { open: boolean; onClose: () => void }) {
           value={topic}
           onChange={(event) => change({ topic: event.target.value })}
         />
-        <Button look="solid" type="submit" disabled={busy} className={cx('justify-self-end')}>
+        <Button look="solid" type="submit" disabled={busy} className="justify-self-end">
           {busy ? <Spinner /> : <Sparkles className="size-4" />}
           {t(busy ? 'Reading the articles' : 'Write the summary')}
         </Button>

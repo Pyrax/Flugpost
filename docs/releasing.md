@@ -18,7 +18,7 @@ The [release workflow](../.github/workflows/release.yml) is ready but switched o
 
 ## Every time
 
-1. Set the new version in `package.json`, `apps/desktop/src-tauri/Cargo.toml` and `apps/desktop/src-tauri/tauri.conf.json`. Android gets its number from there. The app shows the one in `packages/app/src/settings.ts`, and MCP the one in `apps/server/src/mcp.ts`.
+1. Set the new version in `README.md`, `package.json`, `apps/desktop/src-tauri/Cargo.toml` and `apps/desktop/src-tauri/tauri.conf.json`. Android gets its number from there. The app shows the one in `packages/app/src/settings.ts`, and MCP the one in `apps/server/src/mcp.ts`.
 2. Start the workflow "Release" by hand.
 3. Read the draft on GitHub, try the files and publish it.
 4. Add a row with the new sizes to [How it grew](quality.md#how-it-grew).

@@ -12,11 +12,10 @@ export const canShare = () => 'share' in navigator
 export function useArticleActions() {
   const run = useRun()
   const marks = useMarks()
-
-  const markdown = async (id: string) => run('markdown.get', { articleId: id })
-
+  const files = useFiles('articleId')
   return {
     ...marks,
+    ...files,
     openOriginal: ({ url }: Pick<ArticleRow, 'url'>) => {
       if (url) window.open(url, '_blank', 'noopener,noreferrer')
     },
@@ -26,6 +25,27 @@ export function useArticleActions() {
     async copyLink({ url }: Pick<ArticleRow, 'url'>) {
       if (url) await copy(url, t('Link copied'))
     },
+    async rewrite(
+      id: string,
+      style: 'translate' | 'shorten' | 'simplify' | 'points',
+      language?: string,
+    ) {
+      const article = await run(
+        'articles.rewrite',
+        { id, style, language },
+        t('The AI is writing its version'),
+      )
+      if (article) queries.setQueryData(['articles.get', { id }], article)
+      return article
+    },
+  }
+}
+
+/** Everything one can do with an article or a summary as a file. */
+export function useFiles(of: 'articleId' | 'summaryId') {
+  const run = useRun()
+  const markdown = (id: string) => run('markdown.get', { [of]: id })
+  return {
     async copyMarkdown(id: string) {
       const file = await markdown(id)
       if (file) await copy(file.content, t('Copied as Markdown'))
@@ -46,19 +66,6 @@ export function useArticleActions() {
         target.set('clipboard', 'true')
       }
       openProgram(`obsidian://new?${target.toString().replace(/\+/g, '%20')}`)
-    },
-    async rewrite(
-      id: string,
-      style: 'translate' | 'shorten' | 'simplify' | 'points',
-      language?: string,
-    ) {
-      const article = await run(
-        'articles.rewrite',
-        { id, style, language },
-        t('The AI is writing its version'),
-      )
-      if (article) queries.setQueryData(['articles.get', { id }], article)
-      return article
     },
   }
 }

@@ -102,10 +102,13 @@ const currentList = (): Route => {
   return { view, id }
 }
 
+/** Always the same list, so that a text without sources is read only once. */
+const none: Source[] = []
+
 /** A text written by AI, as Markdown. Citations such as [1] and links to articles and pages open inside the app. */
 export const AiText = memo(function AiText({
   text,
-  sources = [],
+  sources = none,
   small,
 }: {
   text: string
