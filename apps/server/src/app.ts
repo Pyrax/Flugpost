@@ -267,7 +267,11 @@ export function createApp(options: AppOptions) {
     const input = await c.req.json().catch(() => {
       throw new UserError('This is not JSON.')
     })
-    const answer = await engine.call(session, name, input)
+    const answer = await engine.call(
+      { ...session, isForOthers: session.kind === 'device' },
+      name,
+      input,
+    )
     return c.json(answer ?? null)
   })
 
@@ -278,7 +282,9 @@ export function createApp(options: AppOptions) {
   )
 
   app.all('/mcp', signedIn, sizeLimit(5_000_000), (c) =>
-    answerMcp(c.req.raw, (name, input) => engine.call(c.get('session'), name, input)),
+    answerMcp(c.req.raw, (name, input) =>
+      engine.call({ ...c.get('session'), isForOthers: true }, name, input),
+    ),
   )
 
   app.all('/api/*', (c) => c.json({ error: 'There is nothing at this address.' }, 404))

@@ -3,6 +3,7 @@ import { answerFor, type Question } from '@flugpost/core/apart'
 import { invoke } from '@tauri-apps/api/core'
 import { fetch as fetchOverTauri } from '@tauri-apps/plugin-http'
 import type { Place } from './engine.ts'
+import { mailOver } from './mail.ts'
 import { fetchOver, loadPage } from './page.ts'
 import { deviceAi, files } from './phone-native.ts'
 
@@ -89,6 +90,7 @@ const host: Host = {
   // It answers only while the app is on the screen.
   deviceAi: place === 'phone' ? deviceAi : undefined,
   fetch: place === 'background' ? fetchOver(invoke) : (url, init) => fetchOverTauri(url, init),
+  openMail: mailOver(invoke),
   clouds: __CLOUDS__,
 }
 

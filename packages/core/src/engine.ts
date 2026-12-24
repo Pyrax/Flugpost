@@ -10,6 +10,8 @@ import { connectionCommands } from './commands/connections.ts'
 import { deviceCommands } from './commands/device.ts'
 import { discoverCommands } from './commands/discover.ts'
 import { feedCommands } from './commands/feeds.ts'
+import { mailCommands } from './commands/mail.ts'
+import { packageCommands } from './commands/packages.ts'
 import { personalCommands } from './commands/personal.ts'
 import { pluginCommandsOf } from './commands/plugins.ts'
 import { savingCommands } from './commands/saving.ts'
@@ -23,6 +25,7 @@ import {
   forUser,
   type Host,
   type Role,
+  readInput,
   type System,
   UserError,
 } from './context.ts'
@@ -30,6 +33,7 @@ import type { Db } from './db.ts'
 import { deliver } from './deliver.ts'
 import { fillGaps } from './feed/previews.ts'
 import type { Http } from './http.ts'
+import { runForOthers } from './mail/privacy.ts'
 import { announceNews } from './notices.ts'
 import { syncIfDue } from './places.ts'
 import { prune } from './prune.ts'
@@ -43,12 +47,14 @@ const registry = (): Record<string, Command> => commands as unknown as Record<st
 export const commands = {
   ...articleCommands,
   ...feedCommands,
+  ...packageCommands,
   ...personalCommands,
   ...statisticsCommands,
   ...savingCommands,
   ...connectionCommands,
   ...summaryCommands,
   ...discoverCommands,
+  ...mailCommands,
   ...aiCommands,
   ...deviceCommands,
   ...chatCommandsOf(registry),
@@ -94,7 +100,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 
   async function call<Name extends CommandName>(
-    who: { userId: string; role: Role; id?: string },
+    who: { userId: string; role: Role; id?: string; isForOthers?: boolean },
     name: Name,
     input: unknown,
   ): Promise<Output<Name>> {
@@ -102,12 +108,11 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     if (!definition) throw new UserError(`There is no command named ${name}.`, 404)
     if (definition.access === 'owner' && who.role !== 'owner')
       throw new UserError('Only an administrator can do this.', 403)
-    const parsed = definition.input.safeParse(input ?? {})
-    if (!parsed.success) throw new UserError(problem(parsed.error))
-    return (await definition.run(
-      forUser(system, who.userId, who.role, who.id),
-      parsed.data,
-    )) as Output<Name>
+    const wanted = readInput(definition, input)
+    const context = forUser(system, who.userId, who.role, who.id)
+    return (await (who.isForOthers
+      ? runForOthers(context, definition, wanted)
+      : definition.run(context, wanted))) as Output<Name>
   }
 
   /** Work that is still running, by name. Asking for it again joins it instead of starting it twice. */
@@ -215,17 +220,6 @@ async function quietly<T>(
   await saveValue(context, troubleKey(step), next)
   context.changed(step === 'ai' || step === 'summaries' ? 'ai' : 'settings')
   return result
-}
-
-function problem(error: z.ZodError): string {
-  const [issue] = error.issues
-  if (!issue) return 'The input is not valid.'
-  // Messages written for people end with a full stop. The others are for programs and the AI, and name the field.
-  if (issue.message.endsWith('.')) return issue.message
-  if (issue.code === 'too_big' && issue.origin === 'string')
-    return `This is too long. At most ${issue.maximum} characters fit.`
-  const field = issue.path.join('.')
-  return field ? `“${field}” is not valid (${issue.message}).` : `${issue.message}.`
 }
 
 /** Name, description and JSON schema of every command that an AI may use, for MCP. */

@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises'
-import { BlockList, isIP } from 'node:net'
-import { UserError } from '@flugpost/core'
+import { BlockList, isIP, type LookupFunction } from 'node:net'
+import { connect as connectTls } from 'node:tls'
+import { type Host, UserError } from '@flugpost/core'
 import { Agent, buildConnector, fetch as send } from 'undici'
 
 const blocked = new BlockList()
@@ -45,21 +46,23 @@ const refuse = (host: string) =>
  * The check happens where each connection is made. Redirects cannot get around it, and a name cannot change its
  * address between the check and the connection.
  */
-const connect = buildConnector({
-  lookup(hostname, options, callback) {
-    lookup(hostname, { all: true, family: options.family as number | undefined }).then(
-      (found) => {
-        const [first] = found
-        if (!first || found.some(({ address }) => isPrivate(address)))
-          return callback(refuse(hostname), '', 4)
-        if (options.all) callback(null, found as never)
-        else callback(null, first.address, first.family)
-      },
-      (error) => callback(error, '', 4),
-    )
-  },
-})
+const lookUp: LookupFunction = (hostname, options, callback) => {
+  lookup(hostname, { all: true, family: options.family as number | undefined }).then(
+    (found) => {
+      const [first] = found
+      if (!first || found.some(({ address }) => isPrivate(address)))
+        return callback(refuse(hostname), '', 4)
+      if (options.all) callback(null, found as never)
+      else callback(null, first.address, first.family)
+    },
+    (error) => callback(error, '', 4),
+  )
+}
+const connect = buildConnector({ lookup: lookUp })
 const connectAnywhere = buildConnector({})
+
+const isAllowed = (allowed: string[], host: string, port: string | number) =>
+  allowed.includes(host) || allowed.includes(`${host}:${port}`)
 
 /** `allowed` holds the private hosts that are open to everyone, such as "ollama:11434" or "192.168.1.20". */
 const guarded = (allowed: string[]) =>
@@ -67,8 +70,7 @@ const guarded = (allowed: string[]) =>
     connect(options, callback) {
       const host = options.hostname.replace(/^\[|\]$/g, '').toLowerCase()
       const port = options.port || (options.protocol === 'https:' ? '443' : '80')
-      if (allowed.includes(host) || allowed.includes(`${host}:${port}`))
-        connectAnywhere(options, callback)
+      if (isAllowed(allowed, host, port)) connectAnywhere(options, callback)
       // Numbers are not looked up, so they are checked here.
       else if (isIP(host) && isPrivate(host)) callback(refuse(`${host}:${port}`), null)
       else
@@ -95,3 +97,31 @@ export function createFetch(allowPrivate: boolean | string[]) {
     }
   }
 }
+
+/** Connections to mail servers, with the same limits. Whoever answers has to prove that it is this server. */
+export const createMailDoor =
+  (allowPrivate: boolean | string[]): NonNullable<Host['openMail']> =>
+  ({ host, port }) =>
+    new Promise((resolve, reject) => {
+      const isOpen = allowPrivate === true || isAllowed(allowPrivate || [], host, port)
+      if (!isOpen && isIP(host) && isPrivate(host)) return reject(refuse(`${host}:${port}`))
+      const socket = connectTls({
+        host,
+        port,
+        servername: isIP(host) ? undefined : host,
+        ...(isOpen ? {} : { lookup: lookUp }),
+      })
+      // It can also break while nobody listens.
+      socket.on('error', reject)
+      const parts = socket[Symbol.asyncIterator]()
+      socket.once('secureConnect', () =>
+        resolve({
+          send: (text) =>
+            new Promise((sent, failed) => {
+              socket.write(text, (error) => (error ? failed(error) : sent()))
+            }),
+          receive: async () => (await parts.next()).value ?? new Uint8Array(0),
+          close: () => socket.destroy(),
+        }),
+      )
+    })

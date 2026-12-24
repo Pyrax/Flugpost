@@ -7,6 +7,7 @@ import { hasBudget } from './ai/usage.ts'
 import { firstLine } from './content/markdown.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
+import { mayLeave } from './mail/privacy.ts'
 import { noticeStatement } from './notices.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
 
@@ -107,7 +108,7 @@ async function collect(
       LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id AND t.hidden = 0
       LEFT JOIN (SELECT b.feed_id, min(1.0, count(*) / 20.0) AS share FROM marks n JOIN articles b ON b.id = n.article_id
         WHERE n.user_id = ? AND n.opened_at > ? GROUP BY b.feed_id) p ON p.feed_id = a.feed_id
-      WHERE ifnull(m.muted, 0) = 0 AND a.published_at > ? AND a.published_at <= ?
+      WHERE ifnull(m.muted, 0) = 0 AND ${mayLeave('a', 's.user_id')} AND a.published_at > ? AND a.published_at <= ?
       ${words ? 'AND a.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)' : ''}
       ORDER BY a.published_at DESC LIMIT 1500`,
     [userId, userId, now() - 30 * day, from, to, ...(words ? [words] : [])],

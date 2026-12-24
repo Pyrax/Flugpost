@@ -1,6 +1,7 @@
 import { type Context, type Role, type System, UserError } from './context.ts'
 import { chunk, first, marks } from './db.ts'
 import { newId } from './id.ts'
+import { isMail } from './mail/privacy.ts'
 import { markOldRead } from './refresh.ts'
 import { addedTime } from './snapshot.ts'
 
@@ -334,7 +335,8 @@ export async function saveGroup(
       [id, ...part],
     )
   }
-  for (const part of chunk(group.feeds)) {
+  // Emails belong to one person, also when that is the administrator.
+  for (const part of chunk(group.feeds.filter((feed) => !isMail(feed)))) {
     await context.db.run(
       `INSERT INTO group_feeds (group_id, feed_id) SELECT ?, id FROM feeds WHERE id IN (${marks(part.length)})`,
       [id, ...part],

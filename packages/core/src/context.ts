@@ -3,6 +3,7 @@ import type { DeviceAi } from './ai/device.ts'
 import type { CloudKind, Registration } from './clouds/types.ts'
 import type { Db } from './db.ts'
 import type { Http } from './http.ts'
+import type { Wire } from './mail/wire.ts'
 
 /** What a device or server can do beyond the database and the network. Everything here is optional. */
 export interface Host {
@@ -30,6 +31,11 @@ export interface Host {
   url?: string
   /** The cloud storages that know this build, see docs/sync.md. */
   clouds?: Partial<Record<CloudKind, Registration>>
+  /**
+   * Opens a connection to a mail server that is encrypted from the first byte. The host makes sure that it is really this
+   * server. A page in a browser has no such connections.
+   */
+  openMail?(server: { host: string; port: number }): Promise<Wire>
   sendMail?(to: string, mail: { subject: string; text: string; html: string }): Promise<void>
   /** Returns false when the browser has cancelled the subscription. */
   sendPush?(subscription: PushSubscription, payload: string): Promise<boolean>
@@ -65,6 +71,8 @@ export interface Context extends System {
   role: Role
   /** The sign-in this call came with. Only servers have those. */
   sessionId?: string
+  /** Set while a command runs for an AI, a plugin or a script instead of the person, see mail/privacy.ts. */
+  isForOthers?: boolean
   /** Tells open windows which data changed, so they can load it again. */
   changed(...topics: Topic[]): void
 }
@@ -140,4 +148,22 @@ export class UserError extends Error {
     this.name = 'UserError'
     this.status = status
   }
+}
+
+/** What someone sent for a command, or an error that says what is wrong with it. */
+export function readInput({ input }: Command, sent: unknown): unknown {
+  const { success, data, error } = input.safeParse(sent ?? {})
+  if (success) return data
+  throw new UserError(problem(error))
+}
+
+function problem(error: z.ZodError): string {
+  const [issue] = error.issues
+  if (!issue) return 'The input is not valid.'
+  // Messages written for people end with a full stop. The others are for programs and the AI, and name the field.
+  if (issue.message.endsWith('.')) return issue.message
+  if (issue.code === 'too_big' && issue.origin === 'string')
+    return `This is too long. At most ${issue.maximum} characters fit.`
+  const field = issue.path.join('.')
+  return field ? `“${field}” is not valid (${issue.message}).` : `${issue.message}.`
 }

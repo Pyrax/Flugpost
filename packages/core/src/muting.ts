@@ -2,6 +2,7 @@ import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
 import { runAll } from './db.ts'
+import { mayLeave } from './mail/privacy.ts'
 import { matches, type RuleSpec, type RuleTarget, readSpec } from './rules.ts'
 
 const day = 86_400_000
@@ -38,7 +39,7 @@ async function* recent(
   days: number,
   filter: Filter | undefined,
 ): AsyncGenerator<Candidate> {
-  const { db, userId, now } = context
+  const { db, userId, now, isForOthers } = context
   const reach = filter ? Number.POSITIVE_INFINITY : reachOf(context)
   let cursor = { time: Number.MAX_SAFE_INTEGER, id: '' }
   for (let seen = 0; seen < reach; ) {
@@ -49,7 +50,7 @@ async function* recent(
         ${filter === isHidden ? '' : 'CROSS '}JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
         LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
         LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
-        WHERE ${filter ? `(${filter.sql}) AND ` : ''}a.published_at > ? AND a.published_at <= ? AND (a.published_at < ? OR a.id > ?) ORDER BY a.published_at DESC, a.id LIMIT 250`,
+        WHERE ${filter ? `(${filter.sql}) AND ` : ''}${isForOthers ? `${mayLeave('a', 's.user_id')} AND ` : ''}a.published_at > ? AND a.published_at <= ? AND (a.published_at < ? OR a.id > ?) ORDER BY a.published_at DESC, a.id LIMIT 250`,
       [
         ...[userId, userId, userId, ...(filter?.params ?? [])],
         now() - days * day,

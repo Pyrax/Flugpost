@@ -6,6 +6,7 @@ mod db;
 mod computer;
 #[cfg(desktop)]
 mod files;
+mod mail;
 mod names;
 mod network;
 #[cfg(desktop)]

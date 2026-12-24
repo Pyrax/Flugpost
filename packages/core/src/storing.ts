@@ -4,7 +4,8 @@ import type { System } from './context.ts'
 import { chunk, type Db, marks, runAll, type Statement } from './db.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
-import { realId } from './id.ts'
+import { hashId, realId } from './id.ts'
+import { isMail, isNoMail } from './mail/privacy.ts'
 import { longestKeep } from './prune.ts'
 import { type Rule, ruleStatements, rulesFor } from './rulings.ts'
 import { indexStatement } from './search.ts'
@@ -51,7 +52,9 @@ export async function compareArticles(
         article.imageUrl && mayShow(article.imageUrl, feed.url, system.host)
           ? article.imageUrl
           : undefined,
-      id: articleId(feed.url, article.guid),
+      id: isMail(feed.id)
+        ? `${feed.id}-${hashId(article.guid)}`
+        : articleId(feed.url, article.guid),
       publishedAt: article.publishedAt ?? now - index * 1000,
     }),
   )
@@ -155,7 +158,10 @@ async function toItems(
     items.push({ id, feedId: feed.id, storyId: id, terms: termsOf(title, excerpt), publishedAt })
     await breathe()
   }
-  const recent = items.filter(({ publishedAt }) => publishedAt > now - 3 * day)
+  // A private email is no report on what happened, even when it has the same words.
+  const recent = isMail(feed.id)
+    ? []
+    : items.filter(({ publishedAt }) => publishedAt > now - 3 * day)
   if (recent.length > 0) {
     round.stories ??= await Stories.of(await recentItems(db, now))
     await round.stories.assign(recent)
@@ -166,7 +172,7 @@ async function toItems(
 async function recentItems(db: Db, now: number): Promise<StoryItem[]> {
   const rows = await db.all<Omit<StoryItem, 'terms'> & { terms: string }>(
     `SELECT id, feed_id AS feedId, story_id AS storyId, terms, published_at AS publishedAt FROM articles
-      WHERE published_at > ? ORDER BY published_at DESC LIMIT 2000`,
+      WHERE published_at > ? AND ${isNoMail('feed_id')} ORDER BY published_at DESC LIMIT 2000`,
     [now - 3 * day],
   )
   return rows.map((row) => ({ ...row, terms: readTerms(row.terms) }))

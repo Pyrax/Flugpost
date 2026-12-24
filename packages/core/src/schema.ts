@@ -168,6 +168,12 @@ export const migrations: string[][] = [
   ],
   // Fingerprint of the file that the last visit brought, and the minutes until the next one that the file asks for.
   ['ALTER TABLE feeds ADD COLUMN print TEXT', 'ALTER TABLE feeds ADD COLUMN ttl INTEGER'],
+  [
+    // Which emails a feed is made of, see mail/choice.ts. Only feeds from a mailbox have it.
+    'ALTER TABLE feeds ADD COLUMN mail TEXT',
+    // What services and AI may read of a message in place of its body, when it names private emails.
+    'ALTER TABLE notices ADD COLUMN outside TEXT',
+  ],
 ]
 
 export async function migrate(db: Db): Promise<void> {

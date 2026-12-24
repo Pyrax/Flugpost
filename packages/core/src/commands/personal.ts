@@ -249,9 +249,9 @@ const listNotices = command({
     status: z.enum(['new', 'any']).default('any'),
     limit: z.number().int().min(1).max(100).default(30),
   }),
-  run: ({ db, userId }, { status, limit }) =>
+  run: ({ db, userId, isForOthers }, { status, limit }) =>
     db.all<Notice>(
-      `SELECT id, kind, title, body, article_id AS articleId, summary_id AS summaryId, status, created_at AS createdAt FROM notices
+      `SELECT id, kind, title, ${isForOthers ? 'coalesce(outside, body) AS body' : 'body'}, article_id AS articleId, summary_id AS summaryId, status, created_at AS createdAt FROM notices
         WHERE user_id = ? AND status IN (${status === 'new' ? "'new'" : "'new', 'seen', 'held', 'unsure'"}) ORDER BY created_at DESC LIMIT ?`,
       [userId, limit],
     ),
