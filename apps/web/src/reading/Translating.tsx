@@ -3,12 +3,12 @@ import type { Translation } from '@flugpost/app/translation'
 import { Spinner } from '../ui/index.tsx'
 
 /** Below the paragraphs that are translated already: more are on their way, or why there are none. */
-export function Translating({ language, problem, tryAgain }: Translation) {
+export function Translating({ language, isRest, problem, tryAgain }: Translation) {
   if (!problem)
     return (
       <p className="rest" role="status">
         <Spinner />{' '}
-        {language ? t('Translating into {language}', { language }) : t('Translating the rest')}
+        {isRest ? t('Translating the rest') : t('Translating into {language}', { language })}
       </p>
     )
   return (

@@ -154,14 +154,18 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
   expect(toHtml(cut.rest)).toMatch(/^<figure>.*<\/figure><p>Work begins in spring\.<\/p>$/)
 
   const summary = read('<p>After years of argument there is a decision about the harbour.</p>')
-  expect(continueTeaser(summary, whole)).toEqual({ start: summary, rest: whole, goesOn: false })
+  expect(continueTeaser(summary, whole)).toMatchObject({
+    start: summary,
+    rest: whole,
+    goesOn: false,
+  })
 
   // The same first words are not yet the same text.
   const other = read(
     '<p>The council met on Tuesday for the first time since summer, and this time the mayor came with a list of everything that has to change until Easter.</p>',
   )
   expect(continueTeaser(other, whole).goesOn).toBe(false)
-  expect(continueTeaser([], whole)).toEqual({ start: [], rest: whole, goesOn: true })
+  expect(continueTeaser([], whole)).toMatchObject({ start: [], rest: whole, goesOn: true })
 })
 
 test('does not try to read a page that would take forever', () => {

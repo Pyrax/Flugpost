@@ -9,13 +9,11 @@ interface Coming {
   text: string
   /** The translated title, when the article got it just now. */
   title?: string
-  /** The teaser is translated already, and this is what the whole article adds. */
-  isRest?: boolean
   isRunning?: boolean
-  /** The article has all of it, and the screen shows that a moment later. */
-  isFinished?: boolean
   /** Nobody works on it right now, but it goes on by itself. */
   isPaused?: boolean
+  /** How often it was tried since the connection broke. */
+  tries?: number
   /** Why it has stopped until someone wants to try again. */
   problem?: string
 }
@@ -35,6 +33,9 @@ let open: string | undefined
 /** Whoever only passes an article on the way to the next one needs no translation. */
 const glance = 800
 
+/** Back in the app, the connection may need a moment too. Each try waits longer than the one before. */
+const mostTries = 5
+
 /** Waits until someone looks at the app again. */
 const seen = () =>
   new Promise<void>((resolve) => {
@@ -45,33 +46,28 @@ const seen = () =>
 const articleOf = (id: string) => queries.getQueryData<Article>(['articles.get', { id }])
 
 /**
- * Whether a translation goes on by itself. The engine stops when someone leaves an article, and they may be back by now.
- * The AI of a phone stops when the app is not on the screen, and so may a connection.
+ * What a translation that broke off waits for. The engine stops when someone leaves an article, and they may be back by
+ * now. The AI of a phone stops when the app is not on the screen, and so may a connection. These go on by themselves.
  */
-function isPassing(error: unknown, wasHidden: boolean): boolean {
-  // fetch() fails with a TypeError when there is no connection.
-  const status = error instanceof UserError ? error.status : error instanceof TypeError ? 503 : 500
-  return status === 409 || (status === 503 && wasHidden)
+function afterBreak(error: unknown, wasHidden: boolean, tries: number): Partial<Coming> {
+  const status = error instanceof UserError ? error.status : 500
+  if (status === 409) return { isPaused: true }
+  if (status === 503 && (wasHidden || (tries > 0 && tries < mostTries)))
+    return { isPaused: true, tries: wasHidden ? 1 : tries + 1 }
+  return { problem: messageOf(error) }
 }
 
-const running = new Map<string, Promise<void>>()
-
-/** Translates an article and shows each paragraph as soon as it is there. */
-function translate(client: Client, id: string, isRest = false): Promise<void> {
-  const work = follow(client, id, isRest).finally(() => running.delete(id))
-  running.set(id, work)
-  return work
-}
-
-async function follow(client: Client, id: string, isRest: boolean): Promise<void> {
+/** Translates an article, or its rest, and shows each paragraph as soon as it is there. */
+async function translate(client: Client, id: string): Promise<void> {
+  const tries = comingOf(id)?.tries ?? 0
+  const before = articleOf(id)?.change?.content ?? ''
   let wasHidden = document.hidden
   const onHide = () => {
     wasHidden ||= document.hidden
   }
   document.addEventListener('visibilitychange', onHide)
-  const show = (text: string, title?: string) =>
-    remember(id, { text, title, isRest, isRunning: true })
-  show(comingOf(id)?.text || (isRest && articleOf(id)?.change?.content) || '')
+  const show = (text: string, title?: string) => remember(id, { text, title, isRunning: true })
+  show(comingOf(id)?.text || before)
   const stop = client.subscribe((event) => {
     if (event.type !== 'translation' || event.articleId !== id) return
     // After a break, it begins with what is on the screen already. Anything else would change what someone reads.
@@ -79,15 +75,15 @@ async function follow(client: Client, id: string, isRest: boolean): Promise<void
   })
   let end: Coming
   try {
-    const article = await client.call('articles.translate', { id, rest: isRest || undefined })
+    const article = await client.call('articles.translate', { id })
     queries.setQueryData(['articles.get', { id }], article)
-    end = { text: article.change?.content ?? '', isRest, isFinished: true }
+    // The screen shows the article a moment later, and until then nothing may be missing.
+    const text = article.change?.content ?? ''
+    // The whole text may have come in the meantime. Then its rest is next.
+    end = { text, isPaused: Boolean(article.translateInto) && text !== before }
   } catch (error) {
     await seen()
-    const text = comingOf(id)?.text ?? ''
-    end = isPassing(error, wasHidden)
-      ? { text, isRest, isPaused: true }
-      : { text, isRest, problem: messageOf(error) }
+    end = { text: comingOf(id)?.text ?? '', ...afterBreak(error, wasHidden, tries) }
   } finally {
     stop()
     document.removeEventListener('visibilitychange', onHide)
@@ -96,15 +92,10 @@ async function follow(client: Client, id: string, isRest: boolean): Promise<void
   remember(id, open === id ? end : undefined)
 }
 
-/** Someone wanted the whole article. When its teaser is translated, the rest follows below that. */
-export async function translateRest(client: Client, id: string): Promise<void> {
-  await running.get(id)
-  if (open === id && articleOf(id)?.change?.isTranslation) await translate(client, id, true)
-}
-
 export interface Translation extends Coming {
-  /** Nothing when only the rest is missing. */
-  language?: string
+  language: string
+  /** What the feed sent is translated already, and this is what the whole article adds. */
+  isRest: boolean
   tryAgain: () => void
 }
 
@@ -114,13 +105,11 @@ export interface Translation extends Coming {
  */
 export function useTranslation(article: Article, isReady: boolean): Translation | undefined {
   const client = useClient()
-  const { id, translateInto: language } = article
+  const { id, translateInto: language, change } = article
   const now = coming.use().get(id)
-  const isRest = Boolean(now?.isRest)
-  const isDue = (Boolean(language) || isRest) && isReady && (!now || Boolean(now.isPaused))
-  // Until the finished text is on the screen as a part of the article, nothing may be missing.
-  const isShown = articleOf(id)?.change?.content === article.change?.content
-  const isDone = !language && Boolean(now) && (!isRest || Boolean(now?.isFinished && isShown))
+  const isDue = Boolean(language) && isReady && (!now || Boolean(now.isPaused))
+  // Another version may have come in between, which ends this one as well.
+  const isDone = !language && Boolean(now)
   useEffect(() => {
     open = id
     // Back again: the engine may have been told to stop.
@@ -138,7 +127,8 @@ export function useTranslation(article: Article, isReady: boolean): Translation 
     // An article in a tab behind this one is not open yet.
     const look = () => {
       clearTimeout(timer)
-      if (!document.hidden) timer = setTimeout(() => void translate(client, id, isRest), glance)
+      const wait = glance * (1 + (comingOf(id)?.tries ?? 0))
+      if (!document.hidden) timer = setTimeout(() => void translate(client, id), wait)
     }
     look()
     document.addEventListener('visibilitychange', look)
@@ -146,14 +136,15 @@ export function useTranslation(article: Article, isReady: boolean): Translation 
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', look)
     }
-  }, [isDue, isDone, isRest, client, id])
-  if (isDone || (!language && !isRest)) return undefined
+  }, [isDue, isDone, client, id])
+  if (!language) return undefined
   // A new title moves everything below it, so it comes first.
-  const isTitled = !now?.title || now.title === article.change?.title
+  const isTitled = !now?.title || now.title === change?.title
   return {
     ...now,
-    text: (isTitled && now?.text) || '',
+    text: (isTitled && now?.text) || change?.content || '',
     language,
-    tryAgain: () => void translate(client, id, isRest),
+    isRest: Boolean(change?.content),
+    tryAgain: () => void translate(client, id),
   }
 }
