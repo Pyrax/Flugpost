@@ -45,11 +45,21 @@ async function startEngine(): Promise<Client> {
         : invoke(command, args as InvokeArgs, options as InvokeOptions),
   )
   const keep = () => keepFront(client, (address) => send(address)).catch(report)
+  /** What the page in the background has stored while this one was there or not, see background.ts. */
+  const hearBackground = () => {
+    const topics = isPhone ? takeChanges() : []
+    if (topics.length > 0) receive({ event: { type: 'changed', topics, userId: 'local' } })
+  }
+  const afterBackground = () => {
+    // It may have stored its last feeds a moment ago, and these are not due any more.
+    hearBackground()
+    return tick()
+  }
   const round = () =>
     // The person may leave or come back in the middle of it.
     isPhone
       ? workAndTell(
-          () => inTurn(12_000, tick),
+          () => inTurn(12_000, afterBackground),
           client,
           platform().notify,
           () => document.hidden,
@@ -63,8 +73,7 @@ async function startEngine(): Promise<Client> {
   takeChanges()
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return void keep()
-    const topics = isPhone ? takeChanges() : []
-    if (topics.length > 0) receive({ event: { type: 'changed', topics, userId: 'local' } })
+    hearBackground()
     // The clock may need another minute.
     if (isPhone) setTimeout(work, 1000)
   })
