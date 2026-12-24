@@ -439,25 +439,24 @@ test('does not tell afterwards what came while notifications were off', async ()
   const { client, engine, pages: web, pass } = await setup({ [alpha]: rss('Alpha', []) })
   await client.call('feeds.add', { url: alpha })
   const titles: string[] = []
-  const goOn = async (enabled: boolean, title: string) => {
-    await client.call('settings.update', { notifications: { enabled, quiet: false } })
+  const goOn = async (enabled: boolean, title: string, hours: number) => {
+    await client.call('settings.update', { notifications: { enabled } })
     await engine.tick()
     titles.push(title)
     web[alpha] = rss(
       'Alpha',
       titles.map((name) => ({ title: name })),
     )
-    pass(24 * 60)
+    pass(hours * 60)
     await engine.tick()
   }
-  await goOn(true, 'One')
-  await goOn(false, 'Two')
-  await goOn(true, 'Three')
+  await goOn(true, 'One', 24)
+  await goOn(false, 'Two', 12)
+  // At midnight, in the quiet hours. What comes in this night is told in the morning.
+  await goOn(true, 'Three', 2)
+  await goOn(true, 'Four', 10)
   const news = await client.call('notices.list', {})
-  expect(news.filter(({ kind }) => kind === 'news').map(({ body }) => body)).toEqual([
-    'Three (Alpha)',
-    'One (Alpha)',
-  ])
+  expect(news.map(({ title }) => title)).toEqual(['2 new articles', '1 new article'])
 })
 
 test('a feed from the web cannot make the app open addresses at home', async () => {

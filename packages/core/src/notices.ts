@@ -57,10 +57,10 @@ export async function announceNews(context: Context): Promise<void> {
     )
     return
   }
-  if (isQuiet(notifications, timeZone, now)) return
   const sent = await readValue<number | null>(db, userId, 'news-sent')
   // They were off until now. What came in the meantime is not told afterwards.
   if (sent === null) return saveValue(context, 'news-sent', now)
+  if (isQuiet(notifications, timeZone, now)) return
   const last = sent ?? now - notifications.everyMinutes * 60_000
   if (now - last < notifications.everyMinutes * 60_000) return
   const articles = await db.all<{
