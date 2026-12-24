@@ -438,7 +438,11 @@ function EditFeed({
             onChange={(notify) => set({ notify })}
           />
         </div>
-        <AiOptions value={feed.options.ai ?? {}} onChange={(ai) => set({ ai })} />
+        <AiOptions
+          value={feed.options.ai ?? {}}
+          folder={folders.find(({ id }) => id === feed.folderId)?.options.ai ?? undefined}
+          onChange={(ai) => set({ ai })}
+        />
         <form
           className="flex items-end gap-2"
           onSubmit={async (event) => {

@@ -1,4 +1,4 @@
-import type { Article, Client } from '@flugpost/core'
+import { type Article, type Client, UserError } from '@flugpost/core'
 import { useEffect } from 'react'
 import { messageOf, queries, useClient } from './data.ts'
 import { store } from './store.ts'
@@ -9,13 +9,16 @@ interface Coming {
   text: string
   /** The translated title, when the article got it just now. */
   title?: string
+  /** The teaser is translated already, and this is what the whole article adds. */
+  isRest?: boolean
+  isRunning?: boolean
   /** Nobody works on it right now, but it goes on by itself. */
   isPaused?: boolean
   /** Why it has stopped until someone wants to try again. */
   problem?: string
 }
 const coming = store<ReadonlyMap<string, Coming>>(new Map())
-const textOf = (id: string) => coming.get().get(id)?.text ?? ''
+const comingOf = (id: string) => coming.get().get(id)
 const remember = (id: string, next?: Coming) =>
   coming.set((now) => {
     const all = new Map(now)
@@ -37,32 +40,53 @@ const seen = () =>
     document.addEventListener('visibilitychange', () => resolve(), { once: true })
   })
 
+const articleOf = (id: string) => queries.getQueryData<Article>(['articles.get', { id }])
+
+/**
+ * Whether a translation goes on by itself. The engine stops when someone leaves an article, and they may be back by now.
+ * The AI of a phone stops when the app is not on the screen, and so may a connection.
+ */
+function isPassing(error: unknown, wasHidden: boolean): boolean {
+  // fetch() fails with a TypeError when there is no connection.
+  const status = error instanceof UserError ? error.status : error instanceof TypeError ? 503 : 500
+  return status === 409 || (status === 503 && wasHidden)
+}
+
+const running = new Map<string, Promise<void>>()
+
 /** Translates an article and shows each paragraph as soon as it is there. */
-async function translate(client: Client, id: string): Promise<void> {
+function translate(client: Client, id: string, isRest = false): Promise<void> {
+  const work = follow(client, id, isRest).finally(() => running.delete(id))
+  running.set(id, work)
+  return work
+}
+
+async function follow(client: Client, id: string, isRest: boolean): Promise<void> {
   let wasHidden = document.hidden
   const onHide = () => {
     wasHidden ||= document.hidden
   }
   document.addEventListener('visibilitychange', onHide)
-  remember(id, { text: textOf(id) })
+  const show = (text: string, title?: string) =>
+    remember(id, { text, title, isRest, isRunning: true })
+  show(comingOf(id)?.text || (isRest && articleOf(id)?.change?.content) || '')
   const stop = client.subscribe((event) => {
     if (event.type !== 'translation' || event.articleId !== id) return
-    const { title, text } = event
-    // After a break, it begins with what is on the screen already.
-    if (text.length > textOf(id).length) remember(id, { title, text })
+    // After a break, it begins with what is on the screen already. Anything else would change what someone reads.
+    if (event.text.startsWith(comingOf(id)?.text ?? '')) show(event.text, event.title)
   })
   let end: Coming
   try {
-    const article = await client.call('articles.translate', { id })
+    const article = await client.call('articles.translate', { id, rest: isRest || undefined })
     queries.setQueryData(['articles.get', { id }], article)
     // The article shows it a moment later, and until then nothing may be missing.
     end = { text: article.change?.content ?? '' }
   } catch (error) {
     await seen()
-    // The AI of a phone stops when someone leaves the app, and so may a connection. That is no reason to give up.
-    end = wasHidden
-      ? { text: textOf(id), isPaused: true }
-      : { text: textOf(id), problem: messageOf(error) }
+    const text = comingOf(id)?.text ?? ''
+    end = isPassing(error, wasHidden)
+      ? { text, isRest, isPaused: true }
+      : { text, isRest, problem: messageOf(error) }
   } finally {
     stop()
     document.removeEventListener('visibilitychange', onHide)
@@ -71,8 +95,15 @@ async function translate(client: Client, id: string): Promise<void> {
   remember(id, open === id ? end : undefined)
 }
 
+/** Someone wanted the whole article. When its teaser is translated, the rest follows below that. */
+export async function translateRest(client: Client, id: string): Promise<void> {
+  await running.get(id)
+  if (open === id && articleOf(id)?.change?.isTranslation) await translate(client, id, true)
+}
+
 export interface Translation extends Coming {
-  language: string
+  /** Nothing when only the rest is missing. */
+  language?: string
   tryAgain: () => void
 }
 
@@ -84,27 +115,42 @@ export function useTranslation(article: Article, isReady: boolean): Translation 
   const client = useClient()
   const { id, translateInto: language } = article
   const now = coming.use().get(id)
-  const isDue = Boolean(language) && isReady && (!now || now.isPaused)
-  const isDone = !language && Boolean(now)
+  const isRest = Boolean(now?.isRest)
+  const isDue = (Boolean(language) || isRest) && isReady && (!now || Boolean(now.isPaused))
+  const isDone = !language && !isRest && Boolean(now)
   useEffect(() => {
     open = id
+    // Back again: the engine may have been told to stop.
+    if (comingOf(id)?.isRunning) client.call('articles.translate', { id }).catch(() => {})
     return () => {
       if (open === id) open = undefined
+      if (comingOf(id)?.isRunning) client.call('articles.leave', { id }).catch(() => {})
+      else remember(id)
     }
-  }, [id])
+  }, [id, client])
   useEffect(() => {
     if (isDone) remember(id)
     if (!isDue) return
-    const timer = setTimeout(() => void translate(client, id), glance)
-    return () => clearTimeout(timer)
-  }, [isDue, isDone, client, id])
-  if (!language) return undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // An article in a tab behind this one is not open yet.
+    const look = () => {
+      clearTimeout(timer)
+      if (!document.hidden) timer = setTimeout(() => void translate(client, id, isRest), glance)
+    }
+    look()
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [isDue, isDone, isRest, client, id])
+  if (!language && !isRest) return undefined
   // A new title moves everything below it, so it comes first.
   const isTitled = !now?.title || now.title === article.change?.title
   return {
     ...now,
     text: (isTitled && now?.text) || '',
     language,
-    tryAgain: () => void translate(client, id),
+    tryAgain: () => void translate(client, id, isRest),
   }
 }

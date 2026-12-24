@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isTranslation } from '../ai/rewrite.ts'
 import { translationFor } from '../ai/translate.ts'
 import { extractArticle } from '../content/extract.ts'
 import { toHtml } from '../content/html.ts'
@@ -66,6 +67,8 @@ export interface AiChange {
   prompt: string
   contentModel: string | null
   contentPrompt: string | null
+  /** It says the same as the article in another language. */
+  isTranslation: boolean
   hidden: boolean
   createdAt: number
 }
@@ -367,7 +370,7 @@ const get = command({
 })
 
 async function changeOf(db: Db, userId: string, id: string): Promise<AiChange | undefined> {
-  const row = await first<Omit<AiChange, 'hidden'> & { hidden: number }>(
+  const row = await first<Omit<AiChange, 'hidden' | 'isTranslation'> & { hidden: number }>(
     db,
     `SELECT t.title, t.excerpt, t.content, a.title AS originalTitle, a.excerpt AS originalExcerpt, t.reason, t.model, t.prompt,
       t.content_model AS contentModel, t.content_prompt AS contentPrompt, t.hidden, t.created_at AS createdAt
@@ -375,7 +378,11 @@ async function changeOf(db: Db, userId: string, id: string): Promise<AiChange | 
     [userId, id],
   )
   if (!row || (row.title === null && row.excerpt === null && row.content === null)) return undefined
-  return { ...row, hidden: row.hidden === 1 }
+  return {
+    ...row,
+    hidden: row.hidden === 1,
+    isTranslation: isTranslation(row.contentPrompt),
+  }
 }
 
 const showOriginal = command({
@@ -429,7 +436,7 @@ const loadFull = command({
             params: [article.feedId],
           },
         ])
-      return { ...article, minutes: readingMinutes(article.words), more: 'no' }
+      return { ...(await get.run(context, { id })), more: 'no' }
     }
     await context.db.batch([
       {
@@ -438,20 +445,8 @@ const loadFull = command({
       },
       { sql: 'UPDATE feeds SET without_more = 0 WHERE id = ?', params: [article.feedId] },
     ])
-    const html = toHtml(
-      parseContent(full.html, article.url, (url) => mayShow(url, feed?.url ?? '', context.host)),
-    )
-    return {
-      ...article,
-      content: html,
-      teaser: article.teaser ?? article.content,
-      words: full.words,
-      minutes: readingMinutes(full.words),
-      full: true,
-      more: 'no',
-      // More text tells its language better, and some feeds send none at all.
-      translateInto: (await translationFor(context, id))?.language,
-    }
+    // While the website was asked, a translation may have come.
+    return get.run(context, { id })
   },
 })
 

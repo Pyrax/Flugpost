@@ -139,11 +139,16 @@ export async function compare(id: string, isWanted: boolean): Promise<void> {
 export function ArticleText({
   article,
   coming,
+  end,
   children: content,
 }: {
   article: Article
-  /** A version that is still being written: what is there of it, and what to say below it. */
-  coming?: { text: string; note: ReactNode }
+  /**
+   * A version that is still being written: what is there of it, and what to show until its first paragraph comes.
+   */
+  coming?: { text: string; until?: ReactNode }
+  /** What follows below the AI version. */
+  end?: ReactNode
   /** The original. */
   children: ReactNode
 }) {
@@ -157,7 +162,7 @@ export function ArticleText({
     const original = change?.content ? parseContent(article.content, article.url) : []
     return { original, length: lengthChange(toText(original), change?.content ?? '') }
   }, [change?.content, article.content, article.url])
-  const text = change?.content ?? coming?.text
+  const text = coming?.text || (change?.content ?? coming?.text)
   if (text === undefined) return content
   const facts = change?.content ? `${change.contentModel}, ${length}` : undefined
   return (
@@ -184,8 +189,8 @@ export function ArticleText({
       {version === 'original' && content}
       {version === 'ai' && (
         <div className={wasComing ? 'coming' : 'appear'} data-version>
-          <AiText text={text} />
-          {!change?.content && coming?.note}
+          {text ? <AiText text={text} /> : coming?.until}
+          {end}
         </div>
       )}
       {version === 'compare' && change?.content && (
