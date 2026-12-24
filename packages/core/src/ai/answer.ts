@@ -59,9 +59,13 @@ export const estimate = (question: Question, text: string): Usage => ({
   output: Math.ceil(text.length / 4),
 })
 
+/** The apps know by the 402 that the settings of AI help, and offer them. */
+export const inSettings = (text: string) => new UserError(text, 402)
+
 const noCredit = 'There is no credit left at the AI service.'
 const needsPlan = 'This model needs a paid plan at the AI service. Choose another one.'
 const spent = 'A spending limit at the AI service is reached. You can raise it there.'
+const tooMany = 'The AI service is busy or its free limit is reached. Try again later.'
 
 /** The same number has several meanings, so the words of the service decide. The first line that fits counts. */
 const meanings: [status: number[], words: RegExp, text: string][] = [
@@ -95,7 +99,7 @@ const meanings: [status: number[], words: RegExp, text: string][] = [
   [[401, 403], /^/, 'The AI service did not accept the key.'],
   [[402], /^/, noCredit],
   [[404], /^/, 'The AI service does not know this model or address.'],
-  [[429], /^/, 'The AI service is busy or its free limit is reached. Try again later.'],
+  [[429], /^/, tooMany],
 ]
 
 /** The connection is the problem and not the question, so the same one may work a moment later. */
@@ -115,7 +119,8 @@ export async function send({ host }: System, url: string, init: RequestInit): Pr
 /** Tells in words what a refusal means. */
 export function problemOf(status: number, detail: string): UserError {
   const known = meanings.find(([codes, words]) => codes.includes(status) && words.test(detail))
-  if (known) return new UserError(known[2])
+  // Another key or model helps against all of them but one.
+  if (known) return known[2] === tooMany ? new UserError(tooMany) : inSettings(known[2])
   if (status >= 500)
     return new UserError('The AI service has a problem right now. Try again later.')
   return new UserError(

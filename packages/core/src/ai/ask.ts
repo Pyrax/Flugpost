@@ -1,6 +1,6 @@
 import { type System, UserError } from '../context.ts'
 import { inShort } from './about.ts'
-import { type Answer, estimate, noAi, type Question } from './answer.ts'
+import { type Answer, estimate, inSettings, noAi, type Question } from './answer.ts'
 import { askClaude } from './anthropic.ts'
 import { type AiRole, type Model, modelFor } from './connections.ts'
 import { askDevice, isSmall, problemOfDevice } from './device.ts'
@@ -65,7 +65,7 @@ export async function askFor(
   question: Question,
 ): Promise<Answer & { model: string; shared: boolean }> {
   const target = await modelFor(system, userId, role)
-  if (!target) throw new UserError(noAi)
+  if (!target) throw inSettings(noAi)
   await needBudget(system, userId, target)
   const count = (usage: Usage) =>
     system.db.batch([usageStatement(userId, target, purpose, usage, system.now())])
