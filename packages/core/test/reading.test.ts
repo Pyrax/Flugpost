@@ -440,6 +440,31 @@ test('asks every minute what to look up without going through all articles', asy
   )
 })
 
+test('does not tell afterwards what came while notifications were off', async () => {
+  const { client, engine, pages: web, pass } = await setup({ [alpha]: rss('Alpha', []) })
+  await client.call('feeds.add', { url: alpha })
+  const titles: string[] = []
+  const goOn = async (enabled: boolean, title: string) => {
+    await client.call('settings.update', { notifications: { enabled, quiet: false } })
+    await engine.tick()
+    titles.push(title)
+    web[alpha] = rss(
+      'Alpha',
+      titles.map((name) => ({ title: name })),
+    )
+    pass(24 * 60)
+    await engine.tick()
+  }
+  await goOn(true, 'One')
+  await goOn(false, 'Two')
+  await goOn(true, 'Three')
+  const news = await client.call('notices.list', {})
+  expect(news.filter(({ kind }) => kind === 'news').map(({ body }) => body)).toEqual([
+    'Three (Alpha)',
+    'One (Alpha)',
+  ])
+})
+
 test('a feed from the web cannot make the app open addresses at home', async () => {
   for (const url of [
     'http://localhost:4400/',
