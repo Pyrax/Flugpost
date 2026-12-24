@@ -31,7 +31,7 @@ export function Meta({
       <span>
         {alert && <span className="alert">{t('Alert')}</span>}
         {outlet && (
-          <span className="truncate">
+          <span className="truncate" dir="auto">
             {outlet}
             {time && ', '}
           </span>

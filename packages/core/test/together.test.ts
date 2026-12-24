@@ -132,11 +132,11 @@ test('an export brings back what was removed after it', async () => {
   await client.call('feeds.remove', { id })
   pass(1)
 
-  expect(await client.call('data.import', { data })).toEqual({ feeds: 1, bookmarks: 1 })
+  expect(await client.call('data.import', { data })).toEqual({ feeds: 1, bookmarks: 1, rules: 0 })
   expect((await client.call('feeds.list', {})).feeds).toHaveLength(1)
   const read = async (id: string) => (await client.call('articles.get', { id })).noteText
   expect([await read(one), await read(two)]).toEqual(['Mine', 'Written later'])
-  expect(await client.call('data.import', { data })).toEqual({ feeds: 0, bookmarks: 0 })
+  expect(await client.call('data.import', { data })).toEqual({ feeds: 0, bookmarks: 0, rules: 0 })
 })
 
 test('bookmarks keep their mark and their whole text on another server', async () => {
@@ -158,7 +158,11 @@ test('bookmarks keep their mark and their whole text on another server', async (
   const data = await old.client.call('data.export', {})
 
   const next = await setup({ ...teaser })
-  expect(await next.client.call('data.import', { data })).toEqual({ feeds: 1, bookmarks: 2 })
+  expect(await next.client.call('data.import', { data })).toEqual({
+    feeds: 1,
+    bookmarks: 2,
+    rules: 1,
+  })
   next.pass(5)
   await next.engine.tick()
   const { articles } = await next.client.call('articles.list', { view: 'bookmarks' })

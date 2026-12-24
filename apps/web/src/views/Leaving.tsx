@@ -4,6 +4,7 @@ import { useRefresh } from '@flugpost/app/lists'
 import type { Feed } from '@flugpost/core'
 import { CircleAlert, Ellipsis, ExternalLink, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
+import { leavePage } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import { Button, Dialog, Field, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
@@ -31,12 +32,14 @@ export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
             plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')}
         </span>
       </p>
-      <Button small onClick={() => setOpen(true)}>
-        {t(gone > 0 ? 'Clean up' : 'Show them')}
-      </Button>
-      <Button small onClick={() => void refresh()}>
-        {t('Try again')}
-      </Button>
+      <div className="flex gap-2">
+        <Button small onClick={() => setOpen(true)}>
+          {t(gone > 0 ? 'Clean up' : 'Show them')}
+        </Button>
+        <Button small onClick={() => void refresh()}>
+          {t('Try again')}
+        </Button>
+      </div>
       {isOpen && <CleanUp feeds={feeds} onClose={() => setOpen(false)} />}
     </div>
   )
@@ -64,7 +67,7 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
     const free = list.filter(({ groupId }) => !groupId)
     return (
       list.length > 0 && (
-        <fieldset>
+        <fieldset className="min-w-0">
           <legend className="sr-only">{title}</legend>
           <label className="flex items-start gap-3 border-line border-b pb-2">
             <input
@@ -119,7 +122,7 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
           'A feed that is set aside is no longer checked, and waits below your feeds until you find its new address. Bookmarks and notes stay either way.',
         )}
       </p>
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="dialog-end flex-wrap items-center gap-2">
         <span className="me-auto text-muted text-sm">{t('{n} chosen', { n: picked.length })}</span>
         <Button disabled={picked.length === 0} onClick={() => leave(remove)}>
           {t('Unsubscribe')}
@@ -172,7 +175,10 @@ export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Fe
 
 /** Looks for the feed on its own, and takes an address that someone found elsewhere. */
 export function NewAddress({ feed, onClose }: { feed: Feed; onClose: () => void }) {
-  const { found, busy, bringBack, use } = useNewAddress(feed, onClose)
+  const { found, busy, bringBack, use } = useNewAddress(feed, (moved) => {
+    onClose()
+    if (moved) leavePage(feed.id, moved.id)
+  })
   const [url, setUrl] = useState('')
   const website = feed.siteUrl ?? new URL('/', feed.url).href
   return (

@@ -1,5 +1,5 @@
-import { plural, t } from '@flugpost/app/language'
-import { refreshing, useRefresh } from '@flugpost/app/lists'
+import { t } from '@flugpost/app/language'
+import { newerLabel, refreshing, useRefresh } from '@flugpost/app/lists'
 import { ArrowUp, RefreshCw } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { navigate, useRoute } from '../app/router.ts'
@@ -96,6 +96,6 @@ export const Newer = ({ count, onShow }: { count: number; onShow: () => void }) 
       onClick={onShow}
     >
       <ArrowUp className="size-4" />
-      {plural(count, '{n} new article', '{n} new articles')}
+      {newerLabel(count)}
     </button>
   )

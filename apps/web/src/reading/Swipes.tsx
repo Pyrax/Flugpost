@@ -55,6 +55,7 @@ export function Swipes() {
     }
     const clear = () => {
       clearTimeout(timer)
+      timer = undefined
       row?.style.removeProperty('transition')
       row?.style.removeProperty('transform')
       row = null
@@ -98,10 +99,7 @@ export function Swipes() {
         knowsSwipes.set(true)
       }
       move(0, true)
-      timer = setTimeout(() => {
-        clear()
-        timer = undefined
-      }, back)
+      timer = setTimeout(clear, back)
     }
     const listeners = new AbortController()
     const { signal } = listeners

@@ -93,14 +93,17 @@ test('shows a name wherever a change has an id', () => {
   ])
   expect(
     said('rules.save', { id: 'r', kind: 'mute' }, { before: { id: 'r', kind: 'alert' } }),
-  ).toEqual(['Change the rule “Flaws”', 'What to do: Alert you → Hide the articles'])
+  ).toEqual(['Change the alert “Flaws”', 'What to do: Alert you → Hide the articles'])
   expect(
     said(
       'rules.save',
       { id: 'r', spec: { folders: [] } },
-      { before: { id: 'r', spec: { folders: ['f'], feeds: [] } } },
+      { before: { id: 'r', kind: 'mute', spec: { folders: ['f'], feeds: [] } } },
     ),
-  ).toEqual(['Change the rule “Flaws”', 'Where: Tech → In every feed'])
+  ).toEqual(['Change the filter “Flaws”', 'Where: Tech → In every feed'])
+  expect(said('rules.remove', { id: 'r' }, { before: { kind: 'alert' } })).toEqual([
+    'Delete the alert “Flaws”',
+  ])
   expect(said('articles.markAllRead', { folderId: 'f', olderThan: 7 })).toEqual([
     'Mark all of these as read',
     'Folder: Tech',

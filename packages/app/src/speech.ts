@@ -91,8 +91,9 @@ export function sayInParts(
 export function listen(
   { place, title, text }: Pick<Reading, 'place' | 'title'> & { text: string },
   lang?: string,
+  spokenTitle = title,
 ) {
-  const parts = [title, ...split(text)]
+  const parts = [spokenTitle, ...split(text)]
   speech.set({ place, title, lang: guessLanguage(text) ?? lang, parts, at: 0, isPaused: false })
   speak()
 }
@@ -152,8 +153,16 @@ export async function listenToArticle(article: Article): Promise<void> {
   const isAi = Boolean(change?.content) && !isOriginal(id)
   const shown = change?.content ? inVersion(article, !isAi) : article
   const { textOfHtml, textOfMarkdown } = await import('./texts.ts')
-  const text = isAi ? textOfMarkdown(change?.content ?? '') : textOfHtml(content)
-  listen({ place: { article: id }, title: shown.title, text: text || shown.excerpt }, langOf(shown))
+  const { title, excerpt } = shown
+  const text = (isAi ? textOfMarkdown(change?.content ?? '') : textOfHtml(content)) || excerpt
+  // One voice reads all of it, and could not say a title that AI wrote in another language.
+  const isOther = !isAi && change && (guessLanguage(title) ?? '') !== guessLanguage(text)
+  listen(
+    { place: { article: id }, title, text },
+    // A translation is in the language of the person, as is the usual voice.
+    isAi && change?.isTranslation ? undefined : langOf(shown),
+    isOther ? change.originalTitle : title,
+  )
 }
 
 export async function listenToMarkdown(place: Route, title: string, markdown: string) {

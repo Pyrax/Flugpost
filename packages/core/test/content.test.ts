@@ -139,6 +139,16 @@ test('keeps the size of pictures, so that their place is there before they are',
   ])
 })
 
+test('goes on counting where a list goes on below a picture', () => {
+  const nodes = parseContent(
+    '<ol><li>Peel</li></ol><hr><ol start="2"><li>Cut</li><li>Fry</li></ol>',
+  )
+  expect(toHtml(nodes)).toContain('<ol start="2"><li>Cut</li>')
+  const markdown = '1. Peel\n\n---\n\n2. Cut\n3. Fry'
+  expect(toMarkdown(nodes)).toBe(markdown)
+  expect(toMarkdown(fromMarkdown(markdown))).toBe(markdown)
+})
+
 test('goes on where a teaser stopped, or keeps a summary above the article', () => {
   const read = (html: string) => parseContent(html, 'https://a.example/')
   const whole = read(

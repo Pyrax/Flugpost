@@ -13,7 +13,7 @@ import { AiText } from '../app/late.tsx'
 import { navigate, pathOf } from '../app/router.ts'
 import { Meta, Row } from '../reading/Row.tsx'
 import { SwipeHint } from '../reading/Swipes.tsx'
-import { cx, Photo } from '../ui/index.tsx'
+import { cx, Photo, Problem } from '../ui/index.tsx'
 import { FoldersHere } from './FoldersHere.tsx'
 
 export const storyPath = (article: ArticleRow) => pathOf({ view: 'home', article: article.id })
@@ -173,17 +173,18 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
   const { hasMore, loadMore } = home
   const more = useRef(loadMore)
   more.current = loadMore
+  // biome-ignore lint/correctness/useExhaustiveDependencies: whoever is at the end again already gets the next ones too
   useEffect(() => {
     if (!hasMore || !end.current) return
     const observer = new IntersectionObserver(
-      ([entry]) => entry?.isIntersecting && more.current(),
+      (entries) => entries.at(-1)?.isIntersecting && more.current(),
       {
         rootMargin: '900px',
       },
     )
     observer.observe(end.current)
     return () => observer.disconnect()
-  }, [hasMore])
+  }, [hasMore, articles.length])
   if (articles.length === 0) return null
   let day = dayName(Date.now())
   // The new ones stand first. A list that begins with the oldest articles has no such place.
@@ -215,6 +216,7 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
           </Fragment>
         )
       })}
+      {home.problem && <Problem error={home.problem} retry={loadMore} />}
       <div ref={end} />
     </section>
   )
