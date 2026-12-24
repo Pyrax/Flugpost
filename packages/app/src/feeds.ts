@@ -79,6 +79,8 @@ function useFinder(
     setText(next: string) {
       setWords(next)
       setProblem('')
+      // What was found belongs to the words from before.
+      setFound(undefined)
     },
     busy: finding || (Boolean(busy) && !found),
     adding: busy,
