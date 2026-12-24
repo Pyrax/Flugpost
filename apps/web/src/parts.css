@@ -106,6 +106,13 @@
 .appear {
   animation: appear 300ms;
 }
+/* A text that is still being written gets one paragraph after the other. */
+.coming .prose > * {
+  animation: appear 300ms;
+}
+.coming .prose:not(:empty) + * {
+  margin-top: 1.25rem;
+}
 /* Its button keeps its width when the word changes. */
 .tool-label {
   display: inline-grid;

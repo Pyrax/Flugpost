@@ -159,14 +159,16 @@ export function useAiChoices() {
   const usual = (value: string) => t('As usual ({value})', { value: value.toLowerCase() })
   const titles = choices.titles()
   const usualTitles = new Map(titles).get(settings.ai.titles) ?? ''
+  const yesOrNo = (isUsual: boolean): [string, string][] => [
+    ['', usual(isUsual ? t('Yes') : t('No'))],
+    ['yes', t('Yes')],
+    ['no', t('No')],
+  ]
   return {
     language: settings.ai.language,
     titles: [['', usual(usualTitles)], ...titles] as [string, string][],
-    summaries: [
-      ['', usual(settings.ai.summaries ? t('Yes') : t('No'))],
-      ['yes', t('Yes')],
-      ['no', t('No')],
-    ] as [string, string][],
+    summaries: yesOrNo(settings.ai.summaries),
+    articles: yesOrNo(settings.ai.articles),
   }
 }
 

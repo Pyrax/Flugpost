@@ -305,6 +305,10 @@ textarea.input {
 .segment:hover {
   color: var(--ink);
 }
+.segment:has(:disabled) {
+  opacity: 0.55;
+  pointer-events: none;
+}
 .segment:has(:checked) {
   background: var(--accent);
   color: var(--on-accent);

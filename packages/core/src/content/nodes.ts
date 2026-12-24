@@ -15,6 +15,8 @@ export interface Element {
   alt?: string
   title?: string
   lang?: string
+  /** The number of the first item, where a list goes on. */
+  start?: number
   /** The size of a picture, so that its place is kept free before it has loaded. */
   width?: string
   height?: string

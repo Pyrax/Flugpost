@@ -24,7 +24,7 @@ const render = (nodes: Node[], options: Options): ReactNode =>
   ))
 
 function renderElement(element: Element, options: Options): ReactNode {
-  const { tag, children, href, src, alt, title, lang, width, height } = element
+  const { tag, children, href, src, alt, title, lang, start, width, height } = element
   const inside = render(children, options)
   switch (tag) {
     case 'a': {
@@ -59,6 +59,12 @@ function renderElement(element: Element, options: Options): ReactNode {
       return <br />
     case 'hr':
       return <hr />
+    case 'ol':
+      return (
+        <ol lang={lang} start={start}>
+          {inside}
+        </ol>
+      )
     case 'table':
       return (
         <table>
@@ -95,6 +101,21 @@ export const Content = memo(function Content({ nodes, lang }: { nodes: Node[]; l
     </div>
   )
 })
+
+/** Only the words of a text, without its pictures and links. */
+export const Words = ({
+  nodes,
+  lang,
+  small,
+}: {
+  nodes: Node[]
+  lang?: string
+  small?: boolean
+}) => (
+  <div className={small ? 'prose prose-small' : 'prose'} lang={lang} dir="auto">
+    {render(nodes, { trusted: false })}
+  </div>
+)
 
 /** Always the same list, so that a text without sources is read only once. */
 const none: Source[] = []

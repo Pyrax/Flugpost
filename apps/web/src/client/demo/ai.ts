@@ -1,7 +1,7 @@
 import type { Host } from '@flugpost/core'
 import { feedId } from '@flugpost/core/feed/parse'
 import { wait } from '../../app/wait.ts'
-import { demoBriefing, demoComparisons, demoSummary } from './content.ts'
+import { demoBriefing, demoComparisons, demoRewrites, demoSummary } from './content.ts'
 
 type Message = {
   role: string
@@ -124,6 +124,12 @@ function talk(messages: Message[]): { text?: string; run?: Topic['run'] } {
   return { text: typeof text === 'string' ? text : text(last?.content ?? '') }
 }
 
+/** For one article, the demo shows what an AI could make of it. */
+const rewriteOf = (system: string, user: string) => {
+  const known = demoRewrites.find(({ title }) => user.startsWith(title))
+  return /main points/.test(system) ? known?.points : known?.shorter
+}
+
 /** Stands in for an AI service, so the demo can show those parts without sending anything anywhere. */
 export const demoAi: Host['fetch'] = async (url, init) => {
   if (url.endsWith('/models'))
@@ -141,6 +147,8 @@ export const demoAi: Host['fetch'] = async (url, init) => {
   else if (system.includes('You prepare news')) text = '[]'
   else if (system.includes('You brief')) text = cite(demoBriefing, user)
   else if (system.includes('You write a news summary')) text = cite(demoSummary, user)
+  else if (/main points|third of its length/.test(system) && rewriteOf(system, user))
+    text = JSON.stringify({ text: rewriteOf(system, user) })
   else if (/main points/.test(system))
     text = JSON.stringify({
       text: 'The demo has no real AI, so this text is always the same.\n\n- In the full app, the main points of the article appear here.\n- The original stays one click away.\n- "Compare" shows what was changed.',

@@ -89,6 +89,11 @@ export type EngineEvent =
   | { type: 'changed'; topics: Topic[]; userId?: string }
   /** The next words of an answer. One without words says that the answer begins. */
   | { type: 'chat'; chatId: string; messageId: string; text: string; userId: string }
+  /**
+   * The paragraphs of a translation that are finished so far, all of them each time. A new title stands above them, so
+   * it has to be on the screen first.
+   */
+  | { type: 'translation'; articleId: string; title?: string; text: string; userId: string }
   /** How many feeds were visited, while someone waits for all of them. */
   | { type: 'refresh'; done: number; total: number; userId: string }
 
