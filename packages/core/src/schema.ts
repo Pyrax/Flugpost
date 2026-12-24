@@ -102,6 +102,8 @@ const migrations: string[][] = [
     'CREATE INDEX articles_by_date ON articles (published_at DESC, id, feed_id)',
     'UPDATE marks SET muted = 0 WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL',
   ],
+  // The feed changed an article after its whole text was loaded.
+  ['ALTER TABLE articles ADD COLUMN full_outdated INTEGER NOT NULL DEFAULT 0'],
 ]
 
 export async function migrate(db: Db): Promise<void> {

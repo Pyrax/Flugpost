@@ -468,3 +468,29 @@ test('lists what was saved lately, and understands words in a search', async () 
   await client.call('feeds.remove', { id })
   expect(await list({ savedSince: since })).toEqual(['openssh news'])
 })
+
+test('keeps the whole text of an article when its feed changes and the website is gone', async () => {
+  const link = 'https://site.example/One'
+  const whole = (text: string) =>
+    `<html><body><article>${[1, 2, 3].map((part) => `<p>${text}, part ${part}. ${`It goes on with ${part} more words, as articles do. `.repeat(6)}</p>`).join('')}</article></body></html>`
+  const { client, engine, pages, pass } = await setup({
+    [alpha]: rss('Alpha', [{ title: 'One', text: 'Points: 1' }]),
+    [link]: whole('First version'),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const [{ id } = { id: '' }] = (await client.call('articles.list', {})).articles
+  await client.call('articles.loadFull', { id })
+
+  pages[alpha] = rss('Alpha', [{ title: 'One', text: 'Points: 2' }])
+  delete pages[link]
+  pass(24 * 60)
+  await engine.tick()
+  const later = await client.call('articles.get', { id })
+  expect(later).toMatchObject({ full: false, excerpt: 'Points: 2' })
+  expect(later.content).toContain('First version')
+
+  // The website is asked again and wins as soon as it answers.
+  pages[link] = whole('Second version')
+  expect((await client.call('articles.loadFull', { id })).content).toContain('Second version')
+  expect((await client.call('articles.get', { id })).full).toBe(true)
+})

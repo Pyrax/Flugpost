@@ -1,10 +1,25 @@
 import { complete } from '../address.ts'
+import { escapeText } from '../content/markdown.ts'
 import { type Context, UserError } from '../context.ts'
 import type { HttpResponse } from '../http.ts'
 import { asHtml, asText } from './formats.ts'
 import type { Item, Request } from './types.ts'
 
 /** Sends one request and turns refusals into sentences. */
+/** Returns every answer, also a refusal. The person typed this address, so it may be at home. */
+export async function ask(
+  { http }: Pick<Context, 'http'>,
+  url: string,
+  options: Parameters<Context['http']>[1] = {},
+): Promise<HttpResponse> {
+  try {
+    return await http(url, { ...options, own: true })
+  } catch (error) {
+    if (error instanceof UserError) throw error
+    throw new UserError(`${new URL(url).host} could not be reached.`)
+  }
+}
+
 export async function request(
   { http }: Context,
   url: string,
@@ -12,19 +27,11 @@ export async function request(
 ): Promise<HttpResponse> {
   const type =
     json !== undefined ? 'application/json' : form ? 'application/x-www-form-urlencoded' : undefined
-  let response: HttpResponse
-  try {
-    response = await http(url, {
-      method,
-      // The person typed this address, so it may be at home.
-      own: true,
-      headers: { ...(type ? { 'Content-Type': type } : {}), ...headers },
-      body: json !== undefined ? JSON.stringify(json) : form ? formOf(form) : body,
-    })
-  } catch (error) {
-    if (error instanceof UserError) throw error
-    throw new UserError(`${new URL(url).host} could not be reached.`)
-  }
+  const response = await ask({ http }, url, {
+    method,
+    headers: { ...(type ? { 'Content-Type': type } : {}), ...headers },
+    body: json !== undefined ? JSON.stringify(json) : form ? formOf(form) : body,
+  })
   const { host } = new URL(url)
   // A page that answers instead of the service, such as a sign-in, looks like a success. Scripts of Google really do this.
   if (response.turnedToGet && !/\.googleusercontent\.com$/.test(new URL(response.url).hostname))
@@ -113,11 +120,14 @@ export const cut = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length - 1).trimEnd()}…` : text
 
 /** The note comes first, because it is what the person thought. */
-export const withNote = (item: Item) => [item.note, item.text].filter(Boolean).join('\n\n')
+export const withNote = (item: Item) => [item.note, item.text, item.ai].filter(Boolean).join('\n\n')
 
 /** The same for a message, which also has to say where an article comes from. Alerts say it in their text already. */
 export const said = (item: Item) =>
-  [item.note, [item.kind === 'article' && item.outlet, item.text].filter(Boolean).join('\n')]
+  [
+    item.note,
+    [item.kind === 'article' && item.outlet, item.ai, item.text].filter(Boolean).join('\n'),
+  ]
     .filter(Boolean)
     .join('\n\n')
 
@@ -173,6 +183,7 @@ export const asMarkdown = (item: Item) =>
   [
     item.url &&
       `[${item.outlet || new URL(item.url).host}](${/[()\s]/.test(item.url) ? `<${item.url}>` : item.url})`,
+    item.kind !== 'summary' && item.ai && escapeText(item.ai),
     item.note && `> ${item.note.replace(/\n/g, '\n> ')}`,
     item.markdown || item.text,
   ]

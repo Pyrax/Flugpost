@@ -88,6 +88,9 @@ export function longTime(time: number, now = Date.now()): string {
   return writer.date('long', time)
 }
 
+/** 12 Dec */
+export const shortDate = (time: number) => writer.date('day', time)
+
 export const fullDate = (time: number) => writer.date('date', time)
 
 /** The heading above a group of rows. */

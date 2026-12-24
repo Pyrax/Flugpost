@@ -1,4 +1,4 @@
-import type { Service } from '@flugpost/app/connections'
+import { type Service, useNewsTakers } from '@flugpost/app/connections'
 import { useData } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
 import { choices, useSettings } from '@flugpost/app/settings'
@@ -16,6 +16,7 @@ type Channel = Settings['notifications']['channels'][number]
 
 export function Notifications() {
   const { settings, set } = useSettings()
+  const takers = useNewsTakers()
   if (!settings) return null
   const { notifications } = settings
   const change = (patch: Partial<Settings['notifications']>) => void set({ notifications: patch })
@@ -41,7 +42,8 @@ export function Notifications() {
             if (enabled && has('app')) void askToNotify()
           }}
         />
-        {notifications.enabled ? (
+        {takers ? <text className="text-muted text-sm leading-snug">{takers}</text> : null}
+        {notifications.enabled || takers ? (
           <>
             <Choice
               title={t('At most')}

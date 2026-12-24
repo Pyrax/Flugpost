@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { command, UserError } from '../context.ts'
+import { type Context, command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { newId } from '../id.ts'
 import { applyMutes, tryRule } from '../muting.ts'
@@ -14,26 +14,16 @@ import {
   writeValue,
 } from '../settings.ts'
 import { snapshotSchema, takeSnapshot } from '../sync.ts'
+import { sinceOf, type Visit, visitKey } from '../visit.ts'
 
 const day = 86_400_000
-const visitGap = 30 * 60_000
-
-/** After a break, the last visit is the one before the break, also before this one was recorded. */
-const sinceOf = ({ since, last }: Visit, now: number) => (now - last > visitGap ? last : since)
-
-interface Visit {
-  /** End of the visit before this one. Articles after it are new. The first visit has none before it. */
-  since?: number
-  last: number
-}
-
 const home = command({
   summary:
     'Overview: unread count, what is new since the last visit and the stories most outlets report on',
   effect: 'read',
   input: z.object({}),
   async run({ db, userId, now }) {
-    const visit = await readValue<Visit>(db, userId, 'device:visit')
+    const visit = await readValue<Visit>(db, userId, visitKey)
     const before = visit && sinceOf(visit, now())
     const since = before ?? now() - day
     const mine = `FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
@@ -74,9 +64,9 @@ const visit = command({
   input: z.object({}),
   async run({ db, userId, now }) {
     const time = now()
-    const current = await readValue<Visit>(db, userId, 'device:visit')
+    const current = await readValue<Visit>(db, userId, visitKey)
     const next: Visit = { since: current && sinceOf(current, time), last: time }
-    const { sql, params } = writeValue(userId, 'device:visit', next, time)
+    const { sql, params } = writeValue(userId, visitKey, next, time)
     await db.run(sql, params)
     return { since: next.since }
   },
@@ -296,19 +286,27 @@ const exportData = command({
   run: ({ db, userId, now }) => takeSnapshot(db, userId, now(), 3650),
 })
 
+const countKept = async ({ db, userId }: Context) =>
+  (await first<{ feeds: number; bookmarks: number }>(
+    db,
+    `SELECT (SELECT count(*) FROM subscriptions WHERE user_id = ? AND deleted = 0) AS feeds,
+      (SELECT count(*) FROM marks WHERE user_id = ? AND bookmarked_at IS NOT NULL) AS bookmarks`,
+    [userId, userId],
+  )) ?? { feeds: 0, bookmarks: 0 }
+
 const importData = command({
-  summary: 'Import a file made by the export. Newer entries win, nothing is deleted.',
+  summary:
+    'Import a file made by the export. Newer entries win, nothing is deleted, and what was removed since then comes back. Returns how many feeds and bookmarks came along.',
   effect: 'danger',
   access: 'person',
   input: z.object({ data: z.unknown() }),
   async run(context, { data }) {
     const snapshot = snapshotSchema.safeParse(data)
     if (!snapshot.success) throw new UserError('This is not a Flugpost export.')
-    await bringIn(context, snapshot.data)
-    return {
-      feeds: snapshot.data.feeds.filter((feed) => !feed.deleted).length,
-      bookmarks: snapshot.data.bookmarks.length,
-    }
+    const before = await countKept(context)
+    await bringIn(context, snapshot.data, true)
+    const after = await countKept(context)
+    return { feeds: after.feeds - before.feeds, bookmarks: after.bookmarks - before.bookmarks }
   },
 })
 

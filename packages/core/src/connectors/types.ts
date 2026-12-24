@@ -11,6 +11,9 @@ export interface Item {
   text: string
   /** Everything there is, as Markdown without properties at the top. */
   markdown: string
+  /** Says what the AI wrote here, so that nobody takes its words for those of the outlet. */
+  ai?: string
+  originalTitle?: string
   tags: string[]
   /** What the person wrote about it. */
   note?: string

@@ -1,4 +1,5 @@
 import { queries, useClient, useData, useRun } from '@flugpost/app/data'
+import { imported } from '@flugpost/app/feeds'
 import { longTime, shortTime, t } from '@flugpost/app/language'
 import { about } from '@flugpost/app/settings'
 import { type PlaceKind, placeNames, syncPlaces, useDriveCode } from '@flugpost/app/sync'
@@ -706,7 +707,7 @@ export function Data() {
               const yes = await confirm({
                 title: t('Import this file?'),
                 text: t(
-                  'It is added to what is here. Where both know the same thing, the newer one wins.',
+                  'It is added to what is here, and what you removed since then comes back. Where both know the same thing, the newer one wins.',
                 ),
                 action: t('Import'),
               })
@@ -716,7 +717,7 @@ export function Data() {
                 data = JSON.parse(text)
               } catch {}
               const result = await run('data.import', { data })
-              if (result) toast(t('{feeds} feeds and {bookmarks} bookmarks imported', result))
+              if (result) toast(imported(result))
             }}
           >
             {t('Import')}

@@ -161,7 +161,7 @@ function Body({ article, list, hero: Hero }: { article: Article; list: Route; he
             </div>
           )
         )}
-        <ArticlePanels id={article.id} />
+        {!whole.loading && <ArticlePanels id={article.id} />}
         <Note article={article} />
         <footer className="mt-10 flex flex-wrap items-center gap-3 border-line border-t pt-5">
           {settings?.markdown.vault && (

@@ -117,6 +117,28 @@ test('a feed that was removed stays away, also when an old device comes back lat
   }
 })
 
+test('an export brings back what was removed after it', async () => {
+  const app = await setup(pages())
+  const { client, pass } = app
+  const { id } = await client.call('feeds.add', { url: feed })
+  const one = await bookmark(app, 'One')
+  const two = await bookmark(app, 'Two')
+  await client.call('articles.note', { id: one, text: 'Mine' })
+  const data = await client.call('data.export', {})
+  pass(1)
+  await client.call('articles.mark', { ids: [one], bookmarked: false })
+  await client.call('articles.note', { id: one, text: '' })
+  await client.call('articles.note', { id: two, text: 'Written later' })
+  await client.call('feeds.remove', { id })
+  pass(1)
+
+  expect(await client.call('data.import', { data })).toEqual({ feeds: 1, bookmarks: 1 })
+  expect((await client.call('feeds.list', {})).feeds).toHaveLength(1)
+  const read = async (id: string) => (await client.call('articles.get', { id })).noteText
+  expect([await read(one), await read(two)]).toEqual(['Mine', 'Written later'])
+  expect(await client.call('data.import', { data })).toEqual({ feeds: 0, bookmarks: 0 })
+})
+
 const bookmark = async ({ client }: Awaited<ReturnType<typeof setup>>, query: string) => {
   const [article] = (await client.call('articles.list', { query })).articles
   const id = article?.id ?? ''

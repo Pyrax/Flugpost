@@ -51,10 +51,11 @@ export async function announceNews(context: Context): Promise<void> {
     title: string
     excerpt: string
     outlet: string
+    isAi: number
     count: number
   }>(
     `SELECT coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
-      coalesce(s.title, f.title) AS outlet, count(*) OVER () AS count
+      coalesce(s.title, f.title) AS outlet, t.title IS NOT NULL AS isAi, count(*) OVER () AS count
       FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
       JOIN subscriptions s ON s.feed_id = a.feed_id AND s.user_id = ? AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
@@ -65,8 +66,11 @@ export async function announceNews(context: Context): Promise<void> {
   )
   const count = articles[0]?.count ?? 0
   if (count === 0) return
-  const lines = articles.map(({ title, excerpt, outlet }) =>
-    [`${title} (${outlet})`, notifications.detail === 'summaries' && excerpt.slice(0, 140)]
+  const lines = articles.map(({ title, excerpt, outlet, isAi }) =>
+    [
+      `${title} (${outlet}${isAi ? ', AI title' : ''})`,
+      notifications.detail === 'summaries' && excerpt.slice(0, 140),
+    ]
       .filter(Boolean)
       .join('\n'),
   )

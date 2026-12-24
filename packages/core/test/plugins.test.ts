@@ -207,8 +207,8 @@ test('plugins show what they promise', async () => {
 })
 
 test('news about the software someone uses', async () => {
-  const open = (text: string, chosen: object) =>
-    run('my-software', 'articlePanel', { article: { ...article, text } }, {}, {}, chosen)
+  const open = (text: string, chosen: object, title = article.title) =>
+    run('my-software', 'articlePanel', { article: { ...article, title, text } }, {}, {}, chosen)
   const kept = {
     sources: [
       {
@@ -218,6 +218,7 @@ test('news about the software someone uses', async () => {
           ['org.springframework.boot/spring-boot-starter-web', ['3.4.0'], ['Billing']],
           ['npm/request', ['2.88.2'], ['Shop']],
           ['next', ['16.0.1'], ['Shop']],
+          ['jackson', ['3.0'], ['Shop']],
         ],
       },
     ],
@@ -232,7 +233,10 @@ test('news about the software someone uses', async () => {
   expect(await open('A vulnerability in the request package.', { kept })).toContain('2.88.2')
   expect(await open('Next.js closes a vulnerability.', { kept })).toContain('next 16.0.1 in Shop')
   expect(await open('A vulnerability in Log4j.', { kept: { ...kept, hidden: ['log4j'] } })).toBe('')
-  expect(await open('The log4j statue in the park is made of wood.', { kept })).toBe('')
+  expect(await open('Is it time to leave?', { kept }, 'Life without Log4j')).toContain('2.14.1')
+  // Jackson is also a city.
+  expect(await open('Jackson greets the spring with music.', { kept }, 'A parade')).toBe('')
+  expect(await open('Jackson reads any object from a server.', { kept })).toContain('jackson 3.0')
   const typed = { kept: { typed: 'nginx 1.27\nMicrosoft Exchange' } }
   expect(await open('Microsoft Exchange has a new zero-day.', typed)).toContain(
     'Microsoft Exchange',

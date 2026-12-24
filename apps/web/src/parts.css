@@ -350,8 +350,9 @@ body:has(.chat-panel) .toasts {
   }
 }
 
+/* These name two classes, because the general rules in style.css come later. */
 @media (max-width: 1180px) {
-  .tree-toggle {
+  .icon-button.tree-toggle {
     display: none;
   }
 }
@@ -381,7 +382,7 @@ body:has(.chat-panel) .toasts {
   .hint-keys {
     display: none;
   }
-  .page-panel {
+  .panel.page-panel {
     margin-inline: calc(var(--gutter) * -1);
     border-radius: 0;
   }

@@ -1,4 +1,5 @@
 import type { Output } from '@flugpost/core'
+import { teaserWords } from '@flugpost/core/content/whole'
 import { useEffect, useState } from 'react'
 import { queries, useClient, useData, useMarks, useRun } from './data.ts'
 
@@ -42,7 +43,7 @@ export function useWholeArticle(article: Article) {
   const [loading, setLoading] = useState<string>()
 
   const { id, url } = article
-  const isTeaser = article.words < 120 && !article.full && Boolean(url)
+  const isTeaser = article.words < teaserWords && !article.full && Boolean(url)
   const always = feeds?.feeds.find((feed) => feed.id === article.feedId)?.options.fullText
   const wants =
     Boolean(settings && feeds && url && !article.full) &&
@@ -63,7 +64,7 @@ export function useWholeArticle(article: Article) {
     isTeaser,
     /** The website has been asked and has no more than the feed. */
     isRefused: refused.has(id),
-    loading: loading === id,
+    loading: loading === id || (wants && !refused.has(id)),
     async load() {
       setLoading(id)
       keep(await run('articles.loadFull', { id }))

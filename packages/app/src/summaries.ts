@@ -2,7 +2,7 @@ import type { Summary, SummaryKind } from '@flugpost/core'
 import { useState } from 'react'
 import { useRun } from './data.ts'
 import { play } from './feedback.ts'
-import { clock, fullDate, plural, shortTime, t } from './language.ts'
+import { clock, fullDate, plural, shortDate, t } from './language.ts'
 
 export const summaryNames: Record<SummaryKind, string> = {
   visit: 'Briefing',
@@ -26,16 +26,16 @@ function period({ kind, startsAt, endsAt }: Pick<Summary, 'kind' | 'startsAt' | 
   const days = (endsAt - startsAt) / 86_400_000
   return kind === 'day' || days <= 1.5
     ? fullDate(endsAt - 60_000)
-    : t('{from} to {to}', { from: shortTime(startsAt, 0), to: shortTime(endsAt - 60_000, 0) })
+    : t('{from} to {to}', { from: shortDate(startsAt), to: shortDate(endsAt - 60_000) })
 }
 
-/** What a summary is about, when, and how much went into it. A title that is only the date says enough about the time. */
+/** What a summary is about, when, and how much went into it. The title of a day or a week is its date already. */
 export function factsOf(summary: Summary): string[] {
   const when = period(summary)
   const plain = (text: string) => text.replace(/,/g, '')
   return [
     summary.topic ?? t(summaryNames[summary.kind]),
-    ...(plain(summary.title) === plain(when) ? [] : [when]),
+    ...(summary.kind === 'week' || plain(summary.title) === plain(when) ? [] : [when]),
     ...(summary.kind === 'day' ? [clock(summary.createdAt)] : []),
     plural(summary.articles, '{n} article', '{n} articles'),
   ]

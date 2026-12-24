@@ -22,8 +22,18 @@ const everyday = new Set(
   tools tree tslib type universal unique update uri url uuid values vary vault version void watch which window words
   vite wheel worker wrap wrappers yaml zone`.split(/\s+/),
 )
+/** People, places and things that also gave their name to software. They count in an article about technology. */
+const ambiguous = new Set(
+  `airflow ant apache arrow atlas avalon backbone bamboo beam black bolt bottle bower cassandra celery chai cobra
+  consul curator cypress dagger dart django druid echo elastic ember falcon flask flink flume gin grafana gravity guava
+  gulp hibernate hive hugo hudson ignite istio jackson jasmine jenkins jersey jest jetty joi julia kafka karma kibana
+  kong lombok lucene lumen mars maven mercury meteor mocha mongo mustache nomad oracle orion parcel pebble phoenix pig
+  pillow pino pixel poetry prism puma puppet python quartz rails ruby ruff rust sage salt scala sentry sharp shiro
+  sinatra spark sphinx spring storm struts superset swift tapestry tomcat tornado turbo twig velocity viper vulcan
+  yarn zephyr`.split(/\s+/),
+)
 const technical =
-  /CVE-\d|vulnerab|exploit|backdoor|malware|malicious|zero[- ]day|patch|update|release|version|package|librar|open[- ]source|maintainer|framework|schwachstelle|sicherheitslücke|lücke|angriff/i
+  /CVE-\d|vulnerab|exploit|backdoor|malware|malicious|hack|attack|breach|leak|flaw|\bbugs?\b|\bholes?\b|securi|zero[- ]day|patch|update|upgrade|release|version|package|librar|software|server|developer|program|open[- ]source|maintainer|framework|github|schwachstelle|sicherheit|lücke|angriff|angreif|entwickler/i
 const makesClear =
   /^(?:\d[\d.]*|v\d[\d.]*|package|packages|library|framework|module|crate|gem|paket|bibliothek)$/
 const urgent =
@@ -72,8 +82,11 @@ function watched() {
       for (let index = 0; index < Math.max(versions.length, places.length); index++)
         add(name, versions[index], places[index] ?? places[0])
   const always = new Set(flugpost.kept?.always)
-  for (const [id, entry] of list)
-    entry.isEveryday = !entry.typed && everyday.has(id) && !always.has(id)
+  for (const [id, entry] of list) {
+    const isChosen = entry.typed || always.has(id)
+    entry.isEveryday = !isChosen && everyday.has(id)
+    entry.isAmbiguous = !isChosen && ambiguous.has(id)
+  }
   for (const id of flugpost.kept?.hidden ?? []) list.delete(id)
   return list
 }
@@ -100,6 +113,12 @@ function matches(list, text) {
 
 const count = (number, word, words = `${word}s`) => `${number} ${number === 1 ? word : words}`
 const isAbout = (text) => technical.test(text)
+
+/** A clear name counts in every article, because "nothing found" must not be wrong here. */
+function softwareIn(list, text) {
+  const isTechnical = isAbout(text)
+  return matches(list, text).filter(({ isAmbiguous }) => isTechnical || !isAmbiguous)
+}
 
 /** Names, versions and the place they are used in, from CycloneDX, SPDX or a package.json. */
 function readFile(text, fileName) {
@@ -200,8 +219,7 @@ async function scan(list) {
       const { content } = await flugpost.call('articles.get', { id: article.id })
       text += content.replace(/<[^>]+>/g, ' ')
     }
-    if (!isAbout(text)) return
-    const found = matches(list, text)
+    const found = softwareIn(list, text)
     const inTitle = matches(list, article.title).length > 0
     if (found.length > 0) hits.push({ article, found, inTitle, isUrgent: urgent.test(text) })
   })
@@ -354,9 +372,7 @@ async function page(message = '') {
 flugpost.on('page', () => page())
 
 flugpost.on('articlePanel', ({ article }) => {
-  const text = `${article.title}\n${article.text}`
-  if (!isAbout(text)) return
-  const found = matches(watched(), text)
+  const found = softwareIn(watched(), `${article.title}\n${article.text}`)
   if (found.length === 0) return
   flugpost.show(html`${style}<h2>You use this software</h2>
     ${found.slice(0, 8).map(
@@ -369,7 +385,7 @@ flugpost.on('articlePanel', ({ article }) => {
 flugpost.on('newArticles', ({ articles }) => {
   const list = watched()
   for (const { title, excerpt } of articles) {
-    const [first] = matches(list, `${title}\n${excerpt}`)
+    const [first] = softwareIn(list, `${title}\n${excerpt}`)
     if (first && urgent.test(`${title}\n${excerpt}`)) flugpost.toast(`${first.name}: ${title}`)
   }
 })

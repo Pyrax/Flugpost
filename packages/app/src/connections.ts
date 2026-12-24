@@ -39,6 +39,15 @@ export function useConnections() {
   }
 }
 
+/** Connections that get the message about new articles, whatever the notifications of this device do. */
+export function useNewsTakers(): string | undefined {
+  const { data } = useData('connections.list')
+  const names = data?.filter(({ sends }) => sends.news).map(({ name }) => name) ?? []
+  return names.length > 0
+    ? t('This message also goes to: {names}', { names: names.join(', ') })
+    : undefined
+}
+
 const tested = ({ isSent }: { isSent: boolean }, name: string) =>
   isSent ? t('Sent. Look for it in {name}.', { name }) : t('{name} works.', { name })
 

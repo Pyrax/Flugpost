@@ -1,4 +1,5 @@
 import { htmlToText } from './content/text.ts'
+import { teaserWords } from './content/whole.ts'
 import type { Context, System } from './context.ts'
 import { chunk, type Db, first, marks, type Statement } from './db.ts'
 import { isPage, readFeed } from './feed/page.ts'
@@ -279,7 +280,9 @@ async function storeNow(system: System, feed: FeedRow, parsed: ParsedFeed): Prom
         sql: `UPDATE articles SET url = ?, title = ?, excerpt = ?, content = ?, words = ?, tags = ?,
           author = CASE WHEN feed_id = ? THEN coalesce(?, author) ELSE ? END,
           image_url = CASE WHEN feed_id = ? THEN coalesce(?, image_url) ELSE ? END,
-          full_content = NULL,
+          full_content = CASE WHEN feed_id = ? THEN
+            coalesce(full_content, CASE WHEN words >= ${teaserWords} AND ? < ${teaserWords} THEN content END) END,
+          full_outdated = 1,
           published_at = CASE WHEN feed_id = ? THEN published_at ELSE ? END, feed_id = ? WHERE id = ?`,
         params: [
           article.url ?? null,
@@ -293,6 +296,8 @@ async function storeNow(system: System, feed: FeedRow, parsed: ParsedFeed): Prom
             value ?? null,
             value ?? null,
           ]),
+          feed.id,
+          article.words,
           feed.id,
           article.publishedAt,
           feed.id,
@@ -583,6 +588,11 @@ export async function prune(system: System): Promise<void> {
         AND NOT EXISTS (SELECT 1 FROM group_feeds g WHERE g.feed_id = feeds.id)`,
       // Without a trace of the removal, a device that was away for weeks would bring the feed back.
       params: [now() - 180 * day],
+    },
+    // Its articles are gone, so someone who follows it again needs all of it.
+    {
+      sql: `UPDATE feeds SET etag = NULL, last_modified = NULL
+        WHERE NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id AND s.deleted = 0)`,
     },
     {
       sql: 'DELETE FROM ai_texts WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.id = ai_texts.article_id)',

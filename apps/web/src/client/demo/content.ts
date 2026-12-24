@@ -495,3 +495,43 @@ export const demoBriefing = `- **Update your servers today.** A flaw in a common
 - **Night trains lead the news.** Eleven cities get sleeper lines from March, with beds from 49 euros. {{Hafenpost:Night trains}}
 - **Kyoto sells time slots.** Its five busiest temples limit visitors from spring. {{Nikko Daily:Kyoto}}
 - **Coffee gets expensive.** Prices are at their highest since 1986. {{Ledger & Loom:Coffee}}`
+
+/** What the demo says when someone compares outlets. Each belongs to one story that two of them report on. */
+export const demoComparisons: { about: RegExp; query: string; text: string }[] = [
+  {
+    about: /night trains return|sleeper trains link/i,
+    query: 'eleven cities trains',
+    text: `Both agree on the facts: eleven cities, a start in March, beds from 49 euros.
+
+- **Hafenpost** tells it as a return and asks if the lines will last. Its open question is the track fees.
+- **Meridian** compares prices. On 31 of 40 dates a flight was cheaper than the cheapest bed, but with a hotel night the train wins on 36.
+
+Only Meridian mentions that the price of 49 euros applies to every fifth bed.`,
+  },
+  {
+    about: /image library/i,
+    query: 'image library',
+    text: `Both agree that a prepared picture is enough to run code on servers that create thumbnails, and that updates are out.
+
+- **Patchwork** explains the flaw and what to do: install version 4.8.2 or 5.1.1, or switch off previews until then.
+- **Night Desk** looks at the attacks: at least 2,300 servers since Monday, most of them small shops and forums.
+
+Only Night Desk adds that you should also check for new user accounts.`,
+  },
+  {
+    about: /cities (are )?getting darker/i,
+    query: 'cities darker night',
+    text: `Both report the same number: 14 percent less light over Europe’s cities than five years ago.
+
+- **Orbit Report** looks at the satellite images behind it.
+- **Meridian** asks who likes it: astronomers are happy, while the police in two cities want some lamps back.`,
+  },
+  {
+    about: /leere Bürotürme|empty office towers|eleven office towers/i,
+    query: 'Frankfurt',
+    text: `Both agree on 1,900 flats in eleven towers.
+
+- **Tagwerk** describes the building work. The hard part is daylight, so courtyards are cut into the towers, which costs a tenth of the space.
+- **Ledger & Loom** follows the money: a tax break for investors who keep a quarter of the flats cheap, at about 70 million euros.`,
+  },
+]

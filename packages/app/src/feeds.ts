@@ -99,15 +99,28 @@ function useFinder(
   }
 }
 
-/** An address, or a short form such as r/linux and @name@server. */
+/** An address, also of a computer at home such as nas:8080, or a short form such as r/linux and @name@server. */
 export const isAddress = (text: string) =>
-  /^(https?:\/\/)?[^\s/.]+\.[^\s]{2,}$|^https?:\/\/\S+$|^[ru]\/\w+$/i.test(text.trim())
+  /^(https?:\/\/)?[^\s/.]+\.[^\s]{2,}$|^https?:\/\/\S+$|^[\w-]+:\d{2,5}(\/\S*)?$|^\/?[ru]\/\w+\/?$/i.test(
+    text.trim(),
+  )
 
 /** Adds a feed by the address of a website, or by a name such as r/linux. */
 export function useAddFeed(open?: (id: string) => void) {
   const client = useClient()
   return useFinder(open, async (url) => (await client.call('feeds.find', { url })).feeds)
 }
+
+/** What an import of everything brought along. */
+export const imported = ({ feeds, bookmarks }: Output<'data.import'>) =>
+  feeds + bookmarks === 0
+    ? t('Everything in this file was here already')
+    : t('Imported: {list}', {
+        list: [
+          plural(feeds, '{n} feed', '{n} feeds'),
+          plural(bookmarks, '{n} bookmark', '{n} bookmarks'),
+        ].join(', '),
+      })
 
 export type Source = Output<'discover.sources'>[number]
 

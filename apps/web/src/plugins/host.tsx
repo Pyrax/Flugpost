@@ -3,7 +3,7 @@ import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import { type Client, type CommandName, type Plugin, parseContent, toText } from '@flugpost/core'
 import { complete } from '@flugpost/core/address'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
 import { Button, Empty, saveFile, toClipboard } from '../ui/index.tsx'
@@ -257,10 +257,9 @@ export function usePlugins(): Plugin[] {
 
 /** What the code of a plugin learns about an article. */
 async function describe(client: Client, id: string) {
-  const [article, file] = await Promise.all([
-    client.call('articles.get', { id }),
-    client.call('markdown.get', { articleId: id }),
-  ])
+  // This may load the whole text, which then counts for everything.
+  const file = await client.call('markdown.get', { articleId: id })
+  const article = await client.call('articles.get', { id })
   const { title, url, excerpt, author, publishedAt, feedTitle, lang, words, tags } = article
   return {
     ...{ id, title, url, excerpt, author, publishedAt, feedTitle, lang, words, tags },
@@ -319,13 +318,20 @@ export function PluginPage({ id }: { id: string }) {
   )
 }
 
-/** The places of plugins below the text of an article. */
-export const ArticlePanels = ({ id }: { id: string }) =>
-  usePlugins()
-    .filter(({ hooks }) => hooks.articlePanel)
-    .map((plugin) => <ArticlePanel key={plugin.id} id={id} plugin={plugin} />)
+/** The places of plugins below the text of an article. They all share one look at it. */
+export function ArticlePanels({ id }: { id: string }) {
+  const client = useClient()
+  const plugins = usePlugins().filter(({ hooks }) => hooks.articlePanel)
+  const isUsed = plugins.length > 0
+  const about = useMemo(() => (isUsed ? describe(client, id) : undefined), [client, id, isUsed])
+  return (
+    about && plugins.map((plugin) => <ArticlePanel key={plugin.id} about={about} plugin={plugin} />)
+  )
+}
 
-function ArticlePanel({ id, plugin }: { id: string; plugin: Plugin }) {
+type About = ReturnType<typeof describe>
+
+function ArticlePanel({ about, plugin }: { about: About; plugin: Plugin }) {
   const client = useClient()
   const box = useRef<HTMLDivElement>(null)
   const now = mode.use()
@@ -336,7 +342,7 @@ function ArticlePanel({ id, plugin }: { id: string; plugin: Plugin }) {
     let connection: ReturnType<typeof connect> | undefined
     const frame = frameFor(plugin)
     frame.className = 'size-full border-0'
-    void describe(client, id)
+    void about
       .then((article) => {
         if (!box.current) return
         connection = connect(frame, plugin, client, 'panel', setHeight)
@@ -348,7 +354,7 @@ function ArticlePanel({ id, plugin }: { id: string; plugin: Plugin }) {
       connection?.close()
       frame.remove()
     }
-  }, [id, plugin.id, plugin.code, plugin.values, client, now])
+  }, [about, plugin.id, plugin.code, plugin.values, client, now])
   return (
     <div
       ref={box}

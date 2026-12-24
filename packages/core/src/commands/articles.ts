@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { extractArticle } from '../content/extract.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
+import { textOf } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, type Db, first, marks, type Value } from '../db.ts'
 import { mayOpen, mayShow } from '../http.ts'
@@ -272,6 +273,7 @@ const get = command({
       RawRow & {
         content: string
         fullContent: string | null
+        isOutdated: number
         tags: string
         feedTitle: string
         siteUrl: string | null
@@ -281,7 +283,7 @@ const get = command({
       }
     >(
       db,
-      `SELECT ${columns}, a.content, a.full_content AS fullContent, a.tags, coalesce(s.title, f.title) AS feedTitle,
+      `SELECT ${columns}, a.content, a.full_content AS fullContent, a.full_outdated AS isOutdated, a.tags, coalesce(s.title, f.title) AS feedTitle,
         f.site_url AS siteUrl, f.url AS feedUrl, m.note AS noteText, m.bookmarked_at AS bookmarkedAt
         FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ? AND s.feed_id = f.id
         LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id ${aiJoin}
@@ -291,6 +293,7 @@ const get = command({
     if (!row) throw new UserError('This article is no longer available.', 404)
     const {
       fullContent,
+      isOutdated,
       content,
       tags,
       feedTitle,
@@ -309,9 +312,13 @@ const get = command({
       ...article,
       // Plugins and scripts get this too, and may put it into a page.
       content: toHtml(
-        parseContent(fullContent ?? content, rest.url, (url) => mayShow(url, feedUrl, host)),
+        parseContent(
+          textOf({ content, full: fullContent, isOutdated: isOutdated === 1, words: rest.words }),
+          rest.url,
+          (url) => mayShow(url, feedUrl, host),
+        ),
       ),
-      full: fullContent !== null,
+      full: fullContent !== null && isOutdated === 0,
       tags: JSON.parse(tags),
       feedTitle,
       siteUrl,
@@ -366,11 +373,10 @@ const loadFull = command({
     const full = response.ok ? extractArticle(response.text, response.url) : undefined
     if (!full || full.words < Math.max(60, article.words))
       throw new UserError('The website does not offer more text than the feed.')
-    await context.db.run('UPDATE articles SET full_content = ?, words = ? WHERE id = ?', [
-      full.html,
-      full.words,
-      id,
-    ])
+    await context.db.run(
+      'UPDATE articles SET full_content = ?, full_outdated = 0, words = ? WHERE id = ?',
+      [full.html, full.words, id],
+    )
     const html = toHtml(
       parseContent(full.html, article.url, (url) => mayShow(url, feed?.url ?? '', context.host)),
     )
@@ -461,7 +467,9 @@ const track = command({
     'Remember that an article was opened and how long it was read. Used only for your own statistics.',
   effect: 'write',
   input: z.object({ id: z.string(), seconds: z.number().min(0).max(3600).default(0) }),
-  async run({ db, userId, now }, { id, seconds }) {
+  async run(context, { id, seconds }) {
+    await assertKnown(context, id)
+    const { db, userId, now } = context
     await db.run(
       `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (user_id, article_id) DO UPDATE SET opened_at = coalesce(marks.opened_at, excluded.opened_at),

@@ -5,6 +5,7 @@ import { first } from '../db.ts'
 import { newId } from '../id.ts'
 import { readSettings, readValue } from '../settings.ts'
 import { getSummary, listSummaries, makeSummary, periodOf, type Summary } from '../summaries.ts'
+import { sinceOf, type Visit, visitKey } from '../visit.ts'
 
 const kind = z.enum(['day', 'week', 'month', 'topic'])
 
@@ -68,17 +69,18 @@ const visit = command({
   input: z.object({}),
   async run(context): Promise<Summary | null> {
     const { db, userId, now } = context
-    const visit = await readValue<{ since?: number }>(db, userId, 'device:visit')
+    const visit = await readValue<Visit>(db, userId, visitKey)
+    const before = visit && sinceOf(visit, now())
     const { ai } = await readSettings(db, userId)
-    if (!ai.briefing || !visit?.since || !(await modelFor(context, userId, 'chat'))) return null
-    const id = `visit-${visit.since}`
+    if (!ai.briefing || !before || !(await modelFor(context, userId, 'chat'))) return null
+    const id = `visit-${before}`
     const existing = await first(
       db,
       'SELECT 1 AS yes FROM summaries WHERE user_id = ? AND id = ?',
       [userId, id],
     )
     if (existing) return getSummary(context, id)
-    const since = Math.max(visit.since, now() - 3 * 86_400_000)
+    const since = Math.max(before, now() - 3 * 86_400_000)
     const fresh = await first<{ count: number }>(
       db,
       `SELECT count(*) AS count FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0

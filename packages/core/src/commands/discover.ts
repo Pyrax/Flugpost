@@ -5,7 +5,8 @@ import { completeUrl, discover, findAt } from '../feed/discover.ts'
 import { type FeedSource, sources } from '../feed/sources.ts'
 
 const browse = command({
-  summary: 'Browse well-known feeds by topic and language',
+  summary:
+    'Browse well-known feeds by topic and language. A query searches every language, and the chosen one comes first.',
   effect: 'read',
   input: z.object({
     topic: z.enum(topics).optional(),
@@ -19,15 +20,15 @@ const browse = command({
     )
     const known = new Set(rows.map((row) => row.url))
     const words = query?.toLowerCase().split(/\s+/) ?? []
+    const isChosen = (feed: { language: string }) => !language || feed.language === language
     return catalog
-      .filter(
-        (feed) => (!topic || feed.topic === topic) && (!language || feed.language === language),
-      )
+      .filter((feed) => (!topic || feed.topic === topic) && (query || isChosen(feed)))
       .filter((feed) =>
         words.every((word) =>
           `${feed.title} ${feed.about} ${feed.topic}`.toLowerCase().includes(word),
         ),
       )
+      .sort((a, b) => Number(isChosen(b)) - Number(isChosen(a)))
       .map((feed) => ({ ...feed, subscribed: known.has(feed.url) }))
   },
 })

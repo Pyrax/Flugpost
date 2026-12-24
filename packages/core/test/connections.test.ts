@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { asGoogleChat, asHtml, asSlack, asTelegram, asText } from '../src/connectors/formats.ts'
-import { refusal } from '../src/connectors/request.ts'
+import { asMarkdown, refusal, said } from '../src/connectors/request.ts'
 import { type HttpResponse, httpOver } from '../src/http.ts'
 import { rss, setup } from './setup.ts'
 
@@ -199,6 +199,29 @@ test('keeps keys and content on their way through redirects', async () => {
   expect(seen.at(-1)).toEqual({ url: 'https://other.example/in', method: 'POST', key: null })
   await expect(send('https://app.example/home', false)).rejects.toThrow('your own network')
   expect((await send('https://app.example/home')).ok).toBe(true)
+})
+
+test('says that a service cannot be reached, wherever it is asked', async () => {
+  for (const connector of ['obsidian', 'joplin']) {
+    const { engine, client } = await setup()
+    engine.system.http = async () => {
+      throw new TypeError('fetch failed')
+    }
+    await expect(
+      client.call('connections.save', {
+        connector,
+        values: { url: 'http://pc.example:1', key: 'k' },
+      }),
+    ).rejects.toThrow('pc.example:1 could not be reached')
+  }
+})
+
+test('tells colleagues which words come from an AI', () => {
+  const ai = 'AI title. Original title: You will not believe this *phone*'
+  const item = { id: '1', kind: 'article', title: 'Battery lasts a week', url: null } as const
+  const words = { ...item, text: 'A test.', markdown: 'A test.', tags: [], outlet: 'Alpha', ai }
+  expect(said(words)).toBe(`Alpha\n${ai}\nA test.`)
+  expect(asMarkdown(words)).toContain('You will not believe this \\*phone\\*')
 })
 
 test('says why a service refused', () => {

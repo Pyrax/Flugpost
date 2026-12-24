@@ -1,5 +1,5 @@
 import type { Host } from '@flugpost/core'
-import { demoBriefing, demoSummary } from './content.ts'
+import { demoBriefing, demoComparisons, demoSummary } from './content.ts'
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -77,11 +77,13 @@ export function demoAi(now: () => number): Host['fetch'] {
       }
     }
     if (/outlet|compare|differ/.test(question)) {
-      if (!result)
-        return { run: { command: 'articles.list', input: { query: 'night trains', limit: 10 } } }
-      return {
-        text: `Both agree on the facts: eleven cities, a start in March, beds from 49 euros.\n\n- **Hafenpost** tells it as a return and asks if the lines will last. Its open question is the track fees.\n- **Meridian** compares prices. On 31 of 40 dates a flight was cheaper than the cheapest bed, but with a hotel night the train wins on 36.\n\nOnly Meridian mentions that the price of 49 euros applies to every fifth bed.`,
-      }
+      // The app names the article that is open in its first message.
+      const story = demoComparisons.find(({ about }) =>
+        about.test(`${messages[0]?.content} ${question}`),
+      )
+      if (story && !result)
+        return { run: { command: 'articles.list', input: { query: story.query, limit: 10 } } }
+      if (story) return { text: story.text }
     }
     if (/today|happened|new|know/.test(question)) {
       if (!result) return { run: { command: 'articles.list', input: { limit: 20 } } }

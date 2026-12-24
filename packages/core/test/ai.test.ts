@@ -44,6 +44,9 @@ test('rewrites clickbait, keeps the original and never pays twice', async () => 
     reason: 'held back the point',
   })
   expect(change?.prompt).toContain('clickbait')
+  // Outside of the app, too, nobody takes it for the title of the outlet.
+  const { content } = await client.call('markdown.get', { articleId: changed?.id ?? '' })
+  expect(content).toContain('original_title: "You will not believe this phone"')
 
   pass(1)
   await engine.tick()

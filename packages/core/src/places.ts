@@ -149,7 +149,11 @@ async function exchange(
 }
 
 /** Takes over what changed elsewhere. New mute rules then also count for the articles that are here. */
-export async function bringIn(context: Context, snapshot: Snapshot): Promise<void> {
+export async function bringIn(
+  context: Context,
+  snapshot: Snapshot,
+  restores = false,
+): Promise<void> {
   const { db, userId, host, changed } = context
   const rules = () =>
     first<{ state: string }>(
@@ -158,7 +162,8 @@ export async function bringIn(context: Context, snapshot: Snapshot): Promise<voi
       [userId],
     )
   const before = await rules()
-  if (!(await mergeSnapshot(context, snapshot, host.kind === 'server'))) return
+  if (!(await mergeSnapshot(context, snapshot, { isShared: host.kind === 'server', restores })))
+    return
   const after = await rules()
   if (before?.state !== after?.state) await applyMutes(context)
   changed('feeds', 'articles', 'settings', 'rules', 'summaries')

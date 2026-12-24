@@ -1,8 +1,9 @@
 import type { MarkdownFile } from './careful.ts'
-import { articleCommands } from './commands/articles.ts'
+import { type Article, articleCommands } from './commands/articles.ts'
 import type { Item } from './connectors/types.ts'
 import { escapeText, toMarkdown } from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
+import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { first } from './db.ts'
 import { readSettings, type Settings } from './settings.ts'
@@ -58,6 +59,16 @@ const tagsOf = (...lists: string[][]) => [...new Set(lists.flat().map(tagName).f
 const joined = (parts: (string | null | undefined | false)[]) =>
   `${parts.filter(Boolean).join('\n\n')}\n`
 
+/** What the AI wrote about an article, in words that stand beside it outside of Flugpost. */
+function aiNote({ ai, change }: Article): Pick<Item, 'ai' | 'originalTitle'> {
+  if (!change || !(ai.title || ai.excerpt)) return {}
+  if (!ai.title) return { ai: 'AI summary.' }
+  return {
+    ai: `${ai.excerpt ? 'AI title and summary' : 'AI title'}. Original title: ${change.originalTitle}`,
+    originalTitle: change.originalTitle,
+  }
+}
+
 /** One article in every form that files and connections need. */
 export async function articleItem(
   context: Context,
@@ -67,7 +78,13 @@ export async function articleItem(
   const { markdown, timeZone, wholeArticles } =
     settings ?? (await readSettings(context.db, context.userId))
   let article = await articleCommands['articles.get'].run(context, { id })
-  if (markdown.fullText && wholeArticles && !article.full && article.words < 120 && article.url)
+  if (
+    markdown.fullText &&
+    wholeArticles &&
+    !article.full &&
+    article.words < teaserWords &&
+    article.url
+  )
     article = await articleCommands['articles.loadFull'].run(context, { id }).catch(() => article)
   const { title, url, author, feedTitle, publishedAt, noteText, change } = article
   const body = markdown.fullText ? toMarkdown(parseContent(article.content, url)) : article.excerpt
@@ -92,6 +109,7 @@ export async function articleItem(
     url,
     text: article.excerpt,
     markdown: body,
+    ...aiNote(article),
     tags,
     note: noteText || undefined,
     outlet: feedTitle,
@@ -137,7 +155,12 @@ export async function summaryItem(
     (source, index) =>
       `${index + 1}. ${source.url ? `[${escapeText(source.title)}](${source.url})` : escapeText(source.title)} (${escapeText(source.outlet)})`,
   )
-  const body = [content, sources.length > 0 && `## Sources\n\n${sources.join('\n')}`]
+  const ai = summary.model ? 'Written by AI.' : undefined
+  const body = [
+    ai && `*${ai}*`,
+    content,
+    sources.length > 0 && `## Sources\n\n${sources.join('\n')}`,
+  ]
     .filter(Boolean)
     .join('\n\n')
   const name = `Summaries/${day} ${fileName(title)}`
@@ -148,6 +171,7 @@ export async function summaryItem(
     url: null,
     text: firstLine(content),
     markdown: body,
+    ai,
     tags,
     publishedAt: summary.createdAt,
     file: {

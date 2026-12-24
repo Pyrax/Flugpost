@@ -1,6 +1,7 @@
 import { type Disk, type FileLog, writeCarefully } from '../careful.ts'
 import { type Context, UserError } from '../context.ts'
 import {
+  ask,
   asMarkdown,
   at,
   basic,
@@ -65,7 +66,7 @@ async function notionTable(
   id: string,
 ): Promise<{ source: string; columns: NotionColumns }> {
   const read = (path: string) =>
-    context.http(`https://api.notion.com/v1/${path}`, { headers: notion(key), own: true })
+    ask(context, `https://api.notion.com/v1/${path}`, { headers: notion(key) })
   const database = await read(`databases/${id}`)
   if (database.status === 401) throw refusal(database.url, database)
   const [table] = database.ok
@@ -148,7 +149,7 @@ export const notes: Connector[] = [
     id: 'obsidian',
     name: 'Obsidian (Local REST API)',
     group: 'notes',
-    help: 'For a vault on this computer or in your network. Install the plugin Local REST API in Obsidian, switch on its HTTP server and copy the key from its settings.',
+    help: 'For a vault on this computer or in your network. Install the plugin Local REST API in Obsidian, switch on its HTTP server and copy the key from its settings. Obsidian has to be open. When it runs on another computer than Flugpost, also set Binding Host to 0.0.0.0 there.',
     link: 'https://community.obsidian.md/plugins/obsidian-local-rest-api',
     fields: [
       { ...url, value: 'http://127.0.0.1:27123' },
@@ -534,7 +535,7 @@ async function readFile(
   address: string,
   headers: Record<string, string>,
 ): Promise<string | undefined> {
-  const response = await context.http(address, { headers, own: true })
+  const response = await ask(context, address, { headers })
   if (response.ok) return response.text
   if (response.status === 404) return undefined
   throw refusal(address, response)

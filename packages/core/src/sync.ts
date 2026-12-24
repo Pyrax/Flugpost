@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { textOf } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
@@ -214,7 +215,12 @@ export async function takeSnapshot(
       url: row.url,
       title: row.title,
       excerpt: row.excerpt,
-      content: row.full_content ?? row.content,
+      content: textOf({
+        content: row.content,
+        full: row.full_content,
+        isOutdated: row.full_outdated === 1,
+        words: row.words,
+      }),
       author: row.author,
       imageUrl: row.image_url,
       words: row.words,
@@ -253,11 +259,12 @@ export async function takeSnapshot(
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
  * On a server, `isShared` keeps bookmarks of articles that the server never saw to the person who sent them.
+ * `restores` also brings back what was removed after the snapshot, and tells other devices that it is back.
  */
 export async function mergeSnapshot(
   { db, userId, now: clock }: Pick<Context, 'db' | 'userId' | 'now'>,
   snapshot: Snapshot,
-  isShared = false,
+  { isShared = false, restores = false }: { isShared?: boolean; restores?: boolean } = {},
 ): Promise<boolean> {
   const before = await newest(db, userId)
   const now = clock()
@@ -265,11 +272,14 @@ export async function mergeSnapshot(
   const idHere = (id: string) => copies.get(id) ?? id
   const statements: Statement[] = []
   const add = (sql: string, params: Statement['params']) => statements.push({ sql, params })
+  const isNewer = (table: string) =>
+    `excluded.updated_at > ${table}.updated_at${restores ? ` OR (${table}.deleted = 1 AND excluded.deleted = 0)` : ''}`
+  const later = (table: string) => `updated_at = max(excluded.updated_at, ${table}.updated_at + 1)`
   for (const folder of snapshot.folders) {
     add(
       `INSERT INTO folders (id, user_id, name, position, options, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, id) DO UPDATE SET name = excluded.name, position = excluded.position, options = excluded.options,
-        updated_at = excluded.updated_at, deleted = excluded.deleted WHERE excluded.updated_at > folders.updated_at`,
+        ${later('folders')}, deleted = excluded.deleted WHERE ${isNewer('folders')}`,
       [
         folder.id,
         userId,
@@ -291,10 +301,10 @@ export async function mergeSnapshot(
     add(
       `INSERT INTO subscriptions (user_id, feed_id, folder_id, title, options, added_at, updated_at, deleted)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
-        title = excluded.title, options = excluded.options, updated_at = excluded.updated_at,
+        title = excluded.title, options = excluded.options, ${later('subscriptions')},
         -- A feed that a group assigned stays.
         deleted = CASE WHEN subscriptions.group_id IS NULL THEN excluded.deleted ELSE 0 END
-        WHERE excluded.updated_at > subscriptions.updated_at`,
+        WHERE ${isNewer('subscriptions')}`,
       [
         userId,
         id,
@@ -321,8 +331,8 @@ export async function mergeSnapshot(
     add(
       `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,
-        enabled = excluded.enabled, updated_at = excluded.updated_at, deleted = excluded.deleted
-        WHERE excluded.updated_at > rules.updated_at`,
+        enabled = excluded.enabled, ${later('rules')}, deleted = excluded.deleted
+        WHERE ${isNewer('rules')}`,
       [
         rule.id,
         userId,
@@ -335,6 +345,11 @@ export async function mergeSnapshot(
       ],
     )
   }
+  // What was changed here since then stays. Only a bookmark or a note that is missing comes back.
+  const kept = (column: string) =>
+    `${column} = CASE WHEN excluded.updated_at > marks.updated_at THEN excluded.${column} ELSE ifnull(marks.${column}, excluded.${column}) END`
+  const isMissing = (column: string) =>
+    `(marks.${column} IS NULL AND excluded.${column} IS NOT NULL)`
   for (const [
     articleId,
     read,
@@ -347,12 +362,13 @@ export async function mergeSnapshot(
     add(
       `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at, note, saved_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, article_id) DO UPDATE SET read = excluded.read, bookmarked_at = excluded.bookmarked_at,
+        ON CONFLICT (user_id, article_id) DO UPDATE SET ${kept('read')}, ${kept('bookmarked_at')}, ${kept('note')},
         opened_at = coalesce(marks.opened_at, excluded.opened_at), seconds = max(marks.seconds, excluded.seconds),
         saved_at = CASE WHEN marks.bookmarked_at IS excluded.bookmarked_at AND marks.note IS excluded.note
           THEN marks.saved_at ELSE excluded.saved_at END,
-        updated_at = excluded.updated_at, note = excluded.note,
-        muted = CASE WHEN excluded.bookmarked_at IS NULL AND excluded.note IS NULL THEN marks.muted ELSE 0 END WHERE excluded.updated_at > marks.updated_at`,
+        ${later('marks')},
+        muted = CASE WHEN excluded.bookmarked_at IS NULL AND excluded.note IS NULL THEN marks.muted ELSE 0 END
+        WHERE excluded.updated_at > marks.updated_at${restores ? ` OR ${isMissing('bookmarked_at')} OR ${isMissing('note')}` : ''}`,
       [
         userId,
         idHere(articleId),

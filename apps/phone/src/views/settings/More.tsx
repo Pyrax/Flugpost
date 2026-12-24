@@ -1,5 +1,6 @@
 import { useRun } from '@flugpost/app/data'
-import { plural, t } from '@flugpost/app/language'
+import { imported } from '@flugpost/app/feeds'
+import { t } from '@flugpost/app/language'
 import { about } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import { pickText, saveText, useOpmlFiles } from '../../files.ts'
@@ -24,18 +25,14 @@ export function Data() {
     } catch {}
     ask(
       t('Import this file?'),
-      t('It is added to what is here. Where both know the same thing, the newer one wins.'),
+      t(
+        'It is added to what is here, and what you removed since then comes back. Where both know the same thing, the newer one wins.',
+      ),
       {
         label: t('Import'),
         async run() {
           const result = await run('data.import', { data })
-          if (result)
-            toast(
-              [
-                plural(result.feeds, '{n} feed', '{n} feeds'),
-                plural(result.bookmarks, '{n} bookmark', '{n} bookmarks'),
-              ].join(', '),
-            )
+          if (result) toast(imported(result))
         },
       },
     )

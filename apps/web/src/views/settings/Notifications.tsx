@@ -3,6 +3,7 @@ import {
   type Service,
   stateOf,
   useConnections,
+  useNewsTakers,
   wishes,
 } from '@flugpost/app/connections'
 import { messageOf, useClient, useData } from '@flugpost/app/data'
@@ -23,6 +24,7 @@ type Channel = Settings['notifications']['channels'][number]
 export function Notifications() {
   const { settings, set } = useSettings()
   const { data: me } = useData('accounts.me')
+  const takers = useNewsTakers()
   if (!settings || !me) return null
   const { notifications } = settings
   const change = (patch: Partial<Settings['notifications']>) => void set({ notifications: patch })
@@ -48,7 +50,8 @@ export function Notifications() {
             if (enabled && has('app')) void askToNotify()
           }}
         />
-        {notifications.enabled && (
+        {takers && <p className="pb-2 text-muted text-sm">{takers}</p>}
+        {(notifications.enabled || takers) && (
           <>
             <Choice
               label={t('At most')}
