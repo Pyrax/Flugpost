@@ -343,8 +343,9 @@ export function ChatPanel() {
   const open = isAsking.use()
   const panel = useRef<HTMLElement>(null)
   const close = () => chatPanel.set((now) => ({ ...now, open: false }))
-  // On a phone it covers everything, so the back button closes it. Beside a page it leaves the button alone.
-  useLayer(open && matchMedia('(max-width: 820px)').matches, close)
+  // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone.
+  const coversAll = matchMedia('(max-width: 820px)').matches
+  useLayer(open && coversAll, close)
   useEffect(() => {
     if (!open) return
     const before = document.activeElement
@@ -358,6 +359,9 @@ export function ChatPanel() {
       ref={panel}
       aria-label={t('Assistant')}
       className="chat-panel"
+      onClick={({ target }) => {
+        if (coversAll && target instanceof Element && target.closest('a[href^="#"]')) close()
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()
