@@ -36,7 +36,7 @@ export function cutBytes(text: string, most: number): string {
     kept = whole(kept.slice(0, Math.floor((kept.length * (most - 4)) / size)))
   return kept === text ? text : `${kept.trimEnd()}…`
 }
-const sizeOf = (text: string) => new TextEncoder().encode(text).length
+export const sizeOf = (text: string) => new TextEncoder().encode(text).length
 
 /** A message without formatting, for services that only know text. */
 export const plain = (item: Item, length = 3000) => paragraphs(shortOf(item, length), item.url)

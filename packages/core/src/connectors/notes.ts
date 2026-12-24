@@ -2,7 +2,7 @@ import { escapeText } from '../content/markdown.ts'
 import { type Context, UserError } from '../context.ts'
 import { asText, escapeMarkup, withoutHeadings } from './formats.ts'
 import { answerOf, ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
-import { asMarkdown, cut, cutBytes, toHtml } from './texts.ts'
+import { asMarkdown, cut, cutBytes, sizeOf, toHtml } from './texts.ts'
 import { type Item, inGroup, key } from './types.ts'
 
 const url = { id: 'url', label: 'Address' }
@@ -458,7 +458,7 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
         headers,
         json: {
           // Memos takes 8 KB unless its administrator allows more. The link to the whole article comes first.
-          content: `${cutBytes(text, 7800 - tags.length)}\n\n${tags}`,
+          content: `${cutBytes(text, 7800 - sizeOf(tags))}\n\n${tags}`,
           visibility: 'PRIVATE',
         },
       })

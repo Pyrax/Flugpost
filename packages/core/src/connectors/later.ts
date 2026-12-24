@@ -231,9 +231,10 @@ export const later = inGroup({ group: 'later', suggests: { bookmarks: true } }, 
       const headers = bearer(key)
       const links = at(url, '/api/v1/links')
       const description = cut(withNote(item), 2000)
-      const known = (await log.find(item.id))?.path
-      if (known) {
-        const link = `${links}/${known}`
+      const known = await log.find(item.id)
+      // The numbers of another server mean other links.
+      if (known?.hash === url) {
+        const link = `${links}/${known.path}`
         const there = await request(context, link, { headers, expects: 404 })
         // It wants the whole entry back and not only what is new.
         if (there.ok) {
@@ -255,7 +256,7 @@ export const later = inGroup({ group: 'later', suggests: { bookmarks: true } }, 
           tags: item.tags.map((name) => ({ name })),
         },
       })
-      if (response?.id) await log.keep(item.id, String(response.id), '')
+      if (response?.id) await log.keep(item.id, String(response.id), url)
     },
   },
   {
