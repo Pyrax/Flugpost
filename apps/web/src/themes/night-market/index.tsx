@@ -11,7 +11,7 @@ import streetLight from '@flugpost/themes/pictures/night-market/street-light.web
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Photo } from '../../ui/index.tsx'
-import { Briefing, Latest, Story } from '../parts.tsx'
+import { Briefing, Latest, Sections, Story } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 const Scene = () => (
@@ -21,9 +21,10 @@ const Scene = () => (
 )
 
 function Home({ home }: { home: HomeModel }) {
-  const { take, rest } = places(home)
+  const { take, rest, sections } = places(home)
   const [alert] = take(home.alerts, 1)
   const [lead] = take([...(home.lead ? [home.lead] : []), ...home.latest], 1)
+  const folders = sections()
   const stalls = take([...home.features, ...home.latest], 3)
   const list = take(home.latest, 5)
   return (
@@ -50,6 +51,7 @@ function Home({ home }: { home: HomeModel }) {
           </section>
         </div>
       </div>
+      <Sections home={home} sections={folders} panel="cut" />
       <div className="market-rest">
         {home.briefing !== null && (
           <section className="cut machine">

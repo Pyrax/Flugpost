@@ -8,7 +8,7 @@ import mountains from '@flugpost/themes/pictures/altitude/night-near.webp'
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { PlainHero } from '../../reading/Reader.tsx'
-import { Briefing, Latest, Story } from '../parts.tsx'
+import { Briefing, Latest, Sections, Story } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 /** The sky, and in front of it the clouds or the mountains out of the same photo. */
@@ -23,10 +23,11 @@ const Scene = () => {
 }
 
 function Home({ home }: { home: HomeModel }) {
-  const { take, rest } = places(home)
+  const { take, rest, sections } = places(home)
   const alerts = take(home.alerts, 2)
   const best = [...(home.lead ? [home.lead] : []), ...home.features, ...home.latest]
   const main = take(best, 2)
+  const folders = sections()
   const more = take(best, 6 - alerts.length)
   return (
     <div className="home">
@@ -48,6 +49,7 @@ function Home({ home }: { home: HomeModel }) {
             <Story key={article.id} article={article} home={home} look="small" />
           ))}
         </div>
+        <Sections home={home} sections={folders} />
         <Latest home={home} articles={rest()} />
       </div>
     </div>

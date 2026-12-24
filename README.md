@@ -6,7 +6,7 @@
 
 > Version 0.1.0. Flugpost is built in public and changes every day. It is not in any app store yet.
 
-- **Home** shows what is new since your last visit, with the same story from several outlets in one place.
+- **Home** shows what is new since your last visit, with the same story from several outlets in one place. Folders can have a section of their own there.
 - **Alerts** tell you at once when something matters, by words or by a question to an AI, up to a limit for each day.
 - **Summaries** of a day, week, month or topic compare what the outlets say and link to every article.
 - **AI you choose**: a free model, a program on your computer, the AI that some phones bring along or your own API key. It can replace clickbait titles, rewrite foreign articles and answer questions. Everything it writes is marked, and the original is one click away.

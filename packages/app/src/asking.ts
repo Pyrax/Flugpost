@@ -178,6 +178,7 @@ const fieldNames: Record<string, string> = {
   url: 'Address',
   order: 'Order',
   folderId: 'Folder',
+  home: 'Show on the front page',
   feedId: 'Feed',
   view: 'List',
   query: 'Search',
@@ -308,8 +309,8 @@ const emptyNames: Record<string, string> = {
   places: 'In every feed',
   language: 'Never',
 }
-/** These options of a feed have no setting for everything. */
-const isOwn = (field: string) => field === 'keep' || field === 'fullText'
+/** These options of a feed or a folder have no setting for everything. */
+const isOwn = (field: string) => ['keep', 'fullText', 'home'].includes(field)
 
 function inWords(value: unknown, path: string[], names: Asked['names']): string {
   const field = path.at(-1) ?? ''
