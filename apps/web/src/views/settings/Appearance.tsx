@@ -131,6 +131,12 @@ export function Appearance() {
           options={choices.textSize()}
           onChange={(textSize) => void set({ textSize })}
         />
+        <Switch
+          label={t('Justified text')}
+          hint={t('Lines of equal length in articles')}
+          checked={settings.justify}
+          onChange={(justify) => void set({ justify })}
+        />
       </Section>
       <Section title={t('Sounds')}>
         <Switch

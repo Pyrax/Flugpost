@@ -9,9 +9,40 @@ const pictureName = (url: string) => {
   return name.length > 5 ? name : path
 }
 
-/** The language of an original text, so that it is read out and broken into lines correctly. */
-export const langOf = (article: ArticleRow, part?: 'title' | 'excerpt') =>
-  (part && article.ai[part] ? undefined : article.lang) || undefined
+const common = Object.entries({
+  en: 'the and of is that for with was are this from have',
+  de: 'der die und das ist nicht mit für auf ein eine von',
+  fr: 'le les des est une dans que pour sur pas avec du',
+  es: 'el los las que del una por con para se es más',
+}).map(([lang, words]) => ({ lang, words: new Set(words.split(' ')) }))
+
+/** Many feeds do not say in which language they write, and an AI may have written in another one. */
+export function guessLanguage(text: string): string | undefined {
+  const words = text
+    .toLowerCase()
+    .slice(0, 3000)
+    .split(/[^\p{L}]+/u)
+  const [best, second] = common
+    .map(({ lang, words: known }) => ({
+      lang,
+      count: words.filter((word) => known.has(word)).length,
+    }))
+    .sort((a, b) => b.count - a.count)
+  return best &&
+    best.count > Math.max(1, words.length / 25) &&
+    best.count > 1.5 * (second?.count ?? 0)
+    ? best.lang
+    : undefined
+}
+
+/** The language of a text, so that it is read out and broken into lines correctly. */
+export function langOf(article: ArticleRow, part?: 'title' | 'excerpt'): string | undefined {
+  const { title, excerpt, ai, lang } = article
+  // What an AI wrote says nothing about the language of the original.
+  const isByAi = part && ai[part]
+  const text = isByAi ? article[part] : `${ai.title ? '' : title} ${ai.excerpt ? '' : excerpt}`
+  return guessLanguage(text) || (isByAi ? undefined : lang) || undefined
+}
 
 /** Many articles start with the photo that is already shown above the title. */
 export function withoutImage(nodes: Node[], url: string): Node[] {
