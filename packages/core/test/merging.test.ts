@@ -4,7 +4,7 @@ import { createEngine } from '../src/index.ts'
 import { migrations } from '../src/schema.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { createWebdav } from './services.ts'
-import { type Item, rss, setup, start } from './setup.ts'
+import { type Item, redirected, rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -283,16 +283,27 @@ test.each([
   ['is followed again, and only what comes later is news', 'feeds.add', []],
   ['is back because someone took that back', 'feeds.restore', ['A night train']],
 ] as const)('a feed that was removed on all devices %s', async (_, command, between) => {
-  const { laptop, phone, rounds, passAll } = await pair()
+  const { device } = shared()
+  const [laptop, phone] = [await device('desktop'), await device()]
   const devices = [laptop, phone]
+  const passAll = (minutes: number) => {
+    for (const { pass } of devices) pass(minutes)
+  }
+  const rounds = async () => {
+    for (const one of [...devices, ...devices]) await one.sync()
+  }
+  // Both follow it on their own, so each has another time for that.
+  const { id } = await phone.client.call('feeds.add', { url: alpha })
+  passAll(2 * hour)
+  await laptop.client.call('feeds.add', { url: alpha })
   const spec = { terms: ['train'], maxPerDay: 5 }
   await laptop.client.call('rules.save', { kind: 'alert', name: 'Trains', spec })
-  for (const { client, engine } of devices) {
+  for (const { client, engine, connect } of devices) {
+    await connect()
     await client.call('settings.update', { notifications: { enabled: true, quiet: false } })
     await engine.tick()
   }
   await rounds()
-  const id = (await phone.client.call('feeds.list', {})).feeds[0]?.id as string
   const items = [{ title: 'One' }, { title: 'Two' }]
   const publish = (title: string) => {
     items.unshift({ title })
@@ -327,6 +338,81 @@ test.each([
   publish('A fast train')
   const second = { alerts: ['A fast train', ...between], news: between.length + 1 }
   expect(await told()).toEqual([second, second])
+})
+
+test('a device that has not heard of a removal does not make its undo quiet', async () => {
+  const { device } = shared()
+  const [phone, laptop] = [await device(), await device('desktop')]
+  const { id } = await phone.client.call('feeds.add', { url: alpha })
+  for (const { pass } of [laptop, phone]) pass(2 * hour)
+  await laptop.client.call('feeds.add', { url: alpha })
+  const spec = { terms: ['train'], maxPerDay: 5 }
+  await phone.client.call('rules.save', { kind: 'alert', name: 'Trains', spec })
+  for (const one of [phone, laptop]) await one.connect()
+  for (const one of [phone, laptop, phone]) await one.sync()
+  await phone.client.call('feeds.remove', { id })
+  // The bookmark brings its feed along.
+  await laptop.client.call('articles.mark', { ids: [await laptop.idOf('One')], bookmarked: true })
+  for (const one of [laptop, phone]) await one.sync()
+  expect((await phone.client.call('feeds.list', {})).feeds).toEqual([])
+  await phone.client.call('feeds.restore', { id })
+  phone.pages[alpha] = rss('Alpha', [{ title: 'A night train' }, { title: 'One' }])
+  phone.pass(3 * hour)
+  await phone.client.call('feeds.refresh', {})
+  expect(await phone.client.call('notices.list', {})).toMatchObject([{ title: 'A night train' }])
+})
+
+test('a feed that is followed again keeps its new address and its articles on the other device', async () => {
+  const moved = 'https://moved.example/feed'
+  const page = (mark: string, ...titles: string[]) =>
+    rss(
+      'Alpha',
+      titles.map((title) => ({ title, guid: `${title}${mark}` })),
+    ).replace(/(site\.example\/\w+)%23\d/g, '$1')
+  const web: Record<string, string> = { [moved]: page('#1', 'One', 'Two') }
+  const storage = createWebdav()
+  let isMoved = true
+  const device = (kind: 'phone' | 'desktop') =>
+    setup(web, { kind }, (url, options) =>
+      url === alpha && isMoved ? redirected(moved, web[moved], true) : storage.http(url, options),
+    )
+  const [laptop, phone] = [await device('desktop'), await device('phone')]
+  const rounds = async () => {
+    for (const { client } of [laptop, phone, laptop, phone]) await client.call('sync.now', {})
+  }
+  const visit = async () => {
+    for (const { client, pass } of [laptop, phone]) {
+      pass(3 * hour)
+      await client.call('feeds.refresh', {})
+    }
+  }
+  // From a list of the time before its website moved.
+  const file = { opml: `<opml><body><outline text="Alpha" xmlUrl="${alpha}"/></body></opml>` }
+  await laptop.client.call('feeds.import', file)
+  const id = (await laptop.client.call('feeds.list', {})).feeds[0]?.id as string
+  for (const { client } of [laptop, phone]) await client.call('sync.connect', place)
+  await visit()
+  await phone.client.call('articles.markAllRead', {})
+
+  // Its website no longer leads there from the first address, and gives everything other ids.
+  isMoved = false
+  web[moved] = page('#2', 'One', 'Two')
+  await laptop.client.call('feeds.remove', { id })
+  await rounds()
+  for (const { pass } of [laptop, phone]) pass(hour)
+  await laptop.client.call('feeds.import', file)
+  await rounds()
+  await visit()
+  await rounds()
+  await visit()
+  for (const { client } of [laptop, phone]) {
+    expect((await client.call('feeds.list', {})).feeds).toMatchObject([{ error: null }])
+    const { articles } = await client.call('articles.list', {})
+    expect(articles.map(({ title, read }) => [title, read])).toEqual([
+      ['One', true],
+      ['Two', true],
+    ])
+  }
 })
 
 test('a folder that was chosen on the second device is better than none on the first', async () => {

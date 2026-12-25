@@ -291,13 +291,14 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
     rows.filter(({ isGone }) => !isGone).map((row) => [row.id, row]),
   )
   const gone = new Set(rows.filter(({ isGone }) => isGone).map(({ id }) => id))
-  // A file may still have what was removed here. An email comes only once, also when someone moves an old one.
-  const isAgain = feed.fetched_at && !isMail(feed.id)
-  if (isAgain) {
-    round.keepDays ??= longestKeep(db)
+  // An email comes only once, also when someone moves an old one. A feed that starts anew may still have its articles.
+  if (!isMail(feed.id)) {
     const strange = incoming.filter(({ id }) => !known.has(id) && !gone.has(id))
     for (const old of await recognize(db, feed, incoming, strange)) known.set(old.id, old)
   }
+  // A file may still have what was removed here.
+  const isAgain = feed.fetched_at && !isMail(feed.id)
+  if (isAgain) round.keepDays ??= longestKeep(db)
   const listed = new Set<string>(JSON.parse(feed.listed ?? '[]'))
   const cutoff = round.keepDays && isAgain ? now - (await round.keepDays) * day : 0
   const changed = await changesOf(db, feed, incoming, known)

@@ -14,7 +14,7 @@ import { realId } from './id.ts'
 import { rulesToTake } from './mail/rules.ts'
 import { hasMutes, muteAgain } from './muting.ts'
 import { withoutKnown } from './parts.ts'
-import { startAnew } from './prune.ts'
+import { forgetVisits } from './prune.ts'
 import { isAlone } from './readers.ts'
 import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
@@ -151,13 +151,14 @@ function folderStatements(userId: string, folders: Snapshot['folders'], restores
 }
 
 /**
- * A feed that was removed here and followed again elsewhere starts like a new one here too, as in subscribing.ts, so
- * what came in between is no news. Whoever only takes a removal back still follows the feed since the same time.
+ * A feed that was removed here and followed again elsewhere since then starts like a new one here too, as in
+ * subscribing.ts, so what came in between is no news. Whoever only takes a removal back follows it since an earlier time.
+ * The address stays, because no other device may know any more where the website has sent the feed.
  */
 const returnStatement = (userId: string, feeds: Snapshot['feeds']): Statement => ({
-  sql: `${startAnew} WHERE id IN (SELECT j.value ->> 0 FROM json_each(?) j WHERE NOT EXISTS
+  sql: `${forgetVisits} WHERE id IN (SELECT j.value ->> 0 FROM json_each(?) j WHERE NOT EXISTS
     (SELECT 1 FROM subscriptions s WHERE s.feed_id = j.value ->> 0
-      AND (s.deleted = 0 OR (s.user_id = ? AND s.added_at >= j.value ->> 1))))`,
+      AND (s.deleted = 0 OR (s.user_id = ? AND s.updated_at >= j.value ->> 1))))`,
   params: [
     JSON.stringify(
       feeds.flatMap(({ url, addedAt, deleted }) => (deleted ? [] : [[feedId(url), addedAt]])),
