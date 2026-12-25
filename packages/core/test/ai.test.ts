@@ -154,6 +154,23 @@ test('takes no title from another device that is from before an edit here', asyn
   expect(await title()).toBe('All are well')
 })
 
+test('finds the one feed whose titles it should write behind a hundred others', async () => {
+  const items = Array.from({ length: 100 }, (_, n) => ({ title: `Goal number ${n}` }))
+  const { client, engine, bodies, pages } = await withAi(({ messages }) => {
+    const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+    return JSON.stringify(list.map(({ id, title }) => ({ id, title: `AI: ${title}` })))
+  }, items)
+  const url = 'https://beta.example/feed'
+  pages[url] = rss('Beta', [{ title: 'You will not believe this', age: 5 }])
+  const beta = await client.call('feeds.add', { url })
+  await client.call('settings.update', { ai: { titles: 'never' }, digests: { daily: false } })
+  await client.call('feeds.update', { id: beta.id, options: { ai: { titles: 'always' } } })
+  await engine.tick()
+  const { articles } = await client.call('articles.list', { feedId: beta.id })
+  expect(articles.map(({ title }) => title)).toEqual(['AI: You will not believe this'])
+  expect(bodies).toHaveLength(1)
+})
+
 test('lets the screens rest when the AI keeps all titles', async () => {
   const { client, engine, bodies } = await withAi(() => '[]')
   await client.call('settings.update', { digests: { daily: false } })
