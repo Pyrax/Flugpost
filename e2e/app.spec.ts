@@ -252,6 +252,29 @@ test('works with a mouse: buttons at an article, a feed into another folder, a l
   expect((await row.boundingBox())?.width).toBeGreaterThan(before + 50)
 })
 
+test('marks a list as read with a key, also behind an article that covers it', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 900 })
+  await page.goto('/#/unread')
+  await page.locator('.list .row').first().click()
+  await expect(page.locator('.reader-text')).toBeVisible()
+  await page.keyboard.press('Shift+A')
+  await expect(page.getByText(/marked as read/).first()).toBeVisible()
+})
+
+test('stays in the settings when the AI goes away beside the assistant', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await page.goto('/#/settings/ai')
+  await page.getByRole('button', { name: 'Options for Demo AI' }).waitFor()
+  await page.keyboard.press('a')
+  await expect(page.locator('.chat-panel').getByRole('textbox')).toBeFocused()
+  await page.getByRole('button', { name: 'Options for Demo AI' }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Disconnect' }).press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).press('Enter')
+  const connect = { name: 'Connect an AI', exact: true }
+  await expect(page.locator('.chat-panel').getByRole('button', connect)).toBeVisible()
+  await expect(page.locator('#main').getByRole('button', connect)).toBeFocused()
+})
+
 test('a screen reader goes on in the page that was opened', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   // The line of a feed that goes takes the focus with it, so the next one gets it.
@@ -648,6 +671,21 @@ test.describe('with a finger', () => {
     })
     await expect(page.locator('.reader-text')).toBeVisible()
     await expect(page.locator('.menu[open]')).toHaveCount(0)
+  })
+
+  test('Enter after the name of a folder leads to its feeds, and not to the X', async ({
+    page,
+  }) => {
+    await page.goto('/#/feeds')
+    await page.getByRole('button', { name: 'New folder' }).first().tap()
+    await page.getByLabel('Name').fill('Garden')
+    await page.getByLabel('Name').press('Enter')
+    const window = page.getByRole('dialog', { name: 'Garden' })
+    await expect(window).toBeVisible()
+    await page.waitForTimeout(300)
+    await expect(window.getByRole('button', { name: 'Close' })).not.toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(window).toBeVisible()
   })
 
   test('goes back in time in Archive, and only scrolls when the finger moves up', async ({

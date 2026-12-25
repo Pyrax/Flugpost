@@ -1,7 +1,7 @@
 import type { System } from './context.ts'
 import { chunk, type Db, first, marks } from './db.ts'
 import { isPage, pageMark } from './feed/page.ts'
-import { type Http, type HttpOptions, isAtHome } from './http.ts'
+import { type Http, type HttpOptions, isAtHome, wantsFeed } from './http.ts'
 import { troubleKey } from './settings.ts'
 
 const day = 86_400_000
@@ -94,11 +94,13 @@ interface Witness {
 type Sign = 'feed' | 'page' | 'silent'
 
 async function lookAt(http: Http, { url, fetch_url }: Witness): Promise<Sign> {
+  // Asked like at any other visit. Open RSS has a page for everyone else.
+  const look = { ...glance, headers: wantsFeed(fetch_url) }
   try {
-    const { ok, headers } = await http(fetch_url, glance)
+    const { ok, headers } = await http(fetch_url, look)
     if (!ok || isPage(url) || !headers.get('content-type')?.includes('html')) return 'feed'
     // Some websites call their feeds that too.
-    const { text } = await http(fetch_url, { ...glance, method: 'GET' })
+    const { text } = await http(fetch_url, { ...look, method: 'GET' })
     return isWebPage(text) ? 'page' : 'feed'
   } catch {
     return 'silent'

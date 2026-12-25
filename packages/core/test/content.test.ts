@@ -119,6 +119,14 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
     '- The &lt;dialog> in `<dialog>` at <https://a.example>, <b>so</b>',
   )
 
+  // A sign beside another kind of sign begins code as well, such as in the name of a folder.
+  expect(withoutElements('In `~/.a` a `List<T>`, ~`<b>` and <dialog>')).toBe(
+    'In `~/.a` a `List<T>`, ~`<b>` and &lt;dialog>',
+  )
+  expect(toHtml(fromMarkdown('Edit `~/.a`, press <kbd>R</kbd>, run `b`'))).toBe(
+    '<p>Edit <code>~/.a</code>, press <code>R</code>, run <code>b</code></p>',
+  )
+
   expect(
     withoutElements('新**「量子」**は `**「a」**は` **a** と**概要：**x, **「b」** f(**c) g(**d)'),
   ).toBe('新「**量子**」は `**「a」**は` **a** と**概要**：x, **「b」** f(**c) g(**d)')
@@ -773,6 +781,11 @@ test('begins a teaser with the first words of the article, also when they look l
   expect(read(`${files}<p>It no longer stops.</p>`)).toBe('It no longer stops.')
   const story = 'The council voted on Friday to close the old bridge. <a href="/1">Read more</a>'
   expect(read(`${part(`<p>${story}</p>`)}<p>Settings</p>`)).toMatch(/^The council voted/)
+  // Headlines are no sentences, but a line of a program below them says even less.
+  const headlines = ['港の祭りは六月に移る', 'Council closes the bridge', 'First snow falls early']
+    .map((one) => part(one))
+    .join('')
+  expect(read(`${headlines}<p>Kill the Newsletter! feed settings</p>`)).toMatch(/^港の祭り/)
   // Blogs from Google have such a table for each photo and its caption.
   const photo =
     '<table><tr><td><img src="https://a.example/1.jpg"></td></tr><tr><td>City archive</td></tr></table>'

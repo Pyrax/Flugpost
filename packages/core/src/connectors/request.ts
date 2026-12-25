@@ -1,8 +1,8 @@
 import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
 import { type Fields, fieldsOf } from '../fields.ts'
-import { type HttpResponse, isUntrusted, noTrust } from '../http.ts'
-import { isHeldUp, isWebPage, signInFirst } from '../online.ts'
+import { type HttpResponse, isAtHome, isUntrusted, noTrust } from '../http.ts'
+import { hostIn, isHeldUp, isWebPage, signInFirst } from '../online.ts'
 import { cut } from './texts.ts'
 import type { Request } from './types.ts'
 
@@ -68,8 +68,10 @@ export async function request(
   // A page that answers instead of the service, such as a sign-in, looks like a success. Scripts of Google really do this.
   const isElsewhere =
     response.turnedToGet && !/\.googleusercontent\.com$/.test(new URL(response.url).hostname)
-  // In a hotel, its page would count as sent. Some scripts at home answer with a page too, so another website is asked.
-  if (response.ok && isWebPage(response.text) && (await isHeldUp(context, url)))
+  // In a hotel, its page would count as sent. Some scripts answer with a page too, so another website is asked. That
+  // says nothing about a script at home, which also works while the internet is gone.
+  const isFromHome = isAtHome(url) && hostIn(response.url) === host
+  if (response.ok && !isFromHome && isWebPage(response.text) && (await isHeldUp(context, url)))
     throw new UserError(signInFirst)
   if (isElsewhere)
     throw new UserError(`${host} leads to another address: ${response.url}. Enter that one.`)

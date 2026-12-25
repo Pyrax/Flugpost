@@ -39,7 +39,8 @@ new MutationObserver(() => {
   void drawn().then(() => {
     if (!isByKey || location.hash !== page || document.activeElement !== document.body) return
     const main = lost.closest('dialog') && document.querySelector<HTMLElement>('#main')
-    const place = placeFor(lost) ?? main
+    // After Enter in a field, a window goes on to its next step, and the button nearby is the one that closes it.
+    const place = (lost.matches('input, textarea') ? undefined : placeFor(lost)) ?? main
     place?.focus()
   })
 }).observe(document, { childList: true, subtree: true })
