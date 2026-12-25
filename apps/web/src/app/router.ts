@@ -231,18 +231,19 @@ export const pageBox = () =>
 
 /**
  * The rows of a list in the portions that are in sight. The others are not drawn yet, and the browser would have to lay
- * out all of them only to say where they are.
+ * out all of them only to say where they are. Summaries has rows without portions, which count one by one.
  */
-export function rowsInSight(): HTMLElement[] {
-  const box = boxOf('list')
+export function rowsInSight(box = boxOf('list')): HTMLElement[] {
   if (!box) return []
   const sight = box.getBoundingClientRect()
-  return [...box.querySelectorAll('.rows')]
-    .filter((portion) => {
-      const { top, bottom } = portion.getBoundingClientRect()
+  return [...box.querySelectorAll<HTMLElement>('.rows, :not(.rows) > .row')]
+    .filter((part) => {
+      const { top, bottom } = part.getBoundingClientRect()
       return bottom > sight.top && top < sight.bottom
     })
-    .flatMap((portion) => [...portion.querySelectorAll<HTMLElement>('.row')])
+    .flatMap((part) =>
+      part.matches('.row') ? part : [...part.querySelectorAll<HTMLElement>('.row')],
+    )
 }
 
 /**

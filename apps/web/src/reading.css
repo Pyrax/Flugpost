@@ -79,7 +79,7 @@
 }
 /* What is far away is not drawn, and its height is a guess until it is. The rows of a list go together, see List.tsx. */
 .rows,
-.latest > .row {
+:not(.rows) > .row {
   content-visibility: auto;
   contain-intrinsic-size: auto 6rem;
   /* Safari kept a list still while its rows get their real height only with iOS 27. */
