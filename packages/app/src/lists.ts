@@ -219,6 +219,8 @@ export function useNewer(
 export function useEmptyReason({ view, id }: Route): {
   isWaiting: boolean
   isEmptyFolder: boolean
+  /** An old address can lead to a feed or folder that is not there any more. */
+  isGone: boolean
   /** Empty as long as one of the feeds works. */
   broken: { id: string; title: string; error: string }[]
 } {
@@ -226,11 +228,13 @@ export function useEmptyReason({ view, id }: Route): {
   const feeds = (data?.feeds ?? []).filter(
     (feed) => (view !== 'feed' || feed.id === id) && (view !== 'folder' || feed.folderId === id),
   )
+  const isKnown = [...(data?.feeds ?? []), ...(data?.folders ?? [])].some((one) => one.id === id)
   const broken = feeds.flatMap(({ id, title, error }) => (error ? [{ id, title, error }] : []))
   return {
     // Nothing can be said about a feed that was never visited.
     isWaiting: feeds.some(({ fetchedAt, error }) => fetchedAt === null && !error),
-    isEmptyFolder: view === 'folder' && Boolean(data) && feeds.length === 0,
+    isEmptyFolder: view === 'folder' && isKnown && feeds.length === 0,
+    isGone: (view === 'feed' || view === 'folder') && Boolean(data) && !isKnown,
     broken: broken.length === feeds.length ? broken : [],
   }
 }

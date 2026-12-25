@@ -9,7 +9,7 @@ import { Broken, Fetching } from './trouble.tsx'
 
 /** Says why a list is empty, and what to do about it. */
 export function NothingHere({ route }: { route: Route }) {
-  const { isWaiting, isEmptyFolder, broken } = useEmptyReason(route)
+  const { isWaiting, isEmptyFolder, isGone, broken } = useEmptyReason(route)
   const hint = useSearchHint(route.view === 'search' ? route.id : undefined)
   const isFiltered = onlyUnread.use()
   const { data } = useData('feeds.list')
@@ -26,6 +26,7 @@ export function NothingHere({ route }: { route: Route }) {
         {t('Follow a few websites, and their new articles appear here.')}
       </Empty>
     )
+  if (isGone) return <Gone view={route.view} />
   if (isEmptyFolder)
     return (
       <Empty
@@ -109,6 +110,13 @@ export function NothingHere({ route }: { route: Route }) {
       return <Empty title={t('No articles yet')}>{t('This feed has not sent any.')}</Empty>
   }
 }
+
+const Gone = ({ view }: Pick<Route, 'view'>) => (
+  <Empty
+    title={t(view === 'feed' ? 'You do not follow this feed' : 'This folder is gone')}
+    action={<Button onClick={() => navigate({ view: 'feeds' })}>{t('Show all feeds')}</Button>}
+  />
+)
 
 const SearchHelp = () => (
   <div className="px-5 py-6">
