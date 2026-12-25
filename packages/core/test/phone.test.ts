@@ -228,7 +228,7 @@ test('nobody waits for the last website to hear that the network is dead', async
   let isSlow = false
   const names = Array.from({ length: 20 }, (_, index) => `paper${index}`)
   const pages = Object.fromEntries(names.map((name) => [site(name), rss(name, [{ title: name }])]))
-  const { client, pass } = await setup(pages, { kind: 'phone' }, (url, options) => {
+  const { client, engine, pass } = await setup(pages, { kind: 'phone' }, (url, options) => {
     if (!isDead && !isSlow) return undefined
     const text = pages[url] ?? ''
     const answer = { ok: true, status: 200, url, text, headers: new Headers() }
@@ -240,8 +240,8 @@ test('nobody waits for the last website to hear that the network is dead', async
   for (const name of names) await client.call('feeds.add', { url: site(name) })
   vi.useFakeTimers({ toFake: ['setTimeout'] })
   /** What comes of it, and after how many seconds. */
-  const pull = async () => {
-    pass(60)
+  const pull = async (minutes = 60) => {
+    pass(minutes)
     let answer: { trouble?: string | null; broken: unknown[] } | undefined
     let seconds = 0
     void client.call('feeds.refresh', {}).then((next) => {
@@ -254,10 +254,17 @@ test('nobody waits for the last website to hear that the network is dead', async
   const dead = await pull()
   expect(dead.trouble).toMatch(/^This device is offline/)
   expect(dead.seconds).toBeLessThan(11)
+
+  // Whoever has another network by then does not wait for what still hangs in the old one, and no website is blamed.
+  isDead = false
+  const back = await pull(3)
+  expect(back).toMatchObject({ trouble: null, broken: [] })
+  expect(back.seconds).toBeLessThan(3)
   await vi.advanceTimersByTimeAsync(120_000)
+  const sql = 'SELECT url FROM feeds WHERE error IS NOT NULL OR failures > 0'
+  expect(await engine.system.db.all(sql)).toEqual([])
 
   // A slow network is one too.
-  isDead = false
   isSlow = true
   expect(await pull()).toMatchObject({ trouble: null, broken: [] })
   vi.useRealTimers()

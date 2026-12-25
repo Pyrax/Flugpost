@@ -22,7 +22,7 @@ import { applyMutes } from '../muting.ts'
 import { isHeldUp, signInFirst, troubleDuring } from '../online.ts'
 import { readOpml, readOwnFeed, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
-import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
+import { type FeedRow, giveUp, refreshDue, refreshFeed } from '../refresh.ts'
 import { readValue, writeValue } from '../settings.ts'
 import { movedFeeds, type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
 import { addFolder, changeOptions, type Folder, folderNamed, shared } from './folders.ts'
@@ -426,6 +426,7 @@ const refresh = command({
       // One that rests was not asked, and says nothing about the network.
       const hasFailed = async () => (await broken()).some(({ error }) => error !== tooFast)
       const trouble = await troubleDuring(context, visits, hasFailed)
+      if (trouble) giveUp(context)
       // Without a network nobody waits until each website has failed. The visits go on, and may still bring something.
       const isWorthIt = trouble || (await visits) > 0
       const added = isWorthIt ? await countNew(context, start, id) : 0

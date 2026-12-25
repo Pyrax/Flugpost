@@ -66,13 +66,16 @@ interface Desk extends Silence {
   wanted: Set<string>
   done: Set<string>
   users: number
+  /** Its visits still wait for a network that is gone, see `giveUp`. */
+  isLost?: boolean
 }
 
 const desks = new WeakMap<Db, Desk>()
 
 async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Promise<T> {
   const { db, host, now } = system
-  const desk = desks.get(db) ?? {
+  const last = desks.get(db)
+  const desk: Desk = (!last?.isLost && last) || {
     visits: new Map(),
     round: {},
     post: openPost(host, now),
@@ -91,15 +94,27 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
   desk.users++
   try {
     const result = await work(desk)
-    if (desk.unanswered.size > 0 || desk.missing.size > 0) await judge(system, desk)
+    if (isInUse(db, desk) && (desk.unanswered.size > 0 || desk.missing.size > 0))
+      await judge(system, desk)
     await sideBySide(desk.later, parallel)
     return result
   } finally {
     if (--desk.users === 0) {
-      desks.delete(db)
+      if (isInUse(db, desk)) desks.delete(db)
       desk.post.close()
     }
   }
+}
+
+const isInUse = (db: Db, desk: Desk) => desks.get(db) === desk
+
+/**
+ * For someone who was told that the network is gone. What is under way may still wait for it when it is long back, so
+ * the next one who asks begins anew. Until then, the visits go on, and after that they change nothing any more.
+ */
+export function giveUp({ db }: System): void {
+  const desk = desks.get(db)
+  if (desk) desk.isLost = true
 }
 
 /**
@@ -226,7 +241,7 @@ const oneByOne = <T>({ db }: System, part: 'read' | 'store', work: () => Promise
  */
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const website = originOf(feed)
-  if (restOf(system, desk, website) || (await isVisited(system, feed))) return 0
+  if (restOf(system, desk, website) || (await isVisited(system, desk, feed))) return 0
   if (!isAtHome(feed.url) && (await isCutOff(system, desk))) {
     desk.unanswered.set(feed.id, feed)
     return 0
@@ -242,8 +257,8 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
  * Whether someone else was there since this row was read. A phone that stood still for hours goes on with its old rows
  * after its background has visited the same feeds, and would take their articles for the ones of a first visit.
  */
-const isVisited = async ({ db }: System, { id, fetched_at }: FeedRow) =>
-  (await rowOf(db, id))?.fetched_at !== fetched_at
+const isVisited = async ({ db }: System, desk: Desk, { id, fetched_at }: FeedRow) =>
+  !isInUse(db, desk) || (await rowOf(db, id))?.fetched_at !== fetched_at
 
 /** Until when a website has to be left alone. That may be long over when an iPhone stood still in the middle of a round. */
 function restOf({ now }: System, { resting }: Desk, website: string): number {
@@ -291,6 +306,7 @@ async function visitWebsite(
   } catch (error) {
     // The website did nothing wrong. The feed stays due, and the whole round fails, see `withPauses` in engine.ts.
     if (storageTrouble(error)) throw error
+    if (!isInUse(system.db, desk)) return 0
     const isSilent = feed.mail ? error instanceof NoServer : !answer.isThere && !isAtHome(feed.url)
     // Nothing is noted, so the feed is still due, and the next round asks again.
     if (isSilent && (await host.wasAway?.(answer.begin))) return 0
@@ -332,7 +348,7 @@ async function askWebsite(
     desk.isOnline = true
     desk.silence = 0
   }
-  if (await isVisited(system, feed)) return 0
+  if (await isVisited(system, desk, feed)) return 0
   // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
   // the days that articles are kept, and on this version of the app. The one of the parser stays in front.
   desk.round.keepDays ??= longestKeep(db)
