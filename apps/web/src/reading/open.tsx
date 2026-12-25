@@ -35,7 +35,8 @@ function lineOf(box: Element | null | undefined) {
   )
   if (!text) return undefined
   const { top, height } = text.getBoundingClientRect()
-  const share = Math.max(0, line - top) / height
+  // An anchor or a picture that did not load has no height.
+  const share = Math.max(0, line - top) / Math.max(1, height)
   const below = Math.max(0, top - line)
   return {
     text,
