@@ -37,7 +37,11 @@ interface Entry {
 /** Whether an address stands somewhere as a whole, and not only as the start of a longer one. */
 function leadsTo(text: string, url: string): boolean {
   const asIs = (part: string) =>
-    part.replace(/&amp;/g, '&').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replaceAll('\\', '')
+    part
+      .replace(/&amp;/g, '&')
+      .replace(/&gt;/g, '>')
+      .replace(/&#39;|%27/g, "'")
+      .replaceAll('\\', '')
   return asIs(text)
     .split(asIs(url))
     .slice(1)
@@ -48,10 +52,10 @@ function leadsTo(text: string, url: string): boolean {
 function has(all: string, part = '', length = 300): boolean {
   // A service can put tags of its own around a word, such as a link around #solar.
   const words = (html: string) => bare(html.replace(/<[^<>]*>/g, ''))
-  const start = words(asHtml(part)).slice(0, length)
-  return (
-    bare(all).includes(bare(part).slice(0, length)) || (start !== '' && words(all).includes(start))
-  )
+  const texts = [bare(all), words(all)]
+  const starts = [bare(part), words(asHtml(part))].filter(Boolean)
+  const isThere = (start: string) => texts.some((text) => text.includes(start.slice(0, length)))
+  return starts.length === 0 || starts.some(isThere)
 }
 
 /**
@@ -59,12 +63,15 @@ function has(all: string, part = '', length = 300): boolean {
  * title, as every email of a newsletter does, so its text has to begin in the same way.
  */
 export function isSame(item: OutgoingItem, { title, text, time }: Entry): boolean {
-  const { url, note, markdown, publishedAt = Number.POSITIVE_INFINITY } = item
+  const { url, note, markdown, kind, publishedAt = Number.POSITIVE_INFINITY } = item
   const all = text ?? ''
   if (!bare(title).startsWith(bare(item.title).slice(0, 80)) || !has(all, note)) return false
   if (url) return leadsTo(all, url)
-  if (!time) return has(all, markdown)
-  // The clock of the service may be a little behind. Some places get only the short text.
-  const isNew = new Date(time).getTime() > publishedAt - 600_000
-  return isNew && (has(all, markdown, 40) || has(all, item.text || markdown, 40))
+  // The clock of the service may be a little behind.
+  if (time && new Date(time).getTime() <= publishedAt - 600_000) return false
+  const length = time ? 40 : 300
+  // Some places only get the short text of an article.
+  return (
+    has(all, markdown, length) || (kind !== 'summary' && has(all, item.text || markdown, length))
+  )
 }

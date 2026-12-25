@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { deliveryOf, isSame, uuidOf } from '../src/connectors/repeats.ts'
+import { asMarkdown, issueText, plain, toHtml } from '../src/connectors/texts.ts'
 import type { OutgoingItem } from '../src/connectors/types.ts'
 import { connect } from './connect.ts'
 
@@ -499,6 +500,10 @@ test('does not take something similar for the item', () => {
   const mail = { ...item, url: null, text: 'Banks fail.', markdown: 'Banks fail.' }
   expect(isSame(mail, { title, text: 'Blog\nBanks fail.', time: 1 })).toBe(true)
   expect(isSame(mail, { title, text: 'Blog\nRain in May.', time: 1 })).toBe(false)
+  // A table only gets the short text.
+  const whole = { ...mail, markdown: '# Hello\n\nBanks fail.' }
+  expect(isSame(whole, { title, text: 'Banks fail.' })).toBe(true)
+  expect(isSame(whole, { title, text: 'Rain in May.' })).toBe(false)
 })
 
 test('knows a note again that a service wrote as HTML', () => {
@@ -515,4 +520,36 @@ test('knows a note again that a service wrote as HTML', () => {
   expect(has('For #wind', '<p>For <a class="tag" href="/t">#<span>solar</span></a></p>')).toBe(
     false,
   )
+})
+
+test.each([
+  ['Markdown', asMarkdown],
+  ['an issue', issueText],
+  ['HTML', toHtml],
+  ['plain text', plain],
+])('finds what it wrote itself as %s', (_, write) => {
+  const text = 'A long sentence about solar power & wind, with 3 < 4 and *stars*. '.repeat(20)
+  const item: OutgoingItem = {
+    id: 'a1',
+    delivery,
+    kind: 'article',
+    title: 'One',
+    url: "https://github.com/a/b/issues/1?x=(1)&y=%20z&t=don't#f_1",
+    text,
+    markdown: `![](https://i.example/x.png)\n\n${text}`,
+    tags: [],
+    outlet: 'Alpha',
+    note: 'Ask @bob about #12, [this](https://b.example) and **that** x < y\n- a\n- b\n\n1. c',
+    publishedAt: 0,
+  }
+  const short = { ...item, note: undefined, text: '', markdown: '' }
+  const summary = {
+    ...short,
+    kind: 'summary',
+    url: null,
+    markdown:
+      '*Written by AI.*\n\nMuch [1].\n\n## Sources\n\n1. [A \\[x\\]](https://x.example/a_b) (B)',
+  } as const
+  for (const sent of [item, short, { ...item, url: null }, summary])
+    expect(isSame(sent, { title: 'One', text: write(sent), time: 1 }), write(sent)).toBe(true)
 })
