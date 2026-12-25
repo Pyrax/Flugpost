@@ -1,6 +1,5 @@
 import { htmlToText } from './content/text.ts'
 import { forUser, type System } from './context.ts'
-import { first } from './db.ts'
 import { muteAgain } from './muting.ts'
 import { type Rule, rulesFor } from './rulings.ts'
 
@@ -27,15 +26,13 @@ export const withBefore = <Article extends Text>({ article, old }: Edit<Article>
 /** News show up in a list only when someone loads it again. But what an edit hides has to leave the open one. */
 export async function announceEdits({ db, emit }: System, edited: string[]) {
   if (edited.length === 0) return
-  const hidden = await first(
-    db,
-    'SELECT 1 FROM marks WHERE muted = 1 AND article_id IN (SELECT value FROM json_each(?))',
+  emit({ type: 'changed', topics: ['articles', 'notices'] })
+  const readers = await db.all<{ userId: string }>(
+    'SELECT DISTINCT user_id AS userId FROM marks WHERE muted = 1 AND article_id IN (SELECT value FROM json_each(?))',
     [JSON.stringify(edited)],
   )
-  emit({
-    type: 'changed',
-    topics: ['articles', 'notices', ...(hidden ? (['lists'] as const) : [])],
-  })
+  // On a server, the lists of everyone else stay as they are.
+  for (const { userId } of readers) emit({ type: 'changed', topics: ['lists'], userId })
 }
 
 /** Whoever changed a filter since the rules were read did so for all articles, also for these. */

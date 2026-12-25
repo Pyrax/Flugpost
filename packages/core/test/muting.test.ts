@@ -154,18 +154,19 @@ test('an edit that brings the word of a filter or an alert counts, but not one o
   await client.call('rules.save', { kind: 'alert', name: 'Quake', spec: { terms: ['quake'] } })
   await client.call('rules.save', { kind: 'alert', name: 'Storm', spec: { terms: ['storm'] } })
   await mute('Berlin')
-  const lists: string[][] = []
+  const lists: (string | undefined)[] = []
   engine.subscribe((event) => {
-    if (event.type === 'changed') lists.push(event.topics)
+    if (event.type === 'changed' && event.topics.includes('lists')) lists.push(event.userId)
   })
   await visit(blog, kept, { ...old, title: 'Trump and the winter storm' })
   await visit({ ...blog, title: 'Live blog: a quake near Hamburg' }, kept)
-  expect(lists.flat()).not.toContain('lists')
+  expect(lists).toEqual([])
   await visit(
     { ...blog, title: 'Live blog: a second quake near Berlin' },
     { ...kept, title: 'Live blog: what the council of Berlin said' },
   )
-  expect(lists.flat()).toContain('lists')
+  // Nothing moves in the lists of the others on a server.
+  expect(lists).toEqual(['local'])
   // What someone keeps on purpose is never hidden.
   expect((await titles()).slice(0, 2)).toEqual([
     'Live blog: what the council of Berlin said',
