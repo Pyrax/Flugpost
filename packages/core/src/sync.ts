@@ -14,6 +14,7 @@ import { realId } from './id.ts'
 import { rulesToTake } from './mail/rules.ts'
 import { hasMutes, muteAgain } from './muting.ts'
 import { takeNotes } from './notes.ts'
+import { originalStatement } from './originals.ts'
 import { withoutKnown } from './parts.ts'
 import { forgetVisits } from './prune.ts'
 import { isAlone } from './readers.ts'
@@ -67,6 +68,13 @@ export async function mergeSnapshot(
     ...(await bookmarkStatements(db, userId, news, isShared, isOnly)),
     ...versions,
     ...aiTextStatements(userId, texts),
+    originalStatement(
+      userId,
+      snapshot.originals
+        ? (news.originals ?? [])
+        : // Older versions tell no choice, and show what someone had an AI write.
+          texts.flatMap(({ id, content, createdAt }) => (content ? [[id, 0, createdAt]] : [])),
+    ),
     ...summaryStatements(userId, news.summaries, restores),
   ])
   // The versions of an article may have come in a round before its mark.
@@ -500,8 +508,8 @@ function aiTextStatements(userId: string, news: SentText[]): Statement[] {
       content_model = CASE WHEN ${isWanted} THEN excluded.content_model ELSE coalesce(content_model, excluded.content_model) END,
       content_prompt = CASE WHEN ${isWanted} THEN excluded.content_prompt ELSE coalesce(content_prompt, excluded.content_prompt) END,
       excerpt = coalesce(iif(${isWanted}, excluded.excerpt, NULL), excerpt),
-      -- Whoever asked for it wants to see it, and it follows the wishes of one person.
-      hidden = iif(${isWanted}, 0, hidden), shared = iif(${isWanted}, 0, shared)`,
+      -- It follows the wishes of one person.
+      shared = iif(${isWanted}, 0, shared)`,
       params: [
         userId,
         text.id,
@@ -643,7 +651,7 @@ async function newest(db: Db, userId: string, snapshot: Snapshot): Promise<strin
     summaries: 'created_at',
   }
   const long = {
-    marks: 'updated_at + bookmark_changed_at + note_changed_at',
+    marks: 'updated_at + bookmark_changed_at + note_changed_at + original_changed_at',
     ai_texts: 'created_at',
     versions: 'at + ifnull(back_at, 0)',
   }

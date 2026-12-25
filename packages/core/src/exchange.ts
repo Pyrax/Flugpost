@@ -5,6 +5,7 @@ import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
 import { chunk } from './db.ts'
 import { hashId, newId } from './id.ts'
+import { nextMoment } from './moments.ts'
 import { about, monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
 import { isHeldUp, isWebPage, signInFirst } from './online.ts'
@@ -78,6 +79,8 @@ interface Sent {
   kept?: Kept[]
   /** What the last answer had no room for. */
   texts?: string[]
+  /** The last one that the server has named. */
+  moment?: string
 }
 type Answer = Snapshot & {
   wanted?: string[]
@@ -85,6 +88,9 @@ type Answer = Snapshot & {
   more?: string[]
   /** Of bookmarks that came to the server lately. The device has them now and need not get them again. */
   names?: string[]
+  moment?: string
+  /** The server does not know the moment that the device has named. */
+  isRestored?: boolean
 }
 
 type ServerPlace = Extract<Place, { kind: 'server' }>
@@ -114,19 +120,24 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   const { db, userId } = context
   const now = context.now()
   let isReached = false
+  let isRestored = false
   const tell = async (told?: Told): Promise<Told> => {
+    let moment = told?.moment
     const recent = await takeSnapshot(db, userId, now, newHere(context, told))
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
     const ask = async (input: Sent) => {
-      const text = read(await askServer(context, place, input))
+      const text = read(await askServer(context, place, { ...input, moment }))
       const answer: Answer = check(text)
-      const { wanted, more = [], names: known = [] } = text as Partial<Answer>
+      const { wanted, more = [], names: known = [], ...state } = text as Partial<Answer>
       if (await isWanted()) await bringIn(context, answer)
       isReached = true
+      // A restored server has to say so again each time, until it was told everything.
+      if (state.isRestored) isRestored = true
+      else moment = state.moment ?? moment
       // An older server always answers with everything.
       for (const name of answer.isPart ? namesOf(answer) : known) names.add(name)
       // Both have all of these by now, also when the next answer gets lost.
-      if (told) told.names = [...names]
+      if (told) Object.assign(told, { names: [...names], moment })
       return { answer, wanted, more }
     }
     /** What an answer had no room for comes with the next ones, so that a phone never has all texts in memory. */
@@ -157,11 +168,11 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
         if (part.bookmarks.length > 0 && (await isWanted())) await sendPart(part, [])
       }
     }
-    return { at: told?.at ?? now, names: [...names] }
+    return { at: told?.at ?? now, names: [...names], moment }
   }
   // This also shows whether the server can be reached at all, before everything is collected for it.
   const told = before.told && (await tell(before.told))
-  if (told && !isLongAgo(told, now)) return { told, isReached }
+  if (told && !isRestored && !isLongAgo(told, now)) return { told, isReached }
   let { failed } = before
   if (isAsked || !isResting(before, now))
     try {
@@ -506,12 +517,22 @@ function localFolder(
 export async function receive(
   context: Context,
   data: unknown,
-  { seen, kept, texts }: Omit<Sent, 'data'>,
+  { moment, ...input }: Omit<Sent, 'data'>,
 ): Promise<Answer> {
-  const { db, userId } = context
   const problem = 'This device uses another version of Flugpost. Update both.'
   const sent = checkSnapshot(data, problem)
   await bringIn(context, sent)
+  const answer = await answerTo(context, sent, input)
+  // Last, so that a backup with this moment in it also has all that came by then.
+  return { ...answer, ...(await nextMoment(context, moment, !isEmpty(sent) || !isEmpty(answer))) }
+}
+
+async function answerTo(
+  context: Context,
+  sent: Snapshot,
+  { seen, kept, texts }: Omit<Sent, 'data' | 'moment'>,
+): Promise<Answer> {
+  const { db, userId } = context
   const now = context.now()
   if (texts) return { ...about([], sent), savedAt: now, ...(await firstTexts(context, texts)) }
   if (seen) {

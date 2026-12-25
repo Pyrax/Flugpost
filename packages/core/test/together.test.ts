@@ -750,8 +750,10 @@ test('what was read on a phone is read in the browser, also with its longer text
     pass(1)
     phone.pass(1)
     await phone.client.call('articles.mark', { ids: [id], read: isRead })
+    await phone.client.call('articles.showOriginal', { id, original: isRead })
     await sync()
     expect(await unread()).toEqual(isRead ? ['Two'] : ['One', 'Two'])
+    expect(await ada?.call('articles.get', { id })).toMatchObject({ original: isRead })
   }
   expect(await unread(ben)).toEqual(['One', 'Two'])
   // Nobody else gets the text.
@@ -775,10 +777,12 @@ test('nobody opens an article of someone else by naming it in a file', async () 
   const file = {
     ...data,
     marks: [id, email].map((id) => [id, 0, start, null, 0, start, null, start, 0]),
+    originals: [id, email].map((id) => [id, 1, start]),
   }
   await ben?.call('data.import', { data: file })
-  expect((await ben?.call('data.export', {}))?.marks).toEqual([])
+  expect(await ben?.call('data.export', {})).toMatchObject({ marks: [], originals: [] })
   await expect(ben?.call('articles.mark', { ids: [id], read: true })).rejects.toThrow()
+  await expect(ben?.call('articles.showOriginal', { id, original: true })).rejects.toThrow()
 
   // A bookmark from another device brings its own text, and Ben sees no other.
   await ada?.call('articles.mark', { ids: [id], bookmarked: true })

@@ -6,6 +6,7 @@ import type { Db } from './db.ts'
 import { realId } from './id.ts'
 import { isNoMail } from './mail/privacy.ts'
 import { rulesToSend } from './mail/rules.ts'
+import { readOriginals } from './originals.ts'
 import { pluginsKey } from './plugins.ts'
 import { changedVersions, sentVersions } from './versions.ts'
 
@@ -161,6 +162,13 @@ const snapshotSchema = z.object({
     .optional(),
   /** For articles with versions: since when the text is known that was read last. */
   readTexts: z.array(z.tuple([z.string(), stamp])).optional(),
+  /**
+   * article id, whether its original title is wanted in place of the one by an AI, chosen at. A longer mark would be
+   * refused by the versions of Flugpost that do not know of it.
+   */
+  originals: z
+    .array(z.tuple([z.string(), z.union([z.literal(0), z.literal(1)]), stamp]))
+    .optional(),
   /** What an AI wrote lately, so that a phone shows the work of a computer or server. */
   aiTexts: z.array(aiText.extend({ id: z.string() })),
   summaries: z.array(
@@ -406,6 +414,8 @@ function readAll(db: Db, userId: string, now: number, span: Span, idOf: (id: str
       keptSince,
     ]),
     isRecent ? changedVersions(db, userId, span.since) : sentVersions(db, userId, today),
+    // There are few of them, and the article may be a bookmark from years ago.
+    readOriginals(db, userId, keptSince),
   ])
 }
 
@@ -417,8 +427,18 @@ export async function takeSnapshot(
   span: Span = { days: sentDays },
   idOf = realId,
 ): Promise<Snapshot> {
-  const [folders, feeds, settings, rules, states, bookmarks, texts, summaries, versions] =
-    await readAll(db, userId, now, span, idOf)
+  const [
+    folders,
+    feeds,
+    settings,
+    rules,
+    states,
+    bookmarks,
+    texts,
+    summaries,
+    versions,
+    originals,
+  ] = await readAll(db, userId, now, span, idOf)
   return {
     format: 'flugpost',
     version: 1,
@@ -471,6 +491,7 @@ export async function takeSnapshot(
     readTexts: states
       .flatMap(({ texts }) => JSON.parse(texts) as [string, number][])
       .map(([id, at]) => [idOf(id), at]),
+    originals: originals.map(([id, ...choice]) => [idOf(id), ...choice]),
     aiTexts: texts.map((row) => ({
       id: idOf(row.article_id),
       title: row.title,

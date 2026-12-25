@@ -13,7 +13,7 @@ Your devices stay the same without a server of ours. Choose a place that all of 
 
 ## What is synced
 
-Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries, texts an AI wrote, what you have read, and the versions of articles that a website edited. Never keys, passwords, plugins, chats with the assistant or [emails](privacy.md#emails). Each phone decides for itself whether it loads news only on Wi-Fi. [Privacy](privacy.md) says who can read it.
+Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries, texts an AI wrote, where you chose the original title instead of theirs, what you have read, and the versions of articles that a website edited. Never keys, passwords, plugins, chats with the assistant or [emails](privacy.md#emails). Each phone decides for itself whether it loads news only on Wi-Fi. [Privacy](privacy.md) says who can read it.
 
 What you have read goes to other devices for four months, and what an AI wrote for two weeks, or with its article for as long as that is a bookmark or has a note. A device that has it keeps it, but one that joins later does not get what is older. The same goes for summaries of more than four months ago, when the place is a server. In a storage or a folder, all of them are there. **Export everything**, under Settings, Import and export, has everything in one file.
 
@@ -26,6 +26,10 @@ Every device keeps files of its own and reads those of the others. So no device 
 When a storage refuses the large file or one of a month, for example because it is full, the device tries again after 10 minutes, then after 20 and so on, at most a day later. What is new still goes there every five minutes. **Sync now** tries at once.
 
 With a server, devices exchange everything once a day, and in between only what changed in the last two days and the other side has not seen yet. Of the bookmarks, both first say which texts they have, and only the others are sent, a few megabytes at a time. So something that a device did while it was offline for longer can take a day to reach the others, and so can the whole text of an older bookmark.
+
+When an older [backup](self-hosting.md#backup-and-updates) of the server was put back, each device notices it with its next sync and sends everything again, once. So what the devices know is there again within minutes, and what was deleted since stays deleted. For that, the server names each exchange and keeps the last 300 names. A device whose last one is missing there knows that the server is an older one. A restart, an update or another clock changes nothing about them.
+
+A storage or a folder needs no such names. Each device compares its own files there with what it wrote last, and writes them again when they are older.
 
 Deleted the files by accident? Every device writes its files again the next time.
 

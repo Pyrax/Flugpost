@@ -179,7 +179,7 @@ export async function readAloud(client: Client, article: Article): Promise<void>
   if (work || translateInto) wakeVoice()
   const text = t('Loading the article before reading aloud')
   const whole = (work && (await during(text, work, stop))) ?? article
-  const isReady = readsOriginal(id) || stop.signal.aborted
+  const isReady = readsOriginal(article) || stop.signal.aborted
   const shown = isReady ? whole : await translated(client, whole, stop)
   if (!stop.signal.aborted) await listenToArticle(shown)
 }

@@ -53,6 +53,7 @@ export async function withCopies(db: Db, userId: string, snapshot: Snapshot): Pr
   )
   const isOpen = (id: string) => !isForeign(id) && (copies.has(id) || !closed.has(id))
   const idHere = (id: string) => copies.get(id) ?? id
+  const isTwice = (id: string) => copies.has(id) && !closed.has(id)
   const translate = <Entry extends { id: string }>(entries: Entry[]) =>
     entries.filter(({ id }) => isOpen(id)).map((entry) => ({ ...entry, id: idHere(entry.id) }))
   return {
@@ -61,13 +62,18 @@ export async function withCopies(db: Db, userId: string, snapshot: Snapshot): Pr
       .filter(([id]) => isOpen(id))
       .flatMap((mark): Mark[] => {
         const [id, ...rest] = mark
-        const isTwice = idHere(id) !== id && !closed.has(id)
-        return [[idHere(id), ...rest], ...(isTwice ? [onlyRead(mark)] : [])]
+        return [[idHere(id), ...rest], ...(isTwice(id) ? [onlyRead(mark)] : [])]
       }),
     bookmarks: translate(bookmarks),
     versions: translate(snapshot.versions ?? []),
     readTexts: snapshot.readTexts?.map(([id, at]) => [idHere(id), at]),
     notes: snapshot.notes?.map(([id, past]) => [idHere(id), past]),
+    // The article of the feed has the same title, and the lists show that one.
+    originals: snapshot.originals
+      ?.filter(([id]) => isOpen(id))
+      .flatMap(([id, ...choice]) =>
+        (isTwice(id) ? [idHere(id), id] : [idHere(id)]).map((one) => [one, ...choice]),
+      ),
     aiTexts: translate(snapshot.aiTexts),
   }
 }
@@ -94,8 +100,17 @@ export const privateFeed = (url: string, userId: string) => `${url}#only-${userI
 export const idsAtOnce = 20_000
 
 /** The ids of all articles that a snapshot says something about, as JSON. */
-export const articlesOf = ({ marks, bookmarks, versions = [], aiTexts }: Snapshot) =>
+export const articlesOf = ({
+  marks,
+  originals = [],
+  bookmarks,
+  versions = [],
+  aiTexts,
+}: Snapshot) =>
   chunk(
-    [...marks.map(([id]) => id), ...[...bookmarks, ...versions, ...aiTexts].map(({ id }) => id)],
+    [
+      ...[...marks, ...originals].map(([id]) => id),
+      ...[...bookmarks, ...versions, ...aiTexts].map(({ id }) => id),
+    ],
     idsAtOnce,
   ).map((ids) => JSON.stringify(ids))

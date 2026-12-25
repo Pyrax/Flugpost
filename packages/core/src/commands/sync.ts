@@ -118,6 +118,12 @@ export const syncCommands = {
         .array(z.string())
         .optional()
         .describe('What the last answer named under `more`. Then only these texts come back.'),
+      moment: z
+        .string()
+        .optional()
+        .describe(
+          'The `moment` of the last answer. If this server has forgotten it since, because someone restored a backup, the answer says `isRestored`. Then it needs everything again.',
+        ),
     }),
     run: (context, { data, ...rest }) => receive(context, data, rest),
   }),
