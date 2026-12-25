@@ -27,6 +27,7 @@ import { serverOffer } from './arrivals.ts'
 import { isAsking } from './asking.ts'
 import { saveToBrowserFolder } from './folder.ts'
 import { homeStays } from './glide.ts'
+import { useTimeZone } from './journey.ts'
 import { useShortcuts } from './keys.ts'
 import { ChatPage, ChatPanel, PluginPage, Reader } from './late.tsx'
 import { softly, useMoves } from './moves.ts'
@@ -60,7 +61,6 @@ import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle, useUnseen } from './title.ts'
-import { followTimeZone } from './zone.ts'
 import './voice.ts'
 import { drawn } from './wait.ts'
 
@@ -142,7 +142,7 @@ export function App() {
     setSyncing(false)
     if (feeds?.feeds.length) setWelcoming(false)
   }
-  useTimeZone()
+  const zone = useTimeZone()
   useShell(Boolean(error || (theme && feeds && isComplete)))
   if (error && !feeds)
     return (
@@ -171,7 +171,7 @@ export function App() {
         <Toasts />
       </Suspense>
     )
-  return <Main theme={theme} />
+  return <Main key={zone} theme={theme} />
 }
 
 /** The first page appears as a whole. On a slow server it does not have to be complete. */
@@ -213,20 +213,6 @@ const titles: Record<string, string> = {
 function titleOf({ view, id, article }: Route): string | undefined {
   const title = titles[`${view}/${id}`] ?? titles[view]
   return title && !article ? t(title) : undefined
-}
-
-function useTimeZone() {
-  const client = useClient()
-  const { data: settings } = useData('settings.get')
-  const zone = settings?.timeZone
-  useEffect(() => {
-    if (!zone) return
-    // A phone may keep the page for days.
-    const look = () => document.hidden || void followTimeZone(client).catch(() => {})
-    look()
-    document.addEventListener('visibilitychange', look)
-    return () => document.removeEventListener('visibilitychange', look)
-  }, [client, zone])
 }
 
 function Main({ theme }: { theme: ThemeModule }) {

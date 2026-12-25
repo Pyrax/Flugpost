@@ -14,7 +14,7 @@ import { isAlone } from './readers.ts'
 import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
-import { addedTime, isLeftAlone, isPrivate, type Snapshot } from './snapshot.ts'
+import { addedTime, aiTextsIn, isLeftAlone, isPrivate, type Snapshot } from './snapshot.ts'
 import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
 
 const day = 86_400_000
@@ -56,7 +56,7 @@ export async function mergeSnapshot(
     ...ruleStatements(userId, await rulesToTake(db, userId, news.rules, restores), restores),
     ...(await bookmarkStatements(db, userId, news, isShared, isOnly)),
     ...versions,
-    ...(await aiTextStatements(db, userId, news.aiTexts)),
+    ...(await aiTextStatements(db, userId, aiTextsIn(news))),
     ...summaryStatements(userId, news.summaries, restores),
   ])
   // The versions of an article may have come in a round before its mark.
