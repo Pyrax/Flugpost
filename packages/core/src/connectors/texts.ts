@@ -82,6 +82,13 @@ export const shortOf = (item: Item, length: number) =>
 export const bodyOf = (item: Item, length: number) =>
   item.kind === 'summary' ? cutLines(item.markdown, length) : withoutList(cut(said(item), length))
 
+/** The same for chats that know no HTML. They need no code for a < and would show it. */
+export const chatBodyOf = (item: Item, length: number) =>
+  bodyOf(
+    item.kind === 'summary' ? { ...item, markdown: item.markdown.replaceAll('&lt;', '<') } : item,
+    length,
+  )
+
 /** Cut inside a link, a summary would end in raw signs or a dead address. So it ends after a whole line. */
 const cutLines = (markdown: string, length: number) => {
   if (markdown.length <= length) return markdown
