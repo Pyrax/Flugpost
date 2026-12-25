@@ -55,8 +55,6 @@ if (androidShell) {
     const sizes = androidShell.insets().split(' ')
     for (const [index, side] of sides.entries())
       root.style.setProperty(`--inset-${side}`, `${sizes[index]}px`)
-    // The thin line for gestures has half the height of the three buttons.
-    root.toggleAttribute('data-buttons', Number(sizes[2]) > 40)
     root.toggleAttribute('data-keyboard', Number(sizes[4]) > 0)
   }
   fit()
@@ -131,8 +129,7 @@ export function showBars(): void {
   if (!shell) return
   const above =
     document.querySelector('.large[open]') ??
-    (isNarrow() ? document.querySelector('.chat-panel') : undefined) ??
-    document.querySelector('.app[data-alone] .reader-tools') ??
+    (isNarrow() ? document.querySelector('.chat-panel, .app[data-alone] .reader-tools') : null) ??
     document.querySelector('.top')
   const ground = mix(getComputedStyle(document.documentElement).getPropertyValue('--bg'))
   const code = `#${ground.map((part) => part.toString(16).padStart(2, '0')).join('')}`

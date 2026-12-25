@@ -187,7 +187,7 @@ function useFirstPage(client: Client): boolean {
   return isComplete
 }
 
-/** What has a way back of its own needs no header on a phone, and a text to read no tabs either. */
+/** What has a way back of its own needs no header on a phone. */
 function aloneOf({ view, id, article }: Route): 'text' | 'page' | undefined {
   if (article || (view === 'summaries' && id)) return 'text'
   return view === 'settings' && id ? 'page' : undefined

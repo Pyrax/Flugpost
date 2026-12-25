@@ -17,13 +17,13 @@ import {
   goBack,
   isList,
   leadTo,
-  pageBox,
   parseRoute,
   type Route,
   readRoute,
-  rowsInSight,
+  switchTo,
   useRoute,
 } from './router.ts'
+import { pageBox, rowsInSight } from './scroll.ts'
 import { drawn, say } from './wait.ts'
 
 /** Whether a field takes this key itself. A switch only takes those that change it. */
@@ -211,8 +211,10 @@ function openMenu(): void {
 }
 
 /** The next key belongs to the page that opens, and not to what had the focus on the one before. */
+const toPage = () => document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
+
 function goTo(next: Route, replace = false): void {
-  document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
+  toPage()
   leadTo(next, { replace })
 }
 
@@ -260,7 +262,10 @@ export function useShortcuts(help: () => void) {
   }
   /** For most keys, what its list knows is enough, and that is here without a connection too. */
   const article = async () => knownArticle(here() ?? '') ?? whole()
-  const go = (view: Route['view']) => () => goTo({ view })
+  const go = (view: Route['view']) => () => {
+    toPage()
+    switchTo({ view })
+  }
   const openFeedAround = async (step: 1 | -1) => {
     const next = feedAround(
       route,
