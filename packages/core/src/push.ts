@@ -134,12 +134,15 @@ export async function pushToBrowsers(context: Context, id: string): Promise<void
   const gone = new Set<string>()
   const results = await Promise.allSettled(
     due.map(async (browser) => {
-      if (!(await send(context, browser, notice))) gone.add(browser.endpoint)
+      const isThere = await send(context, browser, notice)
+      if (!isThere) gone.add(browser.endpoint)
+      return isThere
     }),
   )
   if (gone.size > 0) await removeReceivers(context, ({ endpoint }) => gone.has(endpoint))
   // One browser that got it is enough. Trying again would show it twice there.
-  if (due.length > 0 && results.every(({ status }) => status === 'rejected'))
+  const hasArrived = results.some((result) => result.status === 'fulfilled' && result.value)
+  if (!hasArrived && results.some(({ status }) => status === 'rejected'))
     throw new UserError('No browser could be reached for a notification.')
 }
 

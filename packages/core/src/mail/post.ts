@@ -24,19 +24,24 @@ export const saveAccounts = (context: Context, accounts: Account[]) =>
 export const cannotOpen =
   'Only the apps and a server of your own can open a mailbox. A page in the browser cannot.'
 
-/** Signs in. Whatever goes wrong, the error says it in words for people, and never repeats the password. */
-export async function open(host: Host, account: Omit<Account, 'id' | 'address'>): Promise<Mailbox> {
-  if (!host.openMail) throw new UserError(cannotOpen)
-  const { host: name, port, user, password } = account
-  const opening = host.openMail({ host: name, port })
-  const wire = await inTime(opening, 20_000).catch((error) => {
+async function connect({ openMail }: Host, { host, port }: MailServer): Promise<Wire> {
+  if (!openMail) throw new UserError(cannotOpen)
+  const opening = openMail({ host, port })
+  return inTime(opening, 20_000).catch((error) => {
     closeLater(opening)
     if (error instanceof UserError) throw error
-    throw problemWith(name, String(Object(error).message ?? error))
+    throw problemWith(host, String(Object(error).message ?? error))
   })
-  return inTime(openMailbox(wire, user, password), 45_000).catch((error) => {
+}
+
+/** Signs in. Whatever goes wrong, the error says it in words for people, and never repeats the password. */
+export async function open(host: Host, account: Omit<Account, 'id' | 'address'>): Promise<Mailbox> {
+  const { user, password } = account
+  const again = () => connect(host, account)
+  const wire = await again()
+  return inTime(openMailbox(wire, user, password, again), 45_000).catch((error) => {
     wire.close()
-    throw error instanceof UserError ? error : new NoServer(lost)
+    throw inWords(error)
   })
 }
 
@@ -52,6 +57,8 @@ export async function withMailbox<T>(
   const mailbox = await open(host, account)
   try {
     return await inTime(work(mailbox), 60_000)
+  } catch (error) {
+    throw inWords(error)
   } finally {
     mailbox.close()
   }
@@ -72,7 +79,9 @@ export async function isMailServer({ openMail }: Host, server: MailServer): Prom
   }
 }
 
-const lost = 'The connection to the mail server broke off.'
+/** What a connection says at its end is only for programmers. */
+const inWords = (error: unknown): UserError =>
+  error instanceof UserError ? error : new NoServer('The connection to the mail server broke off.')
 
 const problemWith = (server: string, problem: string) =>
   isUntrusted(problem)
@@ -121,7 +130,7 @@ export function openPost(host: Host, now: () => number): Post {
           // everyone waiting is not asked again.
           line.opening = error instanceof TooLate ? Promise.reject(error) : undefined
           line.opening?.catch(() => {})
-          throw error instanceof UserError ? error : new NoServer(lost)
+          throw inWords(error)
         } finally {
           line.used = now()
         }

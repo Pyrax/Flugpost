@@ -1,7 +1,7 @@
 import type { Article, ArticleRow } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { guessLanguage, langOf } from '../src/content.ts'
-import { preferOriginal } from '../src/original.ts'
+import { comparing, preferOriginal } from '../src/original.ts'
 import {
   type Heard,
   listen,
@@ -13,6 +13,7 @@ import {
   speech,
   split,
   stopListening,
+  waitToListen,
 } from '../src/speech.ts'
 
 test('A text is read out in portions of whole sentences', () => {
@@ -86,6 +87,19 @@ test('Pausing keeps the place, and nothing is spoken twice at once', async () =>
   expect(speech.get()).toBeUndefined()
 })
 
+test('Whoever waits for a text no longer hears it after a stop, or after they chose something else', () => {
+  setVoice({ read() {}, pause() {}, stop() {} })
+  const first = waitToListen()
+  expect(first.signal.aborted).toBe(false)
+  const second = waitToListen()
+  expect(first.signal.aborted).toBe(true)
+  listen({ place: { view: 'home' }, title: 'Briefing', text: 'Something else.' })
+  expect(second.signal.aborted).toBe(true)
+  const third = waitToListen()
+  stopListening()
+  expect(third.signal.aborted).toBe(true)
+})
+
 test('A phone can pause by itself and go on, and what it says about an earlier text does not count', () => {
   const said: string[] = []
   let tell: (news: Heard) => void = () => {}
@@ -141,6 +155,10 @@ test('The version that someone chose is read out, with its title', async () => {
   expect(await parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
   preferOriginal('kyoto', true)
   expect(await parts()).toEqual(['京都の入場制限', '最初の段落。'])
+  // The comparison shows the text by AI and what each of its paragraphs was before.
+  comparing.set('kyoto')
+  expect(await parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
+  comparing.set(undefined)
   preferOriginal('kyoto', false)
   expect(await parts()).toEqual(['Kyoto limits visitors', 'The first paragraph.'])
   // The voice for the text cannot say a title in another language.

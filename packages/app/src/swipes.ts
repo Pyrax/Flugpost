@@ -17,7 +17,8 @@ export const swipeChoices = (): [Swipe, string][] => [
   ['bookmark', t('Bookmark')],
   ['ask', t('Ask the assistant')],
   ['send', t('Send to')],
-  ['share', t('Share')],
+  // Not every browser can share.
+  ...('share' in navigator ? [['share', t('Share')] satisfies [Swipe, string]] : []),
   ['site', t('Open the website')],
   ['nothing', t('Nothing')],
 ]

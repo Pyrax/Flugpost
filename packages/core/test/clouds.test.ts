@@ -74,10 +74,19 @@ test.each(cloudKinds)('two devices meet in the cloud: %s', async (kind) => {
   // Whoever has nothing new sends nothing, and what is known already is not fetched again.
   await laptop.client.call('sync.now', {})
   service.log.length = 0
+  const told: string[] = []
+  phone.engine.subscribe((event) => event.type === 'changed' && told.push(...event.topics))
   await phone.client.call('sync.now', {})
   await laptop.client.call('sync.now', {})
   await phone.client.call('sync.now', {})
+  // Settings would load again whatever is open.
+  expect(told).toEqual(['connections', 'connections'])
   expect(service.log.filter((line) => !/list_folder|children|v3\/files$/.test(line))).toEqual([])
+  // The open list of a folder has to hear that a feed left it.
+  const [{ id } = { id: '' }] = (await laptop.client.call('feeds.list', {})).feeds
+  await laptop.client.call('feeds.move', { ids: [id], folder: 'Elsewhere' })
+  for (const { client } of [laptop, phone]) await client.call('sync.now', {})
+  expect(told).toContain('lists')
 
   // Tokens end after an hour, and sooner when the provider wants it.
   for (let round = 0; round < 3; round++) {

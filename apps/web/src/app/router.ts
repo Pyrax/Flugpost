@@ -84,7 +84,8 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
     afterwards = undefined
     return go()
   }
-  isReturn = true
+  // Closing something on top of a page is no way back to it. Home would keep still, also right after the first start.
+  if (address !== location.hash) isReturn = true
   let closed = false
   for (let top = layers.at(-1); top && top.step > to.step; top = layers.at(-1)) {
     layers.pop()
@@ -119,6 +120,7 @@ addEventListener('click', (event) => {
   const row = target instanceof Element && target.closest('.row')
   if (!row || !current.article || defaultPrevented || ctrlKey || metaKey || shiftKey) return
   event.preventDefault()
+  closeLayers()
   navigate(parseRoute(row.getAttribute('href') ?? ''), { replace: true })
 })
 
@@ -219,6 +221,8 @@ const parts = { page: '.page, .home', list: '.list > .pane-scroll', reader: '.re
 const isOpen = (box: HTMLElement) => box.checkVisibility() && !box.closest('.leaving')
 const boxOf = (part: string) =>
   [...document.querySelectorAll<HTMLElement>(parts[part as keyof typeof parts])].find(isOpen)
+/** Whether someone is at the top of a list or of Home, where new articles may come in by themselves. */
+export const isAtTop = () => (boxOf('list') ?? boxOf('page'))?.scrollTop === 0
 /** What the keys scroll. What someone has opened stands last, after the feeds and the list. */
 export const pageBox = () =>
   [...document.querySelectorAll<HTMLElement>('#main :is(.home, .page, .pane-scroll)')].findLast(

@@ -30,6 +30,22 @@ it('says what is going on only when it takes a while, and until it is done', asy
   expect(texts()).toEqual([])
 })
 
+it('lets someone cancel what they wait for, and says nothing more about it', async () => {
+  vi.useFakeTimers()
+  const slow = Promise.withResolvers<string>()
+  const stop = new AbortController()
+  const first = during('Loading', slow.promise, stop)
+  await vi.advanceTimersByTimeAsync(500)
+  toasts.get().at(-1)?.action?.run()
+  expect(stop.signal.aborted).toBe(true)
+  expect(texts()).toEqual([])
+  const second = during('Translating', slow.promise, stop)
+  await vi.advanceTimersByTimeAsync(500)
+  expect(texts()).toEqual([])
+  slow.resolve('done')
+  await expect(Promise.all([first, second])).resolves.toEqual(['done', 'done'])
+})
+
 it('takes back the last change also after its message has left, but only once and not much later', async () => {
   vi.useFakeTimers()
   vi.stubGlobal('document', { hidden: false })

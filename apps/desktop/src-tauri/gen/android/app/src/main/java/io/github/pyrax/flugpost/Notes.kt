@@ -19,6 +19,7 @@ object Notes {
     private const val ALERTS = "alerts"
     private const val NEWS = "news"
     const val READING = "reading"
+    private const val MOST = 15
 
     fun prepare(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -57,6 +58,7 @@ object Notes {
         val bundle = build(context, channel, list, list).setGroupSummary(true)
         try {
             val manager = NotificationManagerCompat.from(context)
+            makeRoom(context)
             manager.notify(id, 1, one.build())
             manager.notify(channel, 0, bundle.build())
         } catch (_: SecurityException) {
@@ -85,6 +87,19 @@ object Notes {
     }
 
     fun listIn(texts: JSONArray): List<String> = List(texts.length()) { texts.getString(it) }
+
+    /** Android drops new ones when an app has too many, and nobody would hear about the latest alert. */
+    private fun makeRoom(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val old = manager.activeNotifications.filter { it.id == 1 }.sortedBy { it.postTime }.dropLast(MOST - 1)
+        for (note in old) manager.cancel(note.tag, note.id)
+    }
+
+    /** What is read aloud has no tag and stays. */
+    fun clear(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        for (note in manager.activeNotifications) if (note.tag != null) manager.cancel(note.tag, note.id)
+    }
 
     private fun build(context: Context, channel: String, id: String, path: String): NotificationCompat.Builder {
         val open = Intent(context, MainActivity::class.java)

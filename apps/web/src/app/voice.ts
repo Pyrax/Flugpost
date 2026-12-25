@@ -38,4 +38,8 @@ async function say(text: string, lang = navigator.language, rate: number): Promi
   })
 }
 
-if ('speechSynthesis' in window) setVoice(sayInParts(say, () => speechSynthesis.cancel()))
+/** An iPhone begins to speak in a tap, and after that whenever it is asked to. */
+const wake = () => speechSynthesis.speak(new SpeechSynthesisUtterance(''))
+
+if ('speechSynthesis' in window)
+  setVoice({ ...sayInParts(say, () => speechSynthesis.cancel()), wake })

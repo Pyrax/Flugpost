@@ -28,7 +28,10 @@ fun askForUpdate(activity: Activity) {
         .setPositiveButton(R.string.old_store) { _, _ ->
             val name = WebViewCompat.getCurrentWebViewPackage(activity)?.packageName
             try {
-                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$name")))
+                // On its own, because the window below goes away with everything on top of it.
+                activity.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$name")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
             } catch (_: ActivityNotFoundException) {
                 // Without a store, the message has said what to do.
             }

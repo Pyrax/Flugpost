@@ -42,6 +42,8 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
         Engine.open(database.path)
         val made = WebView(context)
         page = made
+        // Its scripts could not even say that the round is over.
+        if (isTooOld(made)) return main.execute(onEnd)
         made.settings.javaScriptEnabled = true
         made.settings.domStorageEnabled = true
         made.webViewClient = Files()

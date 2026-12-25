@@ -23,7 +23,7 @@ export const ruleSpec = z.object({
     .min(1)
     .max(100)
     .default(3)
-    .describe('Alerts only. More matches wait for the next summary.'),
+    .describe('Alerts only. More matches are only listed under Alerts.'),
   question: z
     .string()
     .trim()

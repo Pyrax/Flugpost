@@ -32,7 +32,7 @@ const mainPages: Page[] = [
   [
     'unread',
     'Unread',
-    'every unread article. On a wide screen, all feeds and folders are beside it as soon as this chat is closed. If somebody hid them, **Show feeds** above the list brings them back.',
+    'every unread article. On a wide screen without this chat, all feeds and folders are beside it, or behind **Show feeds**.',
   ],
   ['all', 'All articles', 'also what was read.'],
   ['alerts', 'Alerts', 'what matched an alert.'],
@@ -45,7 +45,7 @@ const mainPages: Page[] = [
   [
     'feeds',
     'Feeds',
-    '**Your feeds**: add a website or feed by its address, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications) and **Mark all as read**, those of a folder also **Show on Home**, and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**.',
+    '**Your feeds**: add a website or feed by its address or name, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications) and **Mark all as read**, those of a folder also **Show on Home**, and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**. One that stopped working also has **Look for a new address**.',
   ],
   [
     'feeds/discover',
@@ -72,7 +72,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves** is on at first. Without it, a button loads the rest, which saves mobile data), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. Title pictures always load, others with a tap. Only Android and the iPhone app know about Wi-Fi, so others always load them), how often to **Check feeds** (**Automatically** fits each feed) and how long read articles stay. With **Open articles on their website**, a click opens the website, and the menu of the article still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves**, on at first. Without it, a button loads the rest), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. Title pictures always load, others with a tap. Only Android and the iPhone app know about Wi-Fi, so others always load them), how often to **Check feeds** (**Automatically** fits each feed) and how long read and unread ones stay. With **Open articles on their website**, a click opens the website, and the menu of the article still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
   ],
   [
     'notifications',
@@ -92,7 +92,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'ai',
     'AI',
-    '**Connect an AI**. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** is set from the start, **Always** rewrites every title, **Never** leaves them as they are), **Briefing on Home**, short summaries, other languages (**Translate titles and summaries into**, and with **Translate whole articles too**, off at the start, also the whole text as soon as someone opens the article), **Your instructions** and a limit for each month.',
+    '**Connect an AI**, whose three dots later change its key. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** from the start, or **Always** for every title, or **Never**), **Briefing on Home**, short summaries, other languages (**Translate titles and summaries into**, and with **Translate whole articles too**, off at the start, also the text of an article when someone opens it), **Your instructions** and a limit for each month.',
   ],
   [
     'connections',
@@ -120,14 +120,14 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
         [
           'people',
           'People and groups',
-          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once and that the administrator passes on. Also groups that get feeds. This person is an administrator, and others do not see this page.',
+          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once and that the administrator passes on. Also groups that get feeds. Only administrators, such as this person, see this page.',
         ] satisfies Page,
       ]
     : []),
   [
     'plugins',
     'Plugins',
-    `extras. The person taps **Add** at one of those that come with Flugpost: ${namesOf(builtIn.plugins)}. Others come from an address or a file, and **How to write a plugin** explains how to make one or a theme with own colors. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, a switch turns each one off, and its page with it.`,
+    `extras. The person taps **Add** at one of those that come with Flugpost: ${namesOf(builtIn.plugins)}. Others come from an address or a file, and **How to write a plugin** explains how to make one or a theme with own colors. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, each has a switch to turn it off.`,
   ],
   ['data', 'Import and export', 'feeds as OPML, or everything in one file.'],
   ['about', 'About', 'version, all keys of the keyboard, **Source code and help**.'],
@@ -142,7 +142,7 @@ const places: Record<Host['kind'], string> = {
   desktop:
     'This is the desktop app. Everything is in an SQLite database on this computer, flugpost.db in the data folder of the app (usually ~/.local/share/io.github.pyrax.flugpost), and stays there when the app is removed. To remove everything, quit Flugpost and delete that folder. Flugpost looks for news while it runs, also with a closed window if that is switched on under Notifications.',
   phone:
-    'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes. A Flugpost server that it syncs with can send alerts at once and summaries soon after they are written, if the person switches that on in [Settings, Notifications and alerts](page:settings/notifications). **Read aloud** goes on while the screen is locked or shows another app, with buttons in a notification.',
+    'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes. A Flugpost server that it syncs with can send alerts at once and summaries soon after they are written, if the person switches that on in [Settings, Notifications and alerts](page:settings/notifications). **Read aloud** and podcasts go on while the screen is locked or shows another app, with buttons in a notification. A long press on the icon of the app offers to search, to open the bookmarks or to add a feed.',
   server:
     'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It looks for news all the time, in busy feeds every 5 minutes, and some websites tell it at once.',
   browser:
@@ -181,14 +181,14 @@ ${pagesOf(surroundings)
 On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts, and ends with **New folder**. The icons at the top right are the search, you (speech bubble) and the settings (gear). The clock above this chat opens **Earlier chats**.
 Above a list are **Mark all as read** (when much is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is at the top right, and on a phone it is pulling the page down. A dot in lists and a line in **Latest** mark what is new since the last visit. Read ones are paler, with a check.
 An open article comes without the menus, comments and ads of its website, so nobody needs an ad blocker. It has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article** (or **Look for a newer version**, once it is there), **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and, unless the text was changed too, **Use the original title**. Above a text that AI rewrote or translated are **AI version** and **Original**, which also change the title, and **Compare**, which shows the original small at each paragraph. So does **Compare with the original** at the top of the article. A tap or click on a picture shows it alone and larger. When a website has changed the words of an article later, **Edited** or **Edited since you read it** stands below the title and leads to **Current**, **Older** and **Changes**. In lists, **Edited** marks those that changed after the person had read them.
-With a finger, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu. With a mouse, buttons for that show. It also drags a feed into another folder, a website onto the window, or the edge of a list.${surroundings.host.kind === 'desktop' ? ' The right button opens the same menu, and the middle one the website.' : ''} On a keyboard, ? shows all keys, such as j and k for the next and previous article.
+With a finger, swiping an article to the right marks it as read, to the left bookmarks it, unless changed under Settings, Reading, and holding it opens a menu. With a mouse, buttons for that show. It also drags a feed into another folder, a website onto the window, or the edge of a list.${surroundings.host.kind === 'desktop' ? ' The right button opens the same menu, and the middle one the website.' : ''} On a keyboard, ? shows all keys.
 
 Emails
 - ${mails[surroundings.host.kind]}
-- **Follow emails** (Feeds, three dots) or **Emails** under Discover connects a mailbox and makes a feed of chosen emails: a folder of the mailbox, senders and words in the subject, all of which can be combined. One mailbox can have many such feeds. The three dots of the feed, **Edit**, **Choose other emails** changes the choice.
-- Flugpost only reads. It never deletes, moves, answers or marks anything in the mailbox.
-- Google, Apple, Yahoo and some others want an app password, and the window links to where it is made. Microsoft (Outlook.com, Hotmail), Proton and Tuta do not work yet.
-- Emails are private: you, summaries, plugins and connected services get none until the person switches on **Allow AI and connected services** for that feed under **Edit**. Pictures in them wait for **Show pictures**, because they tell the sender that somebody opened the email.
+- **Follow emails** (Feeds, three dots) or **Emails** under Discover connects a mailbox and makes a feed of chosen emails: any mix of a folder, senders and words in the subject. It begins with the newest 50. One mailbox can have many feeds. Behind the three dots of the feed, **Edit** has **Choose other emails**.
+- Flugpost only reads. It changes and marks nothing in the mailbox.
+- Google, Apple, Yahoo and others want an app password, and the window links to where it is made. Microsoft (Outlook.com, Hotmail), Proton and Tuta do not work yet.
+- Emails are private: you, summaries, plugins and connected services get none until the person switches on **Allow AI and connected services** for that feed under **Edit**. Pictures from the web wait for **Show pictures**, because loading them tells the sender. Attachments and pictures inside an email are only named here.
 - Mailboxes, their feeds and their emails are never synced or exported. Each device connects them on its own.
 
 Files and formats

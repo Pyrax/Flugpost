@@ -1,7 +1,6 @@
 import { useClient, useData, useRun } from '@flugpost/app/data'
-import { imported, readExport } from '@flugpost/app/feeds'
+import { readExport, useImport } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
-import { useVisit } from '@flugpost/app/lists'
 import { about, useSettings } from '@flugpost/app/settings'
 import { canListen } from '@flugpost/app/speech'
 import { during, toast } from '@flugpost/app/toast'
@@ -167,13 +166,11 @@ export function MarkdownSettings() {
   const { settings, set } = useSettings()
   const { data: me } = useData('accounts.me')
   const { data: state } = useData('markdown.state')
-  const folder = useDraft(
-    settings?.markdown.folder ?? '',
-    (next) => void set({ markdown: { folder: next } }),
+  const folder = useDraft(settings?.markdown.folder ?? '', (next) =>
+    set({ markdown: { folder: next } }),
   )
-  const vault = useDraft(
-    settings?.markdown.vault ?? '',
-    (next) => void set({ markdown: { vault: next } }),
+  const vault = useDraft(settings?.markdown.vault ?? '', (next) =>
+    set({ markdown: { vault: next } }),
   )
   const browserFolder = useBrowserFolder()
   if (!settings || !me) return <Waiting for={['settings.get', 'accounts.me']} />
@@ -325,8 +322,8 @@ const ChosenFolder = ({
 
 export function Data() {
   const run = useRun()
-  const visit = useVisit()
   const opml = useOpmlFiles()
+  const importAll = useImport()
   const [dialog, confirm] = useConfirm()
   return (
     <>
@@ -373,11 +370,7 @@ export function Data() {
                 ),
                 action: t('Import'),
               })
-              if (!yes) return
-              const result = await run('data.import', { data }, t('Importing the file'))
-              if (!result) return
-              toast(imported(result))
-              void visit()
+              if (yes) await importAll(data)
             }}
           >
             {t('Import')}

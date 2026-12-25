@@ -17,7 +17,7 @@ import {
 } from '../mail/post.ts'
 import { newMailId } from '../mail/privacy.ts'
 import { domainOf, type MailServer, providerOf, serversOf } from '../mail/servers.ts'
-import { lookBack, looksAt, stillFits } from '../mail/visit.ts'
+import { atFirst, lookBack, looksAt, stillFits } from '../mail/visit.ts'
 import { folderName } from '../mail/words.ts'
 import { removals } from '../prune.ts'
 import { changeFeed, type FeedRow } from '../refresh.ts'
@@ -84,10 +84,11 @@ const connect = command({
     }
     ;(await open(context.host, account)).close()
     const accounts = await readAccounts(context)
-    const isSame = (one: Account) => one.id === id || one.address === address
+    const isSame = (one: Account) => one.address.toLowerCase() === address.toLowerCase()
     // Whoever connects a mailbox again means the same one, and its feeds go on.
-    account.id = accounts.find(isSame)?.id ?? id
-    await saveAccounts(context, [...accounts.filter((one) => !isSame(one)), account])
+    const old = accounts.find((one) => one.id === id) ?? accounts.find(isSame)
+    account.id = old?.id ?? id
+    await saveAccounts(context, [...accounts.filter((one) => one !== old), account])
     looks.delete(context.db)
     for (const { id: feed } of await feedsOf(context, account.id, 'followed'))
       await changeFeed(context, feed, async () => true)
@@ -179,6 +180,8 @@ const look = command({
           .filter((head) => fits(choice, head))
           .toSorted(byDate),
       )
+    const isUnknown = (from: string) =>
+      ![...newest, ...found].some((head) => fits({ from: [from], subject: [] }, head))
     return {
       /** Those who wrote last come first. */
       senders: [...senders].map(([address, all]) => ({
@@ -186,12 +189,16 @@ const look = command({
         name: all.find(({ from }) => from.name)?.from.name ?? '',
         count: all.length,
       })),
+      /** What was asked for under `from` and stands for nobody who wrote lately. */
+      unknown: choice.from.filter(isUnknown),
       emails: found.slice(0, shown).map(({ subject, from, sentAt }) => ({
         subject,
         from: from.name || from.address,
         sentAt,
       })),
       found: found.length,
+      /** So many of them become the first articles of the feed. */
+      atFirst,
     }
   },
 })
@@ -230,6 +237,8 @@ const follow = command({
       return true
     })
     changed('feeds', 'articles', 'notices')
+    // Emails that do not fit the new choice are gone.
+    if (old) changed('lists')
     return { id }
   },
 })
@@ -342,7 +351,7 @@ const disconnect = command({
         ])
         return false
       })
-    changed('feeds', 'articles', 'notices', 'connections')
+    changed('feeds', 'articles', 'lists', 'notices', 'connections')
   },
 })
 

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { pairPrefix } from '../src/accounts.ts'
 import { writeCarefully } from '../src/careful.ts'
+import { openNodeDb } from '../src/sqlite-node.ts'
 import { fakePost, password } from './post.ts'
 import { rss, setup, start } from './setup.ts'
 
@@ -13,7 +14,7 @@ test('an hour without a network does not keep the news away afterwards', async (
     [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
     [site('beta')]: rss('Beta', [{ title: 'Two' }]),
   }
-  const { client, engine, pass } = await setup(pages, {}, () => {
+  const { client, engine, pass, requests } = await setup(pages, {}, () => {
     if (isOffline) throw new Error('ENOTFOUND')
     return undefined
   })
@@ -36,6 +37,17 @@ test('an hour without a network does not keep the news away afterwards', async (
   await engine.tick()
   const { articles } = await client.call('articles.list', {})
   expect(articles.map(({ title }) => title)).toContain('After the flight')
+
+  // Whoever looks for news before the next round gets them, and then the feeds wait as usual.
+  isOffline = true
+  pass(day)
+  await engine.tick()
+  isOffline = false
+  await client.call('feeds.refresh', {})
+  pass(3)
+  requests.length = 0
+  await engine.tick()
+  expect(requests.length).toBeLessThan(2)
 })
 
 /** Feeds of so many websites. `net` says which of them give no answer. */
@@ -119,7 +131,8 @@ test('websites that are gone are not asked all the time', async () => {
   const [first, second, third] = await states()
   expect([first?.failures, second?.failures]).toEqual([6, 6])
   expect(third?.failures).toBe(0)
-})
+  // Takes two seconds alone, but much longer while a busy machine does other work too.
+}, 20_000)
 
 test('a network that ends in the middle of a round breaks no feed', async () => {
   let left = Number.POSITIVE_INFINITY
@@ -299,6 +312,62 @@ test('a clock that was ahead for a while stops no news and no alerts', async () 
   await publish('A train of today')
   expect(await told('alert')).toContain('A train of today')
   expect((await told('news')).length).toBeGreaterThan(before)
+})
+
+test('visits go on after a clock that was some hours ahead, but not every minute', async () => {
+  const [here, gone] = [site('alpha'), site('beta')]
+  const { client, engine, pages, pass, requests } = await setup({
+    [here]: rss('Alpha', [{ title: 'One' }]),
+    [gone]: rss('Beta', [{ title: 'Two' }]),
+  })
+  pass(day / 2)
+  for (const url of [here, gone]) await client.call('feeds.add', { url })
+  pass(-day / 2)
+  delete pages[gone]
+  requests.length = 0
+  await client.call('feeds.refresh', {})
+  for (let i = 0; i < 9; i++) {
+    pass(1)
+    await engine.tick()
+  }
+  const visits = requests.map(({ url }) => url).filter((url) => url === here || url === gone)
+  expect(visits.sort()).toEqual([here, gone].sort())
+})
+
+test('asks no website again and again while nothing can be stored', async () => {
+  const pages = { [site('alpha')]: rss('Alpha', [{ title: 'One' }]) }
+  const db = openNodeDb(':memory:')
+  const { client, engine, pass, requests } = await setup(pages, {}, undefined, db)
+  await client.call('feeds.add', { url: site('alpha') })
+  const room = (isThere: boolean) => db.run(`PRAGMA query_only = ${isThere ? 'OFF' : 'ON'}`)
+  const visits = () => requests.filter(({ url }) => url === site('alpha')).length
+  pass(day)
+  await room(false)
+  const before = visits()
+  // Rounds overlap when a website is slow. Failing together, they count once.
+  const rounds = await Promise.allSettled([engine.tick(), engine.tick(), engine.tick()])
+  expect(rounds.map(({ status }) => status)).toEqual(Array(3).fill('rejected'))
+  await room(true)
+  pass(3)
+  await engine.tick()
+  expect(visits()).toBe(before + 2)
+
+  pass(day)
+  await room(false)
+  for (let i = 0; i < 300; i++) {
+    await engine.tick().catch(() => {})
+    pass(1)
+  }
+  expect(visits()).toBe(before + 3)
+  // On Cloudflare, an engine that remembers nothing of this begins each round.
+  const next = await setup(pages, { visitsAtOnce: 15 }, undefined, db)
+  next.pass(3 * day)
+  await expect(next.engine.tick()).rejects.toThrow()
+  expect(next.requests).toEqual([])
+  await room(true)
+  pass(60)
+  await engine.tick()
+  expect(visits()).toBe(before + 4)
 })
 
 test('half an emoji never reaches the database', async () => {

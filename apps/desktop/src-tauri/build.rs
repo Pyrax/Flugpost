@@ -11,6 +11,7 @@ fn main() {
             "pace",
             "hush",
             "say",
+            "sound",
             "note",
             "may_note",
             "ask_to_note",

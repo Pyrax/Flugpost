@@ -72,6 +72,13 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** What the page plays by itself. It hears the buttons of Android through the event "sound". */
+    @Command
+    fun sound(invoke: Invoke) {
+        Sound.show(activity.applicationContext, invoke.getArgs())
+        invoke.resolve()
+    }
+
     @Command
     fun note(invoke: Invoke) {
         Notes.show(activity, invoke.getArgs())

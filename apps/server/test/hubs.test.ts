@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { createEngine, type Http } from '@flugpost/core'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { createHubs } from '../src/hubs.ts'
 
@@ -560,4 +560,12 @@ it('learns its address from the first page that someone opens, and keeps its cod
   })
   expect((await next.app.request(`${path}?${query}`)).status).toBe(200)
   expect((await verify(site)).status).toBe(200)
+
+  // Without room for another address, its pages open all the same.
+  const { hubs: last } = await createEverything()
+  await engine.system.db.run('PRAGMA query_only = ON')
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await last.learnAddress(news)
+  expect(log).toHaveBeenCalledOnce()
+  log.mockRestore()
 })

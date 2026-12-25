@@ -18,7 +18,7 @@
     background: var(--bg);
   }
   .brand {
-    font-size: 1.0625rem;
+    font-size: min(1.0625rem, 6vw);
     font-weight: 400;
     letter-spacing: 0;
   }

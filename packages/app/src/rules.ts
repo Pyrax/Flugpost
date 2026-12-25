@@ -2,7 +2,7 @@ import type { Article, Input, Rule } from '@flugpost/core'
 import { topicsOf } from '@flugpost/core/stories'
 import { useEffect, useState } from 'react'
 import { useClient, useData, useRun } from './data.ts'
-import { reloadHome } from './home.ts'
+import { useAttempt, useKept } from './drafts.ts'
 import { plural, t } from './language.ts'
 import { numbers } from './settings.ts'
 import { toast } from './toast.ts'
@@ -107,11 +107,16 @@ export const splitTerms = (text: string) =>
 
 /** Everything one can say about a rule while writing it. An article suggests words. */
 export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Article) {
-  const run = useRun()
+  const client = useClient()
   const { remove } = useRuleActions()
   const { places, names } = usePlaces()
   const { data: ai } = useData('ai.state')
-  const [form, setForm] = useState(() => {
+  const draft = rule ? undefined : `rule ${kind} ${about?.id ?? ''}`
+  const {
+    value: form,
+    change: keep,
+    forget,
+  } = useKept(draft, () => {
     const { terms = [], folders = [], feeds = [] } = rule?.spec ?? {}
     const where = [...folders, ...feeds]
     return {
@@ -124,14 +129,13 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
       question: rule?.spec.question ?? '',
     }
   })
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
+  const { busy, problem, attempt, tryAgain } = useAttempt()
   const words = splitTerms(form.terms)
   const folderIds = new Set(places.flatMap(({ id, isFolder }) => (isFolder ? [id] : [])))
   const usualName = usualNameOf(words, places, form.where)
   const change = (patch: Partial<typeof form>) => {
-    setProblem('')
-    setForm((now) => ({ ...now, ...patch }))
+    tryAgain()
+    keep(patch)
   }
   const has = (word: string) => words.some((term) => term.toLowerCase() === word.toLowerCase())
   const spec = {
@@ -141,7 +145,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     feeds: form.where.filter((id) => !folderIds.has(id)),
     folders: form.where.filter((id) => folderIds.has(id)),
   }
-  const found = useTry(spec)
+  const found = useTry(kind, spec)
   return {
     ...form,
     change,
@@ -162,7 +166,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     usualName,
     /** What the rule would have found in the last week. */
     found,
-    /** What is missing before the rule can be saved. */
+    /** Why the rule could not be saved, such as when its words are missing. */
     problem,
     busy,
     canAsk: kind === 'alert' && Boolean(ai?.ready.decisions || ai?.ready.texts),
@@ -177,30 +181,26 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
         })),
       ...places,
     ],
-    async save() {
-      if (words.length === 0 && form.where.length === 0) {
-        setProblem(t('Enter at least one word, or choose feeds below.'))
-        return false
-      }
-      setBusy(true)
-      const question = form.question.trim()
-      const result = await run('rules.save', {
-        id: rule?.id,
-        kind,
-        name: form.name.trim() || usualName || t(ruleKinds[kind].title),
-        enabled: rule?.enabled ?? true,
-        spec: {
-          ...spec,
-          maxPerDay: form.perDay,
-          question: kind === 'alert' ? question : undefined,
-        },
-      })
-      setBusy(false)
-      if (!result) return false
-      if (result.hidden + result.back === 0) toast(t('Saved'))
-      else tellMuted(result, rule ? undefined : () => void remove(result))
-      return true
-    },
+    save: () =>
+      attempt(async () => {
+        if (words.length === 0 && form.where.length === 0)
+          throw new Error(t('Enter at least one word, or choose feeds below.'))
+        const question = form.question.trim()
+        const result = await client.call('rules.save', {
+          id: rule?.id,
+          kind,
+          name: form.name.trim() || usualName || t(ruleKinds[kind].title),
+          enabled: rule?.enabled ?? true,
+          spec: {
+            ...spec,
+            maxPerDay: form.perDay,
+            question: kind === 'alert' ? question : undefined,
+          },
+        })
+        forget()
+        if (result.hidden + result.back === 0) toast(t('Saved'))
+        else tellMuted(result, rule ? undefined : () => void remove(result))
+      }),
   }
 }
 
@@ -213,7 +213,6 @@ export const perDayChoices = (now: number) =>
 
 /** Says how many articles a change of the mute rules has hidden or brought back. */
 function tellMuted({ hidden, back }: { hidden: number; back: number }, undo?: () => void): void {
-  if (hidden + back > 0) void reloadHome()
   if (hidden > 0)
     toast(plural(hidden, '{n} article is hidden now', '{n} articles are hidden now'), { undo })
   else if (back > 0) toast(plural(back, '{n} article is back', '{n} articles are back'))
@@ -237,7 +236,19 @@ export function useRuleActions() {
 
 type Spec = Input<'rules.try'>['spec']
 
-function useTry(spec: Spec): string {
+/** One sentence for no, one and several articles. What is muted is hidden, except for bookmarks and notes. */
+const matching: [none: string, one: string, many: string] = [
+  'No match in the last 7 days. Only whole words count.',
+  'Matches 1 article of the last 7 days: {title}',
+  'Matches {n} articles of the last 7 days, such as: {title}',
+]
+const hiding: typeof matching = [
+  'Nothing to hide in the last 7 days. Only whole words count.',
+  'Hides 1 article of the last 7 days: {title}',
+  'Hides {n} articles of the last 7 days, such as: {title}',
+]
+
+function useTry(kind: RuleKind, spec: Spec): string {
   const client = useClient()
   const [text, setText] = useState('')
   const key = JSON.stringify(spec)
@@ -246,25 +257,18 @@ function useTry(spec: Spec): string {
     if (!spec.terms?.length && !spec.feeds?.length && !spec.folders?.length) return setText('')
     let old = false
     const timer = setTimeout(async () => {
-      const found = await client.call('rules.try', { spec }).catch(() => undefined)
+      const found = await client.call('rules.try', { spec, kind }).catch(() => undefined)
       if (old) return
       const [first] = found?.titles ?? []
+      const [none, one, many] = kind === 'mute' ? hiding : matching
       setText(
-        !found
-          ? ''
-          : !first
-            ? t('No match in the last 7 days. Only whole words count.')
-            : plural(
-                found.count,
-                'Matches 1 article of the last 7 days: {title}',
-                'Matches {n} articles of the last 7 days, such as: {title}',
-              ).replace('{title}', first),
+        !found ? '' : !first ? t(none) : plural(found.count, one, many).replace('{title}', first),
       )
     }, 400)
     return () => {
       old = true
       clearTimeout(timer)
     }
-  }, [client, key])
+  }, [client, key, kind])
   return text
 }

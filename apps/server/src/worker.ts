@@ -61,6 +61,7 @@ export default {
 
 export class Flugpost extends DurableObject<Env> {
   readonly #ready: Promise<{ engine: Engine; hubs: Hubs; app: ReturnType<typeof createApp> }>
+  #isStill = false
 
   constructor(ctx: ObjectState, env: Env) {
     super(ctx, env)
@@ -106,21 +107,36 @@ export class Flugpost extends DurableObject<Env> {
           env.FLUGPOST_URL ?? 'https://YOUR-ADDRESS',
         ).catch((error: Error) => error.message),
       )
-    if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + minute)
+    if ((await ctx.storage.getAlarm()) === null) await this.#wind()
     return { engine, hubs, app }
+  }
+
+  /**
+   * Sets the clock of the engine for the next minute. That counts as a written row, so it can fail once all rows of the
+   * day are used up. Reading still works then, and the next request tries again.
+   */
+  async #wind(): Promise<void> {
+    try {
+      await this.ctx.storage.setAlarm(Date.now() + minute)
+      this.#isStill = false
+    } catch (error) {
+      this.#isStill = true
+      console.error('Flugpost: the clock stands still.', error)
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
     const { app, hubs } = await this.#ready
+    if (this.#isStill) await this.#wind()
     const { origin, pathname } = new URL(request.url)
     // Cloudflare only lets requests in that came to an address of this account. Hubs may still know an older one.
     if (!pathname.startsWith('/api/hub/')) await hubs.learnAddress(origin)
     return app.fetch(request)
   }
 
-  /** The clock of the engine. Cloudflare wakes the object for it, also when nobody has the page open. */
+  /** Cloudflare wakes the object for it, also when nobody has the page open. */
   async alarm(): Promise<void> {
-    await this.ctx.storage.setAlarm(Date.now() + minute)
+    await this.#wind()
     const { engine } = await this.#ready
     try {
       await engine.tick()

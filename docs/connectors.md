@@ -20,10 +20,11 @@ A website without a feed can be followed too: Flugpost looks for the list of art
 
 ### Emails
 
-A newsletter has no feed, but it has your address. Under Feeds, Discover, choose **Emails** and connect the mailbox. Then choose which emails become a feed: a folder of the mailbox, one or more senders, and words in the subject. All of them can be combined, so “only the weekly issue of this one sender” works. A preview shows at once which emails fit. One mailbox can have as many of these feeds as you like.
+A newsletter has no feed, but it has your address. Under Feeds, Discover, choose **Emails** and connect the mailbox. Then choose which emails become a feed: a folder of the mailbox, one or more senders, and words in the subject. All of them can be combined, so “only the weekly issue of this one sender” works. A preview shows at once which emails fit. A feed begins with the newest 50 of them and later takes up to 200 at a time. If more arrive between two visits, such as while your phone was off, the older ones stay in the mailbox only. One mailbox can have as many of these feeds as you like.
 
 - **Only reading.** Flugpost opens the mailbox read-only and has no command that deletes, moves, answers or marks an email. What you read here stays unread there.
 - **Where it works:** in the apps for Linux and Android and on your own server. A page in the browser cannot open a mailbox by itself, so the demo cannot either. Each device connects on its own, because neither the password nor the emails are synced.
+- **Text first.** Flugpost loads the text of an email, not what came with it. It names attachments, describes the pictures inside as the sender did and says that your mail program shows them.
 - **Private at first.** No AI, plugin or connected service gets these emails, and pictures wait for a tap. [Privacy](privacy.md#emails) has the details.
 
 | Mailbox                                      | What it needs                                                                                                                                                  |
