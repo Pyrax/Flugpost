@@ -99,7 +99,7 @@ export async function articleItem(
 ): Promise<Item & { file: MarkdownFile }> {
   const { markdown, timeZone } = settings ?? (await readSettings(context.db, context.userId))
   const found = markdown.fullText
-    ? await wholeArticle(context, id)
+    ? await wholeArticle(context, id, false)
     : await articleCommands['articles.get'].run(context, { id })
   // The title belongs to the text.
   const isChoice = version && found.change?.content

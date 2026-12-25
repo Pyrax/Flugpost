@@ -23,7 +23,7 @@ import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
 import { addedTime, aiTextsIn, isLeftAlone, isPrivate, type Snapshot } from './snapshot.ts'
-import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
+import { passOn, rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
 
 const day = 86_400_000
 
@@ -54,7 +54,7 @@ export async function mergeSnapshot(
     ...settingStatements(userId, news.settings),
   ])
   // First for the marks, which have to know of the edits, and below once more for those that are new.
-  const versions = await versionStatements(db, userId, news.versions ?? [], now)
+  const versions = await versionStatements(db, userId, news.versions ?? [], now, isShared)
   await runAll(db, versions)
   for (const { sql, params } of markStatements(userId, news, restores, now)) {
     await breathe()
@@ -66,7 +66,7 @@ export async function mergeSnapshot(
     ...seenStatements(userId, news),
     // Late, because a rule that is here already is not applied again when the app was closed in between.
     ...ruleStatements(userId, await rulesToTake(db, userId, news.rules, restores), restores),
-    ...(await bookmarkStatements(db, userId, news, isShared, isOnly)),
+    ...(await bookmarkStatements(context, news, isShared, isOnly)),
     ...versions,
     ...aiTextStatements(userId, texts),
     originalStatement(
@@ -112,8 +112,8 @@ function mergeParts(
   times: Record<string, string>,
   restores: boolean,
   stays = '0',
-  /** Belongs to the entry as long as it is there, so it changes only when a deleted one comes back. */
-  born?: string,
+  /** SQL for what else changes, and when. */
+  { also = '', when = '0' } = {},
 ) {
   const isWanted = `(${isNewer(table, restores)}
     OR (excluded.updated_at = ${table}.updated_at AND excluded.deleted > ${table}.deleted))`
@@ -124,15 +124,12 @@ function mergeParts(
       ${time} = max(excluded.${time}, ${table}.${time})`
     return { wins, set }
   })
-  const reborn = born
-    ? `${born} = iif(${table}.deleted = 1 AND excluded.deleted = 0 AND ${isWanted}, excluded.${born}, ${table}.${born}),`
-    : ''
-  return `DO UPDATE SET ${parts.map(({ set }) => set).join(', ')}, ${reborn}
+  return `DO UPDATE SET ${parts.map(({ set }) => set).join(', ')}, ${also}
     -- Whoever removed what stays here only believes that from a later time than their own.
     updated_at = CASE WHEN ${isWanted} THEN max(${table}.updated_at + 1,
       excluded.updated_at + (excluded.deleted = 1 AND ${stays})) ELSE ${table}.updated_at END,
     deleted = CASE WHEN ${stays} THEN 0 WHEN ${isWanted} THEN excluded.deleted ELSE ${table}.deleted END
-    WHERE ${[isWanted, ...parts.map(({ wins }) => wins)].join(' OR ')}`
+    WHERE ${[isWanted, when, ...parts.map(({ wins }) => wins)].join(' OR ')}`
 }
 
 function folderStatements(userId: string, folders: Snapshot['folders'], restores: boolean) {
@@ -188,11 +185,22 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
   }
   // A feed that a group assigned stays.
   const stays = 'subscriptions.group_id IS NOT NULL'
-  // Which of its articles are too old to be unread depends on when it was followed, here as on the other device.
-  const merge = mergeParts('subscriptions', times, restores, stays, 'added_at')
+  // Which of its articles are too old to be unread depends on when it was followed, here as on the other device. But two
+  // devices can also follow it without knowing of each other, and taking a removal back is not following it again. A
+  // device that was offline in the meantime does not know that the feed was gone.
+  const wasRemoved = '(subscriptions.deleted = 1 AND excluded.added_at > subscriptions.updated_at)'
+  const isAgain = `(${wasRemoved}
+    OR excluded.removed_at > max(subscriptions.removed_at, subscriptions.added_at)
+    OR (excluded.added_at = subscriptions.added_at AND excluded.removed_at > subscriptions.removed_at))`
+  const merge = mergeParts('subscriptions', times, restores, stays, {
+    also: `added_at = iif(${isAgain}, excluded.added_at, subscriptions.added_at),
+      removed_at = iif(${isAgain}, max(excluded.removed_at, iif(${wasRemoved}, subscriptions.updated_at, 0)),
+        subscriptions.removed_at),`,
+    when: isAgain,
+  })
   const sql = `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at,
-    options, options_changed_at, aside, aside_changed_at, added_at, updated_at, deleted)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) ${merge}`
+    options, options_changed_at, aside, aside_changed_at, added_at, removed_at, updated_at, deleted)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) ${merge}`
   const taken = feeds
     .filter(({ url }) => !url.includes('#only-'))
     .flatMap((feed): Statement[] => {
@@ -221,6 +229,8 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
             Number(aside),
             feed.asideChangedAt ?? optionsChangedAt,
             feed.addedAt,
+            // What was removed on another device before this file was exported there says nothing here.
+            restores ? 0 : (feed.removedAt ?? 0),
             feed.updatedAt,
             Number(feed.deleted),
           ],
@@ -376,9 +386,27 @@ const seenStatements = (userId: string, { marks: all }: Snapshot): Statement[] =
     params: [userId, JSON.stringify(ids), userId],
   }))
 
+type Saved = Snapshot['bookmarks'][number]
+
+/** Where there is only a teaser, the text that was saved is the better one. A server also tells the other devices. */
+const wholeStatements = (
+  { content, words }: Saved,
+  id: string,
+  now: number,
+  isShared: boolean,
+): Statement[] => [
+  {
+    // It may be from before an edit that this device has noticed.
+    sql: `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
+      WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
+    params: [content, words, id],
+  },
+  indexAgainStatement(id, htmlToText(content)),
+  ...(isShared ? [passOn(id, now)] : []),
+]
+
 async function bookmarkStatements(
-  db: Db,
-  userId: string,
+  { db, userId, now }: Context,
   { bookmarks, savedAt }: Snapshot,
   isShared: boolean,
   isOnly: boolean,
@@ -392,15 +420,14 @@ async function bookmarkStatements(
   for (const saved of bookmarks) {
     const { id } = saved
     const original = realId(id)
-    // Where the feed brought only a teaser, the text that was saved is the better one.
-    if (isOnly && saved.words >= teaserWords && here.get(original)?.isLong === 0) {
-      // It may be from before an edit that this device has noticed.
-      add(
-        `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
-          WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
-        [saved.content, saved.words, original],
-      )
-      statements.push(indexAgainStatement(original, htmlToText(saved.content)))
+    // A copy is only for this person.
+    for (const short of new Set([
+      ...(id === original ? [] : [id]),
+      ...(isOnly ? [original] : []),
+    ])) {
+      if (saved.words < teaserWords || here.get(short)?.isLong !== 0) continue
+      await breathe()
+      statements.push(...wholeStatements(saved, short, now(), isShared))
     }
     if (here.get(id)?.isFound) continue
     await breathe()
@@ -647,7 +674,7 @@ async function newest(db: Db, userId: string, snapshot: Snapshot): Promise<strin
   const short = {
     folders: 'updated_at + name_changed_at + position_changed_at + options_changed_at',
     subscriptions:
-      'updated_at + folder_changed_at + title_changed_at + options_changed_at + aside_changed_at',
+      'updated_at + added_at + folder_changed_at + title_changed_at + options_changed_at + aside_changed_at',
     settings: 'updated_at',
     rules: 'updated_at',
     summaries: 'created_at',

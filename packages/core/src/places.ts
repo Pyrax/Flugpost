@@ -10,6 +10,11 @@ import { readValue, saveValue, writeValue } from './settings.ts'
 export type Place = {
   /** Another one each time someone connects. So a slow round notices that it is no longer wanted. */
   id?: string
+  /**
+   * When this device came there for the first time. Until then, it and the others may have followed the same feeds
+   * without knowing of each other, so that nobody there has to know which of them were removed before.
+   */
+  arrivedAt?: number
 } & (
   | { kind: 'server'; url: string; token: string }
   | { kind: 'folder'; folder: string }
@@ -96,6 +101,20 @@ export async function deviceId(context: Context, anew = false): Promise<string> 
   return id
 }
 
+const readArrivals = ({ db, userId }: Context) =>
+  readValue<Record<string, number>>(db, userId, 'device:arrivals')
+
+/** Someone may only sign in again, or come back to a place where this device was before. */
+export async function arrive(context: Context, place: Place): Promise<Place> {
+  const [old, arrivals] = [await readPlace(context), await readArrivals(context)]
+  const name = accountOf(place)
+  const isThere = old && accountOf(old) === name
+  return {
+    ...place,
+    arrivedAt: arrivals?.[name] ?? (isThere ? (old.arrivedAt ?? 0) : context.now()),
+  }
+}
+
 /** Counts at once. A round that is on its way to the old place gives up. */
 export async function writePlace(
   context: Context,
@@ -103,7 +122,12 @@ export async function writePlace(
   progress: Progress | null = null,
 ): Promise<void> {
   const time = context.now()
+  const arrivals = place && {
+    ...(await readArrivals(context)),
+    [accountOf(place)]: place.arrivedAt ?? 0,
+  }
   await context.db.batch([
+    ...(arrivals ? [writeValue(context.userId, 'device:arrivals', arrivals, time)] : []),
     writeValue(context.userId, placeKey, place && { ...place, id: newId(time) }, time),
     writeValue(context.userId, stateKey, progress, time),
   ])
@@ -134,6 +158,10 @@ export const nameOf = (place: Place) =>
     : 'url' in place
       ? new URL(place.url).host
       : clouds[place.kind].name
+
+/** Only the storages with an address say whose they are. */
+const accountOf = (place: Place) =>
+  `${place.kind} ${nameOf(place)}${place.kind === 'webdav' ? ` ${place.user}` : ''}`
 
 export async function syncState(context: Context): Promise<SyncState> {
   const [place, progress] = await Promise.all([readPlace(context), readStatus(context)])

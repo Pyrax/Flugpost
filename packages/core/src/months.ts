@@ -5,8 +5,9 @@ import { readBookmarks, readSummaries, type Snapshot, summariesSince } from './s
 /**
  * The texts of bookmarks are nearly all of what a person has, and they hardly ever change. So they do not travel every
  * day with the rest: the bookmarks of each month in which the articles appeared have a file of their own. It is only
- * written again when one of them comes or goes, or when an AI writes about it. Its form is that of a snapshot, also for
- * older versions of Flugpost. The summaries of a month are in there too, as soon as the large file no longer has them.
+ * written again when one of them comes or goes, when a device loads its whole text, or when an AI writes about it. Its
+ * form is that of a snapshot, also for older versions of Flugpost. The summaries of a month are in there too, as soon as
+ * the large file no longer has them.
  */
 export interface Month {
   /** What the name of its file ends with. */

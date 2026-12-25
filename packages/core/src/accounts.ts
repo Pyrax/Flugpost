@@ -235,12 +235,13 @@ export async function setPassword(
 /** Takes back feeds that are no longer assigned, and gives every member of a group its feeds. */
 export async function applyGroups(context: Context): Promise<void> {
   const { db, now } = context
+  const time = now()
   // First, because another group may assign the same feed and bring it back.
   const lost = await db.all<{ userId: string }>(
     `UPDATE subscriptions SET deleted = 1, group_id = NULL, updated_at = ? WHERE group_id IS NOT NULL AND NOT EXISTS
       (SELECT 1 FROM group_members gm JOIN group_feeds gf ON gf.group_id = gm.group_id
         WHERE gm.group_id = subscriptions.group_id AND gm.user_id = subscriptions.user_id AND gf.feed_id = subscriptions.feed_id) RETURNING user_id AS userId`,
-    [now()],
+    [time],
   )
   const missing = await db.all<{
     userId: string
@@ -273,21 +274,25 @@ export async function applyGroups(context: Context): Promise<void> {
       [id, userId, groupName, userId, groupId, now()],
     )
   }
+  // Who only comes from one group to another has never lost the feed, and what they have not read stays unread.
+  const stays = 'subscriptions.updated_at = excluded.updated_at'
   for (const part of chunk(missing)) {
     await db.batch(
       part.map(({ userId, feedId, groupId }) => ({
         sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, group_id, folder_changed_at, added_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id, folder_changed_at = excluded.updated_at,
-          group_id = excluded.group_id, deleted = 0, added_at = excluded.added_at, updated_at = excluded.updated_at`,
+          group_id = excluded.group_id, deleted = 0, updated_at = excluded.updated_at,
+          removed_at = iif(${stays}, removed_at, min(subscriptions.updated_at, excluded.added_at - 1)),
+          added_at = iif(${stays}, subscriptions.added_at, excluded.added_at)`,
         params: [
           userId,
           feedId,
           folders.get(`${userId} ${groupId}`) ?? null,
           groupId,
-          addedTime(now()),
-          now(),
-          now(),
+          addedTime(time),
+          time,
+          time,
         ],
       })),
     )
@@ -325,6 +330,8 @@ const personal = [
   'sessions',
 ]
 
+const copiesOf = "SELECT id FROM feeds WHERE url LIKE '%#only-' || ?"
+
 export async function removeUser(context: Context, id: string): Promise<void> {
   await context.db.batch([
     {
@@ -335,6 +342,12 @@ export async function removeUser(context: Context, id: string): Promise<void> {
       sql: `DELETE FROM ${table} WHERE user_id = ?`,
       params: [id],
     })),
+    // The copies of what this person kept, see copies.ts. Nobody else may get to read them.
+    {
+      sql: `DELETE FROM articles_fts WHERE rowid IN (SELECT n FROM articles WHERE feed_id IN (${copiesOf}))`,
+      params: [id],
+    },
+    { sql: `DELETE FROM articles WHERE feed_id IN (${copiesOf})`, params: [id] },
     { sql: 'DELETE FROM users WHERE id = ?', params: [id] },
   ])
 }

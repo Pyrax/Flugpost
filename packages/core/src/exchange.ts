@@ -142,7 +142,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   let isRestored = false
   const tell = async (told?: Told): Promise<Told> => {
     let moment = told?.moment
-    const recent = await takeSnapshot(db, userId, now, newHere(context, told))
+    const recent = sinceArrival(place, await takeSnapshot(db, userId, now, newHere(context, told)))
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
     const ask = async (input: Sent) => {
       const sent = { ...input, data: { ...input.data, thinker }, moment }
@@ -150,7 +150,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
       round.met = undefined
       const answer: Answer = check(text)
       const { wanted, more = [], names: known = [], ...state } = text as Partial<Answer>
-      if (await isWanted()) await bringIn(context, answer)
+      if (await isWanted()) await bringIn(context, sinceArrival(place, answer))
       isReached = true
       // A restored server has to say so again each time, until it was told everything.
       if (state.isRestored) isRestored = true
@@ -178,7 +178,8 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
     }
     if (told) await sendPart(without(recent, told.names))
     else {
-      const data = await takeSnapshot(db, userId, now, { days: sentDays, bookmarks: 'none' })
+      const span = { days: sentDays, bookmarks: 'none' } as const
+      const data = sinceArrival(place, await takeSnapshot(db, userId, now, span))
       const kept = await keptTexts(context)
       const { wanted, bookmarks } = await send({ data, kept })
       const there = bookmarks.map(({ id }): Kept => [id, 2])
@@ -203,6 +204,14 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
     }
   return { told, failed, isReached, ...failed?.problem }
 }
+
+/** Leaves out which feeds were removed before this device came to the place, see `arrivedAt`. */
+const sinceArrival = <Data extends Snapshot>({ arrivedAt = 0 }: Place, data: Data): Data => ({
+  ...data,
+  feeds: data.feeds.map((feed) =>
+    (feed.removedAt ?? 0) > arrivedAt ? feed : { ...feed, removedAt: undefined },
+  ),
+})
 
 /** What the place may not know yet. A server passes on what came to it, and a device does not have to. */
 function newHere({ host, now }: Context, told: Told | undefined) {
@@ -229,7 +238,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   const { told } = state
   const now = context.now()
   const thinker = await ownThinker(context)
-  const recent = await takeSnapshot(db, userId, now, newHere(context, told))
+  const recent = sinceArrival(place, await takeSnapshot(db, userId, now, newHere(context, told)))
   // What came from the file of another device does not have to be in this one as well.
   const elsewhere = new Set([...(told?.names ?? []), ...names])
   for (const name of told?.own ?? []) elsewhere.delete(name)
@@ -252,7 +261,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   const waits = isDue && !isAsked && isResting(state, now)
   try {
     if (isDue && !waits) {
-      await writeAll(context, now, files, arrived, write)
+      await writeAll(round, now, files, arrived, write)
       state.told = { at: now, names: namesOf(recent), thinker }
       state.failed = undefined
       // All of it is in the others. An update that wants something gone from the storage must not leave it here.
@@ -292,14 +301,14 @@ type Write = (name: string, data: Snapshot, print?: string) => Promise<void>
 
 /** The bookmarks go first, so that the large file never counts before they are there. */
 async function writeAll(
-  context: Context,
+  { context, place }: Round,
   now: number,
   files: SharedFile[],
   { own, state }: Pick<Arrived, 'own' | 'state'>,
   write: Write,
 ): Promise<void> {
   const span = { days: sentDays, bookmarks: 'brief' } as const
-  const whole = await takeSnapshot(context.db, context.userId, now, span)
+  const whole = sinceArrival(place, await takeSnapshot(context.db, context.userId, now, span))
   const old = files.flatMap(({ name }) => own.monthIn(name) ?? [])
   for (const month of await monthsOf(context, whole, old)) {
     const name = own.month(month.name)
@@ -315,7 +324,7 @@ type Arrived = NonNullable<Awaited<ReturnType<typeof readFiles>>>
 
 /** Takes over what other devices wrote. Undefined when the place is no longer in use. */
 async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: SharedFile[]) {
-  const { context, before, isWanted } = round
+  const { context, place, before, isWanted } = round
   const state = {
     told: before.told,
     prints: { ...before.prints },
@@ -370,7 +379,7 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
       else if (name === own.small && state.told) state.told.own = namesOf(snapshot)
       return
     }
-    await bringIn(context, snapshot)
+    await bringIn(context, sinceArrival(place, snapshot))
     // This database is a copy of another one, or an old one that came back. From now on, it has files of its own. The large
     // file shows that first. The print of a month may also differ because another version of the app made it.
     const isCopy = prints && !own.monthIn(name)
@@ -483,25 +492,34 @@ export async function bringIn(
   const filled = async () =>
     new Map(
       (
-        await db.all<{ id: string; folder: string | null }>(
-          `SELECT s.feed_id AS id, s.folder_id AS folder FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
-          WHERE s.user_id = ? AND s.deleted = 0 AND f.article_count > 0`,
+        await db.all<{ id: string; folder: string | null; addedAt: number; deleted: number }>(
+          `SELECT s.feed_id AS id, s.folder_id AS folder, s.added_at AS addedAt, s.deleted FROM subscriptions s
+          JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND f.article_count > 0`,
           [userId],
         )
-      ).map(({ id, folder }) => [id, folder]),
+      ).map(({ id, ...row }) => [id, row]),
     )
   const known = await filled()
   const old = await readSettings(db, userId)
   const hasNews = await mergeSnapshot(context, snapshot, restores)
   const followed = await filled()
-  // Someone else on this server follows the feed for long, so its first visit is over.
+  // Someone else on this server follows the feed for long, so its first visit is over. Or it was followed again
+  // elsewhere, also without this device knowing that it was gone, and has its articles from before. Those of a feed that
+  // is gone count too, because someone may bring it back.
   if (hasNews)
-    for (const id of followed.keys()) if (!known.has(id)) await markOldRead(context, id, userId)
+    for (const [id, { addedAt, deleted }] of followed) {
+      const before = known.get(id)
+      if (before?.addedAt !== addedAt || before.deleted > deleted)
+        await markOldRead(context, id, userId)
+    }
   // Also without news, because the app may have been closed before this was done the last time.
   await applyMutes(context)
   if (!hasNews) return
   const { order, mergeStories } = await readSettings(db, userId)
-  const isMoved = [...known].some(([id, folder]) => followed.get(id) !== folder)
+  const isMoved = [...known].some(([id, { folder, deleted }]) => {
+    const there = followed.get(id)
+    return !deleted && (there?.deleted || there?.folder !== folder)
+  })
   if (isMoved || order !== old.order || mergeStories !== old.mergeStories) changed('lists')
   // What comes back is no recent change, so the other devices only learn of it when they are told everything.
   if (restores)

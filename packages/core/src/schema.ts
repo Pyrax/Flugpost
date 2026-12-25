@@ -301,6 +301,13 @@ export const migrations: string[][] = [
       OR NEW.article_id <> OLD.article_id OR NEW.user_id <> OLD.user_id BEGIN ${forgetNote} ${indexNote} END`,
     `CREATE TRIGGER notes_removed AFTER DELETE ON marks WHEN OLD.note IS NOT NULL BEGIN ${forgetNote} END`,
   ],
+  // When a feed was removed before someone followed it again. So a device that was offline learns that it was gone.
+  ['ALTER TABLE subscriptions ADD COLUMN removed_at INTEGER NOT NULL DEFAULT 0'],
+  // When a whole text of the article came here that other devices may not have, see `passOn` in versions.ts.
+  [
+    'ALTER TABLE marks ADD COLUMN whole_at INTEGER',
+    'CREATE INDEX marks_whole ON marks (user_id, whole_at) WHERE whole_at IS NOT NULL',
+  ],
   // Whether someone wants the original title of an article and when they chose that, see originals.ts. Until now, only
   // the text by the AI knew it, on this device alone.
   [

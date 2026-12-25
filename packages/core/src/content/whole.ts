@@ -26,6 +26,10 @@ export const textOf = ({ content, full, isOutdated, words }: Texts): string =>
 export const isFullText = (a: string) =>
   `(${a}.full_content IS NOT NULL AND (${a}.full_outdated <> 1 OR ${a}.words < ${teaserWords}))`
 
+/** Whether `words` is only about a teaser that was edited, although the whole text from before still counts. */
+export const isUncounted = (a: string) =>
+  `(${a}.full_content IS NOT NULL AND ${a}.words < ${teaserWords})`
+
 /** Only letters and digits count, so other quotation marks or a link in between make no difference. */
 const lettersOf = (nodes: Node[]) =>
   toText(nodes)

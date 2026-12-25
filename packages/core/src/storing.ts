@@ -22,8 +22,9 @@ import {
 import { keepPictures } from './mail/pictures.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { movingNotes } from './notes.ts'
+import { pastOf } from './past.ts'
 import { longestKeep } from './prune.ts'
-import { isAlone, unlessMarked } from './readers.ts'
+import { isAlone, oldRead, unlessMarked } from './readers.ts'
 import { ruleStatements, rulesFor } from './rulings.ts'
 import { indexAgainStatement, indexStatement } from './search.ts'
 import { readTerms, Stories, type StoryItem, termsOf, writeTerms } from './stories.ts'
@@ -137,13 +138,13 @@ export async function storeArticles(
   const titled = await withTitles(db, rules, news)
   const rulings = Map.groupBy(
     // All at once, because a story of both is one alert.
-    await ruleStatements(db, feed, rules, [...titled, ...edits], now, past),
+    await ruleStatements(db, feed, rules, [...titled, ...edits], now, past.silent),
     ({ articleId }) => articleId,
   )
   const statements = [
     // Nobody read them, so this mark has no time, as the ones of a first visit. It comes before the article, because
     // only new articles get one, and the app may be closed in between.
-    ...[...past].map(([userId, ids]) => ({
+    ...[...past.old].map(([userId, ids]) => ({
       sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, 1, 0 FROM json_each(?) WHERE true
         ${unlessMarked}`,
       params: [userId, JSON.stringify([...ids])],
@@ -162,6 +163,7 @@ export async function storeArticles(
       sql: 'UPDATE articles SET full_outdated = 2 WHERE id = ? AND full_outdated = 0',
       params: [id],
     })),
+    ...past.returned.map((userId) => oldRead(now, feed.id, userId)),
     ...rest,
   ]
   const store = async () => {
@@ -191,29 +193,6 @@ export async function storeArticles(
   // takes a phone long.
   if (isMail(feed.id) || rules.some(({ kind }) => kind === 'alert')) await stored
   return { stored }
-}
-
-/**
- * What came before the last visit and is older than someone keeps articles is no news for them. It was removed here, and
- * comes back because they keep articles for longer from now on, or because the website gave it another id.
- */
-async function pastOf(db: Db, feed: Target, fresh: Incoming[], now: number) {
-  const last = isMail(feed.id) ? 0 : (feed.fetched_at ?? 0)
-  const old = fresh.filter(({ publishedAt }) => publishedAt < Math.min(last, now - 7 * day))
-  const readers = old.length
-    ? await db.all<{ userId: string; days: number }>(
-        `SELECT s.user_id AS userId, ifnull(x.value, 90) + 0 AS days FROM subscriptions s
-          LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays' WHERE s.feed_id = ? AND s.deleted = 0`,
-        [feed.id],
-      )
-    : []
-  return new Map(
-    readers.map(({ userId, days }) => {
-      const since = now - Math.min(90, days || 90) * day
-      const ids = old.filter(({ publishedAt }) => publishedAt < since).map(({ id }) => id)
-      return [userId, new Set(ids)] as const
-    }),
-  )
 }
 
 /** Papers that arXiv had revised before they first came here were once stored under the number of that revision. */
@@ -588,8 +567,8 @@ function correction(
  * the article itself. Returns which articles that were.
  */
 async function adoptCopies(db: Db, feed: Target, now: number): Promise<string[]> {
-  const copies = await db.all<{ id: string; content: string; isLonger: number }>(
-    `SELECT a.id, a.content, a.words >= ${teaserWords} AND b.words < ${teaserWords} AND b.full_content IS NULL AS isLonger
+  const copies = await db.all<{ id: string; content: string; words: number; isLonger: number }>(
+    `SELECT a.id, ifnull(a.full_content, a.content) AS content, a.words, a.words >= ${teaserWords} AND b.words < ${teaserWords} AND b.full_content IS NULL AS isLonger
       FROM feeds f JOIN articles a ON a.feed_id = f.id JOIN articles b ON b.id = substr(a.id, 1, instr(a.id, '~') - 1)
       WHERE f.url > ? AND f.url < ? AND b.feed_id = ?`,
     // Every address of the form "feed#only-person".
@@ -597,7 +576,7 @@ async function adoptCopies(db: Db, feed: Target, now: number): Promise<string[]>
   )
   if (copies.length === 0) return []
   const isOnly = await isAlone(db)
-  for (const { id, content, isLonger } of copies) {
+  for (const { id, content, words, isLonger } of copies) {
     // The website may no longer have the whole text. But what one person brought is not for the others to read.
     if (isLonger && !isOnly) continue
     const article = realId(id)
@@ -605,8 +584,8 @@ async function adoptCopies(db: Db, feed: Target, now: number): Promise<string[]>
       ...(isLonger
         ? [
             {
-              sql: 'UPDATE articles SET full_content = (SELECT content FROM articles WHERE id = ?), full_outdated = 2 WHERE id = ?',
-              params: [id, article],
+              sql: 'UPDATE articles SET full_content = ?, full_outdated = 2, words = ? WHERE id = ?',
+              params: [content, words, article],
             },
             indexAgainStatement(article, htmlToText(content)),
           ]
@@ -617,6 +596,7 @@ async function adoptCopies(db: Db, feed: Target, now: number): Promise<string[]>
           saved_at = coalesce(marks.saved_at, c.saved_at), opened_at = coalesce(marks.opened_at, c.opened_at),
           read = iif(c.updated_at > marks.updated_at, c.read, marks.read), seconds = max(marks.seconds, c.seconds), updated_at = max(marks.updated_at, c.updated_at),
           bookmark_changed_at = max(marks.bookmark_changed_at, c.bookmark_changed_at), muted = 0,
+          whole_at = nullif(max(ifnull(marks.whole_at, 0), ifnull(c.whole_at, 0)), 0),
           original = iif(c.original_changed_at > marks.original_changed_at, c.original, marks.original),
           original_changed_at = max(marks.original_changed_at, c.original_changed_at)
           FROM marks c WHERE c.user_id = marks.user_id AND c.article_id = ? AND marks.article_id = ?`,
