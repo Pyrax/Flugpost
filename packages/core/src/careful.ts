@@ -49,10 +49,13 @@ export async function writeCarefully(
   // Another device may have written this article or summary into the same vault. Of a summary, a file from an older
   // version only tells the kind.
   const lineOf = (name: string, text: string) => new RegExp(`^${name}: .+$`, 'm').exec(text)?.[0]
+  const withoutDay = (text: string) => text.replace(/^saved: .+$/m, '')
   const isSame = (there: string) => {
     const kind = lineOf('flugpost', there) ? 'flugpost' : 'kind'
     const mark = lineOf(source.kind === 'article' ? 'source' : kind, content)
-    return mark !== undefined && there.includes(mark)
+    // An episode of a podcast may have no address, and the next one often has the same title.
+    if (mark === undefined) return withoutDay(there) === withoutDay(content)
+    return there.includes(mark)
   }
   for (const place of [path, otherPath]) {
     const there = await disk.read(place)
