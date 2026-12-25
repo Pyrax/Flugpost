@@ -127,7 +127,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'plugins',
     'Plugins',
-    `extras. The person taps **Add** at one of those that come with Flugpost: ${namesOf(builtIn.plugins)}. Others come from an address or a file, and **How to write a plugin** explains how to make one or a theme with own colors. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, each has a switch to turn it off.`,
+    `extras. The person taps **Add** at one of those that come with Flugpost. Others come from an address or a file, and **How to write a plugin** explains how to make one or a theme with own colors. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, each has a switch to turn it off, and says why it last failed. Those of Flugpost update by themselves, but one that then wants to do more waits there for **Update**. **On your other devices** offers what others that sync have, themes also under Appearance.`,
   ],
   ['data', 'Import and export', 'feeds as OPML, or everything in one file.'],
   ['about', 'About', 'version, all keys of the keyboard, **Source code and help**.'],

@@ -73,7 +73,7 @@ export const extraCommandsOf = (registry: () => Registry) => ({
         theme,
         themes: [...builtIn.themes, ...ownThemes(true)],
         themesWithoutPicture: [...builtIn.colors, ...ownThemes(false)],
-        plugins: builtIn.plugins.map((plugin) => ({
+        plugins: builtIn.plugins.map(({ version: _, ...plugin }) => ({
           ...plugin,
           ...stateOf(fromUs.get(plugin.id)),
         })),

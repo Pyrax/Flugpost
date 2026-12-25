@@ -140,5 +140,5 @@ On Cloudflare, set the secret `FLUGPOST_RESET` to the name, open the page once, 
 - Keys for scripts and MCP clients can read and change what their owner can, but not accounts, groups or passwords.
 - Keys of AI and other services are never synced and never leave the server. The same holds for passwords of mailboxes, which go to their mail server only. They are not encrypted in the database, because the server has to use them.
 - Mail servers in your private network are out of reach, unless `FLUGPOST_ALLOW_PRIVATE_NETWORK` names them.
-- Plugins are not synced. Each device and each account installs its own.
+- Sync installs no plugin. Each device and each account has its own, and offers those of the other devices of the same person.
 - When you remove a person, their account goes at once. The Markdown files they saved in `people/<name>` stay until you delete the folder.

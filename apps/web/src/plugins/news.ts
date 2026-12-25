@@ -1,6 +1,21 @@
-import { useClient } from '@flugpost/app/data'
+import { useClient, useData } from '@flugpost/app/data'
 import { useEffect, useRef } from 'react'
 import { usePlugins } from './enabled.ts'
+
+/** Each one is tried once, because one that waits for the person stays old. */
+const tried = new Set<string>()
+
+/** Plugins that come with the app get the version that it has now. */
+export function useNewVersions(): void {
+  const client = useClient()
+  const { data } = useData('plugins.list')
+  useEffect(() => {
+    const old = data?.filter(({ id, isOld }) => isOld && !tried.has(id)) ?? []
+    if (old.length === 0) return
+    for (const { id } of old) tried.add(id)
+    void import('./ours.ts').then(({ renew }) => renew(client, old)).catch(() => {})
+  }, [client, data])
+}
 
 /** Tells plugins that asked for it about articles that have arrived while the app is open. */
 export function useNewArticleHooks(): void {

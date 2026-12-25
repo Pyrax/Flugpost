@@ -4,7 +4,8 @@ import { type SharedFile, type SharedFolder, wholeFile } from './clouds/types.ts
 import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
 import { chunk } from './db.ts'
-import { hashId, newId } from './id.ts'
+import { deviceId, tellExtras } from './extras.ts'
+import { hashId } from './id.ts'
 import { about, monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
 import { isHeldUp, isWebPage, signInFirst } from './online.ts'
@@ -21,7 +22,7 @@ import {
   stateKey,
 } from './places.ts'
 import { markOldRead } from './readers.ts'
-import { readSettings, readValue, saveValue } from './settings.ts'
+import { readSettings } from './settings.ts'
 import { checkSnapshot, readBookmarks, type Snapshot, sentDays, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
 import { firstTexts, type Kept, keptTexts, missingIn, partWith } from './texts.ts'
@@ -58,6 +59,7 @@ export async function keepProgress({ context, place, before }: Round, progress: 
 export async function exchange({ place, ...round }: Round): Promise<Progress> {
   const at = round.context.now()
   try {
+    await tellExtras(round.context)
     return {
       at,
       ...(place.kind === 'server'
@@ -414,11 +416,7 @@ const isMonth = (name: string) => monthName.test(name)
 
 /** The names of the files of this device. `anew` gives it others. */
 async function ownFiles(context: Context, anew = false) {
-  let id = anew ? undefined : await readValue<string>(context.db, context.userId, 'device:id')
-  if (!id) {
-    id = newId(context.now())
-    await saveValue(context, 'device:id', id)
-  }
+  const id = await deviceId(context, anew)
   const [large, small] = [`flugpost-${id}.json`, `flugpost-${id}new.json`]
   const month = (name: string) => `flugpost-${id}${name}.json`
   /** Which month a file is for, when it is one of this device. */
@@ -511,6 +509,7 @@ export async function receive(
   const problem = 'This device uses another version of Flugpost. Update both.'
   const sent = checkSnapshot(data, problem)
   await bringIn(context, sent)
+  await tellExtras(context)
   const now = context.now()
   if (texts) return { ...about([], sent), savedAt: now, ...(await firstTexts(context, texts)) }
   if (seen) {

@@ -185,7 +185,10 @@ export function checkSnapshot(data: unknown, problem: string): Snapshot {
   throw new UserError(problem)
 }
 
-/** Kept on the device: secrets, times that only make sense here, and plugins, which are code a person allowed there. */
+/**
+ * Kept on the device: secrets, times that only make sense here, and plugins, which are code a person allowed there. The
+ * others only learn their names, see extras.ts.
+ */
 export const isPrivate = (key: string) =>
   key.startsWith('secret:') ||
   key.startsWith('device:') ||

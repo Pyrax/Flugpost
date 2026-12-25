@@ -1,5 +1,7 @@
 import { messageOf, useClient } from '@flugpost/app/data'
 import { locale, t } from '@flugpost/app/language'
+import { noteRun } from '@flugpost/app/plugins'
+import { store } from '@flugpost/app/store'
 import { textOfArticle } from '@flugpost/app/texts'
 import { during, toast } from '@flugpost/app/toast'
 import type { Client, CommandName, Input, Output, Plugin } from '@flugpost/core'
@@ -11,7 +13,7 @@ import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
 import { wait } from '../app/wait.ts'
 import { Button, Empty, saveFile, toClipboard } from '../ui/index.tsx'
-import { usePlugins } from './enabled.ts'
+import { showPlugins, usePlugins } from './enabled.ts'
 
 /** What people type as an address, made complete, so that code can add a path to it. */
 const addressesOf = ({ settings, values }: Plugin) =>
@@ -96,6 +98,44 @@ const hookAt = {
   action: 'articleAction',
   background: 'newArticles',
 }
+type Place = keyof typeof hookAt
+
+/** Whose code has something to do right now. When it is still here at the start, that code has stopped the app. */
+const busy = store<{ id: string; place: Place } | null>(null, 'plugin-busy')
+let stopper = busy.get()
+// A page that still does this was left by the person, and was not stopped.
+for (const event of ['pagehide', 'visibilitychange']) addEventListener(event, () => busy.set(null))
+// Another window goes on, so it was only at work.
+addEventListener('storage', ({ key }) => {
+  if (key === 'flugpost:plugin-busy') stopper = null
+})
+
+let turn: Promise<unknown> = Promise.resolve()
+/**
+ * On a phone, the frames share one thread with the app, and code that never ends stops all of it. So one after the other
+ * gets something to do. Where a frame has a thread of its own, the others do not wait for it any longer than this.
+ */
+function giveTurn(plugin: Plugin, place: Place, give: () => Promise<void> | undefined): void {
+  turn = turn
+    .then(() => {
+      busy.set({ id: plugin.id, place })
+      return Promise.race([give(), wait(1000)])
+    })
+    .catch(() => {})
+    .then(() => busy.set(null))
+}
+
+/** What has stopped the app would do it again each time, so it is switched off. */
+async function isStopper(client: Client, plugin: Plugin): Promise<boolean> {
+  if (stopper?.id !== plugin.id) return false
+  const { id, name } = plugin
+  noteRun(plugin, stopper.place, t('Flugpost stopped while it was working.'))
+  await client.call('plugins.enable', { id, enabled: false })
+  stopper = null
+  busy.set(null)
+  toast(t('{name} made Flugpost stop, so it is switched off.', { name }), { action: showPlugins() })
+  return true
+}
 
 interface Message {
   type: string
@@ -149,6 +189,57 @@ function takeKeys(frame: HTMLIFrameElement, { type, key }: Message): void {
     frame.dispatchEvent(new KeyboardEvent('keydown', { key: String(key), bubbles: true }))
 }
 
+/** Follows a run of the code, and notes what goes wrong. It has a minute, unless it waits for an answer then. */
+function watchRun(plugin: Plugin, place: Place) {
+  const { promise: isDone, resolve: done } = Promise.withResolvers<void>()
+  let isNoted = false
+  let isCutOff = false
+  let asked = 0
+  /** The first mistake counts, and without one the plugin has worked. */
+  const note = (problem?: string) => {
+    if (isNoted) return
+    isNoted = Boolean(problem)
+    // Whoever is waiting for the plugin sees each mistake anyway.
+    if (noteRun(plugin, place, problem, isCutOff) && (place === 'panel' || place === 'background'))
+      toast(t('{name} keeps failing.', { name: plugin.name }), { action: showPlugins() })
+  }
+  const finish = (problem?: string) => {
+    clearTimeout(timer)
+    done()
+    if (problem) note(problem)
+    // The browser tells of what nobody caught a little later.
+    else setTimeout(note, 500)
+    if (problem && (place === 'page' || place === 'action'))
+      toast(`${plugin.name}: ${problem.slice(0, 200)}`, { tone: 'error' })
+  }
+  const giveUp = () => (asked === 0 ? finish(t('It did not finish within a minute.')) : done())
+  // A phone may have slept until the first of them is over.
+  let timer = setTimeout(() => {
+    timer = setTimeout(giveUp, 5000)
+  }, 55_000)
+  return {
+    isDone,
+    note,
+    finish,
+    /** What it asks for, and what the answer or the problem is. */
+    async ask(work: Promise<unknown>) {
+      asked++
+      try {
+        return { result: await work }
+      } catch (error) {
+        isCutOff ||= (error as { status?: number }).status === 503
+        return { error: messageOf(error) }
+      } finally {
+        asked--
+      }
+    },
+    stop() {
+      clearTimeout(timer)
+      done()
+    },
+  }
+}
+
 /**
  * Plugins run in a frame without any rights: no cookies, no storage, no access to this page. The frame allows
  * network access only to the hosts the plugin named, and every command goes through the list the person agreed to.
@@ -157,19 +248,24 @@ function connect(
   frame: HTMLIFrameElement,
   plugin: Plugin,
   client: Client,
-  place: keyof typeof hookAt,
+  place: Place,
   payload: object,
   onHeight?: (height: number) => void,
 ) {
-  let done: () => void
-  const isDone = new Promise<void>((resolve) => {
-    done = resolve
-  })
+  const watch = watchRun(plugin, place)
   const isShown = place === 'page' || place === 'panel'
   let isStarted = false
-  const send = (message: object) => frame.contentWindow?.postMessage(message, '*')
+  let rest = () => {}
+  const send = (message: object) =>
+    giveTurn(plugin, place, () => {
+      const { promise, resolve } = Promise.withResolvers<void>()
+      rest = resolve
+      frame.contentWindow?.postMessage(message, '*')
+      return frame.contentWindow ? promise : undefined
+    })
 
   const start = async () => {
+    if (await isStopper(client, plugin)) return watch.stop()
     const memory = await client.call('plugins.memory', { id: plugin.id }).catch(() => null)
     const style = getComputedStyle(document.documentElement)
     const colors = Object.fromEntries(
@@ -196,20 +292,28 @@ function connect(
     })
   }
 
-  const answer = async ({ type, id, name, input }: Message) => {
-    try {
-      if (type === 'call' && !plugin.commands.includes(name))
-        throw new Error(`This plugin may not use ${name}.`)
-      const result =
-        type === 'call'
-          ? await callFor(client, plugin)(name as CommandName, input as never)
-          : await client.call(type === 'keep' ? 'plugins.keep' : 'plugins.fetch', {
-              ...(input as object),
-              id: plugin.id,
-            } as never)
-      send({ type: 'result', id, result })
-    } catch (error) {
-      send({ type: 'result', id, error: messageOf(error) })
+  const answer = async ({ type, name, input }: Message) => {
+    if (type === 'call' && !plugin.commands.includes(name))
+      throw new Error(`This plugin may not use ${name}.`)
+    return type === 'call'
+      ? callFor(client, plugin)(name as CommandName, input as never)
+      : client.call(type === 'keep' ? 'plugins.keep' : 'plugins.fetch', {
+          ...(input as object),
+          id: plugin.id,
+        } as never)
+  }
+
+  /** How the run goes. */
+  const follow = async ({ type, error }: Message) => {
+    const problem = error && String(error)
+    if (type === 'loaded') await start()
+    if (type === 'idle') rest()
+    if (type === 'failed') watch.note(problem)
+    if (type === 'done' || (type === 'started' && problem)) watch.finish(problem)
+    // A page or panel can load itself again and still has the same task. An action is done only once.
+    else if (type === 'started' && (isShown || !isStarted)) {
+      isStarted = true
+      send({ type: 'hook', name: hookAt[place], payload })
     }
   }
 
@@ -217,26 +321,23 @@ function connect(
     if (event.source !== frame.contentWindow) return
     const message = event.data as Message
     const { type } = message
-    if (type === 'loaded') await start()
-    // A page or panel can load itself again and still has the same task. An action is done only once.
-    if (type === 'started' && (isShown || !isStarted)) {
-      isStarted = true
-      send({ type: 'hook', name: hookAt[place], payload })
-    }
+    await follow(message)
     if (type === 'toast') toast(`${plugin.name}: ${String(message.text).slice(0, 200)}`)
-    if (type === 'done') {
-      done()
-      if (message.error) toast(`${plugin.name}: ${message.error.slice(0, 200)}`, { tone: 'error' })
-    }
     if (type === 'height') onHeight?.(Number(message.height) || 0)
     if (document.activeElement === frame) takeKeys(frame, message)
-    if (type === 'call' || type === 'fetch' || type === 'keep') await answer(message)
+    if (type === 'call' || type === 'fetch' || type === 'keep')
+      send({ type: 'result', id: message.id, ...(await watch.ask(answer(message))) })
     // The rest touches what the person is doing, so a plugin that works in the background cannot use it.
     else if (place !== 'background') reachOut(plugin, message)
   }
   addEventListener('message', receive)
 
-  return { isDone, close: () => removeEventListener('message', receive) }
+  const close = () => {
+    removeEventListener('message', receive)
+    watch.stop()
+    rest()
+  }
+  return { isDone: watch.isDone, close }
 }
 
 const frameFor = (plugin: Plugin) => {
@@ -259,7 +360,7 @@ export async function runHidden(
   const connection = connect(frame, plugin, client, place, payload)
   document.body.append(frame)
   try {
-    await Promise.race([connection.isDone, wait(60_000)])
+    await connection.isDone
   } finally {
     connection.close()
     frame.remove()

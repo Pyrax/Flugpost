@@ -1,35 +1,34 @@
-import { useClient, useData, useRun } from '@flugpost/app/data'
-import { t } from '@flugpost/app/language'
+import { useData, useRun } from '@flugpost/app/data'
+import { shortTime, t } from '@flugpost/app/language'
+import { faultOf, faults } from '@flugpost/app/plugins'
 import { toast } from '@flugpost/app/toast'
 import type { Manifest, Output, Plugin } from '@flugpost/core'
 import { SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { leadTo } from '../../app/router.ts'
+import { readOurs, wholeOf } from '../../plugins/ours.ts'
 import {
   Button,
   Choice,
   Dialog,
   Field,
   IconButton,
-  pickFiles,
   Switch,
   TextArea,
   useConfirm,
   useDraft,
   WebLink,
 } from '../../ui/index.tsx'
+import { cameFrom, hostsOf, type Install, OfferButton, type Origin, useLook } from './looking.tsx'
 import { Section } from './parts.tsx'
 
-/** The folder with the plugins that come with the app. They are also the examples for writing one. */
-const folder = './plugins/'
-type Card = Partial<Plugin> &
-  Pick<Manifest, 'id' | 'name' | 'description' | 'version' | 'main'> & { group: string }
-
-const read = async (file: string) => {
-  const response = await fetch(folder + file)
-  if (!response.ok) throw new Error(file)
-  return response.text()
-}
+type Card = Partial<Omit<Plugin, 'source'>> &
+  Pick<Manifest, 'id' | 'name' | 'description' | 'version' | 'main'> & {
+    group: string
+    /** Where it came from on another device, unless it comes with the app. */
+    source?: string | null
+    isTheme?: boolean
+  }
 
 /** Kept for the next visit, so that the page does not grow again under the hand. */
 let kept: Card[] | undefined
@@ -42,10 +41,10 @@ function useGallery(loadedAt: number) {
   useEffect(() => {
     if (kept) return
     let isOpen = true
-    void read('index.json')
+    void readOurs('index.json')
       .then((text) =>
         Object.entries(JSON.parse(text) as Record<string, string[]>).flatMap(([group, ids]) =>
-          ids.map(async (id) => ({ ...JSON.parse(await read(`${id}.json`)), group }) as Card),
+          ids.map(async (id) => ({ ...JSON.parse(await readOurs(`${id}.json`)), group }) as Card),
         ),
       )
       .then((loading) => Promise.all(loading))
@@ -59,6 +58,26 @@ function useGallery(loadedAt: number) {
     }
   }, [triedAt])
   return cards
+}
+
+const elsewhere = 'On your other devices'
+
+/** What can be added here. What another device has comes first, also when it does not come with the app. */
+function cardsOf(
+  gallery: Card[],
+  offers: Output<'plugins.offers'>,
+  isNew: (card: Card) => boolean,
+): Card[] {
+  const ours = new Set(offers.filter(({ source }) => source === 'flugpost').map(({ id }) => id))
+  const others = offers.filter(({ id }) => !ours.has(id))
+  return [
+    ...gallery.filter(({ id }) => ours.has(id)).map((card) => ({ ...card, group: elsewhere })),
+    ...others.map(({ base, source, ...offer }) => ({
+      ...{ ...offer, source, isTheme: Boolean(base) },
+      ...{ description: cameFrom(source), group: elsewhere },
+    })),
+    ...gallery.filter(({ id }) => !ours.has(id)),
+  ].filter(isNew)
 }
 
 /** Where a plugin shows up, so that nobody has to look for it. */
@@ -78,33 +97,10 @@ const readsAll = ({ commands = [] }: Pick<Card, 'commands'>) => commands.include
 const isNeeded = ({ kind, default: value }: Plugin['settings'][number]) =>
   (kind === 'address' || kind === 'password') && !value
 
-/** The hosts a plugin asks. An address that the person has yet to enter goes by the name of its field. */
-const hostsOf = ({ hosts = [], settings = [] }: Pick<Card, 'hosts' | 'settings'>) =>
-  [...hosts, ...settings.filter(({ kind }) => kind === 'address').map(({ label }) => label)].join(
-    ', ',
-  )
-
-/** Puts the code of a plugin into its description, when someone chose both files. */
-function sourceOf(files: { name: string; text: string }[]): string | undefined {
-  const code = files.find(({ name }) => name.endsWith('.js'))?.text
-  const about = files.find(({ name }) => !name.endsWith('.js'))?.text
-  if (!code || !about) return about ?? code
-  try {
-    return JSON.stringify({ ...JSON.parse(about), code })
-  } catch {
-    return about
-  }
-}
-
-type Origin = { url?: string; source?: string; isOurs?: boolean }
-type Install = (
-  origin: Origin,
-  plugin: Pick<Card, 'id' | 'name' | 'hooks' | 'settings'>,
-) => Promise<boolean>
-
 export function Plugins() {
   const run = useRun()
   const { data: plugins, dataUpdatedAt } = useData('plugins.list')
+  const { data: offers = [] } = useData('plugins.offers')
   const gallery = useGallery(dataUpdatedAt)
   const [open, setOpen] = useState<string>()
   const [busy, setBusy] = useState('')
@@ -128,12 +124,18 @@ export function Plugins() {
     })
     return true
   }
+  const { dialog: preview, look, lookAtFiles } = useLook(install)
 
-  const add = async ({ main, group: _, ...card }: Card) => {
+  const add = async ({ group: _, source, ...card }: Card) => {
     setBusy(card.id)
     try {
-      const code = main && (await read(main))
-      await install({ source: JSON.stringify({ ...card, code }), isOurs: true }, card)
+      if (source === null) await lookAtFiles()
+      else if (source) await look({ url: source })
+      else {
+        const origin = { source: await wholeOf(card), isOurs: true }
+        // A new version waits here only when it wants to do more than the one that is installed.
+        await (isNew(card) ? install(origin, card as Manifest) : look(origin))
+      }
     } catch {
       toast(t('The plugin could not be loaded.'), { tone: 'error' })
     }
@@ -144,60 +146,27 @@ export function Plugins() {
     if (await confirm({ title: t('Remove {name}?', { name }), action: t('Remove') }))
       await run('plugins.remove', { id })
   }
+  const cards = cardsOf(gallery ?? [], offers, isNew)
 
   return (
     <>
       {plugins && plugins.length > 0 && (
         <Section title={t('Installed')}>
-          {plugins.map((plugin) => {
-            const newer = gallery?.find(
-              ({ id, version }) =>
-                id === plugin.id && plugin.source === 'flugpost' && version !== plugin.version,
-            )
-            return (
-              <div key={plugin.id} className="feed-row">
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold">{plugin.name}</div>
-                  <div className="text-muted text-sm">{placeOf(plugin)}</div>
-                </div>
-                {newer && (
-                  <Button small busy={busy === plugin.id} onClick={() => void add(newer)}>
-                    {t('Update')}
-                  </Button>
-                )}
-                {plugin.settings.length > 0 && (
-                  <IconButton
-                    label={t('Settings of {name}', { name: plugin.name })}
-                    onClick={() => setOpen(plugin.id)}
-                  >
-                    <SlidersHorizontal className="size-[1.1rem]" />
-                  </IconButton>
-                )}
-                <IconButton
-                  label={t('Remove {name}', { name: plugin.name })}
-                  onClick={() => void remove(plugin)}
-                >
-                  <Trash2 className="size-[1.1rem]" />
-                </IconButton>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  className="switch"
-                  aria-label={plugin.name}
-                  checked={plugin.enabled}
-                  onChange={(event) =>
-                    void run('plugins.enable', { id: plugin.id, enabled: event.target.checked })
-                  }
-                />
-              </div>
-            )
-          })}
+          {plugins.map((plugin) => (
+            <InstalledPlugin
+              key={plugin.id}
+              plugin={plugin}
+              newer={gallery?.find(({ id }) => plugin.isOld && id === plugin.id)}
+              busy={busy === plugin.id}
+              onUpdate={add}
+              onOpen={() => setOpen(plugin.id)}
+              onRemove={() => void remove(plugin)}
+            />
+          ))}
         </Section>
       )}
-      {plugins && gallery?.some(isNew) && (
-        <Gallery cards={gallery.filter(isNew)} busy={busy} onAdd={add} />
-      )}
-      {plugins && gallery && <FromElsewhere install={install} />}
+      {plugins && gallery && cards.length > 0 && <Gallery cards={cards} busy={busy} onAdd={add} />}
+      {plugins && gallery && <FromElsewhere look={look} lookAtFiles={lookAtFiles} />}
       <Dialog title={set?.name ?? ''} open={Boolean(set)} onClose={() => setOpen(undefined)}>
         {set?.settings.map((setting) => (
           <PluginSetting
@@ -213,12 +182,80 @@ export function Plugins() {
           {t('Done')}
         </Button>
       </Dialog>
+      {preview}
       {dialog}
     </>
   )
 }
 
-/** The plugins that come with the app and are not installed yet. */
+function InstalledPlugin({
+  plugin,
+  newer,
+  busy,
+  onUpdate,
+  onOpen,
+  onRemove,
+}: {
+  plugin: Plugin
+  /** The version that this app brings along. */
+  newer?: Card
+  busy: boolean
+  onUpdate: (card: Card) => Promise<void>
+  onOpen: () => void
+  onRemove: () => void
+}) {
+  const run = useRun()
+  const { id, name } = plugin
+  const fault = faultOf(plugin, faults.use())
+  return (
+    <div className="feed-row flex-wrap gap-y-1.5">
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">{name}</div>
+        <div className="text-muted text-sm">{placeOf(plugin)}</div>
+      </div>
+      {plugin.settings.length > 0 && (
+        <IconButton label={t('Settings of {name}', { name })} onClick={onOpen}>
+          <SlidersHorizontal className="size-[1.1rem]" />
+        </IconButton>
+      )}
+      <IconButton label={t('Remove {name}', { name })} onClick={onRemove}>
+        <Trash2 className="size-[1.1rem]" />
+      </IconButton>
+      <input
+        type="checkbox"
+        role="switch"
+        className="switch"
+        aria-label={name}
+        aria-describedby={fault && `fault-${id}`}
+        checked={plugin.enabled}
+        onChange={(event) => void run('plugins.enable', { id, enabled: event.target.checked })}
+      />
+      {fault && (
+        <p id={`fault-${id}`} className="wrap-anywhere basis-full text-alert text-sm">
+          {t('Did not work ({time}): {problem}', {
+            time: shortTime(fault.at),
+            problem: fault.problem,
+          })}
+        </p>
+      )}
+      {newer && (
+        <div className="flex basis-full items-center gap-3 text-sm">
+          <p className="min-w-0 flex-1">{t('A new version wants to do more than this one.')}</p>
+          <Button
+            small
+            busy={busy}
+            aria-label={t('Update {name}', { name })}
+            onClick={() => void onUpdate(newer)}
+          >
+            {t('Update')}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Plugins that are not installed yet. */
 function Gallery({
   cards,
   busy,
@@ -244,31 +281,25 @@ function Gallery({
               .map((card) => (
                 <article key={card.id} className="plugin-card">
                   <h4 className="font-semibold">{card.name}</h4>
-                  <p className="flex-1 text-[0.9375rem] leading-normal">{card.description}</p>
+                  <p className="wrap-anywhere flex-1 text-[0.9375rem] leading-normal">
+                    {card.description}
+                  </p>
                   <p className="text-muted text-sm">
-                    {placeOf(card)}
+                    {card.isTheme === undefined ? placeOf(card) : card.isTheme && t('A theme')}
                     {readsAll(card) && (
                       <>
                         <br />
                         {t('Reads all your articles')}
                       </>
                     )}
-                    {hostsOf(card) && (
+                    {hostsOf(card).length > 0 && (
                       <>
                         <br />
-                        {t('Asks {hosts}', { hosts: hostsOf(card) })}
+                        {t('Asks {hosts}', { hosts: hostsOf(card).join(', ') })}
                       </>
                     )}
                   </p>
-                  <Button
-                    small
-                    className="justify-self-start"
-                    busy={busy === card.id}
-                    aria-label={t('Add {name}', { name: card.name })}
-                    onClick={() => void onAdd(card)}
-                  >
-                    {t('Add')}
-                  </Button>
+                  <OfferButton {...card} busy={busy === card.id} onAdd={() => void onAdd(card)} />
                 </article>
               ))}
           </div>
@@ -279,115 +310,49 @@ function Gallery({
 }
 
 /** A plugin that someone else wrote. The person sees what it may do before it is installed. */
-function FromElsewhere({ install }: { install: Install }) {
-  const run = useRun()
-  const client = useClient()
+function FromElsewhere({
+  look,
+  lookAtFiles,
+}: {
+  look: (origin: Origin, done: () => void) => Promise<void>
+  lookAtFiles: () => Promise<void>
+}) {
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
-  const [preview, setPreview] = useState<{ url?: string; plugin: Output<'plugins.preview'> }>()
-  const { plugin } = preview ?? {}
-
-  const look = async (origin: Origin) => {
-    setBusy(true)
-    const plugin = await run('plugins.preview', origin)
-    setBusy(false)
-    if (plugin) setPreview({ url: origin.url, plugin })
-  }
 
   return (
-    <>
-      <Section
-        title={t('From somewhere else')}
-        about={t(
-          'You see what a plugin may do before it is installed. If its code is in a second file, choose both together.',
-        )}
+    <Section
+      title={t('From somewhere else')}
+      about={t(
+        'You see what a plugin may do before it is installed. If its code is in a second file, choose both together.',
+      )}
+    >
+      <form
+        className="flex flex-wrap items-end gap-2 py-3"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          setBusy(true)
+          await look({ url }, () => setUrl(''))
+          setBusy(false)
+        }}
       >
-        <form
-          className="flex flex-wrap items-end gap-2 py-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void look({ url })
-          }}
-        >
-          <Field
-            className="min-w-[min(14rem,100%)] flex-1"
-            label={t('Address of a plugin')}
-            placeholder="https://example.com/plugin.json"
-            spellCheck={false}
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-          />
-          <Button type="submit" busy={busy} disabled={!url.trim()}>
-            {t('Continue')}
-          </Button>
-          <Button
-            onClick={async () => {
-              const source = sourceOf(await pickFiles('.json,.js,application/json,text/javascript'))
-              if (source) await look({ source })
-            }}
-          >
-            {t('From files')}
-          </Button>
-        </form>
-        <WebLink href="https://github.com/Pyrax/Flugpost/blob/main/docs/plugins.md">
-          {t('How to write a plugin')}
-        </WebLink>
-      </Section>
-      <Dialog
-        title={plugin?.name ?? ''}
-        open={Boolean(plugin)}
-        onClose={() => setPreview(undefined)}
-      >
-        {plugin && (
-          <>
-            <p className="text-muted">
-              {plugin.description} {plugin.author && t('By {name}.', { name: plugin.author })}{' '}
-              {plugin.version}
-            </p>
-            {plugin.can.length > 0 ? (
-              <div>
-                <p className="font-semibold">{t('This plugin can:')}</p>
-                <ul className="mt-1.5 list-disc ps-5 leading-relaxed">
-                  {plugin.can.map((line) => (
-                    <li key={line}>{t(line)}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <p>{t('It cannot read or change anything.')}</p>
-            )}
-            {(plugin.reachesAnywhere || hostsOf(plugin)) && (
-              <p className="rounded-ui bg-alert-fill p-3 text-on-alert-fill">
-                {plugin.reachesAnywhere
-                  ? t('It can open any website, and so pass on what it reads.')
-                  : t('It can send data to: {hosts}', { hosts: hostsOf(plugin) })}
-              </p>
-            )}
-            {plugin.replaces && (
-              <p>
-                {t('It takes the place of {name} and starts without its settings.', {
-                  name: plugin.replaces,
-                })}
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button onClick={() => setPreview(undefined)}>{t('Cancel')}</Button>
-              <Button
-                look="solid"
-                onClick={async () => {
-                  if (!(await install({ url: preview?.url, source: plugin.source }, plugin))) return
-                  if (plugin.theme) await client.call('settings.update', { theme: plugin.id })
-                  setPreview(undefined)
-                  setUrl('')
-                }}
-              >
-                {t('Install')}
-              </Button>
-            </div>
-          </>
-        )}
-      </Dialog>
-    </>
+        <Field
+          className="min-w-[min(14rem,100%)] flex-1"
+          label={t('Address of a plugin')}
+          placeholder="https://example.com/plugin.json"
+          spellCheck={false}
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
+        />
+        <Button type="submit" busy={busy} disabled={!url.trim()}>
+          {t('Continue')}
+        </Button>
+        <Button onClick={() => void lookAtFiles()}>{t('From files')}</Button>
+      </form>
+      <WebLink href="https://github.com/Pyrax/Flugpost/blob/main/docs/plugins.md">
+        {t('How to write a plugin')}
+      </WebLink>
+    </Section>
   )
 }
 

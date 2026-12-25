@@ -80,6 +80,7 @@ const readsFrom: Partial<Record<CommandName | 'head', Topic[]>> = {
   'sync.state': ['settings', 'connections'],
   'markdown.state': ['settings', 'connections'],
   'plugins.list': ['settings'],
+  'plugins.offers': ['settings'],
   'connections.list': ['connections'],
   'connections.catalog': ['connections'],
   'mail.list': ['connections'],
