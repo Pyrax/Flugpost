@@ -403,7 +403,10 @@ async function bookmarkStatements(
     const { id } = saved
     const original = realId(id)
     // A copy is only for this person.
-    for (const short of new Set([...(id === original ? [] : [id]), ...(isOnly ? [original] : [])])) {
+    for (const short of new Set([
+      ...(id === original ? [] : [id]),
+      ...(isOnly ? [original] : []),
+    ])) {
       if (here.get(short)?.isLong !== 0) continue
       await breathe()
       statements.push(...wholeStatements(saved, short, now(), isShared))
