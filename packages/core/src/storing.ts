@@ -9,7 +9,7 @@ import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
-import { hashId, realId } from './id.ts'
+import { hashId, personOf, realId } from './id.ts'
 import {
   announceRulings,
   followNewMutes,
@@ -18,7 +18,7 @@ import {
   withTitles,
 } from './judging.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
-import { bothNotes } from './moving.ts'
+import { movingNotes } from './notes.ts'
 import { longestKeep } from './prune.ts'
 import { isAlone } from './readers.ts'
 import { ruleStatements, rulesFor } from './rulings.ts'
@@ -166,7 +166,8 @@ export async function storeArticles(
     if (judged.length > 0) await followNewMutes(system, feed.id, rules, judged)
     await followNewTitles(system, rules, titled)
     // On a device, nobody else can have brought one.
-    const adopted = fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed) : []
+    const adopted =
+      fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed, now) : []
     // The versions of a new article or bookmark may have come from another device before.
     await settleEdits(db, [
       ...[...fresh, ...changed.map(({ article }) => article)].map(({ id }) => id),
@@ -583,7 +584,7 @@ function correction(
  * People may have bookmarked an article before its feed came to this server, see sync.ts. Now their copies give way to
  * the article itself. Returns which articles that were.
  */
-async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
+async function adoptCopies(db: Db, feed: Target, now: number): Promise<string[]> {
   const copies = await db.all<{ id: string; content: string; isLonger: number }>(
     `SELECT a.id, a.content, a.words >= ${teaserWords} AND b.words < ${teaserWords} AND b.full_content IS NULL AS isLonger
       FROM feeds f JOIN articles a ON a.feed_id = f.id JOIN articles b ON b.id = substr(a.id, 1, instr(a.id, '~') - 1)
@@ -607,14 +608,12 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
             indexAgainStatement(article, htmlToText(content)),
           ]
         : []),
-      // A filter may have made a mark for the article already. It must not cost a bookmark or a note. Two notes become
-      // one that is newer than both, so that it reaches the devices which know one of them.
+      // A filter may have made a mark for the article already. It must not cost a bookmark or a note.
       {
-        sql: `UPDATE marks SET bookmarked_at = coalesce(marks.bookmarked_at, c.bookmarked_at), note = ${bothNotes('c')},
+        sql: `UPDATE marks SET bookmarked_at = coalesce(marks.bookmarked_at, c.bookmarked_at), note = coalesce(marks.note, c.note),
           saved_at = coalesce(marks.saved_at, c.saved_at), opened_at = coalesce(marks.opened_at, c.opened_at),
           read = iif(c.updated_at > marks.updated_at, c.read, marks.read), seconds = max(marks.seconds, c.seconds), updated_at = max(marks.updated_at, c.updated_at),
-          bookmark_changed_at = max(marks.bookmark_changed_at, c.bookmark_changed_at),
-          note_changed_at = max(marks.note_changed_at, c.note_changed_at) + ifnull(marks.note <> c.note, 0), muted = 0
+          bookmark_changed_at = max(marks.bookmark_changed_at, c.bookmark_changed_at), muted = 0
           FROM marks c WHERE c.user_id = marks.user_id AND c.article_id = ? AND marks.article_id = ?`,
         params: [id, article],
       },
@@ -627,6 +626,7 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
         sql: `UPDATE OR IGNORE ${table} SET ${column} = ? WHERE ${column} = ?`,
         params: [article, id],
       })),
+      ...(await movingNotes(db, personOf(id), [[id, article]], now)),
       { sql: 'DELETE FROM marks WHERE article_id = ?', params: [id] },
       {
         sql: 'DELETE FROM articles_fts WHERE rowid = (SELECT n FROM articles WHERE id = ?)',
