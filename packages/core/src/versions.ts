@@ -56,7 +56,7 @@ type Text = Known & {
 }
 
 /** Every print begins with it. Whoever changes what counts as an edit, in edits.ts, changes it too. */
-const rule = '2.'
+const rule = '3.'
 
 const prints = new Map<string, string>()
 

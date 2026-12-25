@@ -71,6 +71,9 @@ test.each([
   ['Yes: 312 votes', 'Yes: 298 votes'],
   ['Analysts expected 1.1 percent.', 'Analysts expected 2.1 percent.'],
   ['死者150人', '死者5人'],
+  ['Total: 150 dead', 'Total: 5 dead'],
+  ['12 hits by missiles', '3 hits by missiles'],
+  ['Rating: 8/10', 'Rating: 3/10'],
 ])('other figures in a short line are an edit: %s', (before, after) => {
   expect(isFigure(before, after)).toBe(true)
 })
@@ -80,6 +83,14 @@ test.each([
   ['Lesezeit: 3 Minuten', 'Lesezeit: 4 Minuten'],
   ['Points: 57', 'Points: 63'],
   ['4.5/5 - (23 votes)', '4.4/5 - (25 votes)'],
+  ['[Total: 23 Average: 4.5]', '[Total: 24 Average: 4.6]'],
+  ['Average rating 4.6 / 5. Vote count: 23', 'Average rating 4.5 / 5. Vote count: 24'],
+  ['(12 votes, average: 4.50 out of 5)', '(13 votes, average: 4.38 out of 5)'],
+  ['Visited 12 times, 1 visit(s) today', 'Visited 14 times, 3 visit(s) today'],
+  ['Hits: 120', 'Hits: 121'],
+  ['4,5 (120 Bewertungen)', '4,6 (121 Bewertungen)'],
+  ['Просмотров: 120', 'Просмотров: 121'],
+  ['댓글 12', '댓글 13'],
   ['Par Ada Lovelace, le 24 décembre 2026 à 10h14', 'Par Ada Lovelace, le 25 décembre 2026 à 9h30'],
   ['Di Ada Lovelace, ore 10.14', 'Di Ada Lovelace, ore 9.30'],
   ['1.2k views, 14 likes', '1.3k views, 15 likes'],

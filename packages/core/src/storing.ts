@@ -1,4 +1,4 @@
-import { forgetStatement } from './ai/forgotten.ts'
+import { forgetStatements } from './ai/forgotten.ts'
 import { breathe } from './breathe.ts'
 import { isOtherStart, isOtherText, isOtherTitle } from './content/edits.ts'
 import { type Node, parseContent } from './content/nodes.ts'
@@ -555,7 +555,7 @@ function correction(
         article.id,
       ],
     },
-    ...(retold ? [forgetStatement(feedId, article.id, retold === 'title')] : []),
+    ...(retold ? forgetStatements(feedId, article.id, retold === 'title', now) : []),
     indexStatement(article.id, article.title, article.excerpt, article.text),
   ]
 }
