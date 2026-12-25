@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { commandsForAi, isChange } from './ai/permission.ts'
+import { assertWorks, commandsForAi, isChange } from './ai/permission.ts'
 import { monthOf } from './ai/usage.ts'
 import { readForPerson } from './ai/work.ts'
 import { accountCommands } from './commands/accounts.ts'
@@ -89,6 +89,16 @@ interface EngineOptions {
   now?: () => number
 }
 
+interface Caller {
+  userId: string
+  role: Role
+  id?: string
+  /** A script, a plugin or an AI, which does not get private emails. */
+  isForOthers?: boolean
+  /** An AI hears of it when a change would do nothing. */
+  isAi?: boolean
+}
+
 export type Engine = Awaited<ReturnType<typeof createEngine>>
 
 export async function createEngine({ db, http, host, now = Date.now }: EngineOptions) {
@@ -107,7 +117,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 
   async function call<Name extends CommandName>(
-    who: { userId: string; role: Role; id?: string; isForOthers?: boolean },
+    who: Caller,
     name: Name,
     input: unknown,
   ): Promise<Output<Name>> {
@@ -117,6 +127,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
       throw new UserError('Only an administrator can do this.', 403)
     const wanted = readInput(definition, input)
     const context = forUser(system, who.userId, who.role, who.id)
+    if (who.isAi) await assertWorks(context, registry(), name, definition, input ?? {})
     // What syncs goes to another device of the same person, and the snapshot leaves out emails on its own.
     return (await (who.isForOthers && name !== 'sync.exchange'
       ? runForOthers(context, definition, wanted)

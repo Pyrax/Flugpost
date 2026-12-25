@@ -121,7 +121,7 @@ export async function problemWith(
   }
   if (!isChange(name, command)) return undefined
   const [stray] = strayIn(input, data)
-  if (stray) return `There is no field ${stray}. Use describe to see all fields of ${name}.`
+  if (stray) return `There is no field ${stray}. Look up which ones there are first.`
   const before = await stateOf(context, read, name, fieldsOf(input))
   const [unknown] = await unknownIn(context, name, input, before)
   if (unknown) return `None of the ${unknown.kind} has the id ${unknown.id}. Look it up first.`
@@ -135,6 +135,18 @@ export async function problemWith(
     throw error
   }
   return undefined
+}
+
+/** The same for a program that calls commands directly. It would tell the person that all of it is done. */
+export async function assertWorks(
+  context: Context,
+  registry: Registry,
+  name: string,
+  command: Command,
+  input: unknown,
+): Promise<void> {
+  const problem = await problemWith(context, readOnce(context, registry), name, command, input)
+  if (problem) throw new UserError(problem)
 }
 
 /** Fields that a command leaves out without a word, because it does not know them. */
