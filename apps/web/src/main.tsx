@@ -6,6 +6,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App.tsx'
+import { allowStorage } from './app/kept.ts'
 import { renewPage } from './app/parts.tsx'
 import { setPlatform, web } from './app/platform.ts'
 import { shell } from './app/shell.ts'
@@ -18,6 +19,8 @@ import { askDoor, Door, type DoorState } from './views/Door.tsx'
 import { ForPhone, takeCode } from './views/ForPhone.tsx'
 import { isTooOld, TooOld } from './views/TooOld.tsx'
 
+allowStorage('localStorage')
+allowStorage('sessionStorage')
 applyLook(look.get())
 void loadTheme(look.get().theme)
 
