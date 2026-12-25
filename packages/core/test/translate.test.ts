@@ -261,6 +261,17 @@ test('leaves out what a model says a second time in other words', () => {
   expect(goOn(before, 'Es fehlt an Geld.')).toBe(`${before}\n\nEs fehlt an Geld.`)
 })
 
+test('goes on with a forecast, in which each day sounds like the one before', () => {
+  const week = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'].map(
+    (day, at) =>
+      `${day} wird es im Norden sonnig und im Süden kühl, bei höchstens ${11 + at} Grad.`,
+  )
+  for (const done of [1, 2, 3])
+    expect(goOn(week.slice(0, done).join('\n\n'), week.slice(done).join('\n\n'))).toBe(
+      week.join('\n\n'),
+    )
+})
+
 test('takes no title that a quotation mark has cut off, and none that stays the same', async () => {
   const replies = [
     `{"title": "Rat nennt Bad „gefährlich" und schließt es", "text": "${paragraphs.join('\\n\\n').replaceAll('"', '')}"}`,

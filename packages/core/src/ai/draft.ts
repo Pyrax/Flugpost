@@ -40,7 +40,11 @@ export function goOn(before: string, text: string): string {
   if (text.startsWith(before)) return text
   if (before.startsWith(text)) return before
   const [old, all] = [before.split('\n\n'), text.split('\n\n')]
-  const isAnew = isAlike(old[0] ?? '', all[0] ?? '')
+  const [first = '', ...others] = old
+  // In a forecast or a price list, all paragraphs are alike, so there it tells nothing.
+  const isAnew =
+    isAlike(first, all[0] ?? '') &&
+    ![...others, ...all.slice(1)].some((other) => isAlike(first, other))
   return paragraphs([before, isAnew ? all.slice(old.length).join('\n\n') : text])
 }
 
