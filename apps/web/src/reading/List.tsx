@@ -119,9 +119,9 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
             <StoppedFeed id={route.id ?? ''} />
           </Suspense>
         )}
-        {portionsOf(articles, showDays).map(({ key, day, above, rows }) => (
+        {portionsOf(articles, showDays).map(({ key, day, isFirst, rows }) => (
           <Fragment key={key}>
-            {day && above === 0 && <h2 className="day">{day}</h2>}
+            {day && isFirst && <h2 className="day">{day}</h2>}
             <div className="rows" style={{ '--count': rows.length } as React.CSSProperties}>
               {rows.map((article) => (
                 <Fragment key={article.id}>
@@ -162,13 +162,14 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
 
 interface Portion {
   /**
-   * The date, and how many of the same day stand above it. So the rows stay where they are when Today becomes Yesterday,
+   * The date, and how many of the same date stand above it. So the rows stay where they are when Today becomes Yesterday,
    * and one more article at the top moves only the last row of each portion on into the next one.
    */
   key: string
   /** Empty in a list without days. */
   day: string
-  above: number
+  /** The name of the day stands above it. */
+  isFirst: boolean
   rows: ArticleRow[]
 }
 
@@ -178,6 +179,8 @@ interface Portion {
  */
 function portionsOf(articles: ArticleRow[], showDays: boolean): Portion[] {
   const portions: Portion[] = []
+  // An article may get another date while the list is open. It stays in its place, and then a day comes twice.
+  const counts = new Map<string, number>()
   for (const article of articles) {
     const day = showDays ? dayName(article.publishedAt) : ''
     const last = portions.at(-1)
@@ -186,9 +189,10 @@ function portionsOf(articles: ArticleRow[], showDays: boolean): Portion[] {
       last.rows.push(article)
       continue
     }
-    const above = isSameDay ? last.above + 1 : 0
     const date = showDays ? new Date(article.publishedAt).toDateString() : ''
-    portions.push({ key: `${date} ${above}`, day, above, rows: [article] })
+    const above = counts.get(date) ?? 0
+    counts.set(date, above + 1)
+    portions.push({ key: `${date} ${above}`, day, isFirst: !isSameDay, rows: [article] })
   }
   return portions
 }
@@ -231,7 +235,7 @@ function useReadOnScroll(
         latest.current.articles.filter(({ read }) => !read).map((row) => [row.id, row]),
       )
       const rows = [...box.querySelectorAll<HTMLElement>('.row')]
-      const next = rowsInSight().find((row) => row.getBoundingClientRect().bottom >= top)
+      const next = rowsInSight(box).find((row) => row.getBoundingClientRect().bottom >= top)
       const passed = rows
         .slice(0, next ? rows.indexOf(next) : 0)
         .flatMap((row) => unread.get(row.dataset.id ?? '') ?? [])
