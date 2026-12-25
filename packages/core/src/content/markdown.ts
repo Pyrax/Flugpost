@@ -8,36 +8,50 @@ export const toMarkdown = (nodes: Node[]): string =>
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 
-/** A film or a sound that names no file. */
+/** A picture, a film or a sound that names no file. */
 const isWithoutFile =
-  /^<(?:video|audio)(?![\w-])(?![^<>]*\ssrc\s*=\s*["']?https?:|[^<>]*>\s*<source\b[^<>]*https?:)/i
+  /^<(?:img\s*\/?>|(?:video|audio)(?![\w-])(?![^<>]*\ssrc\s*=\s*["']?https?:|[^<>]*>\s*<source\b[^<>]*https?:))/i
+
+/** What HTML may leave open. */
+const staysOpen = new Set(
+  'br hr img wbr embed source p li dt dd tr td th thead tbody tfoot caption option'.split(' '),
+)
 
 /**
- * Whether HTML begins with a tag of which no article keeps anything. Who writes <title> or <script> in a sentence means
- * the word. As a tag, nothing would ever close it, and the rest of the text would be gone with it.
+ * Tells of HTML in this Markdown whether it only begins with a word. Who writes <title> or List<String> in a sentence
+ * means no element. As one, the word would be missing, and often the rest of the text, because nothing ever closes it.
  */
-const isWord = (html: string) =>
-  isDropped(/^<\/?([a-z][\w-]*)/i.exec(html)?.[1] ?? '') || isWithoutFile.test(html)
-
-const reader = new Marked({
-  gfm: true,
-  // What is no HTML is a sentence like any other, also at the beginning of a line.
-  tokenizer: {
-    html: (rest) => (isWord(rest) ? undefined : false),
-    tag: (rest) => (isWord(rest) ? undefined : false),
-  },
-  // The same words inside of other HTML.
-  renderer: {
-    html: ({ text, block }) =>
-      block
-        ? text.replace(/</g, (sign, at: number) => (isWord(text.slice(at)) ? '&lt;' : sign))
-        : text,
-  },
-})
+function wordsIn(markdown: string): (html: string) => boolean {
+  const closed = new Set(
+    Array.from(markdown.matchAll(/<\/([a-z][\w-]*)/gi), ([, name = '']) => name.toLowerCase()),
+  )
+  return (html) => {
+    const name = /^<\/?([a-z][\w-]*)/i.exec(html)?.[1]?.toLowerCase()
+    if (!name) return false
+    return isDropped(name) || isWithoutFile.test(html) || !(closed.has(name) || staysOpen.has(name))
+  }
+}
 
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
-export const fromMarkdown = (markdown: string): Node[] =>
-  parseContent(reader.parse(markdown, { async: false }))
+export function fromMarkdown(markdown: string): Node[] {
+  const isWord = wordsIn(markdown)
+  const reader = new Marked({
+    gfm: true,
+    // What is no HTML is a sentence like any other, also at the beginning of a line.
+    tokenizer: {
+      html: (rest) => (isWord(rest) ? undefined : false),
+      tag: (rest) => (isWord(rest) ? undefined : false),
+    },
+    // The same words inside of other HTML.
+    renderer: {
+      html: ({ text, block }) =>
+        block
+          ? text.replace(/</g, (sign, at: number) => (isWord(text.slice(at)) ? '&lt;' : sign))
+          : text,
+    },
+  })
+  return parseContent(reader.parse(markdown, { async: false }))
+}
 
 const paragraphs = (nodes: Node[]): string => nodes.map(block).filter(Boolean).join('\n\n')
 

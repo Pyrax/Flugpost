@@ -83,6 +83,12 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
     expect(read(`- <${name}>: **short**\n- The end`)).toBe(`<${name}>: short\nThe end`)
   }
   expect(read('Put it between <title> and </title>.')).toBe('Put it between <title> and </title>.')
+  // Nor does what is never closed begin an element.
+  for (const text of ['Use a <button>, no <div> and no <img>.', 'List<String> or Map<K, Vec<T>>'])
+    expect(read(text)).toBe(text)
+  const html =
+    '<details>\n<summary>H<sub>2</sub>O</summary>\n\n**Wet**\n\n</details><p>a<br>b<ul><li>c</ul>'
+  expect(read(html)).toBe('H2O\nWet\na\nb\nc')
 
   // It is text then, and nothing that runs.
   const unsafe = `<script>steal()</script>\n\n<div onclick="steal()">a <style>b</style></div>\n
