@@ -26,6 +26,10 @@ export async function rescue(db: Db, file: string): Promise<Rescued> {
   // With this, SQLite also reads a file that was cut off or whose list of tables has a mistake.
   await db.all('PRAGMA writable_schema = ON')
   await db.all('PRAGMA foreign_keys = OFF')
+  // Without room for the small file beside a database, the app opens it anew for each question, see db.rs in apps/desktop.
+  // It would forget the damaged one every time.
+  const keys = await first<{ foreign_keys: number }>(db, 'PRAGMA foreign_keys')
+  if (keys?.foreign_keys !== 0) throw new Error('database or disk is full')
   const inFile = async <T>(work: () => Promise<T>): Promise<T | undefined> => {
     // The last try may have been interrupted.
     await db.all('DETACH DATABASE old').catch(() => {})
@@ -56,7 +60,7 @@ export async function rescue(db: Db, file: string): Promise<Rescued> {
     )
     const lost = await inFile(async () => {
       let lost = 0
-      for (const { name } of known) lost += await copy(db, name)
+      for (const { name } of known) lost += (await copy(db, name)) || (await missing(db, name))
       if (lost > 0) await copyAddresses(db)
       return lost
     })
@@ -129,6 +133,29 @@ async function copy(db: Db, table: string): Promise<number> {
   return lost
 }
 
+/**
+ * How many rows of a table only its indexes still know. When the power goes, a page can stay as it was some time before,
+ * and SQLite reads it without an error.
+ */
+async function missing(db: Db, table: string): Promise<number> {
+  const indexes = await db
+    .all<{ name: string }>("SELECT name FROM pragma_index_list(?, 'old') WHERE partial = 0", [
+      table,
+    ])
+    .catch(() => [])
+  let most = 0
+  for (const { name } of indexes) {
+    const row = await first<{ more: number }>(
+      db,
+      // Without a condition, SQLite counts in an index of its own choice.
+      `SELECT (SELECT count(*) FROM old.${table} INDEXED BY ${name} WHERE rowid IS NOT NULL)
+        - (SELECT count(*) FROM old.${table} NOT INDEXED) AS more`,
+    ).catch(() => undefined)
+    most = Math.max(most, row?.more ?? 0)
+  }
+  return most
+}
+
 /** The index of their addresses is a second list of all feeds, and the address says which feed it is. */
 async function copyAddresses(db: Db): Promise<void> {
   const feeds = await db
@@ -185,7 +212,9 @@ async function tidy(db: Db, tables: string[], isWhole: boolean): Promise<void> {
   let last = 0
   for (;;) {
     const articles = await db.all<{ n: number; id: string; html: string }>(
-      'SELECT n, id, ifnull(full_content, content) AS html FROM articles WHERE n > ? ORDER BY n LIMIT 50',
+      // This takes most of the time, so whoever goes on with a rescue does not begin it anew.
+      `SELECT n, id, ifnull(full_content, content) AS html FROM articles
+        WHERE n > ? AND n NOT IN (SELECT id FROM articles_fts_docsize) ORDER BY n LIMIT 50`,
       [last],
     )
     if (articles.length === 0) return
