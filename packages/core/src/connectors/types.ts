@@ -99,7 +99,7 @@ export interface Connector {
   send(context: Context, values: Values, item: OutgoingItem, log: FileLog): Promise<void>
   /**
    * Looks whether an item is there already, before another try. For services that do not recognize what comes twice. Of
-   * those that update, it gives the id. When it fails, the item is sent again.
+   * those that update, it gives the id, so that a note can be changed there. When it fails, the item is sent again.
    */
   find?(context: Context, values: Values, item: OutgoingItem): Promise<unknown>
 }

@@ -86,11 +86,8 @@ export const work = inGroup({ group: 'work', suggests: {} }, [
       const found = boards[0]?.items_page.items.find(({ created_at: time, updates }) => {
         const text = updates.map(({ body }) => body).join()
         // When the answer to the first of two requests got lost, the second one with the text was never sent.
-        return isSame(updates.length > 0 ? item : { ...item, url: null, note: '' }, {
-          title,
-          text,
-          time,
-        })
+        const bare = { ...item, url: null, note: '', markdown: '', text: '' }
+        return isSame(updates.length > 0 ? item : bare, { title, text, time })
       })
       if (found?.updates.length === 0) await describe(context, key, found.id, item)
       return found

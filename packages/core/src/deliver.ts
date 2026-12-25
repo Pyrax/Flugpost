@@ -116,12 +116,26 @@ async function sendItem(
   if (isAgain && connector.addsTwice && !(await log.find(item.id))) return
   const { note } = item
   const hash = note ? hashId(note) : ''
-  // What a person sends themselves may be there twice, so it never has the same id.
-  const delivery = deliveryOf(id, entry ? `${item.id} ${isAgain} ${hash}` : newId(context.now()))
+  // What a person sends themselves may be there twice, so it never has the same id. Nor has a note that was changed back.
+  const delivery = deliveryOf(
+    id,
+    entry ? `${item.id} ${isAgain && entry.time} ${hash}` : newId(context.now()),
+  )
   const send = async (content: Item) => {
     const outgoing = { ...content, delivery }
-    if (!entry?.hasFailed || !(await isThere(context, connector, values, outgoing, log)))
-      await connector.send(context, values, outgoing, log)
+    if (entry?.hasFailed) {
+      // A later note is the text itself there, and an older one has the same title.
+      if (await isThere(context, connector, values, { ...outgoing, note }, log)) return
+    } else if (entry && connector.find) {
+      // When Flugpost is closed in the middle of it, this is all that it knows afterwards.
+      const problem = {
+        message: 'There is no answer yet.',
+        tries: entry.tries,
+        retryAt: context.now(),
+      }
+      await remember(context, id, entry, problem)
+    }
+    await connector.send(context, values, outgoing, log)
   }
   if (connector.updates || connector.group !== 'notes' || item.kind !== 'article') return send(item)
   // Where nothing can be changed later, a new note is sent on its own.
@@ -143,8 +157,10 @@ async function isThere(
   // With an id, it is changed and not added.
   if (!find || (updates && (await log.find(item.id)))) return false
   const found = await find(context, values, item).catch(() => undefined)
-  if (found && updates) await log.keep(item.id, String(found), '')
-  return Boolean(found)
+  if (!found || !updates) return Boolean(found)
+  await log.keep(item.id, String(found), '')
+  // It can have arrived without the note, and now that its id is known, sending it only changes that.
+  return !item.note
 }
 
 const noteItem = ({ file: _, ...item }: Item, note: string): Item => ({

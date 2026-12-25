@@ -400,7 +400,9 @@ test('finishes an item in monday.com that has no text yet', async () => {
 test('lets Airtable add a row only when it has none', async () => {
   const airtable = connect('airtable', { 'PATCH ': { records: [{ id: 'r' }] } })
   expect(await airtable.find({}, { tableId: 'b/t', key: 'k' })).toBeTruthy()
-  expect(airtable.sent[0]?.json.performUpsert).toEqual({ fieldsToMergeOn: ['Title', 'Link'] })
+  expect(airtable.sent[0]?.json.performUpsert).toEqual({
+    fieldsToMergeOn: ['Title', 'Text', 'Link'],
+  })
   await airtable.find({ url: null }, { tableId: 'b/t', key: 'k' })
   expect(airtable.sent[1]?.json.performUpsert).toEqual({ fieldsToMergeOn: ['Title', 'Text'] })
 })
@@ -418,6 +420,28 @@ test('finds a saved address again', async () => {
     expect(await connect(id, answers).find({}, { url, key: 'k' })).toBe(found)
     const other = connect(id, id === 'raindrop' ? { exists: { result: false, ids: [] } } : answers)
     expect(await other.find({ url: 'https://site.example/c' }, { url, key: 'k' })).toBeUndefined()
+  }
+})
+
+test('keeps its note apart from the one that a person has on the same page there', async () => {
+  const [link, values] = ['https://site.example/a', { url, key: 'k' }]
+  const look = async (id: string, there: string | undefined, mine?: string) => {
+    const list = [{ id: 7, url: link, description: there ?? '' }]
+    const service = connect(id, {
+      '/import/url/exists': { ids: [3, 7] },
+      '/raindrop/7': { item: { note: there } },
+      '/api/v1/search': { data: { links: list } },
+      '/api/bookmarks?sort': list,
+      'GET https://my.example/api/bookmarks/7': { note: there },
+    })
+    return [await service.find({ url: link, note: mine }, values), service.sent]
+  }
+  for (const id of ['raindrop', 'linkwarden', 'readeck']) {
+    expect((await look(id, 'For Ada', 'For Ada'))[0], id).toBe(7)
+    expect((await look(id, 'Mine'))[0], id).toBe(7)
+    const [found, sent] = await look(id, 'Mine', 'For Ada')
+    expect(found, id).toBeUndefined()
+    expect(JSON.stringify(sent), id).not.toContain('PATCH')
   }
 })
 
@@ -450,4 +474,45 @@ test('knows an item again in the way each service writes it', () => {
   // A message without an article says nothing about its time.
   const news = { ...item, url: null, note: undefined, markdown: 'All.' }
   expect(isSame(news, { title, text: 'All.', time: 5 })).toBe(false)
+})
+
+test('does not take something similar for the item', () => {
+  const item: OutgoingItem = {
+    id: 'a1',
+    delivery,
+    kind: 'article',
+    title: 'Weekly links',
+    url: 'https://blog.example/weekly/1',
+    text: '',
+    markdown: '',
+    tags: [],
+    publishedAt: 0,
+  }
+  const { title } = item
+  const has = (text: string) => isSame(item, { title, text, time: 1 })
+  expect(has('[Blog](https://blog.example/weekly/1)')).toBe(true)
+  expect(has('<a href="https://blog.example/weekly/1">Blog</a>')).toBe(true)
+  expect(has('[Blog](https://blog.example/weekly/10)')).toBe(false)
+  expect(has('https://blog.example/weekly/1?page=2')).toBe(false)
+
+  // Every email of a newsletter has the same title and no address.
+  const mail = { ...item, url: null, text: 'Banks fail.', markdown: 'Banks fail.' }
+  expect(isSame(mail, { title, text: 'Blog\nBanks fail.', time: 1 })).toBe(true)
+  expect(isSame(mail, { title, text: 'Blog\nRain in May.', time: 1 })).toBe(false)
+})
+
+test('knows a note again that a service wrote as HTML', () => {
+  const base = { id: 'a1', delivery, kind: 'article', text: '', markdown: '', tags: [] } as const
+  const item = { ...base, title: 'One', url: 'https://site.example/a', tags: [] }
+  const has = (note: string, html: string) =>
+    isSame({ ...item, note }, { title: 'One', text: `<a href="${item.url}">A</a> ${html}` })
+  const link = '<a href="https://b.example/x" rel="nofollow">https://b.example/x</a>'
+  expect(has('See https://b.example/x today', `<p>See ${link} today</p>`)).toBe(true)
+  expect(has('1. a\n2. b', '<ol><li>a</li><li>b</li></ol>')).toBe(true)
+  expect(has('For #solar', '<p>For <a class="tag" href="/t">#<span>solar</span></a></p>')).toBe(
+    true,
+  )
+  expect(has('For #wind', '<p>For <a class="tag" href="/t">#<span>solar</span></a></p>')).toBe(
+    false,
+  )
 })

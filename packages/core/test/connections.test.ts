@@ -1,8 +1,9 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { asGoogleChat, asHtml, asSlack, asTelegram, asText } from '../src/connectors/formats.ts'
 import { refusal } from '../src/connectors/request.ts'
 import { asMarkdown, said } from '../src/connectors/texts.ts'
 import { type HttpResponse, httpOver } from '../src/http.ts'
+import { openNodeDb } from '../src/sqlite-node.ts'
 import { rss, setup, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
@@ -14,9 +15,10 @@ async function connected(
   connector = 'webhook',
   values: object = { url: hook },
   service?: Parameters<typeof setup>[2],
+  db?: Parameters<typeof setup>[3],
 ) {
   const pages = { [feed]: rss('Alpha', [{ title: 'One' }, { title: 'Two' }]), [hook]: 'ok' }
-  const app = await setup(pages, {}, service)
+  const app = await setup(pages, {}, service, db)
   const { client, engine, requests } = app
   const none = { bookmarks: false, summaries: false, alerts: false, news: false }
   await client.call('rules.save', { kind: 'alert', name: 'Two', spec: { terms: ['Two'] } })
@@ -580,11 +582,17 @@ test('gives every try the same id, and a new note or a person another one', asyn
   await client.call('articles.note', { id: articleId, text: 'For Ada' })
   await app.work()
   for (const _ of [1, 2]) await client.call('connections.send', { id: app.id, articleId })
+  // Back to the note from before, which has to arrive as well.
+  for (const text of ['For Bob', 'For Ada']) {
+    app.pass(1)
+    await client.call('articles.note', { id: articleId, text })
+    await app.work()
+  }
   const [first, second, third, ...others] = app.got().map(({ delivery }) => delivery)
   expect(first).toMatch(/^[\da-f]{32}$/)
   expect([second, third]).toEqual([first, first])
-  expect(others).toHaveLength(3)
-  expect(new Set([first, ...others]).size).toBe(4)
+  expect(others).toHaveLength(5)
+  expect(new Set([first, ...others]).size).toBe(6)
   expect(new Set(app.got().map(({ id }) => id)).size).toBe(1)
 })
 
@@ -619,6 +627,87 @@ test('sends a later note once, although the article is there already', async () 
   await app.work(60)
   expect([...notes.values()].map(({ title }) => title)).toEqual(['One', 'Note: One'])
   expect((await client.call('connections.list', {}))[0]).toMatchObject({ waiting: 0, lost: 0 })
+})
+
+test('does not take one later note for another', async () => {
+  const drafts: { subject: string; body: string; creation_date: string }[] = []
+  let isRefused = false
+  const app = await connected({ bookmarks: true }, 'buttondown', { key: 'k' }, (url, options) => {
+    if (!url.startsWith('https://api.buttondown.com/')) return
+    if (!options?.body) return json(url, 200, { results: drafts })
+    if (isRefused) return json(url, 503, {})
+    const creation_date = '2026-12-23T12:00:00Z'
+    drafts.push({ creation_date, ...JSON.parse(options.body) })
+    return json(url, 201, {})
+  })
+  await app.client.call('feeds.add', { url: feed })
+  await app.work()
+  const id = await idOf(app, 'One')
+  for (const text of ['First', 'Second', 'Third']) {
+    await app.client.call('articles.note', { id, text })
+    isRefused = text === 'Third'
+    await app.work()
+    isRefused = false
+    await app.work(5)
+  }
+  expect(drafts).toHaveLength(3)
+  expect(drafts[2]?.body).toContain('Third')
+})
+
+test('looks first when Flugpost was closed while it sent something', async () => {
+  const issues: object[] = []
+  let isClosed = false
+  const service: Parameters<typeof setup>[2] = (url, { body } = {}) => {
+    if (!url.startsWith('https://api.github.com/')) return
+    if (!body) return json(url, 200, issues)
+    issues.push({ ...JSON.parse(body), created_at: '2026-12-23T12:00:00Z' })
+    isClosed = true
+    return new Promise(() => {})
+  }
+  const db = openNodeDb(':memory:')
+  const values = { repo: 'me/notes', key: 'k', labels: '' }
+  const app = await connected({ bookmarks: true }, 'github', values, service, db)
+  await app.client.call('feeds.add', { url: feed })
+  await app.work()
+  await app.client.call('articles.mark', { ids: [await idOf(app, 'One')], bookmarked: true })
+  void app.work()
+  await vi.waitFor(() => expect(isClosed).toBe(true))
+
+  const later = await setup(app.pages, {}, service, { ...db })
+  later.pass(10)
+  await later.engine.tick()
+  expect(issues).toHaveLength(1)
+  const [state] = await later.client.call('connections.list', {})
+  expect(state).toMatchObject({ waiting: 0, lost: 0, error: null })
+})
+
+test.each([
+  ['raindrop', 'api.raindrop.io/rest/v1', { key: 'k' }],
+  ['linkwarden', 'links.example/api/v1', { url: 'https://links.example', key: 'k' }],
+])('adds a note to the bookmark that arrived in %s before it', async (id, host, values) => {
+  const saved: Record<string, unknown>[] = []
+  const app = await connected({ bookmarks: true }, id, values, (url, { method, body } = {}) => {
+    if (!url.startsWith(`https://${host}`)) return
+    const [first] = saved
+    if (url.endsWith('/exists')) return json(url, 200, { ids: saved.map(() => 1) })
+    if (url.includes('/search')) return json(url, 200, { data: { links: saved } })
+    if (method === 'GET') return json(url, 200, { item: first, response: first })
+    if (method === 'PUT') {
+      Object.assign(first ?? {}, JSON.parse(body ?? ''))
+      return json(url, 200, {})
+    }
+    saved.push({ id: 1, ...JSON.parse(body ?? '') })
+    return lost()
+  })
+  await app.client.call('feeds.add', { url: feed })
+  await app.work()
+  const article = await idOf(app, 'One')
+  await app.client.call('articles.mark', { ids: [article], bookmarked: true })
+  await app.work()
+  await app.client.call('articles.note', { id: article, text: 'For Ada' })
+  await app.work(5)
+  expect(saved).toHaveLength(1)
+  expect(JSON.stringify(saved)).toContain('For Ada')
 })
 
 test('changes a bookmark whose id came back only from the search', async () => {

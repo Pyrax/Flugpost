@@ -67,7 +67,8 @@ export const tables = inGroup({ group: 'tables', suggests: { bookmarks: true } }
           method: 'PATCH',
           headers: bearer(key),
           json: {
-            performUpsert: { fieldsToMergeOn: ['Title', item.url ? 'Link' : 'Text'] },
+            // With another text it is another row, or it would write over what stands there.
+            performUpsert: { fieldsToMergeOn: ['Title', 'Text', ...(item.url ? ['Link'] : [])] },
             typecast: true,
             records: [{ fields: row(item) }],
           },
