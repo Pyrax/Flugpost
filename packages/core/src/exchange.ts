@@ -7,7 +7,7 @@ import { chunk } from './db.ts'
 import { hashId, newId } from './id.ts'
 import { about, monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
-import { isHeldUp, signInFirst } from './online.ts'
+import { isHeldUp, isWebPage, signInFirst } from './online.ts'
 import { isEmpty, isLongAgo, lately, nameOf, namesOf, type Told, without } from './parts.ts'
 import {
   isResting,
@@ -391,8 +391,11 @@ async function askServer(
   if (response.status === 401)
     throw new SignedOutError('The server does not accept the key of this device.')
   if (!response.ok) throw new UserError(`The server answered with error ${response.status}.`)
+  if (isWebPage(response.text)) throw new UserError(noServer(url))
   return response.text
 }
+
+export const noServer = (url: string) => `There is no Flugpost server at ${new URL(url).host}.`
 
 /** The folder where the devices meet, wherever it is. */
 async function openFolder(context: Context, place: FilePlace): Promise<SharedFolder> {

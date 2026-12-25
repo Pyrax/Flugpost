@@ -612,6 +612,20 @@ test('says when an own server has a certificate that nobody knows', async () => 
   ).rejects.toThrow(expected)
 })
 
+test('says when another program answers at the address of a server', async () => {
+  const { client } = await setup({}, { kind: 'phone' }, async (url) => ({
+    ok: true,
+    status: 200,
+    url,
+    text: '<!doctype html><title>My router</title>',
+    headers: new Headers(),
+  }))
+  for (const token of [`${pairPrefix}only-once`, 'the key of this phone'])
+    await expect(
+      client.call('sync.connect', { kind: 'server', url: 'http://news.home', token }),
+    ).rejects.toThrow('There is no Flugpost server at news.home.')
+})
+
 test('a phone does not look for the programs of a computer in itself', async () => {
   const joplin = async (kind: 'phone' | 'desktop') => {
     const { client } = await setup({}, { kind })
