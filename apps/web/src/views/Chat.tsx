@@ -214,7 +214,7 @@ const ConnectAi = () => (
 )
 
 const WithoutAi = () => (
-  <div className="grid gap-4 p-6">
+  <div className="grid gap-4 px-5 py-4">
     <p className="head text-xl">{t('Connect an AI to use the assistant')}</p>
     <p className="text-muted leading-relaxed">
       {t(

@@ -332,6 +332,7 @@ body:has([data-kind="welcome"]) .toasts {
     align-content: start;
     justify-content: start;
     height: 2.5rem;
+    border-block: 0;
     padding-block: 0;
     overflow: hidden;
     line-height: 2.5rem;

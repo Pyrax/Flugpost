@@ -57,7 +57,7 @@ const privacyIcons: Record<Provider['privacy'], ReactNode> = {
 
 const Privacy = ({ kind }: { kind: Provider['privacy'] }) => (
   <span
-    className={`inline-flex items-center gap-1.5 text-sm [&_svg]:size-4 [&_svg]:flex-none ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
+    className={`inline-flex items-start gap-1.5 text-sm [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:flex-none ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
   >
     {privacyIcons[kind]} {t(privacyTexts[kind])}
   </span>
