@@ -45,7 +45,18 @@ export interface Progress extends Problem {
   prints?: Record<string, string[]>
   /** The versions of the files that are in this database already. */
   seen?: Record<string, string>
+  /** How often telling everything has failed, when it did last, and why. That is shown until it works. */
+  failed?: { at: number; count: number; problem: Problem }
 }
+
+/**
+ * Telling everything can be megabytes, and a phone pays for them. So each time it fails, the pause is twice as long.
+ * What is new goes to the place meanwhile. Only a place that knows nothing yet does not have to wait for a day.
+ */
+export const isResting = ({ failed, told }: Pick<Progress, 'failed' | 'told'>, now: number) =>
+  failed !== undefined &&
+  now >= failed.at &&
+  now - failed.at < Math.min(10 * 60_000 * 2 ** (failed.count - 1), (told ? 24 : 1) * 3600_000)
 
 export const placeKey = 'secret:sync'
 export const stateKey = 'device:sync'
