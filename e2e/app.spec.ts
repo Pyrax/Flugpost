@@ -650,6 +650,21 @@ test.describe('with a finger', () => {
     await expect(page.locator('.menu[open]')).toHaveCount(0)
   })
 
+  test('Enter after the name of a folder leads to its feeds, and not to the X', async ({
+    page,
+  }) => {
+    await page.goto('/#/feeds')
+    await page.getByRole('button', { name: 'New folder' }).first().tap()
+    await page.getByLabel('Name').fill('Garden')
+    await page.getByLabel('Name').press('Enter')
+    const window = page.getByRole('dialog', { name: 'Garden' })
+    await expect(window).toBeVisible()
+    await page.waitForTimeout(300)
+    await expect(window.getByRole('button', { name: 'Close' })).not.toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(window).toBeVisible()
+  })
+
   test('goes back in time in Archive, and only scrolls when the finger moves up', async ({
     page,
   }) => {
