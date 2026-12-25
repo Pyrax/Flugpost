@@ -16,7 +16,7 @@ import { platform, smooth } from './platform.ts'
 import {
   goBack,
   isList,
-  navigate,
+  leadTo,
   pageBox,
   parseRoute,
   type Route,
@@ -24,6 +24,7 @@ import {
   rowsInSight,
   useRoute,
 } from './router.ts'
+import { drawn } from './wait.ts'
 
 /** Whether a field takes this key itself. A switch only takes those that change it. */
 const needsKey = (field: HTMLElement, key: string) =>
@@ -157,7 +158,7 @@ function windowKeys(refresh: () => void, search: () => void): Record<string, () 
     F5: refresh,
     'Ctrl+r': refresh,
     'Ctrl+f': search,
-    'Ctrl+,': () => navigate({ view: 'settings' }),
+    'Ctrl+,': () => leadTo({ view: 'settings' }),
     'Alt+ArrowLeft': () => history.back(),
     'Alt+ArrowRight': () => history.forward(),
     'Ctrl++': () => wish('larger'),
@@ -218,7 +219,7 @@ function openMenu(): void {
 /** The next key belongs to the page that opens, and not to what had the focus on the one before. */
 function goTo(next: Route, replace = false): void {
   document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
-  navigate(next, { replace })
+  leadTo(next, { replace })
 }
 
 /** The summary above or below the open one. */
@@ -279,10 +280,12 @@ export function useShortcuts(help: () => void) {
       document.querySelector('.tree [aria-current="page"]')?.scrollIntoView({ block: 'nearest' }),
     )
   }
-  const search = () => {
+  const search = async () => {
     const field = () => document.querySelector<HTMLInputElement>('#search')
     // On the page of the search, the words stay and can be changed.
-    if (!field()?.checkVisibility()) flushSync(() => navigate({ view: 'search' }))
+    if (!field()?.checkVisibility()) flushSync(() => leadTo({ view: 'search' }))
+    // In a narrow window, the assistant above it takes a moment to go.
+    if (!field()?.checkVisibility()) await drawn()
     field()?.select()
   }
   useKeys({

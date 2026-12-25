@@ -209,10 +209,10 @@ export function closeLayers(
 /** A link leads to a page, so nothing may lie on top of that. An assistant beside the page stays. */
 const isInTheWay = ({ staysWithLinks }: Layer) => !staysWithLinks
 
-/** For a button in a message, which shows above everything else. */
-export function leadTo(route: Route): void {
+/** For a key, and for a button in a message, which shows above everything else. */
+export function leadTo(route: Route, options?: { replace?: boolean }): void {
   closeLayers(isInTheWay)
-  navigate(route)
+  navigate(route, options)
 }
 
 /** The back button of Android. Says whether there was anything to go back to. */
