@@ -77,6 +77,10 @@ describe('reading emails', () => {
     expect(read(`<table ${bold}>${rows}</table>`)).toBe(read(`<table>${rows}</table>`))
     expect(read(`<table>${rows}</table>`)).not.toContain('strong')
     expect(read('<p style="mso-bidi-font-weight:bold;font-weight:400">One</p>')).toBe('<p>One</p>')
+    expect(read(`<div ${bold}><center>One</center><section>Two</section></div>`)).toBe(
+      '<p>One</p><p>Two</p>',
+    )
+    expect(read(`<p ${bold}>&nbsp;</p><p>One</p>`)).toBe('<p>One</p>')
   })
 
   test('keeps the spaces of code and tables, but not those of a paragraph', () => {
@@ -93,6 +97,15 @@ describe('reading emails', () => {
     // A phone would show a line of this length in a box to push sideways.
     const long = 'word '.repeat(30)
     expect(readPlain(`One\n    ${long}\nTwo`)).toMatch(/^<p>/)
+  })
+
+  test('is not held up by emails that are made to take long', () => {
+    const start = performance.now()
+    readPlain(`a${' '.repeat(200_000)}b`)
+    readPlain('a\n'.repeat(300_000))
+    readDesign(`<p style="${' font:'.repeat(60_000)}">One</p>`)
+    // Without care, each of them takes seconds or fails.
+    expect(performance.now() - start).toBeLessThan(3000)
   })
 
   test('describes the pictures that came along, because only the text is loaded', () => {
