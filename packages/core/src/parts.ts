@@ -77,15 +77,26 @@ export const namesOf = (snapshot: Snapshot): string[] => [
   ...new Set(named(snapshot).flatMap(([, entries]) => entries.map(([name]) => name))),
 ]
 
-/** Leaves out what has these names. A bookmark keeps its feed, because a device without that has no place for it. */
-export function without(snapshot: Snapshot, names: Iterable<string>): Snapshot {
+/**
+ * Leaves out what has these names. A bookmark keeps its feed, because a device without that has no place for it.
+ * With `forOlder`, a feed also counts as known by the name that it has for a version without `removedAt`. Such a device
+ * would else get it in each round. When only that is new, the exchange of everything brings it once a day.
+ */
+export function without(snapshot: Snapshot, names: Iterable<string>, forOlder = false): Snapshot {
   const seen = new Set(names)
+  const older = new Set<unknown>(
+    forOlder
+      ? snapshot.feeds.filter(
+          ({ removedAt, ...feed }) => removedAt !== undefined && seen.has(nameOf(feed)),
+        )
+      : [],
+  )
   const rest: Snapshot = {
     ...snapshot,
     ...Object.fromEntries(
       named(snapshot).map(([list, entries]) => [
         list,
-        entries.flatMap(([name, entry]) => (seen.has(name) ? [] : [entry])),
+        entries.flatMap(([name, entry]) => (seen.has(name) || older.has(entry) ? [] : [entry])),
       ]),
     ),
     isPart: true,

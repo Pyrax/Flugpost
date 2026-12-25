@@ -6,7 +6,7 @@ import { type ReactNode, useState } from 'react'
 import { platform } from '../app/platform.ts'
 import { pathOf } from '../app/router.ts'
 import { damage } from '../client/damage.ts'
-import { rescue } from '../client/rescue.ts'
+import { NoRoom, rescue } from '../client/rescue.ts'
 import { Button, Empty } from '../ui/index.tsx'
 import { takeFocus } from './settings/parts.tsx'
 
@@ -30,9 +30,17 @@ const WaysBack = () => (
 
 /** What else someone can do. Leaving in the middle would lose the rest, but a rescue that never works locks nobody out. */
 function wayOut(isHalf: boolean, found?: string, error?: unknown): string | undefined {
+  if (error instanceof NoRoom) return t('Not now')
   if (error) return storageTrouble(error) === 'full' ? undefined : t('Begin anew')
   if (isHalf) return undefined
   return t(found ? 'Not now' : 'Try again')
+}
+
+function why(error: unknown): string {
+  const said = storageTrouble(error) ? messageOf(error) : t('This did not work.')
+  return error instanceof NoRoom
+    ? `${said} ${t('Saving your data takes about {n} MB.', { n: error.megabytes })}`
+    : said
 }
 
 /** What the app on a device shows when its database is damaged. Nothing happens to the file before someone wants it. */
@@ -71,15 +79,15 @@ export function Rescue() {
       also={isBusy ? undefined : wayOut(isHalf, found, error)}
     >
       {isBusy
-        ? t('Saving what can still be read. This can take a minute.')
+        ? t('Saving what can still be read. This can take some minutes, so leave Flugpost open.')
         : error
-          ? `${storageTrouble(error) ? messageOf(error) : t('This did not work.')} ${t('Nothing is lost, and you can go on from here.')}`
+          ? `${why(error)} ${t('Nothing is lost, and you can go on from here.')}`
           : isHalf
             ? t('Flugpost has not saved everything yet that can still be read.')
             : t(
                 isPhone
-                  ? 'A part of the file with your feeds and articles cannot be read any more. Flugpost can save the rest in a new file. The damaged one stays on this phone too.'
-                  : 'A part of the file with your feeds and articles cannot be read any more. Flugpost can save the rest in a new file. The damaged one stays on this computer too.',
+                  ? 'A part of the file with your feeds and articles cannot be read any more. Flugpost can save the rest in a new file. The damaged one stays on this phone for a month.'
+                  : 'A part of the file with your feeds and articles cannot be read any more. Flugpost can save the rest in a new file. The damaged one stays on this computer for a month.',
               )}
     </Page>
   )

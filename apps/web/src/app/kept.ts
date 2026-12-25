@@ -38,13 +38,19 @@ export function valuesIn(name: string) {
       return begin(mode)
     })
     const request = use(transaction.objectStore('values'))
-    // Without this, the browser drops what was written right before the page is closed.
-    transaction.commit()
+    const answer = new Promise<T>((resolve) => {
+      request.onsuccess = () => resolve(request.result)
+    })
     // Only its end tells whether there was enough room.
-    return new Promise((resolve, reject) => {
-      transaction.oncomplete = () => resolve(request.result)
+    const end = new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve()
       transaction.onabort = () => reject(transaction.error)
     })
+    // Without this, the browser drops what was written right before the page is closed. When it reads, the end could come
+    // before the answer.
+    if (mode === 'readwrite') transaction.commit()
+    const [value] = await Promise.all([answer, end])
+    return value
   }
 }
 
