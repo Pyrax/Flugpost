@@ -22,7 +22,10 @@ function beginningOf(text: string, room: number): string {
 
 type Clock = (time: number) => string
 
-/** Times as the person sees them, such as 2026-12-24 18:30. An AI would take a time in London for theirs. */
+/**
+ * Times as the person sees them, such as 2026-12-24T18:30. An AI would take a time in London for theirs. With a space in
+ * it, a search after this time would look for the hour as a word.
+ */
 export async function clockOf({ db, userId }: Context): Promise<Clock> {
   const { timeZone } = await readSettings(db, userId)
   const format = new Intl.DateTimeFormat('sv-SE', {
@@ -30,7 +33,7 @@ export async function clockOf({ db, userId }: Context): Promise<Clock> {
     timeStyle: 'short',
     timeZone,
   })
-  return (time) => format.format(time)
+  return (time) => format.format(time).replace(' ', 'T')
 }
 
 /** Articles come as Markdown, and long lists lose what the assistant does not need. */

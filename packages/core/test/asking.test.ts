@@ -272,6 +272,12 @@ test('asks nothing that would do nothing, and tells the assistant why', async ()
 test('tells the assistant why a list is empty or not the one it wanted', async () => {
   const { ids, client, replies, bodies, ask } = await withAssistant(['Alpha'])
   await client.call('feeds.move', { ids: [ids.Alpha ?? ''], folder: 'Science & Tech' })
+  await client.call('settings.update', {
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  })
+  replies.push([['articles.list', {}]], 'One.')
+  await ask()
+  const heard = JSON.parse(bodies.at(-1).messages.at(-1).content).articles[0].publishedAt
   const wrong: [reply: Run, reason: string][] = [
     [['articles.list', { search: 'climate' }], 'There is no field search'],
     [['articles.list', { folderId: 'Tech' }], 'None of the folders has the id Tech'],
@@ -280,6 +286,8 @@ test('tells the assistant why a list is empty or not the one it wanted', async (
     [['articles.list', { query: 'news after:lastweek' }], 'Write a date such as'],
     [['articles.list', { query: 'folder:"science & TECH" after:2026-12-01' }], '"title"'],
     [['articles.list', { feedId: ids.Alpha }], '"title"'],
+    // The assistant puts a time that it was told into its next search.
+    [['articles.list', { query: `after:${heard}` }], '"title"'],
   ]
   for (const [reply, answer] of wrong) {
     replies.push([reply], 'Oh.')
@@ -300,7 +308,7 @@ test('tells the assistant times as the person sees them, and what undoes a chang
   ] satisfies Run[]) {
     replies.push([[command, input]], 'It came at eight.')
     await ask()
-    expect(JSON.stringify(JSON.parse(heard()))).toContain('"publishedAt":"2026-12-23 20:00"')
+    expect(JSON.stringify(JSON.parse(heard()))).toContain('"publishedAt":"2026-12-23T20:00"')
   }
 
   const saved = { ids: [id], bookmarkedAt: Date.UTC(2026, 11, 1), bookmarked: true }
