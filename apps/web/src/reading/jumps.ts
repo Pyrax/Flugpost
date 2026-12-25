@@ -22,8 +22,9 @@ function land(box: Element, place: HTMLElement): void {
   place.focus({ preventScroll: true })
   const color = 'color-mix(in oklab, var(--accent) 28%, transparent)'
   const mark = { background: color, boxShadow: `0 0 0 0.3em ${color}` }
-  // Some places only have a name and no words of their own.
-  const shown = place.textContent ? place : place.parentElement
+  // Some places only have a name and no words of their own. They stand in a line, or alone above a heading.
+  const line = place.parentElement
+  const shown = [place, line, line?.nextElementSibling].find((one) => one?.textContent?.trim())
   shown?.animate([mark, { ...mark, offset: 0.6 }, {}], 2500)
 }
 
@@ -56,9 +57,16 @@ export function useJumps(scroller: RefObject<HTMLElement | null>, id: string): v
         return isBack ? undefined : { from: link, to }
       })
     }
+    // The browser itself does this only for links with an address.
+    const onKey = ({ key, target }: KeyboardEvent) => {
+      if (key === 'Enter' && target instanceof HTMLElement && target.matches('a:not([href])'))
+        target.click()
+    }
     box.addEventListener('click', onClick)
+    box.addEventListener('keydown', onKey)
     return () => {
       box.removeEventListener('click', onClick)
+      box.removeEventListener('keydown', onKey)
       setWay(undefined)
     }
   }, [scroller, id])

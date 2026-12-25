@@ -1,4 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
+import { toHtml } from '../src/content/html.ts'
+import { parseContent } from '../src/content/nodes.ts'
 import type { Host } from '../src/index.ts'
 import { fits } from '../src/mail/choice.ts'
 import { readDesign, readPlain, unfold } from '../src/mail/letter.ts'
@@ -29,6 +31,13 @@ describe('reading emails', () => {
     expect(readPlain('Hello <b>\n\n> old\n\nhttps://a.example/x?y=1&z=2.')).toContain(
       '<a href="https://a.example/x?y=1&amp;z=2">',
     )
+  })
+
+  test('keeps the links from the list at the top of a newsletter to its parts', () => {
+    const { html } = readDesign(`<p><a href="#two">Two</a> <a href="#gone">Gone</a></p>
+      <table><tr><td id="two"><h2>Two storks</h2></td></tr></table><p>End</p>`)
+    expect(html).toBe('<p><a href="#two">Two</a> Gone</p><h2 id="two">Two storks</h2><p>End</p>')
+    expect(toHtml(parseContent(html))).toBe(html)
   })
 
   test('takes the text out of a design, without tracking pictures and layout', () => {

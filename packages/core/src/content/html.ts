@@ -22,10 +22,13 @@ export const toHtml = (nodes: Node[]): string =>
       const name = node.tag === 'embed' ? 'iframe' : node.tag
       const start = [
         name,
+        !node.href && node.goal && `href="#${escapeHtml(encodeURIComponent(node.goal))}"`,
         ...attributes.flatMap((key) =>
           node[key] ? `${key}="${escapeHtml(String(node[key]))}"` : [],
         ),
-      ].join(' ')
+      ]
+        .filter(Boolean)
+        .join(' ')
       return empty.has(name) ? `<${start}>` : `<${start}>${toHtml(node.children)}</${name}>`
     })
     .join('')

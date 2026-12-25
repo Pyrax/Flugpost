@@ -38,6 +38,14 @@ function renderLink({ href, goal, id, lang }: Element, inside: ReactNode, option
       </a>
     )
   if (!options.trusted) return inside
+  // In an email. Without an address, only jumps.ts knows where it leads.
+  if (!href && goal)
+    return (
+      // biome-ignore lint/a11y/useValidAnchor: a button would not break into lines like the words around it
+      <a role="link" tabIndex={0} lang={lang} data-place={id} data-goal={goal}>
+        {inside}
+      </a>
+    )
   if (!href) return id ? <span data-place={id}>{inside}</span> : inside
   return (
     <a

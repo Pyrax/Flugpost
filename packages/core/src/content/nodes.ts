@@ -230,11 +230,12 @@ function build(
 const firstNumber = ({ start = '' }: Record<string, string>) =>
   /^[1-9]\d{0,5}$/.test(start) ? { start: Number(start) } : {}
 
-/** The name after the # of a link to another place on the same page. */
-function goalOf(href: string | undefined, baseUrl: string | null | undefined): string | undefined {
-  if (!href?.includes('#') || !baseUrl) return undefined
+/** The name after the # of a link to another place on the same page. An email has places, but no address. */
+function goalOf(address: string | undefined, baseUrl?: string | null): string | undefined {
+  if (!address?.includes('#')) return undefined
   try {
-    const [link, base] = [new URL(href), new URL(baseUrl)]
+    if (!baseUrl) return address.startsWith('#') ? decodeURIComponent(address.slice(1)) : undefined
+    const [link, base] = [new URL(address, baseUrl), new URL(baseUrl)]
     // What follows the ? often only says that someone comes from the feed.
     const pageOf = ({ host, pathname }: URL) => host + pathname.replace(/\/$/, '')
     return pageOf(link) === pageOf(base) ? decodeURIComponent(link.hash.slice(1)) : undefined
@@ -245,14 +246,14 @@ function goalOf(href: string | undefined, baseUrl: string | null | undefined): s
 
 function linkTo(address?: string, baseUrl?: string | null): Pick<Element, 'href' | 'goal'> {
   const href = safeUrl(address, baseUrl, ['http:', 'https:', 'mailto:'])
-  const goal = goalOf(href, baseUrl)
+  const goal = goalOf(address, baseUrl)
   return { ...(href && { href }), ...(goal && { goal }) }
 }
 
 /** Finds the places to which the links of a text lead, on the page of that text. */
 function placesFor(html: string, baseUrl?: string | null) {
   const links = html.matchAll(/\shref\s*=\s*["']?([^"'\s>]*#[^"'\s>]+)/gi)
-  const goals = new Set([...links].map(([, href]) => goalOf(safeUrl(href, baseUrl), baseUrl)))
+  const goals = new Set([...links].map(([, href]) => goalOf(href, baseUrl)))
   let id: string | undefined
   return {
     meet(attributes: Record<string, string>) {
