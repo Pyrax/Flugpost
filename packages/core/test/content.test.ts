@@ -14,7 +14,8 @@ import { fileName, frontMatter } from '../src/saving.ts'
 test('drops everything from article HTML that could run or track', () => {
   const nodes = parseContent(
     `<p onclick="x()">Hi <a href="javascript:alert(1)">you</a><script>alert(1)</script></p>
-     <img src="/a.jpg" onerror="x()"><img src="https://t.example/p.gif" width="1"><iframe src="javascript:x"></iframe><svg><a href="x">s</a></svg>`,
+     <img src="/a.jpg" onerror="x()"><img src="https://t.example/p.gif" width="1">
+     <img src="https://t.example/q" width="0" height="0"><img src="https://t.example/r" style="border:0; display:none"><iframe src="javascript:x"></iframe><svg><a href="x">s</a></svg>`,
     'https://site.example/post',
   )
   expect(nodes).toEqual([

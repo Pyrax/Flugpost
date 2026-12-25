@@ -277,12 +277,22 @@ function build(
   return element
 }
 
+/** A picture that no browser shows only tells somebody that the article was opened. */
+const isUnseen = ({ width = '', height = '', style = '', hidden }: Record<string, string>) =>
+  width === '1' ||
+  height === '1' ||
+  (Number.parseFloat(width) === 0 && Number.parseFloat(height) === 0) ||
+  hidden !== undefined ||
+  /(?:^|[;\s])(?:display\s*:\s*none|visibility\s*:\s*hidden|(?:width|height)\s*:\s*[01]px)/i.test(
+    style,
+  )
+
 function buildPicture(
   attributes: Record<string, string>,
   baseUrl?: string | null,
 ): Element | undefined {
   const { width = '', height = '', alt, title } = attributes
-  if (width === '1' || height === '1') return undefined // tracking pixel
+  if (isUnseen(attributes)) return undefined
   const address =
     attributes['data-src'] ??
     attributes['data-lazy-src'] ??
