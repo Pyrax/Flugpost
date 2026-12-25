@@ -41,8 +41,8 @@ import type { Http } from './http.ts'
 import { alertAboutTitles } from './judging.ts'
 import { runForOthers } from './mail/privacy.ts'
 import { applyMutes } from './muting.ts'
-import { announceNews } from './notices.ts'
-import { lookForNetwork } from './online.ts'
+import { announceNews, holdAlerts, releaseAlerts } from './notices.ts'
+import { lookForNetwork, onlineSince } from './online.ts'
 import { prune } from './prune.ts'
 import { refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'
@@ -112,6 +112,8 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     for (const listener of listeners) listener(event)
   }
   const system: System = { db, http, host, now, emit }
+  // On Android, the background begins with this after a flight, and does not know of the network. A server never flies.
+  if (host.kind !== 'server') onlineSince.set(db, now())
 
   function subscribe(listener: (event: EngineEvent) => void) {
     listeners.add(listener)
@@ -148,16 +150,6 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     return work
   }
 
-  async function lookUp(): Promise<void> {
-    const { visitsAtOnce } = host
-    try {
-      for (let round = 0; round < (visitsAtOnce ? 1 : 6); round++)
-        if (!(await fillGaps(system, visitsAtOnce))) return
-    } catch (error) {
-      console.error('Flugpost: looking up pictures failed.', error)
-    }
-  }
-
   // A server spreads the feeds of all its people over the next minutes. On a device, one person waits for all of theirs.
   const limit = host.visitsAtOnce ?? (host.kind === 'server' ? 40 : 500)
 
@@ -167,9 +159,9 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     let added = 0
     do {
       isWaiting = false
-      await lookForNetwork(system)
+      await look()
       added += await refreshDue(system, limit)
-      await lookUp()
+      await lookUp(system)
       // Cloudflare allows only so many requests in one go.
     } while (isWaiting && !host.visitsAtOnce)
     return added
@@ -187,11 +179,23 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
    */
   const syncWell = (userId: string) => syncFor(userId).then(() => syncFor(userId))
 
-  async function sendTo(userId: string, patience = 30_000): Promise<void> {
+  /** Alerts that come meanwhile ring after that, because they may have changed on another device. */
+  const syncAll = () =>
+    forEveryone((userId) => holdAlerts(forUser(system, userId), syncWell(userId)))
+
+  /** Whoever finds that the network is back brings in at once what has changed elsewhere, before the news. */
+  const look = () =>
+    once('network', async () => {
+      if (await lookForNetwork(system)) syncAll().catch(() => {})
+    })
+
+  async function sendTo(userId: string, patience?: number): Promise<void> {
     const context = forUser(system, userId)
     // What was read on another device is no news here. But a slow storage does not hold up messages.
-    const isSynced = await isDoneIn(syncWell(userId), patience)
+    const isSynced = await isDoneIn(syncWell(userId), patience ?? 30_000)
     if (isSynced) await once(`titles ${userId}`, () => hearTitles(context))
+    // In a short round, the app tells now what is there. Messages may take longer than the time that it has left.
+    if (patience) releaseAlerts(context)
     // Messages can take long, and an iPhone may have stood still in the middle of it. News never wait for that.
     await once(`news ${userId}`, () => quietly(context, 'news', () => announceNews(context)))
     await once(`send ${userId}`, () => quietly(context, 'messages', () => deliver(context)))
@@ -207,24 +211,13 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 
   async function forEveryone(run: (userId: string) => Promise<unknown>): Promise<void> {
-    // Whoever used the shared AI least goes first. What they pay for, the others get for free.
-    const users = await db.all<{ user_id: string }>(
-      // Goes from person to person instead of through all that they follow, because this happens every minute.
-      `WITH RECURSIVE readers (user_id) AS (SELECT min(user_id) FROM subscriptions UNION ALL
-          SELECT (SELECT min(s.user_id) FROM subscriptions s WHERE s.user_id > r.user_id) FROM readers r WHERE r.user_id IS NOT NULL)
-        SELECT user_id FROM (SELECT user_id FROM readers r WHERE EXISTS
-            (SELECT 1 FROM subscriptions s WHERE s.user_id = r.user_id AND s.deleted = 0)
-          UNION SELECT user_id FROM settings WHERE key IN ('secret:sync', 'secret:sync-open') AND value <> 'null') s ORDER BY
-        (SELECT sum(input + output) FROM ai_usage u WHERE u.user_id = s.user_id AND u.month = ? AND u.shared = 1)`,
-      [monthOf(system.now())],
-    )
-    await Promise.all(users.map(({ user_id: userId }) => run(userId)))
+    await Promise.all((await readers(system)).map(run))
   }
 
   async function work(): Promise<number> {
     isWaiting = true
     // The feeds can take minutes, and until this is done, all that was read elsewhere looks new.
-    const syncing = forEveryone(syncFor)
+    const syncing = syncAll()
     // Whoever waits for it hears of a failure, also when the feeds fail first.
     syncing.catch(() => {})
     const fetching = once('fetch', fetchNews)
@@ -243,7 +236,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   async function workShortly(): Promise<number> {
     const begin = system.now()
     let added = 0
-    forEveryone(syncWell).catch(() => {})
+    syncAll().catch(() => {})
     const visits = refreshDue(system, limit).then((count) => {
       added = count
     })
@@ -267,6 +260,31 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
           if (!event.userId || event.userId === userId) listener(event)
         }),
     }),
+  }
+}
+
+async function readers({ db, now }: System): Promise<string[]> {
+  // Whoever used the shared AI least goes first. What they pay for, the others get for free.
+  const users = await db.all<{ user_id: string }>(
+    // Goes from person to person instead of through all that they follow, because this happens every minute.
+    `WITH RECURSIVE readers (user_id) AS (SELECT min(user_id) FROM subscriptions UNION ALL
+        SELECT (SELECT min(s.user_id) FROM subscriptions s WHERE s.user_id > r.user_id) FROM readers r WHERE r.user_id IS NOT NULL)
+      SELECT user_id FROM (SELECT user_id FROM readers r WHERE EXISTS
+          (SELECT 1 FROM subscriptions s WHERE s.user_id = r.user_id AND s.deleted = 0)
+        UNION SELECT user_id FROM settings WHERE key IN ('secret:sync', 'secret:sync-open') AND value <> 'null') s ORDER BY
+      (SELECT sum(input + output) FROM ai_usage u WHERE u.user_id = s.user_id AND u.month = ? AND u.shared = 1)`,
+    [monthOf(now())],
+  )
+  return users.map(({ user_id: userId }) => userId)
+}
+
+async function lookUp(system: System): Promise<void> {
+  const { visitsAtOnce } = system.host
+  try {
+    for (let round = 0; round < (visitsAtOnce ? 1 : 6); round++)
+      if (!(await fillGaps(system, visitsAtOnce))) return
+  } catch (error) {
+    console.error('Flugpost: looking up pictures failed.', error)
   }
 }
 

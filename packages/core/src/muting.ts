@@ -33,11 +33,11 @@ interface Candidate {
 
 interface Filter {
   sql: string
-  params: string[]
+  params: (string | number)[]
 }
 
-/** Takes the person three times. */
-const candidates = `SELECT a.id, a.title, a.excerpt, t.title AS newTitle, t.excerpt AS newExcerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags, a.feed_id AS feedId,
+/** Takes the longest text and then the person three times. */
+const candidates = `SELECT a.id, a.title, a.excerpt, t.title AS newTitle, t.excerpt AS newExcerpt, substr(a.content, 1, ?) AS content, a.author, a.tags, a.feed_id AS feedId,
   s.folder_id AS folderId, ifnull(m.muted, 0) AS muted,
   (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AS isKept, a.published_at AS time FROM articles a
   CROSS JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
@@ -48,11 +48,12 @@ const ofFeeds = 'a.feed_id IN (SELECT value FROM json_each(?))'
 async function* inPortions(
   { db, userId }: Context,
   all: { id: string }[],
+  longest = 30_000,
 ): AsyncGenerator<Candidate> {
   for (const some of chunk(all, 250)) {
     const rows = await db.all<Candidate>(
       `${candidates} WHERE a.id IN (SELECT value FROM json_each(?)) ORDER BY a.published_at DESC, a.id`,
-      [userId, userId, userId, JSON.stringify(some.map(({ id }) => id))],
+      [longest, userId, userId, userId, JSON.stringify(some.map(({ id }) => id))],
     )
     for (const row of rows) {
       yield row
@@ -368,6 +369,30 @@ async function changesOf(
     left && { sql: `${over.sql} OR NOT (${left.sql})`, params: [...over.params, ...left.params] }
   for await (const article of hiddenOnes(context, filter)) check(article)
   return changes
+}
+
+/** Which of these articles, and of all that feeds have brought since a moment, a rule finds as people see them. */
+export async function findSince(
+  context: Context,
+  spec: RuleSpec,
+  ids: string[],
+  since: number,
+): Promise<string[]> {
+  // An alert counts for private emails too, whoever starts the sync. Nobody gets to see any of them here.
+  const everything = { ...context, isForOthers: false }
+  const rough = roughly([spec], context.userId)
+  // Bookmarks from another device have no words for stories.
+  const filter = {
+    sql: `a.n IN (SELECT n FROM articles WHERE fetched_at >= ? AND terms <> '') ${rough ? `AND (${rough.sql})` : ''}`,
+    params: [since, ...(rough?.params ?? [])],
+  }
+  const found = new Set<string>()
+  const known = ids.map((id) => ({ id }))
+  // They were judged by all of their text when they came, however long it is.
+  for (const articles of [inPortions(everything, known, 1e9), recent(everything, always, filter)])
+    for await (const article of articles)
+      if (matches(spec, targetOf(article))) found.add(article.id)
+  return [...found]
 }
 
 /** Shows what a rule would have found in the last week, so that nobody has to guess whether it works. */

@@ -22,6 +22,7 @@ import { type Choice, readChoice } from '../mail/choice.ts'
 import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
 import { movingNotes } from '../notes.ts'
+import { holdAlerts } from '../notices.ts'
 import { isHeldUp, signInFirst } from '../online.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
@@ -421,7 +422,7 @@ const refresh = command({
     const { db, userId } = context
     const start = context.now()
     // What was read on another device belongs to the news too.
-    if (!id) void syncIfDue(context, 10_000).catch(() => {})
+    if (!id) void holdAlerts(context, syncIfDue(context, 10_000)).catch(() => {})
     const broken = () =>
       db.all<{ id: string; title: string; error: string }>(
         `SELECT f.id, coalesce(s.title, f.title) AS title, f.error FROM feeds f
