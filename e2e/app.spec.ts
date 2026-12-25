@@ -171,6 +171,8 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await page.reload()
   await expect.poll(where).toEqual(place)
   // Coming back from another page leads to where someone was then, and not to the article from before.
+  // Until it stands still, a loaded page goes back to its place. The wheel of a person stops that, a script does not.
+  await home.dispatchEvent('wheel')
   await home.evaluate((box) => box.scrollTo(0, 0))
   await page.getByRole('link', { name: 'Feeds' }).click()
   await expect(home).toBeHidden()
