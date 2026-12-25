@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createEngine, httpOver } from '@flugpost/core'
+import { createEngine, type Host, httpOver } from '@flugpost/core'
 import { migrate } from '@flugpost/core/schema'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -15,14 +15,14 @@ import { programs } from '../src/programs.ts'
 import { createPush } from '../src/push.ts'
 import { restore } from '../src/restore.ts'
 
-const open = async (setupCode?: string, now?: () => number) => {
+const open = async (setupCode?: string, now?: () => number, sendPush?: Host['sendPush']) => {
   const engine = await createEngine({
     now,
     db: openNodeDb(':memory:'),
     http: async () => {
       throw new Error('No network in this test')
     },
-    host: { kind: 'server', fetch },
+    host: { kind: 'server', fetch, sendPush },
   })
   const app = createApp({ engine, setupCode, addressOf: () => '203.0.113.5' })
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -431,6 +431,67 @@ it('sends a notification again when the push service had trouble', async () => {
     await engine.tick()
   }
   expect(arrived).toEqual(['https://push.example/phone'])
+})
+
+it('shows no more titles in a browser that was signed out', async () => {
+  let time = Date.parse('2026-12-01T12:00:00Z')
+  const arrived: string[] = []
+  const { engine, post, cookieOf } = await open(
+    undefined,
+    () => time,
+    async ({ endpoint }) => {
+      arrived.push(endpoint)
+      return true
+    },
+  )
+  const signIn = async () => cookieOf(await post('/api/login', { name: 'Ada', password }))
+  const call = async (cookie: { Cookie: string }, name: string, input: object) => {
+    const response = await post(`/api/call/${name}`, input, cookie)
+    expect(response.status).toBe(200)
+    return response.json()
+  }
+  const signUp = (cookie: { Cookie: string }, name: string) =>
+    call(cookie, 'push.add', {
+      endpoint: `https://push.example/${name}`,
+      keys: { p256dh: name, auth: name },
+    })
+  const reached = async () => {
+    time += 60_000
+    arrived.length = 0
+    await engine.system.db.run(
+      `INSERT INTO notices (id, user_id, kind, title, body, status, created_at)
+        SELECT ?, id, 'alert', 'Volcano', '', 'new', ? FROM users WHERE name = 'Ada'`,
+      [String(time), time],
+    )
+    await engine.tick()
+    return arrived.map((endpoint) => new URL(endpoint).pathname.slice(1)).sort()
+  }
+
+  const here = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+  await call(here, 'settings.update', { notifications: { channels: ['push'] } })
+  await call(here, 'feeds.import', {
+    opml: '<opml><body><outline xmlUrl="https://alpha.example/feed"/></body></opml>',
+  })
+  await signUp(here, 'here')
+  const there = await signIn()
+  await signUp(there, 'there')
+  expect(await reached()).toEqual(['here', 'there'])
+
+  const devices = (await call(here, 'accounts.devices', {})) as { id: string; isHere: boolean }[]
+  const other = devices.find(({ isHere }) => !isHere)?.id
+  await call(here, 'accounts.removeDevice', { id: other })
+  expect(await reached()).toEqual(['here'])
+
+  // A browser keeps its address, and brings it again after the next sign-in.
+  await signUp(await signIn(), 'there')
+  expect(await reached()).toEqual(['here', 'there'])
+  // Those from before the session was kept with them could be anybody's.
+  await engine.system.db.run(
+    `UPDATE settings SET value = replace(value, '"session"', '"other"') WHERE key = 'secret:push'`,
+  )
+  expect(await reached()).toEqual(['here', 'there'])
+  await call(here, 'accounts.changePassword', { current: password, next: `${password} 2` })
+  expect(await reached()).toEqual([])
 })
 
 describe('programs of the administrator', () => {

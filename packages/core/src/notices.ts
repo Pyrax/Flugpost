@@ -138,11 +138,34 @@ export async function announceNews(context: Context): Promise<void> {
 
 const pushKey = 'secret:push'
 
-export const readPushSubscriptions = async (context: Context) =>
-  (await readValue<PushSubscription[]>(context.db, context.userId, pushKey)) ?? []
+interface Browser extends PushSubscription {
+  /** With which it is signed in. Unknown for one that signed up for push before December 2026. */
+  session?: string
+}
 
-export const savePushSubscriptions = (context: Context, list: PushSubscription[]) =>
-  saveValue(context, pushKey, list)
+/** The browsers that hear of news while Flugpost is closed there. One that was signed out sees no more titles. */
+export async function readBrowsers({ db, userId, now }: Context): Promise<Browser[]> {
+  const browsers = (await readValue<Browser[]>(db, userId, pushKey)) ?? []
+  if (browsers.length === 0) return browsers
+  const rows = await db.all<{ id: string }>(
+    'SELECT id FROM sessions WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)',
+    [userId, now()],
+  )
+  const sessions = new Set(rows.map(({ id }) => id))
+  return browsers.filter(({ session }) => !session || sessions.has(session))
+}
+
+export const saveBrowsers = (context: Context, list: Browser[]) => saveValue(context, pushKey, list)
+
+/**
+ * After someone signed out a browser. One whose session is not known may be the one that was meant. If it is another
+ * one, it signs up again as soon as Flugpost is opened there.
+ */
+export async function forgetUnknownBrowsers(context: Context): Promise<void> {
+  const browsers = await readBrowsers(context)
+  const known = browsers.filter(({ session }) => session)
+  if (known.length < browsers.length) await saveBrowsers(context, known)
+}
 
 /** Shows a notice in every browser and phone where the person allowed it, even while Flugpost is closed. */
 export async function pushOut(context: Context, id: string): Promise<void> {
@@ -157,21 +180,21 @@ export async function pushOut(context: Context, id: string): Promise<void> {
     'SELECT title, body, article_id AS articleId, summary_id AS summaryId FROM notices WHERE user_id = ? AND id = ?',
     [userId, id],
   )
-  const subscriptions = await readPushSubscriptions(context)
-  if (!notice || !host.sendPush || subscriptions.length === 0) return
+  const browsers = await readBrowsers(context)
+  if (!notice || !host.sendPush || browsers.length === 0) return
   const payload = JSON.stringify({ ...notice, body: notice.body.slice(0, 300) })
   const gone = new Set<string>()
   const results = await Promise.allSettled(
-    subscriptions.map(async (subscription) => {
-      const isThere = await host.sendPush?.(subscription, payload)
-      if (!isThere) gone.add(subscription.endpoint)
+    browsers.map(async ({ endpoint, keys }) => {
+      const isThere = await host.sendPush?.({ endpoint, keys }, payload)
+      if (!isThere) gone.add(endpoint)
       return isThere
     }),
   )
   if (gone.size > 0)
-    await savePushSubscriptions(
+    await saveBrowsers(
       context,
-      (await readPushSubscriptions(context)).filter(({ endpoint }) => !gone.has(endpoint)),
+      (await readBrowsers(context)).filter(({ endpoint }) => !gone.has(endpoint)),
     )
   // One browser that got it is enough. Trying again would show it twice there.
   const hasArrived = results.some((result) => result.status === 'fulfilled' && result.value)
