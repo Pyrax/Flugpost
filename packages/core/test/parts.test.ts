@@ -296,6 +296,34 @@ test('a bookmark is not sent back because an AI wrote about it', async () => {
   expect((await phone.client.call('articles.get', { id })).title).toBe('Zwei')
 })
 
+test('old summaries leave the large file, and a new device still gets them', async () => {
+  const { laptop, phone, device, place, pass, written } = await inStorage()
+  const { id } = await laptop.client.call('summaries.create', { period: 'day' })
+  const summaries = async () =>
+    (await written(laptop)).map(({ name, has }) => [name, has.summaries ?? 0])
+  pass(day)
+  expect(await summaries()).toEqual([['flugpost large', 1]])
+  pass(200 * day)
+  expect(await summaries()).toEqual([
+    ['flugpost large', 0],
+    ['flugpost b202612', 1],
+  ])
+  pass(day)
+  expect(await summaries()).toEqual([])
+  const tablet = await device()
+  tablet.pass(202 * day)
+  await tablet.client.call('sync.connect', place)
+  expect(await tablet.client.call('summaries.list', {})).toMatchObject([{ id }])
+
+  // Whoever deletes it does not get it back from there.
+  await sync(phone)
+  await laptop.client.call('summaries.remove', { id })
+  pass(day)
+  expect(await summaries()).toContainEqual(['flugpost b202612', 0])
+  for (const one of [phone, laptop, phone]) await sync(one)
+  expect(await phone.client.call('summaries.list', {})).toEqual([])
+})
+
 test('a device that has just joined reads no text of a bookmark that it already told', async () => {
   const { laptop, device, place, pass } = await inStorage()
   await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })

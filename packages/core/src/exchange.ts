@@ -249,7 +249,7 @@ async function writeAll(
   const span = { days: sentDays, bookmarks: 'brief' } as const
   const whole = await takeSnapshot(context.db, context.userId, now, span)
   const old = files.flatMap(({ name }) => own.monthIn(name) ?? [])
-  for (const month of monthsOf(context, whole, old)) {
+  for (const month of await monthsOf(context, whole, old)) {
     const name = own.month(month.name)
     // Most of them are there already. Then nobody has to read all the texts.
     if (old.includes(month.name) && state.prints[name]?.[0] === month.print) continue
