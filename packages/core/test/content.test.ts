@@ -382,6 +382,10 @@ test('does not try to read a page that would take forever', () => {
   const nested = (depth: number) => `${'<div>'.repeat(depth)}${text}${'</div>'.repeat(depth)}`
   expect(extractArticle(nested(40), 'https://news.example/')?.words).toBe(400)
   expect(extractArticle(nested(5000), 'https://news.example/')).toBeUndefined()
+  // Short code in a script looks like tags, and most large websites have some of it.
+  const code = `<script>${'for(;i<e.length&&n<t.size;)i++;'.repeat(200)}</script>`
+  expect(extractArticle(code + nested(40), 'https://news.example/')?.words).toBe(400)
+  expect(extractArticle(`<!-- <script> -->${nested(5000)}`, 'https://a.example/')).toBeUndefined()
 })
 
 test('takes the best picture and a short name from a feed', () => {
