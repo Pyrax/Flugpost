@@ -475,6 +475,7 @@ test.describe('with a finger', () => {
     await page.getByRole('button', { name: 'Rewrite with AI' }).tap()
     await page.getByText('Main points', { exact: true }).tap()
     await expect(page.locator('.versions')).toBeVisible()
+    await expect(page.locator('#said')).toContainText('Rewritten by AI')
     await expect.poll(() => first?.evaluate((sound) => sound.isConnected)).toBe(false)
     await isFrom(4, false)
     await player.evaluate((sound: HTMLAudioElement) => {
