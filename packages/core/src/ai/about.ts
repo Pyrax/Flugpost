@@ -97,7 +97,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'connections',
     'Connections',
-    `**Mailboxes** whose emails are read as feeds. Below them, send bookmarks, notes, summaries and alerts to services such as Notion, Readwise, Todoist, Slack, Telegram${kind === 'server' ? ', email (if the administrator has given this server a mail server)' : ''} or a webhook, and own links for the menu of an article.`,
+    `**Mailboxes** whose emails are read as feeds. Below them, send bookmarks, notes, summaries and alerts to services such as Notion, Readwise, Todoist, Slack, Telegram${kind === 'server' ? ', email (if the administrator set up a mail server)' : ''} or a webhook, and own links in the menu of an article.`,
   ],
   [
     'markdown',
@@ -120,14 +120,14 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
         [
           'people',
           'People and groups',
-          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once, to pass on. Also groups that get feeds. Only administrators, such as this person, see this page.',
+          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once. Also groups that get feeds. Only administrators, such as this person, see this page.',
         ] satisfies Page,
       ]
     : []),
   [
     'plugins',
     'Plugins',
-    `extras. The person taps **Add** at one of those that come with Flugpost. Others come from an address or a file, and **How to write a plugin** explains how to make one or a theme with own colors. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, each has a switch to turn it off.`,
+    `extras. The person taps **Add** at one of those that come with Flugpost. Others come from an address or a file, and **How to write a plugin** explains how to make one or a theme with own colors. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, each can be switched off.`,
   ],
   ['data', 'Import and export', 'feeds as OPML, or everything in one file.'],
   ['about', 'About', 'version, all keys of the keyboard, **Source code and help**.'],
@@ -192,8 +192,8 @@ Emails
 - Mailboxes, their feeds, emails, and alerts and filters only for them are never synced or exported. Each device connects its own.
 
 Files and formats
-- Feeds can be RSS, Atom, RDF or JSON Feed. Many websites without a feed work too: Flugpost then reads their list of articles.
-- OPML holds feeds and folders, for moving from or to another reader.${surroundings.host.kind === 'phone' && !isIphone(surroundings) ? ' Other apps can open such a file with Flugpost, which asks before it follows anything.' : ''}
+- Feeds can be RSS, Atom, RDF or JSON Feed. Many websites without one work too: Flugpost reads their list of articles.
+- OPML holds feeds and folders, to move from or to another reader.${surroundings.host.kind === 'phone' && !isIphone(surroundings) ? ' Other apps can open such a file with Flugpost, which asks before it follows anything.' : ''}
 - **Export everything** writes one JSON file with feeds, folders, alerts, filters, settings, bookmarked articles, notes, summaries, what was read and the versions of edited articles that the person opened. Other articles, keys, connections and plugins are not in it. **Import** adds such a file to what is here and brings back what was removed since. The newer entry wins.
 - Markdown files are in the folders Articles and Summaries. Those of articles have title, source, discussion, author, publisher, published, saved and tags as properties at the top, then the note and the article. Those of summaries have title, date, kind, topic and tags, then the text and its sources. Flugpost never touches a file that somebody changed, moved or deleted.
 - Only a Flugpost server has an HTTP API and MCP for other programs.
@@ -204,11 +204,12 @@ Where things are saved
 - Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit.
 - Keys and passwords are in the same database, never synced or exported.
 - Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, chosen original titles, and the reading of the last four months. The latest change wins, but of a note both texts stay. Messages are up to each device. Each keeps files in the chosen place and reads those of the others every five minutes. They are not encrypted, so its provider could read them. A Flugpost server has none, and gets back what a restored backup lacks.
-- Sync would mix up what several people read. Each needs an app of their own, which works without an account, or an account on a Flugpost server.
+- Sync would mix up what several people read. Each needs their own app, which works without an account, or an account on a Flugpost server.
 
 AI
 - Flugpost works without AI. It can use free models (OpenRouter, Google Gemini, Mistral, Cloudflare), paid keys (Anthropic, OpenAI and others) and ${ownModels[surroundings.host.kind]}. Articles go to the chosen provider. With Ollama and LM Studio they stay on the computer these run on.
 - What AI wrote is marked, and the original is always kept. Rewriting uses the whole article. Titles and short summaries go by its beginning.
+- Of synced devices with an AI, one at a time writes titles and scheduled summaries for all. Alerts and what a person asks for never wait.
 - You only know this chat, not earlier ones.
 
 What you cannot do: receive files, open the dialog that picks a folder, connect or disconnect an AI, a mailbox, a service, a storage or a device, choose emails or models, add plugins or people, switch a plugin on or off, see or change keys and passwords, or import and export everything. The person does that on the pages above.

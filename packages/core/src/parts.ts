@@ -33,6 +33,8 @@ export interface Told {
   own?: string[]
   /** The last one that a server named, see moments.ts. */
   moment?: string
+  /** What the files of this device say about its AI, see thinkers.ts. */
+  thinker?: string
 }
 
 /** Once a day, and when the clock was ahead that time. */

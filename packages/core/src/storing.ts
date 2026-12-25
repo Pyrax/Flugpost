@@ -15,6 +15,7 @@ import {
   announceRulings,
   followNewMutes,
   followNewTitles,
+  judgeEarlier,
   withBefore,
   withTitles,
 } from './judging.ts'
@@ -168,6 +169,7 @@ export async function storeArticles(
     await runAll(db, statements)
     if (judged.length > 0) await followNewMutes(system, feed.id, rules, judged)
     await followNewTitles(system, rules, titled)
+    await judgeEarlier(system, rules, news)
     // On a device, nobody else can have brought one.
     const adopted =
       fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed, now) : []

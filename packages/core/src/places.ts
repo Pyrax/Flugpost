@@ -4,7 +4,7 @@ import { type Context, type System, UserError } from './context.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { newId } from './id.ts'
 import type { Told } from './parts.ts'
-import { readValue, writeValue } from './settings.ts'
+import { readValue, saveValue, writeValue } from './settings.ts'
 
 /** Where devices meet. Each place holds snapshots and needs no other service from Flugpost. */
 export type Place = {
@@ -85,6 +85,15 @@ export async function readStatus({ db, userId }: Context) {
     [userId, stateKey],
   )
   return row && (JSON.parse(row.value) as Status | null)
+}
+
+/** What the other devices know this one by. `anew` gives it another name. */
+export async function deviceId(context: Context, anew = false): Promise<string> {
+  const known = anew ? undefined : await readValue<string>(context.db, context.userId, 'device:id')
+  if (known) return known
+  const id = newId(context.now())
+  await saveValue(context, 'device:id', id)
+  return id
 }
 
 /** Counts at once. A round that is on its way to the old place gives up. */

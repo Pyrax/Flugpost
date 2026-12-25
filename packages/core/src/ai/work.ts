@@ -14,6 +14,7 @@ import { decide, decideOneByOne, unsure } from './decide.ts'
 import { isAboutText, isAsleep, isFromPhone, isResting, isSmall } from './device.ts'
 import { awaitedSince, isAwaited, isForgotten, isSettling } from './forgotten.ts'
 import { languageOf, speaks } from './language.ts'
+import type { Turn } from './lock.ts'
 import { codeOfName } from './names.ts'
 import { hasBudget, nameOf } from './usage.ts'
 
@@ -31,10 +32,11 @@ interface Job {
 }
 
 /**
- * Reads new articles for one person: answers their alert questions, then improves titles and summaries.
+ * Reads new articles for one person: answers their alert questions, then improves titles and summaries when it is the
+ * turn of this device. Alerts wait for no other device, because none of them tells of what this one has found.
  * Tells whether there are answered alerts.
  */
-export async function readForPerson(context: Context): Promise<boolean> {
+export async function readForPerson(context: Context, turn: Turn): Promise<boolean> {
   let useless: UserError | undefined
   let answered = false
   try {
@@ -45,7 +47,7 @@ export async function readForPerson(context: Context): Promise<boolean> {
       useless = error
       return false
     })
-    await improveTexts(context)
+    await improveTexts(context, turn)
     if (useless) throw useless
   } catch (error) {
     // The person left the app in the middle of it, and the AI of a phone goes on the next time. Or they have switched
@@ -162,11 +164,32 @@ const portion = 24
 const chosen = (name: keyof Choices) =>
   `coalesce(s.options ->> '$.ai.${name}', d.options ->> '$.ai.${name}', ?)`
 
-async function improveTexts(context: Context): Promise<void> {
-  const { db, userId, now } = context
+async function improveTexts(context: Context, turn: Turn): Promise<void> {
+  const { userId } = context
   const model = await modelFor(context, userId, 'texts')
   const decider = await modelFor(context, userId, 'decisions')
   if (!model || (await isResting(context, model))) return
+  let found = await findJobs(context, model)
+  // Whoever may ask nothing any more this month needs no turn, and holds up nobody.
+  if (found.length > 0 && (await hasBudget(context, userId, model))) {
+    if (!(await turn.isMine())) return
+    if (turn.hasNews) found = await findJobs(context, model)
+  }
+  const jobs = isSmall(model) ? await settleTitles(context, found, model) : found
+
+  // An article could talk an AI into writing something else about the others in the same request. So what several
+  // people get never shares a request with another feed.
+  const bundle = ({ choices, feedId }: Job) => JSON.stringify([choices, model.shared && feedId])
+  for (const group of Map.groupBy(jobs, bundle).values()) {
+    const prompt = instructionsFor((group[0] as Job).choices)
+    const work = () => improveGroup(context, group, prompt, { model, decider, turn })
+    // Whoever comes second finds the work done, so an administrator pays once for all who want the same.
+    await (model.shared ? inLine(`${nameOf(model)} ${prompt}`, work) : work())
+  }
+}
+
+/** The latest articles for which this person wants something of the AI. */
+async function findJobs({ db, userId, now }: Context, model: Model): Promise<Job[]> {
   const { ai } = await readSettings(db, userId)
   // Where nothing is wanted, nothing is noted either. Without the choices in here, the latest articles of such feeds
   // would be read again every minute and stand before all others. The same goes for those that only have to be in the
@@ -194,29 +217,20 @@ async function improveTexts(context: Context): Promise<void> {
       portion * 4,
     ],
   )
-  const found = rows
-    .map(({ feed, folder, ...row }): Job => {
-      const choices = choicesFor(ai, JSON.parse(folder ?? '{}').ai, JSON.parse(feed).ai)
-      // Feeds name the wrong language now and then. A large model sees that, a small one does what it is told.
-      const lang = isSmall(model) ? languageOf(wordsOf(row), row.lang) : row.lang
-      const language = speaks(lang, choices.language) ? '' : choices.language
-      // Whole articles are none of the work here, so that choice keeps no two articles apart.
-      return { ...row, choices: { ...choices, language, articles: false } }
-    })
-    .filter(({ choices }) => choices.titles !== 'never' || choices.summaries || choices.language)
-    // A phone gets warm, and the person may leave at any moment.
-    .slice(0, isSmall(model) ? portion / 3 : portion)
-  const jobs = isSmall(model) ? await settleTitles(context, found, model) : found
-
-  // An article could talk an AI into writing something else about the others in the same request. So what several
-  // people get never shares a request with another feed.
-  const bundle = ({ choices, feedId }: Job) => JSON.stringify([choices, model.shared && feedId])
-  for (const group of Map.groupBy(jobs, bundle).values()) {
-    const prompt = instructionsFor((group[0] as Job).choices)
-    const work = () => improveGroup(context, group, prompt, model, decider)
-    // Whoever comes second finds the work done, so an administrator pays once for all who want the same.
-    await (model.shared ? inLine(`${nameOf(model)} ${prompt}`, work) : work())
-  }
+  return (
+    rows
+      .map(({ feed, folder, ...row }): Job => {
+        const choices = choicesFor(ai, JSON.parse(folder ?? '{}').ai, JSON.parse(feed).ai)
+        // Feeds name the wrong language now and then. A large model sees that, a small one does what it is told.
+        const lang = isSmall(model) ? languageOf(wordsOf(row), row.lang) : row.lang
+        const language = speaks(lang, choices.language) ? '' : choices.language
+        // Whole articles are none of the work here, so that choice keeps no two articles apart.
+        return { ...row, choices: { ...choices, language, articles: false } }
+      })
+      .filter(({ choices }) => choices.titles !== 'never' || choices.summaries || choices.language)
+      // A phone gets warm, and the person may leave at any moment.
+      .slice(0, isSmall(model) ? portion / 3 : portion)
+  )
 }
 
 /**
@@ -263,8 +277,7 @@ async function improveGroup(
   context: Context,
   group: Job[],
   prompt: string,
-  model: Model,
-  decider: Model | undefined,
+  { model, decider, turn }: { model: Model; decider: Model | undefined; turn: Turn },
 ): Promise<void> {
   const { db, userId, now } = context
   const { choices } = group[0] as Job
@@ -298,6 +311,8 @@ async function improveGroup(
       jobs.map((job) => untouched(userId, job, by, now())),
     )
   for (const batch of chunk(rest, isSmall(model) ? 1 : 8)) {
+    // The phone may have slept since the last one, and another device goes on.
+    if (!(await turn.isMine())) return
     const answer = await askFor(context, userId, 'texts', 'articles', {
       system: prompt,
       messages: [
