@@ -8,11 +8,13 @@ import { readValue, saveValue } from './settings.ts'
 interface Receiver extends PushSubscription {
   /** Since when. What came before that is no news for it. */
   at?: number
+  /** With which it is signed in. Unknown for a browser that signed up for push before December 2026. */
+  session?: string
 }
 
 /** The Android app, which signs up with the key that it also syncs with. */
 interface Phone extends Receiver {
-  device: string
+  session: string
   at: number
   /** When it last said that it is still there. It does so every day. */
   seenAt: number
@@ -23,34 +25,52 @@ interface Phone extends Receiver {
 const key = 'secret:push'
 const patience = 14 * 86_400_000
 
-const isPhone = (receiver: Receiver): receiver is Phone => 'device' in receiver
+const isPhone = (receiver: Receiver): receiver is Phone => 'seenAt' in receiver
 
-const readReceivers = async ({ db, userId }: Context) =>
-  (await readValue<Receiver[]>(db, userId, key)) ?? []
+/**
+ * One that was signed out sees no more titles. A phone is also gone when it says nothing any more, such as one without
+ * the app.
+ */
+async function readReceivers({ db, userId, now }: Context): Promise<Receiver[]> {
+  const all = (await readValue<Receiver[]>(db, userId, key)) ?? []
+  if (all.length === 0) return all
+  const rows = await db.all<{ id: string }>(
+    'SELECT id FROM sessions WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)',
+    [userId, now()],
+  )
+  const sessions = new Set(rows.map(({ id }) => id))
+  return all.filter(
+    (receiver) =>
+      (!receiver.session || sessions.has(receiver.session)) &&
+      !(isPhone(receiver) && receiver.seenAt <= now() - patience),
+  )
+}
 
 /** Browsers have a setting for this. Phones do not need it, because each of them asks for itself. */
 export async function addReceiver(
   context: Context,
   { endpoint, keys, timeZone }: PushSubscription & { timeZone?: string },
 ): Promise<void> {
-  const { isForOthers, sessionId, now, host } = context
-  const device = isForOthers ? sessionId : undefined
-  // The push service of a phone gives it another address now and then.
-  const isSame = (receiver: Receiver) =>
-    receiver.endpoint === endpoint ||
-    (device !== undefined && isPhone(receiver) && receiver.device === device)
-  const isNew = !(await readReceivers(context)).some((known) => known.endpoint === endpoint)
+  const { sessionId: session, now, host } = context
+  const isForPhone = context.isForOthers && session !== undefined
+  const known = (await readReceivers(context)).find((receiver) => receiver.endpoint === endpoint)
+  // A browser says at each start that it is there.
+  if (!isForPhone && known && known.session === session) return
   // An empty message, which no phone shows. Someone may run the push service at home, where this server must not go.
-  if (device && isNew)
+  if (isForPhone && !known)
     await host.sendPush?.({ endpoint, keys }, '{}').catch((error) => {
       if (!(error instanceof UserError))
         throw new UserError(`The server cannot reach ${new URL(endpoint).host}.`)
       if (error.status !== busy) throw error
     })
+  // The push service of a phone gives it another address now and then.
+  const isSame = (receiver: Receiver) =>
+    receiver.endpoint === endpoint ||
+    (isForPhone && isPhone(receiver) && receiver.session === session)
   const all = await readReceivers(context)
   const at = all.find(isSame)?.at ?? now()
-  const receiver = { endpoint, keys, at, ...(device && { device, seenAt: now(), timeZone }) }
-  await saveValue(context, key, [...all.filter((known) => !isSame(known)).slice(-9), receiver])
+  const receiver = { endpoint, keys, at, session, ...(isForPhone && { seenAt: now(), timeZone }) }
+  await saveValue(context, key, [...all.filter((other) => !isSame(other)).slice(-9), receiver])
 }
 
 export async function removeReceivers(
@@ -65,21 +85,15 @@ export async function removeReceivers(
   )
 }
 
-/** Forgets phones that were signed out, and those that say nothing any more, such as one without the app. */
-export async function phonesOf(context: Context): Promise<Phone[]> {
-  const { db, userId, now, host } = context
-  const phones = host.sendPush ? (await readReceivers(context)).filter(isPhone) : []
-  if (phones.length === 0) return []
-  const sessions = await db.all<{ id: string }>(
-    "SELECT id FROM sessions WHERE user_id = ? AND kind = 'device' AND (expires_at IS NULL OR expires_at > ?)",
-    [userId, now()],
-  )
-  const isHere = ({ device, seenAt }: Phone) =>
-    seenAt > now() - patience && sessions.some(({ id }) => id === device)
-  if (!phones.every(isHere))
-    await removeReceivers(context, (receiver) => isPhone(receiver) && !isHere(receiver))
-  return phones.filter(isHere)
-}
+/**
+ * After someone signed out a browser. One whose session is not known may be the one that was meant. If it is another
+ * one, it signs up again as soon as Flugpost is opened there.
+ */
+export const forgetUnknownBrowsers = (context: Context): Promise<void> =>
+  removeReceivers(context, ({ session }) => !session)
+
+export const phonesOf = async (context: Context): Promise<Phone[]> =>
+  context.host.sendPush ? (await readReceivers(context)).filter(isPhone) : []
 
 /** The push service has a problem of its own and may take the same message later. */
 export const busy = 503

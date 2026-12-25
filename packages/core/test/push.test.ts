@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createUser } from '../src/accounts.ts'
+import { createSession, createUser, readSession } from '../src/accounts.ts'
 import { type Host, type PushAddress, UserError } from '../src/index.ts'
 import { noticeStatement } from '../src/notices.ts'
 import { rss, setup, start } from './setup.ts'
@@ -304,10 +304,12 @@ const keys = { p256dh: 'p', auth: 'a' }
 /** Also a browser at the server that wants messages. */
 async function pairWithBrowser() {
   const pair_ = await pair()
-  const { client, phone, connect, sent } = pair_
+  const { client, userId, server, phone, connect, sent } = pair_
   await client.call('feeds.add', { url: site })
   await client.call('settings.update', { notifications: { channels: ['app', 'push'] } })
-  await client.call('push.add', { endpoint: browser, keys })
+  const token = await createSession(server.engine.system, userId, 'web', 'Firefox')
+  const { id } = (await readSession(server.engine.system, token)) ?? {}
+  await server.engine.call({ userId, role: 'owner', id }, 'push.add', { endpoint: browser, keys })
   await connect()
   await phone.client.call('push.join', {})
   const heard = () =>

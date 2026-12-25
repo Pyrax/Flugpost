@@ -12,6 +12,7 @@ import {
 import { monthOf } from '../ai/usage.ts'
 import { command, UserError } from '../context.ts'
 import { type Db, first } from '../db.ts'
+import { forgetUnknownBrowsers } from '../push.ts'
 
 const name = z.string().trim().min(1, 'Enter a name.').max(60)
 
@@ -53,6 +54,7 @@ const changePassword = command({
     if (!user?.password || !(await checkPassword(current, user.password)))
       throw new UserError('The current password is wrong.')
     await setPassword(context, context.userId, next, { keep: context.sessionId, devices })
+    await forgetUnknownBrowsers(context)
   },
 })
 
@@ -106,8 +108,10 @@ const removeDevice = command({
   effect: 'danger',
   access: 'person',
   input: z.object({ id: z.string() }),
-  run: ({ db, userId }, { id }) =>
-    db.run('DELETE FROM sessions WHERE id = ? AND user_id = ?', [id, userId]),
+  async run(context, { id }) {
+    await context.db.run('DELETE FROM sessions WHERE id = ? AND user_id = ?', [id, context.userId])
+    await forgetUnknownBrowsers(context)
+  },
 })
 
 const listPeople = command({
