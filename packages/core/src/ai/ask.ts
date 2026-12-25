@@ -13,6 +13,10 @@ const patience = 5 * 60_000
 /** Two questions may wait in front of this one, and Ai.kt stops each after four minutes. */
 const patienceWithPhone = 13 * 60_000
 
+/** For a race with something that nobody wants to wait for any more. It never ends by itself. */
+export const stopped = (signal: AbortSignal) =>
+  new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+
 /** Asks one model. All kinds of services share this one shape, so the rest of the app never tells them apart. */
 export function ask(system: System, target: Model, question: Question): Promise<Answer> {
   const askOne = {
@@ -44,12 +48,6 @@ export function ask(system: System, target: Model, question: Question): Promise<
   })
   const { onText, signal } = question
   signal?.throwIfAborted()
-  const stopped = new Promise<never>((_, reject) => {
-    signal?.addEventListener('abort', () => {
-      reject(signal.reason)
-      ending.abort()
-    })
-  })
   const asked: Question = {
     ...question,
     // Added here and not where the instructions are written, because people can read those beside a text.
@@ -58,8 +56,10 @@ export function ask(system: System, target: Model, question: Question): Promise<
     onSign: () => ending.signal.aborted || wait(),
     signal: ending.signal,
   }
-  const answer = askOne[target.provider.kind](system, target, asked)
-  return Promise.race([answer, tooLong, stopped]).finally(() => clearTimeout(timer))
+  const ends = [askOne[target.provider.kind](system, target, asked), tooLong]
+  if (signal) ends.push(stopped(signal))
+  signal?.addEventListener('abort', () => ending.abort())
+  return Promise.race(ends).finally(() => clearTimeout(timer))
 }
 
 /** Asks the model a person chose for a job, within their monthly limit, and records what it used. */

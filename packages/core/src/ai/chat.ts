@@ -13,7 +13,7 @@ import { assertOpen, runForOthers, withoutHidden } from '../mail/privacy.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { guide } from './about.ts'
 import { type Answer, type Message, noUse, parseJson, type Tool, type ToolCall } from './answer.ts'
-import { askFor } from './ask.ts'
+import { askFor, stopped } from './ask.ts'
 import {
   chatCommands,
   commandOf,
@@ -205,6 +205,8 @@ export async function send(
   const id = newId(now())
   await append(context, chatId, { role: 'user', text: input.text }, id)
   context.changed('chats')
+  // The screen learns the id of a new chat with this, so that it can stop the answer from the beginning.
+  context.emit({ type: 'chat', chatId, messageId: '', text: '', userId })
   try {
     await atWork(context, chatId, (signal) => think(context, registry, chatId, signal))
   } catch (error) {
@@ -300,7 +302,10 @@ async function think(
   )
   const system =
     systemPrompt(context, registry, settings) +
-    (chat?.articleId ? await openArticle(context, chat.articleId) : '')
+    // A slow website may take a while.
+    (chat?.articleId
+      ? await Promise.race([openArticle(context, chat.articleId), stopped(signal)]).catch(() => '')
+      : '')
   for (let step = 0; step < maxSteps; step++) {
     const messages = trim(await withoutHidden(context, await readStored(context, chatId)))
     const typed = typedIn(messages)
