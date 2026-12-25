@@ -162,6 +162,7 @@ function Talk({ page }: { page?: boolean }) {
                 event.preventDefault()
                 void submit(text)
               }
+              turnPage(event, talk.current)
             }}
           />
           {isBusy && chatId ? (
@@ -193,18 +194,35 @@ function Talk({ page }: { page?: boolean }) {
   )
 }
 
-const ConnectAi = () => (
-  <Button
-    look="solid"
-    className="justify-self-start"
-    onClick={() => {
-      chatPanel.set({ open: false })
-      navigate({ view: 'settings', id: 'ai' })
-    }}
-  >
-    {t('Connect an AI')}
-  </Button>
-)
+/** Page Up and Page Down move the answers. The focus stays in the field, because plain text could not take it. */
+function turnPage(event: React.KeyboardEvent, talk: HTMLElement | null): void {
+  const pages = { PageUp: -0.85, PageDown: 0.85 }[event.key]
+  if (!pages || !talk || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  talk.scrollBy({ top: pages * talk.clientHeight, behavior: smooth() })
+}
+
+function ConnectAi() {
+  const button = useRef<HTMLButtonElement>(null)
+  // Without an AI, there is no field that could take the focus. Someone who writes a note when the AI goes away keeps it.
+  useEffect(() => {
+    const isWriting = document.activeElement?.matches(':read-write')
+    if (!isTouch() && !isWriting) button.current?.focus()
+  }, [])
+  return (
+    <Button
+      ref={button}
+      look="solid"
+      className="justify-self-start"
+      onClick={() => {
+        chatPanel.set({ open: false })
+        navigate({ view: 'settings', id: 'ai' })
+      }}
+    >
+      {t('Connect an AI')}
+    </Button>
+  )
+}
 
 /** Leads to the article that the chat is about. From a list, the same one may be open already. */
 function About({ article }: { article: Article }) {

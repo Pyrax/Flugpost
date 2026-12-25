@@ -354,7 +354,8 @@ export function useShortcuts(help: () => void) {
     A: () => press('[data-mark-all]'),
     r: check,
     z: () => {
-      if (!undoLast()) toast(t('Nothing to undo'))
+      if (undoLast()) say(t('Undone'))
+      else toast(t('Nothing to undo'))
     },
     '/': (event) => {
       event.preventDefault()
