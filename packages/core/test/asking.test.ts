@@ -249,6 +249,7 @@ test('asks nothing that would do nothing, and tells the assistant why', async ()
     [[['articles.mark', { ids: [foreign], read: true }]], 'None of the articles has the id'],
     [[['settings.update', { mode: 'system' }]], 'would change nothing'],
     [[['settings.update', {}]], 'would change nothing'],
+    [[['settings.update', { theme: 'Night market' }]], 'No theme here has this id'],
     [[['feeds.move', { ids: [ids.Alpha], folder: '' }]], 'would change nothing'],
     [[['articles.mark', { ids: [ids.Alpha] }]], 'Set read or bookmarked'],
     [[['rules.save', { kind: 'mute', name: 'All', spec: {} }]], 'Add at least one word'],
