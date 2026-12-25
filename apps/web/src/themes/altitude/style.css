@@ -146,6 +146,15 @@
     display: grid;
     grid-template-columns: var(--sky) minmax(0, 1fr);
     align-items: start;
+    > .stopped {
+      grid-column: 2;
+      @media (min-width: 821px) {
+        padding-inline: 0;
+      }
+    }
+    > .stopped ~ .sky {
+      grid-area: 1 / 1 / span 2;
+    }
   }
   .sky {
     position: sticky;

@@ -275,3 +275,78 @@ test('says soon that there is no server, or no network at all, when someone chec
   await slow
   vi.useRealTimers()
 })
+
+test('says why the server gives nothing new, and keeps what is marked meanwhile', async () => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 25, 22) })
+  const until = Date.UTC(2026, 11, 26)
+  const cached = new Map<string, Response>()
+  const cache = {
+    put: async (key: string, answer: Response) => void cached.set(key, answer),
+    match: async (key: string) => cached.get(key)?.clone(),
+  }
+  vi.stubGlobal('window', { caches: { open: async () => cache } })
+  vi.stubGlobal('caches', { open: async () => cache })
+  const article = { id: 'a', bookmarked: false, read: false }
+  let stop: { reads?: true; answer: () => Response } | undefined
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (address: string) => {
+    const name = address.split('/').at(-1) ?? ''
+    asked.push(name)
+    if (name === 'door') return stop?.answer() ?? Response.json({ signedIn: true })
+    if (stop && !(stop.reads && name !== 'articles.mark')) return stop.answer()
+    return Response.json(
+      name === 'storage.state' ? (stop ? { kind: 'limit', until } : {}) : article,
+    )
+  })
+  const limit = () =>
+    Response.json({ error: 'No.', stopped: { kind: 'limit', until } }, { status: 503 })
+  const signedOut = vi.fn()
+  const client = httpClient('./api', signedOut)
+  const heard: string[] = []
+  client.subscribe((event) => event.type === 'changed' && heard.push(...event.topics))
+  const state = () => client.call('storage.state', {})
+  const read = async () => (await client.call('articles.get', { id: 'a' })).read
+  expect(await state()).toEqual({})
+  expect(await read()).toBe(false)
+
+  // It takes nothing more, but still answers.
+  stop = { reads: true, answer: limit }
+  await client.call('articles.mark', { ids: ['a'], read: true })
+  expect(heard).toEqual(['storage'])
+  expect(await state()).toEqual({ kind: 'limit', until })
+  expect(await read()).toBe(true)
+  await read()
+  expect(asked.filter((name) => name === 'articles.mark')).toHaveLength(1)
+
+  // Then it does not even start, and in the end Cloudflare answers in its place.
+  for (const answer of [
+    limit,
+    () =>
+      new Response('<h1>Error 1027</h1>', {
+        status: 429,
+        headers: { 'Content-Type': 'text/html' },
+      }),
+  ]) {
+    stop = { answer }
+    expect(await read()).toBe(true)
+    expect(await state()).toEqual({ kind: 'limit', until })
+    await expect(client.call('feeds.find', { url: 'x' })).rejects.toThrow('Cloudflare')
+    // The connection for news ends too. Nobody was signed out.
+    sources.at(-1)?.onerror?.()
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(asked.at(-1)).toBe('door')
+  }
+  expect(signedOut).not.toHaveBeenCalled()
+
+  // Any other problem is not taken for this one.
+  stop = { answer: () => Response.json({ error: 'The server had a problem.' }, { status: 500 }) }
+  await expect(client.call('feeds.find', { url: 'x' })).rejects.toThrow('had a problem')
+  expect(await state()).toEqual({})
+
+  stop = undefined
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  expect(await state()).toEqual({})
+  await vi.advanceTimersByTimeAsync(0)
+  expect(JSON.parse(store.get('flugpost:waiting') ?? '')).toEqual([])
+  vi.useRealTimers()
+})

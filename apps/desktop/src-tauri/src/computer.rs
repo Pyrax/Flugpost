@@ -379,6 +379,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             db::db_read,
             db::db_batch,
+            db::db_aside,
             files::pick_folder,
             files::save_file,
             files::file_read,

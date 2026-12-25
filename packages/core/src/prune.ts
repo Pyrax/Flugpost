@@ -20,7 +20,7 @@ export async function longestKeep(db: Db): Promise<number> {
 }
 
 /** The next visit reads the file again, also when it is the same. Only the version of the parser stays, see parse.ts. */
-const readAgain = "print = substr(print, 1, instr(print, ':'))"
+export const readAgain = "print = substr(print, 1, instr(print, ':'))"
 
 /** Forgets the visits to a feed, so that the next one is the first again. */
 export const forgetVisits = `UPDATE feeds SET fetched_at = NULL, next_fetch_at = 0, failures = 0, error = NULL,
@@ -44,12 +44,14 @@ export function removals(ids: string[]): Statement[] {
 /**
  * Removes articles that everyone has kept as long as they wanted, read or unread, and feeds that nobody follows or has set aside.
  * Bookmarks, notes and the newest articles of every feed stay, and so does what someone may still have on the screen.
+ * With `most`, read articles stay for so many days at most, whatever people wanted.
  */
-export async function prune(system: System): Promise<void> {
+export async function prune(system: System, most?: number): Promise<void> {
   const { db, now } = system
   const time = now()
   if (await hasUsers(system)) await db.batch(forgetRemoved)
-  const keep = `(ifnull(x.value, 90) + 0)`
+  const wanted = `(ifnull(x.value, 90) + 0)`
+  const keep = most ? `iif(${wanted} = 0, ${most}, min(${wanted}, ${most}))` : wanted
   const keepUnread = `(ifnull(y.value, 365) + 0)`
   const isWanted = `(${isKept('s')} OR s.updated_at > ? - ${day})`
   // An old article that was read yesterday, or marked as unread for later, is kept as long as a new one. The time of a

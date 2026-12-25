@@ -1,16 +1,14 @@
-import { checkArrival } from './address.ts'
-import { openCloud, SignedOutError } from './clouds/index.ts'
+import { LimitError, openCloud, SignedOutError } from './clouds/index.ts'
 import { type SharedFile, type SharedFolder, wholeFile } from './clouds/types.ts'
 import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
 import { chunk } from './db.ts'
 import { tellExtras } from './extras.ts'
-import type { HttpOptions } from './http.ts'
 import { hashId } from './id.ts'
 import { nextMoment } from './moments.ts'
 import { about, monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
-import { isHeldUp, isWebPage, signInFirst } from './online.ts'
+import { isHeldUp, signInFirst } from './online.ts'
 import { isEmpty, isLongAgo, lately, nameOf, namesOf, type Told, without } from './parts.ts'
 import {
   deviceId,
@@ -26,6 +24,7 @@ import {
   whoAnswers,
 } from './places.ts'
 import { markOldRead } from './readers.ts'
+import { askServer, type ServerPlace } from './server.ts'
 import { readSettings } from './settings.ts'
 import { checkSnapshot, readBookmarks, type Snapshot, sentDays, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
@@ -101,8 +100,6 @@ type Answer = Snapshot & {
   /** The server does not know the moment that the device has named. */
   isRestored?: boolean
 }
-
-export type ServerPlace = Extract<Place, { kind: 'server' }>
 
 export type FilePlace = Exclude<Place, { kind: 'server' }>
 
@@ -202,6 +199,8 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
     try {
       return { told: await tell(), isReached }
     } catch (error) {
+      // Tomorrow it works again at once.
+      if (error instanceof LimitError) throw error
       failed = await failedNow(round, before, error, now)
     }
   return { told, failed, isReached, ...failed?.problem }
@@ -423,31 +422,6 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
   }
   return { own, names, state, problem }
 }
-
-/** Without `seen`, the answer to an exchange is everything of both. */
-export async function askServer(
-  { http }: Context,
-  { url, token }: ServerPlace,
-  what: 'exchange' | 'lock',
-  input: object,
-  limits: Pick<HttpOptions, 'maxBytes' | 'timeout'> = {},
-): Promise<string> {
-  const response = await http(`${url.replace(/\/+$/, '')}/api/call/sync.${what}`, {
-    method: 'POST',
-    own: true,
-    ...limits,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(input),
-  })
-  checkArrival(url, response)
-  if (response.status === 401)
-    throw new SignedOutError('The server does not accept the key of this device.')
-  if (!response.ok) throw new UserError(`The server answered with error ${response.status}.`)
-  if (isWebPage(response.text)) throw new UserError(noServer(url))
-  return response.text
-}
-
-export const noServer = (url: string) => `There is no Flugpost server at ${new URL(url).host}.`
 
 /** The folder where the devices meet, wherever it is. */
 export async function openFolder(context: Context, place: FilePlace): Promise<SharedFolder> {

@@ -1,4 +1,4 @@
-import { clouds, FullError, SignedOutError } from './clouds/index.ts'
+import { clouds, FullError, LimitError, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Tokens } from './clouds/types.ts'
 import { type Context, type System, UserError } from './context.ts'
 import { isUntrusted, noTrust } from './http.ts'
@@ -36,9 +36,11 @@ export interface SyncState {
   signedOut?: boolean
   /** Nothing from this device arrives any more, until the person makes room. */
   isFull?: boolean
+  /** A server on Cloudflare has done what it may in a day, and goes on at this time. */
+  limitedUntil?: number
 }
 
-export type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull'> & {
+export type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull' | 'limitedUntil'> & {
   /** Who did not let the device in, see `whoAnswers`, and when. */
   refusals?: Record<string, number>
 }
@@ -168,7 +170,7 @@ const accountOf = (place: Place) =>
 export async function syncState(context: Context): Promise<SyncState> {
   const [place, progress] = await Promise.all([readPlace(context), readStatus(context)])
   if (!place) return {}
-  const { at, error, signedOut, isFull } = progress ?? {}
+  const { at, error, signedOut, isFull, limitedUntil } = progress ?? {}
   return {
     kind: place.kind,
     name: nameOf(place),
@@ -178,6 +180,7 @@ export async function syncState(context: Context): Promise<SyncState> {
     error,
     signedOut,
     isFull,
+    limitedUntil,
   }
 }
 
@@ -219,4 +222,5 @@ export const problemOf = (place: Place, error: unknown): Problem => ({
           : `${place.kind === 'webdav' ? 'The storage' : nameOf(place)} could not be reached.`,
   signedOut: error instanceof SignedOutError || undefined,
   isFull: error instanceof FullError || undefined,
+  limitedUntil: error instanceof LimitError ? error.until : undefined,
 })

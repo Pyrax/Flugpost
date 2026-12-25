@@ -8,6 +8,7 @@ import { memo, useEffect, useLayoutEffect } from 'react'
 import { finishMoves } from '../app/moves.ts'
 import { cameBack, navigate, returnTo } from '../app/router.ts'
 import { rowsInSight } from '../app/scroll.ts'
+import { StopLine } from '../reading/Filters.tsx'
 import { useSameLine } from '../reading/open.tsx'
 import { PullToRefresh } from '../reading/Pulls.tsx'
 import { Broken, Fetching, Newer, useRefreshHere } from '../reading/trouble.tsx'
@@ -144,6 +145,7 @@ function Nothing() {
   const hasFeeds = feeds?.feeds.length !== 0
   return (
     <div className="page">
+      <StopLine />
       <div className="page-inner panel page-panel">
         {isWaiting ? (
           <Fetching />

@@ -63,6 +63,14 @@ const mainPages: Page[] = [
   ['search', 'Search', `titles, texts, outlets and own notes. ${searchHelp}`],
 ]
 
+/** What Home says when nothing new can be kept. The demo does not have that. */
+function inTrouble({ host: { kind }, role }: Surroundings): string {
+  if (kind === 'browser') return ''
+  if (role !== 'owner') return '\n- On a full disk or at the limit of Cloudflare, Home says so.'
+  const isServer = kind === 'server'
+  return `\n- On a full disk, Home has **Delete old read articles**. ${isServer ? 'At the limit of Cloudflare, it says how long' : 'Damaged data leads to **Save what can be read**'}.`
+}
+
 const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'appearance',
@@ -127,7 +135,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'plugins',
     'Plugins',
-    `extras. The person taps **Add** at one of those that come with Flugpost. Others come from an address or a file. **How to write a plugin** also explains own themes. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, each has a switch to turn it off, and says why it last failed. Those of Flugpost update by themselves, but one that then wants to do more waits there for **Update**. **On your other devices** offers what others that sync have, themes also under Appearance.`,
+    `extras. The person taps **Add** at one of those that come with Flugpost. Others come from an address or a file. **How to write a plugin** also explains own themes. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, each has a switch to turn it off, and says why it last failed. Those of Flugpost update by themselves, unless one wants to do more and waits for **Update**. **On your other devices** offers what others that sync have, themes also under Appearance.`,
   ],
   ['data', 'Import and export', 'feeds as OPML, or everything in one file.'],
   ['about', 'About', 'version, all keys of the keyboard, **Source code and help**.'],
@@ -188,7 +196,7 @@ Emails
 - **Follow emails** (Feeds, three dots) or **Emails** under Discover connects a mailbox and makes a feed of chosen emails: any mix of a folder, senders and words in the subject. It begins with the newest 50. One mailbox can have many feeds. **Edit** of such a feed has **Choose other emails**.
 - Flugpost changes and marks nothing in the mailbox.
 - Google, Apple, Yahoo and others want an app password, and the window links to where it is made. ${surroundings.host.kind === 'desktop' ? 'Proton needs Proton Mail Bridge on this computer, with SSL for IMAP, and 127.0.0.1 with its port as the mail server. Microsoft (Outlook.com, Hotmail)' : 'Microsoft (Outlook.com, Hotmail), Proton'} and Tuta do not work yet.
-- Emails are private: you, summaries, plugins and connected services get none until the person switches on **Allow AI and connected services** for that feed under **Edit**. Pictures inside an email show at once, but only here; those from the web wait for **Show pictures**, as loading them tells the sender. Attachments are only named.
+- Emails are private: you, summaries, plugins and connected services get none until the person switches on **Allow AI and connected services** for that feed under **Edit**. Pictures inside an email show at once, but only here; those from the web wait for **Show pictures**, as loading tells the sender. Attachments are only named.
 - Mailboxes, their feeds, emails, and alerts and filters only for them are never synced or exported. Each device connects its own.
 
 Files and formats
@@ -201,7 +209,7 @@ Files and formats
 Where things are saved
 - ${isIphone(surroundings) ? placeOnIphone : places[surroundings.host.kind]}
 - There is no Flugpost company, account or tracking.
-- Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit.
+- Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit.${inTrouble(surroundings)}
 - Keys and passwords are in the same database, never synced or exported.
 - Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, chosen original titles, and the reading of the last four months. The latest change wins, but of a note both texts stay. Messages are up to each device. Each keeps files in the chosen place and reads those of the others every five minutes. They are not encrypted, so its provider could read them. A Flugpost server has none, and gets back what a restored backup lacks.
 - Sync would mix up what several people read. Each needs their own app, which works without an account, or an account on a Flugpost server.
@@ -209,7 +217,7 @@ Where things are saved
 AI
 - Flugpost works without AI. It can use free models (OpenRouter, Google Gemini, Mistral, Cloudflare), paid keys (Anthropic, OpenAI and others) and ${ownModels[surroundings.host.kind]}. Articles go to the chosen provider, or with Ollama and LM Studio only to the computer these run on.
 - What AI wrote is marked, and the original is always kept. Rewriting uses the whole article. Titles and short summaries go by its beginning.
-- Of synced devices with an AI, one at a time writes titles and scheduled summaries for all. Alerts and what a person asks for never wait.
+- Of synced devices with an AI, one at a time writes titles and scheduled summaries for all. Alerts and wishes never wait.
 - You only know this chat, not earlier ones.
 
 What you cannot do: receive files, open the dialog that picks a folder, connect or disconnect an AI, a mailbox, a service, a storage or a device, choose emails or models, add plugins or people, switch a plugin on or off, see or change keys and passwords, or import and export everything. The person does that on the pages above.

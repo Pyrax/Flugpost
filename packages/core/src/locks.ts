@@ -1,9 +1,10 @@
 import type { SharedFile } from './clouds/types.ts'
 import { inRound } from './connecting.ts'
 import type { Context } from './context.ts'
-import { askServer, type FilePlace, openFolder, type ServerPlace } from './exchange.ts'
+import { type FilePlace, openFolder } from './exchange.ts'
 import { hashId, newId } from './id.ts'
 import { deviceId, type Place, readStatus } from './places.ts'
+import { askServer, type ServerPlace } from './server.ts'
 import { readValue, saveValue } from './settings.ts'
 
 /**

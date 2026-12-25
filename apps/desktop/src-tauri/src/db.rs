@@ -4,16 +4,33 @@ use rusqlite::{Connection, params_from_iter, types::Value as Sql, types::ValueRe
 use serde::Deserialize;
 use serde_json::{Map, Number, Value};
 use std::{
+    ffi::OsString,
+    fs, io,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
 };
 use tauri::State;
 
 /// Opens with the first question. If that fails, the window can say why, and the next question tries it again.
 pub struct Db {
     path: PathBuf,
-    connection: Mutex<Option<Connection>>,
+    connection: Mutex<Option<Open>>,
+    may_be_alone: bool,
 }
+
+struct Open {
+    connection: Connection,
+    /// Nobody else can open the database at the same time.
+    is_alone: bool,
+    /// How often one was moved aside before this one was opened.
+    moves: usize,
+}
+
+/// The work in the background of Android has a connection of its own, which would go on with the file that was moved.
+static MOVES: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Deserialize)]
 pub struct Statement {
@@ -30,33 +47,107 @@ impl Db {
         Self {
             path: path.into(),
             connection: Mutex::new(None),
+            may_be_alone: true,
         }
     }
 
-    fn open(&self) -> rusqlite::Result<Connection> {
+    /// For a second connection, which never keeps the first one out.
+    #[cfg(any(target_os = "android", test))]
+    pub fn beside(path: &Path) -> Self {
+        Self {
+            may_be_alone: false,
+            ..Self::new(path)
+        }
+    }
+
+    /// Several connections share a small file, and a full disk has no room for it. One that is alone needs none, so
+    /// people can still read then.
+    fn open(&self) -> rusqlite::Result<Open> {
+        let moves = MOVES.load(Relaxed);
+        self.connect("")
+            .map(|connection| (connection, false))
+            .or_else(|problem| {
+                if !self.may_be_alone {
+                    return Err(problem);
+                }
+                self.connect("PRAGMA locking_mode = EXCLUSIVE; ")
+                    .map(|connection| (connection, true))
+                    .map_err(|_| problem)
+            })
+            .map(|(connection, is_alone)| Open {
+                connection,
+                is_alone,
+                moves,
+            })
+    }
+
+    fn connect(&self, first: &str) -> rusqlite::Result<Connection> {
         let connection = Connection::open(&self.path)?;
         // After a large change, the file beside the database would keep its size for good without a limit.
-        connection.execute_batch(
-            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; \
-             PRAGMA journal_size_limit = 4000000",
-        )?;
+        connection.execute_batch(&format!(
+            "{first}PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; \
+             PRAGMA journal_size_limit = 4000000"
+        ))?;
         connection.set_prepared_statement_cache_capacity(200);
         Ok(connection)
+    }
+
+    /// Whether the disk takes the small file again.
+    fn has_room(&self) -> bool {
+        let probe = named(&self.path, ".room");
+        let fits = fs::write(&probe, [1; 1 << 16]).is_ok();
+        let _ = fs::remove_file(probe);
+        fits
+    }
+
+    /// A panic in another command left the connection as it was, so it can still be used.
+    fn kept(&self) -> MutexGuard<'_, Option<Open>> {
+        self.connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn with<T>(
         &self,
         work: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
     ) -> rusqlite::Result<T> {
-        // A panic in another command left the connection as it was, so it can still be used.
-        let mut kept = self
-            .connection
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match &mut *kept {
-            Some(connection) => work(connection),
-            empty => work(empty.insert(self.open()?)),
+        let mut kept = self.kept();
+        // Only the first connection moves a database, and closes it for that.
+        let is_behind = |open: &Open| !self.may_be_alone && open.moves != MOVES.load(Relaxed);
+        if kept.as_ref().is_some_and(is_behind) {
+            *kept = None;
         }
+        match &mut *kept {
+            Some(open) => work(&mut open.connection),
+            empty => work(&mut empty.insert(self.open()?).connection),
+        }
+    }
+
+    /// Moves a damaged database out of the way and says where it is. The next question begins a new one.
+    fn move_aside(&self) -> io::Result<PathBuf> {
+        let mut kept = self.kept();
+        *kept = None;
+        let place = |number: usize| {
+            self.path
+                .with_file_name(format!("flugpost-damaged-{number}.db"))
+        };
+        let mut number = 1;
+        while place(number).exists() {
+            number += 1;
+        }
+        // The app ended in the moment after it was moved.
+        if number > 1 && !self.path.exists() {
+            return Ok(place(number - 1));
+        }
+        let goal = place(number);
+        // What was stored last may only be in the first of these. The database itself goes last, so that all of them
+        // arrive when this is done again.
+        for end in ["-wal", "-shm"] {
+            let _ = fs::rename(named(&self.path, end), named(&goal, end));
+        }
+        fs::rename(&self.path, &goal)?;
+        MOVES.fetch_add(1, Relaxed);
+        Ok(goal)
     }
 
     /// Answers several queries together. One that is wrong, such as a search with a mistake, leaves the others alone.
@@ -87,6 +178,10 @@ impl Db {
     }
 
     pub fn batch(&self, statements: Vec<Statement>) -> rusqlite::Result<()> {
+        let is_alone = self.kept().as_ref().is_some_and(|open| open.is_alone);
+        if is_alone && self.has_room() {
+            *self.kept() = None;
+        }
         self.with(|connection| {
             let transaction = connection.transaction()?;
             for Statement { sql, params } in statements {
@@ -97,6 +192,13 @@ impl Db {
             transaction.commit()
         })
     }
+}
+
+/// SQLite puts such an end behind the whole name.
+fn named(path: &Path, end: &str) -> PathBuf {
+    let mut name = OsString::from(path);
+    name.push(end);
+    name.into()
 }
 
 fn to_sql(value: Value) -> Sql {
@@ -131,6 +233,12 @@ pub fn db_batch(db: State<'_, Db>, statements: Vec<Statement>) -> Answer<()> {
     db.batch(statements).map_err(|error| error.to_string())
 }
 
+/// Only for a person who has asked for it, see rescue.ts.
+#[tauri::command(async)]
+pub fn db_aside(db: State<'_, Db>) -> Answer<PathBuf> {
+    db.move_aside().map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -161,6 +269,34 @@ mod tests {
             json!(rows),
             json!([{ "n": 1_798_056_783_981_i64, "r": 0.5, "t": "ä", "empty": null }])
         );
+    }
+
+    #[test]
+    fn moves_a_damaged_database_aside_and_begins_a_new_one() {
+        let folder = std::env::temp_dir().join(format!("flugpost-aside-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("flugpost.db");
+        let (db, second) = (Db::new(&path), Db::beside(&path));
+        let run = |sql: &str| {
+            vec![Statement {
+                sql: sql.into(),
+                params: vec![],
+            }]
+        };
+        db.batch(run("CREATE TABLE a (n INTEGER)")).unwrap();
+        second.batch(run("INSERT INTO a VALUES (1)")).unwrap();
+        let goal = db.move_aside().unwrap();
+        assert_eq!(goal, folder.join("flugpost-damaged-1.db"));
+        // Again, as if the app had ended before it knew.
+        assert_eq!(db.move_aside().unwrap(), goal);
+        second.batch(run("CREATE TABLE b (n INTEGER)")).unwrap();
+        assert!(db.all("SELECT * FROM b", vec![]).unwrap().is_empty());
+        let next = folder.join("flugpost-damaged-2.db");
+        assert_eq!(db.move_aside().unwrap(), next);
+        let old = Db::new(&goal);
+        assert_eq!(old.all("SELECT * FROM a", vec![]).unwrap().len(), 1);
+        drop(old);
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

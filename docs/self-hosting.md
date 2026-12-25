@@ -115,6 +115,8 @@ The backup is checked before anything changes, and the database from before stay
 
 Apps that sync with the server notice this by themselves and bring back what they had sent or received since the backup. What only the server knew is gone. A device that was connected after the backup has to connect again.
 
+When the database is damaged, the server does not start and says so in its log. Bring back the last backup in the same way. When the disk is full, everybody can go on reading, and a line on Home says that nothing new is kept. As soon as there is room, it goes on by itself.
+
 Each person can also export everything of theirs under Settings, Import and export.
 
 An update:

@@ -20,6 +20,7 @@ import { personalCommands } from './commands/personal.ts'
 import { pluginCommandsOf } from './commands/plugins.ts'
 import { savingCommands } from './commands/saving.ts'
 import { statisticsCommands } from './commands/statistics.ts'
+import { storageCommands } from './commands/storage.ts'
 import { summaryCommands } from './commands/summaries.ts'
 import { syncCommands } from './commands/sync.ts'
 import { wholeCommands } from './commands/whole.ts'
@@ -46,6 +47,7 @@ import { announceNews } from './notices.ts'
 import { lookForNetwork } from './online.ts'
 import { prune } from './prune.ts'
 import { refreshDue } from './refresh.ts'
+import { watchRoom } from './room.ts'
 import { migrate } from './schema.ts'
 import { readTrouble, saveValue, type Trouble, troubleKey, troubleOf } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
@@ -72,6 +74,7 @@ export const commands = {
   ...chatCommandsOf(registry),
   ...syncCommands,
   ...accountCommands,
+  ...storageCommands,
   ...pluginCommandsOf(registry),
   ...extraCommandsOf(registry),
 }
@@ -108,12 +111,12 @@ interface Caller {
 export type Engine = Awaited<ReturnType<typeof createEngine>>
 
 export async function createEngine({ db, http, host, now = Date.now }: EngineOptions) {
-  await migrate(db)
+  const isNew = await migrate(db)
   const listeners = new Set<(event: EngineEvent) => void>()
   const emit = (event: EngineEvent) => {
     for (const listener of listeners) listener(event)
   }
-  const system: System = { db, http, host, now, emit }
+  const system: System = { ...watchRoom(db, now, emit), http, host, now, emit }
   const unasked: System = { ...system, isUnasked: true }
 
   function subscribe(listener: (event: EngineEvent) => void) {
@@ -248,6 +251,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
 
   return {
     system,
+    isNew,
     call,
     /** Called on a timer by the host, about once a minute. Returns the number of new articles. */
     tick: withPauses(system, (isShort) => (isShort ? workShortly() : work())),
@@ -306,18 +310,22 @@ const minute = 60_000
  * What goes wrong in a round is noted, so the round itself only fails when nothing can be stored: on a full disk, or
  * after the last row that Cloudflare writes on a day. Every minute it would then ask the same websites and send the same
  * messages again, because nobody remembers that it did. So the next rounds come later and later, up to an hour, and
- * first try to store something. Cloudflare forgets this between two rounds, so there each one begins with that.
+ * first try to store something. Cloudflare forgets this between two rounds, so there each one begins with that. As soon
+ * as the disk has room again, the next round comes at once.
  */
 function withPauses(system: System, round: (isShort: boolean) => Promise<number>) {
   let failures = 0
   let restsUntil = 0
+  let wasFull = false
   return async (isShort = false): Promise<number> => {
     const time = system.now()
     // A later time is from a clock that was ahead for a while.
-    if (time < restsUntil && restsUntil <= time + 60 * minute) return 0
+    const isFree = wasFull && !system.room.stop()
+    if (time < restsUntil && restsUntil <= time + 60 * minute && !isFree) return 0
     // Several rounds wait for the same slow website. When they fail together, that counts once.
     const before = failures
     try {
+      if (before > 0) await system.room.tryAgain()
       if (before > 0 || system.host.visitsAtOnce)
         await saveValue({ ...system, userId: 'server' }, troubleKey('round'), null)
       const added = await round(isShort)
@@ -325,6 +333,7 @@ function withPauses(system: System, round: (isShort: boolean) => Promise<number>
       return added
     } catch (error) {
       failures = Math.max(failures, before + 1)
+      wasFull = system.room.stop()?.kind === 'full'
       restsUntil = system.now() + Math.min(60, 2 ** failures) * minute
       throw error
     }

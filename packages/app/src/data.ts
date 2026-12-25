@@ -86,6 +86,7 @@ const readsFrom: Partial<Record<CommandName | 'head', Topic[]>> = {
   'mail.list': ['connections'],
   'discover.browse': ['feeds'],
   'stats.reading': ['articles', 'feeds', 'rules'],
+  'storage.state': ['storage'],
 }
 
 /**
@@ -241,13 +242,17 @@ export function prepareData<Name extends CommandName>(
     : undefined
 }
 
-/** Runs a command and says what went wrong. `wait` tells what is going on, where no button shows that it takes a while. */
+/**
+ * Runs a command and says what went wrong. `wait` tells what is going on, where no button shows that it takes a while.
+ * What the app does by itself is not worth a message when nothing can be stored. Home says that once.
+ */
 export function useRun() {
   const client = useClient()
   return async <Name extends CommandName>(
     name: Name,
     input: Input<Name>,
     wait?: string,
+    isByItself = false,
   ): Promise<Output<Name> | false> => {
     try {
       const work = client.call(name, input)
@@ -255,6 +260,7 @@ export function useRun() {
       settle(name)
       return result
     } catch (error) {
+      if (isByItself && storageTrouble(error)) return false
       play('error')
       // Only the settings of AI help, such as when there is none or its limit is reached.
       const place = pathOf({ view: 'settings', id: 'ai' })
@@ -271,24 +277,14 @@ export function useRun() {
   }
 }
 
-/** Nobody can reach the file on a phone, but its system can throw it away. */
-const damaged: Record<string, string> = {
-  android:
-    'Your data on this phone is damaged. To start again, clear the storage of Flugpost in the settings of Android. That deletes everything here, and only an export or another device that syncs can bring it back.',
-  iphone:
-    'Your data on this phone is damaged. To start again, delete the app and install it again. That deletes everything here, and only an export or another device that syncs can bring it back.',
-}
-
 /** What is wrong with the file that has everything in it, in words that help. */
-export function storageProblem(error: unknown): string | undefined {
+function storageProblem(error: unknown): string | undefined {
   const trouble = storageTrouble(error)
   if (trouble === 'full') return t('This device is full. Free some space and try again.')
   if (trouble === 'closed') return t('Flugpost may not write to the folder of its data.')
-  if (trouble !== 'damaged') return undefined
-  return t(
-    damaged[document.documentElement.dataset.shell ?? ''] ??
-      'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
-  )
+  // Home and the page that did not load lead to Rescue.tsx.
+  if (trouble === 'damaged') return t('Some of your data on this device is damaged.')
+  return undefined
 }
 
 export function messageOf(error: unknown): string {
@@ -435,37 +431,42 @@ export const keepStill = () => isGrowing.set(false)
 
 export function useMarks() {
   const run = useRun()
-  const save = async (input: Input<'articles.mark'>) => {
+  const save = async (input: Input<'articles.mark'>, isByItself?: boolean) => {
     keepStill()
     marking.add(input)
-    const answer = await run('articles.mark', input)
+    const answer = await run('articles.mark', input, undefined, isByItself)
     marking.delete(input)
     if (answer !== false) marked = [...marked.slice(-9), { input, at: Date.now() }]
     return answer
   }
-  /** Says whether it has worked. */
-  const read = async (ids: string[], read = true): Promise<boolean> => {
+  /** Says whether it has worked. `isByItself` is for articles that someone has only opened or passed. */
+  const read = async (ids: string[], read = true, isByItself = false): Promise<boolean> => {
     patchArticles(ids, { read })
     // One request takes 500 articles. A whole month of news can be more.
     for (let at = 0; at < ids.length; at += 500) {
       const part = ids.slice(at, at + 500)
-      if ((await save({ ids: part, read })) !== false) continue
+      if ((await save({ ids: part, read }, isByItself)) !== false) continue
       patchArticles(ids.slice(at), { read: !read })
       return false
     }
     return true
   }
   /** A story that several outlets report on is read once, not once for each of them. */
-  const readStories = (list: Pick<ArticleRow, 'id' | 'others'>[], isRead = true) =>
+  const readStories = (
+    list: Pick<ArticleRow, 'id' | 'others'>[],
+    isRead = true,
+    isByItself = false,
+  ) =>
     read(
       list.flatMap(({ id, others }) => [id, ...others.map((other) => other.id)]),
       isRead,
+      isByItself,
     )
   return {
     read,
     readStories,
-    readStory: (story: Pick<ArticleRow, 'id' | 'others'>, isRead = true) =>
-      readStories([story], isRead),
+    readStory: (story: Pick<ArticleRow, 'id' | 'others'>, isRead = true, isByItself = false) =>
+      readStories([story], isRead, isByItself),
     async bookmark(id: string, bookmarked: boolean) {
       const of = `bookmark ${id}`
       // That it was removed a moment ago is over.

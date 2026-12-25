@@ -25,6 +25,7 @@ import { streamSSE } from 'hono/streaming'
 import type { Hubs } from './hubs.ts'
 import { createLimit, visitorOf } from './limit.ts'
 import { answerMcp } from './mcp.ts'
+import { answerStop } from './stopped.ts'
 
 export interface AppOptions {
   engine: Engine
@@ -236,7 +237,7 @@ export function createApp(options: AppOptions) {
   app.onError((error, c) => {
     if (error instanceof UserError) return c.json({ error: error.message }, error.status as 400)
     console.error('Flugpost:', error)
-    return c.json({ error: 'The server had a problem.' }, 500)
+    return answerStop(error, system.now()) ?? c.json({ error: 'The server had a problem.' }, 500)
   })
 
   app.use(async (c, next) => {

@@ -68,7 +68,7 @@ export async function setup(
   pages: Record<string, string> = {},
   host: Partial<Host> = {},
   service?: (...request: Parameters<Http>) => ReturnType<Http> | undefined,
-  db = openNodeDb(':memory:'),
+  db: Db = openNodeDb(':memory:'),
 ) {
   let now = start
   const requests: { url: string; body?: string; isGlance?: true }[] = []

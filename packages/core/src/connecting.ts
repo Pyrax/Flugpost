@@ -3,7 +3,7 @@ import { clouds, registrationOf, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Invitation } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
-import { exchange, keepProgress, noServer } from './exchange.ts'
+import { exchange, keepProgress } from './exchange.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { isHeldUp, isWebPage, signInFirst } from './online.ts'
 import {
@@ -18,6 +18,7 @@ import {
   whoAnswers,
   writePlace,
 } from './places.ts'
+import { noServer, refusal } from './server.ts'
 import { readValue, saveValue } from './settings.ts'
 import { inTurn } from './turns.ts'
 
@@ -111,7 +112,7 @@ async function keyFor(
   if (response.ok && isWebPage(response.text))
     throw new UserError((await isHeldUp(context, url)) ? signInFirst : noServer(url))
   const { key } = (response.ok ? JSON.parse(response.text) : {}) as { key?: string }
-  if (!key) throw new UserError(`The server answered with error ${response.status}.`)
+  if (!key) throw refusal(response, context.now())
   return key
 }
 
@@ -147,10 +148,11 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
   await inTurn(context, 'due', async () => {
     const place = await readPlace(context)
     if (!place) return
-    const { at = 0, signedOut, refusals } = (await readStatus(context)) ?? {}
+    const { at = 0, signedOut, refusals, limitedUntil = 0 } = (await readStatus(context)) ?? {}
     const isRefused = signedOut || refusals
+    const isLimited = context.now() < limitedUntil
     // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
-    const every = isRefused ? day : pause
+    const every = isRefused ? day : isLimited ? 60 * minute : pause
     // A time that lies ahead is from a clock that was wrong for a moment.
     if (Math.abs(context.now() - at) >= every) return syncNow(context, false)
     const met = isRefused && (await meet(context, place, pause, refusals))

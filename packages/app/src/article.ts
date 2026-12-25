@@ -28,7 +28,7 @@ export function useReadOnOpen(id: string) {
     queries
       .ensureQueryData(queryOf(client, 'articles.get', { id }))
       .then((article) => {
-        if (!article.read) void marks.readStory(article)
+        if (!article.read) void marks.readStory(article, true, true)
       })
       .catch(() => {})
   }, [id])
