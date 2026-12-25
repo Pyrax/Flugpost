@@ -296,7 +296,8 @@ export function useOpml(
   return {
     async load() {
       const opml = await pick()
-      if (!opml) return
+      // An empty file has a message too.
+      if (opml === undefined) return
       // What was wrong with the file before is over.
       toasts.set((list) => list.filter(({ tone }) => tone !== 'error'))
       const data = readExport(opml)
