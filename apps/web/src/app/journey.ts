@@ -1,6 +1,6 @@
 import { useClient, useData } from '@flugpost/app/data'
 import { forgetTimes } from '@flugpost/app/language'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRoute } from './router.ts'
 import { followTimeZone, zoneHere } from './zone.ts'
 
@@ -25,6 +25,7 @@ export function useTimeZone(): string {
   const { data: settings } = useData('settings.get')
   const known = settings?.timeZone
   const [drawn, setDrawn] = useState(zoneHere)
+  const last = useRef(drawn)
   useEffect(() => {
     if (!known) return
     const look = () => document.hidden || void followTimeZone(client).catch(() => {})
@@ -35,10 +36,11 @@ export function useTimeZone(): string {
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page may no longer be in use
   useEffect(() => {
     const look = () => {
+      if (document.hidden) return
       const here = zoneHere()
-      if (document.hidden || here === drawn) return
-      forgetTimes()
-      if (!isInUse()) setDrawn(here)
+      if (here !== last.current) forgetTimes()
+      last.current = here
+      if (here !== drawn && !isInUse()) setDrawn(here)
     }
     look()
     document.addEventListener('visibilitychange', look)
