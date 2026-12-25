@@ -121,7 +121,7 @@ export function scheduleLine(
   if (!next)
     return t(
       {
-        every: 'None write themselves.',
+        every: 'None come by themselves.',
         day: 'Daily ones are off.',
         week: 'Weekly ones are off.',
         month: 'Monthly ones are off.',
