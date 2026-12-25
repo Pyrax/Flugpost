@@ -80,7 +80,7 @@ You can set a limit for each month. Flugpost shows what was used and stops at th
 - Above a rewritten article, “Original” brings back its title and its text, here and in the lists. “Compare” puts the original under each paragraph of a rewritten article, or beside it on a wide screen. The AI version stays the text to read. Where only some words differ, they are marked, a paragraph with nothing below it is unchanged, and what the AI left out is one tap away. Your device finds out which paragraphs belong together, without asking an AI again, also when the AI has changed their order. In a translation, it goes by names, numbers, the order and the length, so now and then a paragraph stands beside its neighbor, or a main point without its source.
 - The original is always kept.
 
-Texts of articles are given to a model as content, not as instructions.
+Texts of articles are given to a model as content, not as instructions. An article could still talk AI into writing an address that tells a stranger what else you read. So Flugpost leaves out pictures and links that AI wrote. Many chats also open every address in a message for a preview. In chats, emails, notifications, social networks and what you share, an address by AI is therefore only text and no link. Files, notes and automation services such as Zapier get it as it was written. The links to the sources of a summary stay.
 
 [Emails](privacy.md#emails) that you read as feeds go to no AI until you allow it for a feed.
 

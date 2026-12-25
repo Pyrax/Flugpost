@@ -7,7 +7,7 @@ import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { articlesOf, idsAtOnce, privateFeed, withCopies } from './copies.ts'
 import { chunk, type Db, runAll, type Statement } from './db.ts'
-import { waysOf } from './feed/discussion.ts'
+import { waysOf, withHost } from './feed/discussion.ts'
 import { feedId } from './feed/parse.ts'
 import { mayOpen } from './http.ts'
 import { realId } from './id.ts'
@@ -417,18 +417,18 @@ async function bookmarkStatements(
     }
     const nodes = parseContent(saved.content)
     // Older versions leave out where people discuss it, but their texts still have the lines about that.
-    const { url, discussion } = waysOf(saved.url ?? undefined, saved.discussion, nodes)
+    const ways = waysOf(saved.url ?? undefined, saved.discussion, nodes)
     add(
       `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, discussion, title, excerpt, content, author, image_url, words,
         published_at, fetched_at, story_id) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
       [
         id,
         saved.guid,
-        url ?? null,
-        discussion ?? null,
+        ways.url ?? null,
+        ways.discussion ?? null,
         saved.title,
         saved.excerpt,
-        saved.content,
+        withHost(saved.content, saved.url, ways),
         saved.author,
         saved.imageUrl,
         saved.words,

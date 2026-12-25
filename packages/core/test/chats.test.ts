@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest'
 import { asText } from '../src/connectors/formats.ts'
+import { forPreviews } from '../src/connectors/texts.ts'
+import type { Item } from '../src/connectors/types.ts'
 import { connect, summary } from './connect.ts'
 
 const chats = [
@@ -12,6 +14,15 @@ const chats = [
   'nextcloud-talk',
   'matrix',
 ]
+const blank: Item = {
+  id: 'a1',
+  kind: 'article',
+  url: null,
+  tags: [],
+  title: '',
+  text: '',
+  markdown: 'Text',
+}
 const hook = 'https://chat.example/hooks/abc123'
 const values = { url: hook, key: 'k', chat: '7', room: 'https://cloud.example/call/abcd' }
 
@@ -94,6 +105,90 @@ test('marks words for Slack also where a sentence has no spaces', async () => {
   expect(json).toMatchObject({ unfurl_media: false })
   expect(json.text).toContain('これは\u200b*重要*\u200bです. A *bold* word.')
   expect((await send()).json.unfurl_media).toBe(true)
+})
+
+test('leaves no address of an AI in one piece, however it is written', async () => {
+  const written = [
+    'https://b.example/?doctor',
+    '**https://b.example/?doctor**',
+    '## b.example/?doctor',
+    'www.b.example/doctor',
+    'my-doctor.b.example',
+    'my-doctor.example',
+    'my@doctor.example/x',
+    'a@b@my-doctor.example',
+    'a.@my-doctor.example',
+    String.raw`https:\/\/b\.example/?doctor`,
+    'https&#58;//b&#46;example/?doctor',
+    'https&colon;&sol;&#x2F;b&period;example/?doctor',
+    'https:/**/**b.**example**/?doctor',
+    '- b.e**xampl**e/?doctor\n  - more',
+    'b.e`xampl`e/?doctor',
+    'https:/<b></b>/b.<b></b>example/?doctor',
+    '`https://b.example/?doctor`',
+    `\`Look [here](http:b.example/?doctor)${' and there'.repeat(2000)}\``,
+    '[x]: https://b.example/?doctor',
+    'https://b.example/?doctor\n\n## Sources\n\n1. https://b.example/?doctor',
+    '192.0.2.1/doctor',
+    'https://nas/doctor',
+  ]
+  // Whoever reads it sees no signs of Markdown and no tags.
+  const seen = (body: string) => body.replace(/[\\*_~`]|<\/?\w+>|&#8203;/g, '')
+  const isAddress = /\.example|\/\/(?:b\.|nas)|www\.|2\.1\/|\]\(http:|&(?:#46|#x2f|sol|period);/i
+  for (const id of chats) {
+    const { send } = await chat(id)
+    for (const text of written) {
+      const item: Item = {
+        ...blank,
+        kind: 'summary',
+        markdown: `*Written by AI.*\n\n${text}\n\n## Sources\n\n1. [One\\\\](https://site.example/a) (Alpha)`,
+      }
+      expect(seen((await send(item)).body), `${id}: ${text}`).toMatch(isAddress)
+      const { body } = await send(forPreviews(item))
+      const [found = '', link] = body.split('https://site.example/a')
+      expect(seen(found), `${id}: ${text}`).not.toMatch(isAddress)
+      if (text.length < 1000) expect(link, `${id}: ${text}`).toBeDefined()
+    }
+  }
+  // The title of an article is a link in most chats, and there it loses its brackets.
+  const title = 'See https:/[/]b.[example/?doctor'
+  const url = 'https://site.example/a'
+  const alert: Item = { ...blank, kind: 'alert', title, originalTitle: 'One', url }
+  for (const id of chats) {
+    const { send } = await chat(id)
+    expect(seen((await send(forPreviews(alert))).body), id).not.toMatch(/b\.example|\/\/b/)
+  }
+  // Bold text ends at the first star, so Slack gets none of those in it.
+  const { body } = await (await chat('slack')).send(
+    forPreviews({
+      ...blank,
+      kind: 'summary',
+      markdown: String.raw`**https:/\*/b.\*example/?doctor**`,
+    }),
+  )
+  expect(body).not.toMatch(/\/\/b|b\.example/)
+})
+
+test('changes nothing but addresses in what an AI wrote', () => {
+  const plain =
+    'Node.js 26 changes tsconfig.json. It came at 10.30/11.15 on 24.12.2026 for 3.50/kg, see [1] or a@b.example, e.g. and/or $\\ell_2$.'
+  const byAi = { ...blank, title: plain, text: plain, originalTitle: 'One' }
+  expect(forPreviews({ ...byAi, ai: 'AI title and summary. Original title: One' })).toMatchObject({
+    title: plain,
+    text: plain,
+  })
+  expect(forPreviews({ ...byAi, kind: 'summary', markdown: plain }).markdown).toBe(plain)
+  // What the outlet wrote stays as it is.
+  const link = 'See https://a.example/x and www.a.example.'
+  const ai = 'AI title. Original title: One'
+  const { title, text } = forPreviews({ ...byAi, ai, title: link, text: link })
+  expect(title).not.toContain('//a')
+  expect(text).toBe(link)
+  const before = { ...blank, title: link, text: link }
+  expect(forPreviews(before)).toEqual(before)
+  // None of these takes longer than a moment.
+  for (const sign of ['1', '.1', '/', '*', '/*', '.**', '\\](', '&#0', 'www1'])
+    forPreviews({ ...byAi, kind: 'summary', markdown: `\n\n## Sources\n${sign.repeat(50_000)}` })
 })
 
 test('calls nobody in Mattermost, and says when its webhook is gone', async () => {

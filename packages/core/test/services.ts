@@ -357,7 +357,8 @@ export const createClouds: Record<CloudKind, () => Service> = {
 /** Writes its answers like Nextcloud, with the prefix d, or like Apache, with D and lp1. */
 export function createWebdav(prefix = 'd'): Service {
   return service(/^https:\/\/cloud\.example\//, (self) => ({ url, method, headers, body }) => {
-    if (headers.Authorization !== `Basic ${btoa(`ada:${self.password}`)}`) return { status: 401 }
+    if (headers.Authorization !== `Basic ${btoa(`ada:${self.password}`)}`)
+      return { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="Cloud"' } }
     if (self.trouble && method === (self.trouble.method ?? method)) return self.trouble
     const path = new URL(url).pathname
     if (path === '/') return { text: '<!doctype html><title>Welcome</title>' }

@@ -31,11 +31,12 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSingle } from '../app/platform.ts'
 import { cameBack, goBack, leadTo, navigate, pathOf } from '../app/router.ts'
 import { canShare, useFiles } from '../reading/actions.ts'
 import { AiText } from '../reading/Content.tsx'
+import { useSameLine } from '../reading/open.tsx'
 import {
   Button,
   Dialog,
@@ -193,6 +194,8 @@ function SummaryView({ id }: { id: string }) {
   const { data: summary, error } = useData('summaries.get', { id })
   const { data: settings } = useData('settings.get')
   const [dialog, confirm] = useConfirm()
+  const scroller = useRef<HTMLDivElement>(null)
+  useSameLine(() => scroller.current, undefined, Boolean(summary) && !error)
   // Whoever reads one of its articles goes on with the next one of them.
   useEffect(() => {
     if (!summary) return
@@ -279,7 +282,7 @@ function SummaryView({ id }: { id: string }) {
           />
         </div>
       </div>
-      <div className="pane-scroll reader">
+      <div ref={scroller} className="pane-scroll reader">
         <article className="reader-body">
           <div className="reader-text">
             <h1 className="reader-title head" lang={guessLanguage(summary.content)}>

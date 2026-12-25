@@ -166,7 +166,8 @@ export async function summaryItem(
   const summary = await getSummary(context, id)
   if (context.isForOthers) await assertAllOpen(context, summary.sources)
   const { title, topic, kind } = summary
-  const content = summary.model ? withoutAddresses(summary.content) : summary.content
+  // One without a model is a list of titles, and those can be by an AI as well.
+  const content = withoutAddresses(summary.content)
   const day = isoDay(summary.endsAt, timeZone)
   const tags = tagsOf(markdown.tags, ['summary'])
   const front = frontMatter({

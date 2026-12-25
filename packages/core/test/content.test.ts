@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { quiet } from '../src/connectors/texts.ts'
+import { withoutEndless } from '../src/content/endless.ts'
 import { extractArticle } from '../src/content/extract.ts'
 import { toHtml } from '../src/content/html.ts'
 import { firstLine, withoutElements } from '../src/content/markdown.ts'
@@ -286,10 +287,42 @@ test('reads what was made to keep the app busy at once', () => {
   expect(continueTeaser(parseContent(line), accents).rest).toHaveLength(1)
   // An AI that gets stuck repeats itself until its answer is full.
   expect(toText(fromMarkdown(`${'- '.repeat(5000)}so`))).toMatch(/^- .* so$/)
+  // Each list looked through all those in it to find out where the line below belongs.
+  for (const signs of ['- ', '* - ', '> - ', '12. '])
+    expect(toText(fromMarkdown(`${signs.repeat(5000)}so\nThe end.`))).toMatch(/ so The end\.$/)
+  expect(toHtml(fromMarkdown('- '.repeat(5000)))).toBe('<hr>')
+  for (const signs of ['- ', '1. ', '**a **a x', '：-'])
+    expect(toText(fromMarkdown(withoutEndless(`- ${signs.repeat(100_000)}\n\nThe end.`)))).toMatch(
+      /The end\.$/,
+    )
   // A pattern once tried every way to cut the number into pieces, and the app stood still for minutes or for good.
   const title = 'v2.0.0-dev20261225abcdef0123456789 for testers'
   const feed = `<rss version="2.0"><channel><title>Rocket</title><item><title>${title}</title></item></channel></rss>`
   expect(parseFeed(feed, 'https://a.example/feed').articles[0]?.title).toBe(title)
+})
+
+test('keeps only the beginning of an endless row of the same signs', () => {
+  // Nobody misses anything in a long line, a table without words, or a text that says the same again later.
+  const words = Array.from({ length: 900 }, (_, index) => `Word ${index} `).join('')
+  for (const text of ['-'.repeat(2000), `|${' --- |'.repeat(300)}`, words, `${words}\n${words}`])
+    expect(withoutEndless(text)).toBe(text)
+  // The signs that repeat stay whole, and so does what stands around them.
+  const said = `One. ${'😀😁 '.repeat(5000)}😀 Two. ${'| a |\n'.repeat(5000)}Three.`
+  const short = `One. ${'😀😁 '.repeat(400)}😀 Two. ${'| a |\n'.repeat(334)}Three.`
+  expect(withoutEndless(said)).toBe(short)
+  // These two emoji end alike, and in JSON an odd backslash would take the end of the text away.
+  expect(withoutEndless(`🤥${'🔥'.repeat(5000)}`)).toBe(`🤥${'🔥'.repeat(1000)}`)
+  for (const count of [3000, 3001]) {
+    const json = JSON.stringify([`${'\\'.repeat(count)}" and on`])
+    expect(JSON.parse(withoutEndless(json))[0]).toMatch(/^\\{1000,1001}" and on$/)
+  }
+  // While it is written, nothing goes away again.
+  let before = ''
+  for (let length = 0; length <= said.length; length += 97) {
+    const now = withoutEndless(said.slice(0, length))
+    expect(now.startsWith(before) && short.startsWith(now)).toBe(true)
+    before = now
+  }
 })
 
 test('gives articles back as harmless HTML that still says the same', () => {
