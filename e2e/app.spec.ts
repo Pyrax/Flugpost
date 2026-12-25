@@ -318,6 +318,17 @@ test.describe('with a finger', () => {
     await page.goBack()
     await expect(page.locator('.chat-panel')).toBeHidden()
     await expect(page.locator('.main')).toHaveCSS('content-visibility', 'visible')
+    // The card above the chat leads to the same line, and not to another copy of the article.
+    const reader = page.locator('.reader')
+    await reader.evaluate((box) => box.scrollTo(0, 150))
+    await page.getByRole('button', { name: 'Ask the assistant' }).tap()
+    await page
+      .locator('.chat-panel')
+      .getByRole('link', { name: /^About/ })
+      .tap()
+    await expect(page.locator('.chat-panel')).toBeHidden()
+    await expect(page.locator('.main')).toHaveCSS('content-visibility', 'visible')
+    expect(await reader.evaluate((box) => box.scrollTop)).toBe(150)
   })
 
   test('beside a page on a phone, links leave the assistant alone and the back button closes it last', async ({

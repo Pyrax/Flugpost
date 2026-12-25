@@ -1,7 +1,7 @@
 import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 import { visitGap } from '@flugpost/core'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { smooth } from './platform.ts'
+import { isNarrow, smooth } from './platform.ts'
 
 export { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 
@@ -120,6 +120,8 @@ addEventListener('click', (event) => {
   const link = target instanceof Element && target.closest('a')
   if (!link || link.getAttribute('href') !== pathOf(current)) return
   if (!ctrlKey && !metaKey && !shiftKey) event.preventDefault()
+  // On a phone, the assistant closes with this link, and what someone was reading is behind it.
+  if (isNarrow() && link.closest('.chat-panel')) return
   for (const box of document.querySelectorAll('.home, .page, .pane-scroll')) {
     if (box.contains(link) || !box.checkVisibility()) continue
     // From far below, only the end of the way is a movement, or it would take more than a second.
