@@ -56,7 +56,7 @@ export const themes: Theme[] = [
       accent: '#1C62B8',
       onAccent: '#FFFFFF',
       ai: '#0B6B77',
-      alert: '#C0392B',
+      alert: '#B43628',
       alertFill: '#FCE9E6',
       onAlertFill: '#8E241A',
       onScene: '#FFFFFF',

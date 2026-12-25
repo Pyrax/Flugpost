@@ -1,5 +1,5 @@
 import { t } from '@flugpost/app/language'
-import { dismiss, keepToast, leaveIn, toasts, undoLast } from '@flugpost/app/toast'
+import { dismiss, freeToast, holdToast, toasts, undoLast } from '@flugpost/app/toast'
 import { TriangleAlert } from 'lucide-react'
 import { type CSSProperties, useEffect, useLayoutEffect, useRef } from 'react'
 import { pageBox } from '../app/scroll.ts'
@@ -27,9 +27,9 @@ export function Toasts() {
       say(latest.current.at(-1)?.text ?? '')
     heard.current = Math.max(heard.current, newest)
     // All of their animations start again with that, so those of older messages go on from where they were.
-    latest.current.forEach(({ at }, index) => {
+    latest.current.forEach(({ at, held }, index) => {
       for (const animation of popover.children[index]?.getAnimations({ subtree: true }) ?? [])
-        animation.currentTime = Date.now() - at
+        animation.currentTime = (held?.since ?? Date.now()) - at
     })
   }, [newest])
   // An open window or menu blocks every click beside it. A click on a message above it would only close it.
@@ -56,18 +56,18 @@ export function Toasts() {
   }
   return (
     <div ref={box} popover="manual" className="toasts" role="status">
-      {list.map(({ id, text, tone, undo, action, stay, isLeaving }) => (
+      {list.map(({ id, text, tone, undo, action, stay, held, isLeaving }) => (
         <div
           key={id}
           className="toast"
           data-tone={tone}
           data-runs={Boolean(undo || action)}
+          data-held={Boolean(held)}
           data-leaving={isLeaving}
           style={{ '--stay': `${stay}ms` } as CSSProperties}
-          onPointerEnter={({ pointerType }) => pointerType === 'mouse' && keepToast(id)}
-          onPointerLeave={({ pointerType }) =>
-            pointerType === 'mouse' && tone !== 'busy' && leaveIn(id, 2500)
-          }
+          // A finger enters when it touches the message, and leaves when it is lifted.
+          onPointerEnter={() => holdToast(id, 'pointer')}
+          onPointerLeave={() => freeToast(id, 'pointer')}
         >
           <span className="toast-mark" aria-hidden="true">
             {tone === 'busy' && <Spinner />}
@@ -81,9 +81,9 @@ export function Toasts() {
                 className="toast-button"
                 onFocus={({ relatedTarget }) => {
                   if (!box.current?.contains(relatedTarget)) before.current = relatedTarget
-                  keepToast(id)
+                  holdToast(id, 'focus')
                 }}
-                onBlur={() => tone !== 'busy' && leaveIn(id, 2500)}
+                onBlur={() => freeToast(id, 'focus')}
                 onClick={({ currentTarget }) => {
                   if (document.activeElement === currentTarget) giveBack()
                   if (undo) undoLast(id)

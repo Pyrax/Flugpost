@@ -34,7 +34,7 @@ export function SpeechBar() {
         </span>
       </a>
       <div className="flex">
-        <IconButton label={t('Back')} onClick={() => skip(-1)}>
+        <IconButton label={t('Back a few sentences')} onClick={() => skip(-1)}>
           <SkipBack className="size-[1.1rem]" />
         </IconButton>
         <IconButton
@@ -44,7 +44,7 @@ export function SpeechBar() {
         >
           {now.isPaused ? <Play className="size-5" /> : <Pause className="size-5" />}
         </IconButton>
-        <IconButton label={t('Forward')} onClick={() => skip(1)}>
+        <IconButton label={t('Forward a few sentences')} onClick={() => skip(1)}>
           <SkipForward className="size-[1.1rem]" />
         </IconButton>
         <Menu

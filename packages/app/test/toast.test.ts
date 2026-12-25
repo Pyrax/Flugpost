@@ -1,7 +1,16 @@
 import { UserError } from '@flugpost/core'
 import { afterEach, expect, it, vi } from 'vitest'
 import { messageOf } from '../src/data.ts'
-import { during, settle, toast, toasts, undoLast } from '../src/toast.ts'
+import {
+  during,
+  freeToast,
+  giveTime,
+  holdToast,
+  settle,
+  toast,
+  toasts,
+  undoLast,
+} from '../src/toast.ts'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -63,6 +72,56 @@ it('takes back the last change also after its message has left, but only once an
   await vi.advanceTimersByTimeAsync(6 * 60_000)
   expect(undoLast()).toBe(false)
   expect(undo).toHaveBeenCalledTimes(1)
+})
+
+it('gives people as much time as they have asked their phone for, and never less than usual', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('document', { hidden: false })
+  const undo = () => {}
+  toast('Usual', { undo })
+  await vi.advanceTimersByTimeAsync(7900)
+  expect(texts()).toEqual(['Usual'])
+  await vi.advanceTimersByTimeAsync(200)
+  expect(texts()).toEqual([])
+
+  giveTime(5000, 30_000)
+  toast('With a button', { undo })
+  toast('A problem', { tone: 'error' })
+  toast('Copied')
+  await vi.advanceTimersByTimeAsync(4900)
+  expect(texts()).toEqual(['With a button', 'A problem', 'Copied'])
+  await vi.advanceTimersByTimeAsync(200)
+  expect(texts()).toEqual(['With a button', 'A problem'])
+  await vi.advanceTimersByTimeAsync(24_800)
+  expect(texts()).toEqual(['With a button'])
+  await vi.advanceTimersByTimeAsync(200)
+  expect(texts()).toEqual([])
+  giveTime(0, 0)
+})
+
+it('lets a message stay while someone touches it or has the focus on it, and goes on after that', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('document', { hidden: false })
+  toast('Deleted', { undo: () => {} })
+  const id = toasts.get().at(-1)?.id ?? 0
+  await vi.advanceTimersByTimeAsync(1000)
+  holdToast(id, 'pointer')
+  await vi.advanceTimersByTimeAsync(20_000)
+  holdToast(id, 'focus')
+  freeToast(id, 'pointer')
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(texts()).toEqual(['Deleted'])
+  // Seven of the eight seconds are left.
+  freeToast(id, 'focus')
+  await vi.advanceTimersByTimeAsync(6900)
+  expect(texts()).toEqual(['Deleted'])
+  // Close to the end, there is a moment to come back.
+  holdToast(id, 'pointer')
+  freeToast(id, 'pointer')
+  await vi.advanceTimersByTimeAsync(2400)
+  expect(texts()).toEqual(['Deleted'])
+  await vi.advanceTimersByTimeAsync(200)
+  expect(texts()).toEqual([])
 })
 
 it('drops the message about a command that failed as soon as it works', () => {

@@ -1,7 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { setConnection } from '@flugpost/app/pictures'
 import { type Heard, pause, sayInParts, setVoice, type Voice } from '@flugpost/app/speech'
-import { toast } from '@flugpost/app/toast'
+import { giveTime, toast } from '@flugpost/app/toast'
 import { isMail } from '@flugpost/core/mail/privacy'
 import { type Platform, setPlatform } from '../app/platform.ts'
 import { isIphone } from '../app/shell.ts'
@@ -83,6 +83,20 @@ function listenToAndroid({ detail }: CustomEvent<string>) {
 const share: Navigator['share'] = ({ title, text, url } = {}) =>
   ask('share', { text: [title, text, url].filter(Boolean).join('\n') })
 
+/** Android has a setting for people who need more time. They can only change it while the app is out of sight. */
+function followPatience(): void {
+  const look = () => {
+    if (document.hidden) return
+    // Without an answer, messages stay as long as everywhere else.
+    void ask<[text: number, button: number]>('patience').then(
+      (times) => giveTime(...times),
+      () => {},
+    )
+  }
+  look()
+  document.addEventListener('visibilitychange', look)
+}
+
 const iphone: Platform = {
   ...phone,
   // "<id>/Vault", see Folders.swift.
@@ -117,6 +131,7 @@ export function startPhone(): void {
     addEventListener('voice', (event) => listenToAndroid(event as CustomEvent<string>))
     Object.assign(navigator, { share })
     showPlayers(report)
+    followPatience()
     return
   }
   // A page that iOS had to load again reads nothing aloud yet, but the app may still do.

@@ -200,7 +200,7 @@ function kindOf({ view, article }: Route): 'reading' | 'article' | 'home' | 'pag
   return view === 'home' ? 'home' : 'page'
 }
 
-/** What the browser tab is called. A list and an article say so themselves. */
+/** What the browser tab is called. A list, an article and the settings say so themselves. */
 const titles: Record<string, string> = {
   home: 'Home',
   summaries: 'Summaries',
@@ -208,7 +208,6 @@ const titles: Record<string, string> = {
   'feeds/discover': 'Discover',
   'feeds/statistics': 'Statistics',
   chat: 'Assistant',
-  settings: 'Settings',
 }
 function titleOf({ view, id, article }: Route): string | undefined {
   const title = titles[`${view}/${id}`] ?? titles[view]
