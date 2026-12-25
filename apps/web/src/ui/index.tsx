@@ -1,6 +1,5 @@
 import { messageOf } from '@flugpost/app/data'
 import { number, t } from '@flugpost/app/language'
-import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import { ArrowLeft, ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import {
@@ -13,6 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { lose, mayBeBack, useLost } from '../app/lost.ts'
 import { photoFrom } from '../app/photos.ts'
 import { platform } from '../app/platform.ts'
 import { navigate, pathOf, type Route, readRoute, useLayer } from '../app/router.ts'
@@ -552,30 +552,16 @@ export const soft = (address: string, eager?: boolean) =>
     // It can be drawn before `onLoad`, so it is pale from the beginning and does not turn pale then.
     style: known.has(address) ? undefined : { opacity: 0.3 },
     onLoad({ currentTarget }: { currentTarget: HTMLImageElement }) {
-      if (!known.has(address)) currentTarget.animate({ opacity: [0.3, 1] }, 200)
+      if (!known.has(address)) {
+        currentTarget.animate({ opacity: [0.3, 1] }, 200)
+        mayBeBack()
+      }
       known.add(address)
       currentTarget.style.opacity = ''
     },
   }) as const
 
-/** Photos that do not exist. They take no room the next time, so nothing has to move up. */
-const missing = new Set<string>()
-
-/** How often the connection came back. */
-const returns = store(0)
-addEventListener('online', () => {
-  missing.clear()
-  returns.set((count) => count + 1)
-})
-
-/** Whether a picture could not be loaded. Once the connection is back, it gets another try. */
-export function useBroken(address: string | null | undefined): [boolean, () => void] {
-  const [broken, setBroken] = useState<string>()
-  const attempt = `${returns.use()} ${address}`
-  return [broken === attempt, () => setBroken(attempt)]
-}
-
-/** A photo from a feed. When it cannot be loaded it disappears instead of showing a broken picture. */
+/** A photo from a feed. When it cannot be loaded it disappears instead of showing a broken picture, see lost.ts. */
 export function Photo({
   src,
   className,
@@ -585,8 +571,8 @@ export function Photo({
   className?: string
   eager?: boolean
 }) {
-  const [isBroken, onBroken] = useBroken(src)
-  if (!src || isBroken || missing.has(src)) return null
+  const isLost = useLost(src)
+  if (!src || isLost) return null
   return (
     <img
       {...soft(photoFrom(src), eager)}
@@ -594,10 +580,7 @@ export function Photo({
       referrerPolicy="no-referrer"
       draggable={false}
       className={cx('photo', className)}
-      onError={() => {
-        if (navigator.onLine) missing.add(src)
-        onBroken()
-      }}
+      onError={() => lose(src)}
     />
   )
 }

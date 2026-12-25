@@ -1,3 +1,4 @@
+import { lose } from '../../app/lost.ts'
 import { keptPhotos, photoFrom } from '../../app/photos.ts'
 
 /** The size of the photo on the board, and how high one line of it is. */
@@ -171,17 +172,23 @@ export function showOnBoard(
     whole = last.picture
   } else if (photo)
     load(photo)
-      .then((loaded) => {
-        if (isOver) return
-        const time = performance.now() - start
-        change.after = loaded
-        // The app starts with this photo, so it hangs there already.
-        if (!last && (keptPhotos.has(photo) || (isFading && time < soon))) whole = loaded
-        change.comes =
-          change.before && change.ends === never ? Math.max(time, goes + out.each + beat) : time
-        cancelAnimationFrame(frame)
-        show()
-      }, giveUp)
+      .then(
+        (loaded) => {
+          if (isOver) return
+          const time = performance.now() - start
+          change.after = loaded
+          // The app starts with this photo, so it hangs there already.
+          if (!last && (keptPhotos.has(photo) || (isFading && time < soon))) whole = loaded
+          change.comes =
+            change.before && change.ends === never ? Math.max(time, goes + out.each + beat) : time
+          cancelAnimationFrame(frame)
+          show()
+        },
+        () => {
+          giveUp()
+          lose(photo)
+        },
+      )
       .finally(() => clearTimeout(late))
   if (last) show()
 
