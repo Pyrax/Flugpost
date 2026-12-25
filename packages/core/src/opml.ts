@@ -38,17 +38,19 @@ export function writeOpml(feeds: OpmlFeed[], now: Date): string {
     xmlUrl: feed.url,
     htmlUrl: feed.siteUrl,
   })
-  const folders = [...new Set(feeds.flatMap((feed) => (feed.folder ? [feed.folder] : [])))]
+  const folders = Map.groupBy(feeds, ({ folder }) => folder || '')
+  const loose = folders.get('') ?? []
+  folders.delete('')
   return generateOpml({
     head: { title: 'Flugpost', dateCreated: now },
     body: {
       outlines: [
-        ...folders.map((folder) => ({
+        ...[...folders].map(([folder, inside]) => ({
           text: folder,
           title: folder,
-          outlines: feeds.filter((feed) => feed.folder === folder).map(outline),
+          outlines: inside.map(outline),
         })),
-        ...feeds.filter((feed) => !feed.folder).map(outline),
+        ...loose.map(outline),
       ],
     },
   })
