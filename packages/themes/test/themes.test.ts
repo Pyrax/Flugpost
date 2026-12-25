@@ -90,3 +90,11 @@ test.each(
     .map(({ text, back, has }) => `${text} on ${back}: ${has.toFixed(2)}`)
   expect({ theme: theme.id, mode, weak }).toEqual({ theme: theme.id, mode, weak: [] })
 })
+
+test.each(themes)('an entry of a menu that removes something stays readable in $id', (theme) => {
+  // The ground below the mouse and for the keys, see .menu-item.
+  const weak = [theme.light, theme.dark].filter(
+    ({ alert, ink, raised }) => contrast(alert, mix(ink, 0.09, raised)) < 4.5,
+  )
+  expect(weak).toEqual([])
+})
