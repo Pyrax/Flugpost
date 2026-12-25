@@ -89,6 +89,7 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
   expect(read('```html\n<div></div>\n```\n\nA <div> takes a <p>.')).toMatch(
     /A <div> takes a <p>\.$/,
   )
+  expect(read('- <li>: for **lists**\n- <p>One')).toBe('<li>: for lists\nOne')
   // Inside of code, and with other signs at its beginning.
   expect(read('The <code><title></code> or <kbd>List<T></kbd>, <b>so</b>')).toBe(
     'The <title> or List<T>, so',

@@ -14,24 +14,24 @@ const isWithoutFile =
 
 /** What HTML never closes. */
 const neverClosed = new Set('br hr img wbr embed source'.split(' '))
-/** What it may leave open. In the middle of a sentence, nobody does. */
+/** What it may leave open. In a sentence, nobody does. */
 const mayStayOpen = new Set('p li dt dd tr td th thead tbody tfoot caption option'.split(' '))
 
 /**
  * Tells of HTML in this Markdown whether it only begins with a word. Who writes <title> or List<String> in a sentence
  * means no element. As one, the word would be missing, and often the rest of the text, because nothing ever closes it.
  */
-function wordsIn(markdown: string): (html: string, isInLine?: boolean) => boolean {
+function wordsIn(markdown: string): (html: string, isInSentence?: boolean) => boolean {
   // An example in code closes nothing outside of it.
   const ends = markdown.matchAll(/(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|<\/([a-z][\w-]*)/gi)
   const closed = new Set(Array.from(ends, ([, , name = '']) => name.toLowerCase()))
   const hasComments = markdown.includes('-->')
-  return (html, isInLine = false) => {
+  return (html, isInSentence = false) => {
     const name = /^<\/?([a-z][\w-]*)/i.exec(html)?.[1]?.toLowerCase()
     // <!DOCTYPE html> and <?php are words too. Only a comment is not meant to be read.
     if (!name) return /^<[!?]/.test(html) && !(hasComments && html.startsWith('<!--'))
     if (isDropped(name) || isWithoutFile.test(html)) return true
-    return !(closed.has(name) || neverClosed.has(name) || (!isInLine && mayStayOpen.has(name)))
+    return !(closed.has(name) || neverClosed.has(name) || (!isInSentence && mayStayOpen.has(name)))
   }
 }
 
@@ -40,9 +40,9 @@ export function fromMarkdown(markdown: string): Node[] {
   const isWord = wordsIn(markdown)
   const reader = new Marked({
     gfm: true,
-    // What is no HTML is a sentence like any other, also at the beginning of a line.
+    // What is no HTML is a sentence like any other. At the beginning of a line, one goes on with a space or a colon.
     tokenizer: {
-      html: (rest) => (isWord(rest) ? undefined : false),
+      html: (rest) => (isWord(rest, /^<\w+>[ :,.]/.test(rest)) ? undefined : false),
       tag: (rest) => (isWord(rest, true) ? undefined : false),
     },
     // The same words inside of other HTML.
