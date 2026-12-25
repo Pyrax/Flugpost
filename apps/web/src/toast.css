@@ -44,6 +44,14 @@ body:has(.speech) .toasts {
   pointer-events: auto;
   animation: rise 260ms var(--ease);
 }
+/* A finger holds a message as long as it stays there. To scroll or to select its text would take the finger away. */
+@media (pointer: coarse) {
+  .toast {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
 .toast[data-leaving] {
   opacity: 0;
   translate: 0 6px;
