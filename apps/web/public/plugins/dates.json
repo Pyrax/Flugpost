@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "dates",
   "name": "Dates",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Finds dates that are still to come in an article and saves them for your calendar.",
   "author": "Flugpost",
   "hooks": { "articlePanel": true },

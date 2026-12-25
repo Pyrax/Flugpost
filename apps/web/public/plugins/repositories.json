@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "repositories",
   "name": "Repositories",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Shows the GitHub projects an article links to: what they do, how alive they are, their license.",
   "author": "Flugpost",
   "hosts": ["api.github.com"],

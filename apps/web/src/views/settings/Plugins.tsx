@@ -117,7 +117,7 @@ export function Plugins() {
       setOpen(plugin.id)
       return true
     }
-    toast(t('{name} is ready', { name: plugin.name }), {
+    toast(t('{name} installed', { name: plugin.name }), {
       action: plugin.hooks?.page && {
         label: t('Open'),
         run: () => navigate({ view: 'plugin', id: plugin.id }),

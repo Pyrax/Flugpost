@@ -66,7 +66,7 @@ flugpost.on('articlePanel', async ({ article }) => {
           study.year,
           study.isDraft && 'not reviewed yet',
           study.cited > 0 &&
-            `cited ${study.cited === 1 ? 'once' : `${study.cited.toLocaleString()} times`}`,
+            `cited ${study.cited === 1 ? 'once' : `${study.cited.toLocaleString(flugpost.locale)} times`}`,
         ]
           .filter(Boolean)
           .join(', ')}</div>

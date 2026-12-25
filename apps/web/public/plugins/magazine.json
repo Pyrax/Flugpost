@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "magazine",
   "name": "Magazine",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Puts bookmarks or unread articles into one file for a Kindle, another e-reader or the printer.",
   "author": "Flugpost",
   "commands": ["articles.list", "articles.get", "articles.loadFull"],

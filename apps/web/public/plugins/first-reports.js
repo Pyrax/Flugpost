@@ -70,7 +70,7 @@ async function show(days) {
         <strong>${reports[0].title}</strong>
         <ol>${reports.slice(0, 6).map(
           ({ id, feedId, publishedAt }, index) => html`<li>
-            <span class="muted">${index === 0 ? new Date(publishedAt).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : later(publishedAt - reports[0].publishedAt)}</span>
+            <span class="muted">${index === 0 ? new Date(publishedAt).toLocaleString(flugpost.locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : later(publishedAt - reports[0].publishedAt)}</span>
             <a data-article="${id}">${names.get(feedId)}</a>
           </li>`,
         )}</ol>

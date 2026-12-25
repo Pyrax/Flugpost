@@ -1,5 +1,5 @@
 import { messageOf, useClient } from '@flugpost/app/data'
-import { t } from '@flugpost/app/language'
+import { locale, t } from '@flugpost/app/language'
 import { textOfHtml } from '@flugpost/app/texts'
 import { during, toast } from '@flugpost/app/toast'
 import type { Client, CommandName, Input, Output, Plugin } from '@flugpost/core'
@@ -169,6 +169,7 @@ function connect(
         ...addressesOf(plugin),
       },
       memory,
+      locale: locale(),
       mode: mode.get(),
       colors,
       font: style.getPropertyValue('--body'),
