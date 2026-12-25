@@ -135,7 +135,8 @@ async function copy(db: Db, table: string): Promise<number> {
 
 /**
  * How many rows of a table only its indexes still know. When the power goes, a page can stay as it was some time before,
- * and SQLite reads it without an error.
+ * and SQLite reads it without an error. That can be a page of an index too, which then knows rows that were deleted. So
+ * only those count that all indexes know.
  */
 async function missing(db: Db, table: string): Promise<number> {
   const indexes = await db
@@ -143,17 +144,16 @@ async function missing(db: Db, table: string): Promise<number> {
       table,
     ])
     .catch(() => [])
-  let most = 0
+  let least = Number.POSITIVE_INFINITY
   for (const { name } of indexes) {
-    const row = await first<{ more: number }>(
+    const row = await first<{ count: number }>(
       db,
-      // Without a condition, SQLite counts in an index of its own choice.
-      `SELECT (SELECT count(*) FROM old.${table} INDEXED BY ${name} WHERE rowid IS NOT NULL)
-        - (SELECT count(*) FROM old.${table} NOT INDEXED) AS more`,
+      `SELECT count(*) AS count FROM old.${table} INDEXED BY ${name}
+        WHERE rowid NOT IN (SELECT rowid FROM old.${table} NOT INDEXED)`,
     ).catch(() => undefined)
-    most = Math.max(most, row?.more ?? 0)
+    if (row) least = Math.min(least, row.count)
   }
-  return most
+  return Number.isFinite(least) ? least : 0
 }
 
 /** The index of their addresses is a second list of all feeds, and the address says which feed it is. */
