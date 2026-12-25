@@ -1,4 +1,5 @@
-import { teaserWords } from './content/whole.ts'
+import { countWords, htmlToText } from './content/text.ts'
+import { isUncounted, teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { chunk } from './db.ts'
 import { copyId, realId } from './id.ts'
@@ -20,14 +21,17 @@ export type Kept = [id: string, worth: number]
 export async function keptTexts(context: Context): Promise<Kept[]> {
   const { db, userId } = context
   const least = (await isAlone(db)) ? 0 : 1
-  const rows = await db.all<{ id: string; worth: number }>(
+  const rows = await db.all<{ id: string; worth: number; text: string | null }>(
     `SELECT a.id, CASE WHEN a.n NOT IN (SELECT rowid FROM articles_fts WHERE rowid = a.n) THEN -1
       WHEN a.words >= ${teaserWords} THEN 2 WHEN a.full_content IS NOT NULL THEN 1
-      WHEN a.id LIKE '%~%' THEN 0 ELSE ${least} END AS worth FROM marks m JOIN articles a ON a.id = m.article_id
+      WHEN a.id LIKE '%~%' THEN 0 ELSE ${least} END AS worth,
+      CASE WHEN ${isUncounted('a')} THEN a.full_content END AS text FROM marks m JOIN articles a ON a.id = m.article_id
       WHERE m.user_id = ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND ${isNoMail('m.article_id')}`,
     [userId],
   )
-  return rows.map(({ id, worth }) => [realId(id), worth])
+  const isWhole = (text: string | null) =>
+    text !== null && countWords(htmlToText(text)) >= teaserWords
+  return rows.map(({ id, worth, text }) => [realId(id), worth === 1 && isWhole(text) ? 2 : worth])
 }
 
 /** The articles that are `there` and that somebody with only those of `here` needs. */

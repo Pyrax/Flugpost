@@ -871,7 +871,7 @@ test('a server also takes the whole text of an article that its feed no longer h
   const { db } = server.engine.system
   for (const name of ['Ada', 'Ben'])
     await createUser(server.engine.system, { name, role: 'member' })
-  const saved = ['Two', 'Three', 'Four']
+  const saved = ['Two', 'Three']
   const ids = await Promise.all(saved.map((title) => idOf(phone, title)))
   await phone.client.call('articles.mark', { ids, bookmarked: true })
   const round = async (minutes = 0) => {
@@ -896,23 +896,6 @@ test('a server also takes the whole text of an article that its feed no longer h
   await round()
   expect(await found()).toEqual([['Two'], ['Two']])
 
-  // The same for a text that a folder needed, also when the feed has changed its teaser since then.
-  phone.pages['https://site.example/Four'] = whole
-  await filesSince(forUser(phone.engine.system, 'local'), 0, 100)
-  const items = ['One', 'Two', 'Three', 'Four'].map((title, index) => ({ title, age: index + 1 }))
-  const edited = rss(
-    'Alpha',
-    items.map((item) => (item.title === 'Four' ? { ...item, text: 'A new teaser.' } : item)),
-  )
-  phone.pages[feed] = edited
-  pass(5 * day)
-  await phone.client.call('feeds.refresh', {})
-  await round(5)
-  expect(await found()).toEqual([
-    ['Four', 'Two'],
-    ['Four', 'Two'],
-  ])
-
   // The texts also stay when the feed brings the articles after all, as long as nobody else reads them. And the other
   // devices hear of the last one, although a filter hides the article at once.
   await db.run('DELETE FROM users')
@@ -931,9 +914,34 @@ test('a server also takes the whole text of an article that its feed no longer h
   )
   expect(copies).toEqual({ count: 0 })
   await sync(laptop)
-  const all = [...saved].sort()
-  expect(await found()).toEqual([all, all])
+  expect(await found()).toEqual([
+    ['Three', 'Two'],
+    ['Three', 'Two'],
+  ])
   expect(await idOf(server, 'Two')).toBe(ids[0])
+})
+
+test('a whole text from before an edit and a bookmark reaches a server that has only the new teaser', async () => {
+  const { server, laptop, phone, pass } = await withServer(false, later)
+  const id = await idOf(phone, 'Four')
+  phone.pages['https://site.example/Four'] = whole
+  await phone.client.call('articles.loadFull', { id })
+  const edited = rss('Alpha', [{ title: 'One' }, { title: 'Four', text: 'A new teaser.', age: 4 }])
+  pass(5 * day)
+  for (const one of [phone, laptop, server]) {
+    one.pages[feed] = edited
+    await one.engine.tick()
+  }
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await sync(laptop)
+  for (const minutes of [day, 5, 5, day, 5]) {
+    pass(minutes)
+    for (const one of [phone, laptop]) await sync(one)
+  }
+  for (const { client } of [server, laptop]) {
+    const { articles } = await client.call('articles.list', { query: 'storm' })
+    expect(articles).toMatchObject([{ title: 'Four' }])
+  }
 })
 
 test('devices get more texts than one answer holds, and none of them twice', async () => {
