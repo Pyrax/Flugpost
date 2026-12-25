@@ -108,6 +108,10 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
     '- The &lt;dialog> in `<dialog>` at <https://a.example>, <b>so</b>',
   )
 
+  expect(
+    withoutElements('新**「量子」**は `**「a」**は` **a** と**概要：**x, **「b」** f(**c) g(**d)'),
+  ).toBe('新「**量子**」は `**「a」**は` **a** と**概要**：x, **「b」** f(**c) g(**d)')
+
   // It is text then, and nothing that runs.
   const unsafe = `<script>steal()</script>\n\n<div onclick="steal()">a <style>b</style></div>\n
 <iframe src="javascript:steal()"></iframe> <scr<script>ipt>steal()</script>

@@ -35,14 +35,19 @@ function wordsIn(markdown: string): (html: string, isInSentence?: boolean) => bo
   }
 }
 
-/** The same words for other programs, which would take them for elements. Code and addresses stay as they are. */
+/**
+ * What an AI wrote, for other programs. They would take such a word for an element. Bold text between a sign and a
+ * letter would show its stars there, so the sign goes outside. Code and addresses stay as they are.
+ */
 export function withoutElements(markdown: string): string {
   const isWord = wordsIn(markdown)
-  return markdown.replace(
-    /(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|<(?=[a-z/!?])(?!https?:|mailto:)/gi,
-    (found, code: string | undefined, at: number) =>
-      code || !isWord(markdown.slice(at), true) ? found : '&lt;',
-  )
+  return markdown
+    .replace(boldOrCode, signsOutside)
+    .replace(
+      /(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|<(?=[a-z/!?])(?!https?:|mailto:)/gi,
+      (found, code: string | undefined, at: number) =>
+        code || !isWord(markdown.slice(at), true) ? found : '&lt;',
+    )
 }
 
 /**
@@ -50,6 +55,20 @@ export function withoutElements(markdown: string): string {
  * Japanese, Chinese and Korean have no space there, so an AI often writes **「this」**は. No bold text ends with (.
  */
 const strong = /^\*\*(?![\s*])((?:\\.|`[^`]*`|\*(?!\*)|[^*`\\])+?)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/su
+
+const isLetter = (sign = '') => /[^\s\p{P}\p{S}]/u.test(sign)
+
+const boldOrCode =
+  /(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|(?<!\\)\*\*(?![\s*])([^*`[\]\\\n]+)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/gu
+
+function signsOutside(found: string, code: string, words: string, at: number, all: string): string {
+  if (code) return found
+  const start = isLetter(all[at - 1]) ? (/^[\p{P}\p{S}]*/u.exec(words)?.[0] ?? '') : ''
+  const rest = words.slice(start.length)
+  const end = isLetter(all[at + found.length]) ? (/[\p{P}\p{S}]*$/u.exec(rest)?.[0] ?? '') : ''
+  const bold = rest.slice(0, rest.length - end.length)
+  return bold ? `${start}**${bold}**${end}` : words
+}
 
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
 export function fromMarkdown(markdown: string): Node[] {
@@ -163,13 +182,13 @@ function readable(nodes: Node[]): Node[] {
       all[all.length - 1] = { ...last, children: [...last.children, ...node.children] }
     else all.push(node)
   }
-  const isLetter = (node: Node | undefined, at: number) =>
-    !!node && !hasSigns(node) && /[^\s\p{P}\p{S}]/u.test(plain([node]).at(at) ?? '')
+  const isWord = (node: Node | undefined, at: number) =>
+    !!node && !hasSigns(node) && isLetter(plain([node]).at(at))
   return all.flatMap((node, index) => {
     if (typeof node === 'string' || !marks[node.tag]) return [node]
     let { children } = node
     let [start, end] = ['', '']
-    if (isLetter(all[index - 1], -1)) {
+    if (isWord(all[index - 1], -1)) {
       const [first, ...rest] = children
       if (hasSigns(first)) return children
       if (typeof first === 'string') {
@@ -177,7 +196,7 @@ function readable(nodes: Node[]): Node[] {
         children = [first.slice(start.length), ...rest]
       }
     }
-    if (isLetter(all[index + 1], 0)) {
+    if (isWord(all[index + 1], 0)) {
       const last = children.at(-1)
       if (hasSigns(last)) return [start, ...children]
       if (typeof last === 'string') {
