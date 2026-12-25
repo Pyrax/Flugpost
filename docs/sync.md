@@ -25,7 +25,9 @@ When a storage refuses the large file or one of a month, for example because it 
 
 With a server, devices exchange everything once a day, and in between only what changed in the last two days and the other side has not seen yet. Of the bookmarks, both first say which texts they have, and only the others are sent, a few megabytes at a time. So something that a device did while it was offline for longer can take a day to reach the others, and so can the whole text of an older bookmark.
 
-Deleted the files by accident? Every device writes its file again the next time.
+Deleted the files by accident? Every device writes its files again the next time.
+
+The files of a device that you no longer use stay there, with bookmarks and notes that you have deleted since. They bring nothing back, but a new device reads all of them once. To tidy up, delete all files of Flugpost in the storage, and every device writes its own again.
 
 ## Registration
 
