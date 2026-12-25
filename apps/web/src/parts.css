@@ -208,6 +208,15 @@
   min-height: 3.6rem;
   padding-block: 0.6rem;
 }
+/* Hundreds of feeds with their menus take long to draw, so those far away wait. See .rows in reading.css for the rest. */
+.feed-row.whole-line {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2.75rem;
+  overflow-clip-margin: 4px;
+  @supports not (overflow-anchor: auto) {
+    content-visibility: visible;
+  }
+}
 .provider {
   display: flex;
   flex-direction: column;
