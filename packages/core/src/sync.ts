@@ -202,14 +202,23 @@ const moveStatements = ({ feeds, savedAt }: Snapshot, now: number): Statement[] 
       : [],
   )
 
+/** Where messages arrive. Whether Flugpost shows them itself is up to each device, the other ways are for all of them. */
+const channelsKey = 'notifications.channels'
+const withApp = (channels: unknown[]) => ['app', ...channels.filter((name) => name !== 'app')]
+
 function settingStatements(userId: string, settings: Snapshot['settings']) {
   const sql = `INSERT INTO settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE
-    SET value = excluded.value, updated_at = excluded.updated_at WHERE excluded.updated_at > settings.updated_at`
+    SET value = iif(settings.key = '${channelsKey}' AND settings.value NOT LIKE '%"app"%',
+      json_remove(excluded.value, '$[0]'), excluded.value),
+    updated_at = excluded.updated_at WHERE excluded.updated_at > settings.updated_at`
   return settings.flatMap(({ key: name, value: whole, updatedAt }) =>
     // Files of the first versions hold a whole group in one entry.
     settingRows({ [name]: whole })
       .filter(([key]) => !isPrivate(key))
-      .map(([key, value]) => ({ sql, params: [userId, key, JSON.stringify(value), updatedAt] })),
+      .map(([key, value]) => {
+        const own = key === channelsKey && Array.isArray(value) ? withApp(value) : value
+        return { sql, params: [userId, key, JSON.stringify(own), updatedAt] }
+      }),
   )
 }
 

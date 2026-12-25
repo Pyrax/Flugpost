@@ -239,7 +239,8 @@ function Others({ article, list }: { article: Article; list: Route }) {
   const [open, setOpen] = useState(false)
   const { data: feeds } = useData('feeds.list')
   const { data: ai } = useData('ai.state')
-  if (article.others.length === 0) return null
+  // Of an email, it is the same one in another feed.
+  if (article.others.length === 0 || article.mail) return null
   const names = new Map(feeds?.feeds.map(({ id, title }) => [id, title]))
   const [first, second] = article.others
   const name = (!second && names.get(first?.feedId ?? '')) || ''
@@ -304,17 +305,16 @@ function Note({ article }: { article: Article }) {
   const run = useRun()
   const open = noteEditor.use() === article.id
   const [draft, setDraft] = useState<string>()
-  /** What was saved last, until the article has something newer. */
-  const [saved, setSaved] = useState<string>()
+  /** What the draft was written on: the note as it was then, or what was saved last. */
+  const [base, setBase] = useState('')
   const [known, setKnown] = useState(article.noteText)
   if (known !== article.noteText) {
     const isThere = draft?.trim() === article.noteText.trim()
     setKnown(article.noteText)
-    setSaved(isThere ? draft : undefined)
-    // The article has the draft now, or something newer. Until then, without a connection, it is only here. In an open
-    // field, only what was typed since then stays, or it would later take the place of what another device wrote. The
-    // same text stays as well, because the cursor may be in the middle of it.
-    if (!open || (draft === saved && !isThere)) setDraft(undefined)
+    if (draft !== undefined && isThere) setBase(draft)
+    // The article has the draft now, or something newer. In an open field, only what was typed since the last save stays.
+    // The same text stays as well, because the cursor may be in the middle of it.
+    if (!open || (draft === base && !isThere)) setDraft(undefined)
   }
   const text = draft ?? article.noteText
   const box = useRef<HTMLTextAreaElement>(null)
@@ -333,10 +333,13 @@ function Note({ article }: { article: Article }) {
     }
   }, [open])
   const keep = async () => {
-    if (text === saved || text.trim() === article.noteText.trim()) return
-    if ((await run('articles.note', { id: article.id, text })) === false) return
-    setSaved(text)
-    patchArticles([article.id], { note: Boolean(text.trim()) })
+    if (text === base || text.trim() === article.noteText.trim()) return
+    const done = await run('articles.note', { id: article.id, text, before: base })
+    if (done === false) return
+    setBase(text)
+    // Without a connection, there is no answer yet. With one, it also has what another device wrote in the meantime.
+    const noteText = done?.text ?? text.trim()
+    patchArticles([article.id], { note: noteText !== '', noteText })
     play('save')
     toast(t('Note saved'))
   }
@@ -374,7 +377,10 @@ function Note({ article }: { article: Article }) {
             aria-label={t('Your note')}
             placeholder={t('Markdown works here')}
             value={text}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              if (draft === undefined) setBase(article.noteText)
+              setDraft(event.target.value)
+            }}
             onKeyDown={(event) => {
               if (
                 event.key === 'Escape' ||

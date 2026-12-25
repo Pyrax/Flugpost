@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { createUser } from '../src/accounts.ts'
 import { saveValue } from '../src/settings.ts'
 import { fakePost, type Letter, password } from './post.ts'
 import { fakeAi, rss, setup, start } from './setup.ts'
@@ -74,6 +75,45 @@ describe('a feed of emails', () => {
     const other = client.call('mail.follow', { id, mailbox, subject: ['Nothing'] })
     await expect(other).rejects.toThrow(/could not be reached/)
     expect(await titles()).toHaveLength(3)
+  })
+
+  test('has an email that is in two feeds of a person only once, and shares nothing with others', async () => {
+    const post = fakePost({
+      INBOX: [
+        letter('Issue 212', 2),
+        letter('Issue 213', 1, { from: 'me@else.example' }),
+        letter('Issue 212', 1),
+      ],
+    })
+    const { engine } = await setup({}, { openMail: post.openMail })
+    const people = await Promise.all(
+      ['Ada', 'Ben'].map(async (name) =>
+        engine.client(await createUser(engine.system, { name, role: 'member' }), 'member'),
+      ),
+    )
+    const [ada, ben] = await Promise.all(
+      people.map(async (client) => {
+        const server = 'imap.mail.example'
+        const { id: mailbox } = await client.call('mail.connect', { address, password, server })
+        await client.call('mail.follow', { mailbox, name: 'All' })
+        const from = ['news@paper.example']
+        const { id } = await client.call('mail.follow', { mailbox, name: 'Favourites', from })
+        const list = async () => (await client.call('articles.list', { view: 'unread' })).articles
+        return { client, id, list }
+      }),
+    )
+    if (!ada || !ben) throw new Error('Nobody is here')
+    const titles = async ({ list }: typeof ada) => (await list()).map(({ title }) => title)
+    expect((await titles(ada)).sort()).toEqual(['Issue 212', 'Issue 212', 'Issue 213'])
+    const { articles } = await ada.client.call('articles.list', { feedId: ada.id })
+    const { id, others } = await ada.client.call('articles.get', { id: articles[0]?.id ?? '' })
+    expect(others).toHaveLength(1)
+    await ada.client.call('articles.mark', { ids: [id, ...others.map(({ id }) => id)], read: true })
+    expect((await titles(ada)).sort()).toEqual(['Issue 212', 'Issue 213'])
+    expect(await titles(ben)).toHaveLength(3)
+    const stories = async ({ list }: typeof ada) => (await list()).map(({ storyId }) => storyId)
+    const own = await stories(ada)
+    expect((await stories(ben)).filter((story) => own.includes(story))).toEqual([])
   })
 
   test('takes another choice and another password while a visit is under way', async () => {

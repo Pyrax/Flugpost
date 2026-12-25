@@ -70,9 +70,12 @@ export const restore = command({
   effect: 'write',
   input: z.object({ id: z.string() }),
   async run(context, { id }) {
-    await context.db.run('UPDATE feeds SET next_fetch_at = 0 WHERE id = ? AND error IS NOT NULL', [
-      id,
-    ])
+    const { db, userId } = context
+    const known = 'SELECT 1 AS yes FROM subscriptions WHERE user_id = ? AND feed_id = ?'
+    // Such as by a link from someone else on this server.
+    if (!(await first(db, known, [userId, id])))
+      throw new UserError('You have not followed this feed before. Add it by its address.', 404)
+    await db.run('UPDATE feeds SET next_fetch_at = 0 WHERE id = ? AND error IS NOT NULL', [id])
     await place(context, id, { isFollowed: true })
   },
 })
