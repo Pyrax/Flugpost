@@ -107,6 +107,63 @@ test('sends what an AI wrote without the pictures and links that it made up', as
   expect(fourth?.markdown).toContain(`*Written by AI.*\n\n${formula}\n`)
 })
 
+test('lets no chat open an address that an AI wrote for a preview', async () => {
+  const written = 'Prices rose by 2.5% [1], see https://b.example/?read=my-doctor.'
+  const words = 'Prices rose by 2.5% [1], see https:/\u200b/b.\u200bexample/?read=my-doctor.'
+  const title = 'Look at b.example/x'
+  /** What a service gets for an alert, news, a summary and a list without a model, when all of it is by an AI. */
+  const sentTo = async (connector: string, url = hook, path = '') => {
+    const sends = { summaries: true, alerts: true, news: true }
+    const app = await connected(sends, connector, { url, key: 'k' })
+    app.pages[url + path] = '{}'
+    await app.client.call('feeds.add', { url: feed })
+    await app.work(5)
+    const { db, now } = app.engine.system
+    const id = await idOf(app, 'Two')
+    await db.run(
+      `INSERT INTO ai_texts (user_id, article_id, title, excerpt, model, prompt, created_at)
+        VALUES ('local', ?, ?, ?, 'm', 'p', ?)`,
+      [id, title, written, now()],
+    )
+    await db.run(
+      `INSERT INTO notices (id, user_id, kind, title, body, article_id, status, created_at)
+        VALUES ('n1', 'local', 'alert', 'Two', 'My alert', ?, 'new', ?), ('n2', 'local', 'news', '1 new article', ?, NULL, 'new', ?)`,
+      [id, now(), written, now()],
+    )
+    const sources = [{ id, title, outlet: 'Alpha', url: 'https://site.example/a_(b)' }]
+    const picture = '- Look <img src="http:b.example/?read=my-doctor"> [1]'
+    await db.run(
+      `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
+        VALUES ('s1', 'local', 'daily', 'Today', ?1, ?3, 'some', 2, ?4, ?5, ?5), ('s2', 'local', 'daily', 'List', ?2, ?3, NULL, 2, ?4, ?5, ?5)`,
+      [written, picture, JSON.stringify(sources), now() - 1000, now()],
+    )
+    await app.work(90)
+    return app.requests.filter((one) => one.url === url + path).map(({ body }) => body ?? '')
+  }
+  const chat = (await sentTo('mattermost')).map((body): string => JSON.parse(body).text)
+  expect(chat).toHaveLength(4)
+  const [alert, news, summary, list] = ['My alert', '1 new', 'Today', 'List'].map((part) =>
+    chat.find((text) => text.includes(part)),
+  )
+  // Numbers are no addresses, and the links of an article and of the sources come from the feed.
+  for (const text of [alert, news, summary]) expect(text).toContain(words)
+  expect(alert).toContain('[Look at b.\u200bexample/x](https://site.example/Two)')
+  expect(summary).toContain('1. [Look at b.\u200bexample/x](https://site.example/a_(b)) (Alpha)')
+  expect(list).not.toContain('my-doctor')
+
+  // Phones and social networks do the same. A program opens nothing by itself and gets the address in one piece.
+  const [push = '', post = '', program = ''] = [
+    await sentTo('gotify', 'https://push.example', '/message'),
+    await sentTo('mastodon', 'https://social.example', '/api/v1/statuses'),
+    await sentTo('webhook'),
+  ].map((bodies) => bodies.join('\n'))
+  expect(push).toContain(words)
+  expect(post).toContain('Look at b.\u200bexample/x')
+  expect(push + post).not.toMatch(/b\.example/)
+  expect(program).toContain(written)
+  expect(program).not.toContain('\u200b')
+})
+
 test('holds alerts for chats at night, but not for other services', async () => {
   const night = { notifications: { quietFrom: '12:00', quietTo: '14:00', quiet: true } }
   const loud = await connected({ alerts: true }, 'discord')
