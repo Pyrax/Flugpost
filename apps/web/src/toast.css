@@ -77,6 +77,8 @@ body:has(.speech) .toasts {
 .toast-text {
   flex: 1 1 9rem;
   min-width: 0;
+  /* A short one does not ask for more room than it has words. */
+  max-width: max-content;
   padding-block: 0.45rem;
   overflow-wrap: anywhere;
 }
