@@ -3,6 +3,7 @@ import { dismiss, keepToast, leaveIn, toasts, undoLast } from '@flugpost/app/toa
 import { TriangleAlert } from 'lucide-react'
 import { type CSSProperties, useEffect, useLayoutEffect, useRef } from 'react'
 import { pageBox } from '../app/router.ts'
+import { say } from '../app/wait.ts'
 import { Spinner } from './index.tsx'
 
 /** The short messages at the bottom. Every theme gives them a ground of its own. */
@@ -19,6 +20,8 @@ export function Toasts() {
     if (popover.matches(':popover-open')) popover.hidePopover()
     if (newest === undefined) return
     popover.showPopover()
+    // Whoever only hears the page is inside of the window, and this is not.
+    if (document.querySelector('dialog[open]')) say(latest.current.at(-1)?.text ?? '')
     // All of their animations start again with that, so those of older messages go on from where they were.
     latest.current.forEach(({ at }, index) => {
       for (const animation of popover.children[index]?.getAnimations({ subtree: true }) ?? [])

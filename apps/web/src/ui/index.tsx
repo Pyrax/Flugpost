@@ -247,6 +247,7 @@ export function Dialog({
           {children}
         </div>
       )}
+      <p role="status" className="sr-only" />
     </dialog>
   )
 }
