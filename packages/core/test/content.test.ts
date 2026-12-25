@@ -192,6 +192,13 @@ test('finds patterns in the time it takes to read the text once', () => {
     expect(compilePattern(pattern)).toBeUndefined()
 })
 
+test('reads the title of a version with a long number at once', () => {
+  // A pattern once tried every way to cut the number into pieces, and the app stood still for minutes or for good.
+  const title = 'v2.0.0-dev20261225abcdef0123456789 for testers'
+  const feed = `<rss version="2.0"><channel><title>Rocket</title><item><title>${title}</title></item></channel></rss>`
+  expect(parseFeed(feed, 'https://a.example/feed').articles[0]?.title).toBe(title)
+})
+
 test('gives articles back as harmless HTML that still says the same', () => {
   const html = `<div onclick="x()"><h1>Big</h1><p>One &lt;b&gt; <a href="/two" onclick="x()">two</a><br>three</p>
     <script>steal()</script><ul><li>A<li><p>B</p></ul><pre>a\n\n  b</pre><img src=x.jpg onerror=steal() alt='"q"'>
