@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { providers } from './ai/providers.ts'
-import { isFullText } from './content/whole.ts'
+import { countWords, htmlToText } from './content/text.ts'
+import { isFullText, isUncounted } from './content/whole.ts'
 import { UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { realId } from './id.ts'
@@ -287,7 +288,7 @@ export async function readBookmarks(
   idOf = realId,
 ): Promise<Snapshot['bookmarks']> {
   const content = isBrief
-    ? "''"
+    ? `CASE WHEN ${isUncounted('a')} THEN a.full_content ELSE '' END`
     : `CASE WHEN ${isFullText('a')} THEN a.full_content ELSE a.content END`
   // Between two whole snapshots, what an AI wrote travels on its own.
   const ai =
@@ -297,13 +298,22 @@ export async function readBookmarks(
         'contentIsStart', json(iif(t.content_is_start = 1, 'true', 'false')), 'createdAt', t.created_at)
         FROM ai_texts t WHERE t.user_id = m.user_id AND t.article_id = m.article_id AND NOT ${isLeftAlone})`
       : 'NULL'
+  const changed = keptAfter('m', { isOwn })
+  const times = isOwn ? [since, since] : [since]
+  // The whole text may come long after the bookmark. And to find a few, nobody has to go through all that is kept.
+  const [isWanted, wanted] = only
+    ? ['m.article_id IN (SELECT value FROM json_each(?))', [JSON.stringify(only)]]
+    : [
+        `(${changed} ${since < 0 ? '' : 'OR m.whole_at > ?'})`,
+        since < 0 ? times : [...times, since],
+      ]
   const rows = await db.all<Row>(
     `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.discussion, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
-      ${content} AS content, ${ai} AS ai FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
-      WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${keptAfter('m', { isOwn })}
+      ${isUncounted('a')} AS isUncounted, ${content} AS content, ${ai} AS ai FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
+      WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${isWanted}
       AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND a.published_at BETWEEN ? AND ?
-      ${only ? 'AND a.id IN (SELECT value FROM json_each(?))' : ''} ORDER BY a.published_at, a.id`,
-    [userId, since, ...(isOwn ? [since] : []), ...between, ...(only ? [JSON.stringify(only)] : [])],
+      ORDER BY a.published_at, a.id`,
+    [userId, ...wanted, ...between],
   )
   return rows.map((row) => ({
     id: idOf(row.id),
@@ -313,10 +323,10 @@ export async function readBookmarks(
     ...(row.discussion && { discussion: row.discussion }),
     title: row.title,
     excerpt: row.excerpt,
-    content: row.content,
+    content: isBrief ? '' : row.content,
     author: row.author,
     imageUrl: row.image_url,
-    words: row.words,
+    words: row.isUncounted ? countWords(htmlToText(row.content)) : row.words,
     publishedAt: row.published_at,
     ...(row.ai && { ai: JSON.parse(row.ai) }),
   }))

@@ -303,6 +303,11 @@ export const migrations: string[][] = [
   ],
   // When a feed was removed before someone followed it again. So a device that was offline learns that it was gone.
   ['ALTER TABLE subscriptions ADD COLUMN removed_at INTEGER NOT NULL DEFAULT 0'],
+  // When a whole text of the article came here that other devices may not have, see `passOn` in versions.ts.
+  [
+    'ALTER TABLE marks ADD COLUMN whole_at INTEGER',
+    'CREATE INDEX marks_whole ON marks (user_id, whole_at) WHERE whole_at IS NOT NULL',
+  ],
 ]
 
 async function versionOf(db: Db): Promise<number> {
