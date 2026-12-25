@@ -85,7 +85,8 @@ function statementsFor(userId: string, id: string, feed: NewFeed, time: number):
         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
         folder_changed_at = iif(folder_changed_at < 1e12, folder_changed_at + 1, excluded.updated_at),
         title = excluded.title, title_changed_at = iif(title_changed_at < 1e12, title_changed_at + 1, excluded.updated_at),
-        added_at = excluded.added_at, updated_at = excluded.updated_at, deleted = 0`,
+        removed_at = iif(deleted, min(updated_at, excluded.added_at - 1), removed_at), added_at = excluded.added_at,
+        updated_at = excluded.updated_at, deleted = 0`,
       params: [
         userId,
         id,
