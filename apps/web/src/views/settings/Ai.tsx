@@ -103,9 +103,10 @@ export function Ai() {
             <Section title={t('Limit')}>
               <Choice
                 label={t('Stop for the month after')}
-                hint={t('{n} tokens used this month. A long article is a few thousand.', {
-                  n: number(ai.used),
-                })}
+                hint={t(
+                  '{n} tokens used this month. AI services count text in tokens, and a long article has a few thousand.',
+                  { n: number(ai.used) },
+                )}
                 value={settings.ai.monthlyTokens}
                 options={choices.tokens(settings.ai.monthlyTokens)}
                 onChange={(monthlyTokens) => void set({ ai: { monthlyTokens } })}
