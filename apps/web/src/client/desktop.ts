@@ -1,5 +1,6 @@
 import { messageOf } from '@flugpost/app/data'
 import { earlyClient } from '@flugpost/app/front'
+import { isFree } from '@flugpost/app/pictures'
 import { sayInParts, setVoice } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
@@ -43,7 +44,9 @@ async function startEngine(): Promise<Client> {
         ? wasAway(args as { since: number })
         : invoke(command, args as InvokeArgs, options as InvokeOptions),
   )
-  const keep = () => keepFront(client, fetchOut).catch(report)
+  /** On a phone, photos wait until someone leaves the app, and after that for Wi-Fi. */
+  const keep = (mayLoad = !isPhone || (document.hidden && isFree())) =>
+    keepFront(client, fetchOut, mayLoad).catch(report)
   /** What the page in the background has stored while this one was there or not, see background.ts. */
   const hearBackground = () => {
     const topics = isPhone ? takeChanges() : []
@@ -80,7 +83,7 @@ async function startEngine(): Promise<Client> {
   // What happened before this page was there is in what it loads anyway.
   takeChanges()
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return void keep()
+    if (document.hidden) return void keep(navigator.onLine)
     hearBackground()
     // The clock may need another minute.
     if (isPhone) setTimeout(() => void (isAsleep() || work()), 1000)
