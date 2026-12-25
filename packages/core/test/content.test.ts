@@ -86,13 +86,24 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
   // Nor does what is never closed begin an element.
   for (const text of ['Use a <button>, no <div> and no <img>.', 'List<String> or Map<K, Vec<T>>'])
     expect(read(text)).toBe(text)
+  expect(read('```html\n<div></div>\n```\n\nA <div> takes a <p>.')).toMatch(
+    /A <div> takes a <p>\.$/,
+  )
+  // Inside of code, and with other signs at its beginning.
+  expect(read('The <code><title></code> or <kbd>List<T></kbd>, <b>so</b>')).toBe(
+    'The <title> or List<T>, so',
+  )
+  for (const text of ['<!DOCTYPE html> comes first.\nThe end.', '<?php comes first.\nThe end.'])
+    expect(read(text.replace('\n', '\n\n'))).toBe(text)
+  expect(read('One <!-- hidden --> two')).toBe('One  two')
   const html =
     '<details>\n<summary>H<sub>2</sub>O</summary>\n\n**Wet**\n\n</details><p>a<br>b<ul><li>c</ul>'
   expect(read(html)).toBe('H2O\nWet\na\nb\nc')
 
   // It is text then, and nothing that runs.
   const unsafe = `<script>steal()</script>\n\n<div onclick="steal()">a <style>b</style></div>\n
-<iframe src="javascript:steal()"></iframe> <scr<script>ipt>steal()</script>`
+<iframe src="javascript:steal()"></iframe> <scr<script>ipt>steal()</script>
+<code><script>steal()</script></code> <pre><b onclick="steal()">c</b></pre>`
   expect(toHtml(fromMarkdown(unsafe))).not.toMatch(/<(script|style|iframe)|onclick/)
 
   // A film that names its file stays a film.
