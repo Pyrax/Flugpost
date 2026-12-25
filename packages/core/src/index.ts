@@ -10,9 +10,9 @@ export type { Folder } from './commands/folders.ts'
 export type { Notice, Rule } from './commands/personal.ts'
 export type { Sends } from './connectors/types.ts'
 export { type Change, diffWords, splitWords } from './content/diff.ts'
-export { firstLine, fromMarkdown, toMarkdown } from './content/markdown.ts'
+export { firstLine, fromMarkdown, toMarkdown, withoutAddresses } from './content/markdown.ts'
 export { type Element, type Node, parseContent } from './content/nodes.ts'
-export { countWords, toText } from './content/text.ts'
+export { asWords, countWords, toText } from './content/text.ts'
 export {
   type EngineEvent,
   forUser,

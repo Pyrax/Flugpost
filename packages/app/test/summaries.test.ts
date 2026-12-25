@@ -85,4 +85,10 @@ test('sends a summary to others as plain words', () => {
     title: 'Trains',
     text: 'They return.\n\nPrices\n\n- Beds cost more, and flights less.',
   })
+  // The app shows none of these, so nobody passes them on without knowing.
+  const content =
+    'Beds **cost** more [1]. ![](https://b.example/i.png) [Here](https://b.example/?me) https://b.example/?me'
+  expect(toShare({ title: 'Trains', content }).text).toBe(
+    'Beds cost more. Here https:/\u200b/b.\u200bexample/?me',
+  )
 })

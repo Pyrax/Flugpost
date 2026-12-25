@@ -7,6 +7,7 @@ import { exchange, keepProgress, keyIn } from './exchange.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { partPush } from './phone-push.ts'
 import {
+  arrive,
   isCurrent,
   type Place,
   readPlace,
@@ -26,7 +27,8 @@ const openKey = 'secret:sync-open'
  * The new place counts as soon as it was reached. Until then the old one stays. A first round can take hundreds of
  * requests, and what got lost on the way comes with the next one. Settings say so until then.
  */
-export async function connect(context: Context, place: Place): Promise<SyncState> {
+export async function connect(context: Context, chosen: Place): Promise<SyncState> {
+  const place = await arrive(context, chosen)
   const progress = await exchange({ context, place, before: { at: 0 }, isWanted: async () => true })
   const { error, signedOut, isReached } = progress
   if (error && (signedOut || !isReached)) throw new (signedOut ? SignedOutError : UserError)(error)
@@ -207,7 +209,7 @@ export const finishCloud = (
     }
     if (typeof tokens === 'string') return tokens
     await partPush(context, { kind, tokens })
-    await writePlace(context, { kind, tokens })
+    await writePlace(context, await arrive(context, { kind, tokens }))
     await writeOpen(context, null)
     return 'done'
   })
