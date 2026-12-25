@@ -60,3 +60,43 @@ test.each([
 ])('%s', (_, before, after, expected) => {
   expect(isEdit(before, after)).toBe(expected === 1)
 })
+
+const isFigure = (line: string, now: string, tag = 'p') =>
+  isEdit(`<p>A ship.</p><${tag}>${line}</${tag}>`, `<p>A ship.</p><${tag}>${now}</${tag}>`)
+
+test.each([
+  ['150 dead', '5 dead'],
+  ['Magnitude: 6.4', 'Magnitude: 5.4'],
+  ['3 people were killed', '4 people were killed'],
+  ['Analysts expected 1.1 percent.', 'Analysts expected 2.1 percent.'],
+  ['死者150人', '死者5人'],
+])('other figures in a short line are an edit: %s', (before, after) => {
+  expect(isFigure(before, after)).toBe(true)
+})
+
+test.each([
+  ['5 min read', '6 min read'],
+  ['Lesezeit: 3 Minuten', 'Lesezeit: 4 Minuten'],
+  ['Points: 57', 'Points: 63'],
+  ['1.2k views, 14 likes', '1.3k views, 15 likes'],
+  ['12 Kommentare', '340 Kommentare'],
+  ['3件のコメント', '5件のコメント'],
+  ['💬 12', '💬 13'],
+  ['Stand: 24.12.2026, 10:14 Uhr', 'Stand: 25.12.2026, 9:07 Uhr'],
+  ['Rome, 2026-12-24 9.30 am', 'Rome, 2026-12-25 11 pm'],
+  ['By Ada Lovelace, 24 December 2026', 'By Ada Lovelace, 25 December 2026'],
+  ['© 2026 Alpha', '© 2027 Alpha'],
+])('a date or a counter in a short line is no edit: %s', (before, after) => {
+  expect(isFigure(before, after)).toBe(false)
+})
+
+test('the numbers of a table are what it is about', () => {
+  const row = (...cells: string[]) => `<tr>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`
+  const isOther = (before: string, after: string) => isFigure(before, after, 'table')
+  expect(isOther(row('Bern', '150', '300'), row('Bern', '5', '10'))).toBe(true)
+  expect(isOther(row('<p>2024</p>', '<p>12</p>'), row('<p>2024</p>', '<p>14</p>'))).toBe(true)
+  const [team, other] = ['<a href="/a">Bayern München</a>', '<a href="/b">Werder Bremen</a>']
+  expect(isOther(row(team, '45'), row(team, '48'))).toBe(true)
+  expect(isOther(row(team, ''), row(other, ''))).toBe(false)
+  expect(isOther(row('4 comments', '2 hours ago'), row('9 comments', 'just now'))).toBe(false)
+})

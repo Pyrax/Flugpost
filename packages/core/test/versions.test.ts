@@ -266,6 +266,22 @@ test('a device shows the versions that only another one has fetched', async () =
   expect(state()).toEqual(before)
 })
 
+test('versions that an older app has stored are the same as those that another device sends', async () => {
+  const { laptop, phone } = await shared([story(first)])
+  const id = await idOf(laptop)
+  await laptop.sync()
+  await phone.sync()
+  await phone.engine.tick()
+  await phone.client.call('articles.track', { id, seconds: 5 })
+  await laptop.visit([story(second)])
+  // It had another rule for what is an edit.
+  await laptop.engine.system.db.run("UPDATE versions SET print = 'title text '")
+  await phone.visit([story(second)])
+  await phone.sync()
+  await laptop.sync()
+  expect(await versionsOf(laptop, id)).toEqual([first, second])
+})
+
 test('a bookmark from another device is no edit once the feed brings it here', async () => {
   const { laptop, phone } = await shared([story(first)])
   const id = await idOf(laptop)

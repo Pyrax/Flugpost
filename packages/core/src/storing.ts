@@ -144,6 +144,7 @@ export async function storeArticles(
       ...adopted,
     ])
     if (versions.length + redated.length > 0) emit({ type: 'changed', topics: ['articles'] })
+    else if (changed.length > 0) emit({ type: 'changed', topics: ['texts'] })
     return fresh.length
   }
   const stored = store()
