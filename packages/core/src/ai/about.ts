@@ -32,7 +32,7 @@ const mainPages: Page[] = [
   [
     'unread',
     'Unread',
-    'every unread article. On a wide screen, all feeds and folders are beside it as soon as this chat is closed. If somebody hid them, **Show feeds** above the list brings them back.',
+    'every unread article. On a wide screen without this chat, all feeds and folders are beside it, or behind **Show feeds**.',
   ],
   ['all', 'All articles', 'also what was read.'],
   ['alerts', 'Alerts', 'what matched an alert.'],
@@ -72,7 +72,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves** is on at first. Without it, a button loads the rest, which saves mobile data), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. Title pictures always load, others with a tap. Only Android and the iPhone app know about Wi-Fi, so others always load them), how often to **Check feeds** (**Automatically** fits each feed) and how long read articles stay. With **Open articles on their website**, a click opens the website, and the menu of the article still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves**, on at first. Without it, a button loads the rest), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. Title pictures always load, others with a tap. Only Android and the iPhone app know about Wi-Fi, so others always load them), how often to **Check feeds** (**Automatically** fits each feed) and how long read articles stay. With **Open articles on their website**, a click opens the website, and the menu of the article still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
   ],
   [
     'notifications',
@@ -92,7 +92,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'ai',
     'AI',
-    '**Connect an AI**, whose three dots later change its key. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** from the start, or **Always** for every title, or **Never**), **Briefing on Home**, short summaries, other languages (**Translate titles and summaries into**, and with **Translate whole articles too**, off at the start, also the whole text as soon as someone opens the article), **Your instructions** and a limit for each month.',
+    '**Connect an AI**, whose three dots later change its key. Only after that also which model does what, **Rewrite titles** against clickbait (**Only clickbait** from the start, or **Always** for every title, or **Never**), **Briefing on Home**, short summaries, other languages (**Translate titles and summaries into**, and with **Translate whole articles too**, off at the start, also the text of an article when someone opens it), **Your instructions** and a limit for each month.',
   ],
   [
     'connections',
@@ -120,14 +120,14 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
         [
           'people',
           'People and groups',
-          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once and that the administrator passes on. Also groups that get feeds. This person is an administrator, and others do not see this page.',
+          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once and that the administrator passes on. Also groups that get feeds. Only administrators, such as this person, see this page.',
         ] satisfies Page,
       ]
     : []),
   [
     'plugins',
     'Plugins',
-    `extras. The person taps **Add** at one of those that come with Flugpost: ${namesOf(builtIn.plugins)}. Others come from an address or a file, and **How to write a plugin** explains how to make one or a theme with own colors. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, a switch turns each one off, and its page with it.`,
+    `extras. The person taps **Add** at one of those that come with Flugpost: ${namesOf(builtIn.plugins)}. Others come from an address or a file, and **How to write a plugin** explains how to make one or a theme with own colors. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, each has a switch to turn it off.`,
   ],
   ['data', 'Import and export', 'feeds as OPML, or everything in one file.'],
   ['about', 'About', 'version, all keys of the keyboard, **Source code and help**.'],
