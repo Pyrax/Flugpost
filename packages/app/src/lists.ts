@@ -62,12 +62,18 @@ export function useVisit() {
 /**
  * Checks one feed or all of them, and says what came of it. Some feeds are always down for a while, so among many only
  * their own page tells about it. It is worth an error when most of them failed, such as without a connection. Those that
- * were checked a moment ago were not asked again. `takeIn` brings what came to the page.
+ * were checked a moment ago were not asked again. `takeIn` brings what came to the page, together with what was there
+ * before the check and only `offered`.
  */
-export function useRefresh(showBroken?: () => void, takeIn?: () => Promise<void>) {
+export function useRefresh(
+  showBroken?: () => void,
+  takeIn?: () => Promise<void>,
+  offered = () => 0,
+) {
   const visit = useVisit()
   return async (id?: string) => {
     if (refreshing.get()) return
+    const waiting = offered()
     const result = await visit(id)
     if (!result) return
     await takeIn?.()
@@ -78,7 +84,11 @@ export function useRefresh(showBroken?: () => void, takeIn?: () => Promise<void>
     const [first] = broken
     if (!first || !count || added > 0 || broken.length * 2 <= count)
       return toast(
-        added > 0 ? plural(added, '{n} new article', '{n} new articles') : t('Nothing new'),
+        waiting > 0
+          ? newerLabel(waiting + added)
+          : added > 0
+            ? plural(added, '{n} new article', '{n} new articles')
+            : t('Nothing new'),
       )
     toast(
       count === 1
