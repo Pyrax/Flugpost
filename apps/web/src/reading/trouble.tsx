@@ -6,6 +6,7 @@ import { ArrowUp, RefreshCw } from 'lucide-react'
 import { type CSSProperties, Suspense, useEffect } from 'react'
 import { FindFeed } from '../app/parts.tsx'
 import { isAtTop, leadTo, navigate, readRoute, useRoute } from '../app/router.ts'
+import { say } from '../app/wait.ts'
 import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
 
 /**
@@ -49,6 +50,11 @@ export function CheckNow({ className }: { className?: string }) {
 /** Shows quietly how many feeds have been checked. Nobody has to wait for it. */
 export function Checking() {
   const busy = refreshing.use()
+  const isBusy = Boolean(busy)
+  // Said once, and not again with every feed. A message tells how it ended.
+  useEffect(() => {
+    if (isBusy) say(t('Checking your feeds'))
+  }, [isBusy])
   if (!busy) return null
   const { done, total } = busy
   return (
