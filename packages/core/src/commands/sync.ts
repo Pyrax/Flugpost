@@ -28,7 +28,7 @@ const place = z.discriminatedUnion('kind', [
 export const syncCommands = {
   'sync.state': command({
     summary:
-      'Where this device syncs and when it last did. Without a "kind", no place to sync is chosen yet.',
+      'Where this device syncs and when it last did. Without a "kind", no place is chosen yet. A Flugpost server needs none, because other devices sync with it.',
     effect: 'read',
     input: z.object({}),
     run: async (context) => ({
