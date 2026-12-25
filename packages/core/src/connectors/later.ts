@@ -235,7 +235,8 @@ export const later = inGroup({ group: 'later', suggests: { bookmarks: true } }, 
       // The numbers of another server mean other links. The first versions did not note which server it was.
       if (known && (known.hash === url || !known.hash)) {
         const link = `${links}/${known.path}`
-        const there = await request(context, link, { headers, expects: 404 })
+        // A link of somebody else can be refused like a wrong key. Which of both it is shows when it is saved anew.
+        const there = await request(context, link, { headers, expects: [401, 403, 404] })
         const response = there.ok ? parsed<Answer>(there).response : undefined
         // It wants the whole entry back and not only what is new.
         if (there.ok && (known.hash || response?.url === item.url)) {

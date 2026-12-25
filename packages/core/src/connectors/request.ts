@@ -67,7 +67,7 @@ export async function request(
   // A page that answers instead of the service, such as a sign-in, looks like a success. Scripts of Google really do this.
   if (response.turnedToGet && !/\.googleusercontent\.com$/.test(new URL(response.url).hostname))
     throw new UserError(`${host} leads to another address: ${response.url}. Enter that one.`)
-  if (response.ok || response.status === expects) return response
+  if (response.ok || [expects].flat().includes(response.status)) return response
   throw refusal(url, response)
 }
 
