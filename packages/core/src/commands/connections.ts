@@ -145,7 +145,7 @@ const catalog = command({
   run: async (context) => ({
     groups,
     connectors: available(context).map(
-      ({ send: _, prepare: __, isAvailable: ___, check, ...connector }) => ({
+      ({ send: _, prepare: __, isAvailable: ___, find: ____, check, ...connector }) => ({
         ...connector,
         fields: isElsewhere(context) ? connector.fields.map(elsewhere) : connector.fields,
         /** The program runs on the computer of the person, which another device may not reach. */

@@ -23,7 +23,8 @@ export function createMailer(url: string | undefined, from?: string): Host['send
   // Many mail servers only send for the address of the account.
   const user = transport.options.auth?.user
   const sender = from || `Flugpost <${user?.includes('@') ? user : 'flugpost@localhost'}>`
-  return async (to, { subject, text, html }) => {
-    await transport.sendMail({ from: sender, to, subject, text, html })
+  const domain = /@([\w.-]+)>?\s*$/.exec(sender)?.[1] ?? 'flugpost.invalid'
+  return async (to, { id, ...mail }) => {
+    await transport.sendMail({ from: sender, to, messageId: `<${id}@${domain}>`, ...mail })
   }
 }

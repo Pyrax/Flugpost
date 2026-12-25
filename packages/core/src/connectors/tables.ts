@@ -1,8 +1,9 @@
 import { UserError } from '../context.ts'
 import { asText } from './formats.ts'
+import { isSame } from './repeats.ts'
 import { answerOf, at, bearer, request } from './request.ts'
 import { withNote } from './texts.ts'
-import { type Item, inGroup } from './types.ts'
+import { type Item, inGroup, type OutgoingItem } from './types.ts'
 
 const token = { id: 'key', label: 'Token', secret: true }
 
@@ -14,6 +15,15 @@ const row = (item: Item) => ({
   Outlet: item.outlet ?? '',
   Tags: item.tags.join(', '),
 })
+type Row = Partial<ReturnType<typeof row>>
+
+/** The column that says most about an item, and what stands in it. */
+const clueOf = ({ url, title }: Item) =>
+  (url ? ['Link', url] : ['Title', title]) as [string, string]
+
+const rowOf = (rows: Row[], item: OutgoingItem) =>
+  rows.find(({ Title, Link, Text }) => isSame(item, { title: Title, text: `${Link} ${Text}` }))
+
 const names = ['Title', 'Link', 'Text', 'Outlet', 'Tags']
 const columns = 'The table needs the text columns Title, Link, Text, Outlet and Tags.'
 
@@ -46,6 +56,25 @@ export const tables = inGroup({ group: 'tables', suggests: { bookmarks: true } }
         json: { typecast: true, records: [{ fields: row(item) }] },
       })
     },
+    /**
+     * To read, a token would need another permission. But Airtable also looks itself, and adds the row when there is none.
+     */
+    async find(context, { key, tableId }, item) {
+      const { records } = await answerOf<{ records: unknown[] }>(
+        context,
+        `https://api.airtable.com/v0/${tableId}`,
+        {
+          method: 'PATCH',
+          headers: bearer(key),
+          json: {
+            performUpsert: { fieldsToMergeOn: ['Title', item.url ? 'Link' : 'Text'] },
+            typecast: true,
+            records: [{ fields: row(item) }],
+          },
+        },
+      )
+      return records[0]
+    },
   },
   {
     id: 'baserow',
@@ -75,6 +104,16 @@ export const tables = inGroup({ group: 'tables', suggests: { bookmarks: true } }
     async send(context, { rows = '', key }, item) {
       await request(context, rows, { headers: { Authorization: `Token ${key}` }, json: row(item) })
     },
+    async find(context, { rows = '', key }, item) {
+      const [field, value] = clueOf(item)
+      const only = { filter_type: 'AND', filters: [{ type: 'equal', field, value }] }
+      const { results } = await answerOf<{ results: Row[] }>(
+        context,
+        `${rows}&filters=${encodeURIComponent(JSON.stringify(only))}`,
+        { headers: { Authorization: `Token ${key}` } },
+      )
+      return rowOf(results, item)
+    },
   },
   {
     id: 'nocodb',
@@ -101,6 +140,18 @@ export const tables = inGroup({ group: 'tables', suggests: { bookmarks: true } }
         json: row(item),
       })
     },
+    async find(context, { url = '', table = '', key = '' }, item) {
+      const [field, value] = clueOf(item)
+      // Only newer versions know quotation marks, so they are left out where nothing needs them.
+      const where = /[,()]/.test(value)
+        ? `@(${field},eq,${JSON.stringify(value)})`
+        : `(${field},eq,${value})`
+      const path = `/api/v2/tables/${encodeURIComponent(table)}/records?where=${encodeURIComponent(where)}`
+      const { list } = await answerOf<{ list: Row[] }>(context, at(url, path), {
+        headers: { 'xc-token': key },
+      })
+      return rowOf(list, item)
+    },
   },
   {
     id: 'grist',
@@ -118,6 +169,20 @@ export const tables = inGroup({ group: 'tables', suggests: { bookmarks: true } }
         headers: bearer(key),
         json: { records: [{ fields: row(item) }] },
       })
+    },
+    async find(context, { url = '', document = '', table = '', key }, item) {
+      const path = [document, 'tables', table, 'records'].map(encodeURIComponent).join('/')
+      const [field, value] = clueOf(item)
+      const only = encodeURIComponent(JSON.stringify({ [field]: [value] }))
+      const { records } = await answerOf<{ records: { fields: Row }[] }>(
+        context,
+        at(url, `/api/docs/${path}?filter=${only}`),
+        { headers: bearer(key) },
+      )
+      return rowOf(
+        records.map(({ fields }) => fields),
+        item,
+      )
     },
   },
   {
@@ -157,6 +222,20 @@ export const tables = inGroup({ group: 'tables', suggests: { bookmarks: true } }
         context,
         `https://coda.io/apis/v1/docs/${document}/tables/${encodeURIComponent(tableId)}/rows`,
         { headers: bearer(key), json: { rows: [{ cells }] } },
+      )
+    },
+    async find(context, { document, table = '', tableId = table, key }, item) {
+      const only = clueOf(item)
+        .map((word) => JSON.stringify(word))
+        .join(':')
+      const { items } = await answerOf<{ items: { values: Row }[] }>(
+        context,
+        `https://coda.io/apis/v1/docs/${document}/tables/${encodeURIComponent(tableId)}/rows?useColumnNames=true&query=${encodeURIComponent(only)}`,
+        { headers: bearer(key) },
+      )
+      return rowOf(
+        items.map(({ values }) => values),
+        item,
       )
     },
   },

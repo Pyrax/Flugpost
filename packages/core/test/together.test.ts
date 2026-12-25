@@ -461,6 +461,7 @@ test('knows how to talk to every service', async () => {
     'api/books': { data: [entry] },
     lsNotebooks: { data: { notebooks: [entry] } },
     'api/admin/projects': [{ ...entry, shortName: 'me@my.example' }],
+    'api.todoist.com': { sync_status: { 'abababab-abab-4bab-abab-abababababab': 'ok' } },
     'api.monday.com': { data: { create_item: { id: '7' }, create_update: { id: '8' } } },
     'notion.com/v1/databases': { data_sources: [{ id: 'table' }] },
     'notion.com/v1/data_sources': {
@@ -487,7 +488,10 @@ test('knows how to talk to every service', async () => {
     items: [],
     data: [],
   })
-  const { engine } = await setup({}, { sendMail: async (to) => void requests.push(to) })
+  const { engine } = await setup(
+    {},
+    { sendMail: async (to, { id }) => void requests.push(to, `mail ${id}`) },
+  )
   let current = ''
   const http: Http = async (url, options) => {
     requests.push(new URL(url).host)
@@ -542,6 +546,7 @@ test('knows how to talk to every service', async () => {
         ready,
         {
           id: 'a1',
+          delivery: 'ab'.repeat(16),
           kind,
           title: 'A <title>',
           url: kind === 'summary' ? null : 'https://site.example/a',
@@ -561,6 +566,7 @@ test('knows how to talk to every service', async () => {
         log,
       )
     expect(requests.length, connector.id).toBeGreaterThan(1)
+    if (connector.id === 'email') expect(requests).toContain(`mail ${'ab'.repeat(16)}`)
   }
   expect(JSON.parse(bodies.api ?? '')).toEqual({
     title: 'A <title>',

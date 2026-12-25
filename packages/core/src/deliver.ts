@@ -1,17 +1,19 @@
 import { type FileLog, writeCarefully } from './careful.ts'
 import { type Connection, readConnections } from './connectors/connections.ts'
 import { connectorOf } from './connectors/index.ts'
+import { deliveryOf } from './connectors/repeats.ts'
 import {
   type Connector,
   type Item,
   isLoud,
+  type OutgoingItem,
   savesLinks,
   takesLateNotes,
   takesOf,
 } from './connectors/types.ts'
 import { type Context, UserError } from './context.ts'
 import { first, type Statement } from './db.ts'
-import { hashId } from './id.ts'
+import { hashId, newId } from './id.ts'
 import { mayAnnounce, mayLeave, mayTell, saysOutside } from './mail/privacy.ts'
 import { pushOut } from './notices.ts'
 import { isHeld } from './quiet.ts'
@@ -54,6 +56,8 @@ interface Due {
   tries: number
   /** True when it arrived once and something changed since. */
   isAgain: number
+  /** True when the last try failed. It may have arrived all the same, and only the answer got lost. */
+  hasFailed: number
   /** True when only some of the services behind Apprise got it the last time. */
   wasPartial: number
 }
@@ -92,7 +96,7 @@ async function targetsOf(context: Context, settings: Settings): Promise<Target[]
       async send(entry) {
         const item = await itemOf(context, entry, settings)
         if (item.url || !savesLinks(connector))
-          await sendItem(context, connection, connector, item, Boolean(entry.isAgain))
+          await sendItem(context, connection, connector, item, entry)
       },
     })
   }
@@ -104,20 +108,43 @@ async function sendItem(
   { id, values }: Connection,
   connector: Connector,
   item: Item,
-  isAgain = false,
+  entry?: Due,
 ): Promise<void> {
   const log = logOf(context, id)
+  const isAgain = Boolean(entry?.isAgain)
   // An older version sent it without keeping its id. Sent as a change, it would be there twice.
   if (isAgain && connector.addsTwice && !(await log.find(item.id))) return
-  if (connector.updates || connector.group !== 'notes' || item.kind !== 'article')
-    return connector.send(context, values, item, log)
-  // Where nothing can be changed later, a new note is sent on its own.
   const { note } = item
   const hash = note ? hashId(note) : ''
-  if (!isAgain) await connector.send(context, values, item, log)
-  else if (note && (await log.find(item.id))?.hash !== hash)
-    await connector.send(context, values, noteItem(item, note), log)
+  // What a person sends themselves may be there twice, so it never has the same id.
+  const delivery = deliveryOf(id, entry ? `${item.id} ${isAgain} ${hash}` : newId(context.now()))
+  const send = async (content: Item) => {
+    const outgoing = { ...content, delivery }
+    if (!entry?.hasFailed || !(await isThere(context, connector, values, outgoing, log)))
+      await connector.send(context, values, outgoing, log)
+  }
+  if (connector.updates || connector.group !== 'notes' || item.kind !== 'article') return send(item)
+  // Where nothing can be changed later, a new note is sent on its own.
+  if (!isAgain) await send(item)
+  else if (note && (await log.find(item.id))?.hash !== hash) await send(noteItem(item, note))
   await log.keep(item.id, '', hash)
+}
+
+/**
+ * Whether an earlier try arrived although it failed here. A search that fails says nothing: rather twice than never.
+ */
+async function isThere(
+  context: Context,
+  { find, updates }: Connector,
+  values: Connection['values'],
+  item: OutgoingItem,
+  log: FileLog,
+): Promise<boolean> {
+  // With an id, it is changed and not added.
+  if (!find || (updates && (await log.find(item.id)))) return false
+  const found = await find(context, values, item).catch(() => undefined)
+  if (found && updates) await log.keep(item.id, String(found), '')
+  return Boolean(found)
 }
 
 const noteItem = ({ file: _, ...item }: Item, note: string): Item => ({
@@ -210,7 +237,7 @@ function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): P
         WHERE ${mayTell('y', 'y.user_id')} AND user_id = ? AND ends_at > ? AND deleted = 0 AND kind <> 'visit'`
   })
   return db.all<Due>(
-    `SELECT x.kind, x.id, x.time, ifnull(d.tries, 0) AS tries, d.version IS NOT NULL AS isAgain, ifnull(d.error LIKE '%answered with error 424%', 0) AS wasPartial
+    `SELECT x.kind, x.id, x.time, ifnull(d.tries, 0) AS tries, d.version IS NOT NULL AS isAgain, d.error IS NOT NULL AS hasFailed, ifnull(d.error LIKE '%answered with error 424%', 0) AS wasPartial
       FROM (${selects.join(' UNION ALL ')}) x LEFT JOIN deliveries d ON d.user_id = ? AND d.target = ? AND d.item_id = x.id
       WHERE (d.item_id IS NULL AND x.is_new) OR d.retry_at <= ? OR (x.kind IN (${updates.map((kind) => `'${kind}'`)}) AND d.error IS NULL AND d.version < x.time)
       ORDER BY x.time LIMIT ${atOnce}`,

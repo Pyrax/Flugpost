@@ -52,7 +52,7 @@ Under Settings, Connections, you choose a service, enter what it asks for and ge
 | Social networks          | Bluesky, Mastodon                                                                                                                                                                                          |
 | Automation               | Any other service, IFTTT, Make, n8n, Power Automate, Webhook, Zapier                                                                                                                                       |
 
-Keys stay on your device or your server and are never shown again. When a service does not answer, Flugpost tries again later and tells you if something could not be sent.
+Keys stay on your device or your server and are never shown again. When a service does not answer, Flugpost tries again later and tells you if something could not be sent. Sometimes a message arrives and only the answer gets lost. Services that recognize a message by its id do not take it twice, and in most places that keep things, Flugpost looks first whether it is there already. In other chats and notifications, such a message can arrive twice.
 
 ### Programs on your own computer
 
@@ -68,7 +68,7 @@ For Obsidian and Logseq, a [folder of Markdown files](markdown.md) often is the 
 
 ### Any other service
 
-**Any other service** sends the request that you write. These words are replaced in the address and the content: `{title}`, `{url}`, `{text}`, `{markdown}`, `{note}`, `{outlet}`, `{tags}` and `{date}`.
+**Any other service** sends the request that you write. These words are replaced in the address and the content: `{title}`, `{url}`, `{text}`, `{markdown}`, `{note}`, `{outlet}`, `{tags}` and `{date}`. `{delivery}` stays the same when something is sent again because an answer got lost, and it can also stand in a header, such as `Idempotency-Key: {delivery}`.
 
 ```json
 {
@@ -78,12 +78,12 @@ For Obsidian and Logseq, a [folder of Markdown files](markdown.md) often is the 
 }
 ```
 
-**Webhook** sends everything there is as JSON, without any setting: `id`, `kind` (`article`, `summary`, `alert` or `news`), `title`, `url`, `text`, `markdown`, `tags`, `note`, `outlet`, `author`, `image`, `publishedAt` and `path`. Where an AI wrote something, `ai` says what, and `originalTitle` is the title of the website. That is the quickest way into n8n, Node-RED, Zapier, Make or a script. The `id` stays the same when an article is sent again, for example with a new note.
+**Webhook** sends everything there is as JSON, without any setting: `id`, `kind` (`article`, `summary`, `alert` or `news`), `title`, `url`, `text`, `markdown`, `tags`, `note`, `outlet`, `author`, `image`, `publishedAt`, `path` and `delivery`. Where an AI wrote something, `ai` says what, and `originalTitle` is the title of the website. That is the quickest way into n8n, Node-RED, Zapier, Make or a script. The `id` stays the same when an article is sent again, for example with a new note. The `delivery` only stays the same when an answer got lost, so whatever comes with a known one can be left out.
 
 For a service that only needs a link, such as a page with a share button, add your own link under Settings, Connections, for example `https://links.example.org/add?url={url}`.
 
 ## Write a connector
 
-A connector is one object with its fields, a help text and a function that sends one item. They are in [packages/core/src/connectors](../packages/core/src/connectors), and every platform shows a new one without more code. A source is one entry in [packages/core/src/feed/sources](../packages/core/src/feed/sources), often without a line of code: a name, an example and the pattern of its address.
+A connector is one object with its fields, a help text and a function that sends one item. A service should not get anything twice when only its answer got lost: give it the `delivery` of the item as an id if it recognizes one, or add a function that finds an item there. They are in [packages/core/src/connectors](../packages/core/src/connectors), and every platform shows a new one without more code. A source is one entry in [packages/core/src/feed/sources](../packages/core/src/feed/sources), often without a line of code: a name, an example and the pattern of its address.
 
 [Plugins](plugins.md) add pages, panels and article actions without changing Flugpost. Programs and assistants can use the [HTTP API and MCP](markdown.md).

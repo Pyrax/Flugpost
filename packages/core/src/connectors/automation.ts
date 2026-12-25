@@ -81,7 +81,7 @@ export const automation = inGroup({ group: 'more', suggests }, [
   {
     id: 'api',
     name: 'Any other service',
-    help: 'For everything with an API that is not in this list. Write the request the way the service wants it, as JSON or as a form such as title={title}&link={url}. These words are replaced in the address and the content: {title}, {url}, {text}, {markdown}, {note}, {outlet}, {tags} and {date}.',
+    help: 'For everything with an API that is not in this list. Write the request the way the service wants it, as JSON or as a form such as title={title}&link={url}. These words are replaced in the address and the content: {title}, {url}, {text}, {markdown}, {note}, {outlet}, {tags} and {date}. {delivery} stays the same when something is sent again because an answer got lost, and it can also stand in a header.',
     fields: [
       { id: 'url', label: 'Address', placeholder: 'https://api.example.com/items' },
       { id: 'method', label: 'Method', value: 'POST' },
@@ -127,11 +127,13 @@ export const automation = inGroup({ group: 'more', suggests }, [
         outlet: item.outlet ?? '',
         tags: item.tags.join(', '),
         date: new Date(item.publishedAt ?? context.now()).toISOString(),
+        delivery: item.delivery,
       }
       const [type, content] = contentOf(body, method === 'GET' ? {} : words, item.tags)
       const headers = linesOf(header).map((line) => {
         const colon = line.indexOf(':')
-        return [line.slice(0, colon), line.slice(colon + 1).trim()]
+        const value = line.slice(colon + 1).trim()
+        return [line.slice(0, colon), value.replaceAll('{delivery}', item.delivery)]
       })
       const address = complete(fill(url.trim(), words, encodeURIComponent))
       const { text } = await request(context, address, {
@@ -154,13 +156,13 @@ export const automation = inGroup({ group: 'more', suggests }, [
     fields: [{ id: 'event', label: 'Event', value: 'flugpost' }, key],
     suggests: { bookmarks: true },
     async send(context, { event = '', key = '' }, item) {
-      const { title, url, text, tags, outlet } = item
+      const { title, url, text, tags, outlet, delivery } = item
       // IFTTT also shows addresses that end with the key.
       const ownKey = key.split('/').findLast(Boolean)
       await request(
         context,
         `https://maker.ifttt.com/trigger/${encodeURIComponent(event)}/json/with/key/${ownKey}`,
-        { json: { title, url, text, tags, outlet } },
+        { json: { title, url, text, tags, outlet, delivery } },
       )
     },
   },
@@ -201,7 +203,7 @@ const linesOf = (text = '') => text.split('\n').filter((line) => line.trim())
 
 /** Replaces words such as {title}. Everything else in braces stays, because JSON has them too. */
 const fill = (text: string, words: Values, quoted: (word: string) => string) =>
-  text.replace(/\{(title|url|text|markdown|note|outlet|tags|date)\}/g, (_, name) =>
+  text.replace(/\{(title|url|text|markdown|note|outlet|tags|date|delivery)\}/g, (_, name) =>
     quoted(words[name] ?? ''),
   )
 

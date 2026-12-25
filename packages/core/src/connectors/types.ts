@@ -26,6 +26,15 @@ export interface Item {
   file?: MarkdownFile
 }
 
+/** An item on its way to one connection. */
+export interface OutgoingItem extends Item {
+  /**
+   * Stays the same for every try, so that a service recognizes what it has already. It is another one for a new note, and
+   * each time a person sends something themselves.
+   */
+  delivery: string
+}
+
 export interface Field {
   id: string
   label: string
@@ -87,7 +96,12 @@ export interface Connector {
   /** Finds out whether the key works where a test message would be seen by others. */
   check?(context: Context, values: Values): Promise<void>
   /** The log remembers under which name an item was saved there, for services that keep files or documents. */
-  send(context: Context, values: Values, item: Item, log: FileLog): Promise<void>
+  send(context: Context, values: Values, item: OutgoingItem, log: FileLog): Promise<void>
+  /**
+   * Looks whether an item is there already, before another try. For services that do not recognize what comes twice. Of
+   * those that update, it gives the id. When it fails, the item is sent again.
+   */
+  find?(context: Context, values: Values, item: OutgoingItem): Promise<unknown>
 }
 
 /** A connector in the list of its group. */

@@ -477,3 +477,179 @@ test('sends to any other service exactly what was entered', async () => {
     body: 'token=abc&message=New+article:+One',
   })
 })
+
+const lost = () => Promise.reject(new Error('The operation was aborted due to timeout'))
+const json = async (url: string, status: number, answer: unknown): Promise<HttpResponse> => ({
+  ...(await replyOf(url)),
+  ok: status < 300,
+  status,
+  text: JSON.stringify(answer),
+})
+
+test('looks for an issue before it writes it again after a lost answer', async () => {
+  const issues: { title: string; body: string; created_at: string }[] = []
+  let isLost = true
+  let isBroken = false
+  const asked: string[] = []
+  const app = await connected(
+    { bookmarks: true },
+    'github',
+    { repo: 'me/notes', key: 'k', labels: '' },
+    (url, { method = 'GET', body = '' } = {}) => {
+      if (!url.startsWith('https://api.github.com/')) return
+      asked.push(method)
+      if (method === 'GET') return isBroken ? json(url, 500, {}) : json(url, 200, issues)
+      issues.push({ ...JSON.parse(body), created_at: '2026-01-01T00:00:00Z' })
+      return isLost ? lost() : json(url, 201, {})
+    },
+  )
+  const { client } = app
+  await client.call('feeds.add', { url: feed })
+  await app.work()
+  const mark = async (title: string) => {
+    asked.length = 0
+    await client.call('articles.mark', { ids: [await idOf(app, title)], bookmarked: true })
+    await app.work()
+  }
+  await mark('One')
+  expect(asked).toEqual(['POST'])
+  expect((await client.call('connections.list', {}))[0]).toMatchObject({ waiting: 1 })
+  await app.work(5)
+  // It is there, so that is enough.
+  expect(asked).toEqual(['POST', 'GET'])
+  expect((await client.call('connections.list', {}))[0]).toMatchObject({ waiting: 0, lost: 0 })
+  expect(issues).toHaveLength(1)
+
+  // Without an answer to the search, twice is better than never.
+  isBroken = true
+  await mark('Two')
+  isLost = false
+  await app.work(5)
+  expect(asked).toEqual(['POST', 'GET', 'POST'])
+  expect(issues.map(({ title }) => title)).toEqual(['One', 'Two', 'Two'])
+
+  // What a person sends themselves goes there each time, without a search.
+  asked.length = 0
+  const articleId = await idOf(app, 'One')
+  await client.call('connections.send', { id: app.id, articleId })
+  expect(asked).toEqual(['POST'])
+  expect(issues).toHaveLength(4)
+})
+
+test('sends again what a search does not find', async () => {
+  const issues: unknown[] = [
+    // About the same article, but without what the person wrote about it.
+    { title: 'One', body: 'https://site.example/One', created_at: '2026-01-01T00:00:00Z' },
+  ]
+  let isAway = true
+  const app = await connected(
+    { bookmarks: true },
+    'github',
+    { repo: 'me/notes', key: 'k', labels: '' },
+    (url, { method = 'GET', body = '' } = {}) => {
+      if (!url.startsWith('https://api.github.com/')) return
+      if (method === 'GET') return json(url, 200, issues)
+      if (isAway) return lost()
+      issues.push(JSON.parse(body))
+      return json(url, 201, {})
+    },
+  )
+  await app.client.call('feeds.add', { url: feed })
+  await app.work()
+  await app.client.call('articles.note', { id: await idOf(app, 'One'), text: 'For Ada' })
+  await app.work()
+  isAway = false
+  await app.work(5)
+  expect(issues).toHaveLength(2)
+})
+
+test('gives every try the same id, and a new note or a person another one', async () => {
+  let isLost = true
+  const app = await connected({ bookmarks: true }, 'webhook', { url: hook }, (url) =>
+    url === hook && isLost ? lost() : undefined,
+  )
+  const { client } = app
+  await client.call('feeds.add', { url: feed })
+  await app.work()
+  const articleId = await idOf(app, 'One')
+  await client.call('articles.mark', { ids: [articleId], bookmarked: true })
+  await app.work()
+  await app.work(5)
+  isLost = false
+  await app.work(10)
+  await client.call('articles.note', { id: articleId, text: 'For Ada' })
+  await app.work()
+  for (const _ of [1, 2]) await client.call('connections.send', { id: app.id, articleId })
+  const [first, second, third, ...others] = app.got().map(({ delivery }) => delivery)
+  expect(first).toMatch(/^[\da-f]{32}$/)
+  expect([second, third]).toEqual([first, first])
+  expect(others).toHaveLength(3)
+  expect(new Set([first, ...others]).size).toBe(4)
+  expect(new Set(app.got().map(({ id }) => id)).size).toBe(1)
+})
+
+test('sends a later note once, although the article is there already', async () => {
+  const notes = new Map<string, { title: string; body: string }>()
+  let isLost = true
+  const app = await connected(
+    { bookmarks: true },
+    'joplin',
+    { url: 'http://joplin.example', key: 'k' },
+    (url, { method = 'GET', body = '' } = {}) => {
+      if (!url.startsWith('http://joplin.example/')) return
+      const id = /notes\/(\w+)/.exec(url)?.[1] ?? ''
+      if (method === 'GET') return json(url, notes.has(id) ? 200 : 404, {})
+      const note = JSON.parse(body)
+      if (notes.has(note.id)) return json(url, 500, { error: 'UNIQUE constraint failed' })
+      notes.set(note.id, note)
+      return isLost ? lost() : json(url, 200, {})
+    },
+  )
+  const { client } = app
+  await client.call('feeds.add', { url: feed })
+  await app.work()
+  const id = await idOf(app, 'One')
+  await client.call('articles.mark', { ids: [id], bookmarked: true })
+  await app.work()
+  await app.work(5)
+  await client.call('articles.note', { id, text: 'For Ada' })
+  await app.work()
+  await app.work(5)
+  isLost = false
+  await app.work(60)
+  expect([...notes.values()].map(({ title }) => title)).toEqual(['One', 'Note: One'])
+  expect((await client.call('connections.list', {}))[0]).toMatchObject({ waiting: 0, lost: 0 })
+})
+
+test('changes a bookmark whose id came back only from the search', async () => {
+  const bookmarks: { id: string; url: string; note?: string }[] = []
+  const log: string[] = []
+  const app = await connected(
+    { bookmarks: true },
+    'readeck',
+    { url: 'https://read.example', key: 'k' },
+    (url, { method = 'GET', body = '' } = {}) => {
+      if (!url.startsWith('https://read.example/')) return
+      log.push(method)
+      const id = /bookmarks\/(\w+)/.exec(url)?.[1]
+      const known = bookmarks.find((entry) => entry.id === id)
+      if (method === 'GET') return json(url, 200, known ?? bookmarks)
+      if (known) return json(url, 200, Object.assign(known, JSON.parse(body)))
+      bookmarks.push({ id: `b${bookmarks.length}`, ...JSON.parse(body) })
+      return lost()
+    },
+  )
+  const { client } = app
+  await client.call('feeds.add', { url: feed })
+  await app.work()
+  const id = await idOf(app, 'One')
+  // Readeck takes a note only with a second request, and that was never sent.
+  await client.call('articles.note', { id, text: 'For Ada' })
+  await app.work()
+  await app.work(5)
+  expect(log).toEqual(['POST', 'GET', 'GET', 'PATCH'])
+  expect(bookmarks).toMatchObject([{ note: 'For Ada' }])
+  await client.call('articles.note', { id, text: 'For Bob' })
+  await app.work()
+  expect(bookmarks).toMatchObject([{ note: 'For Bob' }])
+})
