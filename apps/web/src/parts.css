@@ -259,11 +259,11 @@
 .topic:hover {
   border-color: var(--accent);
 }
+/* As wide as before, so that no other one moves under the finger. */
 .topic-on {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
-  font-weight: 600;
 }
 .segments-small .segment {
   min-height: 1.8rem;
