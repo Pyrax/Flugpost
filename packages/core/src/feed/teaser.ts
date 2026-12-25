@@ -1,5 +1,5 @@
 import type { Node } from '../content/nodes.ts'
-import { excerpt, toText } from '../content/text.ts'
+import { beginning, excerpt, toText } from '../content/text.ts'
 
 /** What programs write around a text. In a list, it would stand where the first words of the article belong. */
 const added = [
@@ -17,8 +17,11 @@ const added = [
 ]
 const all = new RegExp(added.map(({ source }) => source).join('|'), 'gimu')
 
-const clean = (nodes: Node[]) =>
-  excerpt(toText(nodes).replace(/ {2,}/g, ' ').replace(all, '')).replace(/ ?\[(?:…|\.\.\.)\]$/, '…')
+/** Looks only at the beginning, because a text made for it could keep these patterns busy for minutes. */
+const clean = (nodes: Node[]) => {
+  const start = beginning(toText(nodes), 5000).replace(/ {2,}/g, ' ')
+  return excerpt(start.replace(all, '')).replace(/ ?\[(?:…|\.\.\.)\]$/, '…')
+}
 
 const aside = new Set<string>(['h2', 'h3', 'h4', 'pre', 'figure', 'table'])
 
