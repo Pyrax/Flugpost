@@ -472,6 +472,8 @@ test.describe('with a finger', () => {
     await page.getByText('Original', { exact: true }).tap()
     await expect(page.getByText(words)).toBeVisible()
     await isFrom(12, true)
+    // A part of the app that is still loading would count as an error once the test is over.
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
   test('the back button always shows another page', async ({ page }) => {
