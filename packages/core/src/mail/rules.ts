@@ -119,7 +119,7 @@ export async function rulesToTake(
   const own = await ownRules(db, userId, await readRules(db, userId))
   return rules.flatMap((rule) => {
     const here = own.get(rule.id)
-    if (!here) return toOthers(rule) ?? []
+    if (!here) return (rule.deleted ? rule : toOthers(rule)) ?? []
     const isBack = restores && here.row.deleted === 1 && !rule.deleted
     // Nobody elsewhere has seen a rule that is only about emails, so nobody has removed or changed it.
     if (!isBack && (!here.hasOthers || rule.updatedAt <= here.sent.updatedAt)) return []
