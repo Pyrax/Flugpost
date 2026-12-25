@@ -1,7 +1,8 @@
-import type { ArticleRow, Client, Output, Settings, Summary, Teaser } from '@flugpost/core'
+import type { ArticleRow, Client, Output, Settings, Summary, Teaser, Topic } from '@flugpost/core'
 import { hashKey, type InfiniteData, type Query } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import {
+  type ListInput,
   prepareArticles,
   prepareData,
   queries,
@@ -258,25 +259,24 @@ export function prepareHome(client: Client, isReturn: boolean): Promise<unknown>
   ])
 }
 
-/** Dims the stories of a folder that were read elsewhere. The answer has only unread ones, so those are missing in it. */
+/** Dims the stories that were read elsewhere. The answer has only unread ones, so those are missing in it. */
 function dimmed(
-  section: Section,
-  now: Section | undefined,
+  stories: ArticleRow[],
+  now: ArticleRow[] | undefined,
+  limit: number,
   isKnown: (article: ArticleRow) => boolean,
 ): ArticleRow[] {
-  const [first] = now?.articles ?? []
-  const last = now?.articles.at(-1)
-  const left = new Set(
-    now?.articles.flatMap(({ id, others }) => [id, ...others.map(({ id }) => id)]),
-  )
+  const [first] = now ?? []
+  const last = now?.at(-1)
+  const left = new Set(now?.flatMap(({ id, others }) => [id, ...others.map(({ id }) => id)]))
   // A long folder goes on after the last story of the answer, and nothing is known about those. With the oldest first,
   // a story can also move there, when another outlet reports it later.
   const isCovered = ({ publishedAt }: ArticleRow) => {
     if (!now) return false
-    if (!first || !last || now.articles.length < sectionsInput.limit) return true
+    if (!first || !last || now.length < limit) return true
     return first.publishedAt > last.publishedAt && publishedAt > last.publishedAt
   }
-  return section.articles.map((article) =>
+  return stories.map((article) =>
     isKnown(article) && isCovered(article) && !left.has(article.id)
       ? { ...article, read: true }
       : article,
@@ -315,12 +315,58 @@ export async function checkHome(client: Client): Promise<void> {
     old?.map((section) => ({
       ...section,
       articles: dimmed(
-        section,
-        sections.find(({ id }) => id === section.id),
+        section.articles,
+        sections.find(({ id }) => id === section.id)?.articles,
+        sectionsInput.limit,
         (article) => before.has(article) && !rows.has(article.id),
       ).map(renew),
     })),
   )
+}
+
+/** Whether this is a list with something in it that is on the screen or behind an open article. */
+const isBeingRead = (query: Query): boolean =>
+  query.queryKey[0] === 'articles.list' &&
+  query.isActive() &&
+  Boolean((query.state.data as Pages | undefined)?.pages[0]?.articles.length)
+
+/**
+ * Whether an open list stays as it is. Loaded again, it loses what was read since, and with that its place. Only rules
+ * and feeds of this device are worth that. The settings of a list load it again themselves, and what comes from another
+ * device always brings some settings.
+ */
+export const listStays = (query: Query, topics: Set<Topic>): boolean =>
+  isBeingRead(query) && (topics.has('settings') || !topics.has('articles'))
+
+/** Takes over into the open lists what was read or marked elsewhere. No story comes, goes or changes its place. */
+export async function checkLists(client: Client): Promise<void> {
+  for (const { queryKey } of queries.getQueryCache().findAll({ predicate: isBeingRead })) {
+    const input = queryKey[1] as ListInput
+    const stories = queries.getQueryData<Pages>(queryKey)?.pages.flatMap((page) => page.articles)
+    const before = new Set(stories)
+    const limit = Math.min(200, before.size)
+    const { articles } = await client.call('articles.list', { ...input, limit })
+    const rows = new Map(articles.map((article) => [article.id, article]))
+    const renew = (article: ArticleRow) => {
+      // Marked here in the meantime, which is newer than the answer.
+      const now = before.has(article) && rows.get(article.id)
+      if (!now) return article
+      return { ...article, read: now.read, bookmarked: now.bookmarked, note: now.note }
+    }
+    const change = (stories: ArticleRow[]) =>
+      (input.view === 'unread'
+        ? dimmed(stories, articles, limit, (article) => before.has(article))
+        : stories
+      ).map(renew)
+    queries.setQueryData<Pages>(
+      queryKey,
+      (old) =>
+        old && {
+          ...old,
+          pages: old.pages.map((page) => ({ ...page, articles: change(page.articles) })),
+        },
+    )
+  }
 }
 
 /** Loads the stories of Home again after a change that hides some of them or brings some back. */

@@ -37,7 +37,8 @@ export async function syncNow(context: Context): Promise<SyncState> {
     const isWanted = () => isCurrent(context, place)
     const round = { context, place, before, isWanted }
     await keepProgress(round, await exchange(round))
-    context.changed('settings')
+    // Not the settings, because then everything that is open would be loaded again every five minutes.
+    context.changed('connections')
   })
   return syncState(context)
 }

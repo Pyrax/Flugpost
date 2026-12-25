@@ -294,7 +294,7 @@ async function quietly<T>(
   }
   if (!next && !trouble) return result
   await saveValue(context, troubleKey(step), next)
-  context.changed(step === 'ai' || step === 'summaries' ? 'ai' : 'settings')
+  context.changed(step === 'ai' || step === 'summaries' ? 'ai' : 'connections')
   return result
 }
 
