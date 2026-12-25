@@ -34,8 +34,8 @@ export async function connect(context: Context, place: Place): Promise<SyncState
   return syncState(context)
 }
 
-/** `isAsked` when a person wants it. Then it also tries again what has failed before. */
-export async function syncNow(context: Context, isAsked = true): Promise<SyncState> {
+/** `isAsked` when a person wants it, and `met` when someone else answers there now. See `Round` for both. */
+export async function syncNow(context: Context, isAsked = true, met?: string): Promise<SyncState> {
   const id = (await readPlace(context))?.id
   await inTurn(context, `round ${id}`, async () => {
     // The round before may have brought new tokens, or the person chose another place.
@@ -45,7 +45,7 @@ export async function syncNow(context: Context, isAsked = true): Promise<SyncSta
     // On Android, the background may have done a round of its own while the window slept in the middle of this one.
     const isWanted = async () =>
       (await isCurrent(context, place)) && ((await readStatus(context))?.at ?? 0) === before.at
-    const round = { context, place, before, isWanted, isAsked }
+    const round = { context, place, before, isWanted, isAsked, met }
     await keepProgress(round, await exchange(round))
     // Not the settings, because then everything that is open would be loaded again every five minutes.
     context.changed('connections')
@@ -106,22 +106,26 @@ async function keyFor(
 }
 
 const minute = 60_000
+const day = 24 * 60 * minute
 
 /** When each place was last asked who answers there. */
 const looks = new Map<string | undefined, number>()
 
-/** Whether another one answers now than the one that refused. So the device has come home from a strange network. */
-async function isAnother(
+/**
+ * Who answers now, when that is someone who has not refused the password in the last day. So the device may be at home
+ * again, after another one refused it in a strange network.
+ */
+async function meet(
   context: Context,
   place: Place,
-  refusedBy: string,
   pause: number,
-): Promise<boolean> {
+  refusals: Record<string, number> = {},
+): Promise<string | undefined> {
   const now = context.now()
-  if (Math.abs(now - (looks.get(place.id) ?? 0)) < pause) return false
+  if (Math.abs(now - (looks.get(place.id) ?? 0)) < pause) return undefined
   looks.set(place.id, now)
   const who = await whoAnswers(context, place)
-  return who !== undefined && who !== refusedBy
+  return who && Math.abs(now - (refusals[who] ?? 0)) >= day ? who : undefined
 }
 
 export async function syncIfDue(context: Context, pause = 5 * minute): Promise<void> {
@@ -131,13 +135,14 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
     await finishCloud(context, open.kind, undefined, true).catch(() => {})
   const place = await readPlace(context)
   if (!place) return
-  const { at = 0, signedOut, refusedBy } = (await readStatus(context)) ?? {}
+  const { at = 0, signedOut, refusals } = (await readStatus(context)) ?? {}
+  const isRefused = signedOut || refusals
   // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
-  const every = signedOut ? 24 * 60 * minute : pause
+  const every = isRefused ? day : pause
   // A time that lies ahead is from a clock that was wrong for a moment.
-  const isDue = Math.abs(context.now() - at) >= every
-  if (isDue || (refusedBy && (await isAnother(context, place, refusedBy, pause))))
-    await syncNow(context, false)
+  if (Math.abs(context.now() - at) >= every) return void (await syncNow(context, false))
+  const met = isRefused && (await meet(context, place, pause, refusals))
+  if (met) await syncNow(context, true, met)
 }
 
 /** A sign-in that is not finished yet. */

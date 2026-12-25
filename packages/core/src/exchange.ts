@@ -34,8 +34,10 @@ export interface Round<Kind extends Place = Place> {
   before: Progress
   /** Whether the place is still the one in use. */
   isWanted: () => Promise<boolean>
-  /** Whether a person waits for it. */
+  /** Whether it also tries again what has failed before, such as when a person waits for it. */
   isAsked?: boolean
+  /** Who was there just before it, see `whoAnswers`. */
+  met?: string
 }
 
 type Result = Omit<Progress, 'at'>
@@ -67,7 +69,7 @@ export async function exchange({ place, ...round }: Round): Promise<Progress> {
     }
   } catch (error) {
     const { told, prints, seen, failed } = round.before
-    return { at, told, prints, seen, failed, ...(await troubleOf(round.context, place, error)) }
+    return { at, told, prints, seen, failed, ...(await troubleOf({ place, ...round }, error)) }
   }
 }
 
@@ -92,24 +94,31 @@ type ServerPlace = Extract<Place, { kind: 'server' }>
 
 type FilePlace = Exclude<Place, { kind: 'server' }>
 
-/** In a hotel, a page of the network looks like the wrong answer of a storage or a server. */
-async function troubleOf(context: Context, place: Place, error: unknown): Promise<Problem> {
-  if (error instanceof UserError && 'url' in place && (await isHeldUp(context, place.url)))
-    return { error: signInFirst }
-  const problem = problemOf(place, error)
-  return problem.signedOut ? { ...problem, refusedBy: await whoAnswers(context, place) } : problem
+async function troubleOf(round: Round, error: unknown): Promise<Problem> {
+  const { context, place, before, met } = round
+  if (!(error instanceof UserError && 'url' in place)) return problemOf(place, error)
+  let refusals: Problem['refusals']
+  if (error instanceof SignedOutError) {
+    refusals = { ...before.refusals }
+    // At once, because the device may be in another network soon.
+    for (const who of [met, await whoAnswers(context, place)])
+      if (who) refusals[who] = context.now()
+  }
+  // In a hotel, a page of the network looks like the wrong answer of a storage or a server.
+  const isHotel = await isHeldUp(context, place.url)
+  return { ...(isHotel ? { error: signInFirst } : problemOf(place, error)), refusals }
 }
 
 /** Telling everything did not work. */
 const failedNow = async (
-  { context, place }: Pick<Round, 'context' | 'place'>,
+  round: Round,
   { failed }: Pick<Progress, 'failed'>,
   error: unknown,
   at: number,
 ) => ({
   at,
   count: (failed?.count ?? 0) + 1,
-  problem: await troubleOf(context, place, error),
+  problem: await troubleOf(round, error),
 })
 
 async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
@@ -242,7 +251,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   return {
     ...state,
     isReached: wasReached(state, written, problem),
-    ...(problem ? await troubleOf(context, place, problem) : waits && state.failed?.problem),
+    ...(problem ? await troubleOf(round, problem) : waits && state.failed?.problem),
   }
 }
 

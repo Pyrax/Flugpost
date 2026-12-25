@@ -33,8 +33,8 @@ export interface SyncState {
 }
 
 export type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull'> & {
-  /** Who did not let the device in, see `whoAnswers`. */
-  refusedBy?: string
+  /** Who did not let the device in, see `whoAnswers`, and when. */
+  refusals?: Record<string, number>
 }
 
 export interface Progress extends Problem {
@@ -144,7 +144,7 @@ export async function syncState(context: Context): Promise<SyncState> {
 
 /**
  * Who is at the address of a place, asked without the password. In a strange network, that can be another device or the
- * network itself, and then its no says nothing about the password. Undefined when nobody gives a clear answer.
+ * network itself, and then its no says nothing about the password. Undefined when nobody there wants a password.
  */
 export async function whoAnswers({ http }: System, place: Place): Promise<string | undefined> {
   if (!('url' in place)) return undefined
@@ -159,7 +159,7 @@ export async function whoAnswers({ http }: System, place: Place): Promise<string
       method,
       headers: { Depth: '0' },
     })
-    if (status === 429 || status >= 500) return undefined
+    if (![207, 401, 403].includes(status)) return undefined
     const realm = /realm="?([^",]*)/i.exec(headers.get('www-authenticate') ?? '')?.[1] ?? ''
     return `${status} ${realm}`
   } catch {
