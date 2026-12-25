@@ -414,6 +414,10 @@
     .timebar {
       grid-row: 2;
     }
+    /* With very large text, the last two would touch. */
+    .timebar-marks {
+      font-size: min(1em, 4.4vw);
+    }
     .timebar-marks > button:nth-child(even) {
       visibility: hidden;
     }

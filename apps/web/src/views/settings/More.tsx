@@ -62,13 +62,13 @@ function Words({
         {value.map((word) => (
           <span
             key={word}
-            className="inline-flex items-center rounded-ui bg-raised ps-3 text-[0.9375rem]"
+            className="wrap-anywhere inline-flex max-w-full items-center rounded-ui bg-raised ps-3 text-[0.9375rem]"
           >
             {word}
             <button
               type="button"
               aria-label={t('Remove {name}', { name: word })}
-              className="grid size-8 place-items-center"
+              className="grid size-8 flex-none place-items-center"
               onClick={() => void change(latest.current.filter((entry) => entry !== word))}
             >
               <X className="size-3.5" />

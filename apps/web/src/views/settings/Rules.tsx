@@ -60,7 +60,7 @@ export function Rules({ kind }: { kind: RuleKind }) {
         <div key={rule.id} className={cx('feed-row', !rule.enabled && 'opacity-60')}>
           <button
             type="button"
-            className="min-w-0 flex-1 text-start"
+            className="wrap-anywhere min-w-0 flex-1 text-start"
             onClick={() => setEditing(rule)}
           >
             <span className="block font-medium">{rule.name}</span>

@@ -233,7 +233,7 @@ const TurnView = ({
   children?: ReactNode
 }) => (
   <section className="turn">
-    <p className="max-w-[85%] justify-self-end whitespace-pre-wrap rounded-ui bg-raised px-4 py-2.5 leading-relaxed">
+    <p className="max-w-[85%] justify-self-end wrap-anywhere whitespace-pre-wrap rounded-ui bg-raised px-4 py-2.5 leading-relaxed">
       {question}
     </p>
     {answers.map((answer) => (
