@@ -64,6 +64,7 @@ const voice: Voice = {
     ask('read_aloud', { id, title, parts, at, lang, rate }).catch(() => tell('silent'))
   },
   pace: (rate) => void ask('pace', { rate }).catch(report),
+  sleep: (at) => void ask('sleep', { after: at && Math.max(1, at - Date.now()) }).catch(report),
   pause: () => void ask('rest').catch(report),
   stop: () => void ask('hush').catch(report),
 }

@@ -9,6 +9,7 @@ fn main() {
             "read_aloud",
             "rest",
             "pace",
+            "sleep",
             "hush",
             "say",
             "sound",

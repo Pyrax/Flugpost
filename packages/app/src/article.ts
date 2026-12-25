@@ -9,6 +9,7 @@ import {
 import { partsOf, teaserWords, withoutTitle } from '@flugpost/core/content/whole'
 import { useEffect, useMemo } from 'react'
 import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMarks } from './data.ts'
+import { type Pairs, pairsFor } from './gallery.ts'
 import { t } from './language.ts'
 import { readsOriginal } from './original.ts'
 import { comicOf, withoutImage } from './photo.ts'
@@ -136,15 +137,18 @@ interface Parts {
   start: Node[]
   rest: Node[]
   goesOn: boolean
+  pairs: Pairs
 }
 
 export function readParts(article: Article): Parts {
   const { teaser, content } = article
-  if (teaser === undefined) return { start: teaserOf(article), rest: [], goesOn: true }
-  const picture = isComic(article) ? read(teaser, article) : []
+  const isDrawn = isComic(article)
+  const pairs = pairsFor(article, isDrawn)
+  if (teaser === undefined) return { start: teaserOf(article), rest: [], goesOn: true, pairs }
+  const picture = isDrawn ? read(teaser, article) : []
   const words = teaserOf(article).slice(picture.length)
   const { start, rest, goesOn } = partsOf(article, words, read(content, article))
-  return { start: [...picture, ...start], rest, goesOn }
+  return { start: [...picture, ...start], rest, goesOn, pairs }
 }
 
 /** The text of an article in two parts, so that what someone has read stays where it is when the rest arrives. */

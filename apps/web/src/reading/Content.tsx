@@ -1,11 +1,13 @@
 import { guessLanguage, linkCitations, readLink } from '@flugpost/app/content'
+import { inRows, type Pairs, type Rows } from '@flugpost/app/gallery'
 import { t } from '@flugpost/app/language'
 import { type Element, fromMarkdown, type Node, type Source, toText } from '@flugpost/core'
 import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, memo, type ReactNode, useMemo } from 'react'
 import { pathOf, readRoute } from '../app/router.ts'
+import { PhotoRow } from './PhotoRow.tsx'
 import { Picture } from './Picture.tsx'
-import { keepPlace } from './playing.ts'
+import { Player } from './Player.tsx'
 
 type LinkFor = (href: string) => { href: string; label?: string; title?: string } | undefined
 
@@ -13,21 +15,40 @@ interface Options {
   /** AI texts show no pictures and no links to addresses the AI made up. */
   trusted: boolean
   link?: LinkFor
+  /** Which photos stand side by side. */
+  pairs?: Pairs
 }
 
-const soundIn = (node: Node, index: number, nodes: Node[]) => {
-  if (typeof node === 'string' || (node.tag !== 'audio' && node.tag !== 'video')) return undefined
+const isPlayer = (node: Node | Rows): node is Element => /^(audio|video)$/.test(Object(node).tag)
+
+const soundIn = (node: Node | Rows, index: number, nodes: (Node | Rows)[]) => {
+  if (!isPlayer(node)) return undefined
   const isFirst = nodes.findIndex((other) => Object(other).src === node.src) === index
   return isFirst ? node.src : undefined
 }
 
-const render = (nodes: Node[], options: Options): ReactNode =>
+const render = (nodes: (Node | Rows)[], options: Options): ReactNode =>
   nodes.map((node, index) => (
     // The position is a stable key until the whole article arrives. A podcast that plays by then goes on.
     <Fragment key={soundIn(node, index, nodes) ?? index}>
-      {typeof node === 'string' ? node : renderElement(node, options)}
+      {typeof node === 'string'
+        ? node
+        : Array.isArray(node)
+          ? renderGallery(node, options)
+          : renderElement(node, options)}
     </Fragment>
   ))
+
+const renderGallery = (rows: Rows, options: Options) => (
+  <div className="grid grid-cols-1 gap-2">
+    {rows.map((row, index) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: photos stay in their place
+      <PhotoRow key={index} photos={row}>
+        {row.map((photo) => renderElement(photo, options))}
+      </PhotoRow>
+    ))}
+  </div>
+)
 
 const roomFor = (cell: Node[]) => (toText(cell).length > 30 ? 'sentence' : undefined)
 
@@ -69,7 +90,8 @@ function renderLink({ href, goal, id, lang }: Element, inside: ReactNode, option
 
 function renderElement(element: Element, options: Options): ReactNode {
   const { tag, children, src, alt, title, lang, width, height, linethickness } = element
-  const inside = render(children, options)
+  const isFrame = tag === 'figure'
+  const inside = render(isFrame ? inRows(children, options.pairs, true) : children, options)
   const common = {
     lang,
     dir: sided.has(tag) ? 'auto' : undefined,
@@ -83,13 +105,8 @@ function renderElement(element: Element, options: Options): ReactNode {
         <Picture src={src} {...{ alt, title, width, height }} />
       ) : null
     case 'video':
-      if (!src || !options.trusted) return null
-      // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
-      return <video ref={keepPlace} src={src} controls preload="none" />
     case 'audio':
-      if (!src || !options.trusted) return null
-      // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
-      return <audio ref={keepPlace} src={src} controls preload="none" />
+      return src && options.trusted ? <Player tag={tag} src={src} /> : null
     case 'embed':
       // Players of other companies follow people around the web. They open only after a click, on their own page.
       return src && options.trusted ? <Embed src={src} /> : null
@@ -115,8 +132,11 @@ function renderElement(element: Element, options: Options): ReactNode {
           {inside}
         </td>
       )
-    default:
-      return createElement(tag, { ...common, linethickness }, inside)
+    default: {
+      // A paragraph cannot hold the menu below a player.
+      const name = tag === 'p' && children.some(isPlayer) ? 'div' : tag
+      return createElement(name, { ...common, linethickness }, inside)
+    }
   }
 }
 
@@ -146,11 +166,15 @@ function Embed({ src }: { src: string }) {
 }
 
 /** The article itself. Its HTML was turned into a small tree of known elements, so nothing in it can run. */
-export const Content = memo(function Content({ nodes, lang }: { nodes: Node[]; lang?: string }) {
+export const Content = memo(function Content({
+  nodes,
+  lang,
+  pairs,
+}: Pick<Options, 'pairs'> & { nodes: Node[]; lang?: string }) {
   return (
     // Some feeds send no text at all. Then there must be no gap above what comes from the website.
     <div className="prose empty:hidden" lang={lang} dir="auto">
-      {render(nodes, { trusted: true })}
+      {render(inRows(nodes, pairs), { trusted: true, pairs })}
     </div>
   )
 })

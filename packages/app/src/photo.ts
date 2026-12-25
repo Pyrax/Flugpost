@@ -12,10 +12,18 @@ const pictureName = (url: string) => {
   return name.length > 5 ? name : path
 }
 
-const picturesIn = (nodes: Node[]): Element[] =>
+export const picturesIn = (nodes: Node[]): Element[] =>
   nodes.flatMap((node) =>
     typeof node === 'string' ? [] : node.tag === 'img' ? [node] : picturesIn(node.children),
   )
+
+/** The words below a photo in its frame. */
+export const captionIn = (node: Node): string =>
+  typeof node === 'string'
+    ? ''
+    : node.tag === 'figcaption'
+      ? toText([node])
+      : node.children.map(captionIn).join('')
 
 /**
  * An article that is nothing but a picture, such as a comic. There it stands as a whole, and the start of it is not
@@ -30,7 +38,7 @@ export function comicOf(nodes: Node[]): Node[] | undefined {
 /** So small, it is there for lists. Then the photo above the title is a larger one, from the website of the article. */
 const isThumbnail = ({ width }: Element) => Number(width) >= 100 && Number(width) < 200
 
-const isBlank = (node: Node) => (typeof node === 'string' ? !node.trim() : node.tag === 'br')
+export const isBlank = (node: Node) => (typeof node === 'string' ? !node.trim() : node.tag === 'br')
 
 /** Photos side by side in a frame. With one caption for all of them, none is taken out. */
 const isGallery = ({ tag, children }: Element) => {

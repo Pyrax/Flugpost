@@ -65,6 +65,13 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** Zero milliseconds switch the timer off. */
+    @Command
+    fun sleep(invoke: Invoke) {
+        Voice.sleep(invoke.getArgs().getLong("after"))
+        invoke.resolve()
+    }
+
     @Command
     fun hush(invoke: Invoke) {
         Voice.stop()

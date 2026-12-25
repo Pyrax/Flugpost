@@ -329,12 +329,13 @@ const forgetReading = async () => {
   await window.caches?.delete(cacheName)
 }
 
-/** Leaves nothing of the person who was signed in on this browser: answers, waiting marks, their folder and push. */
+/** Leaves nothing of the person who was signed in on this browser: answers, marks, podcasts, their folder and push. */
 export const forgetPerson = async () => {
   await Promise.allSettled([forgetReading(), forgetFolder(), forgetPush()])
   // Last, because another window may still have added a mark in the meantime.
   localStorage.removeItem(waitingKey)
   localStorage.removeItem('flugpost:started')
+  localStorage.removeItem('flugpost:heard')
 }
 
 async function forgetPush() {
