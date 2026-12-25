@@ -211,6 +211,9 @@ test('takes a name or a website for the whole outlet, not for a part of it that 
   expect(await find('le monde')).toBe('Le Monde')
   expect(await find('tagesschau')).toBe('tagesschau')
   await expect(find('bbc.com')).rejects.toThrow()
+  // Then the app shows what it has about these words, and does not follow "FAZ Reise" at once.
+  for (const name of ['FAZ', 'cuisine']) await expect(find(name)).rejects.toThrow()
+  expect(await find('plantura')).toBe('Plantura')
 })
 
 test('offers first what most people read', async () => {

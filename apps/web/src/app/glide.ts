@@ -39,6 +39,9 @@ export const homeStays = store(false)
 
 const fading = { duration: 200, easing: 'ease-out', fill: 'both' } as const
 
+/** Whether what flies has left its place. A slow phone needs a moment to draw the next page before that. */
+export let hasBegun = true
+
 /** Ends the movement that is on its way, with everything in its place. */
 export let settle = () => {}
 
@@ -53,6 +56,7 @@ export async function glide(
   const article = document.querySelector<HTMLElement>('.main .article')
   const old = !isOpening && article ? keep(article) : undefined
   root.dataset.glide = isOpening ? 'in' : 'out'
+  hasBegun = false
   flushSync(() => {
     homeStays.set(isOpening)
     show()
@@ -83,7 +87,7 @@ export async function glide(
   let isOver = false
   const end = () => {
     if (isOver) return
-    isOver = true
+    isOver = hasBegun = true
     settle = () => {}
     removeEventListener('touchstart', end)
     flushSync(() => homeStays.set(false))
@@ -103,6 +107,7 @@ export async function glide(
   const to = goal()
   // The one in flight covers the other two now, so nobody sees them go.
   for (const element of originals) element.style.visibility = 'hidden'
+  hasBegun = true
   for (const fade of fades) fade?.play()
   const flown = to && flight?.fly(to, flying)
   await Promise.allSettled([flown?.finished, ...fades.map((fade) => fade?.finished)])

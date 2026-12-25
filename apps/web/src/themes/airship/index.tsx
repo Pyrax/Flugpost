@@ -27,6 +27,7 @@ import shipDaySmall from '@flugpost/themes/pictures/airship/ship-day-small.webp'
 import shipNight from '@flugpost/themes/pictures/airship/ship-night.webp'
 import shipNightSmall from '@flugpost/themes/pictures/airship/ship-night-small.webp'
 import { useLayoutEffect, useRef } from 'react'
+import { useLost } from '../../app/lost.ts'
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Hold, Story, storyPath } from '../parts.tsx'
@@ -73,15 +74,17 @@ function Airship({
   isHidden?: boolean
 }) {
   const night = mode.use() === 'dark'
+  // One that could not be loaded comes as soon as it is worth another try.
+  const here = useLost(photo) ? null : photo
   const board = useRef<HTMLCanvasElement>(null)
   const glow = useRef<HTMLCanvasElement>(null)
   // Before the screen is drawn, so that the photo of the last board is there from the start.
   useLayoutEffect(
     () =>
       board.current && glow.current
-        ? showOnBoard(board.current, glow.current, photo, className)
+        ? showOnBoard(board.current, glow.current, here, className)
         : undefined,
-    [photo, className],
+    [here, className],
   )
   const [large, small] = night ? [shipNight, shipNightSmall] : [shipDay, shipDaySmall]
   return (

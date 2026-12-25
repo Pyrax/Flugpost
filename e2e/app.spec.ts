@@ -395,6 +395,29 @@ test('begins with the first articles, also after a step back', async ({ page }) 
   expect(await page.locator('.home').evaluate((box) => box.scrollTop)).toBe(0)
 })
 
+test('photos that got lost in a tunnel come back on their own, also on the board of the airship', async ({
+  page,
+}) => {
+  // The browser believes to be online all the time, as many phones do. A page of nothing is no picture.
+  const photos = /\/(earth|kyoto|leds|train)-[^/]+\.webp$/
+  await page.route(photos, (route) => route.fulfill({ contentType: 'text/html', body: '' }))
+  await page.goto('/?theme=airship#/home')
+  const story = page.locator('.deck-cards .story', { hasText: 'Night trains return' })
+  const isPainted = () =>
+    page
+      .locator('.airship .ship-board:not(.ship-glow) canvas')
+      .evaluate((board: HTMLCanvasElement) =>
+        board.getContext('2d')?.getImageData(640, 360, 1, 1).data.some(Boolean),
+      )
+  await expect(story).toBeVisible()
+  await expect(story.locator('img')).toHaveCount(0)
+  expect(await isPainted()).toBe(false)
+
+  await page.unroute(photos)
+  await expect(story.locator('img')).toBeVisible({ timeout: 12_000 })
+  await expect.poll(isPainted).toBe(true)
+})
+
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
   test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')
@@ -815,7 +838,12 @@ test.describe('with a finger', () => {
     await page.getByText('Archive', { exact: true }).tap()
     await page.goto('/#/home')
     const bar = page.getByRole('slider', { name: 'Go back in time' })
-    await (await fingerOn(page, bar)).swipe(10, -200)
+    const finger = await fingerOn(page, bar)
+    await finger.down()
+    await finger.slide(10, -200)
+    // A finger that leaves at once can throw the page on, away from below the next one.
+    await page.waitForTimeout(150)
+    await finger.up()
     await expect
       .poll(() => page.locator('.home').evaluate((box) => box.scrollTop))
       .toBeGreaterThan(50)
