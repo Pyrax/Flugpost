@@ -411,9 +411,6 @@
       align-items: end;
       min-height: var(--tall);
     }
-    .front-photo {
-      width: 100%;
-    }
     .timebar {
       grid-row: 2;
     }
@@ -456,6 +453,7 @@
     }
     .front-photo {
       grid-row: 1 / span 9;
+      width: 100%;
       margin-bottom: 0;
     }
   }

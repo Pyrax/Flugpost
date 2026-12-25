@@ -225,10 +225,15 @@ export async function makeSummary(
     endsAt: period.to,
     createdAt: now(),
   }
-  // The background of a phone may have written the same one while this one waited for the AI, and someone reads it.
+  // The background of a phone may have written the same one while this one waited for the AI, and someone reads it. Only
+  // a list that was put together without an AI makes room.
   await db.run(
-    `INSERT OR IGNORE INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
-      created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
+      created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (user_id, id) DO UPDATE SET title = excluded.title, content = excluded.content, sources = excluded.sources,
+      model = excluded.model, prompt = excluded.prompt, articles = excluded.articles, starts_at = excluded.starts_at,
+      ends_at = excluded.ends_at, created_at = excluded.created_at
+      WHERE summaries.deleted = 0 AND summaries.model IS NULL AND excluded.model IS NOT NULL`,
     [
       id,
       userId,
@@ -439,11 +444,18 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
   const due = dueOn(digests, date, last)
   let wrote = false
   try {
+    const model = state.failures < 2 && (await modelFor(context, userId, 'chat'))
+    const hasAi = model && (await hasBudget(context, userId, model))
     for (const { kind, topic, date, late } of due) {
       // The id is the same on every device, so two synced devices do not write the same summary twice.
       const id = [kind, topic?.toLowerCase(), date].filter(Boolean).join('-')
-      const exists = 'SELECT 1 AS yes FROM summaries WHERE user_id = ? AND id = ?'
-      if (await first(db, exists, [userId, id])) continue
+      const known = await first<{ isPlain: number }>(
+        db,
+        'SELECT model IS NULL AND deleted = 0 AS isPlain FROM summaries WHERE user_id = ? AND id = ?',
+        [userId, id],
+      )
+      // One without an AI comes from a device that has none.
+      if (known && !(known.isPlain && hasAi)) continue
       const summary = await makeSummary(
         context,
         periodOf(kind, now() - late * day, topic),
@@ -452,7 +464,8 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
       )
       if (!summary) continue
       wrote = true
-      if (!digests.notify) continue
+      // The other device has told already.
+      if (!digests.notify || known) continue
       await db.batch([
         noticeStatement({
           userId,

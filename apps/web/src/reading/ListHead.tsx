@@ -162,6 +162,8 @@ function SearchBox({ route }: { route: Route }) {
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
+          // These keys also choose the letters of a Japanese or Chinese word.
+          if (event.nativeEvent.isComposing) return
           if (event.key === 'Escape') {
             // The browser would empty the field.
             event.preventDefault()

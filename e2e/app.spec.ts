@@ -275,7 +275,7 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
       expect(Math.abs((await left()) - place)).toBeLessThan(2)
     }
     await page.setViewportSize({ width: 320, height: 640 })
-    await expect(page.getByRole('button', { name: 'Settings' })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('link', { name: 'Settings' })).toBeInViewport({ ratio: 1 })
     // An article that was opened on Home has to scroll in every theme.
     await page.setViewportSize({ width: 1280, height: 420 })
     await page

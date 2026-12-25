@@ -14,6 +14,7 @@
 @import "./touch.css";
 @import "./widths.css";
 @import "./contrast.css";
+@import "./print.css";
 
 @theme inline {
   --color-*: initial;

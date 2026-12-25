@@ -42,7 +42,7 @@ export function Dropped() {
       file.current = event.dataTransfer?.files[0]
       const url = event.dataTransfer?.getData('URL').trim() ?? ''
       if (file.current) void latest.current()
-      else if (url.startsWith('http')) {
+      else if (/^(https?|feed):/i.test(url)) {
         siteOffer.set(url)
         // The first page has a field for it too.
         if (!document.querySelector('[data-kind="welcome"]')) navigate({ view: 'feeds', id: 'add' })

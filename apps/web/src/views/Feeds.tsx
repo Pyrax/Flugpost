@@ -33,7 +33,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { siteOffer } from '../app/arrivals.ts'
 import { cameBack, leavePage, navigate, pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
@@ -65,8 +65,14 @@ type Tab = 'yours' | 'discover' | 'statistics'
 
 export function Feeds({ tab = 'yours' }: { tab?: string }) {
   const now: Tab = tab === 'discover' || tab === 'statistics' ? tab : 'yours'
+  const page = useRef<HTMLDivElement>(null)
+  // Whoever goes back is brought to their old place after this.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the tabs share one page, and each starts at its top
+  useLayoutEffect(() => {
+    page.current?.scrollTo(0, 0)
+  }, [now])
   return (
-    <div className="page">
+    <div ref={page} className="page">
       <div className="page-inner panel page-panel">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="head text-3xl">{t('Feeds')}</h1>

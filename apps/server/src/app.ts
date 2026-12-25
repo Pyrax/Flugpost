@@ -123,14 +123,15 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
 
   app.get('/api/door', async (c) => {
     const token = getCookie(c, cookie)
-    const signedIn = Boolean(token && (await readSession(system, token)))
+    const name = token && (await readSession(system, token))?.name
+    const signedIn = Boolean(name)
     // Every start of the app comes by here first. The session may have become longer while a window was open, which had
     // no way to tell the browser.
     if (token && signedIn) giveCookie(c, token)
     // Nobody in between may keep an answer with a cookie.
     c.header('Cache-Control', 'no-store')
     const fresh = !signedIn && !(await hasUsers(system))
-    return c.json({ fresh, needsCode: Boolean(setupCode), signedIn })
+    return c.json({ fresh, needsCode: Boolean(setupCode), signedIn, name })
   })
 
   const door = ['setup', 'login', 'invite', 'invited', 'logout'].map((name) => `/api/${name}`)
@@ -265,7 +266,10 @@ export function createApp(options: AppOptions) {
     const key = /^(?:Bearer\s+)?(\S+)$/i.exec(c.req.header('authorization') ?? '')?.[1]
     const token = key ?? getCookie(c, cookie)
     const session = token ? await readSession(system, token) : undefined
-    if (!session || session.kind === 'invite' || session.kind === 'pair')
+    // Someone else may have signed in in this browser while an older window is still open for the person before.
+    const person = c.req.header('x-flugpost-person')
+    const isOther = person !== undefined && person !== encodeURIComponent(session?.name ?? '')
+    if (!session || session.kind === 'invite' || session.kind === 'pair' || isOther)
       return c.json({ error: 'Please sign in.' }, 401, {
         'WWW-Authenticate': 'Bearer realm="Flugpost"',
       })

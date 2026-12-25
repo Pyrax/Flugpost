@@ -96,6 +96,8 @@
       }
       .brand::before {
         writing-mode: vertical-rl;
+        /* The Linux app does not measure the sign again when it turns from a line into a column. */
+        min-height: 8.9em;
         padding: 0.7em 0.42em;
         border-radius: 11px;
         font-size: 1.95rem;

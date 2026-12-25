@@ -1,5 +1,6 @@
+import type { Db } from './db.ts'
 import { hashId } from './id.ts'
-import type { Snapshot } from './snapshot.ts'
+import { type Snapshot, sentDays, takeSnapshot } from './snapshot.ts'
 
 /**
  * Devices tell each other everything once a day. In between, only what changed goes back and forth, because a snapshot
@@ -82,6 +83,15 @@ export function without(snapshot: Snapshot, names: Iterable<string>): Snapshot {
     feeds: snapshot.feeds.filter(({ url }) => feeds.has(url)),
     readTexts: snapshot.readTexts?.filter(([id]) => marks.has(id)),
   }
+}
+
+/**
+ * Most of a whole snapshot is here already, and finding that out takes less than merging it. Bookmarks stay, because
+ * the app may have been closed before one was in the search index.
+ */
+export async function withoutKnown(db: Db, userId: string, sent: Snapshot, now: number) {
+  const span = { days: sentDays, bookmarks: 'none' } as const
+  return without(sent, namesOf(await takeSnapshot(db, userId, now, span, (id) => id)))
 }
 
 export const isEmpty = (snapshot: Snapshot): boolean =>

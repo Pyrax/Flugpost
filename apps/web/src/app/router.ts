@@ -22,7 +22,9 @@ export const isList = (view: Route['view']) =>
 const listeners = new Set<() => void>()
 let address = location.hash
 let current = parseRoute(address)
-let entry: Entry = readEntry() ?? { step: 0 }
+/** Undefined for a page that is new, and not loaded again. */
+const oldEntry = readEntry()
+let entry: Entry = oldEntry ?? { step: 0 }
 /** What lies on top of a page belongs to the place of that page. */
 const placeOf = ({ step, page = step }: Entry) => page
 /** What is on the screen. It follows as soon as the next page is ready. */
@@ -102,9 +104,9 @@ addEventListener('hashchange', arrive)
 
 /** A link to the page that is open already leads back to its top. */
 addEventListener('click', (event) => {
-  const { target, ctrlKey, metaKey, shiftKey } = event
+  const { target, defaultPrevented, ctrlKey, metaKey, shiftKey } = event
   const link = target instanceof Element && target.closest('a')
-  if (!link || link.getAttribute('href') !== pathOf(current)) return
+  if (!link || defaultPrevented || link.getAttribute('href') !== pathOf(current)) return
   if (!ctrlKey && !metaKey && !shiftKey) event.preventDefault()
   for (const box of document.querySelectorAll('.home, .page, .pane-scroll')) {
     if (box.contains(link) || !box.checkVisibility()) continue
@@ -221,7 +223,12 @@ export function useLayer(isOpen: boolean, close: () => void, staysWithLinks = fa
 
 /** How far each part of the page was scrolled, for every entry of the history. */
 const places = new Map<number, Map<string, number>>()
-const parts = { page: '.page, .home', list: '.list > .pane-scroll', reader: '.reader' }
+const parts = {
+  // The last ones are the pages of the settings.
+  page: '.page, .home, .article > .pane-scroll:not(.reader)',
+  list: '.list > .pane-scroll',
+  reader: '.reader',
+}
 
 /** Home stays where it is behind other pages, and an article that fades away is over, see glide.ts. */
 const isOpen = (box: HTMLElement) => box.checkVisibility() && !box.closest('.leaving')
@@ -239,16 +246,48 @@ export const pageBox = () =>
  * The first article in sight of a list, and how far below its top. Articles that were never drawn only guess their
  * height, so after a hundred of them the number alone leads somewhere else.
  */
-const rows = new Map<number, { id: string | undefined; top: number }>()
+const rows = new Map<number, { id?: string; top: number }>()
 const topOf = (element: Element) => element.getBoundingClientRect().top
 
 function keepRow(): void {
   const box = boxOf('list')
   if (!box) return
   const start = topOf(box)
-  const row = [...box.querySelectorAll<HTMLElement>('.row')].find((row) => topOf(row) >= start)
+  const below = [...box.querySelectorAll<HTMLElement>('.row')].filter((row) => topOf(row) >= start)
+  // After the page is loaded again, those that were read may be gone.
+  const row =
+    below.find((row) => row.dataset.read === 'false' && topOf(row) < start + box.clientHeight) ??
+    below[0]
   if (row) rows.set(seen.place, { id: row.dataset.id, top: topOf(row) - start })
 }
+
+/** A page that is loaded again finds its places here, also a tab that the browser had put to sleep. */
+const placesKey = 'flugpost:places'
+const nameOfPage = () => `${seen.place} ${address}`
+
+function keepPlaces(): void {
+  keepRow()
+  const at = seen.place
+  const kept = { page: nameOfPage(), places: [...(places.get(at) ?? [])], row: rows.get(at) }
+  sessionStorage.setItem(placesKey, JSON.stringify(kept))
+}
+addEventListener('pagehide', keepPlaces)
+document.addEventListener('visibilitychange', () => document.hidden && keepPlaces())
+
+function findPlaces(): void {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(placesKey) ?? '{}')
+    if (kept.page !== nameOfPage()) return
+    places.set(seen.place, new Map(kept.places))
+    if (kept.row) rows.set(seen.place, kept.row)
+  } catch {
+    // Some browsers refuse even a look at their storage.
+  }
+}
+if (oldEntry) findPlaces()
+
+/** For a list that has to begin at its top when the page is loaded again. */
+export const forgetListPlace = () => places.get(seen.place)?.delete('list')
 
 /** Scrolls a part to its old place, and says whether it was there already. */
 function bringBack(part: string, top: number): boolean {
@@ -298,19 +337,22 @@ export function returnTo(part: keyof typeof parts, goal: Element | null | undefi
   places.set(seen.place, known.set(part, box.scrollTop))
 }
 
-/** Whoever goes back finds the page the way they left it, as soon as it is long enough again. */
+/** Whoever goes back or loads the page again finds it the way they left it, as soon as it is long enough again. */
 export function useReturnToPlace(route: Route): void {
   const before = useRef(route)
   useEffect(() => {
     const last = before.current
     before.current = route
-    if (!isReturn) return
+    const isFirst = last === route
+    if (!isReturn && !isFirst) return
     const wanted = new Map(places.get(seen.place))
     const isSameList = last.view === route.view && last.id === route.id
     if (isSameList && (boxOf('list')?.scrollTop ?? 0) > 0) wanted.delete('list')
     const still = new Map<string, number>()
     let frames = 0
     let frame = 0
+    // After loading, an article may still be on its way.
+    const most = isFirst ? 600 : 90
     const restore = () => {
       for (const [part, top] of wanted) {
         // What comes late can still move the page, so it has to be there for a moment.
@@ -318,18 +360,21 @@ export function useReturnToPlace(route: Route): void {
         if (times < 4) still.set(part, times)
         else wanted.delete(part)
       }
-      if (wanted.size > 0 && ++frames < 90) frame = requestAnimationFrame(restore)
+      if (wanted.size > 0 && ++frames < most) frame = requestAnimationFrame(restore)
     }
     restore()
     const stop = () => cancelAnimationFrame(frame)
     addEventListener('wheel', stop, { once: true, passive: true })
     addEventListener('keydown', stop, { once: true })
     addEventListener('touchstart', stop, { once: true, passive: true })
+    // Also for someone who drags the scroll bar.
+    addEventListener('pointerdown', stop, { once: true, passive: true })
     return () => {
       stop()
       removeEventListener('wheel', stop)
       removeEventListener('keydown', stop)
       removeEventListener('touchstart', stop)
+      removeEventListener('pointerdown', stop)
     }
   }, [route])
 }

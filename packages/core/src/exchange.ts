@@ -133,7 +133,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   if (told) told.names = left
 
   const written = new Set<string>()
-  const write = async (name: string, data: Snapshot, print = printOf(data)) => {
+  const write: Write = async (name, data, print = printOf(data)) => {
     const old = files.find((file) => file.name === name)
     const [held = '', ...others] = state.prints[name] ?? []
     if ((old && print === held) || !(await isWanted())) return
@@ -143,25 +143,16 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
     state.prints[name] = [print, held, ...others.slice(0, 2)]
     written.add(name)
   }
-  const writeAll = async () => {
-    const whole = await takeSnapshot(db, userId, now, { days: sentDays, bookmarks: 'brief' })
-    const old = files.flatMap(({ name }) => own.monthIn(name) ?? [])
-    for (const month of monthsOf(context, whole, old)) {
-      const name = own.month(month.name)
-      // Most of them are there already. Then nobody has to read all the texts.
-      if (old.includes(month.name) && state.prints[name]?.[0] === month.print) continue
-      const data = await month.read()
-      await write(name, data, printOfMonth(data))
-    }
-    await write(own.large, { ...whole, bookmarks: [] })
-  }
   const isDue = !told || isLongAgo(told, now) || !files.some(({ name }) => name === own.large)
   const waits = isDue && !isAsked && isResting(state, now)
   try {
     if (isDue && !waits) {
-      await writeAll()
+      await writeAll(context, now, files, arrived, write)
       state.told = { at: now, names: namesOf(recent) }
       state.failed = undefined
+      // All of it is in the others. An update that wants something gone from the storage must not leave it here.
+      if (!told && files.some(({ name }) => name === own.small))
+        await write(own.small, without(recent, state.told.names))
     } else if (told && !isEmpty(news)) {
       await write(own.small, news)
       told.own = namesOf(news)
@@ -171,11 +162,36 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
     if (isDue && !waits) state.failed = failedNow(place, state, error, now)
   }
   // Otherwise the next round would load what this one has sent.
-  if (written.size > 0)
-    for (const { id, name, version } of await folder.list().catch(() => []))
-      if (version && written.has(name)) state.seen[id] = version
+  const sent = written.size > 0 ? await folder.list().catch(() => []) : []
+  for (const { id, name, version } of sent)
+    if (version && written.has(name)) state.seen[id] = version
   return { ...state, ...(problem ? problemOf(place, problem) : waits && state.failed?.problem) }
 }
+
+type Write = (name: string, data: Snapshot, print?: string) => Promise<void>
+
+/** The bookmarks go first, so that the large file never counts before they are there. */
+async function writeAll(
+  context: Context,
+  now: number,
+  files: SharedFile[],
+  { own, state }: Pick<Arrived, 'own' | 'state'>,
+  write: Write,
+): Promise<void> {
+  const span = { days: sentDays, bookmarks: 'brief' } as const
+  const whole = await takeSnapshot(context.db, context.userId, now, span)
+  const old = files.flatMap(({ name }) => own.monthIn(name) ?? [])
+  for (const month of monthsOf(context, whole, old)) {
+    const name = own.month(month.name)
+    // Most of them are there already. Then nobody has to read all the texts.
+    if (old.includes(month.name) && state.prints[name]?.[0] === month.print) continue
+    const data = await month.read()
+    await write(name, data, printOfMonth(data))
+  }
+  await write(own.large, { ...whole, bookmarks: [] })
+}
+
+type Arrived = NonNullable<Awaited<ReturnType<typeof readFiles>>>
 
 /** Takes over what other devices wrote. Undefined when the place is no longer in use. */
 async function readFiles(
@@ -338,7 +354,7 @@ export async function bringIn(
       "UPDATE settings SET value = json_remove(value, '$.told') WHERE user_id = ? AND key = ?",
       [userId, stateKey],
     )
-  changed('feeds', 'articles', 'settings', 'rules', 'summaries')
+  changed('feeds', 'articles', 'settings', 'rules', 'summaries', 'notices')
 }
 
 /** Undefined when the text is not complete. */

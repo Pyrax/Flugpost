@@ -132,7 +132,7 @@ export function useMarkAbove() {
     return {
       count: unread.length,
       async run() {
-        await readStories(unread)
+        if (!(await readStories(unread))) return
         toast(plural(unread.length, '{n} marked as read', '{n} marked as read'), {
           undo: () => void readStories(unread, false),
         })
@@ -219,6 +219,8 @@ export function useEmptyReason({ view, id }: Route): {
   isEmptyFolder: boolean
   /** The feed was removed or set aside. Its bookmarks still lead to it. */
   isLeft: boolean
+  /** An old address can lead to a folder that is not there any more. */
+  isGone: boolean
   /** Empty as long as one of the feeds works. */
   broken: { id: string; title: string; error: string }[]
 } {
@@ -226,12 +228,14 @@ export function useEmptyReason({ view, id }: Route): {
   const feeds = (data?.feeds ?? []).filter(
     (feed) => (view !== 'feed' || feed.id === id) && (view !== 'folder' || feed.folderId === id),
   )
+  const isKnown = data?.folders.some((folder) => folder.id === id)
   const broken = feeds.flatMap(({ id, title, error }) => (error ? [{ id, title, error }] : []))
   return {
     // Nothing can be said about a feed that was never visited.
     isWaiting: feeds.some(({ fetchedAt, error }) => fetchedAt === null && !error),
-    isEmptyFolder: view === 'folder' && Boolean(data) && feeds.length === 0,
+    isEmptyFolder: view === 'folder' && Boolean(isKnown) && feeds.length === 0,
     isLeft: view === 'feed' && Boolean(data) && feeds.length === 0,
+    isGone: view === 'folder' && Boolean(data) && !isKnown,
     broken: broken.length === feeds.length ? broken : [],
   }
 }

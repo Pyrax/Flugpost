@@ -1,4 +1,4 @@
-import { t } from '@flugpost/app/language'
+import { clockAt, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rule-about'
 import {
   perDayChoices,
@@ -43,13 +43,18 @@ export function Rules({ kind }: { kind: RuleKind }) {
   const [dialog, confirm] = useConfirm()
   const text = ruleKinds[kind]
   const { settings } = useSettings()
-  const { quiet, alertsAnytime, quietFrom: from, quietTo: to } = settings?.notifications ?? {}
+  const {
+    quiet,
+    alertsAnytime,
+    quietFrom: from = '',
+    quietTo: to = '',
+  } = settings?.notifications ?? {}
   // From 07:00 to 07:00 is no time at all, see `isQuiet`.
   const waits = kind === 'alert' && quiet && !alertsAnytime && from !== to
   return (
     <Section
       title={t(text.title)}
-      about={`${t(text.about)}${waits ? ` ${t('Between {from} and {to} they wait, see Quiet hours below.', { from: from ?? '', to: to ?? '' })}` : ''}`}
+      about={`${t(text.about)}${waits ? ` ${t('Between {from} and {to} they wait, see Quiet hours below.', { from: clockAt(from), to: clockAt(to) })}` : ''}`}
     >
       {rules?.map(({ rule, about }) => (
         <div key={rule.id} className={cx('feed-row', !rule.enabled && 'opacity-60')}>

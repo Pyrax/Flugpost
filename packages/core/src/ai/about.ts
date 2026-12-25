@@ -102,25 +102,25 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'markdown',
     'Markdown and Obsidian',
-    `a folder, such as one in an Obsidian vault, in which bookmarks, notes and summaries become files.${kind === 'server' ? ' It can be on this computer (only in Chrome or Edge with HTTPS, and while Flugpost is open there) or on the server, if the administrator allows it.' : ''} With **Name of your vault**, articles get **Open in Obsidian**.`,
+    `a folder, such as one in an Obsidian vault, in which bookmarks, notes and summaries become files.${kind === 'server' ? ' It can be on this computer (only in Chrome or Edge with HTTPS, while Flugpost is open there; after a restart it needs **Allow** again) or on the server, if the administrator allows it.' : ''} With **Name of your vault**, articles get **Open in Obsidian**.`,
   ],
   kind === 'server'
     ? [
         'sync',
         'Devices and account',
-        '**Connect a phone**, **Create a key** for apps, scripts and MCP (it is shown only once), sync with a cloud storage, signed-in devices and the password.',
+        '**Connect a phone**, **Create a key** for apps, scripts and MCP (shown only once), sync with a cloud storage, signed-in devices and the password.',
       ]
     : [
         'sync',
         'Sync',
-        `with Nextcloud or another storage with WebDAV, ${kind === 'desktop' ? 'a folder, ' : ''}a Flugpost server, or Google Drive, Dropbox and OneDrive if this build has them.`,
+        `with Nextcloud or another WebDAV storage, ${kind === 'desktop' ? 'a folder, ' : ''}Google Drive, Dropbox and OneDrive if this build has them, or a Flugpost server (**Connect a phone** there shows an address to paste).`,
       ],
   ...(kind === 'server' && role === 'owner'
     ? [
         [
           'people',
           'People and groups',
-          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once and that the administrator passes on. Also groups that get feeds. Only administrators, such as this person, see this page.',
+          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once, to pass on. Also groups that get feeds. Only administrators, such as this person, see this page.',
         ] satisfies Page,
       ]
     : []),
@@ -189,7 +189,7 @@ Emails
 - Flugpost only reads. It changes and marks nothing in the mailbox.
 - Google, Apple, Yahoo and others want an app password, and the window links to where it is made. Microsoft (Outlook.com, Hotmail), Proton and Tuta do not work yet.
 - Emails are private: you, summaries, plugins and connected services get none until the person switches on **Allow AI and connected services** for that feed under **Edit**. Pictures from the web wait for **Show pictures**, because loading them tells the sender. Attachments and pictures inside an email are only named here.
-- Mailboxes, their feeds and their emails are never synced or exported. Each device connects them on its own.
+- Mailboxes, their feeds, emails, and alerts and filters only for them are never synced or exported. Each device connects its own.
 
 Files and formats
 - Feeds can be RSS, Atom, RDF or JSON Feed. Many websites without a feed work too: Flugpost then reads the list of articles on the page.
@@ -212,4 +212,4 @@ AI
 - You only know this chat, not earlier ones.
 
 What you cannot do: receive files, open the dialog that picks a folder, connect or disconnect an AI, a mailbox, a service, a storage or a device, choose emails, choose models, add plugins or people, switch a plugin on or off, see or change keys and passwords, or import and export everything. The person does that on the pages above.
-What Flugpost cannot do by itself: print. What it cannot do at all: sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android${isIphone(surroundings) ? ', and this first one for iPhones. On' : '. On iPhone,'} Windows and macOS, Flugpost runs in the browser, with a Flugpost server that several people can share. The app is in English only.`
+${surroundings.host.kind === 'phone' ? 'What Flugpost cannot do by itself: print. What it cannot do at all:' : 'Ctrl+P prints the open article. What Flugpost cannot do:'} sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android${isIphone(surroundings) ? ', and this first one for iPhones. On' : '. On iPhone,'} Windows and macOS, Flugpost runs in the browser, with a Flugpost server that several people can share. The app is in English only.`
