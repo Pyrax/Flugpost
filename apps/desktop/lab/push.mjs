@@ -138,7 +138,7 @@ const where = () =>
   ])
 const flip = async (on) => {
   await until(theSwitch)
-  await tap('label', 'At once from')
+  await tap('label', 'Alerts and summaries from')
   for (let i = 0; i < 45; i++) {
     const state = await ask(theSwitch)
     if (state?.isOn === on && !state.isBusy) return state
@@ -146,7 +146,7 @@ const flip = async (on) => {
     await sleep(1000)
     if (i !== 14 || state.isBusy) continue
     log('TAPS AGAIN')
-    await tap('label', 'At once from')
+    await tap('label', 'Alerts and summaries from')
   }
   throw new Error(`the switch did not turn ${on ? 'on' : 'off'}`)
 }
@@ -165,7 +165,7 @@ const refresh = async () => {
 }
 const theSwitch = () => {
   const found = [...document.querySelectorAll('label, .setting')].find(({ textContent }) =>
-    textContent.startsWith('At once from'),
+    textContent.startsWith('Alerts and summaries from'),
   )
   if (!found) return
   const input = found.querySelector('input, [role="switch"]')
@@ -235,7 +235,7 @@ await step('an alert without push does not come at once', async () => {
 await step('turns it on', async () => {
   await go('#/settings/notifications')
   await until(theSwitch)
-  await tap('label', 'At once from')
+  await tap('label', 'Alerts and summaries from')
   await press(/^Allow$/, 6).catch(() => log('Android did not ask'))
   for (let i = 0; i < 60; i++) {
     const state = await ask(theSwitch)
@@ -386,7 +386,7 @@ await step('starting without a network does not end it', async () => {
   const since = await publish('A rocket after the tunnel', 'It is bright again.')
   log('seconds', await arrives('after the tunnel', since, 240), told())
 })
-await step('new articles: the server tells, and the phone does not', async () => {
+await step('new articles: the server leaves them to the phone', async () => {
   await call('settings.update', { notifications: { enabled: true, everyMinutes: 15 } })
   await call('rules.remove', { id: (await call('rules.list'))[0].id }).catch(({ message }) =>
     log(message),
@@ -395,11 +395,10 @@ await step('new articles: the server tells, and the phone does not', async () =>
   await ask(() => dispatchEvent(new Event('focus')))
   await sleep(5000)
   await leave()
-  const since = await publish('Quiet words about ships', 'No alert for these.')
-  log('seconds', await arrives('new article', since, 120), shown())
-  await refresh()
-  log(shown(), shell(`cat /data/data/${app}/shared_prefs/push.xml`).match(/<long[^>]*>/g))
-  check(shown().filter((line) => /new article/.test(line)).length === 1, 'the phone told the same')
+  await publish('Quiet words about ships', 'No alert for these.')
+  await sleep(75_000)
+  log(shown())
+  check(!shown().some((line) => /new article/.test(line)), 'the server told them')
   shell('cmd statusbar expand-notifications')
   await snap('p6-news', 1500)
   shell('cmd statusbar collapse')

@@ -59,7 +59,7 @@ class Push : PushService() {
         // The app fetches what it does not have yet, see arrivals.ts.
         val more = "?feed=${Uri.encode(told.word("feedId").orEmpty())}"
         val note = JSONObject()
-            .put("id", article ?: summary ?: told.word("id") ?: "news")
+            .put("id", article ?: summary ?: return)
             .put("title", title)
             .put("body", told.word("body").orEmpty())
             .put("alert", told.word("kind") == "alert")
@@ -70,11 +70,9 @@ class Push : PushService() {
                     // Emails stay where someone connected the mailbox.
                     article?.startsWith("mail-") == true -> "#/alerts"
                     article != null -> "#/alerts/read/${Uri.encode(article)}$more"
-                    summary != null -> "#/summaries/${Uri.encode(summary)}$more"
-                    else -> "#/unread$more"
+                    else -> "#/summaries/${Uri.encode(summary)}$more"
                 },
             )
-        if (told.word("kind") == "news") kept(this).edit().putLong(HEARD, System.currentTimeMillis()).apply()
         Notes.prepare(this)
         Notes.show(this, note, isFromServer = true)
     }
@@ -83,7 +81,6 @@ class Push : PushService() {
         private const val KEY = "key"
         private const val ADDRESS = "address"
         private const val CARRIER = "carrier"
-        private const val HEARD = "heard"
         private const val NONE = "This phone has no push service. Install one, such as ntfy, and try it again."
         private const val SILENT = "The push service of this phone does not answer. Try it again later."
         private val main = Handler(Looper.getMainLooper())
@@ -147,7 +144,7 @@ class Push : PushService() {
             val address = kept(context).getString(ADDRESS, null) ?: return null
             val carrier = kept(context).getString(CARRIER, null) ?: return null
             if (runCatching { context.packageManager.getApplicationInfo(carrier, 0) }.isFailure) return null
-            return JSObject(address).also { it.put("heardAt", kept(context).getLong(HEARD, 0)) }
+            return JSObject(address)
         }
 
         fun stop(context: Context) {

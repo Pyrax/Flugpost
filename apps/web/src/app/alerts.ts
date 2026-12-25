@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { inTurn, keepTold, placeOf, sortNotices, toldBefore } from './notices.ts'
 import { platform } from './platform.ts'
 import { useRoute } from './router.ts'
-import { canPlay, play } from './sound.ts'
+import { canPlay, isHeard, play } from './sound.ts'
 
 /** As many as the engine lists at once. */
 const most = 30
@@ -81,8 +81,9 @@ export function useAlerts() {
 const ring = (notices: Notice[]) =>
   play(notices.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
 
-/** The server of a phone may have told some of them already, see client/phone.ts. */
+/** The server of a phone may have told some of them already, see client/phone.ts, and tells the others if this is silent. */
 async function ringHere(notices: Notice[]): Promise<void> {
+  if (!isHeard()) return
   const { keepTold: isTold } = platform()
   const known = await Promise.all(notices.map(async (notice) => (await isTold?.(notice)) ?? false))
   const late = notices.filter((_, i) => !known[i])

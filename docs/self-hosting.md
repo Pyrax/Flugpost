@@ -54,14 +54,14 @@ Some websites tell Flugpost about a new article within moments ([WebSub](https:/
 
 ### On your phone
 
-The Android app looks for news about every 30 minutes while it is closed. If it [syncs with your server](sync.md), the server can tell it about alerts and summaries as soon as they are there, and about new articles as often as you chose. That is off until you turn on “At once from” your server under Settings, Notifications and alerts on the phone.
+The Android app looks for news about every 30 minutes while it is closed. If it [syncs with your server](sync.md), the server can send it alerts at once, and summaries soon after they are written. That is off until you turn on “Alerts and summaries from” your server under Settings, Notifications and alerts on the phone. Quiet hours hold them back as always.
 
 Android lets no app wait for messages all the time, so a push service passes them on:
 
-- **Google**, on phones with Google Play. You need no account with Firebase, and the app has no closed code of Google for it.
-- **Another app that you choose**, such as [ntfy](https://docs.ntfy.sh/). Install it before you turn this on. Flugpost finds it through [UnifiedPush](https://unifiedpush.org/users/distributors/), and Android asks when there are several. A server of your own for it needs an address with `https://`. If it is in your own network, allow it with `FLUGPOST_ALLOW_PRIVATE_NETWORK`.
+- **An app such as [ntfy](https://docs.ntfy.sh/)**, if you have one. Install it before you turn this on. Flugpost finds it through [UnifiedPush](https://unifiedpush.org/users/distributors/), and Android asks when there are several. A server of your own for it needs an address with `https://`. If it is in your own network, allow it with `FLUGPOST_ALLOW_PRIVATE_NETWORK`.
+- **Google** otherwise, on phones with Google Play. You need no account with Firebase, and the app has no closed code of Google for it.
 
-The phone then leaves messages about new articles to the server. They leave out websites that refuse servers. The phone still tells you itself about emails that only it knows and about alerts that it finds first, and about new articles again when it has not reached your server for two days.
+The phone still looks for news itself, and tells you about whatever it finds first, such as articles of websites that refuse servers. It also still counts the new articles, for messages such as “3 new articles”.
 
 What these services can see is written under [Privacy](privacy.md#messages-from-your-server).
 

@@ -31,11 +31,11 @@ Emails that you [read as feeds](connectors.md#emails) are more private than news
 
 ## Messages from your server
 
-If you let your server tell a browser or the Android app about news while Flugpost is closed there, a push service passes these messages on. For a browser, its maker runs that service, such as Google for Chrome and Mozilla for Firefox. For the Android app, it is Google or the server of an app that you chose, such as ntfy.
+If you let your server tell a browser or the Android app about news while Flugpost is closed there, a push service passes these messages on. For a browser, its maker runs that service, such as Google for Chrome and Mozilla for Firefox. For the Android app, it is the server of an app such as ntfy if there is one on the phone, and otherwise Google.
 
 - **It cannot read them.** Your server encrypts each message for this one browser or phone, as the [standard](https://www.rfc-editor.org/rfc/rfc8291) for push asks. So it learns no title, no website and no summary.
 - **It sees** which phone or browser gets a message, when, how large it is and whether it is urgent, which alerts are. It also sees the IP addresses of your server and of the phone or browser, the address in `FLUGPOST_URL` and, on a phone, that the messages are for Flugpost. Google may also know whose phone it is.
-- **Private emails stay out** of what goes to the phone. A message about new articles then only says that there is a private email.
+- **Private emails stay out** of what goes to the phone, so your server sends no alert about them there.
 - **To stop**, switch it off on the phone or in the browser. If your server cannot be reached at that moment, it forgets a phone after two weeks at the latest. A browser shows an error then, so try it again later.
 - **If a phone is lost**, sign it out on your server under Settings, Devices and account. The server then sends nothing more to the app there, but what is already on its way can still arrive for a day. A browser gets messages until someone switches them off in it.
 

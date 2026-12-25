@@ -258,7 +258,7 @@ function Background() {
   )
 }
 
-/** A phone looks for news about every 30 minutes. Its server knows them earlier, and a push service passes that on. */
+/** A phone looks for alerts about every 30 minutes. Its server knows them earlier, and a push service passes them on. */
 function FromServer() {
   const run = useRun()
   const { data: push } = useData('push.state')
@@ -273,14 +273,14 @@ function FromServer() {
   }
   return (
     <Switch
-      label={t('At once from {server}', { server })}
+      label={t('Alerts and summaries from {server}', { server })}
       hint={
         isOn
-          ? t('Comes through {service}, which sees when something arrives, but not what.', {
+          ? t('They come through {service}, which sees when something arrives, but not what.', {
               service: service ?? '',
             })
           : t(
-              'Without this, the phone looks for news about every 30 minutes. With it, a push service such as that of Google passes messages on. They are encrypted.',
+              'They come at once, and not only when the phone looks about every 30 minutes. A push service such as that of Google passes them on, encrypted.',
             )
       }
       checked={isOn}

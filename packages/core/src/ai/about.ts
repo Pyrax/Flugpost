@@ -142,7 +142,7 @@ const places: Record<Host['kind'], string> = {
   desktop:
     'This is the desktop app. Everything is in an SQLite database on this computer, flugpost.db in the data folder of the app (usually ~/.local/share/io.github.pyrax.flugpost), and stays there when the app is removed. To remove everything, quit Flugpost and delete that folder. Flugpost looks for news while it runs, also with a closed window if that is switched on under Notifications.',
   phone:
-    'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes. A Flugpost server that it syncs with can tell it at once, if the person switches that on in [Settings, Notifications and alerts](page:settings/notifications). **Read aloud** goes on while the screen is locked or shows another app, with buttons in a notification.',
+    'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes. A Flugpost server that it syncs with can send alerts and summaries at once, if the person switches that on in [Settings, Notifications and alerts](page:settings/notifications). **Read aloud** goes on while the screen is locked or shows another app, with buttons in a notification.',
   server:
     'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It looks for news all the time, in busy feeds every 5 minutes, and some websites tell it at once.',
   browser:

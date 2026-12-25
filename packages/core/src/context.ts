@@ -78,8 +78,6 @@ export interface PushSubscription {
 export interface PushAddress extends PushSubscription {
   /** Who passes the messages on, such as Google or ntfy. */
   service: string
-  /** When the last message about new articles came. */
-  heardAt?: number
 }
 
 /** The engine without a person: used by everything that runs on a timer. */

@@ -66,23 +66,23 @@ async function targetsOf(context: Context, settings: Settings): Promise<Target[]
   const targets: Target[] = []
   if (markdown.folder && host.files) targets.push(folderTarget(context, settings))
   const kinds: NoticeKind[] = ['alert', 'summary']
-  if (notifications.enabled) kinds.push('news')
-  const pushed = (at = 0) => ({
-    parts: kinds.map((what) => ({ what, since: Math.max(at - 1, now() - day), isUnseen: true })),
+  const pushed = (kinds: NoticeKind[], since = now() - day) => ({
+    parts: kinds.map((what) => ({ what, since, isUnseen: true })),
     updates: false,
     isLoud: true,
   })
   if (notifications.channels.includes('push') && host.sendPush)
     targets.push({
       id: 'push',
-      ...pushed(),
+      ...pushed(notifications.enabled ? [...kinds, 'news'] : kinds),
       maxTries: 4,
       send: ({ id }) => pushToBrowsers(context, id),
     })
   for (const phone of await phonesOf(context))
     targets.push({
       id: phoneMark + phone.device,
-      ...pushed(phone.at),
+      // It counts new articles itself, which are told once an hour at most.
+      ...pushed(kinds, Math.max(phone.at - 1, now() - day)),
       timeZone: phone.timeZone,
       maxTries: Number.POSITIVE_INFINITY, // After a day, a notice is given up anyway.
       send: ({ id }) => pushToPhone(context, phone, id),

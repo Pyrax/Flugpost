@@ -1,6 +1,6 @@
 import { type Context, type PushSubscription, UserError } from './context.ts'
 import { first } from './db.ts'
-import { mayAnnounce, saysOutside } from './mail/privacy.ts'
+import { mayAnnounce } from './mail/privacy.ts'
 import { readValue, saveValue } from './settings.ts'
 
 /** A browser or a phone that hears from this server while Flugpost is closed there. */
@@ -84,27 +84,22 @@ export async function phonesOf(context: Context): Promise<Phone[]> {
 export const busy = 503
 
 interface Message {
-  id: string
   kind: 'news' | 'alert' | 'summary'
   title: string
+  body: string
   articleId: string | null
   summaryId: string | null
   /** With it, a phone finds an article that it does not have yet. */
   feedId: string | null
-}
-
-interface Told extends Message {
-  body: string
-  outside: string
   isOpen: number
   createdAt: number
 }
 
 const readNotice = ({ db, userId }: Context, id: string) =>
-  first<Told>(
+  first<Message>(
     db,
-    `SELECT n.id, n.kind, n.title, n.article_id AS articleId, n.summary_id AS summaryId, a.feed_id AS feedId, n.body,
-      ${saysOutside('n', 'n.user_id')} AS outside, ${mayAnnounce('n', 'n.user_id')} AS isOpen, n.created_at AS createdAt
+    `SELECT n.kind, n.title, n.article_id AS articleId, n.summary_id AS summaryId, a.feed_id AS feedId, n.body,
+      ${mayAnnounce('n', 'n.user_id')} AS isOpen, n.created_at AS createdAt
       FROM notices n LEFT JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.id = ?`,
     [userId, id],
   )
@@ -113,11 +108,10 @@ const readNotice = ({ db, userId }: Context, id: string) =>
 async function send(
   { host }: Context,
   { endpoint, keys }: PushSubscription,
-  { id, kind, title, articleId, summaryId, feedId }: Message,
-  body: string,
+  { kind, title, body, articleId, summaryId, feedId }: Message,
 ): Promise<boolean> {
-  const message = { id, kind, title: title.slice(0, 200), articleId, summaryId, feedId }
-  const payload = JSON.stringify({ ...message, body: body.slice(0, 300) })
+  const message = { kind, title: title.slice(0, 200), body: body.slice(0, 300) }
+  const payload = JSON.stringify({ ...message, articleId, summaryId, feedId })
   return (await host.sendPush?.({ endpoint, keys }, payload, kind === 'alert')) ?? true
 }
 
@@ -130,7 +124,7 @@ export async function pushToBrowsers(context: Context, id: string): Promise<void
   const gone = new Set<string>()
   const results = await Promise.allSettled(
     due.map(async (browser) => {
-      if (!(await send(context, browser, notice, notice.body))) gone.add(browser.endpoint)
+      if (!(await send(context, browser, notice))) gone.add(browser.endpoint)
     }),
   )
   if (gone.size > 0) await removeReceivers(context, ({ endpoint }) => gone.has(endpoint))
@@ -139,10 +133,10 @@ export async function pushToBrowsers(context: Context, id: string): Promise<void
     throw new UserError('No browser could be reached for a notification.')
 }
 
-/** Whoever has a key of the person gets no emails, see mail/privacy.ts. That is why a phone gets another text. */
+/** Whoever has a key of the person gets no emails, see mail/privacy.ts. */
 export async function pushToPhone(context: Context, phone: Phone, id: string): Promise<void> {
   const notice = await readNotice(context, id)
   if (!notice?.isOpen) return
-  if (await send(context, phone, notice, notice.outside)) return
+  if (await send(context, phone, notice)) return
   await removeReceivers(context, ({ endpoint }) => endpoint === phone.endpoint)
 }

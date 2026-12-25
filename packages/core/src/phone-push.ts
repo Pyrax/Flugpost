@@ -14,7 +14,7 @@ interface Joined {
   endpoint: string
   service: string
   timeZone: string
-  /** When it last answered this phone. The phone asks every day. */
+  /** When it last answered. This phone asks every day. */
   at: number
 }
 
@@ -44,25 +44,6 @@ export async function phonePush(context: Context): Promise<PhonePush> {
   const joined = await readJoined(context)
   const isOn = joined?.url === server.url
   return { server: new URL(server.url).host, isOn, service: isOn ? joined.service : undefined }
-}
-
-/**
- * When the server last told this phone about new articles, and whether it has given no sign of life for two days.
- * Nothing while that is off.
- */
-export async function newsFromServer(
-  context: Context,
-): Promise<{ heardAt: number; isGone: boolean } | undefined> {
-  if (!context.host.push) return undefined
-  const joined = await readJoined(context)
-  const address = joined && (await context.host.push.current())
-  if (!address) return undefined
-  const now = context.now()
-  // A later time is from a clock that was ahead for a while.
-  const [heardAt = 0, answeredAt = 0] = [address.heardAt ?? 0, joined.at].map((time) =>
-    time <= now ? time : 0,
-  )
-  return { heardAt, isGone: Math.max(heardAt, answeredAt) < now - 2 * day }
 }
 
 /** Signs this phone up with its push service, and tells the server how to reach it there. */
