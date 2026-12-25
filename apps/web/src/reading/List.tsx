@@ -1,5 +1,5 @@
 import { queries, useArticles, useData, useMarks } from '@flugpost/app/data'
-import { dayName } from '@flugpost/app/language'
+import { dayName, number, plural, t } from '@flugpost/app/language'
 import { inputOf, onlyUnread, useNewer } from '@flugpost/app/lists'
 import { plainRow } from '@flugpost/app/settings'
 import { shown } from '@flugpost/app/shown'
@@ -15,6 +15,7 @@ import {
   type Route,
   rowsInSight,
 } from '../app/router.ts'
+import { say } from '../app/wait.ts'
 import { Pointed } from '../mouse/late.tsx'
 import { Loading, Problem, Spinner } from '../ui/index.tsx'
 import { ListHead } from './ListHead.tsx'
@@ -72,6 +73,17 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
   useReturnToRow(scroller, route.article)
 
   const { hasNextPage, fetchNextPage } = list
+  const isFound =
+    Boolean(route.view === 'search' && route.id && list.data) && !list.isPlaceholderData
+  // The cursor is still in the field, so whoever does not see the rows hears what came.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the answer to other words
+  useEffect(() => {
+    if (!isFound) return
+    const { length } = articles
+    if (length === 0) say(t('Nothing found'))
+    else if (hasNextPage) say(t('More than {n} articles', { n: number(length) }))
+    else say(plural(length, '{n} article', '{n} articles'))
+  }, [isFound, route.id])
   // biome-ignore lint/correctness/useExhaustiveDependencies: whoever is at the end again already gets the next ones too
   useEffect(() => {
     if (!hasNextPage || !end.current) return

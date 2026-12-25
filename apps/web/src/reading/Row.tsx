@@ -1,6 +1,6 @@
 import { langOf, wordsBelow } from '@flugpost/app/content'
 import { outletCount } from '@flugpost/app/home'
-import { clock, plural, shortTime, t } from '@flugpost/app/language'
+import { clock, language, plural, shortTime, t } from '@flugpost/app/language'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { Bookmark, NotebookPen } from 'lucide-react'
 import { memo } from 'react'
@@ -33,7 +33,7 @@ export function Meta({
 }) {
   const outlets = outletsOf(article)
   return (
-    <div className="meta one-line">
+    <div className="meta one-line" lang={language}>
       <span>
         {alert && <span className="alert">{t('Alert')}</span>}
         {outlet && (
@@ -118,6 +118,8 @@ export const Row = memo(function Row({
       data-id={article.id}
       data-read={article.read}
       aria-current={open || undefined}
+      // A screen reader reads the whole link with one voice, and most of it is the title.
+      lang={langOf(article, 'title')}
     >
       {fresh && !article.read && (
         <span className="fresh">
@@ -126,7 +128,7 @@ export const Row = memo(function Row({
       )}
       <span className="min-w-0">
         {(show.title || !show.summary) && (
-          <span className="row-title" lang={langOf(article, 'title')} dir="auto">
+          <span className="row-title" dir="auto">
             {title}
           </span>
         )}

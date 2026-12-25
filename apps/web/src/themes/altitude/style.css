@@ -323,6 +323,9 @@
         --on-scene-accent: var(--on-scene);
       }
     }
+    .home > .filters {
+      --focus: var(--on-scene);
+    }
     .home {
       display: block;
     }
