@@ -3,9 +3,11 @@ import { chunk, marks, runAll, type Statement } from './db.ts'
 import { completeUrl } from './feed/discover.ts'
 import { isPage, pageMark } from './feed/page.ts'
 import { feedId, hostOf } from './feed/parse.ts'
+import { type Replacing, replacingKey } from './moving.ts'
 import { applyMutes } from './muting.ts'
 import { startAnew } from './prune.ts'
 import { markOldRead } from './readers.ts'
+import { writeValue } from './settings.ts'
 import { addedTime } from './snapshot.ts'
 
 export interface NewFeed {
@@ -15,6 +17,8 @@ export interface NewFeed {
   name?: string
   siteUrl?: string
   folderId?: string | null
+  /** The feed in whose place it comes. */
+  replaces?: string
 }
 
 export async function subscribe(context: Context, feed: NewFeed) {
@@ -93,6 +97,16 @@ function statementsFor(userId: string, id: string, feed: NewFeed, time: number):
         time,
       ],
     },
+    ...(feed.replaces
+      ? [
+          writeValue(
+            userId,
+            replacingKey,
+            { from: feed.replaces, to: id } satisfies Replacing,
+            time,
+          ),
+        ]
+      : []),
   ]
 }
 
