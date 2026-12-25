@@ -24,7 +24,7 @@ use tauri::{
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
-use tokio::task::block_in_place;
+use tokio::{sync::Notify, task::block_in_place};
 
 const TRAY: &str = "tray";
 
@@ -36,6 +36,9 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 
 /// Whether the window was there and is hidden now. One that was never there has no place yet.
 static HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// Tells the notifications that are still there when someone comes to the window and sees what is new.
+static SEEN: Notify = Notify::const_new();
 
 /// Where someone wants to go who clicked a notification or a link: a place in the app, "add:" and the address of a
 /// feed, or "flugpost://connect" with a server. It waits here until the page takes it, which may still be loading.
@@ -262,13 +265,18 @@ fn notify(app: AppHandle, title: &str, body: &str, path: Option<String>) -> Resu
         note.action("default", "Open")
             .hint(notify_rust::Hint::DesktopEntry("Flugpost".into()));
         let handle = block_in_place(|| note.show()).map_err(|error| error.to_string())?;
-        thread::spawn(move || {
-            handle.wait_for_action(|action| {
-                if action == "default" {
+        tauri::async_runtime::spawn(async move {
+            let click = handle.wait_for_action_async(|response| {
+                if matches!(response, notify_rust::NotificationResponse::Default) {
                     show(&app);
                     lead_to(&app, path);
                 }
             });
+            tokio::select! {
+                () = click => {}
+                // GNOME does this by itself, and other desktops keep them in a list.
+                () = SEEN.notified() => handle.close_async().await,
+            }
         });
     }
     #[cfg(not(target_os = "linux"))]
@@ -452,6 +460,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::Focused(true)) {
+                SEEN.notify_waiters();
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 if window.state::<Options>().read().background {
