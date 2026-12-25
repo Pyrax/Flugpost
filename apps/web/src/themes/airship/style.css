@@ -89,8 +89,18 @@
   }
   /* The numbers are pixels of the picture, in which the ship measures 710 to 460 and its board starts at 125, 259. */
   .airship,
-  .airship-near {
+  .airship-near,
+  .flight > div {
     container-type: size;
+  }
+  /* In the Android app, a copy of the ship flies between the two, see flight.ts. */
+  .flight {
+    inset: 0;
+  }
+  .flight > div {
+    position: absolute;
+    transform-origin: 0 0;
+    will-change: transform;
   }
   .ship {
     --unit: calc(100cqw / 710);
@@ -98,7 +108,7 @@
     inset: 0;
     will-change: transform;
     /* It comes to rest after a minute. A window that nobody touches should not go on drawing. */
-    animation: float 16s ease-in-out 4 alternate;
+    animation: float 16s ease-in-out 4 alternate forwards;
   }
   .ship > img,
   .ship-board canvas {
@@ -381,16 +391,8 @@
   }
 
   /* The airship flies closer until its billboard fills the page. How the photo on it changes, says board.ts. */
-  &::view-transition-old(ship),
-  &::view-transition-new(ship) {
-    object-position: 50% 80%;
-  }
   &[data-returns] {
     --fly: 460ms;
-  }
-  &[data-returns]::view-transition-old(ship),
-  &[data-returns]::view-transition-new(ship) {
-    animation-duration: 260ms;
   }
   &::view-transition-new(ship):only-child {
     animation: ship-in var(--fly) cubic-bezier(0.2, 0.8, 0.2, 1) both;

@@ -798,11 +798,14 @@ test.describe('with a finger', () => {
   test.describe('in the Android app', () => {
     test.use({ contextOptions: { reducedMotion: 'no-preference' } })
 
-    test('opens an article over its page, and takes it away again', async ({ page }) => {
-      await page.addInitScript(() => {
+    test.beforeEach(({ page }) =>
+      page.addInitScript(() => {
         const shell = { insets: () => '0 0 0 0', takePath: () => '', bars() {}, ready() {} }
         Object.assign(window, { FlugpostShell: shell })
-      })
+      }),
+    )
+
+    test('opens an article over its page, and takes it away again', async ({ page }) => {
       await page.goto('/#/home')
       const home = page.locator('.home')
       const source = home.locator('.cite').first()
@@ -878,6 +881,40 @@ test.describe('with a finger', () => {
       }
       await visit(30)
       await visit(0)
+    })
+
+    test('lets the airship fly into an article and back', async ({ page }) => {
+      await page.addInitScript(() => {
+        const look = { theme: 'airship', mode: 'dark', textSize: 'medium', justify: false }
+        localStorage.setItem('flugpost:look', JSON.stringify(look))
+      })
+      await page.goto('/#/home')
+      await expect(page.locator('.home .airship')).toBeVisible()
+      /** How far the board in flight is away from the one of the page, at the start and at the end of its way. */
+      const fly = (step: 'open' | 'back') =>
+        page.evaluate(async (step) => {
+          const board = (page: string) =>
+            document.querySelector(`${page} .ship-board:not(.ship-glow)`)?.getBoundingClientRect()
+          const ways: number[] = []
+          if (step === 'open') document.querySelector<HTMLElement>('.deck-lead a')?.click()
+          else history.back()
+          for (let hasBegun = false, isOver = false; !isOver; ) {
+            await new Promise(requestAnimationFrame)
+            const isMoving = 'glide' in document.documentElement.dataset
+            isOver = hasBegun && !isMoving
+            hasBegun ||= isMoving
+            const flying = board('.flight')
+            const goal = board(step === 'open' ? '.article' : '.home')
+            if (flying && goal) ways.push(Math.abs(flying.width - goal.width))
+          }
+          return [ways[0], ways.at(-1)]
+        }, step)
+      for (const step of ['open', 'back'] as const) {
+        const [first, last] = await fly(step)
+        expect(first).toBeGreaterThan(100)
+        expect(last).toBeLessThan(2)
+        await expect(page.locator('.flight')).toHaveCount(0)
+      }
     })
   })
 
