@@ -270,6 +270,23 @@ export const pageBox = () =>
   )
 
 /**
+ * The rows of a list in the portions that are in sight. The others are not drawn yet, and the browser would have to lay
+ * out all of them only to say where they are. Summaries has rows without portions, which count one by one.
+ */
+export function rowsInSight(box = boxOf('list')): HTMLElement[] {
+  if (!box) return []
+  const sight = box.getBoundingClientRect()
+  return [...box.querySelectorAll<HTMLElement>('.rows, :not(.rows) > .row')]
+    .filter((part) => {
+      const { top, bottom } = part.getBoundingClientRect()
+      return bottom > sight.top && top < sight.bottom
+    })
+    .flatMap((part) =>
+      part.matches('.row') ? part : [...part.querySelectorAll<HTMLElement>('.row')],
+    )
+}
+
+/**
  * The first article in sight of a list, and how far below its top. Articles that were never drawn only guess their
  * height, so after a hundred of them the number alone leads somewhere else.
  */
@@ -283,12 +300,14 @@ function keepRow(): void {
   const box = boxOf('list')
   if (!box) return
   const start = topOf(box)
-  const below = [...box.querySelectorAll<HTMLElement>('.row')].filter((row) => topOf(row) >= start)
+  const below = rowsInSight().filter((row) => topOf(row) >= start)
   // After the page is loaded again, those that were read may be gone.
   const row =
     below.find((row) => row.dataset.read === 'false' && topOf(row) < start + box.clientHeight) ??
     below[0]
   if (row) rows.set(seen.place, { id: row.dataset.id, top: topOf(row) - start })
+  // One that is taller than the list may fill it alone.
+  else rows.delete(seen.place)
 }
 
 /** A page that is loaded again finds its places here, also a tab that the browser had put to sleep. */
