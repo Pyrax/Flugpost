@@ -238,6 +238,10 @@
     background: color-mix(in oklab, var(--bg) 88%, transparent);
     backdrop-filter: blur(14px);
   }
+  /* Nothing is older than the last article. */
+  .shelf:empty {
+    visibility: hidden;
+  }
   .shelf-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
