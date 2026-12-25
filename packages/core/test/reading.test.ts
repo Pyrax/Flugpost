@@ -1527,6 +1527,45 @@ test('learns which feeds send whole articles already', async () => {
   expect(await more('Four')).toBe('likely')
 })
 
+test('says that a website is busy only when that is over soon', async () => {
+  const link = 'https://site.example/One'
+  let [status, text, headers] = [200, '', new Headers()]
+  const { client } = await setup(
+    { [alpha]: rss('Alpha', [{ title: 'One', text: 'One is a short note.' }]) },
+    {},
+    (url) =>
+      url === link
+        ? Promise.resolve({ ok: status === 200, status, url, text, headers })
+        : undefined,
+  )
+  await client.call('feeds.add', { url: alpha })
+  const [{ id } = { id: '' }] = (await client.call('articles.list', {})).articles
+  const load = () => client.call('articles.loadFull', { id })
+  for (const [code, words] of [
+    [429, 'site.example is too busy'],
+    [503, 'site.example is too busy'],
+    [502, 'site.example has a problem at the moment'],
+    [403, 'only in a browser'],
+    [999, 'only in a browser'],
+  ] as const) {
+    status = code
+    await expect(load()).rejects.toThrow(words)
+    // It is asked again the next time.
+    expect((await client.call('articles.get', { id })).more).toBe('likely')
+  }
+  // A question whether a person is there, which only a browser can answer.
+  status = 503
+  headers = new Headers({ 'cf-mitigated': 'challenge' })
+  await expect(load()).rejects.toThrow('only in a browser')
+  headers = new Headers()
+  text = '<html><head><title>Just a moment...</title></head></html>'
+  await expect(load()).rejects.toThrow('only in a browser')
+  // A website that has no more than the feed is not busy.
+  status = 200
+  text = '<html><body><article><p>One is a short note.</p></article></body></html>'
+  expect(await load()).toMatchObject({ full: false, more: 'no' })
+})
+
 test('Home has the newest summary, and knows whether it was read', async () => {
   const db = openNodeDb(':memory:')
   const { client } = await setup({}, {}, undefined, db)
