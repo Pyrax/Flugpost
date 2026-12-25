@@ -195,6 +195,24 @@ test('a website that shows less than before takes nothing away', async () => {
   expect(versions.map(({ whole }) => whole === content)).toContain(true)
 })
 
+test('what another version of the app reads differently is no edit, but what the feed calls one is', async () => {
+  const other = (name: string, text: string): Item => ({ title: name, text: `<p>${text}</p>` })
+  const one = await follow([story(first), other('Tide', first)])
+  const { client, engine, visit } = one
+  const edited = async () =>
+    (await client.call('articles.list', {})).articles
+      .filter(({ editedAt }) => editedAt)
+      .map(({ title }) => title)
+  // As if the app had an update since.
+  await engine.system.db.run("UPDATE feeds SET print = '0:'")
+  // An article that comes with a new date was published again.
+  await visit([story(second), { ...other('Tide', second), age: -30 }])
+  expect(await edited()).toEqual(['Tide'])
+  expect(await versionsOf(one, await idOf(one))).toEqual([second])
+  await visit([story(first), { ...other('Tide', second), age: -30 }])
+  expect((await edited()).sort()).toEqual(['Storm', 'Tide'])
+})
+
 test('a feed that gives all titles another form has edited nothing', async () => {
   const titles = (extra: string) =>
     Array.from({ length: 8 }, (_, index) => ({ title: `${extra}Part ${index}`, guid: `${index}` }))

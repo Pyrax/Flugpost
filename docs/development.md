@@ -35,6 +35,8 @@ apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 
 **News come at the right moment.** [`rhythm.ts`](../packages/core/src/rhythm.ts) decides when to visit a feed again: when it usually has news, but not more often than its website wants. Websites with a hub tell the server themselves, see [`hubs.ts`](../apps/server/src/hubs.ts). On the free plan of Cloudflare, each visit costs one of the 100,000 rows that may be written in a day, and 15 feeds are visited per minute.
 
+**Another way to read a file is no edit.** Each visit compares the articles with those from before, and marks what a website has changed as edited. Whoever changes which title or text comes out of the same file raises `parserVersion` in [`parse.ts`](../packages/core/src/feed/parse.ts). Then the first visit after an update takes the difference quietly.
+
 **One list of commands.** Everything the app can do is a [command](../packages/core/src/commands) with a description, an input and an effect (`read`, `write` or `danger`). The screens, the HTTP API, MCP, plugins and the assistant all use the same list, so a new command works everywhere at once.
 
 **The assistant knows the screens.** [`about.ts`](../packages/core/src/ai/about.ts) tells it where everything is. Whoever adds, moves or renames a page or button changes its line there too. A test fails when a name or page in it is no longer on the screen, or when a page of the settings is missing. [AGENTS.md](../AGENTS.md) says what belongs in there.

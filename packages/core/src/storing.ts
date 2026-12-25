@@ -31,6 +31,8 @@ interface Target {
   url: string
   fetched_at: number | null
   listed: string | null
+  /** Another version of the app has read the file the last time. */
+  isParserNew?: boolean
 }
 
 type Incoming = ParsedArticle & { id: string; publishedAt: number }
@@ -363,8 +365,12 @@ async function changesOf(
     return count < manyEdits || count <= known.size / 2
   }
   const counts = { isTitle: isRare('isTitle'), isText: isRare('isText') }
+  // What only a better parser makes of the same words is no edit. Unless the feed says itself that there was one.
+  const mayBeEdit = ({ changedAt = 0 }: Incoming) =>
+    !feed.isParserNew || changedAt > (feed.fetched_at ?? Infinity)
   return found.map(({ isTitle, isText, before, whole, ...change }) => {
-    const isEdit = (isTitle && counts.isTitle) || (isText && counts.isText)
+    const isEdit =
+      mayBeEdit(change.article) && ((isTitle && counts.isTitle) || (isText && counts.isText))
     // The text from before is among the versions now, and may say what the website took back.
     const settled = isEdit ? { ...change, isEdit, isOutdated: true, isCut: false } : change
     const longer = textThatCounts({

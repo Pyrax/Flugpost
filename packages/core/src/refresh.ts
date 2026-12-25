@@ -5,7 +5,7 @@ import { explain, noAnswer, noWebsite, statusText, tooFast } from './feed/health
 import { type Hub, hubOf } from './feed/hub.ts'
 import { takePage } from './feed/kept.ts'
 import { isPage, pageMark, readCalmly } from './feed/page.ts'
-import type { ParsedFeed } from './feed/parse.ts'
+import { type ParsedFeed, readWith } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
 import { sourceOf } from './feed/sources.ts'
 import { type HttpResponse, isAtHome, isOpenRss, mayOpen, userAgent, wantsFeed } from './http.ts'
@@ -385,10 +385,10 @@ async function askWebsite(
   answer.isThere = true
   if (!isAtHome(feed.url)) desk.isOnline = true
   // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
-  // the days that articles are kept, and on this version of the app.
+  // the days that articles are kept, and on this version of the app. The one of the parser stays in front.
   desk.round.keepDays ??= longestKeep(db)
   const print = response.ok
-    ? hashId(`${userAgent} ${await desk.round.keepDays} ${response.text}`)
+    ? readWith + hashId(`${userAgent} ${await desk.round.keepDays} ${response.text}`)
     : feed.print
   // A page without dates always counts as new, and an icon that was not found is looked for again.
   const isSame = response.ok && print === feed.print && feed.icon_url && !isPage(feed.url)
@@ -406,7 +406,8 @@ async function askWebsite(
   // Links are relative to where the file really is. The mark of a page does not survive a redirect.
   const address = isPage(feed.url) ? response.url.replace(/#.*/, '') + pageMark : response.url
   const parsed = await inTurn(desk, 'read', () => readCalmly(response.text, address, now()))
-  return take(system, desk, { ...feed, print }, response, parsed)
+  const isParserNew = !feed.print?.startsWith(readWith)
+  return take(system, desk, { ...feed, print, isParserNew }, response, parsed)
 }
 
 const originOf = ({ fetch_url }: FeedRow) => /^\w+:\/\/[^/?#]*/.exec(fetch_url)?.[0] ?? fetch_url
@@ -479,7 +480,7 @@ async function takeMail(system: System, desk: Desk, id: string): Promise<number>
 async function take(
   system: System,
   desk: Desk,
-  feed: FeedRow,
+  feed: FeedRow & { isParserNew?: boolean },
   response: Answer,
   parsed: ParsedFeed,
 ): Promise<number> {
@@ -626,7 +627,7 @@ function visitStatement(
       etag ?? feed.etag,
       modified ?? feed.last_modified,
       // The new address may change what links in the file mean.
-      movedTo ? null : feed.print,
+      movedTo ? readWith : feed.print,
       feed.listed,
       ttl ?? null,
       feed.last_article_at,

@@ -78,9 +78,9 @@ export async function prune(system: System): Promise<void> {
           sql: 'INSERT OR IGNORE INTO gone (id, published_at) VALUES (?, ?)',
           params: [id, publishedAt],
         })),
-        // The next visit has to look which of them the file still has.
+        // The next visit has to look which of them the file still has. Only the version of the parser stays.
         {
-          sql: `UPDATE feeds SET print = NULL WHERE id IN (SELECT feed_id FROM articles WHERE id IN (${list}))`,
+          sql: `UPDATE feeds SET print = substr(print, 1, instr(print, ':')) WHERE id IN (SELECT feed_id FROM articles WHERE id IN (${list}))`,
           params: ids,
         },
         ...removals(ids),
