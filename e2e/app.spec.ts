@@ -287,7 +287,11 @@ test('a screen reader goes on in the page that was opened', async ({ page }) => 
   // It leaves with its page, and the focus with it.
   await link.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { level: 1, name: 'Muting and filters' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Muting and filters' })).toBeFocused()
+  await expect(page).toHaveTitle('Muting and filters · Settings · Flugpost')
+  await page.goBack()
+  await expect(link).toBeFocused()
+  await page.goto('/#/feeds')
   await expect(page.getByRole('main')).toBeFocused()
   // It reads a link as a whole, so the link has to tell the language of its title.
   await page.goto('/#/home')

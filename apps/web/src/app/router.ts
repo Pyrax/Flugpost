@@ -449,8 +449,8 @@ export function useReturnToPlace(route: Route): void {
 
 /**
  * What someone pressed is gone with the page before. A screen reader would begin at the top of the whole app again, so
- * it goes on in the new page, and after the way back at the link that led away. A page that knows a better place takes
- * the focus first.
+ * it goes on in the new page, or at its title when that can have the focus, and after the way back at the link that led
+ * away. A page that knows a better place takes the focus first.
  */
 export function useFocusOnPage(route: Route): void {
   const path = pathOf(route)
@@ -460,10 +460,13 @@ export function useFocusOnPage(route: Route): void {
     if (last === path) return
     before.current = path
     const timer = setTimeout(() => {
-      if (document.activeElement !== document.body) return
       const page = document.querySelector<HTMLElement>('#main')
+      const title = page?.querySelector<HTMLElement>('h1[tabindex]')
+      // The keys that open a page leave the focus on all of it.
+      const isOnPage = title && document.activeElement === page
+      if (document.activeElement !== document.body && !isOnPage) return
       const link = page?.querySelector<HTMLElement>(`a[href="${CSS.escape(last)}"]`)
-      const place = isReturn && link?.checkVisibility() ? link : page
+      const place = isReturn && link?.checkVisibility() ? link : (title ?? page)
       place?.focus({ preventScroll: true })
     }, 300)
     return () => clearTimeout(timer)
