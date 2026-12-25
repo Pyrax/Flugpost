@@ -781,6 +781,11 @@ test('begins a teaser with the first words of the article, also when they look l
   expect(read(`${files}<p>It no longer stops.</p>`)).toBe('It no longer stops.')
   const story = 'The council voted on Friday to close the old bridge. <a href="/1">Read more</a>'
   expect(read(`${part(`<p>${story}</p>`)}<p>Settings</p>`)).toMatch(/^The council voted/)
+  // Headlines are no sentences, but a line of a program below them says even less.
+  const headlines = ['港の祭りは六月に移る', 'Council closes the bridge', 'First snow falls early']
+    .map((one) => part(one))
+    .join('')
+  expect(read(`${headlines}<p>Kill the Newsletter! feed settings</p>`)).toMatch(/^港の祭り/)
   // Blogs from Google have such a table for each photo and its caption.
   const photo =
     '<table><tr><td><img src="https://a.example/1.jpg"></td></tr><tr><td>City archive</td></tr></table>'
