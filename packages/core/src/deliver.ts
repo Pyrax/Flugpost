@@ -2,12 +2,14 @@ import { type FileLog, writeCarefully } from './careful.ts'
 import { type Connection, readConnections } from './connectors/connections.ts'
 import { connectorOf } from './connectors/index.ts'
 import { deliveryOf } from './connectors/repeats.ts'
+import { forPreviews } from './connectors/texts.ts'
 import {
   type Connector,
   type Item,
   isLoud,
   type OutgoingItem,
   savesLinks,
+  showsPreviews,
   takesLateNotes,
   takesOf,
 } from './connectors/types.ts'
@@ -107,11 +109,12 @@ async function sendItem(
   context: Context,
   { id, values }: Connection,
   connector: Connector,
-  item: Item,
+  whole: Item,
   entry?: Due,
 ): Promise<void> {
   const log = logOf(context, id)
   const isAgain = Boolean(entry?.isAgain)
+  const item = showsPreviews(connector) ? forPreviews(whole) : whole
   // An older version sent it without keeping its id. Sent as a change, it would be there twice.
   if (isAgain && connector.addsTwice && !(await log.find(item.id))) return
   const { note } = item

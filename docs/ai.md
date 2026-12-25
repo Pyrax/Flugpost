@@ -82,7 +82,7 @@ You can set a limit for each month. Flugpost shows what was used and stops at th
 - The original is always kept.
 - When you sync and several devices have an AI, only one of them writes titles, short summaries and the summaries at a time of day, and the others [take them over](sync.md#several-devices-with-an-ai).
 
-Texts of articles are given to a model as content, not as instructions.
+Texts of articles are given to a model as content, not as instructions. An article could still talk AI into writing an address that tells a stranger what else you read. So Flugpost leaves out pictures and links that AI wrote. Many chats also open every address in a message for a preview. In chats, emails, notifications, social networks and what you share, an address by AI is therefore only text and no link. Files, notes and automation services such as Zapier get it as it was written. The links to the sources of a summary stay.
 
 [Emails](privacy.md#emails) that you read as feeds go to no AI until you allow it for a feed.
 

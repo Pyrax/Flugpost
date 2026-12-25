@@ -1,4 +1,11 @@
-import type { Settings, Source, Summary, SummaryKind } from '@flugpost/core'
+import {
+  asWords,
+  type Settings,
+  type Source,
+  type Summary,
+  type SummaryKind,
+  withoutAddresses,
+} from '@flugpost/core'
 import { useState } from 'react'
 import { useRun } from './data.ts'
 import { useKept } from './drafts.ts'
@@ -65,10 +72,15 @@ export function sourcesOf({ content, sources }: Pick<Summary, 'content' | 'sourc
   return { named: sources.filter(isNamed), others: sources.filter((it) => !isNamed(it)) }
 }
 
-/** What goes to somebody else: only the words, without the marks of Markdown and the numbers of the sources. */
+/**
+ * What goes to somebody else: only the words, without the marks of Markdown and the numbers of the sources. The app shows
+ * no link by an AI, so none is passed on.
+ */
 export const toShare = ({ title, content }: Pick<Summary, 'title' | 'content'>) => ({
   title,
-  text: content.replace(/\s*\[[\d\s,]+\]/g, '').replace(/^#+ |\*\*/gm, ''),
+  text: asWords(
+    withoutAddresses(content.replace(/\s*\[[\d\s,]+\]/g, '')).replace(/^#+ |\*\*/gm, ''),
+  ),
 })
 
 /** Whether a summary of this kind comes on a day. There is only one of each, also when its time changes later. */

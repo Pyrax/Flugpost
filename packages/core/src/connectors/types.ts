@@ -133,6 +133,10 @@ export const savesLinks = (connector: Connector) =>
 /** Chats and phones wake people up. Everything else can work at night. */
 export const isLoud = ({ group }: Pick<Connector, 'group'>) => group === 'chat' || group === 'push'
 
+/** Opens the addresses in a message by itself, for a preview. */
+export const showsPreviews = ({ group }: Pick<Connector, 'group'>) =>
+  isLoud({ group }) || group === 'social'
+
 /** What a connection gets without being asked each time. */
 export interface Sends {
   bookmarks: boolean

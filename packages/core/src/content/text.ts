@@ -123,6 +123,37 @@ export function withLinks(text: string): string {
   return html + escapeHtml(text.slice(at))
 }
 
+/** Such as b.example and 192.0.2.1, but not Mr.X, 3.50 or 24.12.2026. */
+const isHost = (word: string) =>
+  /\.\p{L}{2}/u.test(word) || /(?:^|[_-])\d{1,3}(?:\.\d{1,3}){3}(?:[_-]|\.?$)/.test(word)
+
+/** Such as Node.js. No address ends like that. */
+const isFile = (word: string) =>
+  /^[^.]+\.(?:[cm]?[jt]s|[jt]sx|json|ya?ml|toml|html?|s?css|xml|csv|txt|log|pdf|docx|xlsx|svg|png|jpe?g|webp|exe|php|sql)\.?$/i.test(
+    word,
+  )
+
+/** The part of an email address before its host, which has 64 signs at most. */
+const emailName = /(?:^|[^\w.+@-])(?=.{2,65}$)[\w+-]+(?:\.[\w+-]+)*@$/
+
+/**
+ * Makes words of the addresses in what an AI wrote, for messages. An article can ask it for one that tells a stranger what
+ * else someone reads, and many chats open each address in a message for a preview, before anybody taps it. With invisible
+ * spaces inside, none of them finds it, and it still shows where it leads.
+ */
+export const asWords = (text: string): string =>
+  text
+    .replace(/\/(?=\/)|www\d{0,3}(?=\.)|\](?=\()/gi, '$&\u200b')
+    .replace(/[\p{L}\p{M}\p{N}._-]+/gu, (word, at: number, all: string) => {
+      if (!isHost(word)) return word
+      const isWithin =
+        all.startsWith('\u200b/', at - 2) ||
+        /^(?:[/?#]\S|:\d)/.test(all.slice(at + word.length, at + word.length + 2))
+      // An email address opens nothing.
+      const isEmail = emailName.test(all.slice(Math.max(0, at - 66), at))
+      return !isWithin && (isEmail || isFile(word)) ? word : word.replace(/\.(?=.)/g, '.\u200b')
+    })
+
 export function excerpt(text: string, max = 280): string {
   const line = text.replace(/\s+/g, ' ').trim()
   if (line.length <= max) return line

@@ -105,13 +105,19 @@ export const asTelegram = (markdown: string) =>
     escapeMarkup,
   )
 
+/** Bold text ends at the first star. An invisible space in its place keeps the signs beside it apart. */
+const withoutStars = (text: string) =>
+  text
+    .replace(/(?<=[^\s\u200b*])\u200b?\*+\u200b?(?=[^\s\u200b*])/g, '\u200b')
+    .replace(/\u200b?\*+\u200b?/g, '')
+
 const chat = (markdown: string, safe: (text: string) => string, gap = '') =>
   lines(
     fromMarkdown(markdown),
     (tag, text, { href }) => {
       if (tag === 'a' && href)
         return `<${href.replace(/[|>]/g, encodeURIComponent)}|${text.replaceAll('|', '¦')}>`
-      if (isStrong(tag)) return around('*', text.replace(/[*\u200b]/g, ''), gap)
+      if (isStrong(tag)) return around('*', withoutStars(text), gap)
       if (tag === 'em') return around('_', text, gap)
       if (tag === 's') return around('~', text, gap)
       if (tag === 'code') return `\`${text}\``
