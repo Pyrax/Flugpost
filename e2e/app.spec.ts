@@ -612,6 +612,27 @@ test.describe('with a finger', () => {
     await expect(page).toHaveURL(/home$/)
   })
 
+  test('opens an article after a short tap, also while the phone is busy', async ({ page }) => {
+    await page.goto('/#/home')
+    const story = page.locator('.home .story').first()
+    await story.evaluate(async (box) => {
+      const link = box.querySelector('a') ?? box
+      const init = { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch' }
+      const down = new PointerEvent('pointerdown', init)
+      const up = new PointerEvent('pointerup', init)
+      Object.defineProperty(up, 'timeStamp', { value: down.timeStamp + 60 })
+      link.dispatchEvent(down)
+      // The news that the finger has left comes after everything that waits already.
+      const isOver = new Promise((done) => setTimeout(done, 480))
+      while (performance.now() < down.timeStamp + 700);
+      await isOver
+      link.dispatchEvent(up)
+      link.click()
+    })
+    await expect(page.locator('.reader-text')).toBeVisible()
+    await expect(page.locator('.menu[open]')).toHaveCount(0)
+  })
+
   test('goes back in time in Archive, and only scrolls when the finger moves up', async ({
     page,
   }) => {
