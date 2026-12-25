@@ -5,7 +5,6 @@ import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import { type InvokeArgs, type InvokeOptions, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { fetch as send } from '@tauri-apps/plugin-http'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { arrive } from '../app/arrivals.ts'
 import { platform, setPlatform } from '../app/platform.ts'
@@ -17,6 +16,7 @@ import { followTimeZone } from '../app/zone.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
 import { onWork, report, startPhone, takePath } from './phone.ts'
+import { fetchOut } from './proxy.ts'
 import { inTurn, takeChanges, workAndTell } from './tell.ts'
 
 const isPhone = Boolean(shell)
@@ -43,7 +43,7 @@ async function startEngine(): Promise<Client> {
         ? wasAway(args as { since: number })
         : invoke(command, args as InvokeArgs, options as InvokeOptions),
   )
-  const keep = () => keepFront(client, (address) => send(address)).catch(report)
+  const keep = () => keepFront(client, fetchOut).catch(report)
   /** What the page in the background has stored while this one was there or not, see background.ts. */
   const hearBackground = () => {
     const topics = isPhone ? takeChanges() : []
@@ -180,6 +180,13 @@ function startWindow(): void {
       void root.offsetWidth
       root.dataset.theme = theme
     })
+  // WebKitGTK draws sixty times a second, for as long as Home is open, when something that moves with the scrolling is
+  // there while the app starts.
+  root.toggleAttribute('data-starting', true)
+  addEventListener('scroll', () => root.removeAttribute('data-starting'), {
+    capture: true,
+    once: true,
+  })
   addEventListener('pointerdown', () => root.toggleAttribute('data-pointer', true), true)
   addEventListener('keydown', () => root.removeAttribute('data-pointer'), true)
 
@@ -223,9 +230,10 @@ export async function startDesktop(): Promise<Client> {
       openLink,
       notify: ({ title, body }, path) =>
         void invoke('notify', { title, body, path }).catch((error) => {
-          // Once is enough to know why nothing arrives.
-          if (!isSilent) toast(messageOf(error), { tone: 'error' })
+          // Once is enough to know why nothing arrives. Only a test, which has no path, always gets an answer.
+          if (path && isSilent) return
           isSilent = true
+          toast(messageOf(error), { tone: 'error' })
         }),
       mayNotify: async () => true,
       noticeState: () => 'yes',

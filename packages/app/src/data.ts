@@ -265,13 +265,14 @@ export function useRun() {
   }
 }
 
-/** What SQLite says about the file with everything in it, in words that help. */
-const fileProblems: [RegExp, string][] = [
+/** What SQLite says about the file with everything in it, and what Linux says about notifications, in words that help. */
+const knownProblems: [RegExp, string][] = [
   [/disk is full/, 'The disk is full. Free some space and try again.'],
   [
     /readonly database|unable to open database/,
     'Flugpost may not write to the folder of its data.',
   ],
+  [/DBus\.Error\.ServiceUnknown/, 'This desktop has no service that shows notifications.'],
   [
     /malformed|not a database/,
     'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
@@ -279,9 +280,10 @@ const fileProblems: [RegExp, string][] = [
 ]
 
 export function messageOf(error: unknown): string {
-  const text = error instanceof Error && error.message
+  // The commands of the app give a text alone.
+  const text = error instanceof Error ? error.message : typeof error === 'string' && error
   if (!text) return t('Something went wrong. Try it again.')
-  const known = fileProblems.find(([words]) => words.test(text))
+  const known = knownProblems.find(([words]) => words.test(text))
   return known ? t(known[1]) : text
 }
 
@@ -456,10 +458,10 @@ export const holdsRows = ({ queryKey: [name] }: Query): boolean =>
   name === 'articles.list' || name === 'articles.top' || name === 'articles.sections'
 
 /** Loads again what an event from the engine touches. `check` looks for what another device may have changed. */
-export const follow = (client: Client, check: (client: Client) => Promise<void>): (() => void) =>
-  followChanges(client, (topics) => {
-    // Home itself takes over another summary while someone looks at it, see checkHome.
-    const isOnHome = (query: Query) => query.queryKey[0] === 'summaries.teaser' && query.isActive()
+export function follow(client: Client, check: (client: Client) => Promise<void>): () => void {
+  // Home itself takes over another summary while someone looks at it, see checkHome.
+  const isOnHome = (query: Query) => query.queryKey[0] === 'summaries.teaser' && query.isActive()
+  const reload = (topics: Set<Topic>) => {
     void queries.invalidateQueries({
       predicate: (query) => isTouched(query, topics) && !isOnHome(query),
     })
@@ -470,7 +472,11 @@ export const follow = (client: Client, check: (client: Client) => Promise<void>)
     })
     // Data from other devices always comes with this topic.
     if (topics.has('summaries')) void check(client).catch(() => {})
-  })
+  }
+  const tell = () =>
+    void queries.invalidateQueries({ queryKey: ['notices.list', { status: 'new' }] })
+  return followChanges(client, reload, tell)
+}
 
 export function useLiveUpdates(client: Client, check: (client: Client) => Promise<void>): void {
   useEffect(

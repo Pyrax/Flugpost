@@ -24,6 +24,7 @@ use tauri::{
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
+use tokio::task::block_in_place;
 
 const TRAY: &str = "tray";
 
@@ -257,7 +258,7 @@ fn notify(app: AppHandle, title: &str, body: &str, path: Option<String>) -> Resu
     {
         note.action("default", "Open")
             .hint(notify_rust::Hint::DesktopEntry("Flugpost".into()));
-        let handle = note.show().map_err(|error| error.to_string())?;
+        let handle = block_in_place(|| note.show()).map_err(|error| error.to_string())?;
         thread::spawn(move || {
             handle.wait_for_action(|action| {
                 if action == "default" {
@@ -270,7 +271,7 @@ fn notify(app: AppHandle, title: &str, body: &str, path: Option<String>) -> Resu
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (app, path);
-        note.show().map_err(|error| error.to_string())?;
+        block_in_place(|| note.show()).map_err(|error| error.to_string())?;
     }
     Ok(())
 }
@@ -375,8 +376,9 @@ pub fn run() {
             mail::mail,
             names::has_address,
             network::load_page,
+            #[cfg(target_os = "linux")]
+            network::find_proxy,
             programs::run_program,
-            programs::has_program,
             computer,
             set_background,
             set_autostart,

@@ -47,6 +47,13 @@ export async function keepFront(
 
 const largest = 400_000
 
+async function writesWebp(): Promise<boolean> {
+  const canvas = new OffscreenCanvas(1, 1)
+  // Chromium throws an error for one that nobody has begun to draw on.
+  canvas.getContext('2d')
+  return (await canvas.convertToBlob({ type: 'image/webp' })).type === 'image/webp'
+}
+
 /** A photo as text, not larger than the screen needs it. */
 async function pack(
   address: string,
@@ -55,11 +62,13 @@ async function pack(
   const picture = await createImageBitmap(await (await load(address)).blob())
   const scale = Math.min(1, (screen.width * devicePixelRatio) / picture.width, 1600 / picture.width)
   const canvas = new OffscreenCanvas(picture.width * scale, picture.height * scale)
-  canvas.getContext('2d')?.drawImage(picture, 0, 0, canvas.width, canvas.height)
-  const write = (type: string) => canvas.convertToBlob({ type, quality: 0.8 })
-  const webp = await write('image/webp')
-  // WebKit cannot write it and hands over a PNG. That is much larger for a photo, but JPEG would turn a clear ground black.
-  const small = webp.size <= largest ? webp : await write('image/jpeg')
+  const context = canvas.getContext('2d')
+  context?.drawImage(picture, 0, 0, canvas.width, canvas.height)
+  const isClear = context?.getImageData(0, 0, 1, 1).data[3] !== 255
+  // WebKit cannot write WebP and hands over a PNG. For a photo, that stops the window for a third of a second and is
+  // too large in the end. But JPEG would turn a clear ground black.
+  const type = isClear || (await writesWebp()) ? 'image/webp' : 'image/jpeg'
+  const small = await canvas.convertToBlob({ type, quality: 0.8 })
   if (small.size > largest) return
   return asData(small)
 }
