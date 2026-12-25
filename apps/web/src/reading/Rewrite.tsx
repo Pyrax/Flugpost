@@ -6,7 +6,7 @@ import { toast } from '@flugpost/app/toast'
 import type { Article, Input } from '@flugpost/core'
 import { excerpt } from '@flugpost/core/content/text'
 import { WandSparkles } from 'lucide-react'
-import { closeLayers, navigate, readRoute } from '../app/router.ts'
+import { leadTo, navigate, readRoute } from '../app/router.ts'
 import { Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { hideEdits } from './Change.tsx'
@@ -18,10 +18,7 @@ const rewriting = store<string | undefined>(undefined)
 /** For whoever reads something else by now. */
 function tellAbout(article: Article): void {
   const title = excerpt(inVersion(article, false).title, 60)
-  const run = () => {
-    closeLayers()
-    navigate({ ...readRoute(), article: article.id })
-  }
+  const run = () => leadTo({ ...readRoute(), article: article.id })
   toast(t('Rewritten by AI: {title}', { title }), { action: { label: t('Open'), run } })
 }
 

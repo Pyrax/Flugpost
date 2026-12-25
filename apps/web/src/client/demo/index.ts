@@ -4,7 +4,7 @@ import type { Client, Input } from '@flugpost/core'
 import { migrations } from '@flugpost/core/schema'
 import { themeOf } from '@flugpost/themes'
 import { setPlatform, web } from '../../app/platform.ts'
-import { navigate } from '../../app/router.ts'
+import { leadTo } from '../../app/router.ts'
 import { look } from '../../app/theme.ts'
 import { AboutDemo, DemoNote } from './About.tsx'
 import { type Kept, keeper, readKept } from './keep.ts'
@@ -40,7 +40,7 @@ function stayHere(): void {
 
 const greet = (text: string) =>
   toast(t(text), {
-    action: { label: t('More'), run: () => navigate({ view: 'settings', id: 'demo' }) },
+    action: { label: t('More'), run: () => leadTo({ view: 'settings', id: 'demo' }) },
   })
 
 /** Whether this version of the demo can go on with what was kept. */
