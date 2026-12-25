@@ -174,6 +174,21 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await page.goBack()
   await expect(home).toBeVisible()
   expect(await home.evaluate((box) => box.scrollTop)).toBe(0)
+  // Whoever falls asleep over an article finds a new Home in the morning, which begins at its top.
+  await story.scrollIntoViewIfNeeded()
+  await story.click()
+  await expect(home).toBeHidden()
+  await page.evaluate(() => {
+    const now = Date.now
+    for (const isHidden of [true, false]) {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: isHidden })
+      document.dispatchEvent(new Event('visibilitychange'))
+      Date.now = () => now() + 8 * 3_600_000
+    }
+  })
+  await page.goBack()
+  await expect(home).toBeVisible()
+  expect(await home.evaluate((box) => box.scrollTop)).toBe(0)
   // An action in a menu goes back from the page, and not only from the menu.
   await story.click()
   const more = page.getByRole('article').getByRole('button', { name: 'More' })

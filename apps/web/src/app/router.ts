@@ -1,4 +1,5 @@
 import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
+import { visitGap } from '@flugpost/core'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { smooth } from './platform.ts'
 
@@ -30,6 +31,15 @@ let seen = { route: current, place: placeOf(entry) }
 /** Whether the person came here with the back or forward button, and not to something new. */
 let isReturn = false
 
+const isFrontPage = ({ view, article }: Route) => view === 'home' && !article
+/** Someone fell asleep over an article, for example. In the morning, the page behind it is the one of yesterday. */
+let isHomeOld = false
+let leftAt = Date.now()
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) leftAt = Date.now()
+  else if (Date.now() - leftAt > visitGap) isHomeOld = !isFrontPage(current)
+})
+
 function readEntry(): Entry | undefined {
   const state = history.state as Partial<Entry> | null
   return typeof state?.step === 'number' ? (state as Entry) : undefined
@@ -54,6 +64,10 @@ const update = (hasMoved = false) => {
   address = location.hash
   const before = current
   current = parseRoute(address)
+  if (isFrontPage(current)) {
+    if (isHomeOld) isReturn = false
+    isHomeOld = false
+  }
   if (!isReturn) startPlaces(before, current)
   if (mover && !hasMoved) mover(seen.route, current, show)
   else show()
