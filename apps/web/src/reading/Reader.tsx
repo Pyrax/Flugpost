@@ -24,7 +24,7 @@ import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
 import type { Article, ArticleRow, Client } from '@flugpost/core'
-import { noted } from '@flugpost/core/content/note'
+import { noted, withLines } from '@flugpost/core/content/note'
 import {
   ArrowLeft,
   ArrowRight,
@@ -467,7 +467,7 @@ function Note({ article }: { article: Article }) {
         </div>
       ) : (
         <>
-          <AiText text={article.noteText} />
+          <AiText text={withLines(article.noteText)} />
           <Button small className="mt-3" onClick={() => noteEditor.set(article.id)}>
             {t('Edit the note')}
           </Button>

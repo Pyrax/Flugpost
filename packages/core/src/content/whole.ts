@@ -1,6 +1,7 @@
 import { toHtml } from './html.ts'
 import { type Element, type Node, parseContent } from './nodes.ts'
 import { countWords, toText } from './text.ts'
+import { hasNumber, timesIn, wordsOf } from './times.ts'
 
 /** Below this many words, a feed most likely sends only the beginning of its articles. */
 export const teaserWords = 120
@@ -35,14 +36,12 @@ const lettersOf = (nodes: Node[]) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '')
 
-/** Some feeds say the title once more in the first line of the text. */
+/** Some feeds and websites say the title once more above the text, at times below the date or the topic. */
 export function withoutTitle(nodes: Node[], title: string): Node[] {
-  const [first] = nodes
-  const isTitle =
-    typeof first === 'object' &&
-    /^h\d$/.test(first.tag) &&
-    lettersOf([first]) === lettersOf([title])
-  return isTitle ? nodes.slice(1) : nodes
+  const isTitle = (node: Node) =>
+    typeof node === 'object' && /^h\d$/.test(node.tag) && lettersOf([node]) === lettersOf([title])
+  const at = nodes.slice(0, 4).findIndex(isTitle)
+  return at < 0 ? nodes : nodes.toSpliced(at, 1)
 }
 
 const silent = new Set<Element['tag']>(['figure', 'img', 'video', 'audio', 'embed', 'hr', 'table'])
@@ -87,6 +86,51 @@ function withoutLead(nodes: Node[], known: string): { lead: Node[]; text: Node[]
   return isLead ? { lead, text: nodes.slice(lead.length) } : { lead: [], text: nodes }
 }
 
+const isList = (node?: Node) => typeof node === 'object' && /^[uo]l$/.test(node.tag)
+/** Many blogs only write a subheading in bold, at times with a colon or an emoji beside it. */
+const isHeading = (node: Node) =>
+  typeof node === 'object' &&
+  (/^h\d$/.test(node.tag) ||
+    node.children.every(
+      (child) => (typeof child === 'object' && child.tag === 'strong') || !lettersOf([child]),
+    ))
+
+/** Without the links that lead to another page. */
+const unlinked = (node: Node): Node[] =>
+  typeof node === 'string'
+    ? [node]
+    : node.tag === 'a' && node.href && !node.goal
+      ? []
+      : node.children.flatMap(unlinked)
+
+/** Whether a short line is only a date, a link to a topic or an author, or a place such as "New York CNN —". */
+function isAside(node: Node): boolean {
+  const line = toText([node])
+  if (/[-–—]$/.test(line) || !lettersOf(unlinked(node))) return true
+  if (!hasNumber(line)) return false
+  // No date is longer, and to sort thousands of accents on one letter takes minutes.
+  const words = wordsOf(line.slice(0, 200))
+  const isTime = timesIn(words)
+  return words.length > 1 && words.every((word, at) => isTime[at] || /^\p{N}/u.test(word))
+}
+
+/** What of the lead belongs to the text: sentences, subheadings, key points and the line that names them. */
+function withoutAsides(lead: Node[]): Node[] {
+  const saysMore = (node: Node) => {
+    const line = toText([node])
+    const isQuoted = typeof node === 'object' && /^(pre|blockquote)$/.test(node.tag)
+    // Only from the last of these signs, because to begin at each of a row of thousands takes minutes.
+    const isSentence = /[\p{Sentence_Terminal}…][^\w\p{Sentence_Terminal}…]*$/u.test(line)
+    return isQuoted || showsMore(node) || countWords(line) > 4 || isSentence
+  }
+  const stays = (node: Node, at: number): boolean =>
+    saysMore(node) ||
+    (!isAside(node) && (isHeading(node) || isList(node) || namesList(lead[at + 1], at + 1)))
+  const namesList = (next: Node | undefined, at: number) =>
+    next !== undefined && isList(next) && stays(next, at)
+  return lead.filter(stays)
+}
+
 /**
  * Puts the whole article below what the feed sent, so that nothing someone has read moves or changes. Most teasers are
  * the first lines of the article: then the text goes on where the teaser stopped. Others are a summary of their own,
@@ -112,15 +156,8 @@ export function continueTeaser(
   const first = whole.findIndex((node) => !isSilent(node))
   const above = first > 0 ? whole.slice(0, first) : []
   const { lead, text } = withoutLead(first > 0 ? whole.slice(first) : whole, known)
-  const saysMore = (node: Node) => {
-    const line = toText([node])
-    const isQuoted = typeof node === 'object' && /^(pre|blockquote)$/.test(node.tag)
-    // Only from the last of these signs, because to begin at each of a row of thousands takes minutes.
-    const isSentence = /[.!?…。][^\w.!?…。]*$/u.test(line)
-    return isQuoted || showsMore(node) || countWords(line) > 4 || isSentence
-  }
   // Below a picture, it can be the caption.
-  const kept = above.length > 0 ? lead : lead.filter(saysMore)
+  const kept = above.length > 0 ? lead : withoutAsides(lead)
 
   let same = 0
   let count = 0

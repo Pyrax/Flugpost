@@ -1,3 +1,4 @@
+import { withoutEndless } from '../content/endless.ts'
 import { type System, UserError } from '../context.ts'
 import { readTrouble, saveValue, troubleKey } from '../settings.ts'
 import { inShort } from './about.ts'
@@ -78,7 +79,7 @@ export async function askFor(
   role: AiRole,
   purpose: string,
   question: Question,
-): Promise<Answer & { model: string; shared: boolean }> {
+): Promise<Answer & { model: string; shared: boolean; isShortened: boolean }> {
   const target = await modelFor(system, userId, role)
   if (!target) throw inSettings(noAi)
   if (question.signal?.aborted) throw stopped()
@@ -86,6 +87,7 @@ export async function askFor(
   const count = (usage: Usage) =>
     system.db.batch([usageStatement(userId, target, purpose, usage, system.now())])
   let heard = ''
+  let told = 0
   const { onText } = question
   const listening = {
     ...question,
@@ -93,7 +95,9 @@ export async function askFor(
       onText &&
       ((chunk: string) => {
         heard += chunk
-        onText(chunk)
+        const text = withoutEndless(heard)
+        if (text.length > told) onText(text.slice(told))
+        told = text.length
       }),
   }
   const answer = await ask(system, target, listening).catch(async (error) => {
@@ -103,5 +107,12 @@ export async function askFor(
   })
   await count(answer.usage)
   await endTrouble(system, userId, role)
-  return { ...answer, model: nameOf(target), shared: Boolean(target.shared) }
+  const text = withoutEndless(answer.text)
+  return {
+    ...answer,
+    text,
+    isShortened: text !== answer.text,
+    model: nameOf(target),
+    shared: Boolean(target.shared),
+  }
 }

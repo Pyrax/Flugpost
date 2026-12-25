@@ -264,6 +264,31 @@ test('keeps what was read when somebody stops an answer, and says nothing about 
   await expect(sendUntil(true, remove)).rejects.toThrow('no longer exists')
 })
 
+test('keeps only the beginning when a model repeats itself, also while it writes', async () => {
+  const words = ['Well. ', ...Array.from({ length: 1000 }, () => '- - - - '), '\n\nThe end.']
+  const lines = words.map(
+    (content) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
+  )
+  const headers = { 'Content-Type': 'text/event-stream' }
+  const { client } = await connected('mistral', {
+    reply: () => new Response(lines.join(''), { headers }),
+  })
+  let told = ''
+  client.subscribe((event) => {
+    if (event.type === 'chat') told += event.text
+  })
+  const { chatId } = await client.call('chat.send', { text: 'Hi' })
+  const text = `Well. ${'- '.repeat(1000)}\n\nThe end.`
+  expect(told).toBe(text)
+  // Who asked for a thousand of them reads that this is not all.
+  expect((await client.call('chat.get', { id: chatId })).messages.at(-1)).toMatchObject({
+    text,
+    isCut: true,
+  })
+  // All of it was paid for.
+  expect((await client.call('ai.state', {})).usage).toMatchObject([{ output: 2004 }])
+})
+
 test('knows a new chat at once, and stops it while its article is still loading', async () => {
   const feed = 'https://alpha.example/feed'
   const { fetch, bodies } = fakeAi(() => 'Fine.')

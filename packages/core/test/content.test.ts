@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { quiet } from '../src/connectors/texts.ts'
+import { withoutEndless } from '../src/content/endless.ts'
 import { extractArticle } from '../src/content/extract.ts'
 import { toHtml } from '../src/content/html.ts'
 import { firstLine, withoutElements } from '../src/content/markdown.ts'
@@ -282,12 +283,46 @@ test('reads what was made to keep the app busy at once', () => {
   const line = '<p>The council met on Monday and agreed on a plan for the harbour.</p>'
   const dots = parseContent(`<p>${'.'.repeat(200_000)}so</p>${line}`)
   expect(continueTeaser(parseContent(line), dots).rest).toEqual([])
+  const accents = parseContent(`<h2>1 a${'\u0301\u0323'.repeat(100_000)}</h2>${line}`)
+  expect(continueTeaser(parseContent(line), accents).rest).toHaveLength(1)
   // An AI that gets stuck repeats itself until its answer is full.
   expect(toText(fromMarkdown(`${'- '.repeat(5000)}so`))).toMatch(/^- .* so$/)
+  // Each list looked through all those in it to find out where the line below belongs.
+  for (const signs of ['- ', '* - ', '> - ', '12. '])
+    expect(toText(fromMarkdown(`${signs.repeat(5000)}so\nThe end.`))).toMatch(/ so The end\.$/)
+  expect(toHtml(fromMarkdown('- '.repeat(5000)))).toBe('<hr>')
+  for (const signs of ['- ', '1. ', '**a **a x', '：-'])
+    expect(toText(fromMarkdown(withoutEndless(`- ${signs.repeat(100_000)}\n\nThe end.`)))).toMatch(
+      /The end\.$/,
+    )
   // A pattern once tried every way to cut the number into pieces, and the app stood still for minutes or for good.
   const title = 'v2.0.0-dev20261225abcdef0123456789 for testers'
   const feed = `<rss version="2.0"><channel><title>Rocket</title><item><title>${title}</title></item></channel></rss>`
   expect(parseFeed(feed, 'https://a.example/feed').articles[0]?.title).toBe(title)
+})
+
+test('keeps only the beginning of an endless row of the same signs', () => {
+  // Nobody misses anything in a long line, a table without words, or a text that says the same again later.
+  const words = Array.from({ length: 900 }, (_, index) => `Word ${index} `).join('')
+  for (const text of ['-'.repeat(2000), `|${' --- |'.repeat(300)}`, words, `${words}\n${words}`])
+    expect(withoutEndless(text)).toBe(text)
+  // The signs that repeat stay whole, and so does what stands around them.
+  const said = `One. ${'😀😁 '.repeat(5000)}😀 Two. ${'| a |\n'.repeat(5000)}Three.`
+  const short = `One. ${'😀😁 '.repeat(400)}😀 Two. ${'| a |\n'.repeat(334)}Three.`
+  expect(withoutEndless(said)).toBe(short)
+  // These two emoji end alike, and in JSON an odd backslash would take the end of the text away.
+  expect(withoutEndless(`🤥${'🔥'.repeat(5000)}`)).toBe(`🤥${'🔥'.repeat(1000)}`)
+  for (const count of [3000, 3001]) {
+    const json = JSON.stringify([`${'\\'.repeat(count)}" and on`])
+    expect(JSON.parse(withoutEndless(json))[0]).toMatch(/^\\{1000,1001}" and on$/)
+  }
+  // While it is written, nothing goes away again.
+  let before = ''
+  for (let length = 0; length <= said.length; length += 97) {
+    const now = withoutEndless(said.slice(0, length))
+    expect(now.startsWith(before) && short.startsWith(now)).toBe(true)
+    before = now
+  }
 })
 
 test('gives articles back as harmless HTML that still says the same', () => {
@@ -429,6 +464,51 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
   const points = '<ul><li>No ships</li><li>No new mayor</li></ul>'
   for (const lead of ['<p>It rained.</p>', '<pre>npm install cranes</pre>', points, note])
     expect(goOn(lead)).toEqual([true, true, `${lead}<p>So.</p>`])
+})
+
+test('keeps a short subheading and key points above the first line, but no date or topic', () => {
+  const read = (html: string) => parseContent(html, 'https://a.example/1')
+  const line = '<p>The council met on Monday and agreed on a plan for the old harbour.</p>'
+  const restBelow = (lead: string) => {
+    const { start, rest } = continueTeaser(read(line), read(`${lead}${line}<p>So.</p>`))
+    expect(toHtml(start)).toBe(line)
+    return toHtml(rest).replace(/<p>So\.<\/p>$/, '')
+  }
+  const points = '<ul><li>No ships</li><li>No mayor</li></ul>'
+  for (const lead of [
+    '<h2>What happened</h2>',
+    '<h3>Monday</h3>',
+    '<h2>2026</h2>',
+    '<h2>Top 10</h2>',
+    '<h2>港の計画</h2>',
+    '<h2>Q4 2026</h2>',
+    '<h2><a href="https://a.example/1#plan">The plan</a></h2>',
+    '<h2><a>The plan</a></h2>',
+    '<p><strong>What happened</strong></p>',
+    '<p>🔑 <strong>What happened</strong>:</p>',
+    '<p>何が起きた？</p>',
+    '<p>ماذا حدث؟</p>',
+    points,
+    '<ol><li>No ships</li></ol>',
+    `<h2>Key points</h2>${points}`,
+    `<p>Key points</p>${points}`,
+  ])
+    expect(restBelow(lead)).toBe(lead)
+  for (const lead of [
+    '<p>Politics</p>',
+    '<p>What happened</p>',
+    '<p><strong>LONDON —</strong></p>',
+    '<h2>Thursday, December 24, 2026</h2>',
+    '<h3>24.12.2026</h3>',
+    '<p><strong>10:14pm</strong></p>',
+    '<p><strong>By</strong> Ada Example</p>',
+    '<h3><a href="https://a.example/politics">Politics</a></h3>',
+    '<ul><li><a href="https://a.example/politics">Politics</a></li><li><a href="https://a.example/ports">Ports</a></li></ul>',
+    '<ul><li>24 December 2026</li></ul>',
+  ])
+    expect(restBelow(lead)).toBe('')
+  // A date names no list.
+  expect(restBelow(`<p>24 December 2026</p>${points}`)).toBe(points)
 })
 
 test('shows a corrected teaser above the old text, also when both begin alike', () => {

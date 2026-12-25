@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest'
 import { createUser, removeUser } from '../src/accounts.ts'
+import { asHtml } from '../src/connectors/formats.ts'
+import { fromMarkdown } from '../src/content/markdown.ts'
+import { noteLine, withLines } from '../src/content/note.ts'
+import { toText } from '../src/content/text.ts'
 import { forUser } from '../src/context.ts'
 import { joined, type Note, rewritten } from '../src/notes.ts'
 import { createWebdav } from './services.ts'
@@ -186,6 +190,14 @@ test('what an older version sends takes the place of a note only when it seems t
   )
   expect(text(newer('Read the book', 1), older('Read the long book', 2))).toBe('Read the long book')
   expect(text(newer('Read the book, then ask Anna', 1), older('Ask Anna', 2))).toBe('Ask Anna')
+  // Without spaces, and without any word.
+  for (const [before, after] of [
+    ['東京へ行く', '東京へ行く予定'],
+    ['⭐⭐⭐⭐', '⭐⭐⭐'],
+  ] as const)
+    expect(text(newer(before, 1), older(after, 2))).toBe(after)
+  const [later, errand] = ['あとで読む', 'あとで買い物に行くつもりです。それから母に電話する']
+  expect(text(newer(later, 1), older(errand, 2))).toBe(`${later}\n\n${errand}`)
   // Two from before the update, of which nobody knows which is the later one.
   expect(text(older('One', 1), older('Two', 1)).split('\n\n').sort()).toEqual(['One', 'Two'])
 })
@@ -245,6 +257,19 @@ test('a search finds articles by the words of the notes', async () => {
   expect([await search('anna'), await search('ben')]).toEqual([[], [['Storm', 'Ask Ben']]])
   await client.call('articles.note', { id: idOf('Storm'), text: '' })
   expect([await search('ben'), await search('storm')]).toEqual([[], [['Storm', undefined]]])
+})
+
+test('keeps the lines of a note below each other', () => {
+  const html = (note: string) => asHtml(withLines(note))
+  expect(html('Milk \nEggs\n\nCall *Tom*\nor Anna')).toBe(
+    '<p>Milk<br />Eggs</p>\n<p>Call <em>Tom</em><br />or Anna</p>',
+  )
+  expect(toText(fromMarkdown(withLines('To do\n- one\n- two\n  more')))).toBe(
+    'To do\none\ntwo\nmore',
+  )
+  // Code has its lines already.
+  expect(withLines('a\nb\n```\nc\nd\n```\ne')).toBe('a  \nb  \n```\nc\nd\n```  \ne')
+  expect(noteLine('Milk\nEggs\nTom')).toBe('Milk · Eggs · Tom')
 })
 
 test('nobody finds the notes of someone else, and they go with their person', async () => {

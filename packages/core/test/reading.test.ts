@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { languages, topics } from '../src/feed/topics.ts'
 import { mayOpen } from '../src/http.ts'
-import { readOpml } from '../src/opml.ts'
+import { readOpml, writeOpml } from '../src/opml.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { topicsOf } from '../src/stories.ts'
 import { hasTimes, redirected, rss, setup, start } from './setup.ts'
@@ -211,6 +211,9 @@ test('takes a name or a website for the whole outlet, not for a part of it that 
   expect(await find('le monde')).toBe('Le Monde')
   expect(await find('tagesschau')).toBe('tagesschau')
   await expect(find('bbc.com')).rejects.toThrow()
+  // Then the app shows what it has about these words, and does not follow "FAZ Reise" at once.
+  for (const name of ['FAZ', 'cuisine']) await expect(find(name)).rejects.toThrow()
+  expect(await find('plantura')).toBe('Plantura')
 })
 
 test('offers first what most people read', async () => {
@@ -1289,6 +1292,88 @@ test('no two folders have the same name, also after an import', async () => {
   })
   const { folders } = await client.call('feeds.list', {})
   expect(folders.map(({ name }) => name)).toEqual(['GARDEN', 'Cooking'])
+})
+
+test('an import with a thousand folders asks the database only a few times', async () => {
+  const db = openNodeDb(':memory:')
+  const questions = (['all', 'run', 'batch'] as const).map((kind) => vi.spyOn(db, kind))
+  const { client, engine } = await setup({}, {}, undefined, db)
+  const { id: first } = await client.call('folders.add', { name: 'Folder 7' })
+  const numbers = Array.from({ length: 1000 }, (_, index) => index)
+  const row = (index: number) =>
+    `<outline text="Feed ${index}" xmlUrl="https://site${index}.example/feed"/>`
+  const file = (rows: string[]) => ({
+    opml: `<opml version="2.0"><body>${rows.join('')}</body></opml>`,
+  })
+  // The first hundred feeds are there already, without a folder.
+  await client.call('feeds.import', file(numbers.slice(0, 100).map(row)))
+  const inFolders = file(
+    numbers.map((index) => `<outline text="FOLDER ${index}">${row(index)}</outline>`),
+  )
+  let told = 0
+  engine.subscribe(() => told++)
+  for (const question of questions) question.mockClear()
+  expect(await client.call('feeds.import', inFolders)).toEqual({ added: 900, skipped: 100 })
+  // It was more than 2 for each folder, and each time the database read all folders before it.
+  expect(questions.flatMap(({ mock }) => mock.calls).length).toBeLessThan(100)
+  // Once for the folders and once for everything.
+  expect(told).toBe(2)
+
+  const { feeds, folders } = await client.call('feeds.list', {})
+  const others = numbers.filter((index) => index !== 7).map((index) => `FOLDER ${index}`)
+  expect(folders.map(({ name }) => name)).toEqual(['Folder 7', ...others])
+  expect(folders[0]?.id).toBe(first)
+  const names = new Map(folders.map(({ id, name }) => [id, name.toLowerCase()]))
+  expect(names.size).toBe(1000)
+  for (const { title, folderId } of feeds)
+    expect(names.get(folderId ?? '')).toBe(title.replace('Feed', 'folder'))
+
+  const next = await client.call('folders.add', { name: 'Last' })
+  expect((await client.call('feeds.list', {})).folders.at(-1)?.id).toBe(next.id)
+  expect(await client.call('feeds.import', inFolders)).toEqual({ added: 0, skipped: 1000 })
+})
+
+test('two imports at the same time make each folder once', async () => {
+  const { client } = await setup()
+  const file = (name: string) => ({
+    opml: `<opml><body>${['News', 'Tech'].map((folder) => `<outline text="${folder}"><outline xmlUrl="https://${name}.example/${folder}"/></outline>`).join('')}</body></opml>`,
+  })
+  await Promise.all(['one', 'two'].map((name) => client.call('feeds.import', file(name))))
+  const { feeds, folders } = await client.call('feeds.list', {})
+  expect(folders.map(({ name }) => name)).toEqual(['News', 'Tech'])
+  for (const { id } of folders)
+    expect(feeds.filter(({ folderId }) => folderId === id)).toHaveLength(2)
+})
+
+test('an import that fails after its folders tells that they are there', async () => {
+  const db = openNodeDb(':memory:')
+  const { client, engine } = await setup({}, {}, undefined, db)
+  const { batch } = db
+  vi.spyOn(db, 'batch').mockImplementation(async (statements) => {
+    if (statements.some(({ sql }) => sql.includes('INTO subscriptions')))
+      throw new Error('database or disk is full')
+    await batch(statements)
+  })
+  const topics: string[] = []
+  engine.subscribe((event) => event.type === 'changed' && topics.push(...event.topics))
+  const opml = `<opml><body><outline text="News"><outline xmlUrl="${alpha}"/></outline></body></opml>`
+  await expect(client.call('feeds.import', { opml })).rejects.toThrow('full')
+  expect((await client.call('feeds.list', {})).folders).toMatchObject([{ name: 'News' }])
+  expect(topics).toEqual(['feeds'])
+})
+
+test('a list for other readers has its folders in the order of their feeds, and what is loose at the end', () => {
+  const feed = (name: string, folder?: string) => ({ url: `https://${name}.example/feed`, folder })
+  const opml = writeOpml(
+    [feed('one'), feed('two', 'B'), feed('three', 'A'), feed('four', 'B')],
+    new Date(start),
+  )
+  expect(readOpml(opml).map(({ url, folder }) => [url.slice(8, -13), folder])).toEqual([
+    ['two', 'B'],
+    ['four', 'B'],
+    ['three', 'A'],
+    ['one', undefined],
+  ])
 })
 
 test('a feed that moved keeps its name, folder and options', async () => {
