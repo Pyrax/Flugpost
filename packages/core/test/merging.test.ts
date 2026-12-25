@@ -719,6 +719,28 @@ test('a choice on one device keeps the others of the same group', async () => {
   expect((await phone.client.call('settings.get', {})).digests.topics).toEqual([])
 })
 
+test('messages on one device are its own choice, and browser push is one for all', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const choose = async ({ client }: Device, channels: ('app' | 'push')[]) => {
+    passAll(5)
+    await client.call('settings.update', { notifications: { channels } })
+    await rounds()
+  }
+  const chosen = () =>
+    Promise.all(
+      [laptop, phone].map(async ({ client }) =>
+        (await client.call('settings.get', {})).notifications.channels.toSorted(),
+      ),
+    )
+  await choose(laptop, [])
+  expect(await chosen()).toEqual([[], ['app']])
+  await choose(phone, ['app', 'push'])
+  expect(await chosen()).toEqual([['push'], ['app', 'push']])
+  await choose(phone, ['push'])
+  await choose(laptop, ['app'])
+  expect(await chosen()).toEqual([['app'], []])
+})
+
 test('the folder for Markdown and the time zone stay on their device', async () => {
   const { laptop, phone, storage, rounds, passAll } = await pair()
   const change = async ({ client }: Device, folder: string, timeZone: string, tags?: string[]) =>

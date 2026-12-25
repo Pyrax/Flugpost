@@ -202,8 +202,8 @@ Where things are saved
 - ${isIphone(surroundings) ? placeOnIphone : places[surroundings.host.kind]}
 - There is no Flugpost company, account or tracking.
 - Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit, and what a website changed before Flugpost first fetched the article is not known.
-- Keys and passwords are in the same database. They are never synced or exported, and you never see them.
-- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries and what was read. Each device keeps files of its own in the chosen place and reads those of the others about every five minutes. Flugpost does not encrypt these files, so the provider of a storage could read them. With a Flugpost server, there are none. The latest change wins.
+- Keys and passwords are in the same database, never synced or exported, and you never see them.
+- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries and what was read. Whether it shows messages is up to each device. Each keeps files in the chosen place and reads those of the others about every five minutes. They are not encrypted, so the provider of a storage could read them. With a Flugpost server, there are none. The latest change wins.
 - Sync is for one person and would mix up what several read. Each person needs an app of their own, which works without an account, or an account on a Flugpost server.
 
 AI
