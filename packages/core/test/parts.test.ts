@@ -795,7 +795,7 @@ test('a server that went back to a backup gets a bookmark again', async () => {
 })
 
 test('finishes a bookmark that is not in the search index because the app was closed', async () => {
-  const { laptop, phone, pass } = await withServer()
+  const { server, laptop, phone, pass } = await withServer()
   await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
   for (const one of [laptop, phone]) await sync(one)
   const { db } = phone.engine.system
@@ -808,6 +808,14 @@ test('finishes a bookmark that is not in the search index because the app was cl
   pass(day)
   await sync(phone)
   expect(await found()).toBe(1)
+
+  // It is still the only one that can give it to a server that lost it.
+  await missIt()
+  await server.engine.system.db.run('DELETE FROM marks')
+  await server.engine.system.db.run("DELETE FROM articles WHERE title = 'Two'")
+  pass(5 * day)
+  await sync(phone)
+  expect(await bookmarks(server)).toEqual(['Two'])
 })
 
 test('a backup that is restored during a round reaches the others with the next one', async () => {

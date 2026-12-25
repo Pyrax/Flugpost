@@ -110,7 +110,7 @@ export const syncCommands = {
         .array(z.tuple([z.string(), z.number()]))
         .optional()
         .describe(
-          'Saved articles whose text the other app has, with 2 for a whole one and 0 for a teaser. Then only other texts come back, and `wanted` names those that are missing here.',
+          'Saved articles whose text the other app has, with 2 for a whole one, 0 for a teaser and -1 for one that has to come again. Then only other texts come back, and `wanted` names those that are missing here.',
         ),
       texts: z
         .array(z.string())
