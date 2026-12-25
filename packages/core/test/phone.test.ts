@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { pairPrefix } from '../src/accounts.ts'
 import { writeCarefully } from '../src/careful.ts'
+import { openNodeDb } from '../src/sqlite-node.ts'
 import { fakePost, password } from './post.ts'
 import { rss, setup, start } from './setup.ts'
 
@@ -323,26 +324,39 @@ test('visits go on after a clock that was some hours ahead, but not every minute
 })
 
 test('asks no website again and again while nothing can be stored', async () => {
-  const { client, engine, pass, requests } = await setup({
-    [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
-  })
+  const pages = { [site('alpha')]: rss('Alpha', [{ title: 'One' }]) }
+  const db = openNodeDb(':memory:')
+  const { client, engine, pass, requests } = await setup(pages, {}, undefined, db)
   await client.call('feeds.add', { url: site('alpha') })
-  const room = (isThere: boolean) =>
-    engine.system.db.run(`PRAGMA query_only = ${isThere ? 'OFF' : 'ON'}`)
+  const room = (isThere: boolean) => db.run(`PRAGMA query_only = ${isThere ? 'OFF' : 'ON'}`)
   const visits = () => requests.filter(({ url }) => url === site('alpha')).length
   pass(day)
   await room(false)
   const before = visits()
-  await expect(engine.tick()).rejects.toThrow()
+  // Rounds overlap when a website is slow. Failing together, they count once.
+  const rounds = await Promise.allSettled([engine.tick(), engine.tick(), engine.tick()])
+  expect(rounds.map(({ status }) => status)).toEqual(Array(3).fill('rejected'))
+  await room(true)
+  pass(3)
+  await engine.tick()
+  expect(visits()).toBe(before + 2)
+
+  pass(day)
+  await room(false)
   for (let i = 0; i < 300; i++) {
-    pass(1)
     await engine.tick().catch(() => {})
+    pass(1)
   }
-  expect(visits()).toBe(before + 1)
+  expect(visits()).toBe(before + 3)
+  // On Cloudflare, an engine that remembers nothing of this begins each round.
+  const next = await setup(pages, { visitsAtOnce: 15 }, undefined, db)
+  next.pass(3 * day)
+  await expect(next.engine.tick()).rejects.toThrow()
+  expect(next.requests).toEqual([])
   await room(true)
   pass(60)
   await engine.tick()
-  expect(visits()).toBe(before + 2)
+  expect(visits()).toBe(before + 4)
 })
 
 test('half an emoji never reaches the database', async () => {

@@ -277,7 +277,7 @@ const minute = 60_000
  * What goes wrong in a round is noted, so the round itself only fails when nothing can be stored: on a full disk, or
  * after the last row that Cloudflare writes on a day. Every minute it would then ask the same websites and send the same
  * messages again, because nobody remembers that it did. So the next rounds come later and later, up to an hour, and
- * first try to store something.
+ * first try to store something. Cloudflare forgets this between two rounds, so there each one begins with that.
  */
 function withPauses(system: System, round: (isShort: boolean) => Promise<number>) {
   let failures = 0
@@ -286,13 +286,16 @@ function withPauses(system: System, round: (isShort: boolean) => Promise<number>
     const time = system.now()
     // A later time is from a clock that was ahead for a while.
     if (time < restsUntil && restsUntil <= time + 60 * minute) return 0
+    // Several rounds wait for the same slow website. When they fail together, that counts once.
+    const before = failures
     try {
-      if (failures > 0) await saveValue({ ...system, userId: 'server' }, troubleKey('round'), null)
+      if (before > 0 || system.host.visitsAtOnce)
+        await saveValue({ ...system, userId: 'server' }, troubleKey('round'), null)
       const added = await round(isShort)
       failures = 0
       return added
     } catch (error) {
-      failures++
+      failures = Math.max(failures, before + 1)
       restsUntil = system.now() + Math.min(60, 2 ** failures) * minute
       throw error
     }
