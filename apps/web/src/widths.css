@@ -200,17 +200,20 @@
   .app:not([data-kind="welcome"]) {
     padding-bottom: var(--inset-bottom);
   }
-  /* The column of Altitude scrolls by itself beside the news. */
-  .app:has(> .speech) .sky {
-    padding-bottom: calc(var(--speech) + 2rem);
+  /* The column of Altitude scrolls by itself beside the news, and reaches down to the edge of the screen. */
+  .app:has(> .speech) > .main > .home > .sky {
+    padding-bottom: calc(var(--speech) + 2rem + var(--inset-bottom));
   }
 }
 
 /* The end of a page, a list or an article can be reached above the bar of the voice. */
-.app:has(> .speech) > .main :is(.home > :last-child, .list > .pane-scroll, .page-inner) {
+.app:has(> .speech)
+  > .main
+  :is(.home > :last-child, .list > .pane-scroll, .page-inner, .settings-body) {
   padding-bottom: calc(var(--speech) + 2rem);
 }
-.app:has(> .speech) .reader-body {
+/* Also in the copy that fades away when an article closes, see glide.ts. That one has no bar. */
+body:has(.speech) .reader-body {
   padding-bottom: calc(var(--speech) + 3rem);
 }
 /* So can the field of the assistant, which nobody can scroll up. */

@@ -8,7 +8,10 @@ import { Menu } from '../ui/menu.tsx'
 /** The bar has one or two rows and grows with the letters. Each page leaves as much room at its end, see widths.css. */
 function tellHeight(bar: HTMLElement) {
   const { style } = document.documentElement
-  const observer = new ResizeObserver(() => style.setProperty('--speech', `${bar.offsetHeight}px`))
+  const observer = new ResizeObserver(() => {
+    // The keyboard hides it on a phone on its side, and the page should not move for that.
+    if (bar.offsetHeight) style.setProperty('--speech', `${bar.offsetHeight}px`)
+  })
   observer.observe(bar)
   return () => observer.disconnect()
 }
