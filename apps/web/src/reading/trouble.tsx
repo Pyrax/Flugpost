@@ -83,7 +83,7 @@ export function Fetching() {
         title={t('Waiting for Wi-Fi')}
         action={<Button onClick={check}>{t('Check for new articles')}</Button>}
       >
-        {t('You chose to load news only there.')}
+        {t('You chose to load news only on Wi-Fi.')}
       </Empty>
     )
   return (

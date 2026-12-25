@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { queries } from '../src/data.ts'
 import { offlineLine } from '../src/lists.ts'
-import { setConnection, waitsForWifi, whenPictures } from '../src/pictures.ts'
+import { onWifi, setConnection, waitsForWifi, whenPictures } from '../src/pictures.ts'
 
 test('pictures in articles wait for Wi-Fi, and load where nobody knows the network', () => {
   const on = (...types: (string | undefined)[]) =>
@@ -29,4 +29,19 @@ test('news wait for Wi-Fi only if someone wants that, and only where the network
   now(false, 'none')
   expect(offlineLine()).toContain('as soon as it is back online')
   vi.unstubAllGlobals()
+})
+
+test('joining a Wi-Fi counts once, and not each time when it becomes faster or slower', () => {
+  const network = Object.assign(new EventTarget(), { type: 'wifi' })
+  setConnection(network)
+  let joined = 0
+  onWifi(() => joined++)
+  const change = (type: string) => {
+    network.type = type
+    network.dispatchEvent(new Event('change'))
+    return joined
+  }
+  expect(['wifi', 'wifi', 'cellular', 'wifi', 'wifi', 'none', 'wifi'].map(change)).toEqual([
+    0, 0, 0, 1, 1, 1, 2,
+  ])
 })

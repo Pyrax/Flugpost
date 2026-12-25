@@ -28,8 +28,8 @@ export function whenPictures(pictures: Settings['pictures'], now: Connection = {
   return pictures === 'always' ? 'now' : 'never'
 }
 
-/** Calls when this device goes from one network to another, if it tells. */
-export const onNetwork = (listener: () => void) => {
+/** Calls when this device goes from one network to another, if it tells, and often also when the same one gets faster. */
+const onNetwork = (listener: () => void) => {
   connection?.addEventListener('change', listener)
   return () => connection?.removeEventListener('change', listener)
 }
@@ -47,4 +47,14 @@ export const waitsForWifi = () =>
 export function useWaitsForWifi() {
   const wifiOnly = useData('settings.get').data?.wifiOnly
   return useSyncExternalStore(onNetwork, () => Boolean(wifiOnly) && !isFree())
+}
+
+/** Calls when this device joins a Wi-Fi, once for each time. */
+export function onWifi(listener: () => void) {
+  let was = isFree()
+  return onNetwork(() => {
+    const isNow = isFree()
+    if (isNow && !was) listener()
+    was = isNow
+  })
 }
