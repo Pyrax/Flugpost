@@ -46,11 +46,13 @@ export async function keepFront(
 }
 
 const largest = 400_000
-/** In pixels. What is larger is most likely a photo. */
-const large = 300_000
 
-const writesWebp = async () =>
-  (await new OffscreenCanvas(1, 1).convertToBlob({ type: 'image/webp' })).type === 'image/webp'
+async function writesWebp(): Promise<boolean> {
+  const canvas = new OffscreenCanvas(1, 1)
+  // Chromium throws an error for one that nobody has begun to draw on.
+  canvas.getContext('2d')
+  return (await canvas.convertToBlob({ type: 'image/webp' })).type === 'image/webp'
+}
 
 /** A photo as text, not larger than the screen needs it. */
 async function pack(
@@ -62,20 +64,11 @@ async function pack(
   const canvas = new OffscreenCanvas(picture.width * scale, picture.height * scale)
   const context = canvas.getContext('2d')
   context?.drawImage(picture, 0, 0, canvas.width, canvas.height)
-  const write = (type: string) => canvas.convertToBlob({ type, quality: 0.8 })
+  const isClear = context?.getImageData(0, 0, 1, 1).data[3] !== 255
   // WebKit cannot write WebP and hands over a PNG. For a photo, that stops the window for a third of a second and is
-  // too large in the end.
-  if (canvas.width * canvas.height <= large || (await writesWebp())) {
-    const small = await write('image/webp')
-    if (small.size <= largest) return asData(small)
-  }
-  if (context) {
-    // JPEG would turn a clear ground black.
-    context.globalCompositeOperation = 'destination-over'
-    context.fillStyle = 'white'
-    context.fillRect(0, 0, canvas.width, canvas.height)
-  }
-  const small = await write('image/jpeg')
+  // too large in the end. But JPEG would turn a clear ground black.
+  const type = isClear || (await writesWebp()) ? 'image/webp' : 'image/jpeg'
+  const small = await canvas.convertToBlob({ type, quality: 0.8 })
   if (small.size > largest) return
   return asData(small)
 }
