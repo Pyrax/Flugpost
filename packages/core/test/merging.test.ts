@@ -93,14 +93,15 @@ test.each([
   // A website that gives no answer holds up neither the sync nor what comes after it.
   const round = phone.engine.tick(isShort)
   if (isShort) {
-    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    // It goes on by itself too, for the pauses in which the engine lets others have their turn.
+    vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true })
     // The connection was lost, and a new one takes its time.
     storage.pause = new Promise((done) => setTimeout(done, 5000))
     breakOff()
     await vi.advanceTimersByTimeAsync(5000)
-    vi.useRealTimers()
   }
   await round
+  vi.useRealTimers()
   expect(await phone.titles('unread')).toEqual([])
   expect(await phone.client.call('notices.list', {})).toEqual([])
 })
