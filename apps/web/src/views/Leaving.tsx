@@ -9,7 +9,7 @@ import { leavePage } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import { Button, Dialog, Empty, Field, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
-import { FoundFeeds } from './Sources.tsx'
+import { FoundFeeds, Trouble } from './Sources.tsx'
 
 export const lastArticle = ({ lastArticleAt }: Feed) =>
   lastArticleAt
@@ -240,7 +240,7 @@ export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Fe
 
 /** Looks for the feed on its own, and takes an address that someone found elsewhere. */
 export function NewAddress({ feed, onClose }: { feed: Feed; onClose: () => void }) {
-  const { found, busy, bringBack, use } = useNewAddress(feed, (moved) => {
+  const { found, busy, problem, bringBack, use } = useNewAddress(feed, (moved) => {
     onClose()
     if (moved) leavePage(feed.id, moved.id)
   })
@@ -287,6 +287,7 @@ export function NewAddress({ feed, onClose }: { feed: Feed; onClose: () => void 
           {t('Use')}
         </Button>
       </form>
+      {problem && <Trouble text={problem} />}
       <div className="flex flex-wrap justify-end gap-2">
         <a className="button button-line" href={website} target="_blank" rel="noopener noreferrer">
           <ExternalLink className="size-4" /> {t('Open the website')}

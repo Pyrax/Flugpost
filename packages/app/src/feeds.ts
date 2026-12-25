@@ -8,7 +8,7 @@ import { number, plural, t } from './language.ts'
 import { useVisit } from './lists.ts'
 import { isMailAddress } from './mail.ts'
 import { store } from './store.ts'
-import { toast, toasts } from './toast.ts'
+import { settle, toast, toasts } from './toast.ts'
 
 export type Language = (typeof languages)[number]
 export type FeedTopic = (typeof topics)[number]
@@ -450,6 +450,7 @@ export function useNewAddress(feed: Left, onDone: (moved?: { id: string }) => vo
   const run = useRun()
   const again = useBringBack()
   const [busy, setBusy] = useState<string>()
+  const [problem, setProblem] = useState('')
   const { data, isError } = useQuery({
     ...queryOf(client, 'feeds.trace', { id }),
     gcTime: 0,
@@ -459,17 +460,24 @@ export function useNewAddress(feed: Left, onDone: (moved?: { id: string }) => vo
     found: isError ? { works: false, feeds: [] } : data,
     /** The address that is being tried right now. */
     busy,
+    /** Why the last one cannot be used. It stands in the window, where a message would cover the field and its button. */
+    problem,
     async bringBack() {
       if (await again(feed)) onDone()
     },
     async use(url: string) {
       setBusy(url)
+      setProblem('')
       // Only a feed that is followed can move.
       if (isAside) await run('feeds.restore', { id })
-      const moved = await run('feeds.replace', { id, url })
-      if (moved === false && isAside) await run('feeds.setAside', { id })
+      const moved = await client
+        .call('feeds.replace', { id, url })
+        .catch((error) => setProblem(messageOf(error)))
+      if (!moved && isAside) await run('feeds.setAside', { id })
       setBusy(undefined)
-      if (moved === false) return
+      if (!moved) return
+      // That it could not be loaded is over.
+      settle('feeds.refresh')
       toast(t('The address is changed'))
       onDone(moved)
     },
