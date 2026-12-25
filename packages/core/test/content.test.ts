@@ -669,6 +669,10 @@ test('begins a teaser with the first words of the article, also when they look l
   const part = (html: string) => `<table>\n<tbody><tr>\n<td>${html}</td></tr></tbody></table>`
   const parts = part('<h1>The week</h1>') + part('<p>The council voted.</p>')
   expect(read(`${parts}<p>Settings</p>`)).toBe('The week. The council voted. Settings')
+  const row = '<tr><td>The week</td><td>24 December</td></tr>'
+  const small = `<table>${row}<tr><td colspan="2"><p>The council voted.</p></td></tr></table>`
+  expect(read(`${small}<p>Settings</p>`)).toBe('The week 24 December The council voted. Settings')
+  expect(read(`${small}<p>${'It took a while. '.repeat(9)}</p>`)).toMatch(/^It took/)
 })
 
 test('keeps numbers in tables that do not count the lines of code', () => {
