@@ -45,8 +45,13 @@ export const syncCommands = {
   'sync.now': command({
     summary: 'Sync this device now',
     effect: 'write',
-    input: z.object({}),
-    run: (context) => syncNow(context),
+    input: z.object({
+      isAsked: z
+        .boolean()
+        .default(true)
+        .describe('Whether a person waits for it. Then it also tries again what has just failed.'),
+    }),
+    run: (context, { isAsked }) => syncNow(context, isAsked),
   }),
   'sync.connect': command({
     summary:

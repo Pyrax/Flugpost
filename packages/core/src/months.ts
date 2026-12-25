@@ -20,17 +20,25 @@ const nameOf = (time: number) => {
   return `b${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
-type Kept = Pick<Snapshot, 'bookmarks' | 'feeds'>
+type Kept = Pick<Snapshot, 'bookmarks' | 'feeds' | 'marks'>
 
 /**
  * What the file of a month holds, without the texts and whatever may change for a feed. Only a feed that someone leaves
- * counts, or years later the file would bring it back.
+ * counts, or years later the file would bring it back. Of a mark, it is when the article was kept: whoever does that a
+ * second time may have devices that have deleted its text in between, and they only read a file that is new.
  */
-export const printOfMonth = ({ bookmarks, feeds }: Kept) =>
-  hashId(
+export const printOfMonth = ({ bookmarks, feeds, marks }: Kept) => {
+  const times = new Map(
+    marks.map(([id, , bookmarkedAt, , , , , changedAt, notedAt]) => [
+      id,
+      bookmarkedAt === null ? notedAt : changedAt,
+    ]),
+  )
+  return hashId(
     JSON.stringify([
       bookmarks.map((one) => [
         one.id,
+        times.get(one.id),
         one.feedUrl,
         one.guid,
         one.url,
@@ -43,11 +51,18 @@ export const printOfMonth = ({ bookmarks, feeds }: Kept) =>
       feeds.map(({ url, deleted }) => [url, deleted]),
     ]),
   )
+}
 
-/** A device that does not follow the feed of a bookmark has no other place for it. */
-const withFeeds = (bookmarks: Snapshot['bookmarks'], { feeds }: Kept): Kept => {
+/** With their marks, and with their feeds, because a device that does not follow one has no other place for them. */
+const complete = (bookmarks: Snapshot['bookmarks'], { feeds, marks, readTexts }: Snapshot) => {
+  const ids = new Set(bookmarks.map(({ id }) => id))
   const urls = new Set(bookmarks.map(({ feedUrl }) => feedUrl))
-  return { bookmarks, feeds: feeds.filter(({ url }) => urls.has(url)) }
+  return {
+    bookmarks,
+    feeds: feeds.filter(({ url }) => urls.has(url)),
+    marks: marks.filter(([id]) => ids.has(id)),
+    readTexts: readTexts?.filter(([id]) => ids.has(id)),
+  }
 }
 
 /** `whole` has all bookmarks without their texts. A month in `old` that has none any more is still told, as empty. */
@@ -56,7 +71,7 @@ export function monthsOf({ db, userId }: Context, whole: Snapshot, old: string[]
   for (const name of old) if (!months.has(name)) months.set(name, [])
   return [...months].map(([name, brief]) => ({
     name,
-    print: printOfMonth(withFeeds(brief, whole)),
+    print: printOfMonth(complete(brief, whole)),
     read: async () => {
       const between = [brief[0]?.publishedAt ?? 0, brief.at(-1)?.publishedAt ?? 0] as const
       const bookmarks = brief.length > 0 ? await readBookmarks(db, userId, { between }) : []
@@ -68,10 +83,9 @@ export function monthsOf({ db, userId }: Context, whole: Snapshot, old: string[]
         folders: [],
         settings: [],
         rules: [],
-        marks: [],
         aiTexts: [],
         summaries: [],
-        ...withFeeds(bookmarks, whole),
+        ...complete(bookmarks, whole),
       }
     },
   }))

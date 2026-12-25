@@ -129,7 +129,7 @@ async function handOver(client: Client): Promise<void> {
     if (!kind || signedOut) return
     isAhead = false
     last = Date.now()
-    await client.call('sync.now', {})
+    await client.call('sync.now', { isAsked: false })
   }
   addEventListener('blur', () => {
     if (Date.now() - last > 60_000) sync().catch(() => {})

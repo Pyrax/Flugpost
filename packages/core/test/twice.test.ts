@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { openNodeDb } from '../src/sqlite-node.ts'
+import { createWebdav } from './services.ts'
 import { fakeAi, type Item, rss, setup } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
@@ -13,17 +14,62 @@ const none = { bookmarks: false, summaries: false, alerts: false, news: false }
 type Setup = Parameters<typeof setup>
 
 /** The window of the Android app and its page in the background. Both have an engine on the same file. */
-async function both(pages: Record<string, string>, service?: Setup[2], fetches: Setup[1][] = []) {
+async function both(
+  pages: Record<string, string>,
+  service?: Setup[2],
+  fetches: Setup[1][] = [],
+  /** What answers the background, where that is something else. */
+  other?: Setup[2],
+) {
   const file = join(mkdtempSync(join(tmpdir(), 'flugpost-')), 'data.db')
   const [window, background] = [
     await setup(pages, { kind: 'phone', ...fetches[0] }, service, openNodeDb(file)),
-    await setup(pages, { kind: 'phone', ...fetches[1] }, undefined, openNodeDb(file)),
+    await setup(pages, { kind: 'phone', ...fetches[1] }, other, openNodeDb(file)),
   ]
   const passBoth = (minutes: number) => {
     for (const { pass } of [window, background]) pass(minutes)
   }
   return { window, background, passBoth }
 }
+
+test('a round of the window that slept does not undo what the background has told since', async () => {
+  const storage = createWebdav()
+  let sleeps = false
+  const wakes = Promise.withResolvers<void>()
+  const { window, background, passBoth } = await both(
+    { [alpha]: rss('Alpha', [{ title: 'One' }, { title: 'Two' }]) },
+    (url, options) =>
+      sleeps && options?.method === 'PUT'
+        ? wakes.promise.then(() => Promise.reject(new TypeError('fetch failed')))
+        : storage.http(url, options),
+    [],
+    storage.http,
+  )
+  await window.client.call('feeds.add', { url: alpha })
+  const { articles } = await window.client.call('articles.list', {})
+  const mark = (at: number) =>
+    window.client.call('articles.mark', { ids: [articles[at]?.id ?? ''], bookmarked: true })
+  await mark(0)
+  const url = 'https://cloud.example/dav'
+  const place = { kind: 'webdav', user: 'ada', password: 'app password', url } as const
+  await window.client.call('sync.connect', place)
+  const files = [...storage.files.keys()].toSorted()
+  passBoth(2 * 24 * 60)
+  await mark(1)
+  sleeps = true
+  const late = window.client.call('sync.now', {})
+  await pause(50)
+  passBoth(5)
+  await background.client.call('sync.now', {})
+  wakes.resolve()
+  await late
+  sleeps = false
+  for (let round = 0; round < 3; round++) {
+    passBoth(24 * 60)
+    for (const { client } of [window, background]) await client.call('sync.now', {})
+  }
+  expect([...storage.files.keys()].toSorted()).toEqual(files)
+})
 
 test('"Try again" sends nothing twice in the middle of a round', async () => {
   let isDown = true

@@ -280,6 +280,36 @@ test('the file of a month that arrived without an answer is not sent again', asy
   expect((await written(laptop)).map(({ name }) => name)).toEqual(['flugpost large'])
 })
 
+test('a bookmark that was removed and saved again comes back on a device that has deleted its article', async () => {
+  const { laptop, phone, pass } = await inStorage()
+  await phone.client.call('articles.mark', { ids: [await idOf(phone, 'Two')], bookmarked: true })
+  await sync(phone)
+  await sync(laptop)
+  pass(500 * day)
+  // A feed keeps its latest ten, however old they are.
+  const news = Array.from({ length: 12 }, (_, i) => ({ title: `New ${i}`, age: i - 500 * 24 }))
+  for (const { pages, client } of [laptop, phone]) {
+    pages[feed] = rss('Alpha', news)
+    await client.call('feeds.refresh', {})
+  }
+  for (const one of [phone, laptop, phone]) await sync(one)
+  const id = await idOf(phone, 'Two')
+  await phone.client.call('articles.mark', { ids: [id], bookmarked: false })
+  pass(5)
+  await sync(phone)
+  await sync(laptop)
+  await laptop.engine.prune()
+  expect(await laptop.engine.system.db.all('SELECT id FROM articles WHERE id = ?', [id])).toEqual(
+    [],
+  )
+  pass(60)
+  await phone.client.call('articles.mark', { ids: [id], bookmarked: true })
+  // The laptop only comes back after the phone has told everything anew.
+  pass(2 * day)
+  for (const one of [phone, laptop]) await sync(one)
+  expect(await bookmarks(laptop)).toEqual(['Two'])
+})
+
 test('a feed that someone left does not come back with its bookmarks', async () => {
   const { laptop, device, place, pass, written } = await inStorage()
   await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
