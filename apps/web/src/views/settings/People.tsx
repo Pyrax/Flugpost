@@ -343,6 +343,8 @@ function Checks({
             value={text}
             onChange={(event) => setText(event.target.value)}
           />
+            // It would save the form around it.
+            onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
           <Button
             onClick={() => {
               const ids = new Set(shown.map(({ id }) => id))
