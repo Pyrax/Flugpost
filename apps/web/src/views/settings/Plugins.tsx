@@ -6,7 +6,7 @@ import type { Manifest, Output, Plugin } from '@flugpost/core'
 import { SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { leadTo } from '../../app/router.ts'
-import { readOurs, wholeOf } from '../../plugins/ours.ts'
+import { readOurs, waiting, wholeOf } from '../../plugins/ours.ts'
 import {
   Button,
   Choice,
@@ -102,6 +102,7 @@ export function Plugins() {
   const { data: plugins, dataUpdatedAt } = useData('plugins.list')
   const { data: offers = [] } = useData('plugins.offers')
   const gallery = useGallery(dataUpdatedAt)
+  const waits = waiting.use()
   const [open, setOpen] = useState<string>()
   const [busy, setBusy] = useState('')
   const [dialog, confirm] = useConfirm()
@@ -156,7 +157,9 @@ export function Plugins() {
             <InstalledPlugin
               key={plugin.id}
               plugin={plugin}
-              newer={gallery?.find(({ id }) => plugin.isOld && id === plugin.id)}
+              newer={gallery?.find(
+                ({ id }) => id === plugin.id && plugin.isOld && waits.includes(id),
+              )}
               busy={busy === plugin.id}
               onUpdate={add}
               onOpen={() => setOpen(plugin.id)}

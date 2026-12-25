@@ -1,4 +1,5 @@
 import { useClient, useData } from '@flugpost/app/data'
+import { stuck } from '@flugpost/app/turns'
 import { useEffect, useRef } from 'react'
 import { usePlugins } from './enabled.ts'
 
@@ -15,6 +16,27 @@ export function useNewVersions(): void {
     for (const { id } of old) tried.add(id)
     void import('./ours.ts').then(({ renew }) => renew(client, old)).catch(() => {})
   }, [client, data])
+}
+
+/** What got stuck would do it again each time, so it is switched off. */
+export function useStuck(): void {
+  const client = useClient()
+  const { data } = useData('plugins.list')
+  const stopped = stuck.use()
+  useEffect(() => {
+    const plugin = stopped && data?.find(({ id }) => id === stopped.id)
+    if (!plugin) return
+    if (!plugin.enabled) return stuck.set(null)
+    // Another window has this long to say that it goes on.
+    const timer = setTimeout(
+      () =>
+        void import('./host.tsx')
+          .then(({ switchOff }) => switchOff(client, plugin, stopped.place))
+          .catch(() => {}),
+      1000,
+    )
+    return () => clearTimeout(timer)
+  }, [client, data, stopped])
 }
 
 /** Tells plugins that asked for it about articles that have arrived while the app is open. */

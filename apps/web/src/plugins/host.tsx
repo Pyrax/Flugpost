@@ -1,9 +1,9 @@
 import { messageOf, useClient } from '@flugpost/app/data'
 import { locale, t } from '@flugpost/app/language'
 import { noteRun } from '@flugpost/app/plugins'
-import { store } from '@flugpost/app/store'
 import { textOfArticle } from '@flugpost/app/texts'
 import { during, toast } from '@flugpost/app/toast'
+import { busy, giveTurn, hookAt, type Place, rounds } from '@flugpost/app/turns'
 import type { Client, CommandName, Input, Output, Plugin } from '@flugpost/core'
 import { complete } from '@flugpost/core/address'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -11,7 +11,6 @@ import { asData } from '../app/photos.ts'
 import { isTouch } from '../app/platform.ts'
 import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
-import { wait } from '../app/wait.ts'
 import { Button, Empty, saveFile, toClipboard } from '../ui/index.tsx'
 import { showPlugins, usePlugins } from './enabled.ts'
 
@@ -91,50 +90,16 @@ export const callFor =
   <Name extends CommandName>(name: Name, input: Input<Name>): Promise<Output<Name>> =>
     client.call('plugins.call', { id, name, input }) as Promise<Output<Name>>
 
-/** Where a plugin runs, and what its code is called with there. */
-const hookAt = {
-  page: 'page',
-  panel: 'articlePanel',
-  action: 'articleAction',
-  background: 'newArticles',
-}
-type Place = keyof typeof hookAt
-
-/** Whose code has something to do right now. When it is still here at the start, that code has stopped the app. */
-const busy = store<{ id: string; place: Place } | null>(null, 'plugin-busy')
-let stopper = busy.get()
 // A page that still does this was left by the person, and was not stopped.
 for (const event of ['pagehide', 'visibilitychange']) addEventListener(event, () => busy.set(null))
-// Another window goes on, so it was only at work.
-addEventListener('storage', ({ key }) => {
-  if (key === 'flugpost:plugin-busy') stopper = null
-})
 
-let turn: Promise<unknown> = Promise.resolve()
-/**
- * On a phone, the frames share one thread with the app, and code that never ends stops all of it. So one after the other
- * gets something to do. Where a frame has a thread of its own, the others do not wait for it any longer than this.
- */
-function giveTurn(plugin: Plugin, place: Place, give: () => Promise<void> | undefined): void {
-  turn = turn
-    .then(() => {
-      busy.set({ id: plugin.id, place })
-      return Promise.race([give(), wait(1000)])
-    })
-    .catch(() => {})
-    .then(() => busy.set(null))
-}
-
-/** What has stopped the app would do it again each time, so it is switched off. */
-async function isStopper(client: Client, plugin: Plugin): Promise<boolean> {
-  if (stopper?.id !== plugin.id) return false
+/** What got stuck would do it again each time. */
+export async function switchOff(client: Client, plugin: Plugin, place: Place): Promise<void> {
   const { id, name } = plugin
-  noteRun(plugin, stopper.place, t('Flugpost stopped while it was working.'))
+  noteRun(plugin, place, t('It got stuck and held up everything else.'))
   await client.call('plugins.enable', { id, enabled: false })
-  stopper = null
   busy.set(null)
-  toast(t('{name} made Flugpost stop, so it is switched off.', { name }), { action: showPlugins() })
-  return true
+  toast(t('{name} got stuck, so it is switched off.', { name }), { action: showPlugins() })
 }
 
 interface Message {
@@ -147,6 +112,7 @@ interface Message {
   key: string
   height: number
   error?: string
+  isTelling?: boolean
 }
 
 /** Copies, saves or opens something. An address can carry away what the code has read, so only a click does it. */
@@ -255,17 +221,18 @@ function connect(
   const watch = watchRun(plugin, place)
   const isShown = place === 'page' || place === 'panel'
   let isStarted = false
+  /** A frame that a browser kept from an older version does not say when it is done. */
+  let isTelling = false
   let rest = () => {}
   const send = (message: object) =>
-    giveTurn(plugin, place, () => {
+    giveTurn({ id: plugin.id, place }, async () => {
       const { promise, resolve } = Promise.withResolvers<void>()
       rest = resolve
       frame.contentWindow?.postMessage(message, '*')
-      return frame.contentWindow ? promise : undefined
+      if (frame.contentWindow && isTelling) await promise
     })
 
   const start = async () => {
-    if (await isStopper(client, plugin)) return watch.stop()
     const memory = await client.call('plugins.memory', { id: plugin.id }).catch(() => null)
     const style = getComputedStyle(document.documentElement)
     const colors = Object.fromEntries(
@@ -304,10 +271,13 @@ function connect(
   }
 
   /** How the run goes. */
-  const follow = async ({ type, error }: Message) => {
+  const follow = async ({ type, error, isTelling: tells }: Message) => {
     const problem = error && String(error)
-    if (type === 'loaded') await start()
-    if (type === 'idle') rest()
+    if (type === 'loaded' || type === 'idle') rest()
+    if (type === 'loaded') {
+      isTelling = Boolean(tells)
+      await start()
+    }
     if (type === 'failed') watch.note(problem)
     if (type === 'done' || (type === 'started' && problem)) watch.finish(problem)
     // A page or panel can load itself again and still has the same task. An action is done only once.
@@ -331,8 +301,10 @@ function connect(
     else if (place !== 'background') reachOut(plugin, message)
   }
   addEventListener('message', receive)
+  const leave = rounds.subscribe(watch.stop)
 
   const close = () => {
+    leave()
     removeEventListener('message', receive)
     watch.stop()
     rest()
@@ -399,6 +371,7 @@ export function PluginPage({ id }: { id: string }) {
   const plugin = usePlugins().find((entry) => entry.id === id)
   const box = useRef<HTMLDivElement>(null)
   const now = mode.use()
+  const round = rounds.use()
   // biome-ignore lint/correctness/useExhaustiveDependencies: the page starts again in the new colors
   useEffect(() => {
     if (!plugin || !box.current) return
@@ -410,14 +383,14 @@ export function PluginPage({ id }: { id: string }) {
       connection.close()
       frame.remove()
     }
-  }, [plugin?.id, plugin?.code, plugin?.values, client, now])
+  }, [plugin?.id, plugin?.code, plugin?.values, client, now, round])
   return (
     <div className="page-fill panel">
       {plugin ? (
         <div ref={box} className="m-0.5 min-h-0 flex-1" />
       ) : (
         <Empty
-          title={t('This plugin is not installed')}
+          title={t('This plugin is off or not installed')}
           action={
             <Button onClick={() => navigate({ view: 'settings', id: 'plugins' })}>
               {t('Plugins')}
@@ -447,6 +420,7 @@ function ArticlePanel({ about, plugin }: { about: About; plugin: Plugin }) {
   const client = useClient()
   const box = useRef<HTMLDivElement>(null)
   const now = mode.use()
+  const round = rounds.use()
   const [height, setHeight] = useState(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: the panel starts again in the new colors
   useEffect(() => {
@@ -467,7 +441,7 @@ function ArticlePanel({ about, plugin }: { about: About; plugin: Plugin }) {
       connection?.close()
       frame.remove()
     }
-  }, [about, plugin.id, plugin.code, plugin.values, client, now])
+  }, [about, plugin.id, plugin.code, plugin.values, client, now, round])
   return (
     <div
       ref={box}

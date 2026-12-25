@@ -44,7 +44,7 @@ What another device has and this one lacks is under **On your other devices** in
 
 A plugin that fails or does not finish within a minute has a line in Settings, Plugins: what went wrong and when. The line goes away once the plugin works again, and the switch next to it turns the plugin off. If one that works below articles or in the background fails three times in a row, a message says so once.
 
-On most devices, plugins share the processor time of the app, so code that never ends stops all of Flugpost. After you have closed and opened it again, that plugin is switched off, and its line says why.
+On most devices, plugins share the processor time of the app, so code that never ends stops all of Flugpost. After you have closed and opened it again, that plugin is switched off, and its line says why. Some browsers, such as Chrome on a computer, let Flugpost go on. Then it only holds up the other plugins, and after ten seconds it is switched off too.
 
 ## Write one
 

@@ -205,7 +205,7 @@
           // The app waits for this before it gives another plugin something to do.
           send({ type: 'idle' })
         })
-        send({ type: 'loaded' })
+        send({ type: 'loaded', isTelling: true })
       }
     </script>
   </body>

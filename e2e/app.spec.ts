@@ -304,14 +304,14 @@ test('says at a plugin what went wrong in it, until it works again', async ({ pa
   await expect(page.getByRole('switch', { name: 'Wind' })).toBeVisible()
   await expect(problem).toBeHidden()
 
-  // What an app leaves behind that code without an end has stopped. The next one switches the plugin off.
+  // What an app leaves behind that code without an end has stopped. The next one switches the plugin off by itself.
   const busy = JSON.stringify({ id: 'wind', place: 'page' })
   await page.evaluate((busy) => localStorage.setItem('flugpost:plugin-busy', busy), busy)
   const next = await page.context().newPage()
-  await next.goto('/#/plugin/wind')
-  await expect(next.getByText('Wind made Flugpost stop, so it is switched off.')).toBeVisible()
   await next.goto('/#/settings/plugins')
+  await expect(next.getByText('Wind got stuck, so it is switched off.')).toBeVisible()
   await expect(next.getByRole('switch', { name: 'Wind' })).not.toBeChecked()
+  await expect(next.getByText(/^Did not work .*: It got stuck/)).toBeVisible()
 })
 
 test('a screen reader goes on in the page that was opened', async ({ page }) => {
