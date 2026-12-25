@@ -38,6 +38,7 @@ import type { Db } from './db.ts'
 import { deliver } from './deliver.ts'
 import { fillGaps } from './feed/previews.ts'
 import type { Http } from './http.ts'
+import { alertAboutTitles } from './judging.ts'
 import { runForOthers } from './mail/privacy.ts'
 import { applyMutes } from './muting.ts'
 import { announceNews } from './notices.ts'
@@ -189,7 +190,8 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   async function sendTo(userId: string, patience = 30_000): Promise<void> {
     const context = forUser(system, userId)
     // What was read on another device is no news here. But a slow storage does not hold up messages.
-    await isDoneIn(syncWell(userId), patience)
+    const isSynced = await isDoneIn(syncWell(userId), patience)
+    if (isSynced) await once(`titles ${userId}`, () => hearTitles(context))
     // Messages can take long, and an iPhone may have stood still in the middle of it. News never wait for that.
     await once(`news ${userId}`, () => quietly(context, 'news', () => announceNews(context)))
     await once(`send ${userId}`, () => quietly(context, 'messages', () => deliver(context)))
@@ -278,6 +280,9 @@ function afterStart(system: System) {
     await quietly(context, 'filters', () => applyMutes(context))
   }
 }
+
+/** Only once a sync is done, because a filter for one of these titles may come with its last file. */
+const hearTitles = (context: Context) => quietly(context, 'titles', () => alertAboutTitles(context))
 
 /** A failure counts as done, and whoever waits for the work itself hears of it. */
 async function isDoneIn(work: Promise<unknown>, time: number): Promise<boolean> {

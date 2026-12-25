@@ -20,7 +20,7 @@ import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
 import { failureStatement, isCutOff, judge, parallel, type Silence } from './silence.ts'
 import { compareArticles, type Found, type Round, storeArticles } from './storing.ts'
-import { inTurn } from './turns.ts'
+import { inTurn, storeInTurn } from './turns.ts'
 
 export interface FeedRow extends Hearing {
   id: string
@@ -213,12 +213,9 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
   return visit
 }
 
-/**
- * Feeds are loaded side by side, but only one at a time is read, because more would hold up everything else for longer.
- * Why only one is stored at a time, see `storeArticles`.
- */
-const oneByOne = <T>({ db }: System, part: 'read' | 'store', work: () => Promise<T>): Promise<T> =>
-  inTurn({ db, userId: '' }, `feed ${part}`, work)
+/** Feeds are loaded side by side, but only one at a time is read, because more would hold up everything else for longer. */
+const readInTurn = <T>({ db }: System, work: () => Promise<T>): Promise<T> =>
+  inTurn({ db, userId: '' }, 'read', work)
 
 /**
  * Visits a feed and stores what is new. A failure is saved with the feed and shown to the reader. So this only throws
@@ -354,7 +351,7 @@ async function askWebsite(
   if (!response.ok) throw new Error(sourceOf(feed.url)?.gone ?? statusText(response.status))
   // Links are relative to where the file really is. The mark of a page does not survive a redirect.
   const address = isPage(feed.url) ? response.url.replace(/#.*/, '') + pageMark : response.url
-  const parsed = await oneByOne(system, 'read', () => readCalmly(response.text, address, now()))
+  const parsed = await readInTurn(system, () => readCalmly(response.text, address, now()))
   // Of a page that is read for its links, only its name tells whether it is another one.
   const isRenamed = isPage(feed.url) && parsed.title !== feed.title
   if (isRenamed && (await isHeldUp(system, feed.fetch_url))) throw new Error(noAnswer)
@@ -445,7 +442,7 @@ async function take(
   const listed = found.undated.length > 0 ? JSON.stringify(found.undated) : null
   const visited = { ...feed, last_article_at: latest, listed }
   const isDated = !isPage(feed.url) && parsed.articles.some(({ publishedAt }) => publishedAt)
-  const { stored } = await oneByOne(system, 'store', () =>
+  const { stored } = await storeInTurn(db, () =>
     storeArticles(system, feed, found, desk.round, [
       ...(feed.fetched_at
         ? []

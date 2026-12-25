@@ -4,7 +4,7 @@ import { chunk, marks, runAll, type Statement } from '../db.ts'
 import { announceRulings } from '../judging.ts'
 import { mayLeave } from '../mail/privacy.ts'
 import { readSpec } from '../rules.ts'
-import { alertsLeft, judgeRewritten } from '../rulings.ts'
+import { alertsLeft, judgeRewritten, type NewText } from '../rulings.ts'
 import { readSettings } from '../settings.ts'
 import { declined, noAi, noUse, readJson } from './answer.ts'
 import { askFor } from './ask.ts'
@@ -379,10 +379,7 @@ async function borrow(
 }
 
 /** Files and lists show the new words. Most titles stay as they are, and then nothing has to be loaded again. */
-async function retell(
-  context: Context,
-  texts: { id: string; title: string | null; summary: string | null }[],
-): Promise<void> {
+async function retell(context: Context, texts: NewText[]): Promise<void> {
   const better = texts.filter(({ title, summary }) => title || summary)
   if (better.length === 0) return
   const found = await judgeRewritten(context, better)
