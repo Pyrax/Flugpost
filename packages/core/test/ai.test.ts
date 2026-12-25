@@ -406,6 +406,9 @@ test('an alert that was waiting for an AI stays silent when it is deleted or pau
   let isAway = true
   const { client, engine, pages, pass, bodies } = await withAi((body) => {
     if (isAway) throw new TypeError('fetch failed')
+    // Someone pauses this one while the AI is still thinking about it.
+    if (JSON.stringify(body).includes('Is it about Late?'))
+      void engine.system.db.run("UPDATE rules SET enabled = 0 WHERE name = 'Late'")
     return JSON.stringify(body).includes('article_0') ? '{"article_0": 0.9}' : '[]'
   })
   const save = async (name: string) => {
@@ -413,6 +416,7 @@ test('an alert that was waiting for an AI stays silent when it is deleted or pau
     return (await client.call('rules.save', { kind: 'alert', name, spec })).id
   }
   const [gone, paused, plain] = [await save('Gone'), await save('Paused'), await save('Plain')]
+  await save('Late')
   pages[feed] = rss('Alpha', [{ title: 'Hackers stop a factory' }])
   pass(60)
   await engine.tick()
@@ -427,7 +431,8 @@ test('an alert that was waiting for an AI stays silent when it is deleted or pau
     { body: 'Plain · Alpha', status: 'new' },
   ])
   // Without its question, there is nothing to ask either.
-  expect(JSON.stringify(bodies)).not.toContain('Question: ')
+  const asked = JSON.stringify(bodies).match(/Question: [^\\]*/g)
+  expect(asked).toEqual(['Question: Is it about Late?'])
 })
 
 test('lets the assistant look things up but asks before it deletes', async () => {

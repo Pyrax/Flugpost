@@ -118,8 +118,10 @@ async function answerAlerts(context: Context): Promise<boolean> {
     }
     await db.batch(
       ranked.map(({ id, isRead }) => ({
-        sql: 'UPDATE notices SET status = ? WHERE id = ?',
-        params: [statusOf(isRead, answers.get(id)), id],
+        // An AI can take a minute, and someone may have deleted or paused the alert in the meantime.
+        sql: `UPDATE notices SET status = ? WHERE id = ?
+          AND EXISTS (SELECT 1 FROM rules WHERE user_id = ? AND id = ? AND enabled = 1 AND deleted = 0)`,
+        params: [statusOf(isRead, answers.get(id)), id, userId, ruleId],
       })),
     )
   }
