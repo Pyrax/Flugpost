@@ -151,6 +151,10 @@ const portion = 24
 /** Of an article that changes all day long, an AI writes no more titles after this many edits. */
 const mostEdits = 5
 
+/** SQL for that. Some outlets try out two titles in turn, so a text that keeps coming back ends it as well. */
+const isSettling = `(SELECT count(*) + ${mostEdits} * count(v.back_at) FROM versions v
+  WHERE v.article_id = a.id AND v.user_id = '') <= ${mostEdits}`
+
 async function improveTexts(context: Context): Promise<void> {
   const { db, userId, now } = context
   const model = await modelFor(context, userId, 'texts')
@@ -164,8 +168,7 @@ async function improveTexts(context: Context): Promise<void> {
       JOIN feeds f ON f.id = a.feed_id LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id
-      WHERE (t.article_id IS NULL OR (${isForgotten('t')} AND t.hidden = 0
-        AND (SELECT count(*) FROM versions v WHERE v.article_id = a.id AND v.user_id = '') <= ${mostEdits})) AND ${mayLeave('a', 's.user_id')} AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > ? AND a.published_at > ?
+      WHERE (t.article_id IS NULL OR (${isForgotten('t')} AND t.hidden = 0 AND ${isSettling})) AND ${mayLeave('a', 's.user_id')} AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > ? AND a.published_at > ?
       ORDER BY a.published_at DESC LIMIT ?`,
     [userId, now() - 2 * day, now() - 3 * day, portion * 4],
   )

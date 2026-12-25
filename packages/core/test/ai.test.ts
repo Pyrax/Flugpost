@@ -104,6 +104,28 @@ test('gives a title back when the outlet corrects it, and writes it anew once', 
   expect(await work()).toEqual(['One is hurt', 2])
 })
 
+test('writes no more titles when an outlet tries out two of its own in turn', async () => {
+  const story = (title: string) => ({ title, guid: 'wall', text: '<p>The harbour is closed.</p>' })
+  const { client, engine, bodies, pages, pass } = await withAi(
+    ({ messages }) => {
+      const [{ id, title }] = JSON.parse(messages[1].content)
+      return JSON.stringify([{ id, title: `AI: ${title}` }])
+    },
+    [story('Harbour closed')],
+  )
+  await client.call('settings.update', { digests: { daily: false } })
+  for (const title of ['A wall fell', 'Harbour closed', 'A wall fell', 'Harbour closed']) {
+    await engine.tick()
+    await engine.tick()
+    pages[feed] = rss('Alpha', [story(title)])
+    pass(120)
+    await client.call('feeds.refresh', {})
+  }
+  await engine.tick()
+  expect(bodies).toHaveLength(3)
+  expect((await client.call('articles.list', {})).articles[0]?.title).toBe('Harbour closed')
+})
+
 test('takes no title from another device that is from before an edit here', async () => {
   const { client, engine, pages, pass } = await withAi(
     ({ messages }) => {
