@@ -159,6 +159,7 @@ function Talk({ page }: { page?: boolean }) {
           <textarea
             ref={field}
             aria-label={t('Your question')}
+            dir="auto"
             placeholder={t('Ask or tell me what to change')}
             className="input !min-h-10 resize-none placeholder:truncate"
             rows={1}
@@ -253,7 +254,10 @@ const TurnView = ({
   children?: ReactNode
 }) => (
   <section className="turn">
-    <p className="max-w-[85%] justify-self-end wrap-anywhere whitespace-pre-wrap rounded-ui bg-raised px-4 py-2.5 leading-relaxed">
+    <p
+      className="max-w-[85%] justify-self-end wrap-anywhere whitespace-pre-wrap rounded-ui bg-raised px-4 py-2.5 leading-relaxed"
+      dir="auto"
+    >
       {question}
     </p>
     {answers.map((answer) => (

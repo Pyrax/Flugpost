@@ -422,6 +422,7 @@ function Note({ article }: { article: Article }) {
             ref={box}
             className="input"
             aria-label={t('Your note')}
+            dir="auto"
             placeholder={t('Markdown works here')}
             value={text}
             onChange={(event) => {
