@@ -331,11 +331,21 @@ test('asks no website again and again while nothing can be stored', async () => 
   pass(day)
   await room(false)
   const before = visits()
+  // Rounds overlap when a website is slow. Failing together, they count once.
+  const rounds = await Promise.allSettled([engine.tick(), engine.tick(), engine.tick()])
+  expect(rounds.map(({ status }) => status)).toEqual(Array(3).fill('rejected'))
+  await room(true)
+  pass(3)
+  await engine.tick()
+  expect(visits()).toBe(before + 2)
+
+  pass(day)
+  await room(false)
   for (let i = 0; i < 300; i++) {
     await engine.tick().catch(() => {})
     pass(1)
   }
-  expect(visits()).toBe(before + 1)
+  expect(visits()).toBe(before + 3)
   // On Cloudflare, an engine that remembers nothing of this begins each round.
   const next = await setup(pages, { visitsAtOnce: 15 }, undefined, db)
   next.pass(3 * day)
@@ -344,7 +354,7 @@ test('asks no website again and again while nothing can be stored', async () => 
   await room(true)
   pass(60)
   await engine.tick()
-  expect(visits()).toBe(before + 2)
+  expect(visits()).toBe(before + 4)
 })
 
 test('half an emoji never reaches the database', async () => {

@@ -275,14 +275,16 @@ function withPauses(system: System, round: (isShort: boolean) => Promise<number>
     const time = system.now()
     // A later time is from a clock that was ahead for a while.
     if (time < restsUntil && restsUntil <= time + 60 * minute) return 0
+    // Several rounds wait for the same slow website. When they fail together, that counts once.
+    const before = failures
     try {
-      if (failures > 0 || system.host.visitsAtOnce)
+      if (before > 0 || system.host.visitsAtOnce)
         await saveValue({ ...system, userId: 'server' }, troubleKey('round'), null)
       const added = await round(isShort)
       failures = 0
       return added
     } catch (error) {
-      failures++
+      failures = Math.max(failures, before + 1)
       restsUntil = system.now() + Math.min(60, 2 ** failures) * minute
       throw error
     }
