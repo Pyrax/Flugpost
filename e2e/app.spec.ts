@@ -167,6 +167,13 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: /Flamingos return/ })).toBeVisible()
   await page.goBack()
   await expect.poll(where).toEqual(place)
+  // Coming back from another page leads to where someone was then, and not to the article from before.
+  await home.evaluate((box) => box.scrollTo(0, 0))
+  await page.getByRole('link', { name: 'Feeds' }).click()
+  await expect(home).toBeHidden()
+  await page.goBack()
+  await expect(home).toBeVisible()
+  expect(await home.evaluate((box) => box.scrollTop)).toBe(0)
   // An action in a menu goes back from the page, and not only from the menu.
   await story.click()
   const more = page.getByRole('article').getByRole('button', { name: 'More' })
