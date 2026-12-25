@@ -10,6 +10,7 @@ import {
   useSources,
 } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
+import { isMailAddress } from '@flugpost/app/mail'
 import { languages, topics } from '@flugpost/core'
 import { Check, Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
@@ -27,6 +28,7 @@ export function Discover() {
   const isSearch = query.trim() !== ''
   const words = useDeferredValue(query)
   const isWebsite = isAddress(query)
+  const isMail = isMailAddress(query)
   const { busy, follow } = useFollow(openFeed)
   const services = useSources(words)
   const own = language === 'every' ? undefined : language
@@ -91,7 +93,7 @@ export function Discover() {
         />
       )}
       {!data && <Waiting for={['discover.browse']} />}
-      {data?.length === 0 && !isWebsite && !(words && services.length > 0) && (
+      {data?.length === 0 && !isWebsite && !isMail && !(words && services.length > 0) && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 py-6">
           <p className="text-muted">
             {t('No feed matches. You can also type the address of any website.')}

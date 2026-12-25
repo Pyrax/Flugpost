@@ -106,19 +106,16 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
     setText(offer)
     void find(offer)
   }, [offer])
-  /** Such as name@example.org, which can also be someone on Mastodon. So it is looked for first. */
-  const isMail = Boolean(problem) && !stay && isMailAddress(text)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once for every address that was looked for in vain
-  useEffect(() => {
-    if (isMail) mailWindow.set({ address: text.trim(), isConnecting: true })
-  }, [isMail])
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <form
         className="flex gap-2"
         onSubmit={(event) => {
           event.preventDefault()
-          void find()
+          // The first screen has no window for a mailbox yet.
+          if (isMailAddress(text) && !stay)
+            mailWindow.set({ address: text.trim(), isConnecting: true })
+          else void find()
         }}
       >
         <input

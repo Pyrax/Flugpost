@@ -173,6 +173,10 @@ const find = command({
         )
         if (feeds.length > 0)
           return { feeds: feeds.slice(0, 8).map((feed) => ({ ...feed, description: feed.about })) }
+        if (/^\S+@\S+$/.test(url))
+          throw new UserError(
+            'This is an email address, not a website. To read emails as a feed, choose Emails under Feeds, Discover. People on Mastodon have another @ in front, such as @name@mastodon.social.',
+          )
         throw new UserError(`No outlet of this name is in the list. ${howToAdd}`)
       }
       const feeds = await (source ? findAt(source, url, http) : discover(url, http))
