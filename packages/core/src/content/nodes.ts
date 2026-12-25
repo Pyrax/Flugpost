@@ -165,8 +165,9 @@ export const isDropped = (name: string) => dropped.has(name)
 /** The same formula once more, drawn with letters or as a picture for old browsers. */
 const isCopyOfFormula = ({ class: name = '' }: Record<string, string>, { children }: Element) =>
   /\b(katex-html|mwe-math-fallback-image)/.test(name) &&
-  // Some feeds send only this one.
-  children.some((node) => typeof node === 'object' && node.tag === 'math')
+  // Some feeds send only this one. A formula stands right before its copy, and to look at all that is above it takes
+  // very long in a text made for that.
+  children.slice(-8).some((node) => typeof node === 'object' && node.tag === 'math')
 /**
  * Buttons to subscribe or share, which Substack, Ghost and WordPress also put into their feeds. Where Ghost shows a link
  * as a card, the icon of its website has no size and would be as large as a photo.
@@ -276,17 +277,36 @@ function build(
   return element
 }
 
+/** Where scripts of websites find a picture that they load late, and hide until then. */
+const lateSource = (attributes: Record<string, string>) =>
+  attributes['data-src'] ?? attributes['data-lazy-src'] ?? attributes['data-original']
+
+/**
+ * A picture that no browser shows only tells somebody that the article was opened. One that exists in several sizes is
+ * meant to be seen, and Next.js gives it a width and a height of 0 where its style says how large it is. A whole article
+ * comes without its styles, but Next.js also marks each picture.
+ */
+function isUnseen(attributes: Record<string, string>): boolean {
+  const { width = '', height = '', style = '', hidden, srcset } = attributes
+  if (width === '1' || height === '1') return true
+  if (srcset || attributes['data-nimg'] || lateSource(attributes)) return false
+  const isNothing = Number.parseFloat(width) === 0 && Number.parseFloat(height) === 0
+  return (
+    (isNothing && !/width/i.test(style)) ||
+    hidden !== undefined ||
+    /(?:^|[;\s])(?:display\s*:\s*none|visibility\s*:\s*hidden|(?:width|height)\s*:\s*[01]px)/i.test(
+      style,
+    )
+  )
+}
+
 function buildPicture(
   attributes: Record<string, string>,
   baseUrl?: string | null,
 ): Element | undefined {
   const { width = '', height = '', alt, title } = attributes
-  if (width === '1' || height === '1') return undefined // tracking pixel
-  const address =
-    attributes['data-src'] ??
-    attributes['data-lazy-src'] ??
-    attributes['data-original'] ??
-    attributes.src
+  if (isUnseen(attributes)) return undefined
+  const address = lateSource(attributes) ?? attributes.src
   const src = safeUrl(address, baseUrl) ?? safeUrl(largest(attributes.srcset), baseUrl)
   if (!src) return undefined
   return {

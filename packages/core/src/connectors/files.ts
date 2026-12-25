@@ -1,6 +1,7 @@
 import { type Disk, type FileLog, type MarkdownFile, writeCarefully } from '../careful.ts'
 import { type Context, UserError } from '../context.ts'
 import { at, bearer, request, toBase64 } from './request.ts'
+import { quiet } from './texts.ts'
 import { type Item, inGroup, key } from './types.ts'
 
 /** Files keep up with later notes, but one that a person changed stays as it is. */
@@ -92,7 +93,8 @@ export const files = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
             await request(context, address(path), {
               method: 'PUT',
               headers,
-              json: { message: `Save ${item.title}`, content: toBase64(content), sha },
+              // "Fixes #12" would close an issue of the repository.
+              json: { message: `Save ${quiet(item.title)}`, content: toBase64(content), sha },
             })
           },
         },

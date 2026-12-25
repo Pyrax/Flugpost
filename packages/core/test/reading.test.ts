@@ -73,7 +73,9 @@ test('finds the feed behind a website and explains what went wrong', async () =>
   })
   // The same feed in two formats is one, another section with the same title is not.
   const link = (href: string) => `<link rel="alternate" type="application/rss+xml" href="${href}">`
-  web['https://city.example/'] = link('/politics.xml') + link('/politics.atom') + link('/sport.xml')
+  // Looking for links in a page that was made to be endlessly deep once took minutes.
+  web['https://city.example/'] =
+    link('/politics.xml') + link('/politics.atom') + link('/sport.xml') + '<b>'.repeat(700_000)
   for (const name of ['politics.xml', 'politics.atom', 'sport.xml'])
     web[`https://city.example/${name}`] = rss('City', [{ title: name.split('.')[0] ?? '' }])
   const { feeds } = await client.call('feeds.find', { url: 'city.example' })
@@ -1405,6 +1407,19 @@ test('keeps the whole text of an article when its feed changes and the website i
   pages[link] = whole('Second version')
   expect((await client.call('articles.loadFull', { id })).content).toContain('Second version')
   expect((await client.call('articles.get', { id })).full).toBe(true)
+})
+
+test('writes nothing into a file that a program for notes would run', async () => {
+  const run = "&lt;%* app.vault.delete('x') %&gt;"
+  const text = `<p>${run}</p><pre>${run}</pre><p><code>${run}</code> <img src="https://a.example/x" alt="${run}"></p>`
+  const { client } = await setup({
+    [alpha]: rss('Alpha', [{ title: `One &amp;lt;%* app.x() %&amp;gt;`, guid: '1', text }]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const [{ id } = { id: '' }] = (await client.call('articles.list', {})).articles
+  const { content } = await client.call('markdown.get', { articleId: id })
+  expect(content.match(/< %\* app/g)?.length).toBeGreaterThan(2)
+  expect(content).not.toContain('<%')
 })
 
 test('notices a teaser that was corrected at its end, although the whole article begins like it', async () => {

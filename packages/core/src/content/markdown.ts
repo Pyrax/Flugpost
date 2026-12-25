@@ -1,6 +1,6 @@
 import { Marked } from 'marked'
 import { type Element, isBlock, isDropped, type Node, parseContent } from './nodes.ts'
-import { excerpt, inLine } from './text.ts'
+import { escapeHtml, excerpt, inLine } from './text.ts'
 
 /** Turns the safe node tree of an article into Markdown. */
 export const toMarkdown = (nodes: Node[]): string =>
@@ -101,7 +101,34 @@ export function fromMarkdown(markdown: string): Node[] {
         'escaped' in token && token.escaped ? token.text.replaceAll('<', '&lt;') : false,
     },
   })
-  return parseContent(reader.parse(markdown, { async: false }))
+  try {
+    return parseContent(reader.parse(markdown, { async: false }))
+  } catch {
+    // A model that got stuck writes a quote in a quote in a quote, thousands of times, and the parser gives up.
+    return parseContent(escapeHtml(markdown))
+  }
+}
+
+/**
+ * A text by AI for a file or an email, without the pictures and links that it made up. The app never shows them, but
+ * other programs load a picture by themselves, and an article can ask an AI for one whose address tells a stranger what
+ * else someone reads. HTML and code that runs could do the same there, so they are written the way the app reads them.
+ */
+export function withoutAddresses(markdown: string): string {
+  // A picture without a usable address is none in the app, but a website may complete one such as //a.example/b.png.
+  let isChanged = /<[a-z!/?]|!\[|```|~~~|`\s*\$?=/i.test(markdown)
+  const clean = (nodes: Node[]): Node[] =>
+    nodes.flatMap((node) => {
+      if (typeof node === 'string') return [node]
+      const { tag, children } = node
+      const isLink = tag === 'a'
+      const isFile = /^(img|video|audio|embed)$/.test(tag)
+      isChanged ||= isLink || isFile
+      if (isFile) return []
+      return isLink ? clean(children) : [{ ...node, children: clean(children) }]
+    })
+  const nodes = clean(fromMarkdown(markdown))
+  return isChanged ? toMarkdown(nodes) : markdown
 }
 
 const paragraphs = (nodes: Node[]): string => nodes.map(block).filter(Boolean).join('\n\n')
@@ -276,8 +303,10 @@ function table(node: Element): string {
   )
   const width = Math.max(0, ...cells.map((row) => row.length))
   if (width === 0) return ''
+  // One long row and thousands of short ones, made to fill the memory with empty cells, stay as short as they are.
+  const isHuge = width * cells.length > 1_000_000
   const show = (row: string[]) =>
-    `| ${Array.from({ length: width }, (_, i) => row[i] ?? '').join(' | ')} |`
+    `| ${Array.from({ length: isHuge ? row.length : width }, (_, i) => row[i] ?? '').join(' | ')} |`
   const [head = [], ...body] = cells
   return [show(head), `|${' --- |'.repeat(width)}`, ...body.map(show)].join('\n')
 }
@@ -318,6 +347,7 @@ export function firstLine(markdown: string): string {
     if (/^\s*(#|\||```|([-*_]\s*){3,}$)/.test(line)) return []
     const text = line
       .replace(/\s*\[\d{1,3}(\s*[,–-]\s*\d{1,3})*\](\([^)]*\))?/g, '')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/^\s*(>\s*|[-*+]\s+|\d+[.)]\s+)+/, '')
       .replace(/[*_`]/g, '')
