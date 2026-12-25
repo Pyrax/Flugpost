@@ -167,9 +167,12 @@ const isCopyOfFormula = ({ class: name = '' }: Record<string, string>, { childre
   /\b(katex-html|mwe-math-fallback-image)/.test(name) &&
   // Some feeds send only this one.
   children.some((node) => typeof node === 'object' && node.tag === 'math')
-/** Buttons to subscribe or share, which Substack and WordPress also put into their feeds. */
+/**
+ * Buttons to subscribe or share, which Substack, Ghost and WordPress also put into their feeds. Where Ghost shows a link
+ * as a card, the icon of its website has no size and would be as large as a photo.
+ */
 const widget =
-  /\b(?:subscription-widget-wrap|sharedaddy|jp-relatedposts|addtoany_share_save_container)\b/
+  /\b(?:subscription-widget-wrap|kg-signup-card|kg-bookmark-metadata|sharedaddy|jp-relatedposts|addtoany_share_save_container)\b/
 /** No article nests this far. Every step down costs room on the stack of the functions that walk the tree. */
 const deepest = 60
 const voids = new Set<string>(['br', 'hr', 'img', 'embed'])

@@ -416,7 +416,7 @@ test('leaves out what blogs put around headings and code, and finds captions', (
   const framed = `<figure>${photo}<span>Reuters</span><figcaption>A rover</figcaption></figure>`
   expect(read(framed)).toBe(`<figure>${photo}<figcaption>A rover Reuters</figcaption></figure>`)
   const share =
-    '<div class="sharedaddy sd-sharing-enabled"><h3>Share this:</h3><img src="/x"></div>'
+    '<div class="sharedaddy sd-sharing-enabled"><h3>Share this:</h3><img src="/x"></div><div class="kg-bookmark-metadata"><img src="/icon"><span>Org</span></div>'
   expect(read(`<p>One</p>${share}<p>Two</p>`)).toBe('<p>One</p><p>Two</p>')
 })
 
