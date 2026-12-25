@@ -100,7 +100,7 @@ export async function lookForEdits(client: Client, { id }: Article): Promise<voi
         ? t('The website shows less of this article by now. The text you have stays.')
         : now.isEdited
           ? t('The website has edited this article.')
-          : t('The website has not edited this article.'),
+          : t('There is no newer version of this article.'),
     )
   } catch (error) {
     toast(messageOf(error), { tone: 'error' })
