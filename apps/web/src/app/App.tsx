@@ -329,7 +329,7 @@ function Main({ theme }: { theme: ThemeModule }) {
         </Careful>
       </Dialog>
       <Toasts />
-      <p id="said" role="status" className="sr-only" />
+      <p id="said" role="status" aria-atomic={false} className="sr-only" />
     </div>
   )
 }

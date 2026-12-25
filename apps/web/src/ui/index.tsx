@@ -247,7 +247,7 @@ export function Dialog({
           {children}
         </div>
       )}
-      <p role="status" className="sr-only" />
+      <p role="status" aria-atomic={false} className="sr-only" />
     </dialog>
   )
 }
