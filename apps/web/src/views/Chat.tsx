@@ -83,7 +83,8 @@ function Talk({ page }: { page?: boolean }) {
     if (!isTouch()) field.current?.focus()
   }, [chatId, about, turns.length, ready, isBusy])
 
-  if (ai && !ready) return <WithoutAi />
+  const isOff = Boolean(ai) && !ready
+  if (isOff && turns.length === 0) return <WithoutAi />
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col', page && 'mx-auto w-full max-w-3xl')}>
       <div
@@ -142,7 +143,14 @@ function Talk({ page }: { page?: boolean }) {
           </TurnView>
         ))}
       </div>
+      {/* Earlier chats can still be read when their AI is gone. */}
+      {isOff && (
+        <div className="flex-none border-line border-t px-5 py-3">
+          <ConnectAi />
+        </div>
+      )}
       <form
+        hidden={isOff}
         className="flex-none border-line border-t px-5 py-3"
         onSubmit={(event) => {
           event.preventDefault()
@@ -192,6 +200,19 @@ function Talk({ page }: { page?: boolean }) {
   )
 }
 
+const ConnectAi = () => (
+  <Button
+    look="solid"
+    className="justify-self-start"
+    onClick={() => {
+      chatPanel.set({ open: false })
+      navigate({ view: 'settings', id: 'ai' })
+    }}
+  >
+    {t('Connect an AI')}
+  </Button>
+)
+
 const WithoutAi = () => (
   <div className="grid gap-4 p-6">
     <p className="head text-xl">{t('Connect an AI to use the assistant')}</p>
@@ -200,16 +221,7 @@ const WithoutAi = () => (
         'It answers questions about your articles, compares outlets, and can set up feeds, folders, alerts and settings for you. It asks before every change. There are free ways to connect one.',
       )}
     </p>
-    <Button
-      look="solid"
-      className="justify-self-start"
-      onClick={() => {
-        chatPanel.set({ open: false })
-        navigate({ view: 'settings', id: 'ai' })
-      }}
-    >
-      {t('Connect an AI')}
-    </Button>
+    <ConnectAi />
   </div>
 )
 
