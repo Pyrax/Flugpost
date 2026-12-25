@@ -62,6 +62,54 @@ test('subscribes, merges the same story, searches and marks as read', async () =
   ])
 })
 
+test('rings for each flaw of a product, and once for one that several outlets report', async () => {
+  const teaser =
+    '<p>Fortinet has patched a critical flaw in FortiOS that attackers use on firewalls'
+  const [first, second] = ['CVE-2026-31001', 'CVE-2026-32555']
+  const reports: [url: string, title: string, text: string][] = [
+    [alpha, 'Fortinet warns of critical FortiOS flaw used in attacks', `${teaser} (${first}).</p>`],
+    [
+      beta,
+      'Critical FortiOS flaw used in attacks, Fortinet warns',
+      `${teaser}.</p><p>${first}</p>`,
+    ],
+    // The number is only further down, together with the one from the day before.
+    [
+      beta,
+      'Fortinet warns of new critical FortiOS flaw used in attacks',
+      `${teaser}.</p><p>It is ${second}. On Tuesday it was ${first}.</p>`,
+    ],
+    [
+      alpha,
+      'New critical FortiOS flaw used in attacks, Fortinet warns',
+      `${teaser}, ${second}.</p>`,
+    ],
+  ]
+  const { client, engine, pages, pass } = await setup({
+    [alpha]: rss('A', []),
+    [beta]: rss('B', []),
+  })
+  for (const url of [alpha, beta]) await client.call('feeds.add', { url })
+  await client.call('rules.save', { kind: 'alert', name: 'Flaws', spec: { terms: ['FortiOS'] } })
+  const items: Record<string, Parameters<typeof rss>[1]> = { [alpha]: [], [beta]: [] }
+  for (const [index, [url, title, text]] of reports.entries()) {
+    items[url]?.push({ title, text, age: -12 * (index + 1) })
+    pages[url] = rss('News', items[url] ?? [])
+    pass(12 * 60)
+    await engine.tick()
+  }
+  const notices = await client.call('notices.list', { limit: 100 })
+  const alerts = notices.filter(({ kind }) => kind === 'alert').map(({ title }) => title)
+  expect(alerts).toEqual([reports[2]?.[1], reports[0]?.[1]])
+  const { articles } = await client.call('articles.list', {})
+  expect(
+    articles.map(({ title, others }) => [title, ...others.map((other) => other.title)]),
+  ).toEqual([
+    [reports[3]?.[1], reports[2]?.[1]],
+    [reports[1]?.[1], reports[0]?.[1]],
+  ])
+})
+
 test('finds the feed behind a website and explains what went wrong', async () => {
   const { client, pages: web } = await setup({
     'https://site.example/': '<link rel="alternate" type="application/rss+xml" href="/rss">',
