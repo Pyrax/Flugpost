@@ -243,11 +243,13 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
       .getByRole('link', { name: /Night trains return/ })
       .first()
       .click()
-    await page.getByRole('heading', { level: 1, name: /Night trains return/ }).hover()
-    await page.mouse.wheel(0, 300)
-    await expect(
-      page.getByRole('heading', { level: 1, name: /Night trains return/ }),
-    ).not.toBeInViewport()
+    const title = page.getByRole('heading', { level: 1, name: /Night trains return/ })
+    await expect(title).toBeInViewport()
+    // Not over the title: the greeting of the demo can come there, and then the wheel turns above that.
+    const article = page.getByRole('region', { name: /Night trains return/ })
+    await article.hover({ position: { x: 90, y: 90 } })
+    await page.mouse.wheel(0, 600)
+    await expect(title).not.toBeInViewport()
   })
 
 test.describe('with a finger', () => {

@@ -260,7 +260,30 @@ async function settle(
   return true
 }
 
+/** What ends an answer early, for each chat in which the assistant writes. */
+const writing = new Map<string, AbortController>()
+const placeOf = ({ userId }: Context, chatId: string) => `${userId} ${chatId}`
+
+export const stop = (context: Context, chatId: string) =>
+  writing.get(placeOf(context, chatId))?.abort()
+
 async function think(context: Context, registry: Registry, chatId: string): Promise<void> {
+  const ending = new AbortController()
+  const place = placeOf(context, chatId)
+  writing.set(place, ending)
+  try {
+    await write(context, registry, chatId, ending.signal)
+  } finally {
+    writing.delete(place)
+  }
+}
+
+async function write(
+  context: Context,
+  registry: Registry,
+  chatId: string,
+  signal: AbortSignal,
+): Promise<void> {
   const settings = await readSettings(context.db, context.userId)
   const chat = await first<{ articleId: string | null }>(
     context.db,
@@ -274,8 +297,11 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
     const messages = trim(await withoutHidden(context, await readStored(context, chatId)))
     const typed = typedIn(messages)
     const messageId = newId(context.now())
-    const say = (text: string) =>
+    let said = ''
+    const say = (text: string) => {
+      said += text
       context.emit({ type: 'chat', chatId, messageId, text, userId: context.userId })
+    }
     say('')
     const answer = await askFor(context, context.userId, 'chat', 'chat', {
       system,
@@ -283,6 +309,11 @@ async function think(context: Context, registry: Registry, chatId: string): Prom
       tools,
       maxTokens: 4000,
       onText: say,
+      signal,
+    }).catch((error) => {
+      if (!signal.aborted) throw error
+      // What the person has read already stays, and the changes it wanted to make do not happen.
+      return { text: said.trim() || 'I stopped.', calls: [], raw: undefined }
     })
     const pending = await questionsIn(context, registry, answer.calls, typed)
     const message: Stored = {
