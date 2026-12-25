@@ -7,6 +7,7 @@ import type {
   Settings,
   Topic,
 } from '@flugpost/core'
+import { storageTrouble } from '@flugpost/core/db'
 import { type Fields, fieldsOf, isRecord } from '@flugpost/core/fields'
 import {
   type InfiniteData,
@@ -273,13 +274,12 @@ const damaged: Record<string, string> = {
     'Your data on this phone is damaged. To start again, delete the app and install it again. That deletes everything here, and only an export or another device that syncs can bring it back.',
 }
 
-/** What SQLite says about the file with everything in it, in words that help. */
+/** What is wrong with the file that has everything in it, in words that help. */
 export function storageProblem(error: unknown): string | undefined {
-  const text = String(error)
-  if (/disk is full/.test(text)) return t('The disk is full. Free some space and try again.')
-  if (/readonly database|unable to open database/.test(text))
-    return t('Flugpost may not write to the folder of its data.')
-  if (!/malformed|not a database/.test(text)) return undefined
+  const trouble = storageTrouble(error)
+  if (trouble === 'full') return t('The disk is full. Free some space and try again.')
+  if (trouble === 'closed') return t('Flugpost may not write to the folder of its data.')
+  if (trouble !== 'damaged') return undefined
   return t(
     damaged[document.documentElement.dataset.shell ?? ''] ??
       'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',

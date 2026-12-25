@@ -1,6 +1,6 @@
 import { sideBySide } from './breathe.ts'
 import type { System } from './context.ts'
-import { chunk, type Db, first, isStorageTrouble, marks, runAll, type Statement } from './db.ts'
+import { chunk, type Db, first, marks, runAll, type Statement, storageTrouble } from './db.ts'
 import { explain, noAnswer, noWebsite, statusText, tooFast } from './feed/health.ts'
 import { type Hub, hubOf } from './feed/hub.ts'
 import { takePage } from './feed/kept.ts'
@@ -351,7 +351,7 @@ async function visitWebsite(
     })
   } catch (error) {
     // The website did nothing wrong. The feed stays due, and the whole round fails, see `withPauses` in engine.ts.
-    if (isStorageTrouble(error)) throw error
+    if (storageTrouble(error)) throw error
     const isSilent = feed.mail ? error instanceof NoServer : !answer.isThere && !isAtHome(feed.url)
     // Nothing is noted, so the feed is still due, and the next round asks again.
     if (isSilent && (await host.wasAway?.(answer.begin))) return 0

@@ -19,11 +19,23 @@ export async function first<T>(db: Db, sql: string, params?: Value[]): Promise<T
   return (await db.all<T>(sql, params))[0]
 }
 
-/** Whether nothing can be stored or read right now, or for good, in the words of SQLite. */
-export const isStorageTrouble = (error: unknown): boolean =>
-  /disk is full|disk image is malformed|not a database|readonly database|unable to open database|database is locked|disk I\/O error/.test(
-    String(error),
-  )
+/** How SQLite begins to say that nothing can be stored or read, right now or for good. */
+const troubles = {
+  full: /^database or disk is full/,
+  closed: /^(attempt to write a readonly database|unable to open database)/,
+  damaged: /^(database disk image is malformed|malformed database schema|file is not a database)/,
+  busy: /^(database is locked|disk I\/O error)/,
+}
+
+/**
+ * What is wrong with the own database, if that is why something failed. Mail servers and other services use SQLite too,
+ * and an error for people that repeats what they said is about their database and not about this one.
+ */
+export function storageTrouble(error: unknown): keyof typeof troubles | undefined {
+  const said = String(error).replace(/^(Error: |D1_ERROR: )+/, '')
+  const names = Object.keys(troubles) as (keyof typeof troubles)[]
+  return names.find((name) => troubles[name].test(said))
+}
 
 /** Gives the question mark for a value. */
 export type Put = (value: Value) => string
