@@ -62,7 +62,16 @@ const Scene = () => (
 )
 
 /** The airship with a photo on the billboard below it. The board stands at a slight angle, see style.css. */
-function Airship({ photo, className }: { photo: string | null; className: string }) {
+function Airship({
+  photo,
+  className,
+  isHidden,
+}: {
+  photo: string | null
+  className: string
+  /** From a screen reader. Above an article, the board is a button that shows the photo large, see LargePicture.tsx. */
+  isHidden?: boolean
+}) {
   const night = mode.use() === 'dark'
   const board = useRef<HTMLCanvasElement>(null)
   const glow = useRef<HTMLCanvasElement>(null)
@@ -77,14 +86,16 @@ function Airship({ photo, className }: { photo: string | null; className: string
   const [large, small] = night ? [shipNight, shipNightSmall] : [shipDay, shipDaySmall]
   return (
     // The frame goes with the page, and the ship in it floats.
-    <div className={`deep ${className}`} aria-hidden="true">
+    <div className={`deep ${className}`} aria-hidden={isHidden}>
       <div className="ship">
-        <div className="ship-board ship-glow">
+        <div className="ship-board ship-glow" aria-hidden="true">
           <canvas ref={glow} width="24" height="17" />
         </div>
         <img src={innerWidth * devicePixelRatio > 1100 ? large : small} alt="" />
         <div className="ship-board">
-          <span className="ship-name">Flugpost</span>
+          <span className="ship-name" aria-hidden="true">
+            Flugpost
+          </span>
           <canvas ref={board} width={width} height={height} />
         </div>
       </div>
@@ -102,7 +113,7 @@ function Home({ home }: { home: HomeModel }) {
     <div className="home">
       <HomeTools />
       <div className="deck">
-        <Airship photo={lead?.imageUrl ?? null} className="airship" />
+        <Airship photo={lead?.imageUrl ?? null} className="airship" isHidden />
         <div className="deck-lead">
           {lead && <Story article={lead} home={home} look="lead" photo={false} excerpt />}
         </div>

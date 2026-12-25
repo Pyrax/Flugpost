@@ -111,7 +111,7 @@
   margin-inline: auto;
 }
 /* A photo often reaches from edge to edge, or has cut corners, so a frame around it would not be seen. */
-.reader-body img:focus-visible {
+.reader-body :is(img, canvas):focus-visible {
   outline-width: 3px;
   outline-offset: -5px;
 }
