@@ -212,8 +212,9 @@
 .feed-row.whole-line {
   content-visibility: auto;
   contain-intrinsic-size: auto 2.75rem;
+  /* The frame around the link with the focus lies outside of the row. Nobody would see it where this is not known. */
   overflow-clip-margin: 4px;
-  @supports not (overflow-anchor: auto) {
+  @supports not ((overflow-anchor: auto) and (overflow-clip-margin: 4px)) {
     content-visibility: visible;
   }
 }
