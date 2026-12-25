@@ -3,6 +3,7 @@ import { guessLanguage } from '@flugpost/app/content'
 import { useClient, useData, useRun } from '@flugpost/app/data'
 import { dropTeaser, markSummary } from '@flugpost/app/home'
 import { longTime, plural, t } from '@flugpost/app/language'
+import { shown } from '@flugpost/app/shown'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import {
   factsOf,
@@ -90,7 +91,7 @@ export function Summaries({ id }: { id?: string }) {
             value={filter}
             options={summaryFilters()}
             onChange={(filter) => setShown({ filter })}
-            className="segments-small"
+            className="segments-small segments-tabs"
           />
           {settings && hasFeeds && (
             <p className="pt-2.5 pb-1.5 text-muted text-sm">
@@ -190,6 +191,15 @@ function SummaryView({ id }: { id: string }) {
   const { data: summary, error } = useData('summaries.get', { id })
   const { data: settings } = useData('settings.get')
   const [dialog, confirm] = useConfirm()
+  // Whoever reads one of its articles goes on with the next one of them.
+  useEffect(() => {
+    if (!summary) return
+    const { named, others } = sourcesOf(summary)
+    shown.set({
+      list: { view: 'summaries', id: summary.id },
+      ids: [...named, ...others].map(({ id }) => id),
+    })
+  }, [summary])
   const back = (
     <Button look="quiet" className="back back-phone" onClick={() => goBack({ view: 'summaries' })}>
       <ArrowLeft className="size-5" /> {t('Back')}

@@ -67,7 +67,8 @@ function Chat({ page }: { page?: boolean }) {
 
   const submit = async (value: string) => {
     if (!value.trim() || isBusy) return
-    draft.set('')
+    // Whoever takes an example keeps what they have typed.
+    draft.set((now) => (now === value ? '' : now))
     // The keyboard of a phone would cover the answer.
     if (isTouch() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
     if (!(await send(value.trim()))) draft.set((now) => now || value)
@@ -164,7 +165,12 @@ function Chat({ page }: { page?: boolean }) {
             }}
           />
           {isBusy ? (
-            <Button aria-label={t('Stop')} className="!px-2.5" onClick={stop}>
+            <Button
+              aria-label={t('Stop')}
+              className="!px-2.5"
+              // The second half of a double click on Send does not mean this.
+              onClick={({ detail }) => detail < 2 && stop()}
+            >
               <Square className="size-5 scale-75 fill-current" />
             </Button>
           ) : (

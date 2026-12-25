@@ -10,7 +10,7 @@ import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
 import { mayLeave, mayTell } from './mail/privacy.ts'
 import { noticeStatement } from './notices.ts'
-import { readSettings, readValue, saveValue } from './settings.ts'
+import { readSettings, readValue, type Settings, saveValue } from './settings.ts'
 
 const day = 86_400_000
 
@@ -346,13 +346,11 @@ function localTime(now: number, timeZone: string) {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    weekday: 'short',
   }).formatToParts(now)
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? ''
   return {
     date: `${part('year')}-${part('month')}-${part('day')}`,
     time: `${part('hour')}:${part('minute')}`,
-    weekday: part('weekday'),
   }
 }
 
@@ -363,6 +361,41 @@ interface DigestState {
   /** Since when the AI could not be reached. */
   since?: number
   isDone: boolean
+  /** The day before this one on which everything was written. */
+  last?: string
+}
+
+/**
+ * The days that count for a week or a month: today, and up to three before it on which nothing was written, because the
+ * phone was off.
+ */
+function daysSince(last: string | undefined, today: string) {
+  return [0, 1, 2, 3]
+    .map((late) => {
+      const day = new Date(Date.parse(today) - late * lengths.day)
+      const date = day.toISOString().slice(0, 10)
+      return { late, date, isMonday: day.getUTCDay() === 1, isFirst: day.getUTCDate() === 1 }
+    })
+    .filter(({ late, date }) => late === 0 || (last && date > last))
+}
+
+interface Due {
+  kind: keyof typeof lengths
+  topic?: string
+  /** The day it belongs to, and how many days ago that was. */
+  date: string
+  late: number
+}
+
+function dueOn(digests: Settings['digests'], date: string, last?: string): Due[] {
+  const due: Due[] = []
+  if (digests.daily) due.push({ kind: 'day', date, late: 0 })
+  for (const { isMonday, isFirst, ...day } of daysSince(last, date)) {
+    if (digests.weekly && isMonday) due.push({ kind: 'week', ...day })
+    if (digests.monthly && isFirst) due.push({ kind: 'month', ...day })
+  }
+  for (const topic of digests.topics) due.push({ kind: 'topic', topic, date, late: 0 })
+  return due
 }
 
 /**
@@ -373,7 +406,7 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
   const { db, userId, now, host } = context
   const begin = now()
   const { digests, timeZone } = await readSettings(db, userId)
-  const { date, time, weekday } = localTime(now(), timeZone)
+  const { date, time } = localTime(now(), timeZone)
   const keep = (state: DigestState) => saveValue(context, 'device:digests', state)
   const before = await readValue<DigestState>(db, userId, 'device:digests')
   if (!before) {
@@ -381,23 +414,20 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
     await keep({ date, failures: 0, isDone: time >= digests.at })
     return false
   }
-  const state = before.date === date ? before : { date, failures: 0, isDone: false }
+  const last = before.isDone ? before.date : before.last
+  const state = before.date === date ? before : { date, failures: 0, isDone: false, last }
   if (time < digests.at || state.isDone) return false
-  const due: { kind: keyof typeof lengths; topic?: string }[] = []
-  if (digests.daily) due.push({ kind: 'day' })
-  if (digests.weekly && weekday === 'Mon') due.push({ kind: 'week' })
-  if (digests.monthly && date.endsWith('-01')) due.push({ kind: 'month' })
-  for (const topic of digests.topics) due.push({ kind: 'topic', topic })
+  const due = dueOn(digests, date, last)
   let wrote = false
   try {
-    for (const { kind, topic } of due) {
+    for (const { kind, topic, date, late } of due) {
       // The id is the same on every device, so two synced devices do not write the same summary twice.
       const id = [kind, topic?.toLowerCase(), date].filter(Boolean).join('-')
       const exists = 'SELECT 1 AS yes FROM summaries WHERE user_id = ? AND id = ?'
       if (await first(db, exists, [userId, id])) continue
       const summary = await makeSummary(
         context,
-        periodOf(kind, now(), topic),
+        periodOf(kind, now() - late * day, topic),
         id,
         state.failures < 2,
       )

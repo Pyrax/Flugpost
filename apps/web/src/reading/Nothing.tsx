@@ -2,12 +2,24 @@ import { useData } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { onlyUnread, searchExamples, useEmptyReason, useSearchHint } from '@flugpost/app/lists'
+import { swipes } from '@flugpost/app/swipes'
 import { Suspense } from 'react'
 import { LeftFeed } from '../app/parts.tsx'
 import { isTouch } from '../app/platform.ts'
 import { isIncoming, navigate, pathOf, type Route } from '../app/router.ts'
 import { Button, Empty } from '../ui/index.tsx'
 import { Broken, Fetching } from './trouble.tsx'
+
+/** The settings say what swiping to each side does. */
+function howToBookmark() {
+  const { left, right } = swipes.get()
+  if (!isTouch()) return 'Press s or the bookmark button in an article.'
+  if (left === 'bookmark')
+    return 'Swipe an article to the left, or tap the bookmark while you read.'
+  if (right === 'bookmark')
+    return 'Swipe an article to the right, or tap the bookmark while you read.'
+  return 'Tap the bookmark while you read.'
+}
 
 /** Says why a list is empty, and what to do about it. */
 export function NothingHere({ route }: { route: Route }) {
@@ -82,11 +94,7 @@ export function NothingHere({ route }: { route: Route }) {
         )
       return (
         <Empty title={t('No bookmarks yet')}>
-          {t(
-            isTouch()
-              ? 'Swipe an article to the left, or tap the bookmark while you read. Bookmarks stay, even when their feed is gone.'
-              : 'Press s or the bookmark button in an article. Bookmarks stay, even when their feed is gone.',
-          )}
+          {t(howToBookmark())} {t('Bookmarks stay, even when their feed is gone.')}
         </Empty>
       )
     case 'alerts':
