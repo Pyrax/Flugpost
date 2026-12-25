@@ -210,9 +210,10 @@ function turnPage(event: React.KeyboardEvent, talk: HTMLElement | null): void {
 
 function ConnectAi() {
   const button = useRef<HTMLButtonElement>(null)
-  // Without an AI, there is no field that could take the focus.
+  // Without an AI, there is no field that could take the focus. Someone who writes a note when the AI goes away keeps it.
   useEffect(() => {
-    if (!isTouch()) button.current?.focus()
+    const isWriting = document.activeElement?.matches(':read-write')
+    if (!isTouch() && !isWriting) button.current?.focus()
   }, [])
   return (
     <Button
