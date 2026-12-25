@@ -8,12 +8,12 @@ import { mayOpen } from './http.ts'
 import { copyId, realId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
 import { rulesToTake } from './mail/rules.ts'
-import { namesOf, without } from './parts.ts'
+import { withoutKnown } from './parts.ts'
 import { isReachable } from './readers.ts'
 import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
-import { addedTime, isLeftAlone, isPrivate, type Snapshot, takeSnapshot } from './snapshot.ts'
+import { addedTime, isLeftAlone, isPrivate, type Snapshot } from './snapshot.ts'
 import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
 
 const day = 86_400_000
@@ -564,15 +564,6 @@ async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
       ])
     }
   }
-}
-
-/**
- * Most of a whole snapshot is here already, and finding that out takes less than merging it. Bookmarks stay, because
- * the app may have been closed before one was in the search index.
- */
-async function withoutKnown(db: Db, userId: string, sent: Snapshot, now: number) {
-  const here = await takeSnapshot(db, userId, now, undefined, (id) => id)
-  return { ...without(sent, namesOf(here)), bookmarks: sent.bookmarks }
 }
 
 /**

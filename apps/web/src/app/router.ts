@@ -73,7 +73,7 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
   if (!to) {
     // Somebody followed a link, so this entry is new. It may come from a message above the assistant, which would cover
     // the page.
-    closeLayers(({ staysWithLinks }) => !staysWithLinks())
+    closeLayers(({ staysWithLinks }) => !staysWithLinks)
     entry = { step: from.step + 1 }
     history.replaceState(entry, '')
     isReturn = false
@@ -172,12 +172,17 @@ export function goBack(fallback: Route): void {
 interface Layer {
   step: number
   close: () => void
-  staysWithLinks: () => boolean
+  staysWithLinks: boolean
 }
 let layers: Layer[] = []
 
-/** Closes what lies on top of the page, for someone who comes from outside and wants to see a page. */
-export function closeLayers(isMeant: (layer: Layer) => boolean = () => true): void {
+/**
+ * Closes what lies on top of the page, for someone who comes from outside and wants to see a page. An assistant beside
+ * the page was there before it, and stays.
+ */
+export function closeLayers(
+  isMeant: (layer: Layer) => boolean = ({ step }) => step > placeOf(entry),
+): void {
   const closing = layers.filter(isMeant)
   layers = layers.filter((layer) => !closing.includes(layer))
   for (const { close } of closing) close()
@@ -193,8 +198,8 @@ export function stepBack(): boolean {
 
 /** While something lies on top of the page, the back button closes it and leaves the page as it is. So does a link. */
 export function useLayer(isOpen: boolean, close: () => void, staysWithLinks = false): void {
-  const latest = useRef({ close, staysWithLinks })
-  latest.current = { close, staysWithLinks }
+  const latest = useRef(close)
+  latest.current = close
   useEffect(() => {
     if (!isOpen) return
     // What was closed before may have left its entry, and then that one serves again.
@@ -204,15 +209,16 @@ export function useLayer(isOpen: boolean, close: () => void, staysWithLinks = fa
     }
     const layer = {
       step: entry.step,
-      close: () => latest.current.close(),
-      staysWithLinks: () => latest.current.staysWithLinks,
+      close: () => latest.current(),
+      staysWithLinks,
     }
     layers.push(layer)
     return () => {
       const at = layers.indexOf(layer)
       if (at >= 0) layers.splice(at, 1)
     }
-  }, [isOpen])
+    // Once a phone stands upright again, the assistant lies above a page that was opened beside it.
+  }, [isOpen, staysWithLinks])
 }
 
 /** How far each part of the page was scrolled, for every entry of the history. */
@@ -371,4 +377,27 @@ export function useReturnToPlace(route: Route): void {
       removeEventListener('pointerdown', stop)
     }
   }, [route])
+}
+
+/**
+ * What someone pressed is gone with the page before. A screen reader would begin at the top of the whole app again, so
+ * it goes on in the new page, and after the way back at the link that led away. A page that knows a better place takes
+ * the focus first.
+ */
+export function useFocusOnPage(route: Route): void {
+  const path = pathOf(route)
+  const before = useRef(path)
+  useEffect(() => {
+    const last = before.current
+    if (last === path) return
+    before.current = path
+    const timer = setTimeout(() => {
+      if (document.activeElement !== document.body) return
+      const page = document.querySelector<HTMLElement>('#main')
+      const link = page?.querySelector<HTMLElement>(`a[href="${CSS.escape(last)}"]`)
+      const place = isReturn && link?.checkVisibility() ? link : page
+      place?.focus({ preventScroll: true })
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [path])
 }

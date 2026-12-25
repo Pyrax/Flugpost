@@ -14,7 +14,9 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Bundle
 import android.os.IBinder
+import android.view.KeyEvent
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 
 /**
  * Keeps the app at work while it reads aloud or plays a podcast and something else is on the screen. Shows what is heard,
@@ -40,6 +42,7 @@ class ReadingService : Service() {
                 playing?.go(at)
             }
             override fun onStop() = act(STOP)
+            override fun onMediaButtonEvent(intent: Intent) = skipSeconds(intent) || super.onMediaButtonEvent(intent)
         })
         session.setSessionActivity(openApp())
         session.isActive = true
@@ -73,6 +76,19 @@ class ReadingService : Service() {
         unregisterReceiver(headphones)
         session.release()
         super.onDestroy()
+    }
+
+    /** For a podcast the state says that nothing follows, and then Android keeps these buttons of headphones to itself. */
+    private fun skipSeconds(intent: Intent): Boolean {
+        if (playing?.place == null) return false
+        val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
+        val action = when (key.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_NEXT -> NEXT
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> PREVIOUS
+            else -> return false
+        }
+        if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) act(action)
+        return true
     }
 
     private fun act(action: String) {
@@ -184,6 +200,15 @@ class ReadingService : Service() {
             playing = next
             val service = current
             if (service != null) return service.show()
+            start(context)
+        }
+
+        /** Something that took long to begin may have found the app out of sight, and then Android refused. */
+        fun showAgain(context: Context) {
+            if (current == null && playing?.isPaused == false) start(context)
+        }
+
+        private fun start(context: Context) {
             try {
                 context.startForegroundService(Intent(context, ReadingService::class.java))
             } catch (_: IllegalStateException) {

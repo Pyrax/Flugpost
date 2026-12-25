@@ -222,6 +222,17 @@ test('works with a mouse: buttons at an article, a feed into another folder, a l
   expect((await row.boundingBox())?.width).toBeGreaterThan(before + 50)
 })
 
+test('a screen reader goes on in the page that was opened', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/#/settings')
+  const link = page.getByRole('link', { name: 'Muting and filters' })
+  // It leaves with its page, and the focus with it.
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'Muting and filters' })).toBeVisible()
+  await expect(page.getByRole('main')).toBeFocused()
+})
+
 test('follows something by its name on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto('/#/feeds/discover')
@@ -315,6 +326,32 @@ test.describe('with a finger', () => {
     await expect(assistant).toBeVisible()
     await page.goBack()
     await expect(assistant).toBeHidden()
+    await expect(page).toHaveURL(/unread$/)
+  })
+
+  test('the assistant stays beside the next article, and closes first after the phone was turned', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goto('/#/unread')
+    const assistant = page.locator('.chat-panel')
+    const title = page.locator('.reader-title')
+    await page.locator('.list a[href*="unread/"]').first().waitFor()
+    await page.getByRole('button', { name: 'Assistant' }).first().tap()
+    await page.locator('.list a[href*="unread/"]').first().tap()
+    await expect(title).toBeVisible()
+    const first = await title.innerText()
+    await page.getByRole('button', { name: 'Next article' }).tap()
+    await expect(title).not.toHaveText(first)
+    await expect(assistant).toBeVisible()
+    await page.setViewportSize({ width: 412, height: 915 })
+    // It has a place of its own above the article as soon as the page knows about its new size.
+    await page.waitForFunction(() => history.state.page !== undefined)
+    await page.goBack()
+    await expect(assistant).toBeHidden()
+    await expect(title).toBeVisible()
+    await page.goBack()
+    await expect(title).toHaveCount(0)
     await expect(page).toHaveURL(/unread$/)
   })
 

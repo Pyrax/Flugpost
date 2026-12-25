@@ -61,16 +61,14 @@ export function chunk<T>(items: T[], size = 80): T[][] {
 
 /**
  * Runs any number of statements. Each portion is one question to the database, which takes a phone longer than the work
- * itself. Between two of them, others get their turn, and the app may be closed. So what stands together in a list of
- * its own goes into the same portion.
+ * itself. Between two of them, others get their turn, or the app ends. So what belongs together comes as one group.
  */
 export async function runAll(db: Db, statements: (Statement | Statement[])[]): Promise<void> {
   const parts: Statement[][] = []
-  for (const group of statements) {
-    const together = [group].flat()
+  for (const group of statements.map((one) => [one].flat())) {
     const last = parts.at(-1)
-    if (last && last.length + together.length <= 250) last.push(...together)
-    else parts.push(together)
+    if (last && last.length + group.length <= 250) last.push(...group)
+    else parts.push(group)
   }
   for (const part of parts) {
     await breathe()
