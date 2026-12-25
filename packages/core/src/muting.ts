@@ -4,7 +4,7 @@ import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
 import { chunk, runAll } from './db.ts'
 import { mayLeave } from './mail/privacy.ts'
-import { matches, type RuleSpec, type RuleTarget, readSpec } from './rules.ts'
+import { formsOf, matches, type RuleSpec, type RuleTarget, readSpec } from './rules.ts'
 import { readValue, saveValue } from './settings.ts'
 import { inTurn } from './turns.ts'
 
@@ -45,7 +45,24 @@ const candidates = `SELECT a.id, a.title, a.excerpt, t.title AS newTitle, t.exce
   LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0`
 const ofFeeds = 'a.feed_id IN (SELECT value FROM json_each(?))'
 
-/** Goes through recent articles of one person in small portions, or only through those of some feeds. */
+async function* inPortions(
+  { db, userId }: Context,
+  all: { id: string }[],
+): AsyncGenerator<Candidate> {
+  for (const some of chunk(all, 250)) {
+    const rows = await db.all<Candidate>(
+      `${candidates} WHERE a.id IN (SELECT value FROM json_each(?)) ORDER BY a.published_at DESC, a.id`,
+      [userId, userId, userId, JSON.stringify(some.map(({ id }) => id))],
+    )
+    for (const row of rows) {
+      yield row
+      // Reading a whole article takes a while, and it can be thousands.
+      await breathe()
+    }
+  }
+}
+
+/** Goes through recent articles of one person, or only through those of some feeds. */
 async function* recent(
   context: Context,
   days: number,
@@ -53,67 +70,41 @@ async function* recent(
   feeds?: string[],
 ): AsyncGenerator<Candidate> {
   const { db, userId, now, isForOthers } = context
-  const reach = filter ? Number.POSITIVE_INFINITY : reachOf(context)
-  let cursor = { time: Number.MAX_SAFE_INTEGER, id: '' }
-  for (let seen = 0; seen < reach; ) {
-    const rows = await db.all<Candidate & { time: number }>(
-      `${candidates}
-        WHERE ${feeds ? `${ofFeeds} AND ` : ''}${filter ? `(${filter.sql}) AND ` : ''}${isForOthers ? `${mayLeave('a', 's.user_id')} AND ` : ''}a.published_at > ? AND a.published_at <= ? AND (a.published_at < ? OR a.id > ?) ORDER BY a.published_at DESC, a.id LIMIT 250`,
-      [
-        ...[userId, userId, userId],
-        ...(feeds ? [JSON.stringify(feeds)] : []),
-        ...(filter?.params ?? []),
-        now() - days * day,
-        cursor.time,
-        cursor.time,
-        cursor.id,
-      ],
-    )
-    for (const row of rows) {
-      yield row
-      // Reading a whole article takes a while, and it can be thousands.
-      await breathe()
-    }
-    const last = rows.at(-1)
-    if (!last || rows.length < 250) return
-    cursor = last
-    seen += rows.length
-  }
+  // The filter takes a moment, so it is asked once and not for each portion.
+  const all = await db.all<{ id: string }>(
+    `SELECT a.id FROM articles a CROSS JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
+      WHERE ${feeds ? `${ofFeeds} AND ` : ''}${filter ? `(${filter.sql}) AND ` : ''}${isForOthers ? `${mayLeave('a', 's.user_id')} AND ` : ''}a.published_at > ? ORDER BY a.published_at DESC, a.id LIMIT ?`,
+    [
+      userId,
+      ...(feeds ? [JSON.stringify(feeds)] : []),
+      ...(filter?.params ?? []),
+      now() - days * day,
+      filter ? -1 : reachOf(context),
+    ],
+  )
+  yield* inPortions(context, all)
 }
 
-/**
- * All that is hidden, however old, or what a filter finds of it. In no order, because the database would have to sort
- * tens of thousands again for each portion.
- */
+/** All that is hidden, however old, or what a filter finds of it. */
 async function* hiddenOnes(
-  { db, userId }: Context,
+  context: Context,
   filter: Filter | undefined,
   feeds?: string[],
 ): AsyncGenerator<Candidate> {
-  const all = await db.all<{ id: string }>(
-    `SELECT a.id FROM marks m JOIN articles a ON a.id = m.article_id
-      WHERE m.user_id = ? AND m.muted = 1 ${feeds ? `AND ${ofFeeds}` : ''} ${filter ? `AND (${filter.sql})` : ''}`,
-    [userId, ...(feeds ? [JSON.stringify(feeds)] : []), ...(filter?.params ?? [])],
+  yield* inPortions(
+    context,
+    await context.db.all<{ id: string }>(
+      `SELECT a.id FROM marks m JOIN articles a ON a.id = m.article_id
+        WHERE m.user_id = ? AND m.muted = 1 ${feeds ? `AND ${ofFeeds}` : ''} ${filter ? `AND (${filter.sql})` : ''}`,
+      [context.userId, ...(feeds ? [JSON.stringify(feeds)] : []), ...(filter?.params ?? [])],
+    ),
   )
-  for (const ids of chunk(
-    all.map(({ id }) => id),
-    250,
-  )) {
-    const rows = await db.all<Candidate>(
-      `${candidates} WHERE a.id IN (SELECT value FROM json_each(?))`,
-      [userId, userId, userId, JSON.stringify(ids)],
-    )
-    for (const row of rows) {
-      yield row
-      await breathe()
-    }
-  }
 }
 
 /** What LIKE does not find in both cases, or what has a meaning there. */
 const unsure = new RegExp(`[^ -~${dense}]`, 'gu')
 
-/** The same as `forms` in rules.ts: a plural also finds the singular, and what follows the word is left open. */
+/** A plural also finds the singular, and what follows the word is left open. */
 const wordOf = (term: string) =>
   term.replace(/(?:(?<=\p{L})ies|(?<=\p{L}[^aeiou])y|(?<=\p{L}{3}[^su])s)$/iu, '')
 /** Only the beginning, because D1 takes no pattern of more than 50 bytes. */
@@ -121,9 +112,10 @@ const patternOf = (term: string) => {
   const signs = [...wordOf(term.replaceAll('%', '_')).replace(/\s+/g, '%').replace(unsure, '_')]
   return `%${signs.slice(0, 15).join('')}%`
 }
-/** Rules look for whole words, and only those of three letters have a plural. */
 const queryOf = (term: string) =>
-  `"${wordOf(term).replaceAll('"', ' ')}"${/\p{L}{3}$/u.test(term) ? ' *' : ''}`
+  `(${formsOf(term)
+    .map((form) => `"${form.replaceAll('"', ' ')}"`)
+    .join(' OR ')})`
 
 const isLike = (text: string) => `EXISTS (SELECT 1 FROM json_each(?) w WHERE ${text} LIKE w.value)`
 const inFullText = '+a.n IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)'
