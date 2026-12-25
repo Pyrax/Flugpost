@@ -171,6 +171,10 @@ describe('the door of the server', () => {
     const { key } = await added.json()
     const withKey = { ...evil, Authorization: `Bearer ${key}` }
     expect((await post('/api/call/feeds.list', {}, withKey)).status).toBe(200)
+    // A phone signs itself up for messages, but may not manage anything.
+    const phone = { endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' } }
+    expect((await post('/api/call/push.add', phone, withKey)).status).toBe(200)
+    expect((await post('/api/call/accounts.devices', {}, withKey)).status).toBe(403)
 
     // The password of a web server in front counts for nothing, so the cookie has to be right and come from here.
     const statusOf = async (headers: Record<string, string>) =>

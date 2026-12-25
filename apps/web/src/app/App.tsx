@@ -61,6 +61,7 @@ import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle, useUnseen } from './title.ts'
+import { useTold } from './told.ts'
 import './voice.ts'
 import { drawn } from './wait.ts'
 
@@ -223,6 +224,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useNewVersions()
   useStuck()
   useAlerts()
+  useTold()
   useUnseen()
   useSyncStopped(route.view === 'settings', () => leadTo({ view: 'settings', id: 'sync' }))
   useFolderSaving()

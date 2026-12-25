@@ -53,6 +53,7 @@ import { smooth } from '../app/platform.ts'
 import { goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
+import { useComing } from '../app/told.ts'
 import { usePlugins } from '../plugins/enabled.ts'
 import { ArticlePanels, runArticleAction } from '../plugins/host.tsx'
 import { Button, cx, Empty, IconButton, Loading, Problem } from '../ui/index.tsx'
@@ -90,7 +91,7 @@ export function Reader({
   const mayHaveHero = article ? !isComic(article) : Boolean(known?.excerpt)
   const hasHero = Boolean(known?.imageUrl) && mayHaveHero
   const scroller = useRef<HTMLElement>(null)
-  useReadOnOpen(id)
+  useReadOnOpen(id, Boolean(article))
   useEffect(() => {
     rememberPlace({ view: list.view, id: list.id }, id)
   }, [list.view, list.id, id])
@@ -107,11 +108,15 @@ export function Reader({
     scroller.current?.focus({ preventScroll: true })
   }, [id])
 
-  const wait = error ? (
-    <Missing id={id} list={list} error={error} retry={() => void refetch()} />
-  ) : (
-    <Loading />
-  )
+  const { isComing, problem, again } = useComing(id)
+  const wait =
+    !error || isComing ? (
+      <Loading />
+    ) : problem ? (
+      <Problem error={problem} retry={again} />
+    ) : (
+      <Missing id={id} list={list} error={error} retry={() => void refetch()} />
+    )
   return (
     <article className="pane article">
       <Toolbar article={article} list={list} alone={alone} />

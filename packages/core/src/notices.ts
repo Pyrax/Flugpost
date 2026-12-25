@@ -1,11 +1,11 @@
 import { readConnections } from './connectors/connections.ts'
 import { excerpt as shorten } from './content/text.ts'
-import { type Context, type PushSubscription, UserError } from './context.ts'
-import { type Db, first, type Statement } from './db.ts'
+import type { Context } from './context.ts'
+import type { Db, Statement } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
 import { isQuiet } from './quiet.ts'
-import { readSettings, readValue, saveValue, writeValue } from './settings.ts'
+import { readSettings, readValue, writeValue } from './settings.ts'
 
 /**
  * held: over the maximum of the day. unsure: the AI had no clear answer. Both are listed, and nobody is told.
@@ -46,6 +46,15 @@ export const noticeStatement = (notice: NoticeInput): Statement => ({
     notice.now,
   ],
 })
+
+/**
+ * SQL for the other articles that tell the story of a notice, with spaces between them. One with a notice of its own is
+ * other news.
+ */
+export const othersOf = (notice: string) =>
+  `(SELECT group_concat(o.id, ' ') FROM articles a JOIN articles o ON o.story_id = a.story_id
+    WHERE a.id = ${notice}.article_id AND o.id <> a.id AND NOT EXISTS (SELECT 1 FROM notices x
+      WHERE x.user_id = ${notice}.user_id AND x.article_id = o.id AND x.status IN ('new', 'seen', 'held')))`
 
 /**
  * What was in a feed when this person or this device came to it is its past. The device can come later: after a sync,
@@ -187,70 +196,4 @@ export const heldSince = (context: Context): number =>
 export function leaveOutSince(context: Context): number {
   for (const hold of holdsFor(context)) hold.isAsked = true
   return heldSince(context)
-}
-
-const pushKey = 'secret:push'
-
-interface Browser extends PushSubscription {
-  /** With which it is signed in. Unknown for one that signed up for push before December 2026. */
-  session?: string
-}
-
-/** The browsers that hear of news while Flugpost is closed there. One that was signed out sees no more titles. */
-export async function readBrowsers({ db, userId, now }: Context): Promise<Browser[]> {
-  const browsers = (await readValue<Browser[]>(db, userId, pushKey)) ?? []
-  if (browsers.length === 0) return browsers
-  const rows = await db.all<{ id: string }>(
-    'SELECT id FROM sessions WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)',
-    [userId, now()],
-  )
-  const sessions = new Set(rows.map(({ id }) => id))
-  return browsers.filter(({ session }) => !session || sessions.has(session))
-}
-
-export const saveBrowsers = (context: Context, list: Browser[]) => saveValue(context, pushKey, list)
-
-/**
- * After someone signed out a browser. One whose session is not known may be the one that was meant. If it is another
- * one, it signs up again as soon as Flugpost is opened there.
- */
-export async function forgetUnknownBrowsers(context: Context): Promise<void> {
-  const browsers = await readBrowsers(context)
-  const known = browsers.filter(({ session }) => session)
-  if (known.length < browsers.length) await saveBrowsers(context, known)
-}
-
-/** Shows a notice in every browser and phone where the person allowed it, even while Flugpost is closed. */
-export async function pushOut(context: Context, id: string): Promise<void> {
-  const { db, userId, host } = context
-  const notice = await first<{
-    title: string
-    body: string
-    articleId: string | null
-    summaryId: string | null
-  }>(
-    db,
-    'SELECT title, body, article_id AS articleId, summary_id AS summaryId FROM notices WHERE user_id = ? AND id = ?',
-    [userId, id],
-  )
-  const browsers = await readBrowsers(context)
-  if (!notice || !host.sendPush || browsers.length === 0) return
-  const payload = JSON.stringify({ ...notice, body: notice.body.slice(0, 300) })
-  const gone = new Set<string>()
-  const results = await Promise.allSettled(
-    browsers.map(async ({ endpoint, keys }) => {
-      const isThere = await host.sendPush?.({ endpoint, keys }, payload)
-      if (!isThere) gone.add(endpoint)
-      return isThere
-    }),
-  )
-  if (gone.size > 0)
-    await saveBrowsers(
-      context,
-      (await readBrowsers(context)).filter(({ endpoint }) => !gone.has(endpoint)),
-    )
-  // One browser that got it is enough. Trying again would show it twice there.
-  const hasArrived = results.some((result) => result.status === 'fulfilled' && result.value)
-  if (!hasArrived && results.some(({ status }) => status === 'rejected'))
-    throw new UserError('No browser could be reached for a notification.')
 }

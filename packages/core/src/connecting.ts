@@ -5,7 +5,8 @@ import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { exchange, keepProgress } from './exchange.ts'
 import { isUntrusted, noTrust } from './http.ts'
-import { isHeldUp, isWebPage, onlineSince, signInFirst } from './online.ts'
+import { onlineSince } from './online.ts'
+import { partPush } from './phone-push.ts'
 import {
   arrive,
   isCurrent,
@@ -18,7 +19,7 @@ import {
   whoAnswers,
   writePlace,
 } from './places.ts'
-import { noServer, refusal } from './server.ts'
+import { keyIn } from './server.ts'
 import { readValue, saveValue } from './settings.ts'
 import { inTurn } from './turns.ts'
 
@@ -33,6 +34,7 @@ export async function connect(context: Context, chosen: Place): Promise<SyncStat
   const progress = await exchange({ context, place, before: { at: 0 }, isWanted: async () => true })
   const { error, signedOut, isReached } = progress
   if (error && (signedOut || !isReached)) throw new (signedOut ? SignedOutError : UserError)(error)
+  await partPush(context, place)
   await writePlace(context, place, progress)
   return syncState(context)
 }
@@ -109,11 +111,7 @@ async function keyFor(
     })
   if (response.status === 403)
     throw new UserError('This code was used already or is too old. Make a new one on the server.')
-  if (response.ok && isWebPage(response.text))
-    throw new UserError((await isHeldUp(context, url)) ? signInFirst : noServer(url))
-  const { key } = (response.ok ? JSON.parse(response.text) : {}) as { key?: string }
-  if (!key) throw refusal(response, context.now())
-  return key
+  return keyIn(context, url, response)
 }
 
 const minute = 60_000
@@ -226,6 +224,7 @@ export const finishCloud = (
       throw problem
     }
     if (typeof tokens === 'string') return tokens
+    await partPush(context, { kind, tokens })
     await writePlace(context, await arrive(context, { kind, tokens }))
     await writeOpen(context, null)
     return 'done'

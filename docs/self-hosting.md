@@ -52,6 +52,19 @@ Flugpost learns from the last articles of each feed how often and at what time o
 
 Some websites tell Flugpost about a new article within moments ([WebSub](https://www.w3.org/TR/websub/)): YouTube, Medium, Vimeo and many blogs. That needs a server that the internet can reach, with its address in `FLUGPOST_URL`. On Cloudflare it works by itself and takes up to a minute. With Tailscale, or Cloudflare Access in front, it does not work. Such a message only makes Flugpost look at the feed, and only if it is signed.
 
+### On your phone
+
+The Android app looks for news about every 30 minutes while it is closed. If it [syncs with your server](sync.md), the server can send it alerts at once, and summaries soon after they are written. That is off until you turn on “Alerts and summaries from” your server under Settings, Notifications and alerts on the phone. Quiet hours hold them back as always.
+
+Android lets no app wait for messages all the time, so a push service passes them on:
+
+- **An app such as [ntfy](https://docs.ntfy.sh/)**, if you have one. Install it before you turn this on. Flugpost finds it through [UnifiedPush](https://unifiedpush.org/users/distributors/), and Android asks when there are several. A server of your own for it needs an address with `https://`. If it is in your own network, allow it with `FLUGPOST_ALLOW_PRIVATE_NETWORK`.
+- **Google** otherwise, on phones with Google Play. You need no account with Firebase, and the app has no closed code of Google for it.
+
+The phone still looks for news itself, and tells you about whatever it finds first, such as articles of websites that refuse servers. It also still counts the new articles, for messages such as “3 new articles”. What you have already seen or read in the browser is not sent. The server and the phone each count the alerts of a day, so when they find different articles, more can come than you chose.
+
+What these services can see is written under [Privacy](privacy.md#messages-from-your-server).
+
 ## Settings
 
 All of them are optional environment variables. With Docker, write them into a file named `.env` next to `compose.yaml`, which updates never touch, and run `docker compose up -d` again:

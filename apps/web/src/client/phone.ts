@@ -6,7 +6,7 @@ import { isMail } from '@flugpost/core/mail/privacy'
 import { type Platform, setPlatform } from '../app/platform.ts'
 import { isIphone } from '../app/shell.ts'
 import { damage } from './damage.ts'
-import { ask } from './phone-native.ts'
+import { aboutOf, ask, noteOf } from './phone-native.ts'
 import { showPlayers } from './players.ts'
 
 type NoticeState = 'yes' | 'ask' | 'no'
@@ -41,8 +41,8 @@ const phone: Platform = {
       if (!isOpen) toast(t('No app on this phone can open this.'), { tone: 'error' })
     }, report),
   // Whoever tells about news in the background waits until the phone has it.
-  notify: ({ id = 'test', title, body, kind }, path = '') =>
-    ask<void>('note', { id, title, body, path, alert: kind === 'alert' }).catch(report),
+  notify: (notice, path) => ask<void>('note', noteOf(notice, path)).catch(report),
+  keepTold: (notice) => ask<boolean>('note_told', { about: aboutOf(notice) }).catch(() => false),
   noticeState: () => notices,
   async renewNoticeState() {
     notices = await ask('may_note')
@@ -104,6 +104,8 @@ const iphone: Platform = {
   // "<id>/Vault", see Folders.swift.
   nameFolder: (address) => address.slice(address.indexOf('/') + 1),
   copy: (text) => ask('copy', { text }),
+  // No server can reach it while the app is closed.
+  keepTold: undefined,
 }
 
 /** An iPhone tells its page nothing about the network, but it tells the app. */

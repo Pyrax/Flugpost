@@ -54,8 +54,16 @@ export interface Host {
   /** Asks a hub to tell this server about news of a feed. Only a server with a public address can be told. */
   askHub?(feedId: string, hub: Hub): Promise<void>
   sendMail?(to: string, mail: Mail): Promise<void>
-  /** Returns false when the browser has cancelled the subscription. */
-  sendPush?(subscription: PushSubscription, payload: string): Promise<boolean>
+  /** Returns false when the browser or the phone has cancelled the subscription, and throws when it did not arrive. */
+  sendPush?(subscription: PushSubscription, payload: string, isUrgent?: boolean): Promise<boolean>
+  /** On a phone: lets a server tell it something while the app is closed, see Push.kt in apps/desktop. */
+  push?: {
+    /** Signs up with the push service of the phone. It takes messages only from the server with this public key. */
+    start(key: string): Promise<PushAddress>
+    /** Push services give out another address now and then. */
+    current(): Promise<PushAddress | undefined>
+    stop(): Promise<void>
+  }
 }
 
 export interface Mail {
@@ -80,6 +88,11 @@ export const programLimits = {
 export interface PushSubscription {
   endpoint: string
   keys: { p256dh: string; auth: string }
+}
+
+export interface PushAddress extends PushSubscription {
+  /** Who passes the messages on, such as Google or ntfy. */
+  service: string
 }
 
 /** Whether the database takes anything new, see room.ts. */

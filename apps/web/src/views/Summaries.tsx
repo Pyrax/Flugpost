@@ -34,6 +34,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { useSingle } from '../app/platform.ts'
 import { cameBack, goBack, leadTo, navigate, pathOf } from '../app/router.ts'
+import { useComing } from '../app/told.ts'
 import { canShare, useFiles } from '../reading/actions.ts'
 import { AiText } from '../reading/Content.tsx'
 import { useSameLine } from '../reading/open.tsx'
@@ -193,6 +194,7 @@ function SummaryView({ id }: { id: string }) {
   const files = useFiles('summaryId')
   const { data: summary, error } = useData('summaries.get', { id })
   const { data: settings } = useData('settings.get')
+  const { isComing, problem, again } = useComing(id)
   const [dialog, confirm] = useConfirm()
   const scroller = useRef<HTMLDivElement>(null)
   useSameLine(() => scroller.current, undefined, Boolean(summary) && !error)
@@ -210,11 +212,11 @@ function SummaryView({ id }: { id: string }) {
       <ArrowLeft className="size-5" /> {t('Back')}
     </Button>
   )
-  if (error)
+  if (error && !isComing)
     return (
       <>
         <div className="reader-tools">{back}</div>
-        <Problem error={error} />
+        <Problem error={problem ?? error} retry={problem ? again : undefined} />
       </>
     )
   if (!summary) return <Loading />

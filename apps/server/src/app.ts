@@ -320,8 +320,11 @@ export function createApp(options: AppOptions) {
   return app
 }
 
+/** What an app on another device needs from its server. */
+const forDevices = new Set(['sync.exchange', 'sync.lock', 'accounts.me', 'push.add', 'push.remove'])
+
 /** A key works for reading and syncing, not for managing people, passwords, plugins or connections. */
 const allowedForKeys = (name: string) => {
   const access = Object.hasOwn(commands, name) ? commands[name as CommandName].access : undefined
-  return !access || ['sync.exchange', 'sync.lock', 'accounts.me'].includes(name)
+  return !access || forDevices.has(name)
 }

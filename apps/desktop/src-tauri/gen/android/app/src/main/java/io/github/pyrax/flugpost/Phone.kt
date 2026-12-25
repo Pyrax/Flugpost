@@ -36,7 +36,10 @@ class Phone(private val activity: Activity) : Plugin(activity) {
     private val kept = activity.getSharedPreferences("phone", Context.MODE_PRIVATE)
     private var askedAt = 0L
 
-    override fun load(webView: WebView) = Notes.prepare(activity)
+    override fun load(webView: WebView) {
+        Notes.prepare(activity)
+        Push.renew(activity)
+    }
 
     /** The page hears how far it is through the event "voice", see Voice.kt. */
     @Command
@@ -93,6 +96,10 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** The page tells this itself, unless the server has told it already. */
+    @Command
+    fun noteTold(invoke: Invoke) = invoke.resolveObject(Notes.isKnown(activity, invoke.getArgs()))
+
     /** "yes", "ask" while Android would still show its question, and "no" when only its settings help. */
     @Command
     fun mayNote(invoke: Invoke) = invoke.resolveObject(noteState())
@@ -131,6 +138,27 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         activity.startActivity(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName),
         )
+        invoke.resolve()
+    }
+
+    /** The answer is the address of this phone at its push service, see Push.kt. */
+    @Command
+    fun pushOn(invoke: Invoke) {
+        Push.start(MainActivity.current?.get() ?: activity, invoke.getArgs().getString("key")) { address, problem ->
+            if (address != null) invoke.resolve(address) else invoke.reject(problem)
+        }
+    }
+
+    @Command
+    fun pushState(invoke: Invoke) {
+        val address = Push.address(activity)
+        // Tauri makes an empty object of null.
+        if (address == null) invoke.resolve() else invoke.resolve(address)
+    }
+
+    @Command
+    fun pushOff(invoke: Invoke) {
+        Push.stop(activity)
         invoke.resolve()
     }
 

@@ -19,6 +19,7 @@ import { markingCommands } from './commands/marking.ts'
 import { packageCommands } from './commands/packages.ts'
 import { personalCommands } from './commands/personal.ts'
 import { pluginCommandsOf } from './commands/plugins.ts'
+import { pushCommands } from './commands/push.ts'
 import { savingCommands } from './commands/saving.ts'
 import { statisticsCommands } from './commands/statistics.ts'
 import { storageCommands } from './commands/storage.ts'
@@ -46,6 +47,7 @@ import { runForOthers } from './mail/privacy.ts'
 import { applyMutes } from './muting.ts'
 import { announceNews, holdAlerts, releaseAlerts } from './notices.ts'
 import { lookForNetwork, onlineSince } from './online.ts'
+import { renewPush } from './phone-push.ts'
 import { prune } from './prune.ts'
 import { refreshDue } from './refresh.ts'
 import { watchRoom } from './room.ts'
@@ -75,6 +77,7 @@ export const commands = {
   ...chatCommandsOf(registry),
   ...syncCommands,
   ...accountCommands,
+  ...pushCommands,
   ...storageCommands,
   ...pluginCommandsOf(registry),
   ...extraCommandsOf(registry),
@@ -175,10 +178,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 
   const syncFor = (userId: string) =>
-    once(`sync ${userId}`, () => {
-      const context = forUser(system, userId)
-      return quietly(context, 'sync', () => syncIfDue(context))
-    })
+    once(`sync ${userId}`, () => syncQuietly(forUser(system, userId)))
 
   /**
    * The first may be one that an iPhone had stopped hours ago and that breaks off now. After one that worked, the second
@@ -271,6 +271,12 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
         }),
     }),
   }
+}
+
+/** A phone also tells its server how to reach it. */
+async function syncQuietly(context: Context): Promise<void> {
+  await quietly(context, 'sync', () => syncIfDue(context))
+  if (context.host.push) await quietly(context, 'push', () => renewPush(context))
 }
 
 async function lookUp(system: System): Promise<void> {

@@ -146,7 +146,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
     const ask = async (input: Sent) => {
       const sent = { ...input, data: { ...input.data, thinker }, moment }
-      const text = read(await askServer(context, place, 'exchange', sent, wholeFile))
+      const text = read(await askServer(context, place, 'sync.exchange', sent, wholeFile))
       round.met = undefined
       const answer: Answer = check(text)
       const { wanted, more = [], names: known = [], ...state } = text as Partial<Answer>

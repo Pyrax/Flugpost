@@ -92,7 +92,7 @@ export async function takeLock(context: Context, place: Place): Promise<Lock | '
 async function lockAtServer(context: Context, place: ServerPlace): Promise<Lock | Seen> {
   const device = await deviceId(context)
   const say = async (isDone: boolean): Promise<boolean> =>
-    JSON.parse(await askServer(context, place, 'lock', { device, isDone })).isMine
+    JSON.parse(await askServer(context, place, 'sync.lock', { device, isDone })).isMine
   return (await say(false)) ? { renew: () => say(false), free: () => say(true) } : {}
 }
 

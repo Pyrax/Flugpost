@@ -1,4 +1,11 @@
-import { type DeviceAi, type DeviceState, type Host, UserError } from '@flugpost/core'
+import {
+  type DeviceAi,
+  type DeviceState,
+  type Host,
+  type Notice,
+  type PushAddress,
+  UserError,
+} from '@flugpost/core'
 import { invoke } from '@tauri-apps/api/core'
 
 /** Asks the phone for something, see Phone.kt and Phone.swift in apps/desktop. This works in the window and in the worker of the engine. */
@@ -11,12 +18,29 @@ export async function ask<T>(name: string, values: Record<string, unknown> = {})
   }
 }
 
+/** What a notice is about. Another outlet may tell the same story, and the server may have told about that one. */
+export const aboutOf = ({ articleId, summaryId, others }: Partial<Notice>): string[] =>
+  [articleId, summaryId, ...(others?.split(' ') ?? [])].filter((id) => id != null)
+
+/** What Notes.kt shows. */
+export const noteOf = (
+  { id = 'test', title, body, kind, ...rest }: Pick<Notice, 'title' | 'body'> & Partial<Notice>,
+  path = '',
+) => ({ id, title, body, path, alert: kind === 'alert', about: aboutOf(rest) })
+
 /** Files in a folder that the person chose. Its "folder" is an address that only the phone knows. */
 export const files: Host['files'] = {
   read: async (folder, path) =>
     (await ask<string | null>('read_file', { folder, path })) ?? undefined,
   write: (folder, path, content) => ask('write_file', { folder, path, content }),
   list: () => Promise.reject(new UserError('This device cannot sync with a folder.')),
+}
+
+/** Messages of the server while the app is closed, see Push.kt in apps/desktop. */
+export const push: Host['push'] = {
+  start: (key) => ask('push_on', { key }),
+  current: async () => (await ask<PushAddress | null>('push_state')) ?? undefined,
+  stop: () => ask('push_off'),
 }
 
 /** A phone may say nothing at all, for example while its AI gets an update. The engine never waits for that. */
