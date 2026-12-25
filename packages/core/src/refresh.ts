@@ -278,6 +278,14 @@ async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<numb
   return added
 }
 
+/**
+ * Whether the address that a feed moved to is gone, and not only away for a while. Its own address may show an old copy
+ * by then, or belong to someone else, and going back there is for good. Failures alone say little, because someone may
+ * check again and again, and days alone neither, because this device may have been off.
+ */
+const isGone = ({ failures, fetched_at }: FeedRow, time: number) =>
+  failures >= 5 && time - (fetched_at ?? 0) > 3 * day
+
 interface Attempt {
   isThere: boolean
   /** Whether it was asked once more. */
@@ -298,8 +306,9 @@ async function visitWebsite(
   try {
     if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
     return await askWebsite(system, desk, feed, website, answer).catch((error) => {
-      if (feed.fetch_url === feed.url || desk.resting.has(website)) throw error
-      // The address it moved to may be gone, while its own works again.
+      if (feed.fetch_url === feed.url || !isGone(feed, now()) || desk.resting.has(website))
+        throw error
+      // Its own address may work again.
       const own = { ...feed, fetch_url: feed.url, etag: null, last_modified: null, print: null }
       return askWebsite(system, desk, own, originOf(own), answer).catch(() => {
         throw error
