@@ -37,11 +37,10 @@ const isBlank = (node: Node) => (typeof node === 'string' ? !node.trim() : node.
 /** Many articles start with the photo that is already shown above the title. The words beside it stay. */
 export function withoutImage(nodes: Node[], url: string): Node[] {
   const name = pictureName(url)
+  let isIt = (image: Element) => pictureName(image.src ?? '') === name
   const isSame = (node: Node | undefined): boolean =>
     typeof node === 'object' &&
-    ((node.tag === 'img' &&
-      Boolean(node.src) &&
-      (isThumbnail(node) || pictureName(node.src ?? '') === name)) ||
+    ((node.tag === 'img' && Boolean(node.src) && isIt(node)) ||
       (['figure', 'a'].includes(node.tag) && isAlone(node.children)))
   /** The photo, and at most its caption. */
   const isAlone = (children: Node[]) =>
@@ -51,7 +50,11 @@ export function withoutImage(nodes: Node[], url: string): Node[] {
     typeof node === 'object' && node.tag === 'p'
       ? node.children.find((child) => typeof child === 'object')
       : node
-  const at = nodes.slice(0, 3).findIndex((node) => isSame(photoIn(node)))
+  let at = nodes.slice(0, 3).findIndex((node) => isSame(photoIn(node)))
+  if (at < 0) {
+    isIt = isThumbnail
+    at = nodes.slice(0, 1).findIndex((node) => isSame(photoIn(node)))
+  }
   const block = nodes[at]
   if (typeof block !== 'object') return nodes
   const words = block.children.filter((child) => child !== photoIn(block))

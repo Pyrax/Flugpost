@@ -34,6 +34,8 @@ interface Target {
   /** How often a failed item is tried before it is given up. */
   maxTries: number
   send(entry: Due): Promise<void>
+  /** Whether it asked a website for a whole article. */
+  hasAsked?(): boolean
 }
 
 type NoticeKind = 'alert' | 'news' | 'summary'
@@ -150,8 +152,14 @@ function folderTarget(context: Context, settings: Settings): Target {
   const { host } = context
   const id = `folder:${markdown.folder}`
   const log = logOf(context, id)
+  let hasAsked = false
+  const http: Context['http'] = (...request) => {
+    hasAsked = true
+    return context.http(...request)
+  }
   return {
     id,
+    hasAsked: () => hasAsked,
     parts: [
       { what: 'bookmarks', since: 0 },
       ...(markdown.summaries ? [{ what: 'summaries' as const, since: 0 }] : []),
@@ -163,7 +171,7 @@ function folderTarget(context: Context, settings: Settings): Target {
       const { files } = host
       if (!files) return
       const { file } = await (kind === 'article' ? articleItem : summaryItem)(
-        context,
+        { ...context, http },
         item,
         settings,
       )
@@ -295,9 +303,16 @@ async function deliverTo(context: Context, target: Target): Promise<void> {
     }
   }
   if (due.length > 0) context.changed('connections')
-  if (due.length < atOnce) return
-  // A folder takes all bookmarks of a year in one go, unless someone chooses another one in the meantime. A service would
-  // refuse so many, so its next ones wait for the next round.
+  if (due.length === atOnce) await goOn(context, target)
+}
+
+/**
+ * A folder takes all bookmarks of a year in one go, unless someone chooses another one in the meantime. A service would
+ * refuse so many, so its next ones wait for the next round. So do those that ask websites for whole articles: without a
+ * connection, or once a website has had enough, all others would stay teasers for good, and the next alert would wait.
+ */
+async function goOn(context: Context, target: Target): Promise<void> {
+  if (target.hasAsked?.()) return
   const settings = await readSettings(context.db, context.userId)
   if (target.id === `folder:${settings.markdown.folder}`)
     await deliverTo(context, folderTarget(context, settings))

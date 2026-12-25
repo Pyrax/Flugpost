@@ -351,7 +351,10 @@ test('writes the bookmarks of a long time into a new folder at once', async () =
   await client.call('feeds.add', { url: feed })
   const { articles } = await client.call('articles.list', { limit: 100 })
   await client.call('articles.mark', { ids: articles.map(({ id }) => id), bookmarked: true })
-  await client.call('settings.update', { markdown: { folder: 'vault' }, digests: { daily: false } })
+  await client.call('settings.update', {
+    markdown: { folder: 'vault', fullText: false },
+    digests: { daily: false },
+  })
   await engine.tick()
   expect(disk.size).toBe(45)
 })

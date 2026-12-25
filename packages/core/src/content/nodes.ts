@@ -477,13 +477,18 @@ function withCaption(children: Node[]): Node[] {
 const holdsPicture = (node: Node): boolean =>
   typeof node === 'object' && (node.tag === 'img' || node.children.some(holdsPicture))
 
+const isCount = (text: string) => {
+  const numbers = text.trim().split(/\s+/).map(Number)
+  return numbers.length > 1 && numbers.every((number, at) => number === (numbers[0] ?? 0) + at)
+}
+
 /** Beside code, some blogs have a second cell that only counts its lines. */
 function withoutLineNumbers(cells: Node[]): Node[] {
   const others = cells.filter(
     (cell) =>
       typeof cell === 'string' ||
       !cell.children.some((node) => typeof node === 'object' && node.tag === 'pre') ||
-      !/^[\s\d]+$/.test(wordsIn(cell)),
+      !isCount(wordsIn(cell)),
   )
   return others.some((cell) => typeof cell === 'object') ? others : cells
 }

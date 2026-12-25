@@ -21,6 +21,8 @@ test('shows the photo above the title only once, and keeps the words beside it',
   const tiny = '<img src="https://img.example/tiny.jpg" width="140" height="140">'
   expect(left(`${tiny}Words of a teaser.`)).toBe('<p>Words of a teaser.</p>')
   expect(left(`${tiny.replaceAll('140', '640')}Words.`)).toContain('<img')
+  // Further down, a small picture belongs to the text.
+  expect(left(`<p>One</p><p>${tiny} Two</p>`)).toContain('<img')
 })
 
 test('says below the first words of a post only what follows them', () => {

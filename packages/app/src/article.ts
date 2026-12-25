@@ -115,10 +115,11 @@ const isMedia = (url: string) => /\/\/([\w-]+\.)*(youtube\.com|youtu\.be|vimeo\.
 
 const read = (html: string, article: Article): Node[] => {
   const nodes = withoutTitle(parseContent(html, article.url), article.title)
-  return comicOf(nodes) ?? (article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes)
+  const comic = isComic(article) ? comicOf(nodes) : undefined
+  return comic ?? (article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes)
 }
-export const isComic = ({ minutes, teaser, content, url }: Article) =>
-  !minutes && comicOf(parseContent(teaser ?? content, url)) !== undefined
+export const isComic = ({ content, url }: Article) =>
+  comicOf(parseContent(content, url)) !== undefined
 const isBare = (nodes: Node[]) => countWords(toText(nodes)) < 4
 
 /** What the feed sent, or the summary in its place when that is only a title. */

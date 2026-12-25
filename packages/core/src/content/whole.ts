@@ -43,6 +43,9 @@ export function withoutTitle(nodes: Node[], title: string): Node[] {
 
 const silent = new Set<Element['tag']>(['figure', 'img', 'video', 'audio', 'embed', 'hr', 'table'])
 const isSilent = (node: Node) => typeof node !== 'string' && silent.has(node.tag)
+/** Whether a picture, a player or a table is in it. */
+const showsMore = (node: Node): boolean =>
+  typeof node !== 'string' && (silent.has(node.tag) || node.children.some(showsMore))
 
 const players = new Set<Element['tag']>(['video', 'audio', 'embed'])
 const playersIn = (nodes: Node[]): Element[] =>
@@ -106,7 +109,10 @@ export function continueTeaser(
   const above = first > 0 ? whole.slice(0, first) : []
   const { lead, text } = withoutLead(first > 0 ? whole.slice(first) : whole, known)
   // Below a picture, it can be the caption.
-  const kept = above.length > 0 ? lead : lead.filter((node) => /[.!?…。]\W*$/u.test(toText([node])))
+  const kept =
+    above.length > 0
+      ? lead
+      : lead.filter((node) => showsMore(node) || /[.!?…。]\W*$/u.test(toText([node])))
 
   let same = 0
   let count = 0

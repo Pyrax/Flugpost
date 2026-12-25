@@ -6,6 +6,7 @@ import { htmlToText } from '../src/content/text.ts'
 import { continueTeaser, shownText } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
+import { teaserFrom } from '../src/feed/teaser.ts'
 import { diffWords, fromMarkdown, parseContent, toMarkdown, toText } from '../src/index.ts'
 import { compilePattern } from '../src/pattern.ts'
 import { fileName, frontMatter } from '../src/saving.ts'
@@ -342,6 +343,19 @@ test('shows a corrected teaser above the old text, also when both begin alike', 
   expect(shown(wall('nobody'), true)).toBe(article.content)
 })
 
+test('keeps a picture that a website shows above the first line of an article', () => {
+  const read = (html: string) => parseContent(html, 'https://a.example/')
+  const line = '<p>The harbour of the town was closed on Tuesday after a storm.</p>'
+  const picture = '<img src="https://a.example/1.jpg">'
+  const { start, rest } = continueTeaser(
+    read(line),
+    read(`<p>Berlin, 24 December</p><p>${picture}</p>${line}<p>It opens again soon.</p>`),
+  )
+  const all = toHtml([...start, ...rest])
+  expect(all).toContain(picture)
+  expect(all).not.toContain('Berlin')
+})
+
 test('keeps the player of a feed, and shows its table once', () => {
   const read = (html: string) => parseContent(html, 'https://a.example/')
   const join = (teaser: string, whole: string) => {
@@ -616,4 +630,32 @@ test('keeps the names of places to which a link in the same article leads', () =
   expect(JSON.stringify(nodes).match(/"goal":"[^"]+"/g)).toEqual(
     ['fn:1', 'ref:1', 'gone', 'note-2', 'über'].map((goal) => `"goal":"${goal}"`),
   )
+})
+
+test('begins a teaser with the first words of the article, also when they look like those of a program', () => {
+  const read = (html: string) => teaserFrom(parseContent(html))
+  for (const start of [
+    'The post office on Main Street first appeared on maps in 1884. It has been closed since the war ended in the south.',
+    'Continue reading aloud to children after they learn to read, teachers say.',
+    'Mehr lesen, weniger scrollen: So klappt der Vorsatz im neuen Jahr.',
+  ])
+    expect(read(`<p>${start}</p><p>More.</p>`)).toMatch(start)
+  expect(read('<p>I made soup.</p><p>The post Soup appeared first on Alpha.</p>')).toBe(
+    'I made soup.',
+  )
+  expect(read('<p>Der Präsident der<br>Bundesrepublik sprach.</p>')).toBe(
+    'Der Präsident der Bundesrepublik sprach.',
+  )
+  // Newsletters hold all of their text in a table.
+  const letter = `<table><tr><td>The council voted. ${'It took a while. '.repeat(70)}</td></tr></table>`
+  expect(read(`${letter}<p>Settings</p>`)).toMatch('The council voted.')
+})
+
+test('keeps numbers in tables that do not count the lines of code', () => {
+  const read = (html: string) => toHtml(parseContent(html))
+  const cells = (first: string) =>
+    read(`<table><tr><td><pre>${first}</pre></td><td><pre>let a = 1</pre></td></tr></table>`)
+  expect(cells('404')).toContain('404')
+  expect(cells('5\n1 2 3')).toContain('1 2 3')
+  expect(cells('7\n8\n9')).not.toContain('8')
 })
