@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { readDecisions } from '../src/ai/decide.ts'
 import { readCalls } from '../src/ai/program.ts'
 import { type Host, UserError } from '../src/index.ts'
-import { fakeAi, type Item, rss, setup } from './setup.ts'
+import { fakeAi, type Item, rss, setup, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 
@@ -913,4 +913,28 @@ test('what one person had rewritten never reaches others who share the AI', asyn
   await vera.call('feeds.add', { url: feed })
   await engine.tick()
   expect((await vera.call('articles.list', {})).articles[0]?.title).toBe('Said plainly')
+})
+
+test('a story that many outlets reported weeks ago is in the summary of a busy month', async () => {
+  const outlets = ['alpha', 'beta', 'gamma'].map((name) => `https://${name}.example/feed`)
+  const story = [{ title: 'Parliament votes for the new government', age: 15 * 24 }]
+  const { client, engine } = await setup(
+    Object.fromEntries(outlets.map((url) => [url, rss(url.slice(8, 13), story)])),
+  )
+  for (const url of outlets) await client.call('feeds.add', { url })
+  const { db } = engine.system
+  await db.run("UPDATE articles SET story_id = 'votes'")
+  await db.run(
+    `WITH RECURSIVE n (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < 2000)
+      INSERT INTO articles (id, feed_id, guid, title, excerpt, content, published_at, fetched_at, story_id)
+      SELECT 'a' || n, (SELECT id FROM feeds), n, 'Report ' || n, '', '', ? - n, ?, 'a' || n FROM n`,
+    [start, start],
+  )
+  const { content, articles, sources } = await client.call('summaries.create', { period: 'month' })
+  expect(articles).toBe(2003)
+  expect(content).toMatch(
+    /several outlets\s+- Parliament votes for the new government \[1\]\[2\]\[3\]/,
+  )
+  // Of equal ones, the newest.
+  expect(sources[3]?.title).toBe('Report 1')
 })
