@@ -62,7 +62,7 @@ function Talk({ page }: { page?: boolean }) {
     if (!question || isBusy) return
     if (value === text) draft.set('')
     // The keyboard of a phone would cover the answer.
-    if (isTouch() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    if (isTouch()) field.current?.blur()
     // What was typed in the meantime stays below it.
     if (!(await send(question)))
       draft.set((now) => (now.trim() ? `${question}\n\n${now}` : question))
