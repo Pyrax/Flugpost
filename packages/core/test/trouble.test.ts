@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test, vi } from 'vitest'
-import { type Db, UserError, type Value } from '../src/index.ts'
+import { createEngine, type Db, UserError, type Value } from '../src/index.ts'
 import { placeKey, stateKey } from '../src/places.ts'
 import { rescue } from '../src/rescue.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
@@ -133,6 +133,8 @@ test('tells an app when its server on Cloudflare goes on, and does not ask it ev
       pass(10)
       await engine.tick()
     }
+    // The app was closed and opened again.
+    await (await createEngine(engine.system)).tick()
     expect(asked).toBe(1)
   }
   // It may have been another problem of the server.
