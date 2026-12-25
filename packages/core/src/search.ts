@@ -128,7 +128,8 @@ function termSql(
   a: string,
   m: string,
 ): string {
-  const part = text.replace(/[\\%_]/g, '\\$&')
+  // For the index, an apostrophe or a hyphen is like a space, however it is written.
+  const part = text.replace(/[\\%_]/g, '\\$&').replace(/['‘’´`\u2010\u2011-]/g, '_')
   const words = text.match(/[\p{L}\p{N}]+/gu) ?? []
   const phrase = `"${words.join(' ')}"${isUnfinished ? '*' : ''}`
   // The index knows only letters and digits, so C++, C# and emoji are looked up in the text itself.

@@ -866,6 +866,8 @@ test('a mute rule finds each way to write its words in articles that are already
     'アップルのAI戦略',
     'Bundesliga begins',
     'Müller resigns',
+    'Let’s Dance tonight',
+    'The Corona\u2011Virus returns',
   ]
   const { client } = await setup({
     // With an invisible hyphen in a long word, and the accent as a sign of its own.
@@ -900,6 +902,8 @@ test('a mute rule finds each way to write its words in articles that are already
     expect((await client.call('articles.list', { query: word })).articles).toHaveLength(1)
   }
   expect(await find('Müller')).toEqual(['Müller resigns'])
+  expect(await find("Let's Dance")).toEqual(['Let’s Dance tonight'])
+  expect(await find('Corona-Virus')).toEqual(['The Corona\u2011Virus returns'])
 })
 
 test('never hides or removes what someone keeps, and keeps unread articles for a year', async () => {

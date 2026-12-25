@@ -101,8 +101,8 @@ async function* hiddenOnes(
   )
 }
 
-/** What LIKE does not find in both cases, or what has a meaning there. */
-const unsure = new RegExp(`[^ -~${dense}]`, 'gu')
+/** What LIKE does not find in both cases, what has a meaning there, and the signs that outlets write in several ways. */
+const unsure = new RegExp(`['\`-]|[^ -~${dense}]`, 'gu')
 
 /** A plural also finds the singular, and what follows the word is left open. */
 const wordOf = (term: string) =>

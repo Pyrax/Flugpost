@@ -87,9 +87,11 @@ function matcher(term: string): Pattern {
     const custom = customPattern(term)
     const start = hasDense(term[0] ?? '') ? '' : `(?<!${letter})`
     const end = hasDense(term.at(-1) ?? '') ? '' : `(?!${letter})`
-    const literal = formsOf(
-      term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'),
-    ).join('|')
+    const literal = formsOf(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'))
+      .join('|')
+      // Outlets write apostrophes and hyphens in other ways than a keyboard.
+      .replace(/['‘’´`]/g, "['‘’´`]")
+      .replace(/[-\u2010\u2011]/g, '[-\\u2010\\u2011]')
     pattern = (custom && compilePattern(custom)) || new RegExp(`${start}(?:${literal})${end}`, 'iu')
     if (cache.size > 500) cache.clear()
     cache.set(term, pattern)
