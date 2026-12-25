@@ -1,106 +1,13 @@
 import { escapeSigns } from '../content/markdown.ts'
 import { type Context, UserError } from '../context.ts'
-import { asText, escapeMarkup, withoutHeadings } from './formats.ts'
-import { answerOf, ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
+import { asText, escapeMarkup, outsideCode, withoutHeadings } from './formats.ts'
+import { notion } from './notion.ts'
+import { isSame, uuidOf } from './repeats.ts'
+import { answerOf, ask, at, basic, bearer, formOf, pick, request } from './request.ts'
 import { asMarkdown, cut, cutBytes, sizeOf, toHtml } from './texts.ts'
-import { type Item, inGroup, key } from './types.ts'
+import { type Item, inGroup, key, type Values } from './types.ts'
 
 const url = { id: 'url', label: 'Address' }
-
-const notion = (key = '') => ({ ...bearer(key), 'Notion-Version': '2026-03-11' })
-
-type NotionColumns = Partial<
-  Record<'title' | 'url' | 'date' | 'multi_select' | 'rich_text', string>
->
-
-/** What the columns are often called. Without such a name the first one of its kind is taken. */
-const usualNames: Record<string, RegExp> = {
-  url: /url|link|address/i,
-  date: /publish|date|datum/i,
-  multi_select: /tag|topic|label|thema/i,
-  rich_text: /source|outlet|site|publisher|quelle/i,
-}
-
-/** When the address belongs to a database: its table, and a column for everything that Flugpost can fill in. */
-async function notionTable(
-  context: Context,
-  key: string | undefined,
-  id: string,
-): Promise<{ source: string; columns: NotionColumns }> {
-  const read = (path: string) =>
-    ask(context, `https://api.notion.com/v1/${path}`, { headers: notion(key) })
-  const database = await read(`databases/${id}`)
-  if (database.status === 401) throw refusal(database.url, database)
-  const [table] = database.ok
-    ? (parsed<{ data_sources?: { id: string }[] }>(database).data_sources ?? [])
-    : []
-  if (!table) return { source: '', columns: {} }
-  const answer = await read(`data_sources/${table.id}`)
-  if (!answer.ok) throw refusal(answer.url, answer)
-  const { properties = {} } = parsed<{ properties?: Record<string, { type: string }> }>(answer)
-  const columns: Record<string, string> = {}
-  for (const [name, { type }] of Object.entries(properties)) {
-    const isUsual = usualNames[type]?.test(name)
-    const isTaken = columns[type] !== undefined && usualNames[type]?.test(columns[type])
-    // A text could be for anything, such as notes of the person.
-    if (isUsual ? !isTaken : type !== 'rich_text')
-      columns[type] = isUsual ? name : (columns[type] ?? name)
-  }
-  return { source: table.id, columns }
-}
-
-function notionValues(columns: NotionColumns, item: Item): Record<string, unknown> {
-  const text = (content: string) => [{ text: { content: cut(content, 2000) } }]
-  const values: [string | undefined, unknown][] = [
-    [columns.title ?? 'title', { title: text(item.title) }],
-    [item.url ? columns.url : undefined, { url: item.url }],
-    [
-      item.publishedAt ? columns.date : undefined,
-      { date: { start: new Date(item.publishedAt ?? 0).toISOString() } },
-    ],
-    // A comma would split a tag in two there.
-    [
-      columns.multi_select,
-      { multi_select: item.tags.map((tag) => ({ name: cut(tag.replace(/,/g, ' '), 100) })) },
-    ],
-    [columns.rich_text, { rich_text: text(item.outlet ?? '') }],
-  ]
-  return Object.fromEntries(values.filter(([name]) => name))
-}
-
-/** Notion only shows a picture that stands on its own, so one inside a text moves in front of it. */
-const withOwnImages = (markdown: string) =>
-  outsideCode(markdown, (part) => part.split('\n\n').flatMap(imagesFirst).join('\n\n'))
-
-function imagesFirst(block: string): string | string[] {
-  const images: string[] = []
-  const rest = block.replace(
-    /\\.|(`+)[\s\S]*?\1|!\[(?:\\.|[^\]\\])*\]\((?:<[^>]*>|[^\s)]*)\)/g,
-    (found) => {
-      if (!found.startsWith('!')) return found
-      images.push(found)
-      return ''
-    },
-  )
-  if (images.length === 0) return block
-  const text = rest
-    // Nothing is left of a link that was only around a picture.
-    .replace(/\[\s*\]\((?:<[^>]*>|[^\s)]*)\)/g, '')
-    // The text below a picture in a list moves up to the sign of its entry.
-    .replace(/^([ \t]*(?:-|\d+\.))[ \t]*(?:\n[ \t]*)+\n[ \t]+(?=\S)/gm, '$1 ')
-    // Nothing is left of an entry or a heading that was only a picture.
-    .replace(/^(?:#{1,6}|([ \t]*)(?:-|\d+\.))[ \t]*(?:\n(?!\1[ \t]+\S)|(?![\s\S]))/gm, '')
-    .trim()
-  return text ? [...images, text] : images
-}
-
-/** Changes a text but leaves blocks of code in it as they are. */
-const outsideCode = (markdown: string, change: (part: string) => string) =>
-  markdown
-    .split(/(^`{3,}[\s\S]*?^`{3,}$)/m)
-    // Every second part is code.
-    .map((part, index) => (index % 2 ? part : change(part)))
-    .join('')
 
 /** In Logseq a heading or a minus sign begins a new block, and one block shows no more than that. */
 const inOneBlock = (markdown: string) =>
@@ -119,44 +26,43 @@ const withoutFormulas = (markdown: string) =>
 const siteOf = (url = '') =>
   url.replace(/([^/])\/(wp-(admin|json|login\.php)(?![\w-]).*)?([?#].*)?$/, '$1')
 
+/** Every page in a space of Confluence needs a title of its own. */
+const datedTitle = (
+  { title, publishedAt }: Pick<Item, 'title' | 'publishedAt'>,
+  { now }: Context,
+  length = 10,
+) => {
+  const when = new Date(publishedAt || now()).toISOString().replace('T', ' ')
+  return `${cut(title, 230)} (${when.slice(0, length)})`
+}
+
+const siyuanPath = (title: string) => `/Flugpost/${title.replaceAll('/', ' ')}`
+
+/** The address of any page of Nextcloud is enough. */
+const notesAt = (url = '') => {
+  const server = url
+    .replace(/[?#].*$/, '')
+    .replace(/([^/])\/(index\.php|remote\.php|apps|login|settings|f|s)(\/.*)?$/, '$1')
+  return at(server, '/index.php/apps/notes/api/v1/notes')
+}
+
+/** Every page of Memos answers with success, also to things that are sent there. It never lives below a path. */
+async function memosOf(context: Context, { url = '', key }: Values): Promise<string> {
+  const { origin } = new URL(at(url, ''))
+  // Version 26.10 moved everything from /api/v1 to /api. Older ones only know the first.
+  const { status } = await ask(context, `${origin}/api/v1/memos?pageSize=1`, {
+    headers: bearer(key),
+  })
+  return `${origin}${status === 404 || status === 410 ? '/api/memos' : '/api/v1/memos'}`
+}
+
+/** Eight signs without 0, 1 and O, which look too much alike. */
+const zoteroKey = (delivery: string) =>
+  delivery.slice(0, 8).toUpperCase().replaceAll('0', 'G').replaceAll('1', 'H')
+
 /** Places for the text itself. */
 export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summaries: true } }, [
-  {
-    id: 'notion',
-    name: 'Notion',
-    help: 'Create an internal connection on this page and copy its API token under Configuration. Then open a page or a database in Notion and add the connection in the menu ••• under Connections. In a database, links, dates and tags go into their columns.',
-    link: 'https://app.notion.com/developers/connections',
-    fields: [
-      { ...key, label: 'API token' },
-      {
-        id: 'page',
-        label: 'Address of the page or database',
-        placeholder: 'https://www.notion.so/…',
-      },
-    ],
-    async prepare(context, values) {
-      // The id is the last part of the address: 32 digits, with or without hyphens.
-      const id = values.page
-        ?.replace(/[?#].*$/, '')
-        .match(/[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}$/i)
-      if (!id) throw new UserError('This is not the address of a page in Notion.')
-      const { source, columns } = await notionTable(context, values.key, id[0])
-      return { ...values, page: id[0], source, columns: JSON.stringify(columns) }
-    },
-    async send(context, { key, page, source, columns = '{}' }, item) {
-      await request(context, 'https://api.notion.com/v1/pages', {
-        headers: notion(key),
-        json: {
-          parent: source
-            ? { type: 'data_source_id', data_source_id: source }
-            : { type: 'page_id', page_id: page },
-          properties: notionValues(JSON.parse(columns), item),
-          markdown: withOwnImages(asMarkdown(item)),
-          markdown_version: 'v2',
-        },
-      })
-    },
-  },
+  notion,
   {
     id: 'joplin',
     name: 'Joplin',
@@ -167,11 +73,18 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
     ],
     async send(context, { url = '', key = '' }, item) {
       await request(context, at(url, `/notes?token=${encodeURIComponent(key)}`), {
-        json: { title: item.title, body: asMarkdown(item), source_url: item.url ?? '' },
+        json: {
+          id: item.delivery,
+          title: item.title,
+          body: asMarkdown(item),
+          source_url: item.url ?? '',
+        },
         // Joplin loads every picture of a note before it answers.
         timeout: 120_000,
       })
     },
+    find: (context, { url = '', key = '' }, item) =>
+      request(context, at(url, `/notes/${item.delivery}?token=${encodeURIComponent(key)}`)),
   },
   {
     id: 'logseq',
@@ -192,6 +105,14 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
           ],
         },
       })
+    },
+    async find(context, { url = '', key }, item) {
+      type Block = { content?: string; title?: string }
+      const blocks = await answerOf<Block[] | null>(context, at(url, '/api'), {
+        headers: bearer(key),
+        json: { method: 'logseq.Editor.getPageBlocksTree', args: ['Flugpost'] },
+      })
+      return blocks?.some(({ content, title = content }) => isSame(item, { title, text: title }))
     },
   },
   {
@@ -226,8 +147,7 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
     },
     async send(context, { url = '', user, key, space, spaceId }, item) {
       const body = { representation: 'storage', value: toHtml(item) }
-      const create = (when: string) => {
-        const title = `${cut(item.title, 230)} (${when})`
+      const create = (title: string) => {
         return user
           ? request(context, at(url, '/wiki/api/v2/pages'), {
               headers: basic(user, key),
@@ -239,13 +159,27 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
               json: { type: 'page', title, space: { key: space }, body: { storage: body } },
             })
       }
-      const isoTime = (time: number) => new Date(time).toISOString().replace('T', ' ')
       // Every title may exist only once in a space, so a second one on the same day gets the time as well.
-      await create(isoTime(item.publishedAt || context.now()).slice(0, 10)).catch(
-        (error: Error) => {
-          if (!error.message.includes('error 400')) throw error
-          return create(isoTime(context.now()).slice(0, 19))
-        },
+      await create(datedTitle(item, context)).catch((error: Error) => {
+        if (!error.message.includes('error 400')) throw error
+        return create(datedTitle({ title: item.title }, context, 19))
+      })
+    },
+    async find(context, { url = '', user, key, space, spaceId = '' }, item) {
+      interface Page {
+        createdAt?: string
+        history?: { createdDate: string }
+        body: { storage: { value: string } }
+      }
+      const title = datedTitle(item, context)
+      const path = user
+        ? `/wiki/api/v2/pages?${formOf({ 'space-id': spaceId, title, 'body-format': 'storage' })}`
+        : `/rest/api/content?${formOf({ spaceKey: space, title, expand: 'body.storage,history' })}`
+      const { results } = await answerOf<{ results: Page[] }>(context, at(url, path), {
+        headers: user ? basic(user, key) : bearer(key),
+      })
+      return results.some(({ createdAt, history, body }) =>
+        isSame(item, { title, text: body.storage.value, time: createdAt ?? history?.createdDate }),
       )
     },
   },
@@ -276,6 +210,7 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
       await request(context, at(url, '/api/documents.create'), {
         headers: bearer(key),
         json: {
+          id: uuidOf(item.delivery),
           collectionId,
           title: cut(item.title, 95),
           text: asMarkdown(item),
@@ -283,6 +218,11 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
         },
       })
     },
+    find: (context, { url = '', key }, item) =>
+      request(context, at(url, '/api/documents.info'), {
+        headers: bearer(key),
+        json: { id: uuidOf(item.delivery) },
+      }),
   },
   {
     id: 'bookstack',
@@ -311,6 +251,25 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
         json: { book_id: Number(bookId), name: cut(item.title, 250), markdown: asMarkdown(item) },
       })
     },
+    async find(context, { url = '', id, key, bookId }, item) {
+      type Page = { name: string; markdown?: string; html?: string; created_at: string }
+      const headers = { Authorization: `Token ${id}:${key}` }
+      const newest = formOf({
+        'filter[name]': cut(item.title, 250),
+        'filter[book_id]': bookId,
+        sort: '-id',
+        count: '1',
+      })
+      const { data } = await answerOf<{ data: { id: number }[] }>(
+        context,
+        at(url, `/api/pages?${newest}`),
+        { headers },
+      )
+      if (!data[0]) return
+      const page = await answerOf<Page>(context, at(url, `/api/pages/${data[0].id}`), { headers })
+      const { name: title, markdown, html, created_at: time } = page
+      return isSame(item, { title, text: markdown || html, time })
+    },
   },
   {
     id: 'trilium',
@@ -326,7 +285,15 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
       const server = url.replace(/(\/etapi)?\/*([?#].*)?$/, '')
       await request(context, at(server, '/etapi/create-note'), {
         headers: { Authorization: key },
-        json: { parentNoteId: parent, title: item.title, type: 'text', content: toHtml(item) },
+        json: {
+          noteId: item.delivery,
+          parentNoteId: parent,
+          title: item.title,
+          type: 'text',
+          content: toHtml(item),
+        },
+        // It has a note with this id, so an earlier try arrived.
+        expects: 409,
       })
     },
   },
@@ -359,11 +326,28 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
         headers: { Authorization: `Token ${key}` },
         json: {
           notebook: notebookId,
-          path: `/Flugpost/${item.title.replaceAll('/', ' ')}`,
+          path: siyuanPath(item.title),
           markdown: withoutFormulas(asMarkdown(item)),
         },
       })
       if (code) throw new UserError(`SiYuan did not take this: ${msg || `error ${code}`}`)
+    },
+    async find(context, { url = '', key, notebookId }, item) {
+      const read = <T>(path: string, json: unknown) =>
+        answerOf<{ data?: T }>(context, at(url, path), {
+          headers: { Authorization: `Token ${key}` },
+          json,
+        })
+      const path = siyuanPath(item.title)
+      const { data: ids } = await read<string[]>('/api/filetree/getIDsByHPath', {
+        notebook: notebookId,
+        path,
+      })
+      // Every id begins with the time.
+      const id = ids?.sort().at(-1)
+      if (!id) return
+      const { data } = await read<{ content: string }>('/api/export/exportMdContent', { id })
+      return isSame(item, { title: item.title, text: data?.content })
     },
   },
   {
@@ -395,6 +379,23 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
           'The website sent one of its pages and saved no draft. Check the address.',
         )
     },
+    async find(context, { url = '', user, key, api = '/wp-json' }, item) {
+      type Post = { title: { raw: string }; content: { raw: string }; modified_gmt: string }
+      // Someone may have published it in the meantime.
+      const query = formOf({
+        context: 'edit',
+        status: 'draft,pending,publish,future,private',
+        per_page: '20',
+        _fields: 'title,content,modified_gmt',
+      })
+      const newest = `${api}/wp/v2/posts${api.includes('?') ? '&' : '?'}${query}`
+      const posts = await answerOf<Post[]>(context, at(siteOf(url), newest), {
+        headers: basic(user, key),
+      })
+      return posts.some(({ title, content, modified_gmt: time }) =>
+        isSame(item, { title: title.raw, text: content.raw, time: `${time}Z` }),
+      )
+    },
   },
   {
     id: 'buttondown',
@@ -414,6 +415,16 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
         },
       })
     },
+    async find(context, { key }, item) {
+      type Email = { subject: string; body: string; creation_date: string }
+      const newest = 'https://api.buttondown.com/v1/emails?status=draft&ordering=-creation_date'
+      const { results } = await answerOf<{ results: Email[] }>(context, newest, {
+        headers: { Authorization: `Token ${key}` },
+      })
+      return results.some(({ subject: title, body: text, creation_date: time }) =>
+        isSame(item, { title, text, time }),
+      )
+    },
   },
   {
     id: 'nextcloud',
@@ -424,12 +435,8 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
       { id: 'user', label: 'User name' },
       { id: 'password', label: 'App password', secret: true },
     ],
-    async send(context, { url = '', user, password }, item) {
-      // The address of any page of Nextcloud is enough.
-      const server = url
-        .replace(/[?#].*$/, '')
-        .replace(/([^/])\/(index\.php|remote\.php|apps|login|settings|f|s)(\/.*)?$/, '$1')
-      await request(context, at(server, '/index.php/apps/notes/api/v1/notes'), {
+    async send(context, { url, user, password }, item) {
+      await request(context, notesAt(url), {
         headers: basic(user, password),
         json: {
           // The title becomes the name of a file there, and those are limited in bytes.
@@ -439,27 +446,35 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
         },
       })
     },
+    async find(context, { url, user, password }, item) {
+      // Of notes that nobody changed since then, only the id comes back. An item is tried for two weeks.
+      const since = Math.floor(context.now() / 1000) - 15 * 86_400
+      const notes = await answerOf<{ content?: string; modified: number }[]>(
+        context,
+        `${notesAt(url)}?category=Flugpost&pruneBefore=${since}`,
+        { headers: basic(user, password) },
+      )
+      return notes.some(
+        ({ content, modified }) =>
+          content && isSame(item, { title: content, text: content, time: modified * 1000 }),
+      )
+    },
   },
   {
     id: 'memos',
     name: 'Memos',
     help: 'Create an access token in Memos under Settings, Access Tokens. Older versions have it under Settings, My Account.',
     fields: [{ ...url, placeholder: 'https://memos.example.org' }, key],
-    async send(context, { url = '', key }, item) {
+    async send(context, values, item) {
       // Some feeds put a whole list of words into one tag.
       const tags = cutBytes(
         item.tags.map((tag) => `#${tag.trim().replace(/[\s,]+/g, '-')}`).join(' '),
         2000,
       )
       const text = `# ${escapeSigns(item.title)}\n\n${asMarkdown(item)}`
-      // Every page of Memos answers with success, also to things that are sent there. It never lives below a path.
-      const { origin } = new URL(at(url, ''))
-      const headers = bearer(key)
-      // Version 26.10 moved everything from /api/v1 to /api. Older ones only know the first.
-      const { status } = await ask(context, `${origin}/api/v1/memos?pageSize=1`, { headers })
-      const path = status === 404 || status === 410 ? '/api/memos' : '/api/v1/memos'
-      await answerOf(context, `${origin}${path}`, {
-        headers,
+      // Some older versions choose an id themselves.
+      await answerOf(context, `${await memosOf(context, values)}?memoId=${item.delivery}`, {
+        headers: bearer(values.key),
         json: {
           // Memos takes 8 KB unless its administrator allows more. The link to the whole article comes first.
           content: `${cutBytes(text, 7800 - sizeOf(tags))}\n\n${tags}`,
@@ -467,6 +482,10 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
         },
       })
     },
+    find: async (context, values, item) =>
+      answerOf(context, `${await memosOf(context, values)}/${item.delivery}`, {
+        headers: bearer(values.key),
+      }),
   },
   {
     id: 'zotero',
@@ -476,12 +495,15 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
     fields: [{ id: 'user', label: 'User ID', placeholder: '1234567' }, key],
     suggests: { bookmarks: true },
     async send(context, { user = '', key = '' }, item) {
-      type Answer = { failed?: Record<string, { message?: string }> }
+      type Answer = { failed?: Record<string, { code?: number; message?: string }> }
       const address = `https://api.zotero.org/users/${user.trim()}/items`
       const { failed } = await answerOf<Answer>(context, address, {
         headers: { 'Zotero-API-Key': key, 'Zotero-API-Version': '3' },
         json: [
           {
+            // Zotero refuses version 0 of something that it has already, and says so with 412.
+            key: zoteroKey(item.delivery),
+            version: 0,
             itemType: 'webpage',
             title: item.title,
             url: item.url ?? '',
@@ -498,7 +520,8 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
         ],
       })
       const [problem] = Object.values(failed ?? {})
-      if (problem) throw new UserError(`Zotero refused this: ${problem.message ?? 'unknown'}.`)
+      if (problem && problem.code !== 412)
+        throw new UserError(`Zotero refused this: ${problem.message ?? 'unknown'}.`)
     },
   },
 ])

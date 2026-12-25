@@ -340,6 +340,8 @@ test('shows the assistant every service that can be connected, and says when the
   const { client, replies, bodies, ask } = await withAssistant(['Alpha'])
   const heard = () => bodies.at(-1).messages.at(-1).content as string
   const { connectors } = await client.call('connections.catalog', {})
+  // It goes to another thread, where no function can go.
+  expect(structuredClone(connectors)).toHaveLength(connectors.length)
   replies.push([['connections.catalog', {}]], 'All of these.')
   await ask()
   const known = (JSON.parse(heard()) as { name: string }[]).map(({ name }) => name)

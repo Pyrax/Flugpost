@@ -52,9 +52,17 @@ export interface Host {
   openMail?(server: { host: string; port: number }): Promise<Wire>
   /** Asks a hub to tell this server about news of a feed. Only a server with a public address can be told. */
   askHub?(feedId: string, hub: Hub): Promise<void>
-  sendMail?(to: string, mail: { subject: string; text: string; html: string }): Promise<void>
+  sendMail?(to: string, mail: Mail): Promise<void>
   /** Returns false when the browser has cancelled the subscription. */
   sendPush?(subscription: PushSubscription, payload: string): Promise<boolean>
+}
+
+export interface Mail {
+  /** Becomes the Message-ID. Many mailboxes show what comes twice with the same one only once. */
+  id: string
+  subject: string
+  text: string
+  html: string
 }
 
 /** Limits that these programs take from the environment and not as options. */

@@ -65,6 +65,8 @@ export const push = inGroup({ group: 'push', suggests: { alerts: true } }, [
           message: shortOf(item, 1200),
           click: linkOf(item, context),
           priority: item.kind === 'alert' ? 4 : 3,
+          // A phone shows the last message with the same one, and not both.
+          sequence_id: item.delivery,
         },
       })
     },
@@ -111,6 +113,7 @@ export const push = inGroup({ group: 'push', suggests: { alerts: true } }, [
           title,
           body: shortOf(item, 1000),
           url: url ?? undefined,
+          guid: item.delivery,
         },
       })
     },
@@ -137,6 +140,7 @@ export const push = inGroup({ group: 'push', suggests: { alerts: true } }, [
           body: shortOf(item, 1000),
           url: linkOf(item, context),
           group: 'Flugpost',
+          id: item.delivery,
           level: item.kind === 'alert' ? 'timeSensitive' : 'active',
         },
       }).catch((error: Error) => {
@@ -206,7 +210,11 @@ export const push = inGroup({ group: 'push', suggests: { alerts: true } }, [
         json: {
           title: item.title,
           message: shortOf(item, 1000),
-          data: { url: linkOf(item, context), clickAction: linkOf(item, context) },
+          data: {
+            url: linkOf(item, context),
+            clickAction: linkOf(item, context),
+            tag: item.delivery,
+          },
         },
       }).catch(async (error: Error) => {
         // One phone of several is away. The others have the message, and another try would ring them again.

@@ -1,6 +1,7 @@
 import { automation } from './automation.ts'
 import { chats } from './chats.ts'
 import { files } from './files.ts'
+import { issues } from './issues.ts'
 import { later } from './later.ts'
 import { notes } from './notes.ts'
 import { push } from './push.ts'
@@ -18,6 +19,7 @@ export const connectors: Connector[] = [
   ...notes,
   ...tables,
   ...work,
+  ...issues,
   ...security,
   ...social,
   ...automation,
