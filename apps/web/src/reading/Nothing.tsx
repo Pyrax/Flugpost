@@ -2,15 +2,29 @@ import { useData } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { onlyUnread, searchExamples, useEmptyReason, useSearchHint } from '@flugpost/app/lists'
+import { ruleAbout } from '@flugpost/app/rule-about'
+import { swipes } from '@flugpost/app/swipes'
+import { Suspense } from 'react'
+import { LeftFeed } from '../app/parts.tsx'
 import { isTouch } from '../app/platform.ts'
 import { isIncoming, navigate, pathOf, type Route } from '../app/router.ts'
 import { Button, Empty } from '../ui/index.tsx'
 import { Broken, Fetching } from './trouble.tsx'
 
+/** The settings say what swiping to each side does. */
+function howToBookmark() {
+  const { left, right } = swipes.get()
+  if (!isTouch()) return 'Press s or the bookmark button in an article.'
+  if (left === 'bookmark')
+    return 'Swipe an article to the left, or tap the bookmark while you read.'
+  if (right === 'bookmark')
+    return 'Swipe an article to the right, or tap the bookmark while you read.'
+  return 'Tap the bookmark while you read.'
+}
+
 /** Says why a list is empty, and what to do about it. */
 export function NothingHere({ route }: { route: Route }) {
-  const { isWaiting, isEmptyFolder, broken } = useEmptyReason(route)
-  const hint = useSearchHint(route.view === 'search' ? route.id : undefined)
+  const { isWaiting, isEmptyFolder, isLeft, broken } = useEmptyReason(route)
   const isFiltered = onlyUnread.use()
   const { data } = useData('feeds.list')
   if (data?.feeds.length === 0 && ['unread', 'all', 'folder'].includes(route.view))
@@ -36,6 +50,12 @@ export function NothingHere({ route }: { route: Route }) {
           </Button>
         }
       />
+    )
+  if (isLeft)
+    return (
+      <Suspense>
+        <LeftFeed id={route.id ?? ''} />
+      </Suspense>
     )
   if (isIncoming(route.view) && route.view !== 'alerts') {
     if (isWaiting) return <Fetching />
@@ -75,11 +95,7 @@ export function NothingHere({ route }: { route: Route }) {
         )
       return (
         <Empty title={t('No bookmarks yet')}>
-          {t(
-            isTouch()
-              ? 'Swipe an article to the left, or tap the bookmark while you read. Bookmarks stay, even when their feed is gone.'
-              : 'Press s or the bookmark button in an article. Bookmarks stay, even when their feed is gone.',
-          )}
+          {t(howToBookmark())} {t('Bookmarks stay, even when their feed is gone.')}
         </Empty>
       )
     case 'alerts':
@@ -87,7 +103,13 @@ export function NothingHere({ route }: { route: Route }) {
         <Empty
           title={t('No alerts')}
           action={
-            <Button onClick={() => navigate({ view: 'settings', id: 'notifications' })}>
+            <Button
+              onClick={() => {
+                // There it stands in the list afterwards, and can be changed.
+                navigate({ view: 'settings', id: 'notifications' })
+                ruleAbout.set({ kind: 'alert' })
+              }}
+            >
               {t('Set up an alert')}
             </Button>
           }
@@ -98,17 +120,19 @@ export function NothingHere({ route }: { route: Route }) {
         </Empty>
       )
     case 'search':
-      return route.id ? (
-        <Empty title={t('Nothing found')}>{hint ?? t('Try fewer or shorter words.')}</Empty>
-      ) : (
-        <SearchHelp />
-      )
+      return route.id ? <NothingFound search={route.id} /> : <SearchHelp />
     case 'folder':
       return <Empty title={t('No articles yet')}>{t('Its feeds have not sent any.')}</Empty>
     default:
       return <Empty title={t('No articles yet')}>{t('This feed has not sent any.')}</Empty>
   }
 }
+
+const NothingFound = ({ search }: { search: string }) => (
+  <Empty title={t('Nothing found')}>
+    {useSearchHint(search) ?? t('Try fewer or shorter words.')}
+  </Empty>
+)
 
 const SearchHelp = () => (
   <div className="px-5 py-6">

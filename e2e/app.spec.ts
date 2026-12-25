@@ -231,6 +231,18 @@ test('follows something by its name on a phone', async ({ page }) => {
   await expect(page.getByRole('dialog')).toBeHidden()
 })
 
+test('begins with the first articles, also after a step back', async ({ page }) => {
+  await page.goto('/?empty#/home')
+  await page.getByLabel('Website or feed').fill('https://hafenpost.example/feed')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Choose a look' })).toBeVisible()
+  await page.goBack()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('button', { name: 'Start reading' }).click()
+  await expect(page.getByRole('link', { name: /Night trains return/ }).first()).toBeVisible()
+})
+
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
   test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')

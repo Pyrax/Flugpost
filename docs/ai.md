@@ -17,7 +17,9 @@ AI is off until you connect one under Settings, AI. Feeds, alerts by words, sear
 | Anthropic, OpenAI                   | everywhere          | by use                                | the text goes to the provider                        |
 | Any OpenAI-compatible API or router | everywhere          | depends                               | the text goes to that service                        |
 
-A label at every connection says the same. Keys stay on the device or server where you typed them and are left out of sync and export.
+A label at every connection says the same. Keys stay on the device or server where you typed them and are left out of sync and export. “Change” in the menu of a connection takes a new key or address and keeps the models you chose.
+
+A service of your own that does not list its models needs the name of one. Type it when you connect it.
 
 For Cloudflare, open [Workers AI](https://dash.cloudflare.com/?to=/:account/ai/workers-ai) in the dashboard and choose “Use REST API”. The page makes the key, which it calls API token, and shows your account ID. Some of the models need a paid plan. The one Flugpost suggests does not.
 

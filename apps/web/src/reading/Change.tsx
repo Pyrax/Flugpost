@@ -1,7 +1,7 @@
 import { guessLanguage, langOf, lengthChange } from '@flugpost/app/content'
 import { queries, useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
-import { preferOriginal, showVersion, useIsOriginal } from '@flugpost/app/original'
+import { comparing, preferOriginal, showVersion, useIsOriginal } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
 import { type Article, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
@@ -132,8 +132,6 @@ export function TitleChange({
 
 type Version = 'ai' | 'original' | 'compare'
 
-/** The article whose versions someone compares right now. */
-const comparing = store<string | undefined>(undefined)
 export const useIsComparing = (id: string) => comparing.use() === id
 
 export function useVersion(id: string): Version {
@@ -177,6 +175,18 @@ function switchTo(show: () => void) {
   }
 }
 
+/** Shows one version alone. The lists show its title, too. */
+export function useChoice({ id, change }: Article) {
+  const setTitles = useTitles(id)
+  return (isOriginal: boolean) => {
+    switchTo(() => {
+      comparing.set(undefined)
+      preferOriginal(id, isOriginal)
+    })
+    if (change?.title || change?.excerpt) void setTitles(isOriginal)
+  }
+}
+
 /** Shows the original below each paragraph, or takes it away again. */
 export async function compare(id: string, isWanted: boolean): Promise<void> {
   await TextComparison.prepare()?.catch(() => {})
@@ -205,7 +215,7 @@ export function ArticleText({
   /** The original. */
   children: ReactNode
 }) {
-  const setTitles = useTitles(article.id)
+  const choose = useChoice(article)
   // Its last paragraph comes when nothing is on its way any more. Later, the whole text is just there.
   const [wasComing, setWasComing] = useState(false)
   if (wasComing !== Boolean(coming) && (coming || version !== 'ai')) setWasComing(!wasComing)
@@ -227,20 +237,11 @@ export function ArticleText({
   const isOld = (change?.createdAt ?? 0) < (article.editedAt ?? 0)
   // They are about the version that is there, and not about one that takes its place.
   const isAnew = change?.isOutdated && text !== change.content
+  const size = change?.lacksRest ? t('only the beginning') : length
   const facts =
     change?.content && !isAnew
-      ? [isOld && t('From before the edit'), change.contentModel, length].filter(Boolean).join(', ')
+      ? [isOld && t('From before the edit'), change.contentModel, size].filter(Boolean).join(', ')
       : undefined
-  const choose = (next: Version) => {
-    if (next === 'compare') return void compare(id, true)
-    const isOriginal = next === 'original'
-    switchTo(() => {
-      comparing.set(undefined)
-      preferOriginal(id, isOriginal)
-    })
-    // The lists show the title of the same version.
-    if (change?.title || change?.excerpt) void setTitles(isOriginal)
-  }
   return (
     <>
       <div className="versions">
@@ -252,7 +253,9 @@ export function ArticleText({
             ['original', t('Original')],
             ['compare', t('Compare'), !change?.content],
           ]}
-          onChange={choose}
+          onChange={(next) =>
+            next === 'compare' ? void compare(id, true) : choose(next === 'original')
+          }
         />
         {/* As high as one line from the start, because someone may be reading below it when the facts come. */}
         <span className={cx('facts', version === 'compare' && 'facts-shown')} title={facts}>

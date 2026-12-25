@@ -98,7 +98,7 @@ test('an article that got another title has it in the lists, too', async () => {
   const done = { ...open, title: change.title, translateInto: undefined, change } as Article
   const client = { call: async () => done, subscribe: () => () => {} } as unknown as Client
   queries.setQueryData(list, { pages: [{ articles: [open] }], pageParams: [undefined] })
-  await translated(client, open)
+  await translated(client, open, new AbortController())
   expect(title()).toBe('Schwimmbad schließt')
   showVersion(done, true)
   expect(title()).toBe('Pool closes')

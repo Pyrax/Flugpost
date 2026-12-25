@@ -329,6 +329,36 @@ test('removing a folder leaves alone what another device did with its feeds', as
   }
 })
 
+test('a folder that was deleted by mistake comes back as it was, on every device', async () => {
+  const { laptop, phone, rounds } = await pair()
+  const { client } = laptop
+  const [news, tech] = [
+    (await client.call('folders.add', { name: 'News' })).id,
+    (await client.call('folders.add', { name: 'Tech' })).id,
+  ]
+  const [feed] = (await client.call('feeds.list', {})).feeds
+  await client.call('feeds.update', { id: feed?.id ?? '', folderId: news })
+  await client.call('folders.update', { id: news, options: { home: true } })
+  const listOf = async ({ client }: Device) => {
+    const { folders, feeds } = await client.call('feeds.list', {})
+    return [folders, feeds.map(({ folderId }) => folderId)]
+  }
+  const before = await listOf(laptop)
+  const { feeds } = await client.call('folders.remove', { id: news })
+  await rounds()
+  expect(await listOf(phone)).toMatchObject([[{ id: tech }], [null]])
+  await client.call('folders.restore', { id: news, feeds })
+  await rounds()
+  for (const one of [laptop, phone]) expect(await listOf(one)).toEqual(before)
+
+  // Another one may have its name by now.
+  await client.call('folders.remove', { id: news })
+  await client.call('folders.update', { id: tech, name: 'news' })
+  await expect(client.call('folders.restore', { id: news, feeds })).rejects.toThrow(
+    'You already have a folder with this name.',
+  )
+})
+
 test('a new order of the folders undoes neither a name nor a removal on another device', async () => {
   const { laptop, phone, rounds, passAll } = await pair()
   const ids: string[] = []

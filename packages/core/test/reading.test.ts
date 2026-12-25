@@ -377,6 +377,30 @@ test('tells how many feeds were visited while someone waits', async () => {
   expect(seen).toEqual(['1/2', '2/2'])
 })
 
+test('counts a feed once that is asked for again while others are on their way', async () => {
+  let answer = () => {}
+  const slow = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  const { client } = await setup(pages(), {}, (url) =>
+    url === beta ? slow.then(() => Promise.reject(new Error('fetch failed'))) : undefined,
+  )
+  const opml = [`${alpha}?gone`, beta].map((url) => `<outline xmlUrl="${url}"/>`).join('')
+  await client.call('feeds.import', { opml: `<opml><body>${opml}</body></opml>` })
+  const seen: string[] = []
+  client.subscribe((event) => {
+    if (event.type === 'refresh') seen.push(`${event.done}/${event.total}`)
+  })
+  const first = client.call('feeds.refresh', {})
+  await expect.poll(() => seen).toHaveLength(1)
+  const second = client.call('feeds.refresh', {})
+  await expect.poll(() => seen).toHaveLength(2)
+  answer()
+  await Promise.all([first, second])
+  expect(seen.slice(0, 2)).toEqual(['1/2', '1/2'])
+  expect(seen.at(-1)).toBe('2/2')
+})
+
 test('reads a file that did not change only when something else did', async () => {
   const logo = '<image><url>https://alpha.example/logo.png</url></image>'
   const many = Array.from({ length: 30 }, (_, index) => ({
@@ -727,7 +751,14 @@ test('mute rules also count for articles that are already here, and can be taken
   expect(hidden).toBe(1)
   expect((await client.call('articles.list', {})).articles).toHaveLength(1)
   expect(await client.call('rules.remove', { id })).toEqual({ hidden: 0, back: 1 })
-  expect((await client.call('articles.list', {})).articles).toHaveLength(2)
+  const { articles } = await client.call('articles.list', {})
+  expect(articles).toHaveLength(2)
+
+  // A bookmark is never hidden, so the preview does not promise it.
+  const ids = articles.filter(({ title }) => title === 'Football tonight').map(({ id }) => id)
+  await client.call('articles.mark', { ids, bookmarked: true })
+  expect(await client.call('rules.try', { spec, kind: 'mute' })).toMatchObject({ count: 0 })
+  expect(await client.call('rules.try', { spec, kind: 'alert' })).toMatchObject({ count: 1 })
 })
 
 test('a mute rule for a folder follows the feeds that move', async () => {

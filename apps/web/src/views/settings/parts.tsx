@@ -1,5 +1,5 @@
 import { toast } from '@flugpost/app/toast'
-import { Copy } from 'lucide-react'
+import { CircleAlert, Copy } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button, toClipboard } from '../../ui/index.tsx'
 
@@ -25,6 +25,21 @@ export function Section({
     </section>
   )
 }
+
+/** For the `ref` of a mistake. It may be above or below what a small window shows. */
+export const inSight = (element: Element | null) => element?.scrollIntoView({ block: 'nearest' })
+
+/** What went wrong, above the button that someone has just used. */
+export const Mistake = ({ children }: { children: ReactNode }) => (
+  <p
+    ref={inSight}
+    role="alert"
+    className="flex items-start gap-2 text-[0.9375rem] text-alert leading-snug"
+  >
+    <CircleAlert className="mt-0.5 size-4 flex-none" />{' '}
+    <span className="wrap-anywhere min-w-0">{children}</span>
+  </p>
+)
 
 /** Something to pass on, such as a key or a link. */
 export const ToCopy = ({ text, action, done }: { text: string; action: string; done: string }) => (

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { messageOf, queries, useClient } from './data.ts'
 import { t } from './language.ts'
 import { isOriginal, showVersion } from './original.ts'
+import { stopWaiting } from './speech.ts'
 import { store } from './store.ts'
 import { during } from './toast.ts'
 
@@ -107,7 +108,11 @@ async function translate(client: Client, id: string): Promise<void> {
 }
 
 /** The article as someone wants to read it, for whoever cannot follow while it is translated. */
-export async function translated(client: Client, article: Article): Promise<Article> {
+export async function translated(
+  client: Client,
+  article: Article,
+  stop: AbortController,
+): Promise<Article> {
   const { id } = article
   const now = articleOf(id) ?? article
   const { translateInto: language, change } = now
@@ -116,10 +121,10 @@ export async function translated(client: Client, article: Article): Promise<Arti
   const work = comingOf(id)?.isRunning
     ? client.call('articles.translate', { id }).catch(() => now)
     : translate(client, id).then(() => articleOf(id) ?? now)
-  const next = await during(t('Translating into {language}', { language }), work)
+  const next = await during(t('Translating before reading aloud'), work, stop)
   // The whole article may have come while its teaser was translated.
   const isNext = next.translateInto && next.change?.content !== change?.content
-  return isNext ? translated(client, next) : next
+  return isNext && !stop.signal.aborted ? translated(client, next, stop) : next
 }
 
 export interface Translation extends Coming {
@@ -151,6 +156,7 @@ export function useTranslation(article: Article, isReady: boolean): Translation 
     // Back again: the engine may have been told to stop.
     if (comingOf(id)?.isRunning) client.call('articles.translate', { id }).catch(() => {})
     return () => {
+      stopWaiting()
       if (open === id) open = undefined
       if (comingOf(id)?.isRunning) client.call('articles.leave', { id }).catch(() => {})
       else remember(id)

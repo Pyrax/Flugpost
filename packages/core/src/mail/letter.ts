@@ -41,7 +41,7 @@ const dropped = new Set(
 const tableParts = new Set(['table', 'tbody', 'thead', 'tfoot', 'tr', 'td', 'th'])
 /** Only what an article needs of each. */
 const keep = (element: Element) =>
-  ['href', 'src', 'alt', 'width', 'height', 'lang']
+  ['href', 'src', 'alt', 'width', 'height', 'lang', 'id', 'name']
     .map((key) => {
       const value = element.getAttribute(key)
       return value ? ` ${key}="${escapeHtml(value)}"` : ''
@@ -76,6 +76,14 @@ export function readDesign(source: string): Reading {
     if (isTiny(image)) return
     html += isIcon(image) ? escapeHtml(image.getAttribute('alt') ?? '') : `<img${keep(image)}>`
   }
+  const places = new Set(
+    [...document.querySelectorAll('[id], [name]')].flatMap((place) => [
+      place.getAttribute('id'),
+      place.getAttribute('name'),
+    ]),
+  )
+  /** Leads to a place that this email does not have. */
+  const isDead = (link: string) => link.startsWith('#') && !places.has(link.slice(1))
   function write(node: Node) {
     if (node.nodeType === 3) html += escapeHtml(node.textContent ?? '')
     if (node.nodeType !== 1) return
@@ -87,7 +95,8 @@ export function readDesign(source: string): Reading {
     if (isHidden(element)) preview ||= plain(element.textContent ?? '')
     else if (name === 'img') writeImage(element)
     else if (name === 'br' || name === 'hr') html += `<${name}>`
-    else if (tableParts.has(name) && !isInTable(element)) wrap(element, 'div')
+    else if (isDead(element.getAttribute('href') ?? '')) inside(element)
+    else if (tableParts.has(name) && !isInTable(element)) wrap(element, 'div', keep(element))
     else wrap(element, name, keep(element))
   }
   const tables = new Map<Element, boolean>()

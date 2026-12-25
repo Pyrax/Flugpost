@@ -11,7 +11,7 @@ type Reply = (body: any, url: string) => object
 async function connected(
   provider: string,
   {
-    listed = { data: [] },
+    listed = { data: [{ id: 'model' }] },
     reply = () => said('Fine.'),
     ...input
   }: Record<string, any> & { reply?: Reply },
@@ -689,4 +689,75 @@ test('starts both versions of OpenCode with their limits', async () => {
   // Lines without a text are not an answer.
   const silent = await start('1.9.0', lines({ type: 'step_start', part: {} }))
   expect(await silent.ask()).toContain('no usable answer')
+})
+
+test('changes the key or the address of a service and keeps its models', async () => {
+  const keys: (string | undefined)[] = []
+  const urls: string[] = []
+  const fetch: Host['fetch'] = async (url, init) => {
+    const { Authorization: key } = (init?.headers ?? {}) as Record<string, string>
+    keys.push(key)
+    urls.push(url)
+    if (key === 'Bearer wrong') return Response.json({}, { status: 401 })
+    return Response.json({ data: [{ id: 'small' }, { id: 'large' }] })
+  }
+  const { client, engine } = await setup({}, { fetch })
+  const connect = (input: object) =>
+    client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1', ...input })
+  const { id } = await connect({ key: 'old' })
+  await client.call('ai.assign', { role: 'chat', connection: id, model: 'large' })
+  const second = await connect({ key: 'other' })
+  const state = async () => (await client.call('ai.state', {})).own
+  const names = async () => (await state()).connections.map(({ name }) => name)
+  // In a list, two of the same service can be told apart.
+  expect(second.name).toBe('ai.example 2')
+  expect(await names()).toEqual(['ai.example', 'ai.example 2'])
+  const { roles } = await state()
+
+  await expect(connect({ id, key: 'wrong' })).rejects.toThrow('did not accept the key')
+  await connect({ id })
+  expect(keys.at(-1)).toBe('Bearer old')
+  await connect({ id, key: 'new', baseUrl: 'https://other.example/v1' })
+  expect([keys.at(-1), urls.at(-1)]).toEqual(['Bearer new', 'https://other.example/v1/models'])
+  expect(await state()).toMatchObject({ roles, connections: [{ id }, { id: second.id }] })
+  // It keeps the number that people know by now.
+  expect(await names()).toEqual(['other.example', 'ai.example 2'])
+  await expect(connect({ id: 'gone' })).rejects.toThrow('no longer exists')
+  await expect(client.call('ai.connect', { id, provider: 'mistral' })).rejects.toThrow()
+
+  // Nobody else can send the key that everyone uses to an address of their own.
+  const shared = await connect({ key: 'common', shared: true })
+  const count = keys.length
+  const steal = { ...shared, provider: 'custom', baseUrl: 'https://evil.example/v1', shared: true }
+  await expect(engine.client('ada', 'member').call('ai.connect', steal)).rejects.toThrow(
+    'Only an administrator',
+  )
+  expect(keys).toHaveLength(count)
+})
+
+test('connects a service that does not list its models', async () => {
+  const asked: unknown[] = []
+  let known = 'mine'
+  const fetch: Host['fetch'] = async (_, init) => {
+    if (init?.method !== 'POST') return Response.json({}, { status: 404 })
+    const { model } = JSON.parse(String(init.body))
+    asked.push(model)
+    return model === known ? Response.json(said('Ready.')) : Response.json({}, { status: 404 })
+  }
+  const { client } = await setup({}, { fetch })
+  const connect = (model?: string) =>
+    client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1', model })
+  await expect(connect()).rejects.toThrow('enter the name of a model')
+  await expect(connect('yours')).rejects.toThrow('does not know this model')
+  const { id } = await connect('mine')
+  expect((await client.call('ai.models', { id })).models).toEqual(['mine'])
+  await client.call('chat.send', { text: 'Hello' })
+  expect(asked).toEqual(['yours', 'mine', 'mine'])
+
+  // The service has another one by now, so nothing asks for the first one again.
+  known = 'next'
+  for (const role of ['texts', 'chat'] as const)
+    await client.call('ai.assign', { role, connection: id, model: known })
+  await client.call('ai.connect', { id, provider: 'custom', key: 'new' })
+  expect((await client.call('ai.models', { id })).models).toEqual(['next'])
 })

@@ -11,6 +11,7 @@ import { deviceCommands } from './commands/device.ts'
 import { discoverCommands } from './commands/discover.ts'
 import { extraCommandsOf } from './commands/extras.ts'
 import { feedCommands } from './commands/feeds.ts'
+import { folderCommands } from './commands/folders.ts'
 import { mailCommands } from './commands/mail.ts'
 import { packageCommands } from './commands/packages.ts'
 import { personalCommands } from './commands/personal.ts'
@@ -39,7 +40,7 @@ import type { Http } from './http.ts'
 import { runForOthers } from './mail/privacy.ts'
 import { announceNews } from './notices.ts'
 import { prune } from './prune.ts'
-import { refreshDue } from './refresh.ts'
+import { lookForNetwork, refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'
 import { readTrouble, saveValue, type Trouble, troubleKey, troubleOf } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
@@ -50,6 +51,7 @@ export const commands = {
   ...articleCommands,
   ...wholeCommands,
   ...feedCommands,
+  ...folderCommands,
   ...packageCommands,
   ...personalCommands,
   ...statisticsCommands,
@@ -149,6 +151,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     let added = 0
     do {
       isWaiting = false
+      await lookForNetwork(system)
       added += await refreshDue(system, limit)
       await lookUp()
       // Cloudflare allows only so many requests in one go.
@@ -295,7 +298,7 @@ async function quietly<T>(
   // Without a failure, there may just have been nothing to do. Only an answer of the AI ends its trouble, see askFor.
   if (!next && (!trouble || needsAi)) return result
   await saveValue(context, troubleKey(step), next)
-  context.changed(needsAi ? 'ai' : 'settings')
+  context.changed(needsAi ? 'ai' : 'connections')
   return result
 }
 

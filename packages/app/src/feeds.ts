@@ -55,16 +55,19 @@ export function useFollow(open?: (id: string) => void) {
   }
 }
 
+/** `isAbout` means that nothing has the name that was asked for, but this one writes about it. */
+type Candidate = FeedCandidate & { isAbout?: boolean }
+
 /** Looks for feeds. When there is only one it is added at once, otherwise the person chooses. */
 function useFinder(
   open: ((id: string) => void) | undefined,
-  look: (text: string) => Promise<FeedCandidate[]>,
+  look: (text: string) => Promise<Candidate[]>,
   start = '',
 ) {
   const { follow, busy } = useFollow(open)
   const [text, setWords] = useState(start)
   const [finding, setFinding] = useState(false)
-  const [found, setFound] = useState<FeedCandidate[]>()
+  const [found, setFound] = useState<Candidate[]>()
   const [problem, setProblem] = useState('')
   // One that was started earlier and ends later leaves alone what was typed or found since.
   const latest = useRef({ words: '' })
@@ -77,8 +80,12 @@ function useFinder(
   return {
     text,
     setText(next: string) {
+      // What is found for other words from now on is not shown any more.
+      latest.current = { words: '' }
       setWords(next)
+      setFinding(false)
       setProblem('')
+      setFound(undefined)
     },
     busy: finding || (Boolean(busy) && !found),
     adding: busy,
@@ -97,7 +104,8 @@ function useFinder(
       try {
         const feeds = await look(words.trim())
         const [first] = feeds
-        if (first && feeds.length === 1 && !first.isPage) return await add(first, search)
+        if (first && feeds.length === 1 && !first.isPage && !first.isAbout)
+          return await add(first, search)
         if (search === latest.current) setFound(feeds)
       } catch (error) {
         if (search === latest.current) setProblem(messageOf(error))
@@ -118,11 +126,20 @@ export const isAddress = (text: string) =>
 /** Adds a feed by the address of a website, or by a name such as @name@server. */
 export function useAddFeed(open?: (id: string) => void) {
   const client = useClient()
-  return useFinder(open, async (url) => (await client.call('feeds.find', { url })).feeds)
+  return useFinder(open, async (url) => {
+    try {
+      return (await client.call('feeds.find', { url })).feeds
+    } catch (error) {
+      if (isAddress(url)) throw error
+      const near = await client.call('discover.browse', { query: url }).catch(() => [])
+      if (near.length === 0) throw error
+      return near.slice(0, 8).map((feed) => ({ ...feed, description: feed.about, isAbout: true }))
+    }
+  })
 }
 
 /** What an import of everything brought along. */
-export function imported({ feeds, bookmarks, rules }: Output<'data.import'>): string {
+function imported({ feeds, bookmarks, rules }: Output<'data.import'>): string {
   const list = [
     feeds > 0 && plural(feeds, '{n} feed', '{n} feeds'),
     bookmarks > 0 && plural(bookmarks, '{n} bookmark', '{n} bookmarks'),
@@ -162,15 +179,14 @@ export function useSource(
 }
 
 /** Why there is something to choose. */
-export const foundTitle = (found: FeedCandidate[]) =>
+export const foundTitle = (found: Candidate[]) =>
   found.some(({ isPage }) => isPage)
     ? t('This website has no feed. Flugpost can read the list of articles on the page instead:')
-    : t('Several feeds were found')
+    : found.some(({ isAbout }) => isAbout)
+      ? t('No outlet has this name, but this fits:')
+      : t('Several feeds were found')
 /** What helps to tell one feed from the others that were found. */
-export function foundAbout(
-  { description, latest, isPage, url }: FeedCandidate,
-  all: FeedCandidate[],
-) {
+export function foundAbout({ description, latest, isPage, url }: Candidate, all: Candidate[]) {
   if (isPage) return latest?.map(({ title }) => title).join(' · ') || url
   const isShared = all.filter((other) => other.description === description).length > 1
   return (!isShared && description) || url
@@ -262,6 +278,18 @@ export function useFirstFeeds(start: Language) {
   }
 }
 
+/** Adds a file from "Export everything" to what is here. */
+export function useImport() {
+  const run = useRun()
+  const visit = useVisit()
+  return async (data: unknown) => {
+    const result = await run('data.import', { data }, t('Importing the file'))
+    if (!result) return
+    toast(imported(result))
+    void visit()
+  }
+}
+
 const feedsAdded = (count: number) => plural(count, '{n} feed added', '{n} feeds added')
 
 /** Lists of feeds from and for other readers. */
@@ -271,17 +299,34 @@ export function useOpml(
 ) {
   const run = useRun()
   const visit = useVisit()
+  const importAll = useImport()
   return {
     async load() {
       const opml = await pick()
+      // An empty file has a message too.
       if (opml === undefined) return
       // What was wrong with the file before is over.
       toasts.set((list) => list.filter(({ tone }) => tone !== 'error'))
+      const data = readExport(opml)
+      if (data)
+        return toast(t('This file has everything from Flugpost in it, not only feeds.'), {
+          action: { label: t('Import everything'), run: () => void importAll(data) },
+        })
       const result = await run('feeds.import', { opml }, t('Adding the feeds'))
       if (!result) return
       const { added, skipped } = result
       const known = plural(skipped, '{n} was already there', '{n} were already there')
-      toast(skipped > 0 ? `${feedsAdded(added)}, ${known}` : feedsAdded(added))
+      toast(
+        skipped === 0
+          ? feedsAdded(added)
+          : added > 0
+            ? `${feedsAdded(added)}, ${known}`
+            : plural(
+                skipped,
+                'You already have the feed in this file',
+                'You already have all {n} feeds in this file',
+              ),
+      )
       void visit()
     },
     async save() {
@@ -403,13 +448,13 @@ export function useNewAddress(feed: Left, onDone: (moved?: { id: string }) => vo
   const run = useRun()
   const again = useBringBack()
   const [busy, setBusy] = useState<string>()
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     ...queryOf(client, 'feeds.trace', { id }),
     gcTime: 0,
   })
   return {
-    /** Empty while it is still looking. */
-    found: data,
+    /** Empty while it is still looking. Without a server, nothing was found either. */
+    found: isError ? { works: false, feeds: [] } : data,
     /** The address that is being tried right now. */
     busy,
     async bringBack() {

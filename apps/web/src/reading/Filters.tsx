@@ -22,15 +22,20 @@ export function Filters({ route }: { route: Route }) {
   const line = useRef<HTMLElement>(null)
   const { view, id } = route
   const feed = view === 'feed' ? data?.feeds.find((feed) => feed.id === id) : undefined
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another choice may be out of sight, also one that comes a little later
+  /** The choice that the line has moved to. After that it stays where the reader moves it. */
+  const placed = useRef('')
+  // Another choice may be out of sight, also one that comes a little later or stood behind an open article.
   useLayoutEffect(() => {
     const box = line.current
-    const chosen = box?.querySelector<HTMLElement>('[aria-current]')
-    if (!box || !chosen) return
+    const choice = `${view} ${id} ${Boolean(feed)}`
+    if (placed.current === choice || !box?.clientWidth) return
+    const chosen = box.querySelector<HTMLElement>('[aria-current]')
+    if (!chosen) return
+    placed.current = choice
     const start = chosen.offsetLeft - 56
     const end = chosen.offsetLeft + chosen.offsetWidth + 56 - box.clientWidth
     box.scrollLeft = Math.min(start, Math.max(end, moved))
-  }, [view, id, !feed])
+  })
 
   const ofFeed = feed && {
     to: { view: 'feed', id: feed.id } as const,

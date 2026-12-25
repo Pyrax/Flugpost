@@ -1,6 +1,7 @@
 import type { AiRole, Output } from '@flugpost/core'
 import { useState } from 'react'
 import { messageOf, useClient, useData, useRun } from './data.ts'
+import { useAttempt, useKept } from './drafts.ts'
 import { play } from './feedback.ts'
 import { number, plural, t } from './language.ts'
 import { choices } from './settings.ts'
@@ -8,6 +9,7 @@ import { toast } from './toast.ts'
 
 export type AiState = Output<'ai.state'>
 export type Provider = AiState['providers'][number]
+export type AiConnection = AiState['own']['connections'][number]
 
 /** Where articles go when this service is used. Shown wherever a service is chosen. */
 export const privacyTexts: Record<Provider['privacy'], string> = {
@@ -87,7 +89,8 @@ export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
     ...new Set([...(role === 'decisions' ? (data?.decisions ?? []) : []), ...(data?.models ?? [])]),
   ]
   const wanted = query.trim().toLowerCase()
-  const fits = models.filter((name) => name.toLowerCase().includes(wanted))
+  const isWanted = (name: string) => wanted.split(/\s+/).every((word) => name.includes(word))
+  const fits = models.filter((name) => isWanted(name.toLowerCase()))
   /** Some services do not list everything they have, so another name can still be right. */
   const isUnknown = Boolean(model) && models.length > 0 && !models.includes(model)
   const chosen = connections.find(({ id }) => id === connection)
@@ -192,7 +195,7 @@ export function useDisconnect({ providers, own, shared: common }: AiState, share
   const run = useRun()
   const offer = useOffer()
   const { connections, roles } = shared ? common : own
-  return async ({ id, name }: AiState['own']['connections'][number]) => {
+  return async ({ id, name }: AiConnection) => {
     if ((await run('ai.disconnect', { id, shared })) === false) return
     const other = connections.find((entry) => entry.id !== id && isService(entry))
     const provider = providers.find((entry) => entry.id === other?.provider)
@@ -206,8 +209,8 @@ export function useDisconnect({ providers, own, shared: common }: AiState, share
   }
 }
 
-/** Connects a service after it has answered once. */
-export function useConnect(provider: Provider) {
+/** Connects a service after it has answered once, or takes another key or address for one. */
+export function useConnect(provider: Provider, known?: AiConnection, isShared = false) {
   const client = useClient()
   const offer = useOffer()
   const { data: ai } = useData('ai.state')
@@ -215,28 +218,34 @@ export function useConnect(provider: Provider) {
   const isLocal = provider.privacy === 'local'
   // There, localhost is the phone itself.
   const isElsewhere = isLocal && me?.host === 'phone'
-  const [form, setForm] = useState({
+  const {
+    value: form,
+    change,
+    forget,
+  } = useKept(known ? undefined : `ai ${provider.id}`, () => ({
     key: '',
-    baseUrl: isElsewhere ? '' : (provider.baseUrl ?? ''),
+    baseUrl: known?.baseUrl ?? (isElsewhere ? '' : (provider.baseUrl ?? '')),
     account: '',
-    shared: false,
-  })
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
+    model: '',
+    shared: isShared,
+  }))
+  const { busy, problem, attempt } = useAttempt()
   const needsUrl = provider.id === 'custom' || isLocal
   const needsAccount = Boolean(provider.baseUrl?.includes('ACCOUNT_ID'))
   return {
     ...form,
-    change: (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch })),
+    change,
     needsUrl,
     /** The others have a usual address. */
-    hasToTypeUrl: provider.id === 'custom' || isElsewhere,
+    hasToTypeUrl: provider.id === 'custom' || isElsewhere || Boolean(known),
     urlExample: isElsewhere
       ? (provider.baseUrl ?? '').replace('localhost', '192.168.1.20').replace('/v1', '')
       : 'https://',
     needsAccount,
     // LM Studio asks for a key only when its owner switched that on, so the field may stay empty.
     takesKey: Boolean(provider.keyUrl) || ['custom', 'lm-studio'].includes(provider.id),
+    /** What stays as it is when nothing is typed. */
+    saved: known && t('Saved. Type to replace it.'),
     before: stepsOf(provider, me?.host),
     link: provider.keyUrl
       ? { url: provider.keyUrl, label: t('Get a key from {name}', { name: provider.name }) }
@@ -245,21 +254,22 @@ export function useConnect(provider: Provider) {
         : undefined,
     busy,
     problem,
-    async connect() {
-      setBusy(true)
-      setProblem('')
-      const { key, baseUrl, account, shared } = form
-      const taken = ai?.[shared ? 'shared' : 'own'].roles
-      try {
+    connect: () =>
+      attempt(async () => {
+        const { key, baseUrl, account, model, shared } = form
+        const taken = ai?.[shared ? 'shared' : 'own'].roles
         const { id, name } = await client.call('ai.connect', {
+          id: known?.id,
           provider: provider.id,
           key: key.trim() || undefined,
           baseUrl: needsUrl && baseUrl.trim() ? baseUrl.trim() : undefined,
-          account: needsAccount ? account : undefined,
+          account: account || undefined,
+          model: model.trim() || undefined,
           shared,
         })
+        forget()
         play('save')
-        if (taken?.texts && taken.chat)
+        if (!known && taken?.texts && taken.chat)
           offer(t('{name} is connected. Use it for everything?', { name }), {
             provider,
             connection: id,
@@ -267,14 +277,7 @@ export function useConnect(provider: Provider) {
             shared,
           })
         else toast(t('{name} is connected', { name }))
-        return true
-      } catch (error) {
-        setProblem(messageOf(error))
-        return false
-      } finally {
-        setBusy(false)
-      }
-    },
+      }),
   }
 }
 

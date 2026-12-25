@@ -2,6 +2,7 @@ import type { Feed, Output } from '@flugpost/core'
 import { providerOf } from '@flugpost/core/mail/servers'
 import { useEffect, useState } from 'react'
 import { messageOf, queries, useClient, useData } from './data.ts'
+import { useAttempt, useKept } from './drafts.ts'
 import { play } from './feedback.ts'
 import { t } from './language.ts'
 import type { MailChoice } from './mail.ts'
@@ -52,25 +53,26 @@ export function passwordHint(address: string):
 /** Connects a mailbox, or takes a new password for one. */
 export function useMailboxForm(known: Partial<Mailbox> = {}, onDone: (id: string) => void) {
   const client = useClient()
-  const [address, setAddress] = useState(known.address ?? '')
-  const [password, setPassword] = useState('')
-  const [server, setServer] = useState(known.server ?? '')
-  const [user, setUser] = useState(known.user ?? '')
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
+  const draft = known.id ? undefined : `mailbox ${known.address ?? ''}`
+  const { value, change, forget } = useKept(draft, () => ({
+    address: known.address ?? '',
+    password: '',
+    server: known.server ?? '',
+    user: known.user ?? '',
+  }))
+  const { address, password, server, user } = value
+  const { busy, problem, attempt } = useAttempt()
   const hint = passwordHint(address)
   /** No password helps, except at another server that stands in for the provider. */
   const isClosed = Boolean(hint?.isClosed) && !server.trim()
   return {
-    ...{ address, setAddress, password, setPassword, server, setServer, user, setUser },
-    ...{ busy, problem, hint, isClosed },
+    ...value,
+    ...{ change, busy, problem, hint, isClosed },
     /** Nobody knows the provider and something went wrong, so the server may be the reason. */
     needsServer: Boolean(problem) && !providerOf(address),
     isComplete: /^[^@\s]+@[^@\s]+$/.test(address.trim()) && Boolean(password) && !isClosed,
-    async connect() {
-      setBusy(true)
-      setProblem('')
-      try {
+    connect: () =>
+      attempt(async () => {
         const { id } = await client.call('mail.connect', {
           id: known.id,
           address,
@@ -80,14 +82,10 @@ export function useMailboxForm(known: Partial<Mailbox> = {}, onDone: (id: string
         })
         // The next step needs to know it.
         await queries.refetchQueries({ queryKey: ['mail.list'] })
+        forget()
         play('save')
         onDone(id)
-      } catch (error) {
-        play('error')
-        setProblem(messageOf(error))
-      }
-      setBusy(false)
-    },
+      }),
   }
 }
 

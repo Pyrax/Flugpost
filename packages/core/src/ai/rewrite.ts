@@ -1,6 +1,6 @@
 import { countWords } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
-import { noAi, noUse, type Question, readJson, stopped } from './answer.ts'
+import { inSettings, noAi, noUse, type Question, readJson, stopped } from './answer.ts'
 import { askFor } from './ask.ts'
 import { modelFor } from './connections.ts'
 import { isAboutText, isSmall, problemOfDevice } from './device.ts'
@@ -58,7 +58,7 @@ export async function rewriteArticle(
   follower?: Follower,
 ): Promise<Rewritten> {
   const model = await modelFor(context, context.userId, 'texts')
-  if (!model) throw new UserError(noAi)
+  if (!model) throw inSettings(noAi)
   return isSmall(model)
     ? onScreen(context, () => rewriteInParts(context, wish, nameOf(model), follower))
     : rewriteWhole(context, wish, nameOf(model), follower)
