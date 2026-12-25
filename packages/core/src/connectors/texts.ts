@@ -1,4 +1,5 @@
 import { escapeText } from '../content/markdown.ts'
+import { withLines } from '../content/note.ts'
 import type { Context } from '../context.ts'
 import { asHtml, asText } from './formats.ts'
 import type { Item } from './types.ts'
@@ -70,7 +71,7 @@ export const asMarkdown = (item: Item) =>
     item.url &&
       `[${item.outlet || new URL(item.url).host}](${/[()\s]/.test(item.url) ? `<${item.url}>` : item.url})`,
     aiNoteOf(item),
-    item.note && `> ${item.note.replace(/\n/g, '\n> ')}`,
+    item.note && `> ${withLines(item.note).replace(/\n/g, '\n> ')}`,
     item.markdown || item.text,
   )
 
