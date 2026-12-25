@@ -94,6 +94,18 @@ describe('a feed of emails', () => {
     expect((await client.call('feeds.list', {})).feeds[0]?.error).toBeNull()
   })
 
+  test('reads letters that only the page of the email names', async () => {
+    const { client } = await withFeed([
+      letter('One', 1, {
+        html: '<meta charset="koi8-r"><p>ä</p>',
+        structure: '("TEXT" "HTML" ("CHARSET" "US-ASCII") NIL NIL "8BIT" 9 1)',
+      }),
+    ])
+    const { articles } = await client.call('articles.list', {})
+    // The invented server sends UTF-8, and this is how KOI8-R reads its two bytes.
+    expect(articles[0]?.excerpt).toBe('ц╓')
+  })
+
   test('loses no email to a strange one', async () => {
     const same = { messageId: '<always@same.example>' }
     const { post, client, id, titles, pass } = await withFeed([letter('One', 2, same)])

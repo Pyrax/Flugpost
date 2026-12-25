@@ -9,7 +9,7 @@ import type { Head, Mailbox } from './imap.ts'
 import { beginningOf, readDesign, readPlain, unfold } from './letter.ts'
 import { type Post, readAccounts } from './post.ts'
 import { type Contents, contentsOf, type Part } from './structure.ts'
-import { decode, unpack } from './words.ts'
+import { charsetIn, decode, unpack } from './words.ts'
 
 /** So many of the newest emails are looked at when a feed begins. */
 export const looksAt = 500
@@ -227,7 +227,10 @@ function readPart(part: Part, bytes?: Uint8Array) {
   const title = subject ? `<h2>${escapeHtml(subject)}</h2>` : ''
   const nothing = { html: title, preview: '', hasPictures: false }
   if (!bytes) return nothing
-  const text = decode(unpack(bytes, encoding), charset)
+  const letters = unpack(bytes, encoding)
+  // Servers say us-ascii when the email says nothing.
+  const isSaid = !/^(us-ascii)?$/i.test(charset)
+  const text = decode(letters, type === 'text/html' && !isSaid ? charsetIn(letters) : charset)
   if (type !== 'text/html')
     return { ...nothing, html: title + readPlain(isFlowed ? unfold(text, isGlued) : text) }
   const { html, ...more } = readDesign(text)

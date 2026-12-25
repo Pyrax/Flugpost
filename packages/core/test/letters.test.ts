@@ -6,7 +6,7 @@ import { open, openPost, withMailbox } from '../src/mail/post.ts'
 import { providerOf, serversIn } from '../src/mail/servers.ts'
 import { contentsOf, readStructure } from '../src/mail/structure.ts'
 import { Lines, readTokens, type Wire } from '../src/mail/wire.ts'
-import { decode, folderName, readHeader, unpack } from '../src/mail/words.ts'
+import { charsetIn, decode, folderName, readHeader, unpack } from '../src/mail/words.ts'
 
 describe('reading emails', () => {
   test('tells senders apart', () => {
@@ -26,6 +26,12 @@ describe('reading emails', () => {
     expect(folderName('Entw&APw-rfe &- mehr')).toBe('Entwürfe & mehr')
     const bytes = new TextEncoder().encode('Gr=FC=\r\n=DFe')
     expect(decode(unpack(bytes, 'quoted-printable'), 'iso-8859-1')).toBe('Grüße')
+    // Labels can be wrong, rare or only in the page.
+    expect(decode(new TextEncoder().encode('Grüße'), 'iso-8859-1')).toBe('Grüße')
+    expect(decode(Uint8Array.of(0x93, 0xfa, 0x96, 0x7b), 'CP932')).toBe('日本')
+    const page = (name: string) => new TextEncoder().encode(`<html><meta charset="${name}">`)
+    expect(charsetIn(page('windows-1251'))).toBe('windows-1251')
+    expect(charsetIn(page('unicode'))).toBeUndefined()
     expect(readPlain('Hello <b>\n\n> old\n\nhttps://a.example/x?y=1&z=2.')).toContain(
       '<a href="https://a.example/x?y=1&amp;z=2">',
     )
