@@ -33,7 +33,8 @@ export function openNodeDb(path: string): Db & { close(): void } {
         for (const statement of statements) run(statement)
         db.exec('COMMIT')
       } catch (error) {
-        db.exec('ROLLBACK')
+        // On a full disk, SQLite has done that itself, and would complain about it instead of the disk.
+        if (db.isTransaction) db.exec('ROLLBACK')
         throw error
       }
     },
