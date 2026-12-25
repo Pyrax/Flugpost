@@ -468,6 +468,13 @@ test('begins a teaser with the article, and not with what programs write around 
   const links = '<span><a href="https://b.example">[link]</a></span> &#32; <span>[comments]</span>'
   expect(teaserOf(`<p>I tried it.</p> &#32; ${by} ${links}`)?.excerpt).toBe('I tried it.')
   expect(teaserOf(`<table><tr><td>${by} ${links}</td></tr></table>`)?.excerpt).toBe('')
+  const own = '<table><tr><td>Ada</td><td>3</td></tr></table>'
+  const picture = `<a href="https://www.reddit.com/r/x/1"> <img src="https://a.example/1.jpg"> </a>`
+  const framed = `<table> <tr><td> ${picture} </td><td> <p>So far:</p>${own}${by}</td></tr></table>`
+  const { content = '', excerpt } = teaserOf(framed) ?? {}
+  expect(excerpt).toBe('So far:')
+  // The table of the post stays, and only that of Reddit goes.
+  expect(toHtml(parseContent(content))).toMatch(/^<p><a.*<p>So far:<\/p><table>.*<\/table><p>/)
   const counts = '<p>Article URL: https://b.example/1</p><p>Points: 3</p><p># Comments: 4</p>'
   expect(teaserOf(counts)?.excerpt).toBe('')
   const post =
