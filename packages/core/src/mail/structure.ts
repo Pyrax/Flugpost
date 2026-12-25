@@ -16,6 +16,8 @@ export interface Part {
   encoding: string
   size: number
   isFile: boolean
+  /** A picture that a design can name, to show it at some place. */
+  isNamed: boolean
   fileName: string
   /** For the first text of an email that is inside of another one. */
   subject?: string
@@ -56,10 +58,8 @@ export function readStructure(token: Token | undefined, path = ''): Part | undef
     isGlued: facts.get('delsp')?.toLowerCase() === 'yes',
     encoding: readHeader(encoding),
     size: Number(readHeader(size)) || 0,
-    // A picture with an id is part of the design.
-    isFile: isText
-      ? readHeader(way).toLowerCase() === 'attachment'
-      : !(type.startsWith('image/') && id !== null),
+    isFile: !isText || readHeader(way).toLowerCase() === 'attachment',
+    isNamed: type.startsWith('image/') && id !== null,
     fileName,
   }
 }
@@ -85,6 +85,7 @@ const nothing = {
   encoding: '',
   size: 0,
   isFile: false,
+  isNamed: false,
   fileName: '',
 }
 
@@ -137,7 +138,9 @@ export function contentsOf(part: Part | undefined): Contents {
     if (isFile) return { ...empty, files: fileName ? [fileName] : [] }
     return type.startsWith('text/') ? { ...empty, texts: [part] } : empty
   }
-  const all = children.map(contentsOf)
+  // Many programs give an id to every picture. But only next to its design it is a part of that.
+  const isPlaced = (child: Part) => type === 'multipart/related' && child.isNamed
+  const all = children.filter((child) => !isPlaced(child)).map(contentsOf)
   if (type === 'multipart/alternative') {
     const isDesigned = ({ texts }: Contents) => texts.some((text) => text.type === 'text/html')
     return all.find(isDesigned) ?? all.find(({ texts }) => texts.length > 0) ?? all[0] ?? empty

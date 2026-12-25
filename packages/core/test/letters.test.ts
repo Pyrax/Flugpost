@@ -52,6 +52,16 @@ describe('reading emails', () => {
     expect(files).toEqual(['bill.pdf'])
   })
 
+  test('names attached photos, but no picture of the design', () => {
+    const photo = (name: string, way: string) =>
+      `("IMAGE" "JPEG" ("NAME" "${name}") "<${name}@x>" NIL "BASE64" 5000 NIL ("${way}" ("FILENAME" "${name}")))`
+    const design = `(("TEXT" "HTML" NIL NIL NIL "7BIT" 99 1)${photo('logo.png', 'INLINE')} "RELATED")`
+    const [token] = readTokens([
+      `(${design}${photo('one.jpg', 'ATTACHMENT')}${photo('two.jpg', 'INLINE')} "MIXED")`,
+    ])
+    expect(contentsOf(readStructure(token)).files).toEqual(['one.jpg', 'two.jpg'])
+  })
+
   test('puts an answer together from any pieces, and stops at one without end', async () => {
     const wire = (chunks: string[]) => ({
       send: async () => {},
