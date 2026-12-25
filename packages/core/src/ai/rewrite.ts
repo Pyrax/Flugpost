@@ -2,10 +2,11 @@ import { countWords } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
 import { inSettings, noAi, noUse, type Question, readJson, stopped } from './answer.ts'
 import { askFor } from './ask.ts'
-import { modelFor } from './connections.ts'
+import { type Model, modelFor } from './connections.ts'
 import { isAboutText, isSmall, problemOfDevice } from './device.ts'
 import { draftFor, finishedIn, goOn, isJson, paragraphs, readAlong } from './draft.ts'
 import { languageOf } from './language.ts'
+import { dividerFor, wantsLess } from './room.ts'
 import { nameOf } from './usage.ts'
 
 const styles = {
@@ -53,7 +54,7 @@ export interface Rewritten {
   prompt: string
 }
 
-/** Writes an article anew, as a whole or, for a small model, part by part. */
+/** Writes an article anew, all of it. What is too long for one answer goes part by part, and sooner with a small model. */
 export async function rewriteArticle(
   context: Context,
   wish: Wish,
@@ -61,9 +62,12 @@ export async function rewriteArticle(
 ): Promise<Rewritten> {
   const model = await modelFor(context, context.userId, 'texts')
   if (!model) throw inSettings(noAi)
-  return isSmall(model)
-    ? onScreen(context, () => rewriteInParts(context, wish, nameOf(model), follower))
-    : rewriteWhole(context, wish, nameOf(model), follower)
+  if (isSmall(model))
+    return onScreen(context, () => rewriteInParts(context, wish, nameOf(model), follower))
+  return rewriteWhole(context, wish, model, follower).catch((error) => {
+    if (wantsLess(model, error)) return rewriteArticle(context, wish, follower)
+    throw error
+  })
 }
 
 /** Whether a text with these instructions is in this language. */
@@ -93,14 +97,69 @@ const rulesFor = ({ language, wishes }: Wish) => [
 const joined = (lines: (string | false | undefined)[]) => lines.filter(Boolean).join('\n\n')
 
 /**
- * How many characters are translated at once. A translation has about as many words as its article, and Japanese and
+ * How many characters go into one question. A translation has about as many words as its article, and Japanese and
  * Chinese need far fewer characters for a word.
  */
-const sizeFor = (text: string, words: number, most: number) =>
+export const sizeFor = (text: string, words: number, most: number) =>
   Math.min(most, Math.ceil((text.length / Math.max(1, countWords(text))) * words))
 
-/** In one answer, a large model has room for about twice as much as this. */
-const translatedAtOnce = (text: string) => splitText(text, sizeFor(text, 2000, 12_000))
+/** How many times as long as its version an article is. So much more of it leads to an answer of the same length. */
+const shrinks: Record<Style, number> = { translate: 1, simplify: 1, shorten: 3, points: 5 }
+
+/**
+ * In one answer, a large model has room for about twice as much as this. One on the own computer reads no more than
+ * 18,000 characters at once, because Ollama would need more memory for them, see ollama.ts.
+ */
+function partsFor(text: string, style: Style, divider: number): string[] {
+  const times = Math.min(shrinks[style], Math.max(1.5, 5 / divider))
+  const size = sizeFor(text, 2000 * times, 12_000 * times)
+  const parts = splitText(text, size)
+  const [last = '', before] = parts.toReversed()
+  // A few lines alone say too little to become shorter. In a translation, each part keeps its place in older drafts.
+  return before === undefined || style === 'translate' || last.length > size / 10
+    ? parts
+    : [...parts.slice(0, -2), `${before}\n${last}`]
+}
+
+/** What a model has to know when it gets a part. Otherwise, each part would have a beginning and an end of its own. */
+const aboutParts = (style: Style) =>
+  [
+    'You get one part of the article at a time.',
+    style === 'shorten' && 'Each part becomes about a third as long as it is.',
+    (style === 'shorten' || style === 'simplify') &&
+      'Write nothing but this part, without an introduction or a conclusion of your own.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+interface Step {
+  part: string
+  /** It has the main points of the parts, and not the article itself. */
+  isList?: boolean
+}
+
+const aboutLists =
+  'You get the main points of all parts of one long article, in the order of the article. List its main points as at most seven bullet points, the most important first. Say nothing twice.'
+
+/**
+ * What a model gets next, or at the end all that it wrote. The main points of several parts are too many, so they are
+ * read once more as if they were the article, until one list is left. `texts` are the answers so far.
+ */
+function nextOf(
+  parts: string[],
+  texts: string[],
+  inLists?: (points: string) => string[],
+): Step | { all: string[] } {
+  const part = parts[texts.length]
+  if (part !== undefined) return { part }
+  const all = texts.slice(0, parts.length)
+  if (!inLists || parts.length < 2) return { all }
+  const lists = inLists(all.join('\n'))
+  // A model that only repeats what it gets would never come to an end.
+  if (lists.length >= parts.length) return { all }
+  const next = nextOf(lists, texts.slice(parts.length), inLists)
+  return 'part' in next ? { ...next, isList: true } : next
+}
 
 /** How often a model may go on where it reached the longest length. Some repeat themselves and never end. */
 const mostRounds = 3
@@ -108,19 +167,31 @@ const mostRounds = 3
 async function rewriteWhole(
   context: Context,
   wish: Wish,
-  model: string,
+  target: Model,
   follower?: Follower,
 ): Promise<Rewritten> {
-  const parts =
-    wish.style === 'translate' ? translatedAtOnce(wish.text) : [wish.text.slice(0, 60_000)]
-  const prompt = joined([
-    styles[wish.style],
-    ...rulesFor(wish),
-    parts.length > 1 && 'You get one part of the article at a time.',
-    'Answer with JSON: {"title": string, "text": string}. The text is Markdown without the title, images or links.',
-  ])
-  const { draft, keep, store, drop } = await draftFor(context, prompt, wish.title, wish.text)
-  const takesTitle = wish.style === 'translate' && !wish.keepsTitle
+  const { style } = wish
+  const model = nameOf(target)
+  const divider = dividerFor(target)
+  const cut = (text: string) => partsFor(text, style, divider)
+  const parts = wish.text ? cut(wish.text) : ['']
+  const promptOf = (task: string, note = '') =>
+    joined([
+      task,
+      ...rulesFor(wish),
+      note,
+      'Answer with JSON: {"title": string, "text": string}. The text is Markdown without the title, images or links.',
+    ])
+  const prompt = promptOf(styles[style], parts.length > 1 ? aboutParts(style) : '')
+  const { draft, keep, store, drop } = await draftFor(
+    context,
+    prompt,
+    wish.title,
+    wish.text,
+    // Another model may get other parts. Those of a translation are the same for all.
+    ...(style === 'translate' || parts.length < 2 ? [] : [parts.map((one) => one.length).join()]),
+  )
+  const takesTitle = style === 'translate' && !wish.keepsTitle
   const show = () => follower?.onText(paragraphs([...draft.texts, draft.begun]))
   const setTitle = (title: string) => {
     if (!takesTitle || draft.title !== undefined) return
@@ -136,7 +207,8 @@ async function rewriteWhole(
   let by = model
 
   /** One part, or what is missing of it. */
-  const write = async (part: string): Promise<string> => {
+  const write = async ({ part, isList }: Step): Promise<string> => {
+    const system = isList ? promptOf(aboutLists) : prompt
     for (let round = 0; ; round++) {
       const before = draft.begun ?? ''
       const read = readAlong(
@@ -144,11 +216,12 @@ async function rewriteWhole(
         takesTitle && draft.title === undefined ? setTitle : undefined,
       )
       const { text, isCut, model } = await askFor(context, context.userId, 'texts', 'rewriting', {
-        system: prompt,
+        system,
         messages: [{ role: 'user', text: `${wish.title}\n\n${part}` }, ...restAfter(before)],
         maxTokens: 8000,
         signal: wish.signal,
-        onText: follower && read,
+        // Also when nobody follows. A slow computer needs minutes, and what is finished is not asked for again.
+        onText: read,
       }).catch((error) => {
         // Its last words may have ended a paragraph.
         read()
@@ -174,19 +247,22 @@ async function rewriteWhole(
 
   const isResumed = draft.texts.length > 0 || Boolean(draft.begun)
   if (isResumed) show()
-  for (const part of (parts.length > 0 ? parts : ['']).slice(draft.texts.length)) {
+  const next = () => nextOf(parts, draft.texts, style === 'points' ? cut : undefined)
+  let step = next()
+  while ('part' in step) {
     if (draft.texts.length > 0 && (await follower?.isWanted()) === false) throw stopped()
-    draft.texts.push(await write(part))
+    draft.texts.push(await write(step))
     draft.begun = undefined
     keep()
-    if (draft.texts.length >= parts.length) break
+    step = next()
+    if ('all' in step) break
     show()
     await store()
   }
   await drop()
   return {
     title: (takesTitle && draft.title) || null,
-    content: paragraphs(draft.texts),
+    content: step.all.join(style === 'points' ? '\n' : '\n\n'),
     model: by,
     prompt,
   }
@@ -237,8 +313,10 @@ const restAfter = (before: string): Question['messages'] =>
 
 /** A small model has room for about 4,000 tokens, which the question and the answer share. Some write only 5 a second. */
 const partLength = 3000
-/** More than this keeps a phone busy for many minutes. */
+/** To write anew more than this keeps a phone busy for many minutes. Whoever wants less of it gets more parts. */
 const maxParts = 8
+/** With more points than this, a list is no longer about the main ones. */
+const mostPoints = 10
 
 let waiting = 0
 
@@ -252,6 +330,15 @@ async function onScreen<T>({ host }: Context, work: () => Promise<T>): Promise<T
   }
 }
 
+function taskForPhone(style: Style, points: number): string {
+  if (style === 'points')
+    return `List the main points of the article as at most ${points} short bullet points.`
+  // Left to choose, a small model leaves out half of it.
+  return style === 'translate'
+    ? 'Translate the article into the language below. Make it sound natural, and keep every sentence, quote and paragraph.'
+    : styles[style]
+}
+
 async function rewriteInParts(
   context: Context,
   wish: Wish,
@@ -262,21 +349,20 @@ async function rewriteInParts(
     wish.text,
     wish.style === 'translate' ? sizeFor(wish.text, 600, partLength) : partLength,
   )
-  if (parts.length > maxParts) throw problemOfDevice('long')
+  const { style } = wish
+  if (parts.length > maxParts * shrinks[style]) throw problemOfDevice('long')
   const points = Math.max(2, Math.ceil(7 / parts.length))
+  const isLong = style === 'points' && points * parts.length > mostPoints
   // Without the name of the language, a small model tends to answer in English.
   const language = wish.language || nameOfLanguage(languageOf(wish.text, wish.lang))
-  const prompt = joined([
-    wish.style === 'points'
-      ? `List the main points of the article as at most ${points} short bullet points.`
-      : wish.style === 'translate'
-        ? // Left to choose, a small model leaves out half of it.
-          'Translate the article into the language below. Make it sound natural, and keep every sentence, quote and paragraph.'
-        : styles[wish.style],
-    ...rulesFor({ ...wish, language }),
-    parts.length > 1 && 'You get one part of the article at a time.',
-    'Answer only with the new text, as Markdown without a title, images or links.',
-  ])
+  const promptOf = (task: string, note = '') =>
+    joined([
+      task,
+      ...rulesFor({ ...wish, language }),
+      note,
+      'Answer only with the new text, as Markdown without a title, images or links.',
+    ])
+  const prompt = promptOf(taskForPhone(style, points), parts.length > 1 ? aboutParts(style) : '')
   const ask = async (system: string, text: string) => {
     const answer = await askFor(context, context.userId, 'texts', 'rewriting', {
       system,
@@ -305,19 +391,21 @@ async function rewriteInParts(
   }
   const title = (takesTitle && draft.title) || null
   if (title) await follower?.onTitle({ title, model, prompt })
-  for (const part of parts.slice(draft.texts.length)) {
+  const inLists = isLong ? (text: string) => splitText(text, partLength) : undefined
+  let step = nextOf(parts, draft.texts, inLists)
+  while ('part' in step) {
     if (draft.texts.length > 0) follower?.onText(paragraphs(draft.texts))
     if ((await follower?.isWanted()) === false) throw stopped()
-    const answer = await ask(prompt, part)
+    const answer = await ask(step.isList ? promptOf(aboutLists) : prompt, step.part)
     // The person has chosen another AI in the meantime. It gets the whole article.
     if (answer.model !== model) return rewriteArticle(context, wish)
     draft.texts.push(answer.content)
     keep()
-    if (draft.texts.length < parts.length) await store()
+    step = nextOf(parts, draft.texts, inLists)
+    if ('part' in step) await store()
   }
   await drop()
-  const content = draft.texts.join(wish.style === 'points' ? '\n' : '\n\n')
-  return { title, content, model, prompt }
+  return { title, content: step.all.join(style === 'points' ? '\n' : '\n\n'), model, prompt }
 }
 
 const titlePrompt = (language: string) =>

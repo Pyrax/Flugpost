@@ -41,7 +41,7 @@ Some phones bring an AI along. Settings, AI says whether yours does, and switche
 | Before the first time | the phone downloads the model                                                               | it is switched on in the settings of the iPhone, with iOS 26 or newer             |
 
 - It answers only while Flugpost is open. New articles wait until then, and so do alerts with a question unless another AI is chosen for quick decisions.
-- It is a small model. It reads one article at a time, makes more mistakes than a large one, and cannot be the assistant or write the big summaries. An article of more than about 20,000 characters is too long for it.
+- It is a small model. It reads one article at a time, makes more mistakes than a large one, and cannot be the assistant or write the big summaries. An article of more than about 20,000 characters is too long for it to translate or to put into simpler words. It can shorten one of about 60,000, and find the main points of one of about 100,000.
 - Google has tested it with English and Korean only. Other languages work, but not always as well.
 - Phones limit how much an app may ask. Then the rest follows later.
 - When the phone has no clear answer to the question of an alert, the alert comes anyway if one of its words fits. Without words it is only listed, and there is no notification.
@@ -76,6 +76,7 @@ You can set a limit for each month. Flugpost shows what was used and stops at th
 - With **Translate whole articles too** under Settings, AI, an article in another language is translated as soon as you open it. It is off at first, because it uses more than titles and summaries do. The paragraphs appear one after the other, and nothing moves that is already there. Original is one tap away from the first moment. Films and sound stay above the text, and a line below it says when pictures, tables, formulas or code are only in the original. When you leave the article or the connection breaks, it goes on later where it stopped, and after a new start of the app with the part of a long article that was not finished. When the website edits an article, it is translated again the next time you open it, and while you are reading only when you ask for it. Main points and other versions that you asked for stay, and a line above them says so and offers a new one. An article stays as it is when Flugpost is not sure about its language, for example because it has hardly any whole sentences and the feed does not name one.
 - Every folder and feed can have choices and instructions of its own.
 - Everything AI wrote is marked. “Show the changes” below a title has the original, how the length differs, the reason, which model did it and with which instructions.
+- Main points, shorter and simpler versions are made from the whole article. A very long one goes to the model part by part, which takes longer and costs more. If that breaks off, ask for the same version again, and only the missing parts are written. Titles, short summaries and questions of alerts go by the beginning of an article, because they run for every new one.
 - While AI rewrites an article, the menu with the wand has “Stop”. When you ask for another version in the meantime, only that one is written.
 - Above a rewritten article, “Original” brings back its title and its text, here and in the lists. “Compare” puts the original under each paragraph of a rewritten article, or beside it on a wide screen. The AI version stays the text to read. Where only some words differ, they are marked, a paragraph with nothing below it is unchanged, and what the AI left out is one tap away. Your device finds out which paragraphs belong together, without asking an AI again, also when the AI has changed their order. In a translation, it goes by names, numbers, the order and the length, so now and then a paragraph stands beside its neighbor, or a main point without its source.
 - The original is always kept.
@@ -92,6 +93,8 @@ The assistant can use the same commands as the app itself. For example:
 - “Sort my feeds into folders by topic.”
 - “Unsubscribe from everything about football, and switch to dark mode.”
 - “Alert me about security flaws, but only from the feeds in Tech.”
+
+It reads whole articles, also when a feed sent only the beginning. A very long one comes in parts, and it reads on by itself when your question needs that. In a long chat, it forgets first what it looked up first, and looks again when that matters.
 
 It asks before every change to your feeds, folders, articles, notes, alerts, filters, summaries and settings. A task with many changes is one question. It names everything that would change, and says what is there now, so you can say no before anything happens. Writing something else instead of an answer means no as well.
 

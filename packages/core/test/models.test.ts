@@ -649,12 +649,14 @@ test('does not blame the connection when Claude stops in the middle', async () =
 /** Connects a program that prints the given answer. */
 async function program(provider: string, answer: (args: string[]) => string) {
   const runs: string[][] = []
+  const inputs: string[] = []
   const world = await setup(
     {},
     {
       kind: 'desktop',
-      runProgram: async (_, args) => {
+      runProgram: async (_, args, input) => {
         runs.push(args)
+        inputs.push(input)
         return answer(args)
       },
     },
@@ -664,7 +666,7 @@ async function program(provider: string, answer: (args: string[]) => string) {
     const { chatId } = await world.client.call('chat.send', { text: 'Hi' })
     return (await world.client.call('chat.get', { id: chatId })).messages.at(-1)?.text
   }
-  return { ...world, runs, ask }
+  return { ...world, runs, inputs, ask }
 }
 
 test('reads what Claude Code prints, also as a list and when it failed', async () => {
@@ -681,6 +683,24 @@ test('reads what Claude Code prints, also as a list and when it failed', async (
   await expect(
     program('claude-code', () => '{"type":"result","is_error":true,"result":"Please run /login"}'),
   ).rejects.toThrow('Claude Code reported a problem: Please run /login')
+})
+
+test('starts Claude Code also with instructions that are longer than a program may get as an argument', async () => {
+  const { client, runs, inputs, pages } = await program('claude-code', () => '{"result":"Hello"}')
+  const feed = 'https://alpha.example/feed'
+  // In Greek, each letter takes two bytes.
+  const text = 'Το λιμάνι είναι κλειστό από χθες. '.repeat(1700)
+  pages[feed] = rss('Alpha', [{ title: 'Port', text }])
+  await client.call('feeds.add', { url: feed })
+  const articleId = (await client.call('articles.list', {})).articles[0]?.id
+  await client.call('chat.send', { text: 'What does it say?', articleId })
+  const longest = Math.max(...(runs.at(-1) ?? []).map((one) => Buffer.byteLength(one)))
+  expect(longest).toBeLessThan(131_072)
+  expect(inputs.at(-1)).toContain('Το λιμάνι είναι κλειστό')
+  expect(inputs.at(-1)?.startsWith('You are built into Flugpost')).toBe(true)
+  await client.call('chat.send', { text: 'Hi' })
+  expect(runs.at(-1)?.some((one) => one.startsWith('You are built into Flugpost'))).toBe(true)
+  expect(inputs.at(-1)).toBe('Person: Hi')
 })
 
 test('starts both versions of OpenCode with their limits', async () => {

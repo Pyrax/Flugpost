@@ -21,7 +21,7 @@ import { type Article, articleCommands, assertKnown } from './articles.ts'
 
 const read = articleCommands['articles.get'].run
 
-interface Loaded extends Article {
+export interface Loaded extends Article {
   /** The website has edited the whole text that was here. */
   isEdited?: boolean
   /** The website shows much less of the article by now, so the text from before stays. */
