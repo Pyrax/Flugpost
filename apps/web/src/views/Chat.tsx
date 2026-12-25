@@ -206,11 +206,15 @@ function turnPage(event: React.KeyboardEvent, talk: HTMLElement | null): void {
 
 function ConnectAi() {
   const button = useRef<HTMLButtonElement>(null)
-  // Without an AI, there is no field that could take the focus. Someone who writes a note when the AI goes away keeps it.
+  // Without an AI, there is no field that could take the focus. This looks before the field goes, because whoever is busy
+  // beside the assistant when the AI goes away stays there.
+  const [isHere] = useState(() => {
+    const place = document.querySelector('.chat-panel, .page-fill')
+    return !place || place.contains(document.activeElement)
+  })
   useEffect(() => {
-    const isWriting = document.activeElement?.matches(':read-write')
-    if (!isTouch() && !isWriting) button.current?.focus()
-  }, [])
+    if (!isTouch() && isHere) button.current?.focus()
+  }, [isHere])
   return (
     <Button
       ref={button}

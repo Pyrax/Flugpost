@@ -55,6 +55,8 @@
   --inset-right: env(safe-area-inset-right);
   --inset-bottom: env(safe-area-inset-bottom);
   --inset-left: env(safe-area-inset-left);
+  /* What the bar at the bottom of a narrow window takes, together with the edge of the phone. */
+  --bar: 0px;
   /* How much larger Android makes all letters. A size that depends on the screen has to leave room for that. */
   --zoom: 1;
   font-size: 16px;
@@ -63,6 +65,15 @@
   :root {
     --top: 58px;
     --gutter: 1.25rem;
+    --bar: calc(3.8rem + var(--inset-bottom));
+    /* A phone that lies on its side is low, so the names stand beside their signs there. */
+    @media (max-height: 500px) {
+      --bar: calc(2.8rem + var(--inset-bottom));
+    }
+  }
+  /* The keyboard covers the bar instead of pushing it up. */
+  :root[data-keyboard] {
+    --bar: var(--inset-bottom);
   }
 }
 :root[data-text="small"] {

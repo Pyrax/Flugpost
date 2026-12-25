@@ -6,7 +6,6 @@
 }
 ::view-transition-image-pair(photo),
 ::view-transition-image-pair(ship) {
-  overflow: clip;
   animation: var(--fly) cubic-bezier(0.2, 0.8, 0.2, 1) both cut;
 }
 /* What is new appears on the old, which leaves when nobody sees it anymore. */
@@ -16,10 +15,12 @@
 ::view-transition-new(*) {
   animation: var(--fly) ease both cover;
 }
+/* The photo has another shape there. The ship keeps its own, and the light of its board is around it. */
+::view-transition-image-pair(photo) {
+  overflow: clip;
+}
 ::view-transition-old(photo),
-::view-transition-new(photo),
-::view-transition-old(ship),
-::view-transition-new(ship) {
+::view-transition-new(photo) {
   height: 100%;
   object-fit: cover;
 }
@@ -47,7 +48,7 @@
     transition: content-visibility 240ms allow-discrete;
   }
   /* Whoever hears the screen instead of seeing it would still find these. */
-  .app:has(> .chat-panel) > :is(.skip, .top, .tabs, .speech) {
+  .app:has(> .chat-panel) > :is(.skip, .top, .speech) {
     visibility: hidden;
     transition: visibility 0s 240ms;
   }
@@ -60,7 +61,8 @@
   .main .article {
     position: fixed !important;
     z-index: 10;
-    inset: 0;
+    inset: 0 0 var(--bar);
+    height: auto;
   }
 }
 .app.leaving,
@@ -70,7 +72,10 @@
   z-index: 50;
   pointer-events: none;
 }
-.leaving,
+.app.leaving {
+  inset: 0 0 var(--bar);
+  height: auto;
+}
 .veil {
   inset: 0;
 }

@@ -13,9 +13,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.ImageView
-import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
-import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -30,7 +28,6 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
-import kotlin.time.Duration.Companion.hours
 
 /** The window around the web app. What else Android does for the page is in Phone.kt. */
 class MainActivity : TauriActivity() {
@@ -61,12 +58,13 @@ class MainActivity : TauriActivity() {
         // The same picture lies in here already. By default it would fade out first, and the mark would blink.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
         // The symbols of Android are light on the start picture. Later the page chooses their color.
-        val light = SystemBarStyle.dark(Color.TRANSPARENT)
-        enableEdgeToEdge(light, light)
+        WindowCompat.enableEdgeToEdge(window)
+        colorBars(false, false)
         // The page itself lies below the buttons of Android, so they need no gray ground.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
-        path = savedInstanceState?.let(::placeBefore) ?: Arrival.of(intent).also { isCalled = it.isNotEmpty() }
+        // Android has ended the app in the background. The page knows what was open, see arrivals.ts.
+        path = if (savedInstanceState != null) "again" else Arrival.of(intent).also { isCalled = it.isNotEmpty() }
         current = WeakReference(this)
         RefreshJob.finish()
         RefreshJob.schedule(this)
@@ -76,6 +74,12 @@ class MainActivity : TauriActivity() {
         addCover()
         thread { Shortcuts.offer(applicationContext) }
     }
+
+    private fun colorBars(isDarkAbove: Boolean, isDarkBelow: Boolean) =
+        WindowCompat.getInsetsController(window, window.decorView).let {
+            it.isAppearanceLightStatusBars = isDarkAbove
+            it.isAppearanceLightNavigationBars = isDarkBelow
+        }
 
     /** The web view takes the longest to start, so it begins beside everything else that the app loads. */
     private fun startWebView() {
@@ -131,22 +135,6 @@ class MainActivity : TauriActivity() {
         // Whoever opens the app sees by themselves what is new. Behind one notification, others may still be of use.
         if (isCalled) isCalled = false else Notes.clear(this)
         ReadingService.showAgain(this)
-    }
-
-    override fun onSaveInstanceState(state: Bundle) {
-        super.onSaveInstanceState(state)
-        val place = web?.url?.substringAfter('#', "")?.takeIf { it.startsWith("/") } ?: return
-        state.putString(PLACE, "#$place")
-        state.putLong(TIME, System.currentTimeMillis())
-    }
-
-    /**
-     * Android may have ended the app in the background, and whoever comes back soon finds the same article. After a
-     * longer time the news on Home are worth more.
-     */
-    private fun placeBefore(state: Bundle): String {
-        val age = System.currentTimeMillis() - state.getLong(TIME)
-        return if (age in 0..1.hours.inWholeMilliseconds) state.getString(PLACE).orEmpty() else ""
     }
 
     /** The web view asks for the size of text only at its start. */
@@ -281,17 +269,11 @@ class MainActivity : TauriActivity() {
             val color = runCatching { Color.parseColor(ground.trim()) }.getOrNull() ?: return@runOnUiThread
             window.setBackgroundDrawable(ColorDrawable(color))
             web?.setBackgroundColor(color)
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = isDarkAbove
-                isAppearanceLightNavigationBars = isDarkBelow
-            }
+            colorBars(isDarkAbove, isDarkBelow)
         }
     }
 
     companion object {
-        private const val PLACE = "place"
-        private const val TIME = "time"
-
         var current: WeakReference<MainActivity>? = null
             private set
 

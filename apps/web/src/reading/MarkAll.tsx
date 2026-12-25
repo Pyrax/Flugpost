@@ -2,7 +2,6 @@ import { t } from '@flugpost/app/language'
 import { useAges, useMarkAll } from '@flugpost/app/lists'
 import { CheckCheck } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { readRoute } from '../app/router.ts'
 import { IconButton } from '../ui/index.tsx'
 import { ActionList } from '../ui/menu.tsx'
 
@@ -21,14 +20,13 @@ export function MarkAll({ input, disabled }: { input: Input; disabled: boolean }
   const start = async () => {
     if (isBusy.current) return
     isBusy.current = true
-    const { article } = readRoute()
     const choices = await agesOf(input)
     isBusy.current = false
     // Someone who went on to another list does not mean this one any more.
     if (!choices || latest.current !== input) return
     if (choices.length === 0) void markAll(input)
-    // An article that was opened in the meantime may cover the list, and nobody would see the question.
-    else if (readRoute().article === article) setAsked({ input, choices })
+    // An article may cover the list, and nobody would see the question then.
+    else if (button.current?.firstElementChild?.checkVisibility()) setAsked({ input, choices })
   }
   return (
     <span ref={button} className="contents">

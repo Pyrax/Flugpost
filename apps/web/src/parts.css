@@ -403,7 +403,9 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
     padding-top: 0;
   }
   .chat-panel {
+    inset-block-end: var(--bar);
     width: 100vw;
+    padding-block-end: 0;
     padding-left: var(--inset-left);
     border: 0;
   }

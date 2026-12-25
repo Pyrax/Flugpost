@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
+import { floatOn, timeOf } from './flight.ts'
 import { glide, settle, veil } from './glide.ts'
 import { isNarrow, isSingle } from './platform.ts'
 import { cameBack, isHome, pathOf, type Route, setMover } from './router.ts'
@@ -18,19 +19,17 @@ const isSwitch = (before: Route, after: Route) =>
   [before, after].every(({ view, article }) => !article && isHome(view)) &&
   before.view !== after.view
 
-const nearPhoto = '.reader-body > :not(.reader-text) .photo, .reader-body > .photo'
-
 /** The airship flies as a whole. In the other themes it is the photo of the story. */
 const pieces = [
   {
     name: 'ship',
-    far: () => document.querySelector<HTMLElement>('.main .airship'),
-    near: '.airship-near',
+    far: () => document.querySelector<HTMLElement>('.main .airship > .ship'),
+    near: '.airship-near > .ship',
   },
   {
     name: 'photo',
     far: photoOf,
-    near: nearPhoto,
+    near: '.reader-body > :not(.reader-text) .photo, .reader-body > .photo',
   },
 ]
 
@@ -60,12 +59,13 @@ function cutOf(element: HTMLElement | undefined): string {
   const page = element?.closest('.home, .reader')
   if (!element || !page) return 'inset(0)'
   const seen = page.getBoundingClientRect()
-  const { top, bottom, height } = element.getBoundingClientRect()
+  const hero = element.closest('.airship-hero')?.getBoundingClientRect() ?? seen
+  const { top, bottom } = element.getBoundingClientRect()
   // Where the edge of the page is soft, 8 pixels are about the middle of it.
   const edge = getComputedStyle(page).maskImage === 'none' ? 0 : 8
-  const part = (hidden: number) =>
-    hidden > 0 ? `${(((hidden + edge) / height) * 100).toFixed(2)}%` : '0%'
-  return `inset(${part(seen.top - top)} 0 ${part(bottom - seen.bottom)})`
+  const part = (hidden: number) => `${hidden > 0 ? hidden + edge : hidden}px`
+  const above = Math.max(seen.top, hero.top) - top
+  return `inset(${part(above)} -100vw ${part(bottom - Math.min(seen.bottom, hero.bottom))})`
 }
 
 /**
@@ -75,11 +75,14 @@ function cutOf(element: HTMLElement | undefined): string {
 const patience = () => (isAndroid() ? 1000 : 400)
 let latest = 0
 
-/** What moves in by itself is in its place at once. The depth of the pictures follows the page and not the clock. */
+/**
+ * What moves in by itself is in its place at once. The depth of the pictures follows the page and not the clock, and what
+ * takes long is not on its way to a place.
+ */
 export function finishMoves(part: Element | null | undefined): void {
   for (const motion of part?.getAnimations({ subtree: true }) ?? []) {
-    const isEndless = motion.effect?.getComputedTiming().endTime === Number.POSITIVE_INFINITY
-    if (motion.timeline === document.timeline && !isEndless) motion.finish()
+    const isLong = Number(motion.effect?.getComputedTiming().endTime) > 5000
+    if (motion.timeline === document.timeline && !isLong) motion.finish()
   }
 }
 
@@ -122,15 +125,10 @@ async function move(
   }
   if (isSwitch(before, after)) return softly(show)
   if (!isPair || isStill() || !isAlone(after) || (isAndroid() && !isNarrow())) return show()
-  if (isAndroid())
-    return glide(
-      isOpening,
-      (isNear) =>
-        isNear ? (document.querySelector<HTMLElement>(nearPhoto) ?? undefined) : photoOf(story),
-      show,
-    )
+  if (isAndroid()) return glide(isOpening, (isNear) => find(story, isNear)?.element, show)
   const from = find(story, !isOpening)
   from?.element.style.setProperty('view-transition-name', from.name)
+  const time = from && timeOf(from.element)
   let to: ReturnType<typeof find>
   const root = document.documentElement
   root.toggleAttribute('data-returns', !isOpening)
@@ -140,6 +138,7 @@ async function move(
     flushSync(show)
     to = from && find(story, isOpening)
     to?.element.style.setProperty('view-transition-name', to.name)
+    if (to?.name === 'ship') floatOn(time, to.element)
     // The photo flies to where it stays, so its story must not grow at the same time.
     finishMoves(to?.element.closest('.story'))
   })

@@ -453,8 +453,8 @@ async function toItems(
   compared: number,
 ): Promise<StoryItem[]> {
   const items: StoryItem[] = []
-  for (const { id, url, title, excerpt, publishedAt } of fresh) {
-    const terms = termsOf(title, excerpt)
+  for (const { id, url, title, excerpt, text, publishedAt } of fresh) {
+    const terms = termsOf(title, excerpt, text)
     items.push({ id, feedId: feed.id, storyId: id, url, terms, publishedAt, began: publishedAt })
     await breathe()
   }
@@ -567,7 +567,7 @@ function correction(
         article.words,
         Number(isEdit),
         now,
-        writeTerms(termsOf(article.title, article.excerpt)),
+        writeTerms(termsOf(article.title, article.excerpt, article.text)),
         feedId,
         article.publishedAt,
         feedId,

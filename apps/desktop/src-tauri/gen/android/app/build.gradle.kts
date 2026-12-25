@@ -83,11 +83,12 @@ rust {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
-    implementation("androidx.appcompat:appcompat:1.7.1")
-    implementation("androidx.activity:activity-ktx:1.10.1")
-    implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("androidx.activity:activity-ktx:1.13.1")
+    implementation("androidx.core:core:1.20.0")
+    implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.documentfile:documentfile:1.1.0")
-    implementation("androidx.lifecycle:lifecycle-process:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-process:2.11.1")
     // Gemini Nano, see Ai.kt. The model itself belongs to Android.
     implementation("com.google.mlkit:genai-prompt:1.0.0")
     // With the older ones that it asks for, it fails at the end of a download, and Guava has known holes.

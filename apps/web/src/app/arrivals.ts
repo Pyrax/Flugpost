@@ -1,7 +1,7 @@
 import { parseRoute } from '@flugpost/app/route'
 import { store } from '@flugpost/app/store'
 import type { Input } from '@flugpost/core'
-import { closeLayers, navigate, stepBack } from './router.ts'
+import { closeLayers, goOnWith, navigate, packOpen, stepBack } from './router.ts'
 import { androidShell, shell } from './shell.ts'
 
 /** A website that another app shared with Flugpost. The field for new feeds takes it and looks for a feed. */
@@ -46,9 +46,32 @@ export function arrive(path: string): void {
   }
 }
 
+/** What is open while nobody uses the app. After that it is old, also when Android makes the window anew. */
+const openKey = 'flugpost:open'
+
+function goOn(): void {
+  const open = localStorage.getItem(openKey)
+  // If it is what ended the app, the next start does not try it again.
+  localStorage.removeItem(openKey)
+  try {
+    goOnWith(open ?? '[]')
+  } catch {
+    // Another version may have kept it in another way.
+  }
+}
+
 if (shell) {
   // An iPhone cannot answer at once, so client/desktop.ts asks it.
-  if (androidShell) arrive(androidShell.takePath())
+  if (androidShell) {
+    const path = androidShell.takePath()
+    // Android has ended the app in the background, and whoever comes back finds what they left.
+    if (path === 'again') goOn()
+    else arrive(path)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) localStorage.setItem(openKey, packOpen())
+      else localStorage.removeItem(openKey)
+    })
+  }
   // Plugins can call the shell too, so what arrives later comes to this page alone.
   addEventListener('arrival', (event) => {
     // An iPhone keeps the path until somebody has taken it.
