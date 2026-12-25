@@ -361,6 +361,8 @@ test('a storage that refuses the large file is not asked every five minutes, and
   await read(laptop, 'One')
   for (let minutes = 0; minutes < 65; minutes += 5) {
     await laptop.engine.tick()
+    // Someone turns to another window, see handOver in desktop.ts.
+    await laptop.client.call('sync.now', { isAsked: false })
     pass(5)
   }
   expect(sent).toBe(3)
