@@ -41,7 +41,7 @@ function useNotes(article: Article, translation?: Translation) {
 
 /** The text of an article in the version that someone wants, and what the rest of the page has to know about it. */
 export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
-  const version = useVersion(article.id)
+  const version = useVersion(article)
   const isOriginal = version === 'original'
   const translation = useTranslation(article, !whole.isBusy && !isOriginal)
   /** Without a single paragraph, there is only the original to read. Whoever reads it already is not disturbed. */

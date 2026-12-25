@@ -159,7 +159,7 @@ export async function prune(system: System): Promise<void> {
     },
     {
       sql: `DELETE FROM marks WHERE bookmarked_at IS NULL AND note IS NULL AND updated_at < ?
-        AND max(bookmark_changed_at, note_changed_at) < ? AND NOT EXISTS
+        AND max(bookmark_changed_at, note_changed_at, original_changed_at) < ? AND NOT EXISTS
         (SELECT 1 FROM articles a WHERE a.id = marks.article_id)`,
       params: [now() - 180 * day, now() - traceDays * day],
     },

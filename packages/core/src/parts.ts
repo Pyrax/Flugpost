@@ -16,6 +16,7 @@ const lists = [
   'settings',
   'rules',
   'marks',
+  'originals',
   'bookmarks',
   'versions',
   'aiTexts',
@@ -30,6 +31,8 @@ export interface Told {
   names: string[]
   /** Of these, what is in the small file of this device. It stays there, even when another device has it as well. */
   own?: string[]
+  /** The last one that a server named, see moments.ts. */
+  moment?: string
 }
 
 /** Once a day, and when the clock was ahead that time. */
@@ -57,7 +60,7 @@ function named(snapshot: Snapshot): [list: (typeof lists)[number], entries: [str
       return [list, snapshot.bookmarks.map((one) => [nameOf({ ...one, ai: undefined }), one])]
     if (list === 'versions')
       return [list, (snapshot.versions ?? []).map((one) => [versions.get(one.id) ?? '', one])]
-    return [list, snapshot[list].map((entry) => [nameOf(entry), entry])]
+    return [list, (snapshot[list] ?? []).map((entry) => [nameOf(entry), entry])]
   })
 }
 

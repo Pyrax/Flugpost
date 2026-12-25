@@ -135,9 +135,9 @@ type Version = 'ai' | 'original' | 'compare'
 
 export const useIsComparing = (id: string) => comparing.use() === id
 
-export function useVersion(id: string): Version {
-  const isOriginal = useIsOriginal(id)
-  return useIsComparing(id) ? 'compare' : isOriginal ? 'original' : 'ai'
+export function useVersion(article: Article): Version {
+  const isOriginal = useIsOriginal(article)
+  return useIsComparing(article.id) ? 'compare' : isOriginal ? 'original' : 'ai'
 }
 
 /** Where the buttons for the versions are, and every paragraph by its words. Some are in more than one version. */
@@ -177,14 +177,15 @@ function switchTo(show: () => void) {
 }
 
 /** Shows one version alone. The lists show its title, too. */
-export function useChoice({ id, change }: Article) {
+export function useChoice({ id }: Article) {
   const setTitles = useTitles(id)
   return (isOriginal: boolean) => {
     switchTo(() => {
       comparing.set(undefined)
       preferOriginal(id, isOriginal)
     })
-    if (change?.title || change?.excerpt) void setTitles(isOriginal)
+    // Also before there is a title to choose, so that a later one and the other devices know of it.
+    void setTitles(isOriginal)
   }
 }
 

@@ -25,7 +25,7 @@ git clone https://github.com/YOUR-NAME/Flugpost.git && cd Flugpost
 git pull https://github.com/Pyrax/Flugpost.git main && git push
 ```
 
-Each person can save everything of theirs under Settings, Import and export. That file also works on another server or in the apps. Cloudflare itself keeps the last 30 days of the database ([point in time recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api)).
+Each person can save everything of theirs under Settings, Import and export. That file also works on another server or in the apps. Cloudflare itself keeps the last 30 days of the database ([point in time recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api)). After going back to one of them, the apps that sync with it bring back what they know.
 
 ## Good to know
 

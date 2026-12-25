@@ -203,8 +203,8 @@ Where things are saved
 - There is no Flugpost company, account or tracking.
 - Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit, and what a website changed before Flugpost first fetched the article is not known.
 - Keys and passwords are in the same database, never synced or exported, and you never see them.
-- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, and the reading of the last four months. Whether it shows messages is up to each device. Each keeps files in the chosen place and reads those of the others about every five minutes. They are not encrypted, so the provider of a storage could read them. With a Flugpost server, there are none. The latest change wins.
-- Sync is for one person and would mix up what several read. Each person needs an app of their own, which works without an account, or an account on a Flugpost server.
+- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, chosen original titles, and the reading of the last four months. The latest change wins. Messages are up to each device. Each keeps files in the chosen place and reads those of the others every five minutes. They are not encrypted, so its provider could read them. A Flugpost server has none, and gets back what a restored backup lacks.
+- Sync is for one person and would mix up what several read. Each needs an app of their own, which works without an account, or an account on a Flugpost server.
 
 AI
 - Flugpost works without AI. It can use free models (OpenRouter, Google Gemini, Mistral, Cloudflare), paid keys (Anthropic, OpenAI and others) and ${ownModels[surroundings.host.kind]}. Articles go to the chosen provider. With Ollama and LM Studio they stay on the computer these run on.

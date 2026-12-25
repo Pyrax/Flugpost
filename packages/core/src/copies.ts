@@ -67,6 +67,9 @@ export async function withCopies(db: Db, userId: string, snapshot: Snapshot): Pr
     bookmarks: translate(bookmarks),
     versions: translate(snapshot.versions ?? []),
     readTexts: snapshot.readTexts?.map(([id, at]) => [idHere(id), at]),
+    originals: snapshot.originals
+      ?.filter(([id]) => isOpen(id))
+      .map(([id, ...choice]) => [idHere(id), ...choice]),
     aiTexts: translate(snapshot.aiTexts),
   }
 }
@@ -93,8 +96,17 @@ export const privateFeed = (url: string, userId: string) => `${url}#only-${userI
 export const idsAtOnce = 20_000
 
 /** The ids of all articles that a snapshot says something about, as JSON. */
-export const articlesOf = ({ marks, bookmarks, versions = [], aiTexts }: Snapshot) =>
+export const articlesOf = ({
+  marks,
+  originals = [],
+  bookmarks,
+  versions = [],
+  aiTexts,
+}: Snapshot) =>
   chunk(
-    [...marks.map(([id]) => id), ...[...bookmarks, ...versions, ...aiTexts].map(({ id }) => id)],
+    [
+      ...[...marks, ...originals].map(([id]) => id),
+      ...[...bookmarks, ...versions, ...aiTexts].map(({ id }) => id),
+    ],
     idsAtOnce,
   ).map((ids) => JSON.stringify(ids))

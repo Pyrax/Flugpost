@@ -113,6 +113,8 @@ node apps/server/dist/server.js restore backup.db
 
 The backup is checked before anything changes, and the database from before stays next to it as `flugpost.db.old`.
 
+Apps that sync with the server notice this by themselves and bring back what they had sent or received since the backup. What only the server knew is gone. A device that was connected after the backup has to connect again.
+
 Each person can also export everything of theirs under Settings, Import and export.
 
 An update:

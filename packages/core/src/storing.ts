@@ -614,7 +614,9 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
           saved_at = coalesce(marks.saved_at, c.saved_at), opened_at = coalesce(marks.opened_at, c.opened_at),
           read = iif(c.updated_at > marks.updated_at, c.read, marks.read), seconds = max(marks.seconds, c.seconds), updated_at = max(marks.updated_at, c.updated_at),
           bookmark_changed_at = max(marks.bookmark_changed_at, c.bookmark_changed_at),
-          note_changed_at = max(marks.note_changed_at, c.note_changed_at) + ifnull(marks.note <> c.note, 0), muted = 0
+          note_changed_at = max(marks.note_changed_at, c.note_changed_at) + ifnull(marks.note <> c.note, 0), muted = 0,
+          original = iif(c.original_changed_at > marks.original_changed_at, c.original, marks.original),
+          original_changed_at = max(marks.original_changed_at, c.original_changed_at)
           FROM marks c WHERE c.user_id = marks.user_id AND c.article_id = ? AND marks.article_id = ?`,
         params: [id, article],
       },

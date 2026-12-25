@@ -22,9 +22,10 @@ import { shownText } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
 import { assertOpen } from '../mail/privacy.ts'
+import { chooseOriginal } from '../originals.ts'
 import { readSettings, readTrouble, troubleKey, writeValue } from '../settings.ts'
 import { titleAt } from '../versions.ts'
-import { type Article, articleCommands } from './articles.ts'
+import { type Article, articleCommands, assertKnown } from './articles.ts'
 import { wholeArticle } from './whole.ts'
 
 const roles = z.enum(['texts', 'chat', 'decisions'])
@@ -412,7 +413,7 @@ const rewrite = command({
     wishes: z.string().trim().max(500).optional(),
   }),
   async run(context, { id, style, language, wishes }) {
-    const { db, userId, changed } = context
+    const { db, userId, now, changed } = context
     const read = () => articleCommands['articles.get'].run(context, { id })
     const what = JSON.stringify([style, language, wishes])
     const last = await onlyLast(ofPerson(context, id), what, async (signal) => {
@@ -433,10 +434,7 @@ const rewrite = command({
       rewriting.set(userId, work.then(isOver, isOver))
       await work
       // Whoever asks for a new version wants to see it.
-      await db.run('UPDATE ai_texts SET hidden = 0 WHERE user_id = ? AND article_id = ?', [
-        userId,
-        id,
-      ])
+      await db.batch([chooseOriginal(userId, id, false, now())])
       changed('articles')
       return read()
     })
@@ -457,12 +455,10 @@ const showOriginal = command({
     'Show the original title and summary of an article instead of the AI version, or the other way round',
   effect: 'write',
   input: z.object({ id: z.string(), original: z.boolean() }),
-  async run({ db, userId, changed }, { id, original }) {
-    await db.run('UPDATE ai_texts SET hidden = ? WHERE user_id = ? AND article_id = ?', [
-      Number(original),
-      userId,
-      id,
-    ])
+  async run(context, { id, original }) {
+    const { db, userId, now, changed } = context
+    await assertKnown(context, id)
+    await db.batch([chooseOriginal(userId, id, original, now())])
     changed('articles')
   },
 })
