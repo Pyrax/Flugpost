@@ -22,15 +22,29 @@ import {
   readOnce,
 } from './permission.ts'
 import { clockOf, shorten } from './results.ts'
+import { bringBack, type Change, type Undone, watch } from './undoing.ts'
 
-type Stored = Message & { pending?: Pending[]; isCut?: boolean }
+type Stored = Message & {
+  pending?: Pending[]
+  isCut?: boolean
+  /** What a command has changed, as long as it can be taken back. */
+  changes?: Change[]
+  undone?: Undone
+}
 
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   text: string
   /** What the assistant did after it had written this. */
-  steps: { name: string; summary: string; failed?: 'refused' | 'problem' }[]
+  steps: {
+    name: string
+    summary: string
+    failed?: 'refused' | 'problem'
+    /** The id that takes it back, see `undo`. */
+    undo?: string
+    undone?: Undone
+  }[]
   pending?: Pending[]
   /** It broke off, or somebody stopped it. */
   isCut?: boolean
@@ -53,6 +67,12 @@ const notAsked =
 /** For a call that was cut off at the longest answer that a service allows, for example. */
 const isBroken =
   'This is not valid JSON, so nothing was done. If the answer broke off because it was too long, send only a part of the changes now and the rest after the person has answered.'
+
+/** Comes behind the result of a command that the person took back. */
+const saidUndone: Record<Undone, string> = {
+  all: 'The person has undone this since then. Everything is as it was before.',
+  part: 'The person has undone this since then, except for what had changed again by that time.',
+}
 
 /** For a call without a result, because the app was closed while it ran. */
 const wasClosed =
@@ -147,12 +167,12 @@ async function append(
 function stepOf(
   registry: Registry,
   name: string,
-  { text, failed }: { text: string; failed?: boolean },
+  { id, text, failed, changes, undone }: Extract<Stored, { role: 'tool' }> & { id: string },
 ): ChatMessage['steps'][number] {
   const summary = inShort(registry[name]?.summary ?? name)
   return failed
     ? { name, summary, failed: text === saidNo ? 'refused' : 'problem' }
-    : { name, summary }
+    : { name, summary, undone, undo: changes && id }
 }
 
 /** The chats that are being answered right now. */
@@ -304,6 +324,40 @@ export async function confirm(
     if (await settle(context, registry, chatId, callIds))
       await think(context, registry, chatId, signal)
   })
+}
+
+/** Takes back what the assistant did in these steps, as far as nobody has changed it again since then. */
+export async function undo(
+  context: Context,
+  registry: Registry,
+  chatId: string,
+  steps: string[],
+): Promise<{ isWhole: boolean }> {
+  const chosen = (await readStored(context, chatId)).filter(({ id }) => steps.includes(id))
+  let count = 0
+  let isWhole = true
+  let problem: UserError | undefined
+  // The last one first, because it may go on from the others, such as a feed in a folder that was made for it.
+  for (const { id, createdAt, changes, ...message } of chosen.reverse()) {
+    if (!changes) continue
+    try {
+      const undone = await bringBack(context, registry, changes)
+      if (!undone) throw new UserError('This has changed again since then, so it stays as it is.')
+      await context.db.run('UPDATE chat_messages SET content = ? WHERE id = ?', [
+        JSON.stringify({ ...message, undone }),
+        id,
+      ])
+      count++
+      isWhole &&= undone === 'all'
+    } catch (error) {
+      if (!(error instanceof UserError)) throw error
+      problem = error
+      isWhole = false
+    }
+  }
+  if (count === 0 && problem) throw problem
+  context.changed('chats')
+  return { isWhole }
 }
 
 async function settle(
@@ -464,8 +518,12 @@ async function execute(
     if (needsYes(name, command, input, typed)) return refuse(call, notAsked)
   }
   try {
-    const result = await runForOthers(context, command, command.input.parse(input))
-    return reply(call, shorten(name, result, await clockOf(context)))
+    const data = command.input.parse(input)
+    const changed = await watch(context, registry, name, data)
+    const result = await runForOthers(context, command, data)
+    const changes = await changed(result)
+    const answer = reply(call, shorten(name, result, await clockOf(context)))
+    return changes.length > 0 ? { ...answer, changes } : answer
   } catch (error) {
     return refuse(
       call,
@@ -476,7 +534,12 @@ async function execute(
 
 /** Long chats lose their oldest rounds, always at a message of the person, so tool calls keep their results. */
 function trim(messages: Stored[]): Message[] {
-  const clean = messages.map(({ pending: _, isCut: __, ...message }) => message as Message)
+  const clean = messages.map(
+    ({ pending: _, isCut: __, changes: ___, undone, ...message }) =>
+      (undone
+        ? { ...message, text: `${message.text}\n${saidUndone[undone]}` }
+        : message) as Message,
+  )
   let size = 0
   let start = clean.length
   for (let index = clean.length - 1; index >= 0; index--) {

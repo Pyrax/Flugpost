@@ -13,6 +13,8 @@ interface Options {
   /** AI texts show no pictures and no links to addresses the AI made up. */
   trusted: boolean
   link?: LinkFor
+  /** The level of the heading above this text, for screen readers. Those in it are below that one. */
+  level?: number
 }
 
 const soundIn = (node: Node, index: number, nodes: Node[]) => {
@@ -115,6 +117,14 @@ function renderElement(element: Element, options: Options): ReactNode {
           {inside}
         </td>
       )
+    case 'h2':
+    case 'h3':
+    case 'h4':
+      return createElement(
+        tag,
+        { ...common, 'aria-level': options.level && options.level + Number(tag[1]) - 1 },
+        inside,
+      )
     default:
       return createElement(tag, { ...common, linethickness }, inside)
   }
@@ -169,10 +179,12 @@ export const AiText = memo(function AiText({
   text,
   sources = none,
   small,
+  level,
 }: {
   text: string
   sources?: Source[]
   small?: boolean
+  level?: number
 }) {
   const nodes = useMemo(() => fromMarkdown(linkCitations(text, sources)), [text, sources])
   const link: LinkFor = (href) => {
@@ -188,7 +200,7 @@ export const AiText = memo(function AiText({
   }
   return (
     <div className={small ? 'prose prose-small' : 'prose'} lang={guessLanguage(text)} dir="auto">
-      {render(nodes, { trusted: false, link })}
+      {render(nodes, { trusted: false, link, level })}
     </div>
   )
 })

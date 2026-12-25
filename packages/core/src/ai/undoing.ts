@@ -1,0 +1,348 @@
+import { isKept } from '../aside.ts'
+import { isSameName } from '../commands/folders.ts'
+import type { Rule } from '../commands/personal.ts'
+import type { Context } from '../context.ts'
+import { first } from '../db.ts'
+import { type Fields, fieldsOf, isRecord } from '../fields.ts'
+import type { Registry } from './permission.ts'
+
+/**
+ * Takes back what the assistant changed, with the commands that the app has for it. For that, whatever a command is
+ * about is read before and after it. What somebody has changed again since then stays as it is.
+ */
+
+type Kind = 'articles' | 'read' | 'feeds' | 'folders' | 'order' | 'rules' | 'settings'
+
+/** Something that a command made, changed or removed. When it changed, only the fields that are different now. */
+export interface Change {
+  kind: Kind
+  id: string
+  /** Missing when the command made it. */
+  before?: Fields
+  /** Missing when the command removed it. */
+  after?: Fields
+}
+
+/** How much of a change was taken back. */
+export type Undone = 'all' | 'part'
+
+/** What commands change. Those that are missing send or write something, or nothing here can bring back what was. */
+const kindsOf: Record<string, Kind[]> = {
+  'articles.mark': ['articles'],
+  'articles.note': ['articles'],
+  'articles.rewrite': ['articles'],
+  'articles.showOriginal': ['articles'],
+  'feeds.add': ['feeds', 'folders'],
+  'feeds.move': ['feeds', 'folders'],
+  'feeds.remove': ['feeds'],
+  'feeds.restore': ['feeds'],
+  'feeds.setAside': ['feeds'],
+  'feeds.update': ['feeds'],
+  'folders.add': ['folders'],
+  'folders.remove': ['feeds', 'folders'],
+  'folders.restore': ['feeds', 'folders'],
+  'folders.sort': ['order'],
+  'folders.update': ['folders'],
+  'packages.follow': ['feeds', 'folders'],
+  'rules.remove': ['rules'],
+  'rules.save': ['rules'],
+  'settings.update': ['settings'],
+}
+
+/** An AI takes a while for an article, and the person may bookmark it in the meantime. */
+const fieldsIn: Record<string, string[]> = {
+  'articles.mark': ['read', 'bookmarkedAt'],
+  'articles.note': ['note'],
+  'articles.rewrite': ['original'],
+  'articles.showOriginal': ['original'],
+}
+
+/** Fields by the id of what has them. */
+type Things = Map<string, Fields>
+
+/** Those inside of others get names such as "ai.titles", so that each one can be compared. */
+const flat = (value: unknown, path: string[] = []): Fields =>
+  isRecord(value)
+    ? Object.assign(
+        {},
+        ...Object.entries(value).map(([field, inner]) => flat(inner, [...path, field])),
+      )
+    : { [path.join('.')]: value }
+
+function nested(fields: Fields): Fields {
+  const result: Fields = {}
+  for (const [path, value] of Object.entries(fields)) {
+    const names = path.split('.')
+    const last = names.pop() ?? ''
+    let place = result
+    for (const name of names) {
+      place[name] ??= {}
+      place = place[name] as Fields
+    }
+    place[last] = value
+  }
+  return result
+}
+
+const isSame = (one: unknown, other: unknown) =>
+  JSON.stringify(one ?? null) === JSON.stringify(other ?? null)
+
+const inFields = (rows: { id: string; options?: string }[]): Things =>
+  new Map(
+    rows.map(({ id, options, ...row }) => [
+      id,
+      flat(options ? { ...row, options: JSON.parse(options) } : row),
+    ]),
+  )
+
+/** How all things of a kind are now. There are too many articles for that, so those are named. */
+async function look(
+  context: Context,
+  registry: Registry,
+  kind: Kind,
+  ids: unknown[],
+): Promise<Things> {
+  const { db, userId } = context
+  switch (kind) {
+    case 'settings':
+      return new Map([['', flat(await registry['settings.get']?.run(context, {}))]])
+    case 'rules': {
+      const rules = (await registry['rules.list']?.run(context, {})) as Rule[]
+      // A rule without a question has no field for it, and only an empty one takes it away.
+      return inFields(
+        rules.map(({ spec, ...rule }) => ({ ...rule, spec: { question: '', ...spec } })),
+      )
+    }
+    case 'feeds':
+      return inFields(
+        await db.all(
+          `SELECT feed_id AS id, deleted AS aside, ifnull(title, '') AS title, folder_id AS folderId, options
+            FROM subscriptions WHERE user_id = ? AND ${isKept('subscriptions')}`,
+          [userId],
+        ),
+      )
+    case 'folders':
+    case 'order': {
+      const folders = await db.all<{ id: string; name: string; options: string }>(
+        `SELECT id, name, options FROM folders WHERE user_id = ? AND deleted = 0
+          ORDER BY position, name COLLATE NOCASE`,
+        [userId],
+      )
+      if (kind === 'folders') return inFields(folders)
+      return new Map([['', { ids: folders.map(({ id }) => id) }]])
+    }
+    default:
+      return inFields(
+        await db.all(
+          // The times tell when somebody has marked an article again, or read it for the first time.
+          `SELECT j.value AS id, json_array(ifnull(m.read, 0), ifnull(m.updated_at, 0), m.opened_at) AS read,
+            m.bookmarked_at AS bookmarkedAt, ifnull(m.note, '') AS note, ifnull(t.hidden, 1) AS original
+            FROM json_each(?) j LEFT JOIN marks m ON m.user_id = ? AND m.article_id = j.value
+            LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = j.value`,
+          [JSON.stringify(ids), userId, userId],
+        ),
+      )
+  }
+}
+
+function differences(kind: Kind, old: Things, now: Things, only?: string[]): Change[] {
+  return [...new Set([...old.keys(), ...now.keys()])].flatMap((id): Change[] => {
+    const [before, after] = [old.get(id), now.get(id)]
+    if (!before || !after) return [{ kind, id, before, after }]
+    const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+      (field) =>
+        !isSame(before[field], after[field]) &&
+        (only?.includes(field) ?? true) &&
+        // Of an article that was read before, only the time is another one.
+        (field !== 'read' || `${before.read}`[1] !== `${after.read}`[1]),
+    )
+    const pick = (from: Fields) =>
+      Object.fromEntries(fields.map((field) => [field, from[field] ?? null]))
+    return fields.length > 0 ? [{ kind, id, before: pick(before), after: pick(after) }] : []
+  })
+}
+
+/** Called right before a command. The answer is called after it, with its result, and tells what has changed. */
+export async function watch(
+  context: Context,
+  registry: Registry,
+  name: string,
+  input: unknown,
+): Promise<(result: unknown) => Promise<Change[]>> {
+  const { id, ids = [id], folder, undo } = fieldsOf(input)
+  if (name === 'articles.markAllRead')
+    return async (result) => {
+      // One time undoes it, see there.
+      const { at, ids } = result as { at: number; ids: string[] }
+      const count = ids.length
+      return count > 0 && !undo ? [{ kind: 'read', id: `${at}`, after: { count } }] : []
+    }
+  const kinds = kindsOf[name] ?? []
+  const lookAtAll = () =>
+    Promise.all(kinds.map((kind) => look(context, registry, kind, ids as unknown[])))
+  const old = await lookAtAll()
+  return async (result) => {
+    const now = await lookAtAll()
+    // Some ask websites, and what happens elsewhere in the meantime does not belong to them.
+    const said = JSON.stringify([input, result])
+    const [place] =
+      [...(now[kinds.indexOf('folders')] ?? [])].find(
+        ([, { name }]) => folder && isSameName(`${name}`, `${folder}`),
+      ) ?? []
+    return kinds
+      .flatMap((kind, index) =>
+        differences(kind, old[index] as Things, now[index] as Things, fieldsIn[name]),
+      )
+      .filter(
+        ({ id, before, after }) =>
+          !id ||
+          said.includes(JSON.stringify(id)) ||
+          (place && !before && [id, after?.folderId].includes(place)),
+      )
+      .map((change) => {
+        if (change.kind !== 'folders' || change.after) return change
+        // Among them are feeds that were removed before. They go back into it too, for when they come back.
+        return { ...change, before: { feeds: fieldsOf(result).feeds } }
+      })
+  }
+}
+
+type Step = [command: string, input: Fields]
+
+/** Brings back what was removed. */
+function returning({ kind, id, before = {} }: Change): Step {
+  if (kind === 'rules') return ['rules.save', { id, ...nested(before) }]
+  if (kind === 'feeds') return [before.aside ? 'feeds.setAside' : 'feeds.restore', { id }]
+  return ['folders.restore', { id, feeds: before.feeds }]
+}
+
+function moving(id: string, folderId: unknown, folders: Things): Step {
+  const name = `${folders.get(`${folderId}`)?.name ?? ''}`
+  const isOnlyOne =
+    [...folders.values()].filter((folder) => isSameName(`${folder.name}`, name)).length < 2
+  return isOnlyOne
+    ? ['feeds.move', { ids: [id], folder: name }]
+    : ['feeds.update', { id, folderId }]
+}
+
+/** Gives fields the values that they had. */
+function changing({ kind, id }: Change, fields: Fields, folders: Things): Step[] {
+  const { aside, folderId, read, bookmarkedAt, note, original, ...others } = fields
+  const steps: (Step | false)[] = [
+    read !== undefined && ['articles.mark', { ids: [id], read: JSON.parse(`${read}`)[0] === 1 }],
+    bookmarkedAt !== undefined && [
+      'articles.mark',
+      { ids: [id], bookmarked: bookmarkedAt !== null, bookmarkedAt: bookmarkedAt ?? undefined },
+    ],
+    note !== undefined && ['articles.note', { id, text: note }],
+    original !== undefined && ['articles.showOriginal', { id, original: original === 1 }],
+    aside !== undefined && [aside ? 'feeds.setAside' : 'feeds.restore', { id }],
+    folderId !== undefined && moving(id, folderId, folders),
+    Object.keys(others).length > 0 &&
+      (kind === 'order'
+        ? ['folders.sort', others]
+        : [
+            kind === 'rules' ? 'rules.save' : `${kind}.update`,
+            { ...(id && { id }), ...nested(others) },
+          ]),
+  ]
+  return steps.filter((step) => step !== false)
+}
+
+/** Hundreds of articles or feeds that get the same need only one command. */
+const joined = (steps: Step[]): Step[] =>
+  [
+    ...Map.groupBy(steps, ([name, { ids: _, ...rest }]) => JSON.stringify([name, rest])).values(),
+  ].map((some): Step => {
+    const [[name, input]] = some as [Step]
+    return [name, input.ids ? { ...input, ids: some.flatMap(([, { ids }]) => ids) } : input]
+  })
+
+/** Folders are there before the feeds that go back into them, and empty before they go themselves. */
+const turnOf = ({ kind, before, after }: Change) =>
+  kind !== 'folders' || (before && after) ? 1 : after ? 2 : 0
+
+/** Says how much of it is as it was before. Nothing, when all of it has changed again. */
+export async function bringBack(
+  context: Context,
+  registry: Registry,
+  changes: Change[],
+): Promise<Undone | undefined> {
+  const run = async (name: string, input: Fields) => registry[name]?.run(context, input)
+  let back = 0
+  let left = 0
+  const [only] = changes
+  if (only?.kind === 'read') {
+    const { ids } = (await run('articles.markAllRead', { undo: Number(only.id) })) as {
+      ids: string[]
+    }
+    back = ids.length
+    left = Number(only.after?.count) - back
+  } else
+    for (const turn of [0, 1, 2]) {
+      const some = changes.filter((change) => turnOf(change) === turn)
+      const counted = await inTurn(context, registry, some)
+      back += counted.back
+      left += counted.left
+      for (const step of joined(counted.steps)) await run(...step)
+    }
+  if (back === 0) return undefined
+  return left > 0 ? 'part' : 'all'
+}
+
+/** The fields that a command changed and nobody else after it, and how many are not among them. */
+function unchangedSince(
+  { before = {}, after = {} }: Change,
+  is: Fields | undefined,
+  folders: Things,
+): { fields: Fields; left: number } {
+  const all = Object.entries(before)
+  // Somebody may have taken it back by hand.
+  const others = all.filter(([field, value]) => !is || !isSame(is[field], value))
+  const mine = others.filter(
+    ([field, value]) =>
+      is &&
+      isSame(is[field], after[field]) &&
+      // The folder where a feed was may be gone.
+      (field !== 'folderId' || value === null || folders.has(`${value}`)),
+  )
+  return { fields: Object.fromEntries(mine), left: others.length - mine.length }
+}
+
+async function inTurn(context: Context, registry: Registry, some: Change[]) {
+  const counted = { back: 0, left: 0, steps: [] as Step[] }
+  if (some.length === 0) return counted
+  const ids = some.map(({ id }) => id)
+  const now = new Map<Kind, Things>()
+  for (const kind of new Set<Kind>([...some.map(({ kind }) => kind), 'folders']))
+    now.set(kind, await look(context, registry, kind, ids))
+  const folders = now.get('folders') as Things
+  for (const change of some) {
+    const { kind, id, before, after } = change
+    const is = now.get(kind)?.get(id)
+    if (before && after) {
+      const { fields, left } = unchangedSince(change, is, folders)
+      counted.left += left
+      counted.back += Object.keys(before).length - left
+      counted.steps.push(...changing(change, fields, folders))
+      continue
+    }
+    // It is back or gone already, by hand.
+    const isDone = before ? is : !is
+    if (!before && is && (!isSame(is, after) || (await hasFeeds(context, id)))) {
+      counted.left++
+      continue
+    }
+    counted.back++
+    if (!isDone) counted.steps.push(before ? returning(change) : [`${kind}.remove`, { id }])
+  }
+  return counted
+}
+
+/** A folder that the assistant made may hold something else by now. */
+const hasFeeds = ({ db, userId }: Context, folder: string) =>
+  first(
+    db,
+    `SELECT 1 AS yes FROM subscriptions WHERE user_id = ? AND folder_id = ? AND ${isKept('subscriptions')}`,
+    [userId, folder],
+  )
