@@ -650,19 +650,31 @@ test('begins a teaser with the first words of the article, also when they look l
   expect(read('<p>I made soup.</p><p>The post Soup appeared first on Alpha.</p>')).toBe(
     'I made soup.',
   )
+  const said = 'The post that led to his dismissal first appeared on Instagram.'
+  expect(read(`<p>${said}</p>${'<p>The club has not said a word yet.</p>'.repeat(9)}`)).toMatch(
+    said,
+  )
   expect(read('<p>Der Präsident der<br>Bundesrepublik sprach.</p>')).toBe(
     'Der Präsident der Bundesrepublik sprach.',
   )
   // Newsletters hold all of their text in a table.
   const letter = `<table><tr><td>The council voted. ${'It took a while. '.repeat(70)}</td></tr></table>`
   expect(read(`${letter}<p>Settings</p>`)).toMatch('The council voted.')
+  const part = (html: string) => `<table>\n<tbody><tr>\n<td>${html}</td></tr></tbody></table>`
+  const parts = part('<h1>The week</h1>') + part('<p>The council voted.</p>')
+  expect(read(`${parts}<p>Settings</p>`)).toBe('The week. The council voted. Settings')
 })
 
 test('keeps numbers in tables that do not count the lines of code', () => {
   const read = (html: string) => toHtml(parseContent(html))
-  const cells = (first: string) =>
-    read(`<table><tr><td><pre>${first}</pre></td><td><pre>let a = 1</pre></td></tr></table>`)
+  const cells = (first: string, second = 'let a = 1\nlet b = 2\n\n') =>
+    read(`<table><tr><td><pre>${first}</pre></td><td><pre>${second}</pre></td></tr></table>`)
   expect(cells('404')).toContain('404')
   expect(cells('5\n1 2 3')).toContain('1 2 3')
   expect(cells('7\n8\n9')).not.toContain('8')
+  expect(cells('7<br>8<br>')).not.toContain('8')
+  // What a program reads and writes.
+  expect(cells('1 2', 'sum: 3')).toContain('1 2')
+  expect(cells('1\n2\n3', '1\n4\n9')).toContain('2')
+  expect(cells('1\n2\n3\n4', 'sum: 10')).toContain('2')
 })
