@@ -112,8 +112,9 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
             count={newer}
             onShow={() => {
               scroller.current?.scrollTo({ top: 0 })
-              void queries.resetQueries({ queryKey: ['articles.list', input] })
-              void queries.resetQueries({ queryKey: ['head', input] })
+              // Without "exact", the empty input of all articles would mean every other list too, Home among them.
+              void queries.resetQueries({ queryKey: ['articles.list', input], exact: true })
+              void queries.resetQueries({ queryKey: ['head', input], exact: true })
             }}
           />
         </div>

@@ -96,8 +96,7 @@
 .back {
   margin-inline-start: -0.35rem;
 }
-.phone-only,
-.back-phone {
+.phone-only {
   display: none;
 }
 /* Otherwise WebKit leaves an empty place above an article with a table or code when its photo has flown in. */
@@ -381,9 +380,6 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
   }
   .phone-only {
     display: flex;
-  }
-  .back-phone {
-    display: inline-flex;
   }
   .tool-label,
   .hint-keys {
