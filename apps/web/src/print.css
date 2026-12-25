@@ -153,8 +153,10 @@
     padding-inline: 0;
     background: none;
   }
+  :is(.rows, .row, .feed-row) {
+    content-visibility: visible !important;
+  }
   .row {
-    content-visibility: visible;
     padding-inline: 0;
   }
   .row::before {

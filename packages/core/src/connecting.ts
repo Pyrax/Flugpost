@@ -135,7 +135,7 @@ export const startCloud = (
       try {
         open = { kind, ...(await clouds[kind].start(context, registration)) }
       } catch (error) {
-        throw reachable(error, clouds[kind].name)
+        throw reachable(error, context, kind)
       }
       await writeOpen(context, open)
     }
@@ -166,7 +166,7 @@ export const finishCloud = (
     try {
       tokens = await clouds[kind].finish(context, registration, { key: open.key, code })
     } catch (error) {
-      const problem = reachable(error, clouds[kind].name)
+      const problem = reachable(error, context, kind)
       // The next question follows anyway, so a short break in the connection does not matter.
       if (problem.status === 503 && !code && context.now() < open.until) return 'waiting'
       // Someone who brought a wrong code may bring the right one next.
@@ -180,5 +180,10 @@ export const finishCloud = (
     return 'done'
   })
 
-const reachable = (error: unknown, name: string) =>
-  error instanceof UserError ? error : new UserError(`${name} could not be reached.`, 503)
+const reachable = (error: unknown, { host }: Context, kind: CloudKind) =>
+  error instanceof UserError
+    ? error
+    : new UserError(
+        `${clouds[kind].name} could not be reached.${host.kind === 'server' ? '' : ' Check your connection.'}`,
+        503,
+      )

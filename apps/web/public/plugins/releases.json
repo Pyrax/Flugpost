@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "releases",
   "name": "Releases",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "New versions of software from your feeds on one page, the big ones and security fixes marked.",
   "author": "Flugpost",
   "commands": ["articles.list", "feeds.list"],

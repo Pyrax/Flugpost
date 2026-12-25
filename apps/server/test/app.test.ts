@@ -243,6 +243,20 @@ describe('keys and MCP', () => {
     expect(result.isError).toBeUndefined()
     const list = await (await post('/api/call/feeds.list', {}, auth)).json()
     expect(list.folders[0].name).toBe('Tech')
+    // What would do nothing is no success. Scripts may go on sending it.
+    const { id } = list.folders[0]
+    for (const [wrong, reason] of [
+      [{ id, title: 'News' }, 'no field title'],
+      [{ id: 'Tech', name: 'News' }, 'None of the folders has the id Tech'],
+      [{ id, name: 'Tech' }, 'would change nothing'],
+    ] as const) {
+      const { result } = await ask('tools/call', { name: 'folders_update', arguments: wrong })
+      expect([result.isError, result.content[0].text]).toEqual([
+        true,
+        expect.stringContaining(reason),
+      ])
+      expect((await post('/api/call/folders.update', wrong, auth)).status).toBe(200)
+    }
     expect((await ask('tools/call', { name: 'accounts_list' })).error.code).toBe(-32602)
 
     // Older clients ask for several things at once, and what has no id is only told.

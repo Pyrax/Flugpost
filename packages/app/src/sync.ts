@@ -39,7 +39,7 @@ export function aboutSync({ can }: SyncState): string {
     ),
     t('Choose the same storage and account on every device.'),
     ...(names.length > 0
-      ? [t('Flugpost sees only its own folder in {names}.', { names: names.join(', ') })]
+      ? [t('In {names}, Flugpost sees only its own folder.', { names: names.join(', ') })]
       : []),
   ].join(' ')
 }
@@ -57,9 +57,14 @@ export const syncPlaces = ({ can }: SyncState) =>
 export function missingClouds({ can }: SyncState): string {
   const names = cloudKinds.filter((kind) => !can[kind]).map((kind) => cloudNames[kind])
   if (names.length === 0) return ''
-  return t(can.server ? 'Not in this build: {names}.' : 'Not set up on this server: {names}.', {
-    names: names.join(', '),
-  })
+  return t(
+    can.server
+      ? 'Not in this version of Flugpost: {names}.'
+      : 'Not set up on this server: {names}.',
+    {
+      names: names.join(', '),
+    },
+  )
 }
 
 export const aboutMissing = 'https://github.com/Pyrax/Flugpost/blob/main/docs/sync.md#registration'
@@ -70,7 +75,10 @@ interface Storage {
   name: string
   /** Missing when only the person knows it. */
   address?: (user: string) => string
-  hint: string
+  /** Where to find an address that has to be typed. */
+  addressHint?: string
+  /** What to know about the name and password. */
+  hint?: string
 }
 
 const mailHint =
@@ -81,13 +89,14 @@ const pcloudHint = 'pCloud allows this in paid plans, and only without two-facto
 const nextcloud: Storage = {
   id: 'nextcloud',
   name: 'Nextcloud',
-  hint: 'Nextcloud creates an app password under Settings, Security.',
+  addressHint: 'The address in your browser while your Nextcloud is open.',
+  hint: 'Best is an app password, which Nextcloud makes under Settings, Security.',
 }
 
 const otherStorage: Storage = {
   id: 'other',
   name: 'Another one',
-  hint: 'Look for WebDAV in the help of your storage. It names the address.',
+  addressHint: 'Look for WebDAV in the help of your storage. It names the address.',
 }
 
 export const storages: Storage[] = [

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { extractArticle } from '../src/content/extract.ts'
 import { toHtml } from '../src/content/html.ts'
 import { firstLine } from '../src/content/markdown.ts'
+import { htmlToText } from '../src/content/text.ts'
 import { continueTeaser, shownText } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
@@ -74,6 +75,45 @@ test('escapes numbers only where they would begin a list, and so that nobody see
   expect(toMarkdown(parseContent('<h2>2. Bundesliga<br>today</h2>'))).toBe('## 2. Bundesliga today')
 })
 
+test('reads the name of an HTML element in Markdown as a word, and never as that element', () => {
+  const read = (markdown: string) => toText(fromMarkdown(markdown))
+  for (const name of ['title', 'script', 'STYLE', 'textarea', 'nav', 'svg', 'video', 'audio']) {
+    const text = `The <${name}> is short.\nThe end.`
+    expect(read(text.replace('\n', '\n\n'))).toBe(text)
+    expect(read(text.replace(/^.*$/gm, '<p>$&</p>'))).toBe(text)
+    expect(read(`- <${name}>: **short**\n- The end`)).toBe(`<${name}>: short\nThe end`)
+  }
+  expect(read('Put it between <title> and </title>.')).toBe('Put it between <title> and </title>.')
+  // Nor does what is never closed begin an element.
+  for (const text of ['Use a <button>, no <div> and no <img>.', 'List<String> or Map<K, Vec<T>>'])
+    expect(read(text)).toBe(text)
+  expect(read('```html\n<div></div>\n```\n\nA <div> takes a <p>.')).toMatch(
+    /A <div> takes a <p>\.$/,
+  )
+  expect(read('- <li>: for **lists**\n- <p>One')).toBe('<li>: for lists\nOne')
+  // Inside of code, and with other signs at its beginning.
+  expect(read('The <code><title></code> or <kbd>List<T></kbd>, <b>so</b>')).toBe(
+    'The <title> or List<T>, so',
+  )
+  for (const text of ['<!DOCTYPE html> comes first.\nThe end.', '<?php comes first.\nThe end.'])
+    expect(read(text.replace('\n', '\n\n'))).toBe(text)
+  expect(read('One <!-- hidden --> two')).toBe('One  two')
+  const html =
+    '<details>\n<summary>H<sub>2</sub>O</summary>\n\n**Wet**\n\n</details><p>a<br>b<ul><li>c</ul>'
+  expect(read(html)).toBe('H2O\nWet\na\nb\nc')
+
+  // It is text then, and nothing that runs.
+  const unsafe = `<script>steal()</script>\n\n<div onclick="steal()">a <style>b</style></div>\n
+<iframe src="javascript:steal()"></iframe> <scr<script>ipt>steal()</script>
+<code><script>steal()</script></code> <pre><b onclick="steal()">c</b></pre>`
+  expect(toHtml(fromMarkdown(unsafe))).not.toMatch(/<(script|style|iframe)|onclick/)
+
+  // A film that names its file stays a film.
+  const file = 'src="https://a.example/1.mp4"'
+  for (const film of [`<video ${file}></video>`, `<video controls><source ${file}></video>`])
+    expect(toHtml(fromMarkdown(`${film} More.`))).toBe(`<p><video ${file}></video> More.</p>`)
+})
+
 test('loses nothing in quotes, lists and tables', () => {
   const markdown = (html: string) => toMarkdown(parseContent(html))
   const video = '<video src="https://a.example/1.mp4"></video>'
@@ -110,6 +150,18 @@ test('shows a change word by word', () => {
       .map(({ text }) => text)
       .join(''),
   ).toBe('one four three')
+})
+
+test('takes out invisible signs only where they do not mean anything', () => {
+  expect(htmlToText('<p>Fuß&shy;ball\u200bspiel in Mu\u0308nchen</p>')).toBe(
+    'Fußballspiel in München',
+  )
+  // Persian, Khmer, Hindi, a family, and a name in its own writing.
+  for (const text of ['می\u200cخواهم', 'ភាសា\u200bខ្មែរ', '\u0958ीमत', '👩\u200d👧', '\ufa19'])
+    expect(htmlToText(`<p>${text}</p>`)).toBe(text)
+  // To sort so many accents on one letter would take minutes.
+  const stack = `a${'\u0345'.repeat(200_000)}${'\u0316'.repeat(200_000)}`
+  expect(htmlToText(`<p>${stack}</p>`)).toHaveLength(stack.length)
 })
 
 test('finds patterns in the time it takes to read the text once', () => {

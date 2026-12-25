@@ -224,11 +224,12 @@ function ConnectPlace({
               spellCheck={false}
               placeholder="https://"
               hint={
-                kind === 'server' &&
-                !offer &&
-                t(
-                  'In the browser on your server, open Settings, Devices and account, Connect a phone, and copy the address there. It is all you need.',
-                )
+                kind === 'webdav'
+                  ? t(storage.addressHint ?? '')
+                  : !offer &&
+                    t(
+                      'Open your server in a browser and go to Settings, Devices and account, Connect a phone. Copy the address there. It is all you need.',
+                    )
               }
               {...field('url')}
             />
@@ -255,7 +256,7 @@ function ConnectPlace({
               label={t('Password')}
               type="password"
               autoComplete="off"
-              hint={t(storage.hint)}
+              hint={storage.hint && t(storage.hint)}
               data-first={isAgain}
               {...field('password')}
             />

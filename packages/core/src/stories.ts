@@ -84,9 +84,14 @@ export interface StoryItem {
   url?: string
   terms: Terms
   publishedAt: number
+  /** When the first article of its story appeared. */
+  began: number
 }
 
 const window = 60 * 3600_000
+/** A story is over after a while. Otherwise what comes every day, such as the weather, would be one story for ever. */
+const isGoingOn = ({ began }: StoryItem, { publishedAt }: StoryItem, time = window) =>
+  publishedAt - began <= time
 /** Found by comparing headlines of twenty real outlets. Lower values join stories that only share a topic. */
 const threshold = 0.44
 
@@ -135,7 +140,11 @@ export class Stories {
   async assign(fresh: StoryItem[]): Promise<void> {
     for (const item of fresh) this.count(item)
     for (const item of fresh.toSorted((a, b) => a.publishedAt - b.publishedAt)) {
-      item.storyId = (this.sameArticle(item) ?? this.closest(item))?.storyId ?? item.storyId
+      const match = this.sameArticle(item) ?? this.closest(item)
+      if (match) {
+        item.storyId = match.storyId
+        item.began = Math.min(match.began, item.began)
+      }
       this.remember(item)
       await breathe()
     }
@@ -158,7 +167,9 @@ export class Stories {
 
   private sameArticle(item: StoryItem): StoryItem | undefined {
     const known = this.byArticle.get(articleOf(item) ?? '')
-    return known?.feedId === item.feedId ? undefined : known
+    if (!known || known.feedId === item.feedId) return undefined
+    // The other feed may bring it days later, when the story is over. It is still the same article.
+    return isGoingOn(known, item, 2 * window) ? known : undefined
   }
 
   private closest(item: StoryItem): StoryItem | undefined {
@@ -186,7 +197,8 @@ export class Stories {
       for (const match of matches)
         if (
           match.feedId !== item.feedId &&
-          Math.abs(match.publishedAt - item.publishedAt) <= window
+          Math.abs(match.publishedAt - item.publishedAt) <= window &&
+          isGoingOn(match, item)
         )
           found.add(match)
     }

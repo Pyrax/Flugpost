@@ -76,7 +76,7 @@ export function Toasts() {
                   if (!box.current?.contains(relatedTarget)) before.current = relatedTarget
                   keepToast(id)
                 }}
-                onBlur={() => leaveIn(id, 2500)}
+                onBlur={() => tone !== 'busy' && leaveIn(id, 2500)}
                 onClick={({ currentTarget }) => {
                   if (document.activeElement === currentTarget) giveBack()
                   if (undo) undoLast(id)

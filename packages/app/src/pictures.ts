@@ -19,6 +19,9 @@ export const tellsNetwork = ({ type = 'unknown' }: Connection = connection ?? {}
 const isOnWifi = (now: Connection) =>
   !tellsNetwork(now) || now.type === 'wifi' || now.type === 'ethernet'
 
+/** Whether loading something costs no mobile data, as far as this device tells. */
+export const isFree = () => isOnWifi(connection ?? {})
+
 /** When pictures inside articles load by themselves: now, once there is Wi-Fi, or never. */
 export function whenPictures(pictures: Settings['pictures'], now: Connection = {}) {
   if (pictures === 'wifi') return isOnWifi(now) ? 'now' : 'later'

@@ -103,9 +103,10 @@
     .theme-about {
       display: none;
     }
+    /* In the middle of the row with the name. */
     .theme-sound {
       inset-inline-end: 0;
-      bottom: 0;
+      bottom: calc(0.125rem + 1px);
     }
   }
 }

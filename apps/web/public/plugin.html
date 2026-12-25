@@ -153,6 +153,7 @@
               ).observe(main)
             flugpost.settings = Object.freeze(message.settings)
             flugpost.kept = message.memory
+            flugpost.locale = message.locale
             window.flugpost = flugpost
             const script = document.createElement('script')
             setNonce.call(script, word)

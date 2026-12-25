@@ -305,7 +305,7 @@ export function createApp(options: AppOptions) {
 
   app.all('/mcp', signedIn, sizeLimit(5_000_000), (c) =>
     answerMcp(c.req.raw, (name, input) =>
-      engine.call({ ...c.get('session'), isForOthers: true }, name, input),
+      engine.call({ ...c.get('session'), isForOthers: true, isAi: true }, name, input),
     ),
   )
 

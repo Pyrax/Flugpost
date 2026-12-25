@@ -198,11 +198,12 @@ const saveRule = command({
   async run(context, change) {
     const { db, userId, now, changed } = context
     const { kind, name, spec, enabled } = await changedRule(context, change)
-    const { id = newId(now()) } = change
+    // Small models send an empty one for a new rule.
+    const id = change.id || newId(now())
     await db.run(
       `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,
-        enabled = excluded.enabled, updated_at = excluded.updated_at`,
+        enabled = excluded.enabled, updated_at = excluded.updated_at, deleted = 0`,
       [id, userId, kind, name, JSON.stringify(spec), Number(enabled), now()],
     )
     changed('rules')
@@ -309,7 +310,10 @@ const importData = command({
   access: 'person',
   input: z.object({ data: z.unknown() }),
   async run(context, { data }) {
-    const snapshot = checkSnapshot(data, 'This is not a Flugpost export.')
+    const snapshot = checkSnapshot(
+      data,
+      'Flugpost cannot read this file. It takes one that “Export everything” has saved. For a list of feeds, choose “Import feeds”.',
+    )
     const before = await countKept(context)
     await bringIn(context, snapshot, true)
     context.changed('lists')

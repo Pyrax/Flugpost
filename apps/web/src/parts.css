@@ -96,8 +96,7 @@
 .back {
   margin-inline-start: -0.35rem;
 }
-.phone-only,
-.back-phone {
+.phone-only {
   display: none;
 }
 /* Otherwise WebKit leaves an empty place above an article with a table or code when its photo has flown in. */
@@ -213,6 +212,16 @@
   min-height: 3.6rem;
   padding-block: 0.6rem;
 }
+/* Hundreds of feeds with their menus take long to draw, so those far away wait. See .rows in reading.css for the rest. */
+.feed-row.whole-line {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2.75rem;
+  /* The frame around the link with the focus lies outside of the row. Nobody would see it where this is not known. */
+  overflow-clip-margin: 4px;
+  @supports not ((overflow-anchor: auto) and (overflow-clip-margin: 4px)) {
+    content-visibility: visible;
+  }
+}
 .provider {
   display: flex;
   flex-direction: column;
@@ -259,11 +268,11 @@
 .topic:hover {
   border-color: var(--accent);
 }
+/* As wide as before, so that no other one moves under the finger. */
 .topic-on {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
-  font-weight: 600;
 }
 .segments-small .segment {
   min-height: 1.8rem;
@@ -282,6 +291,9 @@
   border-bottom: 1px solid var(--line);
   text-align: start;
   font-weight: 400;
+}
+.stats-table tbody > :last-child > * {
+  border: 0;
 }
 .stats-table thead th {
   color: var(--muted);
@@ -371,9 +383,6 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
   }
   .phone-only {
     display: flex;
-  }
-  .back-phone {
-    display: inline-flex;
   }
   .tool-label,
   .hint-keys {
@@ -485,6 +494,7 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
   overflow: hidden;
   margin-top: 0.5rem;
   text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 .story-lead .story-title {
   -webkit-line-clamp: 5;
@@ -505,10 +515,14 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
 .briefing .cite {
   background: none;
   padding: 0;
-  margin-inline: 0.15em 0;
+  margin-inline: 0;
   font-size: 0.875em;
   font-weight: 500;
   vertical-align: baseline;
+}
+/* Two names beside each other are not one. */
+.briefing .cite:has(+ .cite) {
+  margin-inline-end: 0.4em;
 }
 .briefing .cite:hover {
   text-decoration: underline !important;

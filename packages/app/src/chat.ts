@@ -205,7 +205,8 @@ const done: Record<string, string> = {
   'articles.list': 'Looked through your articles',
   'articles.loadFull': 'Loaded a whole article',
   'articles.mark': 'Marked articles',
-  'articles.markAllRead': 'Marked articles as read',
+  // Or as unread, when it undid that.
+  'articles.markAllRead': 'Marked articles',
   'articles.note': 'Wrote a note',
   'articles.rewrite': 'Rewrote an article',
   'articles.top': 'Looked at the most reported stories',
@@ -250,7 +251,7 @@ const done: Record<string, string> = {
 /** The same for what did not happen, where the description of a command says too much. */
 const wishes: Record<string, string> = {
   'articles.mark': 'Mark articles',
-  'articles.markAllRead': 'Mark articles as read',
+  'articles.markAllRead': 'Mark articles',
   'feeds.add': 'Add a feed',
   'feeds.move': 'Move feeds',
   'feeds.update': 'Change a feed',

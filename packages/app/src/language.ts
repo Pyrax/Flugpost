@@ -35,7 +35,7 @@ const options: Record<DateFormat, Intl.DateTimeFormatOptions> = {
 }
 
 /** The language of the app with the habits of the region: en-DE writes 14:32 and 23 December. */
-const locale = () => {
+export const locale = () => {
   // WebKit does not know which formats somebody has chosen on Linux, so the app says it, see computer.rs.
   const { flugpostRegion } = globalThis as { flugpostRegion?: string }
   // It also calls the plain locale C.UTF-8 "C", which is no language.
@@ -45,6 +45,9 @@ const locale = () => {
 }
 
 const formats = new Map<string, Intl.DateTimeFormat>()
+
+/** Each format stays in the time zone in which it was made, also when the device moves on to another one. */
+export const forgetTimes = () => formats.clear()
 
 /** Writes a date the way this person is used to. */
 function write(name: DateFormat, time: number): string {

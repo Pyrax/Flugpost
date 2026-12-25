@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { clockAt, number } from '../src/language.ts'
+import { clock, clockAt, forgetTimes, number } from '../src/language.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -20,4 +20,17 @@ it('works on a computer without a language', () => {
 it('writes a stored time of day the way it is written where someone lives', () => {
   vi.stubGlobal('navigator', { language: 'en-DE' })
   expect(clockAt('22:05')).toBe('22:05')
+})
+
+it('tells the time of the place where the device is after a journey', () => {
+  vi.stubGlobal('navigator', { language: 'en-DE' })
+  const time = Date.UTC(2026, 11, 24, 20, 52)
+  vi.stubEnv('TZ', 'Europe/Berlin')
+  forgetTimes()
+  expect(clock(time)).toBe('21:52')
+  vi.stubEnv('TZ', 'America/New_York')
+  forgetTimes()
+  expect(clock(time)).toBe('15:52')
+  vi.unstubAllEnvs()
+  forgetTimes()
 })

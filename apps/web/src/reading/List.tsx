@@ -6,7 +6,14 @@ import { shown } from '@flugpost/app/shown'
 import type { ArticleRow } from '@flugpost/core'
 import { Fragment, Suspense, useEffect, useMemo, useRef } from 'react'
 import { StoppedFeed } from '../app/parts.tsx'
-import { cameBack, forgetListPlace, isIncoming, isToReturn, type Route } from '../app/router.ts'
+import {
+  cameBack,
+  forgetListPlace,
+  isIncoming,
+  isToReturn,
+  type Route,
+  rowsInSight,
+} from '../app/router.ts'
 import { Pointed } from '../mouse/late.tsx'
 import { Loading, Problem, Spinner } from '../ui/index.tsx'
 import { ListHead } from './ListHead.tsx'
@@ -89,8 +96,7 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
     (passed) => void marks.readStories(passed),
   )
 
-  const showDays = settings && isIncoming(route.view)
-  let day = ''
+  const showDays = Boolean(settings) && isIncoming(route.view)
   return (
     <section className="pane list" aria-label={title}>
       <ListHead route={route} title={title} isEmpty={articles.length === 0} />
@@ -106,8 +112,9 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
             count={newer}
             onShow={() => {
               scroller.current?.scrollTo({ top: 0 })
-              void queries.resetQueries({ queryKey: ['articles.list', input] })
-              void queries.resetQueries({ queryKey: ['head', input] })
+              // Without "exact", the empty input of all articles would mean every other list too, Home among them.
+              void queries.resetQueries({ queryKey: ['articles.list', input], exact: true })
+              void queries.resetQueries({ queryKey: ['head', input], exact: true })
             }}
           />
         </div>
@@ -123,31 +130,32 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
             <StoppedFeed id={route.id ?? ''} />
           </Suspense>
         )}
-        {articles.map((article, index) => {
-          const name = showDays ? dayName(article.publishedAt) : ''
-          const heading = name !== day
-          day = name
-          return (
-            <Fragment key={article.id}>
-              {heading && <h2 className="day">{name}</h2>}
-              <Row
-                article={article}
-                list={here}
-                outlet={
-                  route.view === 'feed'
-                    ? undefined
-                    : (outlets.get(article.feedId) ?? article.feedTitle)
-                }
-                show={settings?.list ?? plainRow}
-                open={article.id === route.article}
-                fresh={Boolean(home?.since && article.fetchedAt > home.since)}
-                alert={alerts.has(article.id)}
-                underDay={showDays}
-              />
-              {index === Math.min(1, articles.length - 1) && <SwipeHint />}
-            </Fragment>
-          )
-        })}
+        {portionsOf(articles, showDays).map(({ key, day, isFirst, rows }) => (
+          <Fragment key={key}>
+            {day && isFirst && <h2 className="day">{day}</h2>}
+            <div className="rows" style={{ '--count': rows.length } as React.CSSProperties}>
+              {rows.map((article) => (
+                <Fragment key={article.id}>
+                  <Row
+                    article={article}
+                    list={here}
+                    outlet={
+                      route.view === 'feed'
+                        ? undefined
+                        : (outlets.get(article.feedId) ?? article.feedTitle)
+                    }
+                    show={settings?.list ?? plainRow}
+                    open={article.id === route.article}
+                    fresh={Boolean(home?.since && article.fetchedAt > home.since)}
+                    alert={alerts.has(article.id)}
+                    underDay={showDays}
+                  />
+                  {article === (articles[1] ?? articles[0]) && <SwipeHint />}
+                </Fragment>
+              ))}
+            </div>
+          </Fragment>
+        ))}
         {list.isFetchingNextPage && (
           <div className="grid place-items-center p-5 text-muted">
             <Spinner />
@@ -161,6 +169,43 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
       </div>
     </section>
   )
+}
+
+interface Portion {
+  /**
+   * The date, and how many of the same date stand above it. So the rows stay where they are when Today becomes Yesterday,
+   * and one more article at the top moves only the last row of each portion on into the next one.
+   */
+  key: string
+  /** Empty in a list without days. */
+  day: string
+  /** The name of the day stands above it. */
+  isFirst: boolean
+  rows: ArticleRow[]
+}
+
+/**
+ * The rows of a list go together in portions. While someone scrolls, the browser looks at each portion whether it has to
+ * be drawn. When it looked at each row, it came too late in a long list, and a fast swipe led to empty space.
+ */
+function portionsOf(articles: ArticleRow[], showDays: boolean): Portion[] {
+  const portions: Portion[] = []
+  // An article may get another date while the list is open. It stays in its place, and then a day comes twice.
+  const counts = new Map<string, number>()
+  for (const article of articles) {
+    const day = showDays ? dayName(article.publishedAt) : ''
+    const last = portions.at(-1)
+    const isSameDay = last?.day === day
+    if (isSameDay && last.rows.length < 25) {
+      last.rows.push(article)
+      continue
+    }
+    const date = showDays ? new Date(article.publishedAt).toDateString() : ''
+    const above = counts.get(date) ?? 0
+    counts.set(date, above + 1)
+    portions.push({ key: `${date} ${above}`, day, isFirst: !isSameDay, rows: [article] })
+  }
+  return portions
 }
 
 /** Closing an article leads back to its row, for the eyes and for the keyboard. */
@@ -200,8 +245,10 @@ function useReadOnScroll(
       const unread = new Map(
         latest.current.articles.filter(({ read }) => !read).map((row) => [row.id, row]),
       )
-      const passed = [...box.querySelectorAll<HTMLElement>('.row')]
-        .filter((row) => row.getBoundingClientRect().bottom < top)
+      const rows = [...box.querySelectorAll<HTMLElement>('.row')]
+      const next = rowsInSight(box).find((row) => row.getBoundingClientRect().bottom >= top)
+      const passed = rows
+        .slice(0, next ? rows.indexOf(next) : 0)
         .flatMap((row) => unread.get(row.dataset.id ?? '') ?? [])
       if (passed.length > 0) latest.current.read(passed)
     }

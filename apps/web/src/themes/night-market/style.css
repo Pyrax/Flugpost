@@ -140,7 +140,6 @@
   :is(.cut, .pane, .page-panel, .page-fill, .story-lead, .story-stall),
   :is(.cut, .pane, .page-panel, .page-fill, .story-lead, .story-stall)::before,
   .story-lead .window-frame,
-  .story-lead .story-text,
   .story-alert,
   .hero-cut,
   .toast::before,
@@ -243,9 +242,18 @@
       radial-gradient(80% 120% at 0% 100%, rgb(0 140 190 / 0.55), transparent 60%), #07060c;
   }
   .story-lead .story-text {
-    padding: 7rem clamp(22px, 2.6vw, 40px) clamp(20px, 2vw, 30px);
-    background: linear-gradient(to top, rgb(7 6 12 / 0.94), rgb(7 6 12 / 0.72) 45%, transparent);
+    /* The shade is dark enough where the words begin, also on a white photo. */
+    --fade: 7rem;
+    padding: var(--fade) clamp(22px, 2.6vw, 40px) clamp(20px, 2vw, 30px);
+    background: linear-gradient(
+      to top,
+      rgb(7 6 12 / 0.94),
+      rgb(7 6 12 / 0.72) 45%,
+      rgb(7 6 12 / 0.5) calc(100% - var(--fade)),
+      transparent
+    );
     margin: var(--b);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, var(--c) 100%, 0 calc(100% - var(--c)));
   }
   .story-lead .story-title {
     font-size: clamp(1.9rem, 1rem + 2.55vw, 3.5rem);
@@ -371,7 +379,7 @@
   }
   .machine {
     --edge: color-mix(in oklab, var(--ai) 60%, transparent);
-    padding: 1.6rem 1.7rem 1.9rem;
+    padding: 1.6rem 1.55rem 1.9rem;
   }
   .machine .briefing-by {
     color: var(--ai);
@@ -418,10 +426,15 @@
     }
     .pane,
     .page-fill {
-      --cut: 0px;
-      --b: 0px;
       margin: 0;
       height: 100%;
+    }
+    /* What fills the screen has no edge and no corners. */
+    .pane,
+    .page-fill,
+    .app:not([data-kind="home"]) .page-inner {
+      --cut: 0px;
+      --b: 0px;
     }
     .pane-scroll {
       margin: 0;
@@ -434,7 +447,7 @@
       min-height: 24rem;
     }
     .story-lead .story-text {
-      padding-top: 4rem;
+      --fade: 4rem;
     }
     .hero-cut {
       --c: 0px;

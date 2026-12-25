@@ -113,6 +113,7 @@
     line-height: 1.25;
     text-align: center;
     text-align-last: center;
+    overflow-wrap: anywhere;
     z-index: 1;
   }
   .window-title small {

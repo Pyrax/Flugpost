@@ -63,8 +63,8 @@ export function Rules({ kind }: { kind: RuleKind }) {
             className="wrap-anywhere min-w-0 flex-1 text-start"
             onClick={() => setEditing(rule)}
           >
-            <span className="block font-medium">{rule.name}</span>
-            <span className="block text-muted text-sm">{about}</span>
+            <span className="block break-words font-medium">{rule.name}</span>
+            <span className="block break-words text-muted text-sm">{about}</span>
           </button>
           <Menu
             label={t('Options for {name}', { name: rule.name })}

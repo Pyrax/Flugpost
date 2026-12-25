@@ -303,6 +303,38 @@ test('gives two articles with the same title and day two files', async () => {
   expect(names[1]).toMatch(/Morning briefing \((Alpha|Beta), \w{4}\)\.md$/)
 })
 
+test('gives each summary of a day a file of its own, once for all devices', async () => {
+  const { disk, files } = sharedFiles()
+  const laptop = await setup(pages(), { files, kind: 'desktop' })
+  await laptop.client.call('feeds.add', { url: feed })
+  await laptop.client.call('settings.update', { markdown: { folder: 'vault' } })
+  for (let count = 0; count < 3; count++) {
+    await laptop.client.call('summaries.create', { period: 'day' })
+    laptop.pass(1)
+  }
+  await laptop.engine.tick()
+  const names = [...disk.keys()]
+  expect(names).toEqual([
+    'vault/Summaries/2026-12-23 Wednesday 23 December.md',
+    expect.stringMatching(/23 December \(day, \w{4}\)\.md$/),
+    expect.stringMatching(/23 December \(day, \w{4}\)\.md$/),
+  ])
+
+  // A second device adds nothing, also to a folder from a version that did not name its summaries.
+  const data = await laptop.client.call('data.export', {})
+  const addSecond = async () => {
+    const { client, engine } = await setup({}, { files, kind: 'desktop' })
+    await client.call('data.import', { data })
+    await client.call('settings.update', { markdown: { folder: 'vault' } })
+    await engine.tick()
+    return [...disk.keys()]
+  }
+  expect(await addSecond()).toEqual(names)
+  for (const name of names.slice(1)) disk.delete(name)
+  for (const [name, text] of disk) disk.set(name, text.replace(/^flugpost: .+\n/m, ''))
+  expect(await addSecond()).toEqual(names.slice(0, 1))
+})
+
 test('sends bookmarks and alerts to a connection and tries again after a failure', async () => {
   const app = await setup(pages())
   const { client, engine, pages: web, requests, pass } = app
@@ -342,6 +374,39 @@ test('sends bookmarks and alerts to a connection and tries again after a failure
   const [connection] = await client.call('connections.list', {})
   expect(connection).toMatchObject({ waiting: 0, lost: 0, error: null })
   expect(JSON.stringify(connection)).not.toContain('hook.example')
+})
+
+test('changes the entry of a bookmark at a service, also when its note comes months later', async () => {
+  const app = await setup(pages())
+  const { client, engine, pages: web, requests, pass } = app
+  web['https://api.raindrop.io/rest/v1/raindrop'] = '{"item":{"_id":7}}'
+  web['https://api.raindrop.io/rest/v1/raindrop/7'] = '{"item":{"_id":7}}'
+  await client.call('feeds.add', { url: feed })
+  const { id: connection } = await client.call('connections.save', {
+    connector: 'raindrop',
+    values: { key: 'k' },
+    sends: { bookmarks: true },
+  })
+  pass(1)
+  const id = await bookmark(app, 'One')
+  await engine.tick()
+  pass(75 * 24 * 60)
+  await engine.prune()
+  requests.length = 0
+  await client.call('articles.note', { id, text: 'Later' })
+  pass(1)
+  await engine.tick()
+  const sent = requests.filter(({ url }) => url.includes('raindrop'))
+  expect(sent.map(({ url }) => url)).toEqual(['https://api.raindrop.io/rest/v1/raindrop/7'])
+
+  // What is left of a service that is gone does not stay for as long as the bookmark.
+  const { db } = engine.system
+  await db.run(
+    "INSERT INTO deliveries SELECT user_id, 'gone', item_id, version, sent_at, 0, NULL, NULL, NULL, NULL FROM deliveries",
+  )
+  pass(75 * 24 * 60)
+  await engine.prune()
+  expect(await db.all('SELECT target FROM deliveries')).toEqual([{ target: connection }])
 })
 
 test('knows how to talk to every service', async () => {
@@ -581,6 +646,43 @@ test('nobody writes into the bookmarks of someone else through sync', async () =
   expect(await titles(ada)).toEqual(['One'])
   expect(await titles()).toEqual(['One'])
   expect((await ben?.call('sync.exchange', { data: snapshots[1] }))?.bookmarks).toHaveLength(1)
+})
+
+test('what was read on a phone is read in the browser, also with its longer text for only one of two people', async () => {
+  const { engine, pass } = await setup(pages())
+  const [ada, ben] = await Promise.all(
+    ['Ada', 'Ben'].map(async (name) =>
+      engine.client(await createUser(engine.system, { name, role: 'member' }), 'member'),
+    ),
+  )
+  const phone = await setup(pages())
+  await phone.client.call('feeds.add', { url: feed })
+  // The phone has loaded the whole article, and the server hears of it before it visits the feed.
+  const id = await bookmark(phone, 'One')
+  const { db } = phone.engine.system
+  const long = `<p>${'The harbour is closed until the storm is over. '.repeat(40)}</p>`
+  await db.run('UPDATE articles SET full_content = ?, words = 360 WHERE id = ?', [long, id])
+  await phone.client.call('articles.mark', { ids: [id], read: true })
+  const sync = async () =>
+    ada?.call('sync.exchange', { data: await phone.client.call('data.export', {}) })
+  await sync()
+  for (const person of [ada, ben]) await person?.call('feeds.add', { url: feed })
+  const unread = async (person = ada) =>
+    (await person?.call('articles.list', { view: 'unread' }))?.articles
+      .map(({ title }) => title)
+      .toSorted()
+  for (const isRead of [true, false, true]) {
+    pass(1)
+    phone.pass(1)
+    await phone.client.call('articles.mark', { ids: [id], read: isRead })
+    await sync()
+    expect(await unread()).toEqual(isRead ? ['Two'] : ['One', 'Two'])
+  }
+  expect(await unread(ben)).toEqual(['One', 'Two'])
+  // Nobody else gets the text.
+  const { articles = [] } = (await ben?.call('articles.list', { query: 'storm' })) ?? {}
+  expect(articles).toEqual([])
+  expect((await sync())?.bookmarks.map(({ content }) => content)).toEqual([long])
 })
 
 test('nobody opens an article of someone else by naming it in a file', async () => {

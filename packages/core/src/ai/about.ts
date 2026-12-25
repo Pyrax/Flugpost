@@ -142,7 +142,7 @@ const places: Record<Host['kind'], string> = {
   desktop:
     'This is the desktop app. Everything is in an SQLite database on this computer, flugpost.db in the data folder of the app (usually ~/.local/share/io.github.pyrax.flugpost), and stays there when the app is removed. To remove everything, quit Flugpost and delete that folder. Flugpost looks for news while it runs, also with a closed window if that is switched on under Notifications.',
   phone:
-    'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes. A Flugpost server that it syncs with can send alerts at once and summaries soon after they are written, if the person switches that on in [Settings, Notifications and alerts](page:settings/notifications). **Read aloud** and podcasts go on while the screen is locked or shows another app, with buttons in a notification. A long press on the icon of the app offers to search, to open the bookmarks or to add a feed.',
+    'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes. A Flugpost server that it syncs with can send alerts at once and summaries soon after, if switched on in [Settings, Notifications and alerts](page:settings/notifications). **Read aloud** and podcasts go on while the screen is locked or shows another app, with buttons in a notification. A long press on the icon of the app offers to search, to open the bookmarks or to add a feed.',
   server:
     'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It looks for news all the time, in busy feeds every 5 minutes, and some websites tell it at once.',
   browser:
@@ -203,7 +203,7 @@ Where things are saved
 - There is no Flugpost company, account or tracking.
 - Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit, and what a website changed before Flugpost first fetched the article is not known.
 - Keys and passwords are in the same database. They are never synced or exported, and you never see them.
-- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries and what was read. Each device keeps files of its own in the chosen place and reads those of the others about every five minutes. Flugpost does not encrypt these files, so the provider of a storage could read them. With a Flugpost server, there are none. The latest change wins.
+- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, and the summaries and reading of the last four months. Each device keeps files of its own in the chosen place and reads those of the others about every five minutes. Flugpost does not encrypt these files, so the provider of a storage could read them. With a Flugpost server, there are none. The latest change wins.
 - Sync is for one person and would mix up what several read. Each person needs an app of their own, which works without an account, or an account on a Flugpost server.
 
 AI

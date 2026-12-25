@@ -278,7 +278,7 @@ const damaged: Record<string, string> = {
 /** What is wrong with the file that has everything in it, in words that help. */
 export function storageProblem(error: unknown): string | undefined {
   const trouble = storageTrouble(error)
-  if (trouble === 'full') return t('The disk is full. Free some space and try again.')
+  if (trouble === 'full') return t('This device is full. Free some space and try again.')
   if (trouble === 'closed') return t('Flugpost may not write to the folder of its data.')
   if (trouble !== 'damaged') return undefined
   return t(

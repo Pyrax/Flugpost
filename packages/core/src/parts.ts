@@ -52,6 +52,9 @@ function named(snapshot: Snapshot): [list: (typeof lists)[number], entries: [str
   return lists.map((list) => {
     if (list === 'marks')
       return [list, snapshot.marks.map((mark) => [nameOf([mark, texts.get(mark[0])]), mark])]
+    // What an AI wrote about a bookmark has a name of its own among its texts, and is not always with the bookmark.
+    if (list === 'bookmarks')
+      return [list, snapshot.bookmarks.map((one) => [nameOf({ ...one, ai: undefined }), one])]
     if (list === 'versions')
       return [list, (snapshot.versions ?? []).map((one) => [versions.get(one.id) ?? '', one])]
     return [list, snapshot[list].map((entry) => [nameOf(entry), entry])]

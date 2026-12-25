@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "first-reports",
   "name": "Who was first",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "For stories that several of your feeds report: who had them first, and how much later the others came.",
   "author": "Flugpost",
   "commands": ["articles.list", "feeds.list"],

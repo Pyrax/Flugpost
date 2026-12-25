@@ -28,7 +28,8 @@ addEventListener(
     const { dataset } = document.documentElement
     // A click that the app makes itself has no place on the screen.
     const isTap = dataset.touch !== undefined && (x !== 0 || y !== 0)
-    if (!isTap || !(target instanceof Element)) return
+    // A tap on the name of a switch clicks the switch as well, in the same moment.
+    if (!isTap || at === last?.at || !(target instanceof Element)) return
     const isSecond = last && at - last.at < 400 && Math.hypot(x - last.x, y - last.y) < 20
     if (isSecond && !last?.on.contains(document.elementFromPoint(last.x, last.y))) {
       event.preventDefault()

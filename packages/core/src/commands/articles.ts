@@ -280,6 +280,7 @@ function readPage(
     if (isMerged)
       sql += ` AND NOT EXISTS (SELECT 1 FROM articles b ${joins(input, userId, put, 'b', 'n')} WHERE b.story_id = a.story_id
         AND (m.article_id IS NULL OR 1) AND ${where(input, userId, put, 'b', 'n')}
+        ${input.until ? `AND b.published_at <= ${put(input.until)}` : ''}
         AND (b.published_at > a.published_at OR (b.published_at = a.published_at AND b.id < a.id)))`
     if (input.cursor) {
       const [time = '0', id = ''] = input.cursor.split(':')
@@ -545,6 +546,15 @@ const unreadOf = (list: Scope, before: number, now: number, userId: string, put:
   `FROM articles a ${joins(list, userId, put)} WHERE ${where(list, userId, put)}
     AND ifnull(m.read, 0) = 0 AND (a.fetched_at <= ${put(before)} OR a.fetched_at > ${put(now)})`
 
+/**
+ * What was marked as read in one go. An article that someone marked or opened since then stays read, because it got a
+ * later time, or was opened for the first time after it.
+ */
+const markedAt = (time: number, { isForOthers }: Scope, userId: string, put: Put) =>
+  `FROM marks m JOIN articles a ON a.id = m.article_id WHERE m.user_id = ${put(userId)} AND m.read = 1
+    AND m.updated_at = ${put(time)} AND ifnull(m.opened_at, 0) <= ${put(time)}
+    ${isForOthers ? `AND ${mayLeave('a', put(userId))}` : ''}`
+
 const before = z.number().int().optional().describe('Only articles fetched up to this time')
 
 const countUnread = command({
@@ -576,34 +586,51 @@ const countUnread = command({
 
 const markAllRead = command({
   summary:
-    'Mark every article in a list as read, or only the older ones. Returns the ids so that it can be undone.',
+    'Mark every article in a list as read, or only the older ones. Returns the time as at. To undo all of it, send only this time as undo.',
   effect: 'write',
-  input: scope.extend({
-    before,
-    olderThan: z
-      .number()
-      .int()
-      .min(1)
-      .max(365)
-      .optional()
-      .describe('Only articles published more than this many days ago'),
-  }),
-  async run({ db, userId, now, emit, isForOthers }, { before, olderThan, ...scope }) {
+  input: scope
+    .extend({
+      before,
+      olderThan: z
+        .number()
+        .int()
+        .min(1)
+        .max(365)
+        .optional()
+        .describe('Only articles published more than this many days ago'),
+      undo: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe('The at of an earlier call. What it marked as read becomes unread again'),
+    })
+    .refine(
+      ({ undo, feedId, folderId, query, before, olderThan }) =>
+        !undo || !(feedId || folderId || query || before || olderThan),
+      'Send undo alone. It is about all that was marked then.',
+    ),
+  async run({ db, userId, now, emit, isForOthers }, { before, olderThan, undo, ...scope }) {
     const list = { ...scope, isForOthers }
     const time = now()
     const { params, put } = parameters()
-    let sql = `SELECT a.id ${unreadOf(list, before ?? time, time, userId, put)}`
+    let sql = undo
+      ? `SELECT a.id ${markedAt(undo, list, userId, put)}`
+      : `SELECT a.id ${unreadOf(list, before ?? time, time, userId, put)}`
     if (olderThan) sql += ` AND a.published_at <= ${put(time - olderThan * 86_400_000)}`
     const rows = await db.all<{ id: string }>(sql, params)
     const ids = rows.map(({ id }) => id)
-    if (ids.length === 0) return { ids }
+    // Other programs may cut a long answer, and the ids of thousands are one. So the time comes first.
+    const done = { at: time, ids }
+    if (ids.length === 0) return done
+    const read = !undo
     await db.run(
-      `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, 1, ? FROM json_each(?) WHERE true
-        ON CONFLICT (user_id, article_id) DO UPDATE SET read = 1, updated_at = excluded.updated_at, text_at = ${sameTextAt}`,
-      [userId, time, JSON.stringify(ids)],
+      `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, ?, ? FROM json_each(?) WHERE true
+        ON CONFLICT (user_id, article_id) DO UPDATE SET read = excluded.read, updated_at = excluded.updated_at, text_at = ${sameTextAt}`,
+      [userId, Number(read), time, JSON.stringify(ids)],
     )
-    emit({ type: 'changed', topics: ['articles'], userId, marks: { ids, read: true } })
-    return { ids }
+    emit({ type: 'changed', topics: ['articles'], userId, marks: { ids, read } })
+    return done
   },
 })
 

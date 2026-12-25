@@ -38,16 +38,16 @@ flugpost.on('page', async () => {
     <h1>Reading calendar</h1>
     <div class="muted">Articles you opened in the last twelve months</div>
     <dl>
-      <div><dt>Articles</dt><dd>${total.toLocaleString()}</dd></div>
-      <div><dt>Hours of reading</dt><dd>${hours.toLocaleString()}</dd></div>
+      <div><dt>Articles</dt><dd>${total.toLocaleString(flugpost.locale)}</dd></div>
+      <div><dt>Hours of reading</dt><dd>${hours.toLocaleString(flugpost.locale)}</dd></div>
       <div><dt>Days in a row</dt><dd>${longest}</dd></div>
     </dl>
     <div class="scroll"><div class="year">
-      ${months.map(({ date, column }) => html`<span style="grid-column: ${column}">${date.toLocaleDateString(undefined, { month: 'short' })}</span>`)}
+      ${months.map(({ date, column }) => html`<span style="grid-column: ${column}">${date.toLocaleDateString(flugpost.locale, { month: 'short' })}</span>`)}
       ${cells.map((back, index) => {
         const opened = read.get(back) ?? 0
         const part = opened === 0 ? 0 : 25 + Math.round((opened / most) * 75)
-        const date = new Date(Date.now() - back * day).toLocaleDateString()
+        const date = new Date(Date.now() - back * day).toLocaleDateString(flugpost.locale)
         return html`<i title="${date}: ${opened}" style="--part: ${part}%; grid-column: ${Math.floor(index / 7) + 1}; grid-row: ${(index % 7) + 2}"></i>`
       })}
     </div></div>

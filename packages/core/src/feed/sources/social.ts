@@ -58,7 +58,7 @@ export const social = inGroup('Social', [
     name: 'Bluesky',
     isPopular: true,
     about: 'The posts of a person',
-    label: 'Name or link',
+    label: '@name or link',
     example: 'bsky.app',
     host: /^bsky\.app$/,
     rules: [
