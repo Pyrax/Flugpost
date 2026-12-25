@@ -3,6 +3,7 @@ import type { InfiniteData } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import {
   checkRows,
+  keepingMarks,
   prepareArticles,
   prepareData,
   queries,
@@ -194,6 +195,7 @@ export async function renewHome(client: Client): Promise<void> {
   const old = queries.getQueryData<Pages>(listKey)
   if (!old) return
   renewedAt = Date.now()
+  const show = keepingMarks()
   const [{ page, top, sections, teaser }, counts] = await Promise.all([
     readStories(client),
     client.call('home.get', {}),
@@ -203,14 +205,17 @@ export async function renewHome(client: Client): Promise<void> {
   begun = { since: counts.since }
   queries.setQueryData(countsKey, counts)
   showTeaser(teaser)
-  queries.setQueryData(sectionsKey, sections)
-  // A folder may have come to the page while these answers were on their way.
-  void fillSections(client)?.catch(() => {})
   // Whoever has scrolled far down keeps the place as long as there is nothing new. That may also come further down.
   const known = new Set(old.pages.flatMap(storiesOf).map(({ id }) => id))
-  if (old.pages.length > 1 && page.articles.every(({ id }) => known.has(id))) return
-  queries.setQueryData<Pages>(listKey, { pages: [page], pageParams: [undefined] })
-  queries.setQueryData(topKey, top)
+  const isSame = old.pages.length > 1 && page.articles.every(({ id }) => known.has(id))
+  show(() => {
+    queries.setQueryData(sectionsKey, sections)
+    if (isSame) return
+    queries.setQueryData<Pages>(listKey, { pages: [page], pageParams: [undefined] })
+    queries.setQueryData(topKey, top)
+  })
+  // A folder may have come to the page while these answers were on their way.
+  void fillSections(client)?.catch(() => {})
 }
 
 const prepareSections = (client: Client) =>

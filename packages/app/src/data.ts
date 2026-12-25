@@ -321,6 +321,22 @@ export async function checkRows(client: Client): Promise<void> {
   })
 }
 
+/**
+ * To be called before rows are asked for again. The function that it gives shows the answer, and then puts back what
+ * someone has marked since, because the answer does not know about it.
+ */
+export function keepingMarks(): (show: () => void) => void {
+  const before = new Set(loadedRows())
+  return (show) => {
+    const marked = new Map(loadedRows().flatMap((row) => (before.has(row) ? [] : [[row.id, row]])))
+    show()
+    changeRows((row) => {
+      const { read, bookmarked, note } = marked.get(row.id) ?? row
+      return { ...row, read, bookmarked, note }
+    })
+  }
+}
+
 /** An article that some list or page has loaded already. */
 export const knownArticle = (id: string): ArticleRow | undefined =>
   queries.getQueryData<ArticleRow>(['articles.get', { id }]) ??

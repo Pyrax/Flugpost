@@ -205,6 +205,23 @@ test('Home takes over what was read elsewhere, but never undoes a tap that came 
   ])
 })
 
+test('Home keeps a bookmark that was set while it was renewed', async () => {
+  const { client } = await visited()
+  await prepareHome(client, true)
+  const [one] = (await client.call('articles.list', homeInput)).articles
+  const renewed = renewHome(client)
+  patchArticles([one?.id ?? ''], { bookmarked: true, read: true })
+  await renewed
+  const marks = rowsIn()?.map(({ title, bookmarked, read }) => [title, bookmarked, read])
+  expect(marks).toEqual([
+    ['One', true, true],
+    ['Two', false, false],
+  ])
+  // The engine never heard of it here, and the next time it knows better.
+  await renewHome(client)
+  expect(rowsIn()?.[0]).toMatchObject({ bookmarked: false })
+})
+
 test('the lists follow another device in what it chose, and not in what it read', async () => {
   const here = await visited()
   const there = await visited()
