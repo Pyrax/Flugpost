@@ -1,5 +1,6 @@
-import { escapeText } from '../content/markdown.ts'
+import { escapeText, withoutPreviews } from '../content/markdown.ts'
 import { withLines } from '../content/note.ts'
+import { asWords, titleToLine } from '../content/text.ts'
 import type { Context } from '../context.ts'
 import { asHtml, asText } from './formats.ts'
 import type { Item } from './types.ts'
@@ -122,6 +123,45 @@ export const withoutSigns = (text: string) =>
 
 /** Nobody is called by a name in an article. Rocket.Chat even refuses @all from a bot. Addresses stay as they are. */
 export const withoutCalls = (text: string) => text.replace(/(^|[^\w/.=])@(?=\w)/g, '$1@\u200b')
+
+/** One or more lines by an AI. A tag or a code such as &#46; would only show later what it hides. */
+const linesAsWords = (text: string) =>
+  text
+    .split('\n')
+    .map((line) => asWords(titleToLine(line)))
+    .join('\n')
+
+/** The same for a title. In a link it loses its brackets, and b.[example would be an address again. */
+function titleAsWords(title: string): string {
+  const bare = title.replace(/[[\]]/g, '')
+  const words = linesAsWords(bare)
+  return words.includes('\u200b') ? words : linesAsWords(title)
+}
+
+/** The links below a summary lead to its sources and come from their feeds, so they stay. */
+function summaryAsWords(markdown: string): string {
+  const end = markdown.lastIndexOf('\n\n## Sources\n')
+  if (end < 0) return withoutPreviews(markdown)
+  const parts = markdown.slice(end).split(/(\]\((?<=(?<!\\)(?:\\\\)*\]\()\S+)/)
+  const sources = parts.map((part, index) => (index % 2 === 0 ? asWords(part) : part))
+  return withoutPreviews(markdown.slice(0, end)) + sources.join('')
+}
+
+/** An item for programs that open each address in a message by themselves, see `asWords`. */
+export function forPreviews(item: Item): Item {
+  const { kind, ai = '', title, originalTitle, text, markdown } = item
+  if (kind === 'summary') return { ...item, markdown: summaryAsWords(markdown) }
+  // News are the titles and teasers of several articles, and any of them can be by an AI.
+  const isByAi = kind === 'news' || /^AI (title and )?summary/.test(ai)
+  const words = isByAi ? linesAsWords(text) : text
+  return {
+    ...item,
+    title: originalTitle === undefined ? title : titleAsWords(title),
+    text: words,
+    // Anything but the same teaser is by the outlet.
+    markdown: isByAi && markdown === text ? escapeText(words) : markdown,
+  }
+}
 
 /**
  * A name in an article would call a stranger, and a number would point to an issue that has nothing to do with it.
