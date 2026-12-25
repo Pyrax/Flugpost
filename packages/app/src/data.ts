@@ -26,6 +26,7 @@ import { t } from './language.ts'
 import { followChanges } from './pace.ts'
 
 import { pathOf } from './route.ts'
+import { store } from './store.ts'
 import { during, rememberUndo, settle, toast } from './toast.ts'
 
 export const ClientContext = createContext<Client | undefined>(undefined)
@@ -311,7 +312,10 @@ const loadedRows = (): ArticleRow[] => [
 ]
 
 /** Puts other rows in the place of the loaded ones, wherever they are. */
-function changeRows(change: <Row extends ArticleRow>(row: Row) => Row): void {
+function changeRows(
+  change: <Row extends ArticleRow>(row: Row) => Row,
+  gone = new Set<string>(),
+): void {
   const update = <Data>(queryKey: QueryKey, changed: (data: Data) => Data) => {
     // It is as old as before. Otherwise a list that is opened now would not be loaded again, and an article that has
     // changed on another device would stay as it was here.
@@ -325,13 +329,13 @@ function changeRows(change: <Row extends ArticleRow>(row: Row) => Row): void {
   }
   const inside = <Part extends { articles: ArticleRow[] }>(part: Part): Part => ({
     ...part,
-    articles: part.articles.map(change),
+    articles: part.articles.filter(({ id }) => !gone.has(id)).map(change),
   })
   update<InfiniteData<ListPage>>(['articles.list'], (data) => ({
     ...data,
     pages: data.pages.map(inside),
   }))
-  update<ArticleRow[]>(['articles.top'], (top) => top.map(change))
+  update<ArticleRow[]>(['articles.top'], (top) => top.filter(({ id }) => !gone.has(id)).map(change))
   update<Output<'articles.sections'>>(['articles.sections'], (sections) => sections.map(inside))
   update<Output<'articles.get'>>(['articles.get'], change)
 }
@@ -412,9 +416,17 @@ export async function readPage(client: Client, input: ListInput): Promise<ListPa
   return { ...page, articles: page.articles.map(renew) }
 }
 
+/**
+ * On the first visit ever, the articles come in one feed after the other. Home takes them in until someone reads further
+ * down, or opens or marks one. From then on it keeps still and offers them.
+ */
+export const isGrowing = store(true)
+export const keepStill = () => isGrowing.set(false)
+
 export function useMarks() {
   const run = useRun()
   const save = async (input: Input<'articles.mark'>) => {
+    keepStill()
     marking.add(input)
     const answer = await run('articles.mark', input)
     marking.delete(input)
@@ -511,6 +523,7 @@ export function follow(client: Client, check: (client: Client) => Promise<void>)
   const tell = () =>
     void queries.invalidateQueries({ queryKey: ['notices.list', { status: 'new' }] })
   const stopMarks = client.subscribe((event) => {
+    if (event.type === 'changed' && event.hidden) changeRows((row) => row, new Set(event.hidden))
     if (event.type !== 'changed' || !event.marks) return
     const { ids, ...patch } = event.marks
     for (const id of ids) {

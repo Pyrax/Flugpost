@@ -3,14 +3,20 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import type { ArticleRow, Client, Output } from '../../core/src/index.ts'
 import { openNodeDb } from '../../core/src/sqlite-node.ts'
 import { rss, setup, start } from '../../core/test/setup.ts'
-import { follow, knownArticle, patchArticles, prepareArticles, queries } from '../src/data.ts'
+import {
+  follow,
+  keepStill,
+  knownArticle,
+  patchArticles,
+  prepareArticles,
+  queries,
+} from '../src/data.ts'
 import { earlyClient, packFront, unpackFront } from '../src/front.ts'
 import {
   checkHome,
   dropTeaser,
   type HomeModel,
   homeInput,
-  keepStill,
   markSummary,
   newFirst,
   places,
@@ -122,6 +128,21 @@ test('what arrives never moves Home, and a visit begins with it', async () => {
   pass(40)
   await renewHome(client)
   expect(since()).toBe(start + 45 * 60_000)
+  stop()
+})
+
+test('a filter that hides one article takes only that one out of an open list', async () => {
+  const { client, pages, pass } = await visited()
+  await client.call('rules.save', { kind: 'mute', name: 'Soup', spec: { terms: ['soup'] } })
+  const unread = { view: 'unread' } as const
+  await Promise.all([prepareHome(client, true), prepareArticles(client, unread, false)])
+  const stop = follow(client, checkHome)
+  const two = { title: 'Two about soup', guid: 'Two', age: 2 }
+  pages[feed] = rss('Alpha', [{ title: 'Three', age: 0 }, { title: 'One' }, two])
+  pass(40)
+  await client.call('feeds.refresh', {})
+  await settled()
+  expect([titles(), titles(unread), topTitles()]).toEqual([['One'], ['One'], ['One']])
   stop()
 })
 
