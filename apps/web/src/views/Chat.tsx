@@ -170,7 +170,8 @@ function Talk({ page }: { page?: boolean }) {
               look="solid"
               aria-label={t('Stop')}
               className="!px-2.5"
-              onClick={() => void run('chat.stop', { chatId })}
+              // The second half of a double click on Send does not mean this.
+              onClick={({ detail }) => detail < 2 && void run('chat.stop', { chatId })}
             >
               <Square className="size-5 scale-75 fill-current" />
             </Button>

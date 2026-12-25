@@ -5,6 +5,11 @@
 .home :is(.row, .story) {
   touch-action: pan-y;
 }
+/* The number of a note is smaller than a finger. */
+.prose sup [data-goal] {
+  margin: -0.7em -0.25em;
+  padding: 0.7em 0.25em;
+}
 /* See ui/taps.ts. */
 [data-touch] :is(.row, .story, .reader, button, a):focus-visible {
   outline: none;
@@ -204,6 +209,7 @@
     --round: calc(var(--radius) + 10px);
     inset: auto 0 0;
     width: 100%;
+    min-width: 0;
     max-width: none;
     max-height: 82dvh;
     border-width: 1px 0 0;

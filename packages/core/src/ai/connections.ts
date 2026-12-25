@@ -9,6 +9,8 @@ export interface Connection {
   name: string
   baseUrl?: string
   key?: string
+  /** What someone typed for a service that does not list its models. */
+  model?: string
 }
 
 /** texts: titles and summaries. chat: the assistant and long summaries. decisions: quick yes or no questions. */
@@ -38,13 +40,17 @@ export const readConfig = async (system: System, userId: string): Promise<AiConf
 
 export const readShared = (system: System) => readConfig(system, everyone)
 
+/** What is shared belongs to the administrators. */
+export function assertMine({ role }: Context, shared: boolean): void {
+  if (shared && role !== 'owner') throw new UserError('Only an administrator can do this.', 403)
+}
+
 export async function writeConfig(
   context: Context,
   config: AiConfig,
   shared: boolean,
 ): Promise<void> {
-  if (shared && context.role !== 'owner')
-    throw new UserError('Only an administrator can do this.', 403)
+  assertMine(context, shared)
   const userId = shared ? everyone : context.userId
   await saveValue({ ...context, userId }, key, config)
   // What is shared changes for everyone.

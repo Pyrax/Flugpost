@@ -1,4 +1,5 @@
-import { useData, useRun } from '@flugpost/app/data'
+import { useClient, useData, useRun } from '@flugpost/app/data'
+import { useAttempt, useKept } from '@flugpost/app/drafts'
 import { number, plural, shortTime, t } from '@flugpost/app/language'
 import type { Output } from '@flugpost/core'
 import { Ellipsis, Plus } from 'lucide-react'
@@ -7,7 +8,7 @@ import { Button, Checkbox, Dialog, Field, Switch, useConfirm } from '../../ui/in
 import { Menu } from '../../ui/menu.tsx'
 import { once } from '../../ui/once.ts'
 import { Waiting } from '../../ui/Waiting.tsx'
-import { isLocal, Section, ToCopy } from './parts.tsx'
+import { isLocal, Mistake, Section, ToCopy } from './parts.tsx'
 
 type Group = Output<'groups.list'>[number]
 
@@ -173,7 +174,8 @@ function Invite({
   onClose: () => void
   onDone: (name: string, code: string) => void
 }) {
-  const run = useRun()
+  const client = useClient()
+  const { problem, attempt, tryAgain } = useAttempt()
   const [name, setName] = useState('')
   const [owner, setOwner] = useState(false)
   const [joins, setJoins] = useState<string[]>([])
@@ -181,26 +183,31 @@ function Invite({
     <Dialog title={t('Invite someone')} open={open} onClose={onClose}>
       <form
         className="grid gap-3"
-        onSubmit={once(async () => {
-          const result = await run('accounts.invite', {
-            name,
-            role: owner ? 'owner' : 'member',
-            groups: joins,
-          })
-          if (!result) return
-          setName('')
-          setOwner(false)
-          setJoins([])
-          onDone(name, result.code)
-        })}
+        onSubmit={once(() =>
+          attempt(async () => {
+            const { code } = await client.call('accounts.invite', {
+              name,
+              role: owner ? 'owner' : 'member',
+              groups: joins,
+            })
+            setName('')
+            setOwner(false)
+            setJoins([])
+            onDone(name, code)
+          }),
+        )}
       >
         <Field
           label={t('User name')}
           required
           autoComplete="off"
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value)
+            tryAgain()
+          }}
         />
+        {problem && <Mistake>{problem}</Mistake>}
         <Switch
           label={t('Administrator')}
           hint={t('Can invite people, assign feeds and share an AI')}
@@ -229,9 +236,11 @@ function EditGroup({
 }) {
   const run = useRun()
   const { data: list } = useData('feeds.list')
-  const [name, setName] = useState(group?.name ?? '')
-  const [members, setMembers] = useState(group?.members ?? [])
-  const [feeds, setFeeds] = useState(group?.feeds.map(({ id }) => id) ?? [])
+  const { value, change, forget } = useKept(group ? undefined : 'group', () => ({
+    name: group?.name ?? '',
+    members: group?.members ?? [],
+    feeds: group?.feeds.map(({ id }) => id) ?? [],
+  }))
   const [dialog, confirm] = useConfirm()
   // Nobody else can open the mailbox of this person.
   const own =
@@ -248,23 +257,30 @@ function EditGroup({
       <form
         className="grid gap-4"
         onSubmit={once(async () => {
-          if (await run('groups.save', { id: group?.id, name, members, feeds })) onClose()
+          if (!(await run('groups.save', { id: group?.id, ...value }))) return
+          forget()
+          onClose()
         })}
       >
         <Field
           label={t('Name')}
           required
           placeholder={t('For example Security team')}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
+          value={value.name}
+          onChange={(event) => change({ name: event.target.value })}
         />
-        <Checks title={t('Members')} options={people} value={members} onChange={setMembers} />
+        <Checks
+          title={t('Members')}
+          options={people}
+          value={value.members}
+          onChange={(members) => change({ members })}
+        />
         <Checks
           title={t('Feeds')}
           hint={t('Choose from the feeds you read yourself.')}
           options={all}
-          value={feeds}
-          onChange={setFeeds}
+          value={value.feeds}
+          onChange={(feeds) => change({ feeds })}
         />
         <div className="flex justify-between gap-2">
           {group ? (
@@ -283,7 +299,7 @@ function EditGroup({
           ) : (
             <span />
           )}
-          <Button look="solid" type="submit" disabled={!name.trim()}>
+          <Button look="solid" type="submit" disabled={!value.name.trim()}>
             {t('Save')}
           </Button>
         </div>

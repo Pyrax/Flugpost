@@ -1,11 +1,11 @@
-import { useData } from '@flugpost/app/data'
+import { messageOf, useData } from '@flugpost/app/data'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
 import { type Mailbox, type Sender, useMailboxForm, useMailChoice } from '@flugpost/app/mailbox'
 import { toast } from '@flugpost/app/toast'
 import type { Feed } from '@flugpost/core'
 import { hostOf } from '@flugpost/core'
-import { CircleAlert, ExternalLink, Eye, X } from 'lucide-react'
+import { ExternalLink, Eye, X } from 'lucide-react'
 import { type ReactNode, useId } from 'react'
 import {
   Button,
@@ -19,6 +19,7 @@ import {
   WebLink,
 } from '../ui/index.tsx'
 import { openFeed } from './Sources.tsx'
+import { Mistake } from './settings/parts.tsx'
 
 /** Connects a mailbox, and then asks which of its emails to follow. */
 export function MailWindow() {
@@ -70,12 +71,6 @@ export function MailWindow() {
   )
 }
 
-const Mistake = ({ children }: { children: ReactNode }) => (
-  <p role="alert" className="flex items-start gap-2 text-[0.9375rem] text-alert">
-    <CircleAlert className="mt-0.5 size-4 flex-none" /> <span>{children}</span>
-  </p>
-)
-
 function Connect({
   known,
   isOnServer,
@@ -109,14 +104,15 @@ function Connect({
         spellCheck={false}
         disabled={Boolean(known?.id)}
         value={form.address}
-        onChange={(event) => form.setAddress(event.target.value)}
+        onChange={(event) => form.change({ address: event.target.value })}
       />
       {hint && (
         <p className="rounded-ui bg-raised px-4 py-3 text-[0.9375rem] leading-relaxed">
           {hint.text}
           {hint.link && (
-            <WebLink className="mt-1.5 flex items-center gap-1.5" href={hint.link}>
-              {t('Open {site}', { site: hostOf(hint.link) })} <ExternalLink className="size-4" />
+            <WebLink className="wrap-anywhere mt-1.5 flex items-center gap-1.5" href={hint.link}>
+              {t('Open {site}', { site: hostOf(hint.link) })}{' '}
+              <ExternalLink className="size-4 flex-none" />
             </WebLink>
           )}
         </p>
@@ -134,7 +130,7 @@ function Connect({
                 )
               : t('It stays on this device and is never synced.')
           }
-          onChange={(event) => form.setPassword(event.target.value)}
+          onChange={(event) => form.change({ password: event.target.value })}
         />
       )}
       <details open={form.needsServer || undefined}>
@@ -147,7 +143,7 @@ function Connect({
             autoCapitalize="none"
             spellCheck={false}
             value={form.server}
-            onChange={(event) => form.setServer(event.target.value)}
+            onChange={(event) => form.change({ server: event.target.value })}
           />
           <Field
             label={t('User name')}
@@ -156,7 +152,7 @@ function Connect({
             autoCapitalize="none"
             spellCheck={false}
             value={form.user}
-            onChange={(event) => form.setUser(event.target.value)}
+            onChange={(event) => form.change({ user: event.target.value })}
           />
         </div>
       </details>
@@ -246,6 +242,11 @@ function Choose({
             ))}
           </Select>
         </div>
+        {form.folderError && (
+          <div className="sm:col-span-2">
+            <Mistake retry={form.retry}>{messageOf(form.folderError)}</Mistake>
+          </div>
+        )}
       </div>
       <Words
         label={t('From')}
@@ -259,7 +260,7 @@ function Choose({
         onAdd={() => form.addSender()}
         onRemove={(gone) => form.change({ from: choice.from.filter((one) => one !== gone) })}
       >
-        {(choice.from.length === 0 || form.sender) && (
+        {(choice.from.length === 0 || form.sender || form.isPart) && (
           <Senders senders={senders} onChoose={form.addSender} />
         )}
       </Words>
@@ -272,7 +273,7 @@ function Choose({
         onAdd={form.addWords}
         onRemove={(gone) => form.change({ subject: choice.subject.filter((one) => one !== gone) })}
       />
-      <Preview form={form} />
+      <Preview form={form} isNew={!feed || form.isChanged} />
       {!feed && (
         <Field
           label={t('Name of the feed')}
@@ -401,11 +402,14 @@ function Senders({
 
 /** The newest emails that the feed would have. */
 function Preview({
-  form: { found, error, isLooking },
+  form: { found, error, isLooking, isPart, retry },
+  isNew,
 }: {
-  form: Pick<ReturnType<typeof useMailChoice>, 'found' | 'error' | 'isLooking'>
+  form: Pick<ReturnType<typeof useMailChoice>, 'found' | 'error' | 'isLooking' | 'isPart' | 'retry'>
+  /** The feed begins with these emails. */
+  isNew: boolean
 }) {
-  if (error) return <Mistake>{error.message}</Mistake>
+  if (error) return <Mistake retry={retry}>{messageOf(error)}</Mistake>
   return (
     <section
       aria-label={t('Preview')}
@@ -417,9 +421,23 @@ function Preview({
         {!found
           ? t('Looking into the mailbox')
           : found.found === 0
-            ? t('No email fits yet. New ones appear as soon as they arrive.')
+            ? t(
+                isPart
+                  ? 'No email fits yet.'
+                  : 'No email fits yet. New ones appear as soon as they arrive.',
+              )
             : plural(found.found, '{n} email fits', '{n} emails fit')}
       </p>
+      {isPart && (
+        <p className="text-sm">
+          {t('Choose the sender from the list, or type a whole address or domain.')}
+        </p>
+      )}
+      {found && isNew && found.found > found.atFirst && (
+        <p className="text-muted text-sm">
+          {t('The feed begins with the newest {n}.', { n: found.atFirst })}
+        </p>
+      )}
       {found && found.emails.length > 0 && (
         <ul className={cx('grid gap-1.5 transition-opacity', isLooking && 'opacity-50')}>
           {found.emails.map(({ subject, from, sentAt }) => (

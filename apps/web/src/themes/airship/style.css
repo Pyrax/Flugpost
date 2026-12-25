@@ -55,7 +55,7 @@
     --calm: 45%;
   }
   .brand {
-    font-size: 1.75rem;
+    font-size: min(1.75rem, 11.5vw);
     letter-spacing: -0.02em;
   }
   /* No text decoration, because it would leave out the name, which is a box of its own. */

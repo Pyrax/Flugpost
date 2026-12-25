@@ -168,7 +168,7 @@ type RuleChange = Partial<Omit<Rule, 'spec'>> & { spec?: Partial<RuleSpec> }
 async function changedRule(context: Context, { id, spec: change, ...rest }: RuleChange) {
   const old = id ? (await listRules.run(context, {})).find((rule) => rule.id === id) : undefined
   const { kind = old?.kind, name = old?.name, enabled = old?.enabled ?? true } = rest
-  if (!kind || !name) throw new UserError('This rule no longer exists.', 404)
+  if (!kind || !name) throw new UserError('This alert or filter no longer exists.', 404)
   const sent = Object.entries(change ?? {}).filter(([, value]) => value !== undefined)
   const spec = ruleSpec.parse({ ...old?.spec, ...Object.fromEntries(sent) })
   const broken = spec.terms.find((term) => !isUsable(term))
@@ -212,9 +212,12 @@ const saveRule = command({
 const tryOutRule = command({
   summary: 'Tell which articles of the last week a rule would have found, without saving it',
   effect: 'read',
-  input: z.object({ spec: ruleSpec }),
-  run: (context, { spec }) =>
-    isEmpty(spec) ? Promise.resolve({ count: 0, titles: [] }) : tryRule(context, spec),
+  input: z.object({
+    spec: ruleSpec,
+    kind: ruleKind.optional().describe('With mute, only what the rule would really hide'),
+  }),
+  run: (context, { spec, kind }) =>
+    isEmpty(spec) ? Promise.resolve({ count: 0, titles: [] }) : tryRule(context, spec, kind),
 })
 
 const removeRule = command({

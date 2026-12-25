@@ -1,13 +1,13 @@
 import { useParts, type useWholeArticle } from '@flugpost/app/article'
 import { langOf } from '@flugpost/app/content'
 import { t } from '@flugpost/app/language'
-import { inVersion, preferOriginal } from '@flugpost/app/original'
+import { inVersion } from '@flugpost/app/original'
 import { useTranslation } from '@flugpost/app/translation'
 import type { Article } from '@flugpost/core'
 import { ChevronsDown } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Button, cx, Spinner } from '../ui/index.tsx'
-import { ArticleText, useVersion, WithEdits } from './Change.tsx'
+import { ArticleText, useChoice, useVersion, WithEdits } from './Change.tsx'
 import { Content } from './Content.tsx'
 import { EmailPictures } from './Email.tsx'
 import { Translating } from './Translating.tsx'
@@ -51,7 +51,7 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
           end={
             note ??
             (change?.lacksRest ? (
-              <RestInOriginal id={article.id} />
+              <RestInOriginal article={article} />
             ) : (
               change?.isTranslation && <More article={article} whole={whole} />
             ))
@@ -70,18 +70,21 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
 }
 
 /** Only the beginning is translated, and nothing translates the rest, for instance because that was switched off. */
-const RestInOriginal = ({ id }: { id: string }) => (
-  <p className="text-[0.9375rem] text-muted">
-    {t('Only the beginning is translated.')}{' '}
-    <button
-      type="button"
-      className="ms-1 text-accent underline-offset-4 hover:underline"
-      onClick={() => preferOriginal(id, true)}
-    >
-      {t('Read the original')}
-    </button>
-  </p>
-)
+function RestInOriginal({ article }: { article: Article }) {
+  const choose = useChoice(article)
+  return (
+    <p className="text-[0.9375rem] text-muted">
+      {t('Only the beginning is translated.')}{' '}
+      <button
+        type="button"
+        className="ms-1 text-accent underline-offset-4 hover:underline"
+        onClick={() => choose(true)}
+      >
+        {t('Read the original')}
+      </button>
+    </p>
+  )
+}
 
 /** The article with the title that it had before AI wrote one. */
 const withTitleOf = (before: Article, article: Article): Article => ({

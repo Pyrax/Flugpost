@@ -208,8 +208,12 @@ test('keeps what the assistant leaves out when it changes a rule', async () => {
 })
 
 test('asks nothing that would do nothing, and tells the assistant why', async () => {
-  const { ids, client, replies, bodies, ask } = await withAssistant(['Alpha'])
+  const { ids, client, engine, pages, replies, bodies, ask } = await withAssistant(['Alpha'])
   const { id: tech } = await client.call('folders.add', { name: 'Tech' })
+  pages[address('Beta')] = rss('Beta', [{ title: 'Only for Eve' }])
+  const eve = engine.client('eve', 'member')
+  await eve.call('feeds.add', { url: address('Beta') })
+  const foreign = (await eve.call('articles.list', {})).articles[0]?.id
   const run = (input: unknown) => () => [{ name: 'run', input }]
   // Services end an answer that gets too long in the middle.
   const cut = { id: 'c', function: { name: 'run', arguments: '{"command": "feeds.mo' } }
@@ -218,6 +222,7 @@ test('asks nothing that would do nothing, and tells the assistant why', async ()
     [[['folders.remove', { id: ids.Alpha }]], 'None of the folders has the id'],
     [[['rules.save', { id: ids.Alpha, enabled: true }]], 'None of the rules has the id'],
     [[['feeds.update', { id: ids.Alpha, folderId: ids.Alpha }]], 'None of the folders has the id'],
+    [[['articles.mark', { ids: [foreign], read: true }]], 'None of the articles has the id'],
     [[['settings.update', { mode: 'system' }]], 'would change nothing'],
     [[['settings.update', {}]], 'would change nothing'],
     [[['feeds.move', { ids: [ids.Alpha], folder: '' }]], 'would change nothing'],

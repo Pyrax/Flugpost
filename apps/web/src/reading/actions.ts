@@ -1,5 +1,6 @@
 import { useClient, useMarks, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
+import { readsOriginal } from '@flugpost/app/original'
 import { toast } from '@flugpost/app/toast'
 import type { ArticleRow } from '@flugpost/core'
 import { openProgram } from '../app/platform.ts'
@@ -36,15 +37,19 @@ export function useArticleActions() {
 export function useFiles(of: 'articleId' | 'summaryId') {
   const run = useRun()
   const markdown = (id: string) => run('markdown.get', { [of]: id })
+  /** The one of its versions that is on the screen. */
+  const shown = (id: string) =>
+    run('markdown.get', { [of]: id, version: readsOriginal(id) ? 'original' : 'ai' })
   return {
     async copyMarkdown(id: string) {
-      const content = markdown(id).then((file) => (file ? file.content : undefined))
+      const content = shown(id).then((file) => (file ? file.content : undefined))
       if (await toClipboard(content)) toast(t('Copied as Markdown'))
     },
     async saveMarkdown(id: string) {
-      const file = await markdown(id)
+      const file = await shown(id)
       if (file) saveFile(file.path.split('/').at(-1) ?? 'article.md', file.content, 'text/markdown')
     },
+    /** The same file that is written there by itself. */
     async openInObsidian(id: string, vault: string) {
       const file = await markdown(id)
       if (!file) return

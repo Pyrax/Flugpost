@@ -1,5 +1,6 @@
 import { isKept } from '../aside.ts'
-import { type Feed, type Folder, isSameName } from '../commands/feeds.ts'
+import type { Feed } from '../commands/feeds.ts'
+import { type Folder, isSameName } from '../commands/folders.ts'
 import type { Rule } from '../commands/personal.ts'
 import { readConnections } from '../connectors/connections.ts'
 import { type Command, type Context, UserError } from '../context.ts'
@@ -8,6 +9,7 @@ import { catalog } from '../feed/catalog.ts'
 import { completeUrl } from '../feed/discover.ts'
 import { fieldsOf, isRecord } from '../fields.ts'
 import { assertAllOpen } from '../mail/privacy.ts'
+import { isReachable } from '../readers.ts'
 
 export type Registry = Record<string, Command>
 type Feeds = { feeds: Feed[]; aside: Feed[]; folders: Folder[] }
@@ -297,8 +299,8 @@ async function unknownIn(
   const wanted = idsIn(name, input)
   const found = await lookUp(context, wanted)
   const known = new Set([
-    // What was unsubscribed can come back.
-    ...found.filter(({ isGone }) => !isGone || name === 'feeds.restore').map(keyOf),
+    // What was unsubscribed or deleted can come back.
+    ...found.filter(({ isGone }) => !isGone || name.endsWith('.restore')).map(keyOf),
     // A rule may go on naming a feed or folder that is gone.
     ...idsIn(name, before).map(keyOf),
   ])
@@ -322,8 +324,9 @@ async function lookUp(
         UNION ALL SELECT 'rules', id, name, deleted FROM rules WHERE user_id = ? AND id ${wanted}
         UNION ALL SELECT 'summaries', id, title, deleted FROM summaries WHERE user_id = ? AND id ${wanted}
         UNION ALL SELECT 'articles', a.id, coalesce(t.title, a.title), 0 FROM articles a
-          LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0 WHERE a.id ${wanted}`,
-      Array(5).fill([userId, list]).flat(),
+          LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
+          WHERE a.id ${wanted} AND ${isReachable}`,
+      [...Array(5).fill([userId, list]).flat(), userId, userId],
     ),
     readConnections(context),
   ])

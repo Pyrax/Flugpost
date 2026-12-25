@@ -73,7 +73,7 @@ const readsFrom: Partial<Record<CommandName | 'head', Topic[]>> = {
   'accounts.me': ['accounts'],
   'accounts.list': ['accounts'],
   'groups.list': ['accounts', 'feeds'],
-  'sync.state': ['settings'],
+  'sync.state': ['settings', 'connections'],
   'markdown.state': ['settings', 'connections'],
   'plugins.list': ['settings'],
   'connections.list': ['connections'],
@@ -250,12 +250,13 @@ export function useRun() {
       return result
     } catch (error) {
       play('error')
-      // Only the settings of AI help when its limit is reached.
-      const isLimit = (error as { status?: number }).status === 402
-      const action = isLimit && {
+      // Only the settings of AI help, such as when there is none or its limit is reached.
+      const place = pathOf({ view: 'settings', id: 'ai' })
+      const isElsewhere = (error as { status?: number }).status === 402 && location.hash !== place
+      const action = isElsewhere && {
         label: t('Settings'),
         run: () => {
-          location.hash = pathOf({ view: 'settings', id: 'ai' })
+          location.hash = place
         },
       }
       toast(messageOf(error), { tone: 'error', action: action || undefined, of: name })

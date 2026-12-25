@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { explain, isGone } from '../src/feed/health.ts'
-import { redirected, rss, setup, start } from './setup.ts'
+import { fakeAi, redirected, rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -57,25 +57,36 @@ test('tells feeds that are gone from those that are only down', async () => {
 
 test('looks for news soon after the device was offline, however long that was', async () => {
   const net = { isOnline: true }
+  const ai = fakeAi(() => '[]')
+  const fetch: typeof ai.fetch = (url, init) =>
+    net.isOnline ? ai.fetch(url, init) : Promise.reject(new TypeError('fetch failed'))
   const { client, engine, pass } = await setup(
     { [alpha]: rss('Alpha', [{ title: 'One' }]), [beta]: rss('Beta', [{ title: 'Two' }]) },
-    { kind: 'phone' },
+    { kind: 'phone', fetch },
     web(net),
   )
   await client.call('feeds.import', { opml: opml(alpha, beta) })
   await client.call('feeds.refresh', {})
+  await client.call('ai.connect', {
+    provider: 'custom',
+    baseUrl: 'https://ai.example/v1',
+    key: 'k',
+  })
   net.isOnline = false
   for (let hour = 0; hour < 12; hour++) {
     pass(60)
     await engine.tick()
   }
+  const trouble = async () => (await client.call('ai.state', {})).trouble
+  expect(await trouble()).toContain('could not be reached')
   net.isOnline = true
-  pass(6)
+  pass(1)
   // The page has to hear that they work again, although they bring nothing new.
   const changed: string[] = []
   engine.subscribe((event) => event.type === 'changed' && changed.push(...event.topics))
   await engine.tick()
   expect(changed).toContain('feeds')
+  expect(await trouble()).toBeUndefined()
   expect((await client.call('feeds.list', {})).feeds.map(({ error }) => error)).toEqual([
     null,
     null,
@@ -217,13 +228,17 @@ test('knows a feed that moved by both addresses, and goes back when the new one 
 
   delete pages[moved]
   isMoved = false
-  pass(60)
-  await client.call('feeds.refresh', {})
-  const state = async () => (await client.call('feeds.list', {})).feeds[0]?.error
-  expect(await state()).toBe('The website cannot find this feed.')
   pages[alpha] = rss('Alpha', [{ title: 'Two' }])
-  await client.call('feeds.refresh', {})
-  expect(await state()).toBe(null)
+  pass(60)
+  const check = async () => {
+    await client.call('feeds.refresh', {})
+    return (await client.call('feeds.list', {})).feeds[0]?.error
+  }
+  // It may only be away for a moment, and someone else may have the old address by now.
+  for (let i = 0; i < 9; i++) expect(await check()).toBe('The website cannot find this feed.')
+  expect((await client.call('feeds.export', {})).opml).toContain(moved)
+  pass(3 * 24 * 60)
+  expect(await check()).toBe(null)
   expect((await client.call('feeds.export', {})).opml).toContain(alpha)
 })
 

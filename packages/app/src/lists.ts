@@ -92,6 +92,8 @@ export function useRefresh(showBroken?: () => void, takeIn?: () => Promise<void>
             ),
       {
         tone: 'error',
+        // The next check takes it away, whatever that one says.
+        of: 'feeds.refresh',
         action: showBroken && !id ? { label: t('Show'), run: showBroken } : undefined,
       },
     )
@@ -215,6 +217,8 @@ export function useNewer(
 export function useEmptyReason({ view, id }: Route): {
   isWaiting: boolean
   isEmptyFolder: boolean
+  /** The feed was removed or set aside. Its bookmarks still lead to it. */
+  isLeft: boolean
   /** Empty as long as one of the feeds works. */
   broken: { id: string; title: string; error: string }[]
 } {
@@ -227,6 +231,7 @@ export function useEmptyReason({ view, id }: Route): {
     // Nothing can be said about a feed that was never visited.
     isWaiting: feeds.some(({ fetchedAt, error }) => fetchedAt === null && !error),
     isEmptyFolder: view === 'folder' && Boolean(data) && feeds.length === 0,
+    isLeft: view === 'feed' && Boolean(data) && feeds.length === 0,
     broken: broken.length === feeds.length ? broken : [],
   }
 }

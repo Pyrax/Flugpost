@@ -75,7 +75,7 @@
   margin-top: 0;
 }
 /* The line stands where the lines of the text begin. */
-.origin:has(> :dir(rtl)) {
+.origin:has(> :dir(rtl), > .prose > :dir(rtl)) {
   direction: rtl;
 }
 .origin > summary {

@@ -18,6 +18,7 @@ import { hostIn, isOnline } from './online.ts'
 import { longestKeep } from './prune.ts'
 import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
+import { troubleKey } from './settings.ts'
 import { compareArticles, type Found, type Round, storeArticles } from './storing.ts'
 
 export interface FeedRow extends Hearing {
@@ -70,12 +71,14 @@ interface Desk {
   missing: string[]
   unanswered: Map<string, FeedRow>
   /** Feeds that were asked for since nothing was under way, and those of them that were visited. */
-  total: number
-  done: number
+  wanted: Set<string>
+  done: Set<string>
   users: number
 }
 
 const desks = new WeakMap<Db, Desk>()
+/** The feeds that got no answer because there was no network, until it is back. */
+const cutOff = new WeakMap<Db, Set<string>>()
 
 async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Promise<T> {
   const { db, host, now } = system
@@ -90,8 +93,8 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
     isOnline: false,
     missing: [],
     unanswered: new Map(),
-    total: 0,
-    done: 0,
+    wanted: new Set(),
+    done: new Set(),
     users: 0,
   }
   desks.set(db, desk)
@@ -123,6 +126,8 @@ async function judge(system: System, desk: Desk): Promise<void> {
   const hasAnswer = desk.isOnline
   const websites = new Set(silent.map((feed) => hostIn(feed.fetch_url)))
   const isThere = silent.length > 0 ? await isOnline(system, websites) : undefined
+  if (isThere === false)
+    cutOff.set(db, new Set([...(cutOff.get(db) ?? []), ...silent.map(({ id }) => id)]))
   const longest = isThere || hasAnswer ? day : 30 * minute
   await runAll(
     db,
@@ -147,6 +152,28 @@ async function judge(system: System, desk: Desk): Promise<void> {
 }
 
 /**
+/**
+ * After a round without a network, the feeds wait for some minutes, and so does what needs an AI or another service.
+ * One small question tells whether the network is back, and then everything is due at once.
+ */
+export async function lookForNetwork(system: System): Promise<void> {
+  const { db, now } = system
+  const put = cutOff.get(db)
+  if (!put || !(await isOnline(system, new Set()))) return
+  cutOff.delete(db)
+  await db.batch([
+    ...chunk([...put]).map((ids) => ({
+      sql: `UPDATE feeds SET next_fetch_at = min(next_fetch_at, ?) WHERE id IN (${marks(ids.length)})`,
+      params: [now(), ...ids],
+    })),
+    {
+      sql: `UPDATE settings SET value = json_set(value, '$.until', 0) WHERE key LIKE ? AND value <> 'null'`,
+      params: [troubleKey('%')],
+    },
+  ])
+}
+
+/**
  * Visits every feed that is due. One that is visited already, because someone asked a moment ago, is not visited twice.
  * `onVisit` tells how far all of this is together.
  */
@@ -155,19 +182,20 @@ export async function refreshDue(
   limit: number,
   onVisit?: (done: number, total: number) => void,
 ): Promise<number> {
-  // No pause is much longer than a day. A later time is from a clock that was ahead for a while. New feeds go first, and
-  // those with news according to their hub, unless it says so all the time. When there are too many for the host, all
-  // other pauses grow by the same factor. The time since the last good visit is no pause when a website is down. Only
-  // for the first in this line, the database looks whether someone still follows them, because Cloudflare counts every
-  // row that it reads.
+  // No pause is much longer than a day. A later time is from a clock that was ahead for a while, and so is a last visit
+  // in the future. A rest that came after that visit still counts. New feeds go first, and those with news according to
+  // their hub, unless it says so all the time. When there are too many for the host, all other pauses grow by the same
+  // factor. The time since the last good visit is no pause when a website is down. Only for the first in this line, the
+  // database looks whether someone still follows them, because Cloudflare counts every row that it reads.
   const time = system.now()
   const due = await system.db.all<FeedRow>(
     `SELECT * FROM (SELECT * FROM feeds WHERE next_fetch_at <= ? OR next_fetch_at > ?
+          OR (fetched_at > ? AND rest_until IS NULL)
         ORDER BY next_fetch_at > ifnull(fetched_at, next_fetch_at)
           AND (ifnull(told_at, 0) <= fetched_at OR fetched_at > ?),
           abs((? - next_fetch_at) * 1.0 / min(next_fetch_at - fetched_at, ${day})) DESC NULLS FIRST LIMIT -1) f
       WHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id AND s.deleted = 0) LIMIT ?`,
-    [time, time + day + hour, time - 5 * minute, time, limit],
+    [time, time + day + hour, time + 5 * minute, time - 5 * minute, time, limit],
   )
   if (due.length === 0) return 0
   return atDesk(system, async (desk) => {
@@ -179,7 +207,7 @@ export async function refreshDue(
           // Several work side by side, so the sum is read only after the visit.
           const found = await visit()
           added += found
-          onVisit?.(desk.done, desk.total)
+          onVisit?.(desk.done.size, desk.wanted.size)
           if (rest && visits.length > 0) await new Promise((resolve) => setTimeout(resolve, rest))
         }
       })
@@ -233,7 +261,7 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
   const visit = () => {
     running ??= visitNow(system, desk, feed).finally(() => {
       desk.visits.delete(feed.id)
-      desk.done++
+      desk.done.add(feed.id)
     })
     return running
   }
@@ -241,13 +269,15 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
   if (desk.visits.size === 0)
     Object.assign(desk, {
       round: {},
-      total: 0,
-      done: 0,
+      wanted: new Set(),
+      done: new Set(),
       asked: 0,
       resting: new Map(),
       isOnline: false,
     })
-  desk.total++
+  // One that failed may be asked for again, and is still only one feed.
+  desk.wanted.add(feed.id)
+  desk.done.delete(feed.id)
   desk.visits.set(feed.id, visit)
   return visit
 }
@@ -279,6 +309,14 @@ function restOf({ now }: System, { resting }: Desk, website: string): number {
   return until > now() ? until : 0
 }
 
+/**
+ * Whether the address that a feed moved to is gone, and not only away for a while. Its own address may show an old copy
+ * by then, or belong to someone else, and going back there is for good. Failures alone say little, because someone may
+ * check again and again, and days alone neither, because this device may have been off.
+ */
+const isGone = ({ failures, fetched_at }: FeedRow, time: number) =>
+  failures >= 5 && time - (fetched_at ?? 0) > 3 * day
+
 interface Attempt {
   /** When it was asked the last time. */
   begin: number
@@ -298,8 +336,9 @@ async function visitWebsite(
   try {
     if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
     return await askWebsite(system, desk, feed, website, answer).catch((error) => {
-      if (feed.fetch_url === feed.url || restOf(system, desk, website)) throw error
-      // The address it moved to may be gone, while its own works again.
+      if (feed.fetch_url === feed.url || !isGone(feed, now()) || restOf(system, desk, website))
+        throw error
+      // Its own address may work again.
       const own = { ...feed, fetch_url: feed.url, etag: null, last_modified: null, print: null }
       return askWebsite(system, desk, own, originOf(own), answer).catch(() => {
         throw error

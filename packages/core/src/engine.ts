@@ -11,6 +11,7 @@ import { deviceCommands } from './commands/device.ts'
 import { discoverCommands } from './commands/discover.ts'
 import { extraCommandsOf } from './commands/extras.ts'
 import { feedCommands } from './commands/feeds.ts'
+import { folderCommands } from './commands/folders.ts'
 import { mailCommands } from './commands/mail.ts'
 import { packageCommands } from './commands/packages.ts'
 import { personalCommands } from './commands/personal.ts'
@@ -39,7 +40,7 @@ import type { Http } from './http.ts'
 import { runForOthers } from './mail/privacy.ts'
 import { announceNews } from './notices.ts'
 import { prune } from './prune.ts'
-import { refreshDue } from './refresh.ts'
+import { lookForNetwork, refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'
 import { readTrouble, saveValue, type Trouble, troubleKey, troubleOf } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
@@ -50,6 +51,7 @@ export const commands = {
   ...articleCommands,
   ...wholeCommands,
   ...feedCommands,
+  ...folderCommands,
   ...packageCommands,
   ...personalCommands,
   ...statisticsCommands,
@@ -149,6 +151,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     let added = 0
     do {
       isWaiting = false
+      await lookForNetwork(system)
       added += await refreshDue(system, limit)
       await lookUp()
       // Cloudflare allows only so many requests in one go.
@@ -235,7 +238,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     system,
     call,
     /** Called on a timer by the host, about once a minute. Returns the number of new articles. */
-    tick: (isShort = false) => (isShort ? workShortly() : work()),
+    tick: withPauses(system, (isShort) => (isShort ? workShortly() : work())),
     prune: () => prune(system),
     subscribe,
     client: (userId = 'local', role: Role = 'owner'): Client => ({
@@ -268,7 +271,38 @@ async function thinkFor(context: Context): Promise<boolean> {
   return Boolean(asked || wrote)
 }
 
-const rest = 10 * 60_000
+const minute = 60_000
+
+/**
+ * What goes wrong in a round is noted, so the round itself only fails when nothing can be stored: on a full disk, or
+ * after the last row that Cloudflare writes on a day. Every minute it would then ask the same websites and send the same
+ * messages again, because nobody remembers that it did. So the next rounds come later and later, up to an hour, and
+ * first try to store something. Cloudflare forgets this between two rounds, so there each one begins with that.
+ */
+function withPauses(system: System, round: (isShort: boolean) => Promise<number>) {
+  let failures = 0
+  let restsUntil = 0
+  return async (isShort = false): Promise<number> => {
+    const time = system.now()
+    // A later time is from a clock that was ahead for a while.
+    if (time < restsUntil && restsUntil <= time + 60 * minute) return 0
+    // Several rounds wait for the same slow website. When they fail together, that counts once.
+    const before = failures
+    try {
+      if (before > 0 || system.host.visitsAtOnce)
+        await saveValue({ ...system, userId: 'server' }, troubleKey('round'), null)
+      const added = await round(isShort)
+      failures = 0
+      return added
+    } catch (error) {
+      failures = Math.max(failures, before + 1)
+      restsUntil = system.now() + Math.min(60, 2 ** failures) * minute
+      throw error
+    }
+  }
+}
+
+const rest = 10 * minute
 
 /**
  * After a failure, a step rests for ten minutes instead of failing every minute. The steps do not depend on each other:
@@ -295,7 +329,7 @@ async function quietly<T>(
   // Without a failure, there may just have been nothing to do. Only an answer of the AI ends its trouble, see askFor.
   if (!next && (!trouble || needsAi)) return result
   await saveValue(context, troubleKey(step), next)
-  context.changed(needsAi ? 'ai' : 'settings')
+  context.changed(needsAi ? 'ai' : 'connections')
   return result
 }
 

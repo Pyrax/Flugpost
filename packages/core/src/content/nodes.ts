@@ -24,6 +24,10 @@ export interface Element {
   height?: string
   /** Of a fraction. A binomial coefficient is one without a line. */
   linethickness?: string
+  /** The name of a place, such as a note at the end, if a link in the same text leads to it. */
+  id?: string
+  /** The name of the place in the same text to which this link leads. The text may not have it. */
+  goal?: string
 }
 
 const tags = [
@@ -176,6 +180,7 @@ export function parseContent(
   const text = source.slice(0, longest)
   // What is nested to keep this app busy is shown as plain text.
   const html = isSensible(text, 250, 200_000) ? text : text.replace(/<[^<>]*>?/g, ' ')
+  const places = placesFor(html, baseUrl)
   const root: Element = { tag: 'p', children: [] }
   /** The element that takes what comes next, for each tag that is open. */
   const stack = [root]
@@ -187,6 +192,14 @@ export function parseContent(
     const src = safeUrl(address, baseUrl)
     if (src && mayShow(src)) player.src = src
   }
+  /** Returns the element that takes what comes next. */
+  const add = (tag: Tag, attributes: Record<string, string>): Element => {
+    const built = build(tag, attributes, baseUrl)
+    const element = built?.src && !mayShow(built.src) ? undefined : built
+    if (element) top().children.push(element)
+    const isOpen = element && !voids.has(tag) && stack.length < deepest
+    return isOpen ? Object.assign(element, places.take()) : top()
+  }
 
   const parser = new Parser({
     onopentag(name, attributes) {
@@ -194,6 +207,7 @@ export function parseContent(
         skipping++
         return
       }
+      places.meet(attributes)
       const tag = rename.get(name) ?? (known.has(name) ? (name as Tag) : undefined)
       if (!tag) {
         if (wrappers.has(name)) top().children.push('\n\n')
@@ -206,14 +220,13 @@ export function parseContent(
         stack.push(top())
         return
       }
-      const built = build(tag, attributes, baseUrl)
-      const element = built?.src && !mayShow(built.src) ? undefined : built
-      if (element) top().children.push(element)
-      const isOpen = element && !voids.has(tag) && stack.length < deepest
-      stack.push(isOpen ? element : top())
+      stack.push(add(tag, attributes))
     },
     ontext(text) {
-      if (skipping === 0) top().children.push(text)
+      if (skipping > 0) return
+      const place = text.trim() ? places.take() : undefined
+      if (place) top().children.push({ tag: 'a', children: [], ...place })
+      top().children.push(text)
     },
     onclosetag(name) {
       if (skipping > 0) {
@@ -240,10 +253,7 @@ function build(
 ): Element | undefined {
   if (tag === 'img') return buildPicture(attributes, baseUrl)
   const element: Element = { tag, children: [], ...firstNumber(attributes) }
-  if (tag === 'a') {
-    const href = safeUrl(attributes.href, baseUrl, ['http:', 'https:', 'mailto:'])
-    if (href) element.href = href
-  }
+  if (tag === 'a') Object.assign(element, linkTo(attributes.href, baseUrl))
   if (isPlayer(element) || tag === 'embed') {
     const src = safeUrl(attributes.src, baseUrl)
     if (src) element.src = src
@@ -285,6 +295,45 @@ export const isIcon = ({ width, height }: Pick<Element, 'width' | 'height'>) =>
 /** A list goes on counting below a picture that stands between its items. */
 const firstNumber = ({ start = '' }: Record<string, string>) =>
   /^(0|[1-9]\d{0,5})$/.test(start) ? { start: Number(start) } : {}
+
+/** The name after the # of a link to another place on the same page. An email has places, but no address. */
+function goalOf(address: string | undefined, baseUrl?: string | null): string | undefined {
+  if (!address?.includes('#')) return undefined
+  try {
+    if (!baseUrl) return address.startsWith('#') ? decodeURIComponent(address.slice(1)) : undefined
+    const [link, base] = [new URL(address, baseUrl), new URL(baseUrl)]
+    // What follows the ? often only says that someone comes from the feed.
+    const pageOf = ({ host, pathname }: URL) => host + pathname.replace(/\/$/, '')
+    return pageOf(link) === pageOf(base) ? decodeURIComponent(link.hash.slice(1)) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function linkTo(address?: string, baseUrl?: string | null): Pick<Element, 'href' | 'goal'> {
+  const href = safeUrl(address, baseUrl, ['http:', 'https:', 'mailto:'])
+  const goal = goalOf(address, baseUrl)
+  return { ...(href && { href }), ...(goal && { goal }) }
+}
+
+/** Finds the places to which the links of a text lead, on the page of that text. */
+function placesFor(html: string, baseUrl?: string | null) {
+  const links = html.matchAll(/\shref\s*=\s*["']?([^"'\s>]*#[^"'\s>]+)/gi)
+  const goals = new Set([...links].map(([, href]) => goalOf(href, baseUrl)))
+  let id: string | undefined
+  return {
+    meet(attributes: Record<string, string>) {
+      const name = attributes.id || attributes.name
+      if (name && goals.has(name)) id = name
+    },
+    /** A tag that is not kept, or shows nothing, leaves its name to what comes next. */
+    take(): Pick<Element, 'id'> | undefined {
+      const place = id ? { id } : undefined
+      id = undefined
+      return place
+    },
+  }
+}
 
 const isSize = (text: string) => /^[1-9]\d{1,4}$/.test(text)
 
@@ -350,10 +399,9 @@ function clean(node: Element): Element | undefined {
   if (node.tag === 'blockquote' || node.tag === 'li') {
     const children = paragraphs(node.children)
     const only = children[0]
-    node.children =
-      children.length === 1 && typeof only === 'object' && only.tag === 'p'
-        ? only.children
-        : children
+    const isLine = children.length === 1 && typeof only === 'object' && only.tag === 'p'
+    node.children = isLine ? only.children : children
+    if (isLine && only.id) node.id ??= only.id
   } else if (isPlayer(node)) {
     // What it holds is only for browsers that cannot play it, such as "Your browser does not support this".
     node.children = []

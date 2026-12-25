@@ -54,9 +54,9 @@ const meanings: Record<Problem, string> = {
   failed: 'The AI of this phone could not answer.',
 }
 
-/** Once the app is on the screen again, the same question works. */
+/** Once the app is on the screen again, the same question works. When the model is gone, the settings say why. */
 export const problemOfDevice = (problem: Problem) =>
-  new UserError(meanings[problem], problem === 'asleep' ? 503 : 400)
+  new UserError(meanings[problem], { asleep: 503, gone: 402 }[problem as 'gone'] ?? 400)
 
 const means = (error: unknown, ...problems: Problem[]) =>
   error instanceof UserError && problems.some((problem) => meanings[problem] === error.message)

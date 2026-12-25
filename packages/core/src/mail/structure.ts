@@ -1,5 +1,5 @@
-import type { Token } from './wire.ts'
-import { inLine, readHeader } from './words.ts'
+import { lettersOf, type Token } from './wire.ts'
+import { bytesOf, decode, inLine, readHeader } from './words.ts'
 
 /** A part of an email. Many emails say the same twice, as plain text and with a design, and carry files along. */
 export interface Part {
@@ -16,6 +16,10 @@ export interface Part {
   encoding: string
   size: number
   isFile: boolean
+  /** A picture that a design can name, to show it at some place. */
+  isNamed: boolean
+  /** The text and its signature are packed into each other, but nothing is secret. */
+  isSigned: boolean
   fileName: string
   /** For the first text of an email that is inside of another one. */
   subject?: string
@@ -56,10 +60,9 @@ export function readStructure(token: Token | undefined, path = ''): Part | undef
     isGlued: facts.get('delsp')?.toLowerCase() === 'yes',
     encoding: readHeader(encoding),
     size: Number(readHeader(size)) || 0,
-    // A picture with an id is part of the design.
-    isFile: isText
-      ? readHeader(way).toLowerCase() === 'attachment'
-      : !(type.startsWith('image/') && id !== null),
+    isFile: !isText || readHeader(way).toLowerCase() === 'attachment',
+    isNamed: type.startsWith('image/') && id !== null,
+    isSigned: facts.get('smime-type')?.toLowerCase() === 'signed-data',
     fileName,
   }
 }
@@ -85,32 +88,42 @@ const nothing = {
   encoding: '',
   size: 0,
   isFile: false,
+  isNamed: false,
+  isSigned: false,
   fileName: '',
 }
 
 const isWay = (token: Token | undefined) =>
   typeof token === 'string' && /^(inline|attachment)$/i.test(token)
 
-/** ("CHARSET" "utf-8" "FORMAT" "flowed"). Long names of files come in parts: filename*0, filename*1. */
+/** ("CHARSET" "utf-8" "FORMAT" "flowed"). Long names of files come in parts: filename*0*, filename*1. */
 function pairsOf(token: Token | undefined): Map<string, string> {
   const pairs = new Map<string, string>()
+  const parts = new Map<string, string>()
   const list = listOf(token)
   for (let at = 0; at + 1 < list.length; at += 2) {
-    const [name = '', part] = readHeader(list[at]).toLowerCase().split('*')
-    const value = readHeader(list[at + 1])
-    pairs.set(name, `${pairs.get(name) ?? ''}${part === undefined ? value : unescaped(value)}`)
+    const [name = '', ...mark] = readHeader(list[at]).toLowerCase().split('*')
+    const value = list[at + 1]
+    if (mark.length === 0) {
+      pairs.set(name, readHeader(value))
+      continue
+    }
+    const text = value instanceof Uint8Array ? lettersOf(value) : String(value ?? '')
+    // Only where another star follows, %C3 stands for something else.
+    const part = mark.at(-1) ? text.replaceAll('%', '%25') : text
+    parts.set(name, `${parts.get(name) ?? ''}${part}`)
   }
+  for (const [name, text] of parts) pairs.set(name, unescaped(text))
   return pairs
 }
 
-/** utf-8''Rechnung%20M%C3%A4rz.pdf */
+/** utf-8''Rechnung%20M%C3%A4rz.pdf, put together from all parts, because a letter can begin in one and end in the next. */
 function unescaped(value: string): string {
-  const text = value.replace(/^[\w-]*'[\w-]*'/, '')
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
-  }
+  const [start, charset] = /^([\w-]*)'[\w-]*'/.exec(value) ?? ['']
+  const letters = value
+    .slice(start.length)
+    .replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(Number.parseInt(code, 16)))
+  return charset ? decode(bytesOf(letters), charset) : readHeader(letters)
 }
 
 export interface Contents {
@@ -118,15 +131,17 @@ export interface Contents {
   files: string[]
   /** Only the program with the key of the person can open it. */
   isLocked: boolean
+  /** Flugpost cannot take the text out of its signature. */
+  isSigned: boolean
 }
 
 /** The parts to read: the version with a design where there is one, and otherwise the plain text. */
 export function contentsOf(part: Part | undefined): Contents {
-  const empty: Contents = { texts: [], files: [], isLocked: false }
+  const empty: Contents = { texts: [], files: [], isLocked: false, isSigned: false }
   if (!part) return empty
   const { type, children, isFile, fileName } = part
   if (type === 'multipart/encrypted' || /pkcs7-mime$/.test(type))
-    return { ...empty, isLocked: true }
+    return { ...empty, isLocked: !part.isSigned, isSigned: part.isSigned }
   if (type === 'message/rfc822') {
     const inner = contentsOf(children[0])
     const [first, ...others] = inner.texts
@@ -137,7 +152,9 @@ export function contentsOf(part: Part | undefined): Contents {
     if (isFile) return { ...empty, files: fileName ? [fileName] : [] }
     return type.startsWith('text/') ? { ...empty, texts: [part] } : empty
   }
-  const all = children.map(contentsOf)
+  // Many programs give an id to every picture. But only next to its design it is a part of that.
+  const isPlaced = (child: Part) => type === 'multipart/related' && child.isNamed
+  const all = children.filter((child) => !isPlaced(child)).map(contentsOf)
   if (type === 'multipart/alternative') {
     const isDesigned = ({ texts }: Contents) => texts.some((text) => text.type === 'text/html')
     return all.find(isDesigned) ?? all.find(({ texts }) => texts.length > 0) ?? all[0] ?? empty
@@ -148,5 +165,6 @@ export function contentsOf(part: Part | undefined): Contents {
     texts: all.flatMap(({ texts }) => texts),
     files: all.flatMap(({ files }) => files),
     isLocked: all.some(({ isLocked }) => isLocked),
+    isSigned: all.some(({ isSigned }) => isSigned),
   }
 }

@@ -29,7 +29,7 @@ export const isAboutMail = (text: string) => {
       ))
   )
 }
-export const isMailAddress = (text: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text.trim())
+export const isMailAddress = (text: string) => /^[^@\s/:]+@[^@\s/:]+\.[^@\s/:]+$/.test(text.trim())
 
 /** The choice of a feed in a few words. */
 export function aboutChoice({ from, subject }: MailChoice): string {

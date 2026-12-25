@@ -3,7 +3,8 @@ import { renewHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { newerLabel, refreshing, useRefresh } from '@flugpost/app/lists'
 import { ArrowUp, RefreshCw } from 'lucide-react'
-import type { CSSProperties } from 'react'
+import { type CSSProperties, Suspense } from 'react'
+import { FindFeed } from '../app/parts.tsx'
 import { isAtTop, navigate, readRoute, useRoute } from '../app/router.ts'
 import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
 
@@ -77,6 +78,7 @@ export function Fetching() {
 /** Says that nothing could be loaded and why, instead of pretending that there is no news. */
 export function Broken({ broken }: { broken: { id: string; title: string; error: string }[] }) {
   const refresh = useRefreshHere()
+  const { view } = useRoute()
   const [first, ...others] = broken
   if (!first) return null
   const isOne = others.length === 0
@@ -92,7 +94,13 @@ export function Broken({ broken }: { broken: { id: string; title: string; error:
           <Button look="solid" onClick={() => void refresh(isOne ? first.id : undefined)}>
             {t('Try again')}
           </Button>
-          <Button onClick={() => navigate({ view: 'feeds' })}>{t('Show your feeds')}</Button>
+          {view === 'feed' ? (
+            <Suspense>
+              <FindFeed id={first.id} />
+            </Suspense>
+          ) : (
+            <Button onClick={() => navigate({ view: 'feeds' })}>{t('Show your feeds')}</Button>
+          )}
         </>
       }
     >
