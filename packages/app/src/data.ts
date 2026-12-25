@@ -351,15 +351,17 @@ export function useMarks() {
     if (answer !== false) marked = [...marked.slice(-9), { input, at: Date.now() }]
     return answer
   }
-  const read = async (ids: string[], read = true) => {
+  /** Says whether it has worked. */
+  const read = async (ids: string[], read = true): Promise<boolean> => {
     patchArticles(ids, { read })
     // One request takes 500 articles. A whole month of news can be more.
     for (let at = 0; at < ids.length; at += 500) {
       const part = ids.slice(at, at + 500)
       if ((await save({ ids: part, read })) !== false) continue
       patchArticles(ids.slice(at), { read: !read })
-      return
+      return false
     }
+    return true
   }
   /** A story that several outlets report on is read once, not once for each of them. */
   const readStories = (list: Pick<ArticleRow, 'id' | 'others'>[], isRead = true) =>

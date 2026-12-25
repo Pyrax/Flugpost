@@ -134,7 +134,7 @@ export function useMarkAbove() {
     return {
       count: unread.length,
       async run() {
-        await readStories(unread)
+        if (!(await readStories(unread))) return
         toast(plural(unread.length, '{n} marked as read', '{n} marked as read'), {
           undo: () => void readStories(unread, false),
         })
