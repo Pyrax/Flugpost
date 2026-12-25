@@ -46,6 +46,11 @@ export async function keepFront(
 }
 
 const largest = 400_000
+/** In pixels. What is larger is most likely a photo. */
+const large = 300_000
+
+const writesWebp = async () =>
+  (await new OffscreenCanvas(1, 1).convertToBlob({ type: 'image/webp' })).type === 'image/webp'
 
 /** A photo as text, not larger than the screen needs it. */
 async function pack(
@@ -55,11 +60,22 @@ async function pack(
   const picture = await createImageBitmap(await (await load(address)).blob())
   const scale = Math.min(1, (screen.width * devicePixelRatio) / picture.width, 1600 / picture.width)
   const canvas = new OffscreenCanvas(picture.width * scale, picture.height * scale)
-  canvas.getContext('2d')?.drawImage(picture, 0, 0, canvas.width, canvas.height)
+  const context = canvas.getContext('2d')
+  context?.drawImage(picture, 0, 0, canvas.width, canvas.height)
   const write = (type: string) => canvas.convertToBlob({ type, quality: 0.8 })
-  const webp = await write('image/webp')
-  // WebKit cannot write it and hands over a PNG. That is much larger for a photo, but JPEG would turn a clear ground black.
-  const small = webp.size <= largest ? webp : await write('image/jpeg')
+  // WebKit cannot write WebP and hands over a PNG. For a photo, that stops the window for a third of a second and is
+  // too large in the end.
+  if (canvas.width * canvas.height <= large || (await writesWebp())) {
+    const small = await write('image/webp')
+    if (small.size <= largest) return asData(small)
+  }
+  if (context) {
+    // JPEG would turn a clear ground black.
+    context.globalCompositeOperation = 'destination-over'
+    context.fillStyle = 'white'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+  }
+  const small = await write('image/jpeg')
   if (small.size > largest) return
   return asData(small)
 }
