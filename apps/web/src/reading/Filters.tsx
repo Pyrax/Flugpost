@@ -32,7 +32,9 @@ export function Filters({ route }: { route: Route }) {
     const chosen = box.querySelector<HTMLElement>('[aria-current]')
     if (!chosen) return
     placed.current = choice
-    const start = chosen.offsetLeft - 56
+    // A long name needs the room of its neighbour itself, and its number ends before the line fades out.
+    const free = box.clientWidth - chosen.offsetWidth - 28
+    const start = chosen.offsetLeft - Math.max(8, Math.min(56, free))
     const end = chosen.offsetLeft + chosen.offsetWidth + 56 - box.clientWidth
     box.scrollLeft = Math.min(start, Math.max(end, moved))
   })
