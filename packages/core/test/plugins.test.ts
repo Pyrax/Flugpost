@@ -304,7 +304,7 @@ test('facts about an outlet come from the entry with its website, and are kept',
 
 test('studies, projects, units and dates in an article', async () => {
   const markdown =
-    'See [the study](https://doi.org/10.1000/xyz123) and [the code](https://github.com/ada/engine/issues).'
+    'See [the study](https://doi.org/10.1000/xyz123) and [the code](https://github.com/ada/engine/issues), [Köln](https://old.example/?q=K%F6ln).'
   const withLinks = { article: { ...article, markdown } }
   const study = await run('studies', 'articlePanel', withLinks, {
     'https://api.crossref.org/works/10.1000%2Fxyz123': {
