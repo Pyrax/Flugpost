@@ -28,9 +28,9 @@ interface Shown {
 let left: Shown | undefined
 /** What each board showed last. Home keeps its board while another page is there. */
 const kept = new WeakMap<HTMLCanvasElement, Shown>()
-/** The boards on which nothing moves now. */
-const still = new Map<HTMLCanvasElement, Shown>()
-/** In the Android app, a page fades over the other one, see glide.ts. A photo that is there so soon needs no entrance. */
+/** How each board on the screen looks now. In the Android app, a page fades over the other one, see glide.ts. */
+const shown = new Map<HTMLCanvasElement, () => Shown | undefined>()
+/** A photo that is there so soon while its page fades in needs no entrance. */
 const soon = 250
 
 /** A change from one photo to the next. The times count from its start, and what may never happen is infinite. */
@@ -128,11 +128,8 @@ export function showOnBoard(
   const context = board.getContext('2d')
   const start = performance.now()
   const isFading = 'glide' in document.documentElement.dataset
-  const last = isFading
-    ? ([...still.values()].find((other) => other.photo === photo) ?? kept.get(board))
-    : left && start - left.at < 300
-      ? left
-      : kept.get(board)
+  const [lookAtOther] = shown.values()
+  const last = lookAtOther?.() ?? (left && start - left.at < 300 ? left : kept.get(board))
   left = undefined
   const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches
   const isSame = last?.isWhole && last.photo === photo
@@ -150,12 +147,11 @@ export function showOnBoard(
     const isEmpty = !change.after && time > change.ends + out.spread + out.each
     if (change.after && isComplete) whole = change.after
     if (!context) return
+    // A copy that flies follows it only as long as it has to, see flight.ts.
+    board.toggleAttribute('data-changing', !whole && !isEmpty)
     if (whole || isEmpty) {
       context.clearRect(0, 0, width, height)
-      if (whole) {
-        context.drawImage(whole, 0, 0)
-        still.set(board, { photo, picture: whole, isWhole: true, place, at: start })
-      }
+      if (whole) context.drawImage(whole, 0, 0)
     } else {
       paint(context, change, time)
       frame = requestAnimationFrame(show)
@@ -189,16 +185,24 @@ export function showOnBoard(
       .finally(() => clearTimeout(late))
   if (last) show()
 
-  return () => {
-    isOver = true
-    still.delete(board)
-    clearTimeout(late)
-    cancelAnimationFrame(frame)
+  const look = () => {
+    if (!change.before && !change.after) return undefined
+    const about = { photo, place, at: performance.now() }
+    if (whole) return { ...about, picture: whole, isWhole: true }
     const [picture, copy] = paper()
     copy?.drawImage(board, 0, 0)
-    if (change.before || change.after) {
-      left = { photo, picture, isWhole: Boolean(whole), place, at: performance.now() }
-      kept.set(board, left)
-    }
+    return { ...about, picture, isWhole: false }
+  }
+  shown.set(board, look)
+
+  return () => {
+    isOver = true
+    shown.delete(board)
+    clearTimeout(late)
+    cancelAnimationFrame(frame)
+    const now = look()
+    if (!now) return
+    left = now
+    kept.set(board, now)
   }
 }

@@ -6,7 +6,6 @@
 }
 ::view-transition-image-pair(photo),
 ::view-transition-image-pair(ship) {
-  overflow: clip;
   animation: var(--fly) cubic-bezier(0.2, 0.8, 0.2, 1) both cut;
 }
 /* What is new appears on the old, which leaves when nobody sees it anymore. */
@@ -16,10 +15,12 @@
 ::view-transition-new(*) {
   animation: var(--fly) ease both cover;
 }
+/* The photo has another shape there. The ship keeps its own, and the light of its board is around it. */
+::view-transition-image-pair(photo) {
+  overflow: clip;
+}
 ::view-transition-old(photo),
-::view-transition-new(photo),
-::view-transition-old(ship),
-::view-transition-new(ship) {
+::view-transition-new(photo) {
   height: 100%;
   object-fit: cover;
 }
