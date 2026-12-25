@@ -600,6 +600,7 @@ const markAllRead = command({
       undo: z
         .number()
         .int()
+        .min(1)
         .optional()
         .describe('The at of an earlier call. What it marked as read becomes unread again'),
     })

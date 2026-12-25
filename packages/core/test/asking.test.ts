@@ -372,4 +372,6 @@ test('undoes that everything was marked as read, however much it was', async () 
   await expect(client.call('articles.markAllRead', { undo: at, query: 'x' })).rejects.toThrow(
     'Send undo alone',
   )
+  // Small models fill in what they leave out. It would mark everything, under a question about “these”.
+  await expect(client.call('articles.markAllRead', { undo: 0 })).rejects.toThrow('“undo”')
 })
