@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { createUser } from '../src/accounts.ts'
+import { forUser } from '../src/context.ts'
 import type { Http } from '../src/index.ts'
+import { filesSince } from '../src/saving.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { createWebdav } from './services.ts'
@@ -843,36 +845,95 @@ test('the whole text of an old bookmark travels with the next round, and only on
   }
 })
 
+test('the whole texts that a folder needs of all bookmarks wait for the files of the months', async () => {
+  const { laptop, phone, pass, written } = await inStorage()
+  const saved = ['One', 'Two', 'Three']
+  const ids = await Promise.all(saved.map((title) => idOf(laptop, title)))
+  await laptop.client.call('articles.mark', { ids, bookmarked: true })
+  for (const title of saved) laptop.pages[`https://site.example/${title}`] = whole
+  for (const minutes of [0, 5 * day, 5]) {
+    pass(minutes)
+    for (const one of [laptop, phone]) await sync(one)
+  }
+  const { files } = await filesSince(forUser(laptop.engine.system, 'local'), 0, 100)
+  expect(files.every(({ content }) => content.includes('storm'))).toBe(true)
+  // Otherwise every change of this day would send all of them again.
+  expect(await written(laptop)).toEqual([])
+  pass(day)
+  expect((await written(laptop)).map(({ name }) => name)).toEqual(['flugpost b202612'])
+  await sync(phone)
+  const { articles } = await phone.client.call('articles.list', { query: 'storm' })
+  expect(articles).toHaveLength(3)
+})
+
 test('a server also takes the whole text of an article that its feed no longer had', async () => {
   const { server, laptop, phone, pass } = await withServer(false, later)
+  const { db } = server.engine.system
   for (const name of ['Ada', 'Ben'])
     await createUser(server.engine.system, { name, role: 'member' })
-  const id = await idOf(phone, 'Two')
-  await phone.client.call('articles.mark', { ids: [id], bookmarked: true })
-  const round = async () => {
+  const saved = ['Two', 'Three', 'Four']
+  const ids = await Promise.all(saved.map((title) => idOf(phone, title)))
+  await phone.client.call('articles.mark', { ids, bookmarked: true })
+  const round = async (minutes = 0) => {
     for (const one of [phone, laptop]) await sync(one)
+    pass(minutes)
   }
-  await round()
-  pass(5 * day)
-  await round()
-  pass(5)
-  phone.pages['https://site.example/Two'] = whole
-  await phone.client.call('articles.loadFull', { id })
-  await round()
+  await round(5 * day)
+  await round(5)
+  const load = async (index: number) => {
+    phone.pages[`https://site.example/${saved[index]}`] = whole
+    await phone.client.call('articles.loadFull', { id: ids[index] as string })
+  }
   const found = async () =>
     Promise.all(
       [server, laptop].map(async ({ client }) =>
-        (await client.call('articles.list', { query: 'storm' })).articles.map(({ title }) => title),
+        (await client.call('articles.list', { query: 'storm' })).articles
+          .map(({ title }) => title)
+          .sort(),
       ),
     )
+  await load(0)
+  await round()
   expect(await found()).toEqual([['Two'], ['Two']])
-  // The text also stays when the feed brings the article after all, as long as nobody else reads it.
-  await server.engine.system.db.run('DELETE FROM users')
+
+  // The same for a text that a folder needed, also when the feed has changed its teaser since then.
+  phone.pages['https://site.example/Four'] = whole
+  await filesSince(forUser(phone.engine.system, 'local'), 0, 100)
+  const items = ['One', 'Two', 'Three', 'Four'].map((title, index) => ({ title, age: index + 1 }))
+  const edited = rss(
+    'Alpha',
+    items.map((item) => (item.title === 'Four' ? { ...item, text: 'A new teaser.' } : item)),
+  )
+  phone.pages[feed] = edited
+  pass(5 * day)
+  await phone.client.call('feeds.refresh', {})
+  await round(5)
+  expect(await found()).toEqual([
+    ['Four', 'Two'],
+    ['Four', 'Two'],
+  ])
+
+  // The texts also stay when the feed brings the articles after all, as long as nobody else reads them. And the other
+  // devices hear of the last one, although a filter hides the article at once.
+  await db.run('DELETE FROM users')
+  await server.client.call('rules.save', {
+    kind: 'mute',
+    name: 'Three',
+    spec: { terms: ['three'] },
+  })
+  await load(1)
+  await sync(phone)
   server.pages[feed] = pages[feed] as string
-  pass(day)
+  pass(60)
   await server.engine.tick()
-  expect(await found()).toEqual([['Two'], ['Two']])
-  expect(await idOf(server, 'Two')).toBe(id)
+  const [copies] = await db.all<{ count: number }>(
+    "SELECT count(*) AS count FROM articles WHERE id LIKE '%~%'",
+  )
+  expect(copies).toEqual({ count: 0 })
+  await sync(laptop)
+  const all = [...saved].sort()
+  expect(await found()).toEqual([all, all])
+  expect(await idOf(server, 'Two')).toBe(ids[0])
 })
 
 test('devices get more texts than one answer holds, and none of them twice', async () => {

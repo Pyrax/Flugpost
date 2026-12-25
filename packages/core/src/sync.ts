@@ -2,7 +2,7 @@ import { isForgotten } from './ai/forgotten.ts'
 import { isTranslation } from './ai/rewrite.ts'
 import { breathe } from './breathe.ts'
 import { parseContent } from './content/nodes.ts'
-import { countWords, toText } from './content/text.ts'
+import { htmlToText, toText } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { articlesOf, idsAtOnce, privateFeed, withCopies } from './copies.ts'
@@ -368,28 +368,22 @@ const seenStatements = (userId: string, { marks: all }: Snapshot): Statement[] =
 
 type Saved = Snapshot['bookmarks'][number]
 
-/** Where another device knows of an edit, it has counted only the words of the teaser, but sends the whole text. */
-function textIn({ content, words }: Saved) {
-  const nodes = parseContent(content)
-  const text = toText(nodes)
-  return { nodes, text, words: Math.max(words, countWords(text)) }
-}
-
-/** Where there is only a teaser, the text that was saved is the better one. A server also tells its other devices. */
-function wholeStatements(saved: Saved, id: string, now: number, isShared: boolean): Statement[] {
-  const { text, words } = textIn(saved)
-  if (words < teaserWords) return []
-  return [
-    {
-      // It may be from before an edit that this device has noticed.
-      sql: `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
-        WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
-      params: [saved.content, words, id],
-    },
-    indexAgainStatement(id, text),
-    ...(isShared ? [passOn(id, now)] : []),
-  ]
-}
+/** Where there is only a teaser, the text that was saved is the better one. A server also tells the other devices. */
+const wholeStatements = (
+  { content, words }: Saved,
+  id: string,
+  now: number,
+  isShared: boolean,
+): Statement[] => [
+  {
+    // It may be from before an edit that this device has noticed.
+    sql: `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
+      WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
+    params: [content, words, id],
+  },
+  indexAgainStatement(id, htmlToText(content)),
+  ...(isShared ? [passOn(id, now)] : []),
+]
 
 async function bookmarkStatements(
   { db, userId, now }: Context,
@@ -411,7 +405,7 @@ async function bookmarkStatements(
       ...(id === original ? [] : [id]),
       ...(isOnly ? [original] : []),
     ])) {
-      if (here.get(short)?.isLong !== 0) continue
+      if (saved.words < teaserWords || here.get(short)?.isLong !== 0) continue
       await breathe()
       statements.push(...wholeStatements(saved, short, now(), isShared))
     }
@@ -428,7 +422,7 @@ async function bookmarkStatements(
         [source, url, saved.feedUrl, feedId(saved.feedUrl)],
       )
     }
-    const { nodes, text, words } = textIn(saved)
+    const nodes = parseContent(saved.content)
     // Older versions leave out where people discuss it, but their texts still have the lines about that.
     const { url, discussion } = waysOf(saved.url ?? undefined, saved.discussion, nodes)
     add(
@@ -444,14 +438,14 @@ async function bookmarkStatements(
         saved.content,
         saved.author,
         saved.imageUrl,
-        words,
+        saved.words,
         saved.publishedAt,
         savedAt,
         id,
         source,
       ],
     )
-    statements.push(indexMissingStatement(id, saved.title, saved.excerpt, text))
+    statements.push(indexMissingStatement(id, saved.title, saved.excerpt, toText(nodes)))
   }
   return statements
 }

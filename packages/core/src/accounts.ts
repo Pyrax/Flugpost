@@ -325,6 +325,8 @@ const personal = [
   'sessions',
 ]
 
+const copiesOf = "SELECT id FROM feeds WHERE url LIKE '%#only-' || ?"
+
 export async function removeUser(context: Context, id: string): Promise<void> {
   await context.db.batch([
     {
@@ -335,6 +337,12 @@ export async function removeUser(context: Context, id: string): Promise<void> {
       sql: `DELETE FROM ${table} WHERE user_id = ?`,
       params: [id],
     })),
+    // The copies of what this person kept, see copies.ts. Nobody else may get to read them.
+    {
+      sql: `DELETE FROM articles_fts WHERE rowid IN (SELECT n FROM articles WHERE feed_id IN (${copiesOf}))`,
+      params: [id],
+    },
+    { sql: `DELETE FROM articles WHERE feed_id IN (${copiesOf})`, params: [id] },
     { sql: 'DELETE FROM users WHERE id = ?', params: [id] },
   ])
 }

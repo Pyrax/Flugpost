@@ -723,6 +723,35 @@ test('nothing is left of a person who was removed while their phone was syncing'
   expect(await count(ada.id)).toBeGreaterThan(1)
 })
 
+test('a text that only one person brought is gone with that person', async () => {
+  const web = pages()
+  const { engine, pass } = await setup(web)
+  const [ada, ben] = await Promise.all(
+    ['Ada', 'Ben'].map(async (name) => {
+      const id = await createUser(engine.system, { name, role: 'member' })
+      return { id, client: engine.client(id, 'member') }
+    }),
+  )
+  if (!ada || !ben) throw new Error('Nobody is here.')
+  const phone = await setup(pages())
+  await phone.client.call('feeds.add', { url: feed })
+  const id = await bookmark(phone, 'One')
+  phone.pages['https://site.example/One'] =
+    `<html><body><article>${'<p>The harbour is closed until the storm is over, and nobody knows when.</p>'.repeat(20)}</article></body></html>`
+  await phone.client.call('articles.loadFull', { id })
+  await ben.client.call('sync.exchange', { data: await phone.client.call('data.export', {}) })
+  const found = async ({ client }: typeof ada) =>
+    (await client.call('articles.list', { query: 'storm' })).articles.length
+  expect(await found(ben)).toBe(1)
+  await removeUser(forUser(engine.system, ada.id), ben.id)
+  // The feed brings the article itself, and only one person is left.
+  await ada.client.call('feeds.add', { url: feed })
+  pass(60)
+  await engine.tick()
+  expect(await ada.client.call('articles.get', { id })).toMatchObject({ title: 'One', full: false })
+  expect(await found(ada)).toBe(0)
+})
+
 test('what was read on a phone is read in the browser, also with its longer text for only one of two people', async () => {
   const { engine, pass } = await setup(pages())
   const [ada, ben] = await Promise.all(

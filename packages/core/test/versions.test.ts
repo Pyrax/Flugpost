@@ -283,14 +283,18 @@ const ownServer = {
   token: 'the key of this device',
 } as const
 
-/** How a server answers its devices, and how many versions went in both directions with each round. */
+/** How a server answers its devices, and how many texts went in both directions with each round. */
 function serving(server: Engine) {
   const counts: number[][] = []
   const http: NonNullable<Parameters<typeof setup>[2]> = (url, options) => {
     if (!url.endsWith('/sync.exchange')) return undefined
     const input = JSON.parse(options?.body ?? '{}')
     return server.client.call('sync.exchange', input).then((answer) => {
-      counts.push([input.data, answer].map(({ versions }) => versions?.length ?? 0))
+      counts.push(
+        [input.data, answer].map(
+          ({ versions = [], bookmarks }) => versions.length + bookmarks.length,
+        ),
+      )
       const text = JSON.stringify(answer)
       return { ok: true, status: 200, url, text, headers: new Headers() }
     })
@@ -321,7 +325,7 @@ async function shared(items: Item[], server?: Engine) {
   await laptop.client.call('feeds.add', { url: alpha })
   for (const one of [laptop, phone])
     await one.client.call('sync.connect', server ? ownServer : place)
-  return { storage, counts, laptop, phone }
+  return { storage, counts, device, laptop, phone }
 }
 
 test('a device shows the versions that only another one has fetched', async () => {
@@ -710,11 +714,20 @@ test('a server and a device tell each other every version only once', async () =
     expect(counts.length).toBeGreaterThan(2)
     expect(counts.filter((count) => count.join() !== '0,0')).toEqual([[2, 0]])
   }
+  // The edit of an old bookmark does not send its text around once more.
+  await phone.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await visit(second)
+  for (const one of [phone, server]) one.pass(5 * day)
+  await visit(second.replace('15', '17'))
+  expect(counts.filter((count) => count.join() !== '0,0')).toEqual([[3, 0]])
 })
 
 test('the whole text of an old edit reaches the other devices with the next round, and only once', async () => {
   for (const server of [undefined, await setup({ [alpha]: rss('Alpha', [story(first)]) })]) {
-    const { laptop, phone, storage, counts } = await shared([story(first), saved(1)], server)
+    const { laptop, phone, device, storage, counts } = await shared(
+      [story(first), saved(1)],
+      server,
+    )
     const devices = [laptop, phone]
     const all = [...devices, ...(server ? [server] : [])]
     const round = async (minutes: number) => {
@@ -732,7 +745,7 @@ test('the whole text of an old edit reaches the other devices with the next roun
     const [id, kept] = [await idOf(laptop), await idOf(laptop, 'Harbour')]
     await laptop.client.call('articles.mark', { ids: [kept], bookmarked: true })
     // All have fetched the edits, and have told each other everything since.
-    for (let week = 0; week < 3; week++) {
+    for (let week = 0; week < 6; week++) {
       await round(7 * day)
       await visit([story(second), saved(2)])
       for (const one of devices) await one.client.call('articles.track', { id })
@@ -756,6 +769,15 @@ test('the whole text of an old edit reaches the other devices with the next roun
     for (let next = 0; next < 4; next++) await round(5)
     expect(state()).toEqual(before)
     expect(counts.filter((count) => count.join() !== '0,0')).toEqual([])
+
+    // Whoever was away in the meantime gets it as well.
+    await round(3 * day)
+    const tablet = await device()
+    tablet.pass(45 * day)
+    await tablet.client.call('sync.connect', server ? ownServer : place)
+    await tablet.sync()
+    await tablet.engine.tick()
+    expect(await versionsOf(tablet, id, 'whole')).toEqual([undefined, whole])
   }
 })
 
