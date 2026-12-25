@@ -191,8 +191,11 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
 
 /** Tells a page what changed for as long as it is open. */
 function sendEvents(c: Context<Env>, engine: Engine) {
-  const { userId } = c.get('session')
+  const { userId, kind } = c.get('session')
   const token = c.get('token')
+  /** The words of a chat or of a note on a private email are for the person. A script only hears where to look. */
+  const forKey = (event: EngineEvent) =>
+    event.type === 'changed' ? { type: event.type, topics: event.topics } : undefined
   return streamSSE(c, async (stream) => {
     let checkedAt = Date.now()
     let isOpen = true
@@ -208,8 +211,10 @@ function sendEvents(c: Context<Env>, engine: Engine) {
     let sending: Promise<void> = Promise.resolve()
     const send = (event: EngineEvent) => {
       if (event.userId && event.userId !== userId) return
+      const news = kind === 'device' ? forKey(event) : event
+      if (!news) return
       sending = sending.then(async () => {
-        if (await isSignedIn()) await stream.writeSSE({ data: JSON.stringify(event) })
+        if (await isSignedIn()) await stream.writeSSE({ data: JSON.stringify(news) })
         else await stream.close()
       })
     }

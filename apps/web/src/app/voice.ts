@@ -15,12 +15,15 @@ const voices = () =>
 
 const languageOf = (code: string) => code.toLowerCase().split(/[-_]/)[0]
 
-/** A voice of this language. The one of the person's own region, and one on the device, come first. */
+/**
+ * A voice of this language. One on the device comes first, because the others of a browser send every word to Google or
+ * Microsoft. After that, the one of the person's own region does.
+ */
 function choose(list: SpeechSynthesisVoice[], lang: string) {
   const own = navigator.languages.find((code) => languageOf(code) === languageOf(lang)) ?? lang
   const score = (voice: SpeechSynthesisVoice) =>
-    (voice.lang.replace('_', '-') === own ? 4 : 0) +
-    (voice.localService ? 2 : 0) +
+    (voice.localService ? 4 : 0) +
+    (voice.lang.replace('_', '-') === own ? 2 : 0) +
     (voice.default ? 1 : 0)
   return list
     .filter((voice) => languageOf(voice.lang) === languageOf(lang))

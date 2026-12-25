@@ -227,6 +227,30 @@ it.each([
 })
 
 describe('keys and MCP', () => {
+  it('hears that something changed, but not the words of a chat or a note', async () => {
+    const { app, engine, post, cookieOf } = await open()
+    const owner = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+    const { key } = await (
+      await post('/api/call/accounts.addDevice', { name: 'Script' }, owner)
+    ).json()
+    const [{ id: userId } = { id: '' }] = await engine.system.db.all<{ id: string }>(
+      "SELECT id FROM users WHERE name = 'Ada'",
+    )
+    const hear = async (headers: Record<string, string>) => {
+      const reader = (await app.request('/api/events', { headers })).body?.getReader()
+      const read = async () => new TextDecoder().decode((await reader?.read())?.value)
+      await read()
+      engine.system.emit({ type: 'chat', chatId: 'c', messageId: 'm', text: 'Secret', userId })
+      const marks = { ids: ['mail-1'], note: true, noteText: 'Secret' }
+      engine.system.emit({ type: 'changed', topics: ['articles'], userId, marks })
+      return read()
+    }
+    expect(await hear(owner)).toContain('Secret')
+    expect(await hear({ Authorization: `Bearer ${key}` })).toBe(
+      'data: {"type":"changed","topics":["articles"]}\n\n',
+    )
+  })
+
   it('lists commands as tools and runs them, but never manages accounts', async () => {
     const { post, cookieOf } = await open()
     const owner = cookieOf(await post('/api/setup', { name: 'Ada', password }))

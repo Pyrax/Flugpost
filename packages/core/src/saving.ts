@@ -8,6 +8,7 @@ import {
   escapeText,
   firstLine,
   toMarkdown,
+  withoutAddresses,
   withoutElements,
 } from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
@@ -68,6 +69,13 @@ const tagName = (text: string) =>
     .replace(/^-+|-+$/g, '')
 const tagsOf = (...lists: string[][]) => [...new Set(lists.flat().map(tagName).filter(Boolean))]
 
+/**
+ * Obsidian with Templater can run what follows these signs in a new file as a program, also in a title or in an example
+ * of code, and anyone may write an article.
+ */
+const asFile = (...parts: Parameters<typeof paragraphs>) =>
+  `${paragraphs(...parts).replaceAll('<%', '< %')}\n`
+
 /** What the AI wrote about an article, in words that stand beside it outside of Flugpost. */
 function aiNote({ ai, change }: Article): Pick<Item, 'ai' | 'originalTitle'> {
   if (!change || !(ai.title || ai.excerpt)) return {}
@@ -98,7 +106,7 @@ export async function articleItem(
   const byAi = isChoice && version === 'ai' ? article.change : null
   const { title, url, author, feedTitle, publishedAt, noteText, change } = article
   const text = byAi?.content
-    ? withoutElements(byAi.content)
+    ? withoutElements(withoutAddresses(byAi.content))
     : toMarkdown(parseContent(shownText(article), url))
   const body = markdown.fullText ? text : article.excerpt
   const tags = tagsOf(markdown.tags, article.tags.slice(0, 5))
@@ -133,14 +141,14 @@ export async function articleItem(
     file: {
       path: `${name}.md`,
       otherPath: `${name} (${cut(fileName(feedTitle), 60)}, ${isMail(id) ? id.slice(-4) : id.slice(0, 4)}).md`,
-      content: `${paragraphs(
+      content: asFile(
         front,
         `# ${escapeSigns(title)}`,
         url ? `[${escapeText(feedTitle)}](${url})` : escapeText(feedTitle),
         noteText && `## Note\n\n${noteText}`,
         noteText && '## Article',
         body,
-      )}\n`,
+      ),
       source: { kind: 'article', id },
     },
   }
@@ -154,7 +162,8 @@ export async function summaryItem(
   const { markdown, timeZone } = settings ?? (await readSettings(context.db, context.userId))
   const summary = await getSummary(context, id)
   if (context.isForOthers) await assertAllOpen(context, summary.sources)
-  const { title, content, topic, kind } = summary
+  const { title, topic, kind } = summary
+  const content = summary.model ? withoutAddresses(summary.content) : summary.content
   const day = isoDay(summary.endsAt, timeZone)
   const tags = tagsOf(markdown.tags, ['summary'])
   const front = frontMatter({
@@ -184,7 +193,8 @@ export async function summaryItem(
     kind: 'summary',
     title,
     url: null,
-    text: firstLine(content),
+    // Without the signs that only Markdown needs.
+    text: firstLine(summary.content),
     markdown: body,
     ai,
     tags,
@@ -192,7 +202,7 @@ export async function summaryItem(
     file: {
       path: `${name}.md`,
       otherPath: `${name} (${kind}, ${hashId(id).slice(0, 4)}).md`,
-      content: `${paragraphs(front, `# ${escapeSigns(title)}`, body)}\n`,
+      content: asFile(front, `# ${escapeSigns(title)}`, body),
       source: { kind: 'summary', id },
     },
   }

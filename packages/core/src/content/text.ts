@@ -68,11 +68,14 @@ export function toText(nodes: Node[]): string {
 
 export const htmlToText = (html: string) => toText(parseContent(html))
 
+/** Anything but signs that nobody sees, such as a space without a width or an empty letter. */
+const isSeen = /[^\s\p{Cc}\p{Cf}\u115f\u1160\u2800\u3164]/u
+
 /** Plain text on one line, for titles that may contain markup or entities. Most have none and need no parser. */
-export const toLine = (html: string) =>
-  readable(/[<&]/.test(html) ? htmlToText(html) : html)
-    .replace(/\s+/g, ' ')
-    .trim()
+export function toLine(html: string): string {
+  const text = readable(/[<&]/.test(html) ? htmlToText(html) : html)
+  return isSeen.test(text) ? text.replace(/\s+/g, ' ').trim() : ''
+}
 
 const tag = /<(?!!)(?:(\/?)([a-z]\w*(?::\w+)?)\b[^<>]*>)?/gi
 

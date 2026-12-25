@@ -243,12 +243,21 @@ const describe = (url: string, feed: ParsedFeed): FeedCandidate => ({
 
 function feedLinks(html: string, base: string): string[] {
   const links = new Set<string>()
-  new Parser({
+  let depth = 0
+  const parser = new Parser({
+    // A page does not go this deep, and each step down takes the parser longer than the last.
+    onopentagname() {
+      if (++depth > 1000) parser.pause()
+    },
+    onclosetag() {
+      depth--
+    },
     onopentag(name, { rel = '', type = '', href }) {
       if (name !== 'link' || !/\balternate\b/i.test(rel) || !feedTypes.test(type)) return
       const url = safeUrl(href, base)
       if (url && !/\/comments\/feed|oembed|wp-json/.test(url)) links.add(url)
     },
-  }).end(html)
+  })
+  parser.end(html)
   return [...links]
 }

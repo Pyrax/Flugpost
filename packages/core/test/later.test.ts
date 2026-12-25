@@ -137,9 +137,11 @@ test('writes into the repository that a person copied from anywhere', async () =
   ]) {
     const github = connect('github-files', { 'GET ': [404, ''] })
     await github.prepare({ repo, key: 'k', folder: 'news' })
-    expect(await github.send({ file })).toMatchObject({
+    expect(await github.send({ file, title: 'A fixes #12' })).toMatchObject({
       method: 'PUT',
       url: 'https://api.github.com/repos/ada/vault/contents/news/Articles/A.md',
+      // Without the sign that nobody sees, this would close an issue of the person.
+      json: { message: 'Save A fixes #\u200b12' },
     })
   }
   const closed = connect('github-files', { github: [404, { message: 'Not Found' }] })

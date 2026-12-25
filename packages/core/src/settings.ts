@@ -255,7 +255,8 @@ export const settingRows = (settings: Record<string, unknown>): [key: string, va
     )
     .filter(([, value]) => value !== undefined)
 
-const rowSchemas: Record<string, z.ZodType> = Object.fromEntries(
+/** A map, because a file from elsewhere may name "constructor", which every object has. */
+const rowSchemas = new Map<string, z.ZodType>(
   Object.entries(settingsSchema.shape).flatMap(([key, schema]): [string, z.ZodType][] =>
     schema instanceof z.ZodPrefault
       ? Object.entries(schema.unwrap().shape).map(([name, one]) => [`${key}.${name}`, one])
@@ -271,7 +272,7 @@ export async function readSettings(db: Db, userId: string): Promise<Settings> {
   )
   const stored: Record<string, unknown> = {}
   for (const row of rows) {
-    const parsed = rowSchemas[row.key]?.safeParse(JSON.parse(row.value))
+    const parsed = rowSchemas.get(row.key)?.safeParse(JSON.parse(row.value))
     if (!parsed?.success) continue
     const [key = '', name] = row.key.split('.')
     stored[key] = name ? { ...(stored[key] as object), [name]: parsed.data } : parsed.data

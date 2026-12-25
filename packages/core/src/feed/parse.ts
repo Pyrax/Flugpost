@@ -196,7 +196,7 @@ const productOf = (url: string): string | undefined =>
 
 /** Many projects call a release only "v19.2.5". Outside of their own page nobody would know what that is. */
 function withProduct(title: string, feed: string, product?: string): string {
-  const isNumber = /^(?:version |release )?v?\d+(?:\.\d+)+(?:[-+.]?\w)*$/i.test(title)
+  const isNumber = /^(?:version |release )?v?\d+\.\d(?:[-+.]?\w)*$/i.test(title)
   const name = product ?? (isNumber ? feed : '')
   const plain = (text: string) => text.toLowerCase().replace(/[\s_.-]+/g, '')
   return name && !plain(title).includes(plain(name)) ? `${name} ${title}` : title

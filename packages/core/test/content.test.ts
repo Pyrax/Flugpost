@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { quiet } from '../src/connectors/texts.ts'
 import { extractArticle } from '../src/content/extract.ts'
 import { toHtml } from '../src/content/html.ts'
 import { firstLine, withoutElements } from '../src/content/markdown.ts'
@@ -14,13 +15,17 @@ import { fileName, frontMatter } from '../src/saving.ts'
 test('drops everything from article HTML that could run or track', () => {
   const nodes = parseContent(
     `<p onclick="x()">Hi <a href="javascript:alert(1)">you</a><script>alert(1)</script></p>
-     <img src="/a.jpg" onerror="x()"><img src="https://t.example/p.gif" width="1"><iframe src="javascript:x"></iframe><svg><a href="x">s</a></svg>`,
+     <img src="/a.jpg" onerror="x()"><img src="https://t.example/p.gif" width="1">
+     <img src="https://t.example/q" width="0" height="0"><img src="https://t.example/r" style="border:0; display:none"><iframe src="javascript:x"></iframe><svg><a href="x">s</a></svg>`,
     'https://site.example/post',
   )
   expect(nodes).toEqual([
     { tag: 'p', children: ['Hi ', { tag: 'a', children: ['you'] }] },
     { tag: 'img', children: [], src: 'https://site.example/a.jpg' },
   ])
+  // Next.js writes a size of 0 to photos that fill their place, and other websites hide one until a script loads it.
+  const photos = `<img src="/1" width="0" height="0" sizes="100vw" srcset="/1?w=640 640w"><img src="/2" width="0" height="0" style="width:100%;height:auto"><img data-src="/3" style="display:none"><img src="/4" width="0" height="0" data-nimg="1">`
+  expect(parseContent(photos, 'https://site.example')).toHaveLength(4)
   // Some feeds cut their text off in the middle of a tag.
   expect(parseContent('Hi <div class="')).toEqual([{ tag: 'p', children: ['Hi '] }])
 })
@@ -59,6 +64,12 @@ test('writes Markdown that reads back the same', () => {
   )
   expect(toMarkdown(poem)).toBe('Roses  \nare *red*  \n\\- so\n\n> One  \n> two')
   expect(toText(fromMarkdown(toMarkdown(poem)))).toBe('Roses\nare red\n- so\nOne\ntwo')
+  // Letters that are only text have rows of signs between their parts. One was a heading, another the start of code.
+  const letter = parseContent('<p>News<br>====<br>One</p><p>~~~~</p><p>Two<br>----<br>Three</p>')
+  expect(fromMarkdown(toMarkdown(letter))).toEqual(letter)
+  // A number alone was an empty list, and a second underscore broke the address.
+  const places = parseContent('<p>1.</p><p>https://a.example/a_b_c</p>')
+  expect(toText(fromMarkdown(toMarkdown(places)))).toBe(toText(places))
 })
 
 test('escapes numbers only where they would begin a list, and so that nobody sees it', () => {
@@ -250,7 +261,16 @@ test('finds patterns in the time it takes to read the text once', () => {
     expect(compilePattern(pattern)).toBeUndefined()
 })
 
-test('reads the title of a version with a long number at once', () => {
+test('reads what was made to keep the app busy at once', () => {
+  // Each of these copies once looked through everything above it, which took a quarter of a minute.
+  const copies = `<p>${'<b>a</b>'.repeat(40_000)}${'<i class="katex-html">a</i>'.repeat(20_000)}</p>`
+  expect(toText(parseContent(copies))).toHaveLength(60_000)
+  // Looking for the end of these began again at each sign.
+  const code = `<pre>${'\n'.repeat(200_000)}so</pre><p>${'~'.repeat(200_000)}</p>`
+  expect(toText(fromMarkdown(toMarkdown(parseContent(code))))).toContain('so')
+  expect(quiet('`'.repeat(300_000))).toHaveLength(300_000)
+  // An AI that gets stuck repeats itself until its answer is full.
+  expect(toText(fromMarkdown(`${'- '.repeat(5000)}so`))).toMatch(/^- .* so$/)
   // A pattern once tried every way to cut the number into pieces, and the app stood still for minutes or for good.
   const title = 'v2.0.0-dev20261225abcdef0123456789 for testers'
   const feed = `<rss version="2.0"><channel><title>Rocket</title><item><title>${title}</title></item></channel></rss>`
@@ -684,6 +704,7 @@ test('takes what a text by an AI begins with as its preview, without marks and s
     ).toBe('The ECB cuts rates. Shares rose, says X.')
   expect(firstLine('See [the notes](https://a.example/b) [1](article:x).')).toBe('See the notes.')
   // A text of nothing but one bold line is no heading.
+  expect(firstLine('![](https://a.example/b.png)\n\n![B](https://a.example/b.png) So.')).toBe('So.')
   expect(firstLine('**Trains**')).toBe('Trains')
   expect(firstLine('')).toBe('')
   expect(firstLine('word '.repeat(80))).toMatch(/^(word )+word…$/)

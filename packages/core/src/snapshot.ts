@@ -22,7 +22,8 @@ export const isLeftAlone = `(prompt = '' AND content IS NULL AND model IN (${["'
  * Backups, folder sync, Google Drive and the server all exchange snapshots. Merging is "latest change wins" for each
  * entry, so the order in which devices sync does not matter.
  */
-const stamp = z.number().int().nonnegative()
+/** A time that every device can show. Pages with a later one than this would not open. */
+const stamp = z.number().int().nonnegative().max(8.64e15)
 const aiText = z.object({
   title: z.string().nullable(),
   excerpt: z.string().nullable(),

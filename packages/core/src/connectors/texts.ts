@@ -122,12 +122,27 @@ export const withoutSigns = (text: string) =>
 /** Nobody is called by a name in an article. Rocket.Chat even refuses @all from a bot. Addresses stay as they are. */
 export const withoutCalls = (text: string) => text.replace(/(^|[^\w/.=])@(?=\w)/g, '$1@\u200b')
 
-/** A name in an article would call a stranger, and a number would point to an issue that has nothing to do with it. */
-const quiet = (text: string) =>
-  text.replace(/(`+)[\s\S]*?\1|(^|[^\w/`&=?.-])(@(?=\w)|#(?=\d))/gm, (found, code?: string) =>
-    code ? found : `${found}\u200b`,
+/**
+ * A name in an article would call a stranger, and a number would point to an issue that has nothing to do with it.
+ * A line such as "/invite_email" would be an order that GitLab carries out with the rights of the person. Only a whole row
+ * of ` begins code, because to try each part of an endless one takes minutes.
+ */
+export const quiet = (text: string) =>
+  text.replace(
+    /(?<![\\`])(?:(`{3,99})(?!`)[\s\S]*?\1|(`{1,99})(?!`).*?\2)|^\/(?=[a-z])|(^|[^\w/`&=?.-])(@(?=\w)|#(?=\d))/gim,
+    (found, fence?: string, code?: string) =>
+      fence || code ? found : found === '/' ? '\\/' : `${found}\u200b`,
   )
 
 /** The same for issues. What the person wrote themselves stays as it is. */
 export const issueText = (item: Item) =>
-  cut(asMarkdown({ ...item, text: quiet(item.text), markdown: quiet(item.markdown) }), 60_000)
+  cut(
+    asMarkdown({
+      ...item,
+      text: quiet(item.text),
+      markdown: quiet(item.markdown),
+      ai: item.ai && quiet(item.ai),
+      originalTitle: item.originalTitle && quiet(item.originalTitle),
+    }),
+    60_000,
+  )

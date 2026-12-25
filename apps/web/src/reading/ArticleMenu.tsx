@@ -59,9 +59,14 @@ function useHold(): void {
         if (article) held.set({ article, x: event.clientX, y: event.clientY })
         else if (name) toast(name)
       }
-      timer = setTimeout(hold, holdTime)
+      wait(holdTime)
     }
-    // While the page is busy, the timer comes too late, but the finger still knows how long it was there.
+    // After a busy moment, the timer may come before the news that the finger has left long ago.
+    const wait = (time: number) => {
+      const due = performance.now() + time
+      timer = setTimeout(() => (performance.now() - due > 30 ? wait(100) : hold?.()), time)
+    }
+    // Then the timer comes too late, but the finger still knows how long it was there.
     const onUp = ({ timeStamp }: PointerEvent) => {
       if (from && timeStamp - from.timeStamp > holdTime) hold?.()
       stop()

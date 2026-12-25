@@ -913,6 +913,23 @@ test('takes a backup from the first days', async () => {
   })
 })
 
+test('opens as before after a file that was made to break it', async () => {
+  const device = await shared().device()
+  const data = await device.client.call('data.export', {})
+  const settings = ['constructor', 'toString', 'theme'].map((key) => ({
+    key,
+    value: 'station',
+    updatedAt: data.savedAt,
+  }))
+  await device.client.call('data.import', { data: { ...data, settings } })
+  expect(await device.client.call('settings.get', {})).toMatchObject({ theme: 'station' })
+  // No calendar knows this time, and the page that shows it would stay empty.
+  const late = settings.map((setting) => ({ ...setting, updatedAt: Number.MAX_SAFE_INTEGER }))
+  await expect(
+    device.client.call('data.import', { data: { ...data, settings: late } }),
+  ).rejects.toThrow()
+})
+
 test('an update keeps settings and feeds, also when a device with the new version was first', async () => {
   const db = openNodeDb(':memory:')
   // As the version left it that had a single row for a group of settings.
