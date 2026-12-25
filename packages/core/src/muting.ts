@@ -377,7 +377,7 @@ export async function findSince(
   spec: RuleSpec,
   ids: string[],
   since: number,
-): Promise<string[]> {
+): Promise<Set<string>> {
   // An alert counts for private emails too, whoever starts the sync. Nobody gets to see any of them here.
   const everything = { ...context, isForOthers: false }
   const rough = roughly([spec], context.userId)
@@ -388,11 +388,11 @@ export async function findSince(
   }
   const found = new Set<string>()
   const known = ids.map((id) => ({ id }))
-  // They were judged by all of their text when they came, however long it is.
-  for (const articles of [inPortions(everything, known, 1e9), recent(everything, always, filter)])
+  // They were judged by all of their text when they came, however long it is. Of the others, very old ones are no news.
+  for (const articles of [inPortions(everything, known, 1e9), recent(everything, 90, filter)])
     for await (const article of articles)
       if (matches(spec, targetOf(article))) found.add(article.id)
-  return [...found]
+  return found
 }
 
 /** Shows what a rule would have found in the last week, so that nobody has to guess whether it works. */

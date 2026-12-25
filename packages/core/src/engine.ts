@@ -190,10 +190,10 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     forEveryone((userId) => holdAlerts(forUser(system, userId), syncWell(userId)))
 
   /** Whoever finds that the network is back brings in at once what has changed elsewhere, before the news. */
-  const look = () =>
-    once('network', async () => {
-      if (await lookForNetwork(system)) syncAll().catch(() => {})
-    })
+  let catchingUp: Promise<void> | undefined
+  const look = async () => {
+    if (await lookForNetwork(system)) catchingUp = syncAll().catch(() => {})
+  }
 
   async function sendTo(userId: string, patience?: number): Promise<void> {
     const context = forUser(system, userId)
@@ -218,7 +218,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
 
   async function forEveryone(run: (userId: string) => Promise<unknown>): Promise<void> {
     const people = await everyone(system)
-    await Promise.all(people.map(run))
+    await Promise.all(people.map((userId) => run(userId)))
   }
 
   async function work(): Promise<number> {
@@ -231,7 +231,8 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     // A phone ends all this after some minutes, so what is there by then does not wait for the slowest websites.
     if (host.wakesRarely && !(await isDoneIn(fetching, 3 * 60_000))) await forEveryone(sendTo)
     const added = await fetching
-    await Promise.all([forEveryone(workFor), syncing])
+    // A phone that nobody looks at tells after this what is there, and not what is still held.
+    await Promise.all([forEveryone(workFor), syncing, catchingUp])
     return added
   }
 

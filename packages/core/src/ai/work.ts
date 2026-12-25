@@ -72,7 +72,7 @@ async function answerAlerts(context: Context): Promise<boolean> {
   }>(
     `SELECT n.id, n.rule_id AS ruleId, r.spec, a.title, a.excerpt, n.created_at AS createdAt,
       EXISTS (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.read = 1) AS isRead FROM notices n
-      JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id AND r.enabled = 1 AND r.deleted = 0
+      JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id AND r.kind = 'alert' AND r.enabled = 1 AND r.deleted = 0
       JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' AND ${mayLeave('a', 'n.user_id')}
       AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.muted = 1) ORDER BY n.created_at LIMIT 60`,
     [userId],
@@ -123,7 +123,7 @@ async function answerAlerts(context: Context): Promise<boolean> {
       ranked.map(({ id, isRead }) => ({
         // An AI can take a minute, and someone may have deleted, paused or changed the alert in the meantime.
         sql: `UPDATE notices SET status = ? WHERE id = ? AND status = 'asking' AND EXISTS (SELECT 1 FROM rules
-          WHERE user_id = ? AND id = ? AND enabled = 1 AND deleted = 0 AND ifnull(spec ->> '$.question', '') = ?)`,
+          WHERE user_id = ? AND id = ? AND kind = 'alert' AND enabled = 1 AND deleted = 0 AND ifnull(spec ->> '$.question', '') = ?)`,
         params: [statusOf(isRead, answers.get(id)), id, userId, ruleId, question ?? ''],
       })),
     )

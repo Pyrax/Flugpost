@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { followAlerts } from '../src/alerting.ts'
 import { forUser } from '../src/context.ts'
-import { createEngine } from '../src/index.ts'
+import { createEngine, type Host } from '../src/index.ts'
 import { noticeStatement } from '../src/notices.ts'
 import { indexStatement } from '../src/search.ts'
 import { createWebdav } from './services.ts'
@@ -20,13 +20,17 @@ const messages = 'https://hook.example/in'
 type Silence = Promise<void>
 
 /** A laptop and a phone that share a storage and an alert for trains. */
-async function pair(reply: Parameters<typeof fakeAi>[0] = () => '[]', spec: object = {}) {
+async function pair(
+  reply: Parameters<typeof fakeAi>[0] = () => '[]',
+  spec: object = {},
+  host: Partial<Host> = {},
+) {
   const storage = createWebdav()
   const ai = fakeAi(reply)
   const pages = { [alpha]: rss('Alpha', [{ title: 'One' }]), [beta]: rss('Beta', []) }
   let isOffline = false
   /** What each of them waits for before it answers the phone. */
-  const waits: { storage?: Silence; ai?: Silence; messages?: Silence; pages?: Silence } = {}
+  const waits: Partial<Record<'storage' | 'ai' | 'messages' | 'pages' | 'beta', Silence>> = {}
   /** The passwords that the phone has sent to the storage. */
   const passwords: string[] = []
   const device = async (kind: 'phone' | 'desktop') => {
@@ -34,10 +38,11 @@ async function pair(reply: Parameters<typeof fakeAi>[0] = () => '[]', spec: obje
       await waits.ai
       return ai.fetch(...request)
     }
-    const one = await setup(pages, { kind, fetch }, (...request) => {
+    const one = await setup(pages, { kind, fetch, ...host }, (...request) => {
       const [url, { headers } = {}] = request
       if (waits.pages && url.startsWith('https://site.example'))
         return waits.pages.then(() => redirected(url))
+      if (waits.beta && url === beta) return waits.beta.then(() => redirected(url, pages[beta]))
       if (isOffline && kind === 'phone') throw new TypeError('fetch failed')
       if (url === messages) return Promise.resolve(waits.messages).then(() => redirected(url, 'ok'))
       const answer = storage.http(...request)
@@ -244,6 +249,37 @@ test('the background of a phone syncs first when it begins soon after a round wi
   expect(storage.log).toHaveLength(count)
 })
 
+test('a server that starts anew does not ask a storage again that has just failed', async () => {
+  const { storage, phone, passAll, offline } = await pair()
+  const { system } = phone.engine
+  offline(true)
+  passAll(3 * hour)
+  await phone.engine.tick()
+  offline(false)
+  passAll(1)
+  const count = storage.log.length
+  const server = { ...system, host: { ...system.host, kind: 'server' as const } }
+  await (await createEngine(server)).tick()
+  expect(storage.log).toHaveLength(count)
+})
+
+test('a storage with an error is not asked all the time after the clock was ahead at the start', async () => {
+  const { storage, phone, passAll } = await pair()
+  const { system } = phone.engine
+  let ahead = 24 * hour * 60_000
+  const engine = await createEngine({ ...system, now: () => system.now() + ahead })
+  ahead = 0
+  storage.trouble = { status: 500, text: '' }
+  passAll(10)
+  await engine.tick()
+  const count = storage.log.length
+  for (const _ of [1, 2, 3]) {
+    passAll(1)
+    await engine.tick()
+  }
+  expect(storage.log).toHaveLength(count)
+})
+
 test.each([
   ['sync.now', 'before the app knows of the network', true],
   ['feeds.refresh', 'before the app knows of the network', true],
@@ -314,32 +350,158 @@ test('a password that the storage has refused is not sent again whenever the net
   expect(passwords).toHaveLength(count)
 })
 
-const hidden = { id: 'hidden', kind: 'mute', name: 'Trains', spec: { terms: ['train'] } }
-test.each([
-  ['that waits for the morning does not ring when it was paused', false, { enabled: false }],
-  ['that waits for the morning does not ring beside a new filter', false, hidden],
-  ['that rang at night stays when it was paused', true, { enabled: false }],
-  ['that rang at night stays beside a new filter', true, hidden],
-])('an alert %s on another device', async (_, alertsAnytime, rule) => {
-  const { phone, passAll, publish, change, offline, listed } = await pair()
+/** What the phone found at 21:30 and at 22:30, when quiet hours are from 22:15 to 07:00. */
+async function untilNight(notifications: object = {}, spec: object = {}) {
+  const world = await pair(undefined, spec)
+  const { phone, passAll, publish } = world
   await phone.client.call('settings.update', {
     timeZone: 'Asia/Kolkata',
-    notifications: { quiet: true, quietFrom: '22:15', quietTo: '07:00', alertsAnytime },
+    notifications: { quiet: true, quietFrom: '22:15', quietTo: '07:00', ...notifications },
   })
   // It is 17:30 there.
-  passAll(4.5 * hour)
+  passAll(4 * hour)
   publish('A day train')
   await phone.engine.tick()
   passAll(hour)
   publish('A night train', 'A day train')
   await phone.engine.tick()
+  return world
+}
+const hidden = { id: 'hidden', kind: 'mute', name: 'Trains', spec: { terms: ['train'] } }
+const paused = { enabled: false }
+const early = 'A day train: new'
+const both = ['A night train: new', early]
+test.each([
+  ['that waits for the morning does not ring when it was paused', {}, paused, 6, [early]],
+  ['that waits for the morning does not ring beside a new filter', {}, hidden, 6, [early]],
+  ['does not ring after a night without a network when it was paused', {}, paused, 12, [early]],
+  ['that rang at night stays when it was paused', { alertsAnytime: true }, paused, 6, both],
+  ['that rang at night stays beside a new filter', { alertsAnytime: true }, hidden, 6, both],
+])('an alert %s on another device', async (_, choices, rule, hours, notices) => {
+  const { phone, passAll, change, offline, listed } = await untilNight(choices)
   offline(true)
+  passAll(6)
   await change(rule)
-  passAll(6 * hour)
+  passAll(hours * hour)
   offline(false)
   await phone.engine.tick()
-  const early = ['A day train: new']
-  expect(await listed()).toEqual(alertsAnytime ? ['A night train: new', ...early] : early)
+  expect(await listed()).toEqual(notices)
+})
+
+test('an alert that rang stays when it was paused elsewhere, where quiet hours began at the same time', async () => {
+  const { laptop, phone, passAll, change, listed } = await untilNight({ quiet: false })
+  passAll(6)
+  const notifications = { quiet: true, quietFrom: '20:00', quietTo: '07:00' }
+  await laptop.client.call('settings.update', { notifications })
+  await change(paused)
+  await phone.engine.tick()
+  expect((await phone.client.call('settings.get', {})).notifications).toMatchObject(notifications)
+  expect(await listed()).toEqual(both)
+})
+
+test.each([
+  ['paused and switched on again', paused, { enabled: true }],
+  [
+    'given other words and the old ones again',
+    { spec: { terms: ['boat'] } },
+    { spec: { terms: ['train'] } },
+  ],
+])('an alert that was %s in the same night rings in the morning', async (_, first, second) => {
+  const { phone, passAll, change, listed } = await untilNight()
+  for (const rule of [first, second]) {
+    passAll(6)
+    await change(rule)
+    await phone.engine.tick()
+    expect(await listed()).toEqual(rule === first ? [early] : both)
+  }
+})
+
+test('an alert that a new filter hides at night does not come back with another name', async () => {
+  const { phone, passAll, change, listed } = await untilNight()
+  for (const rule of [hidden, { name: 'Railway' }]) {
+    passAll(6)
+    await change(rule)
+    await phone.engine.tick()
+    expect(await listed()).toEqual([early])
+  }
+})
+
+test('an article takes the place of one that a new filter hides, up to the maximum of the day', async () => {
+  const { phone, passAll, publish, heard, listed, change } = await pair(undefined, { maxPerDay: 1 })
+  passAll(hour)
+  await change({ id: 'night', kind: 'mute', name: 'Night', spec: { terms: ['night'] } })
+  passAll(2 * hour)
+  publish('A night train', 'A train')
+  await phone.engine.tick()
+  await expect.poll(() => heard).toEqual(['A train (Trains · Alpha)'])
+  expect(await listed()).toEqual(['A train: new'])
+})
+
+test.each([
+  ['rings', false, ['A night train: new', 'A train: new']],
+  ['only is in the list when it was read there', true, ['A night train: new', 'A train: seen']],
+])('an alert over the maximum of the day that was raised elsewhere %s', async (_, isRead, all) => {
+  const world = await pair(undefined, { maxPerDay: 1 })
+  const { laptop, phone, passAll, publish, heard, listed, change } = world
+  passAll(hour)
+  publish('A night train', 'A train')
+  if (isRead) {
+    await laptop.engine.tick()
+    const { articles } = await laptop.client.call('articles.list', {})
+    const ids = articles.filter(({ title }) => title === 'A train').map(({ id }) => id)
+    await laptop.client.call('articles.mark', { ids, read: true })
+  }
+  await change({ spec: { maxPerDay: 5 } })
+  passAll(hour)
+  await phone.engine.tick()
+  await expect.poll(() => heard).toHaveLength(isRead ? 1 : 2)
+  expect((await listed()).toSorted()).toEqual(all)
+})
+
+test('an alert with other words says the title that an AI wrote on another device', async () => {
+  const { laptop, phone, passAll, publish, heard, change } = await pair()
+  passAll(hour)
+  await change({ name: 'Planes', spec: { terms: ['plane'] } })
+  publish('Ein Flugzeug')
+  await laptop.engine.tick()
+  await writeTitle(laptop, 'Ein Flugzeug', 'A plane')
+  passAll(hour)
+  await phone.engine.tick()
+  await expect.poll(() => heard).toEqual(['A plane (Planes · Alpha)'])
+})
+
+test('a filter hides an alert because of a title that an AI wrote on another device', async () => {
+  const { silence, laptop, phone, passAll, publish, heard, listed, change } = await pair()
+  passAll(hour)
+  await change({ id: 'night', kind: 'mute', name: 'Night', spec: { terms: ['night'] } })
+  passAll(6)
+  await phone.engine.tick()
+  passAll(hour)
+  publish('A train')
+  await laptop.engine.tick()
+  await writeTitle(laptop, 'A train', 'Through the night')
+  passAll(hour)
+  const goOn = silence('storage')
+  const round = phone.engine.tick()
+  await expect.poll(() => phone.client.call('notices.list', {})).toHaveLength(1)
+  goOn()
+  await round
+  expect(heard).toEqual([])
+  expect(await listed()).toEqual([])
+})
+
+test('an old article that a feed shows only now is no news for an alert with other words', async () => {
+  const { pages, phone, passAll, heard, listed, change } = await pair()
+  await phone.client.call('settings.update', { keepDays: 0 })
+  passAll(hour)
+  await change({ name: 'Planes', spec: { terms: ['plane'] } })
+  passAll(hour)
+  pages[alpha] = rss('Alpha', [{ title: 'An old plane', age: 200 * 24 }, { title: 'One' }])
+  await phone.engine.tick()
+  const { articles } = await phone.client.call('articles.list', {})
+  expect(articles.map(({ title }) => title)).toContain('An old plane')
+  expect(heard).toEqual([])
+  expect(await listed()).toEqual([])
 })
 
 test('an alert for a folder does not ring for a feed that has left it on another device', async () => {
@@ -456,7 +618,9 @@ test('an alert counts for private emails also when an assistant starts the sync,
     }),
   ])
   await phone.client.call('rules.save', { id, name: 'Railway', spec: { question: 'Is it late?' } })
-  await followAlerts({ ...context, isForOthers: true }, new Map([[id, undefined]]), now())
+  const settings = await phone.client.call('settings.get', {})
+  const others = { ...context, isForOthers: true }
+  await followAlerts(others, new Map([[id, undefined]]), settings, now())
   const about = { status: 'new', body: 'Railway · Inbox' }
   expect(await phone.client.call('notices.list', {})).toMatchObject([about, about])
 })
@@ -555,6 +719,20 @@ test.each([
   },
 )
 
+/** As if its AI had done so. */
+async function writeTitle(
+  { client, engine: { system } }: World['laptop'],
+  old: string,
+  title: string,
+) {
+  await system.db.run(
+    `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, created_at)
+      SELECT 'local', id, ?, 'm', 'p', ? FROM articles WHERE title = ?`,
+    [title, system.now(), old],
+  )
+  await client.call('sync.now', {})
+}
+
 /** An alert with a question, and an AI that says yes to trains and no to fast ones. */
 const asking: Parameters<typeof pair> = [
   ({ messages }) => {
@@ -647,28 +825,74 @@ test.each([
   },
 )
 
-test('an alert to which an AI said yes rings with another name, without asking again', async () => {
-  const world = await pair(...asking)
-  const { silence, phone, passAll, publish, heard, change, bodies, listed } = world
+test.each([
+  ['yes rings', 'Is it a train?', ['A train: new'], ['A train (Railway · Alpha)']],
+  ['no does not ring', 'Is it fast?', [], []],
+])(
+  'an alert to which an AI said %s with another name, without asking again',
+  async (_, question, all, rung) => {
+    const world = await pair(asking[0], { question })
+    const { silence, phone, passAll, publish, heard, change, bodies, listed } = world
+    await phone.client.call('ai.connect', custom)
+    passAll(hour)
+    await change({ name: 'Railway' })
+    passAll(hour)
+    publish('A train')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    onTestFinished(() => void vi.useRealTimers())
+    const goOn = silence('storage')
+    const round = phone.engine.tick()
+    const { db } = phone.engine.system
+    await expect.poll(() => db.all('SELECT 1 FROM notices')).toHaveLength(1)
+    // The AI does not wait longer for a slow storage.
+    await vi.advanceTimersByTimeAsync(31_000)
+    await expect.poll(() => db.all("SELECT 1 FROM notices WHERE status = 'asking'")).toEqual([])
+    expect(await listed()).toEqual(all)
+    expect(heard).toEqual([])
+    goOn()
+    await round
+    await expect.poll(() => heard).toEqual(rung)
+    passAll(6)
+    await phone.engine.tick()
+    expect(questionsIn(bodies)).toHaveLength(1)
+  },
+)
+
+test('an alert that waits for an AI and is a filter now does not ring', async () => {
+  const { silence, phone, passAll, publish, heard, change, bodies } = await pair(...asking)
   await phone.client.call('ai.connect', custom)
   passAll(hour)
-  await change({ name: 'Railway' })
-  passAll(hour)
   publish('A train')
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
-  onTestFinished(() => void vi.useRealTimers())
-  const goOn = silence('storage')
-  const round = phone.engine.tick()
-  const { db } = phone.engine.system
-  await expect.poll(() => db.all('SELECT 1 FROM notices')).toHaveLength(1)
-  // The AI does not wait longer for a slow storage.
-  await vi.advanceTimersByTimeAsync(31_000)
-  await expect.poll(listed).toEqual(['A train: new'])
-  expect(heard).toEqual([])
-  goOn()
-  await round
-  await expect.poll(() => heard).toEqual(['A train (Railway · Alpha)'])
+  const answer = silence('ai')
+  const rounds = [phone.engine.tick()]
+  await expect.poll(() => isAsking(phone)).toBe(true)
+  passAll(6)
+  await change({ kind: 'mute', name: 'Boats', spec: { terms: ['boat'] } })
+  rounds.push(phone.engine.tick())
+  await expect.poll(() => phone.client.call('rules.list', {})).toMatchObject([{ kind: 'mute' }])
+  answer()
+  await Promise.all(rounds)
+  passAll(6)
+  await phone.engine.tick()
   expect(questionsIn(bodies)).toHaveLength(1)
+  expect(heard).toEqual([])
+})
+
+test('an alert that rang when the clock was ahead does not ring again with another question', async () => {
+  const { phone, passAll, publish, heard, change } = await pair(...asking)
+  await phone.client.call('ai.connect', custom)
+  passAll(hour)
+  phone.pass(5 * hour)
+  publish('A train')
+  await phone.engine.tick()
+  await expect.poll(() => heard).toHaveLength(1)
+  phone.pass(-5 * hour)
+  passAll(hour)
+  await change({ spec: { question: 'Is it really a train?' } })
+  passAll(6)
+  await phone.engine.tick()
+  expect(await phone.client.call('notices.list', { status: 'new' })).toHaveLength(1)
+  expect(heard).toHaveLength(1)
 })
 
 test('an alert that waits for an AI goes on after it was paused on another device', async () => {
@@ -744,6 +968,63 @@ test('the silent storage of one person holds up no alert of someone else on the 
   resolve()
   await round
   expect(await alerts(ada)).toHaveLength(1)
+})
+
+test('a phone that ends its round after some minutes first waits for a sync that is under way', async () => {
+  const world = await pair(undefined, {}, { wakesRarely: true })
+  const { silence, phone, passAll, publish, heard, change } = world
+  await phone.client.call('settings.update', { notifications: { enabled: true, everyMinutes: 15 } })
+  await phone.engine.tick()
+  passAll(2 * hour)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+  onTestFinished(() => void vi.useRealTimers())
+  await phone.engine.system.db.run('UPDATE feeds SET next_fetch_at = 0')
+  const goOn = silence('beta')
+  publish('A train')
+  const round = phone.engine.tick()
+  await expect.poll(() => heard).toHaveLength(1)
+  // An iPhone puts the app to sleep in the middle of it.
+  passAll(hour)
+  await change({ name: 'Railway' })
+  const answer = silence('storage')
+  const count = phone.requests.length
+  await vi.advanceTimersByTimeAsync(3 * 60_000)
+  await expect.poll(() => phone.requests.length).toBeGreaterThan(count)
+  await vi.advanceTimersByTimeAsync(20_000)
+  const news = async () =>
+    (await phone.client.call('notices.list', {})).filter(({ kind }) => kind === 'news')
+  expect(await news()).toEqual([])
+  answer()
+  await expect.poll(news).toHaveLength(1)
+  goOn()
+  await round
+})
+
+test('a round that has found the network ends when all is synced, because a hidden app tells only then', async () => {
+  const { silence, phone, passAll, publish, change, offline } = await pair()
+  offline(true)
+  passAll(3 * hour)
+  await phone.engine.tick()
+  publish('A train')
+  await change({ name: 'Railway' })
+  offline(false)
+  passAll(1)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+  onTestFinished(() => void vi.useRealTimers())
+  const goOn = silence('storage')
+  let isOver = false
+  const round = phone.engine.tick().then(() => {
+    isOver = true
+  })
+  await expect.poll(() => phone.client.call('notices.list', {})).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(45_000)
+  await new Promise((done) => setImmediate(done))
+  expect(isOver).toBe(false)
+  goOn()
+  await round
+  expect(await phone.client.call('notices.list', { status: 'new' })).toMatchObject([
+    { body: 'Railway · Alpha' },
+  ])
 })
 
 test('what the background has told while the window slept in a round of sync is no news for the window', async () => {

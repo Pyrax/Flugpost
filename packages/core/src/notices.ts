@@ -7,8 +7,11 @@ import { isMail } from './mail/privacy.ts'
 import { isQuiet } from './quiet.ts'
 import { readSettings, readValue, saveValue, writeValue } from './settings.ts'
 
-/** held: over the maximum of the day. unsure: the AI had no clear answer. Both are listed, and nobody is told. */
-export type NoticeStatus = 'new' | 'seen' | 'held' | 'unsure' | 'asking' | 'rejected'
+/**
+ * held: over the maximum of the day. unsure: the AI had no clear answer. Both are listed, and nobody is told.
+ * withdrawn: taken back before anybody was told, see `followAlerts`.
+ */
+export type NoticeStatus = 'new' | 'seen' | 'held' | 'unsure' | 'asking' | 'rejected' | 'withdrawn'
 
 interface NoticeInput {
   userId: string

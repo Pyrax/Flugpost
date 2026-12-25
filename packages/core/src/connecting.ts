@@ -152,8 +152,9 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
     const { at = 0, error, signedOut, refusals, limitedUntil = 0 } = status ?? {}
     const isRefused = signedOut || refusals
     const isLimited = context.now() < limitedUntil
-    // An error from before the network was back says nothing now.
-    const isOver = error && at < (onlineSince.get(context.db) ?? 0)
+    // An error from before the network was back says nothing now. A later time is from a clock that was ahead.
+    const back = onlineSince.get(context.db) ?? 0
+    const isOver = error && at < back && back <= context.now()
     // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
     const every = isRefused ? day : isLimited ? 60 * minute : isOver ? 0 : pause
     // A time that lies ahead is from a clock that was wrong for a moment.

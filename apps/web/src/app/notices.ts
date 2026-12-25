@@ -11,12 +11,14 @@ export function sortNotices(
   const due = notices.filter(
     ({ id, kind }) => told.has(id) || !isHeld(notifications, timeZone, Date.now(), kind),
   )
+  const ids = new Set(due.map(({ id }) => id))
   return {
     // A connection may want to hear about new articles although this device does not.
     fresh: due.filter(
       ({ id, kind }) => !told.has(id) && (kind !== 'news' || notifications.enabled),
     ),
-    told: new Set(due.map(({ id }) => id)),
+    // The list leaves out alerts while someone syncs, also some that the work in the background has told already.
+    told: new Set([...[...told].filter((id) => !ids.has(id)), ...ids].slice(-300)),
   }
 }
 

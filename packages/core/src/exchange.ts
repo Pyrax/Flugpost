@@ -496,7 +496,7 @@ export async function bringIn(
     const there = followed.get(id)
     return !deleted && (there?.deleted || there?.folder !== folder)
   })
-  await followAlerts(context, await changesSince(context, rules, isMoved))
+  await followAlerts(context, await changesSince(context, rules, isMoved), old)
   const { order, mergeStories } = await readSettings(db, userId)
   if (isMoved || order !== old.order || mergeStories !== old.mergeStories) changed('lists')
   // What comes back is no recent change, so the other devices only learn of it when they are told everything.
