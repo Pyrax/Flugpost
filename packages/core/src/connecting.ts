@@ -149,10 +149,11 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
     const isRefused = signedOut || refusals
     const isLimited = context.now() < limitedUntil
     // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
-    const every = isRefused ? day : isLimited ? 60 * minute : pause
+    const least = isLimited ? 60 * minute : pause
+    const every = isRefused ? day : least
     // A time that lies ahead is from a clock that was wrong for a moment.
     if (Math.abs(context.now() - at) >= every) return syncNow(context, false)
-    const met = isRefused && (await meet(context, place, pause, refusals))
+    const met = isRefused && (await meet(context, place, least, refusals))
     if (met) return syncNow(context, true, met)
   })
 }
