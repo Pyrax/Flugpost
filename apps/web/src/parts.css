@@ -513,6 +513,10 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
   font-weight: 500;
   vertical-align: baseline;
 }
+/* Two names beside each other are not one. */
+.briefing .cite:has(+ .cite) {
+  margin-inline-end: 0.4em;
+}
 .briefing .cite:hover {
   text-decoration: underline !important;
 }
