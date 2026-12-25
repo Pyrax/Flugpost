@@ -361,6 +361,62 @@ test('writes Markdown the way each chat wants it', () => {
   expect(asHtml('<script>alert(1)</script>')).not.toContain('<script')
 })
 
+test('keeps the numbers of a list in every chat', () => {
+  const inHtml = (list: string) => asHtml(list).replace(/\n/g, '')
+  // An AI often writes something between two items. For Markdown, a new list then begins at 2.
+  const story = '1. One\n\nMore about it.\n\n2. Two\n3. Three'
+  for (const write of [asTelegram, asSlack, asGoogleChat, asText])
+    expect(write(story), write.name).toBe('1. One\n\nMore about it.\n\n2. Two\n3. Three')
+  expect(inHtml(story)).toBe(
+    '<ol><li>One</li></ol><p>More about it.</p><ol start="2"><li>Two</li><li>Three</li></ol>',
+  )
+  expect(asSlack('- News\n\n  9. Nine\n  10. Ten\n- More')).toBe(
+    '• News\n   9. Nine\n   10. Ten\n• More',
+  )
+  expect(asTelegram('0. Zero\n1. One')).toBe('0. Zero\n1. One')
+})
+
+test('keeps the lines and paragraphs of an item together', () => {
+  const written = (...lines: string[]) => asText(lines.join('\n'))
+  // A line that begins at the edge would look as if it were no part of the item, or an item itself.
+  expect(written('1. **One:** all [of it](https://a.example/)  ', '   below', '2. Two')).toBe(
+    '1. One: all of it (https://a.example/)\n   below\n2. Two',
+  )
+  expect(
+    written(
+      '- **One**',
+      '',
+      '  All *about* it.',
+      '',
+      '  ![x](https://a.example/i.png)',
+      '',
+      '  1. In',
+      '',
+      '     > 3. b',
+      '     > 4. c',
+      '',
+      '     - deep',
+      '',
+      '  Below.',
+      '- | A | B |',
+      '  | --- | --- |',
+      '  | 1 | 2 |',
+    ),
+  ).toBe(
+    '• One\n   All about it.\n   1. In\n      3. b\n      4. c\n      • deep\n   Below.\n• A | B\n   1 | 2',
+  )
+  const code = '1. Run:\n\n   ```\n   a\n     b\n   ```'
+  expect(asTelegram(code)).toBe('1. Run:\n<pre>a\n  b</pre>')
+  expect(asSlack(code)).toBe('1. Run:\n```a\n  b```')
+})
+
+test('keeps the words of a quote in one line', () => {
+  const quote = '> We don\'t pay "now", **they** said.'
+  expect(asText(quote)).toBe('We don\'t pay "now", they said.')
+  expect(asText(`- So:\n  ${quote}`)).toBe('• So:\n   We don\'t pay "now", they said.')
+  expect(asText('> One\n>\n> Two')).toBe('One\nTwo')
+})
+
 test('keeps keys and content on their way through redirects', async () => {
   const seen: { url: string; method?: string; key: string | null }[] = []
   const http = httpOver(async (url, { method, headers }) => {
