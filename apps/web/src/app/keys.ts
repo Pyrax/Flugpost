@@ -193,7 +193,9 @@ function say(text: string): void {
 /** One page down in the article, and at its end the next one. With Shift it goes up. */
 function turnPage(event: KeyboardEvent, openNext: () => void): void {
   const box = document.querySelector('.reader')
-  if (!box || (event.target as HTMLElement).closest('button, a, summary')) return
+  // In a narrow window, the assistant covers it.
+  if (!box?.checkVisibility()) return
+  if ((event.target as HTMLElement).closest('button, a, summary')) return
   event.preventDefault()
   const page = box.clientHeight * 0.85
   const isEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4
