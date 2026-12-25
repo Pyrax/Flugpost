@@ -13,7 +13,17 @@ import { feedsInOrder } from '../reading/Tree.tsx'
 import { useCheck } from '../reading/trouble.tsx'
 import { askAssistant } from './asking.ts'
 import { platform, smooth } from './platform.ts'
-import { goBack, isList, navigate, pageBox, type Route, rowsInSight, useRoute } from './router.ts'
+import {
+  goBack,
+  isList,
+  navigate,
+  pageBox,
+  parseRoute,
+  type Route,
+  readRoute,
+  rowsInSight,
+  useRoute,
+} from './router.ts'
 
 /** Whether a field takes this key itself. A switch only takes those that change it. */
 const needsKey = (field: HTMLElement, key: string) =>
@@ -55,7 +65,7 @@ function focusPage({ key, target }: KeyboardEvent): void {
   if (!scrolling.has(key) || !(target instanceof HTMLElement) || needsKey(target, key)) return
   const isOutside = target.matches('body, #main') || target.closest('.top, .row[aria-current]')
   if (!isOutside || (key === ' ' && target.closest('button, a'))) return
-  const page = pageBox()
+  const page = pageBox() ?? document.querySelector<HTMLElement>('.page-fill iframe')
   if (!page || document.querySelector(asking)) return
   page.tabIndex = Math.max(page.tabIndex, -1)
   page.focus({ preventScroll: true })
@@ -170,6 +180,10 @@ const press = (button: string) => {
   return Boolean(found)
 }
 
+/** Home stays hidden behind another page, and in a narrow window an article behind the assistant. */
+const inSight = (buttons: string) =>
+  [...document.querySelectorAll<HTMLElement>(buttons)].filter((button) => button.checkVisibility())
+
 /** For whoever does not see the change. */
 function say(text: string): void {
   const place = document.querySelector('#said')
@@ -195,12 +209,30 @@ function openMenu(): void {
   const row = document.activeElement?.closest<HTMLElement>(':is(.row, .story)[data-id]')
   const article = knownArticle(row?.dataset.id ?? '')
   if (!row || !article) {
-    const menus = document.querySelectorAll<HTMLElement>('.reader-tools [aria-haspopup]')
-    menus[menus.length - 1]?.click()
+    inSight('.reader-tools [aria-haspopup]').at(-1)?.click()
     return
   }
   const { left, bottom } = row.getBoundingClientRect()
   held.set({ article, x: left + 24, y: Math.min(bottom - 12, innerHeight) })
+}
+
+/** The summary above or below the open one. */
+function openSummary(step: 1 | -1): void {
+  const rows = [...document.querySelectorAll<HTMLElement>('.list .row')]
+  const next = rows[rows.findIndex((row) => row.ariaCurrent) + step]
+  if (!next) return
+  // The keys that scroll belong to the summary, wherever the focus was.
+  document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
+  next.scrollIntoView({ block: 'nearest' })
+  // From one to the next, the way back still leads to the list.
+  navigate(parseRoute(next.getAttribute('href') ?? ''), { replace: Boolean(readRoute().id) })
+}
+
+/** Pages without a list have no next article. */
+function openNext(step: 1 | -1): void {
+  const { view, article } = readRoute()
+  if (article || view === 'home' || isList(view)) openNeighbor(step)
+  else if (view === 'summaries') openSummary(step)
 }
 
 /** The next feed with something to read, in the order of the feed list. */
@@ -230,10 +262,6 @@ export function useShortcuts(help: () => void) {
   }
   /** For most keys, what its list knows is enough, and that is here without a connection too. */
   const article = async () => knownArticle(here() ?? '') ?? whole()
-  /** Pages without a list have no next article. */
-  const openNext = (step: 1 | -1) => {
-    if (route.article || route.view === 'home' || isList(route.view)) openNeighbor(step)
-  }
   /** The next key belongs to the page that opens, and not to what had the focus on the one before. */
   const goTo = (next: Route) => {
     document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
@@ -294,6 +322,8 @@ export function useShortcuts(help: () => void) {
       const reading = speech.get()
       if (reading && (!route.article || reading.place.article === route.article))
         return pause(!reading.isPaused)
+      // A summary and the briefing have a button for it.
+      if (!here()) return inSight('[data-listen]')[0]?.click()
       const now = await whole()
       if (!now || !canListen()) return
       const { readAloud } = await import('@flugpost/app/article')
@@ -315,6 +345,8 @@ export function useShortcuts(help: () => void) {
     e: () => {
       if (!press('[data-edits]') && route.article) toast(t('The website has not changed this'))
     },
+    // The first menu above an article. A summary only has the other one.
+    w: () => inSight('article .reader-tools [aria-haspopup]')[0]?.click(),
     '.': openMenu,
     '+': () => textSize.more?.(),
     '-': () => textSize.less?.(),
