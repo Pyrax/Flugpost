@@ -152,11 +152,24 @@ await step('a long press on the icon offers places', async () => {
   const before = shell(`pidof ${app}`)
   shell('input keyevent 3')
   await sleep(1500)
-  shell('input swipe 540 1900 540 500 200')
-  await sleep(2500)
-  const icon = spots(/^Flugpost/)[0]
+  // Android 17 may put the icon on the first page as a suggestion, and that one has only a part of the menu.
+  let icon
+  for (const [from, to, time] of [
+    [1900, 500, 200],
+    [1500, 200, 400],
+    [2200, 300, 300],
+  ]) {
+    shell(`input swipe 540 ${from} 540 ${to} ${time}`)
+    await sleep(2500)
+    icon = spots(/^Flugpost/).find(() => spots(/^(Calendar|Files|Phone)/).length > 1)
+    if (icon) break
+  }
   await snap('m8-drawer')
-  if (!icon) return log('the launcher does not show the icon')
+  if (!icon) {
+    log('the launcher does not show the icon')
+    shell(`am start -n ${main}`)
+    return sleep(2500)
+  }
   const [left, top, right, bottom] = icon.box
   const middle = `${(left + right) / 2} ${(top + bottom) / 2}`
   shell(`input swipe ${middle} ${middle} 900`)
@@ -560,8 +573,10 @@ await step('Android makes the window anew', async () => {
   shell('settings put secure font_weight_adjustment 0')
   await sleep(2500)
   back()
-  // The new window began with this page, and knows nothing of what was before.
+  // The new window began with this page, and only Home lies below it.
   await until(() => location.hash === '#/bookmarks')
+  back()
+  await until(() => location.hash.length < 3)
   back()
   await sleep(2500)
   check(
