@@ -137,7 +137,7 @@ const photos: [string, string, string, string][] = [
   ['Altitude, day', 'Kaushik Panchal', 'CC0', 'https://creativecommons.org/publicdomain/zero/1.0/'],
   [
     'Altitude, night',
-    'Tomas Sobek, "Milky Way before the dawn"',
+    'Tomas Sobek, “Milky Way before the dawn”',
     'CC BY-SA 2.0',
     'https://creativecommons.org/licenses/by-sa/2.0/',
   ],
