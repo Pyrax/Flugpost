@@ -141,9 +141,13 @@ test('gives up on a feed when it is silent for a month while others work', () =>
   expect(isGone({ ...silent, ...missing, failures: 1 }, start)).toBe(false)
   expect(isGone({ ...silent, ...missing }, start)).toBe(true)
   expect(isGone({ ...silent, ...missing, url: alpha, failures: 1 }, start)).toBe(true)
-  expect(explain('error sending request for url (https://a.example/)')).toBe(
-    'The website could not be reached.',
-  )
+  // In the middle of an answer, the apps and Node have other words for it.
+  for (const problem of [
+    'error sending request for url (https://a.example/)',
+    'error decoding response body',
+    new TypeError('terminated', { cause: { code: 'UND_ERR_SOCKET' } }),
+  ])
+    expect(explain(problem)).toBe('The website could not be reached.')
 })
 
 test('sets a feed aside and brings it back with everything that belongs to it', async () => {
