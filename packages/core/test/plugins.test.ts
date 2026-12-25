@@ -132,7 +132,7 @@ test('a plugin reaches a service of the person, and keeps what it wants to find 
   expect(await client.call('plugins.memory', { id: 'asker' })).toBeNull()
 })
 
-test('settings of a plugin survive an update', async () => {
+test('settings of a plugin survive an update, and it stays switched off', async () => {
   const { client } = await setup()
   const install = () =>
     client.call('plugins.install', { source: JSON.stringify(manifestOf('cite')) })
@@ -143,8 +143,11 @@ test('settings of a plugin survive an update', async () => {
       client.call('plugins.configure', { id: 'cite', values: { [name]: value } }),
     ),
   )
+  await client.call('plugins.enable', { id: 'cite', enabled: false })
   await install()
-  expect((await client.call('plugins.list', {}))[0]?.values).toEqual({ style: 'din', short: 'yes' })
+  expect(await client.call('plugins.list', {})).toMatchObject([
+    { values: { style: 'din', short: 'yes' }, enabled: false },
+  ])
 })
 
 test.each([
