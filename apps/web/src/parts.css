@@ -283,6 +283,9 @@
   text-align: start;
   font-weight: 400;
 }
+.stats-table tbody > :last-child > * {
+  border: 0;
+}
 .stats-table thead th {
   color: var(--muted);
   font-size: 0.8438rem;
