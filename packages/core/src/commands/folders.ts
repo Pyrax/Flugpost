@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
-import { first, type Put, parameters, runAll, type Statement } from '../db.ts'
+import { chunk, first, type Put, parameters, runAll, type Statement } from '../db.ts'
 import { newId } from '../id.ts'
 import { applyMutes } from '../muting.ts'
 import { aiChoices } from '../settings.ts'
+import { inTurn } from '../turns.ts'
 
 export interface Folder {
   id: string
@@ -35,37 +36,62 @@ export const changeOptions = (options: object, time: number, put: Put) =>
 /** Two folders that differ only in this way would be a mistake. */
 export const isSameName = (one: string, other: string) => one.toLowerCase() === other.toLowerCase()
 
-const findFolder = async ({ db, userId }: Context, name: string) =>
-  (
-    await db.all<{ id: string; name: string }>(
-      'SELECT id, name FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY position',
-      [userId],
+const allFolders = ({ db, userId }: Context) =>
+  db.all<{ id: string; name: string }>(
+    'SELECT id, name FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY position',
+    [userId],
+  )
+
+const findFolder = async (context: Context, name: string) =>
+  (await allFolders(context)).find((folder) => isSameName(folder.name, name))
+
+/**
+ * The folders with these names, by the names in lower case. Those that are missing are made, in one go because the list
+ * of another reader can have thousands.
+ */
+export const foldersNamed = (context: Context, names: string[]): Promise<Map<string, string>> =>
+  // Two imports at the same time would both make them.
+  inTurn(context, 'folders', async () => {
+    const { db, userId, now } = context
+    const time = now()
+    // The first one of a name counts.
+    const known = (await allFolders(context)).toReversed()
+    const ids = new Map(known.map(({ id, name }) => [name.toLowerCase(), id]))
+    const made: { id: string; name: string }[] = []
+    for (const name of names) {
+      const key = name.toLowerCase()
+      if (ids.has(key)) continue
+      const id = newId(time)
+      ids.set(key, id)
+      made.push({ id, name })
+    }
+    await runAll(
+      db,
+      chunk(made, 250).map((some) => ({
+        sql: `INSERT INTO folders (id, user_id, name, position, updated_at) SELECT value ->> 'id', ?, value ->> 'name',
+          (SELECT ifnull(max(position), 0) FROM folders WHERE user_id = ?) + 1 + key, ? FROM json_each(?)`,
+        params: [userId, userId, time, JSON.stringify(some)],
+      })),
     )
-  ).find((folder) => isSameName(folder.name, name))
+    // They are there from now on, also when what comes next fails.
+    if (made.length > 0) context.changed('feeds')
+    return ids
+  })
 
 /** The folder with this name, which is made if there is none yet. */
 export async function folderNamed(context: Context, name: string): Promise<string> {
-  const folder = await findFolder(context, name)
-  return folder?.id ?? (await addFolder.run(context, { name })).id
+  return (await foldersNamed(context, [name])).get(name.toLowerCase()) as string
 }
 
 const nameIsTaken = 'You already have a folder with this name.'
 
-export const addFolder = command({
+const addFolder = command({
   summary: 'Create an empty folder for feeds',
   effect: 'write',
   input: z.object({ name: z.string().trim().min(1, 'Enter a name.').max(80) }),
   async run(context, { name }) {
-    const { db, userId, now, changed } = context
     if (await findFolder(context, name)) throw new UserError(nameIsTaken)
-    const id = newId(now())
-    await db.run(
-      `INSERT INTO folders (id, user_id, name, position, updated_at) VALUES (?, ?, ?,
-        (SELECT ifnull(max(position), 0) + 1 FROM folders WHERE user_id = ?), ?)`,
-      [id, userId, name, userId, now()],
-    )
-    changed('feeds')
-    return { id }
+    return { id: await folderNamed(context, name) }
   },
 })
 

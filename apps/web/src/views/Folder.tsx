@@ -83,7 +83,7 @@ export function AiOptions({
 
 /** What can be done with a folder. `more` comes before the last entry. */
 export function FolderMenu({
-  folder: { id, name, options },
+  folder: { id, name, options, unread },
   more = [],
 }: {
   folder: Folder
@@ -130,7 +130,7 @@ export function FolderMenu({
         {
           label: t('Mark all as read'),
           icon: <CheckCheck />,
-          disabled: !data?.feeds.some(({ folderId, unread }) => folderId === id && unread > 0),
+          disabled: unread === 0,
           run: () => void markAll({ folderId: id }),
         },
         {
