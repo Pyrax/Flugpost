@@ -405,6 +405,7 @@ export const shortcuts: [string[], string][] = [
   [['+', '-'], 'Larger or smaller text'],
   [['c'], 'Compare with the original'],
   [['e'], 'What the website has changed'],
+  [['w'], 'Rewrite with AI'],
   [['a'], 'Ask the assistant'],
   [['.'], 'Everything you can do with it'],
   [['/'], 'Search'],

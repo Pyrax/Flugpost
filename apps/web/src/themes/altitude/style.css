@@ -134,9 +134,6 @@
   .app[data-kind="home"] .page {
     @media (min-width: 821px) {
       padding: 2.2rem var(--gutter) 3rem calc(var(--sky) + var(--gutter) * 0.9);
-      > .page-panel {
-        margin-inline: 0;
-      }
     }
     > .page-panel {
       box-shadow: none;

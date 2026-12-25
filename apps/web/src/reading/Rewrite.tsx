@@ -79,6 +79,7 @@ export function Rewrite({ article }: { article: Article }) {
     return (
       <Menu
         label={t('Rewrite with AI')}
+        shortcut="w"
         trigger={trigger}
         items={[
           { heading: t('This email is private. No AI has read it.') },
@@ -92,6 +93,7 @@ export function Rewrite({ article }: { article: Article }) {
   return (
     <Menu
       label={t('Rewrite with AI')}
+      shortcut="w"
       trigger={trigger}
       items={[
         {

@@ -120,6 +120,23 @@
           event.preventDefault()
           flugpost.open(link.dataset.article ?? link.href)
         })
+        // The keys of the app work here as well, unless someone writes or the code takes them. A page scrolls itself, so
+        // it keeps the focus. After a click below an article, the focus goes back to the article, which scrolls.
+        const isWriting = () => {
+          const field = document.activeElement
+          return field.isContentEditable || field.matches('input:not([type="checkbox"]), textarea, select')
+        }
+        addEventListener('click', ({ detail }) => {
+          if (!detail || document.body.className !== 'panel') return
+          // It may be the first half of a double click, which selects a word, or lead to a field.
+          setTimeout(() => {
+            if (!isWriting() && getSelection().isCollapsed) send({ type: 'leave' })
+          }, 500)
+        })
+        addEventListener('keydown', ({ key, ctrlKey, altKey, metaKey, defaultPrevented }) => {
+          const isTaken = defaultPrevented || ctrlKey || altKey || metaKey
+          if (!isTaken && !isWriting()) send({ type: 'key', key })
+        })
         // A link without an address is not reached by the keyboard.
         new MutationObserver(() => {
           for (const link of main.querySelectorAll('a[data-article]:not([href])')) link.href = '#'
