@@ -11,7 +11,7 @@ import {
 } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
 import { isMailAddress } from '@flugpost/app/mail'
-import { languages, topics } from '@flugpost/core'
+import { languages, type Output, topics } from '@flugpost/core'
 import { Check, Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Button, cx, SearchField, Segments, Select } from '../ui/index.tsx'
@@ -21,7 +21,7 @@ import { Amount, Found, NewsAbout, openFeed, Sources } from './Sources.tsx'
 type Choice = Language | 'every'
 
 export function Discover() {
-  const [topic, setTopic] = useState<FeedTopic>()
+  const [chosen, setTopic] = useState<FeedTopic>()
   const [language, setLanguage] = useState<Choice>(() => languageFrom(navigator.languages))
   const finder = useAddFeed(openFeed)
   const query = finder.text
@@ -29,14 +29,18 @@ export function Discover() {
   const words = useDeferredValue(query)
   const isWebsite = isAddress(query)
   const isMail = isMailAddress(query)
-  const { busy, follow } = useFollow(openFeed)
   const services = useSources(words)
   const own = language === 'every' ? undefined : language
   const { data } = useData(
     'discover.browse',
-    { topic, language: own, query: words || undefined },
+    { language: own, query: words || undefined },
     { keep: true },
   )
+  const groups = topics
+    .map((name) => ({ name, feeds: data?.filter(({ topic }) => topic === name) ?? [] }))
+    // Not every topic has feeds in every language.
+    .filter(({ feeds }) => feeds.length > 0)
+  const topic = groups.find(({ name }) => name === chosen)
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
@@ -90,8 +94,8 @@ export function Discover() {
       {!isSearch && (
         <Segments<string>
           label={t('Topic')}
-          value={topic ?? ''}
-          options={[['', t('All')], ...topics.map((name): [string, string] => [name, t(name)])]}
+          value={topic?.name ?? ''}
+          options={[['', t('All')], ...groups.map(({ name }): [string, string] => [name, t(name)])]}
           onChange={(next) => setTopic(topics.find((name) => name === next))}
           className="segments-small segments-line"
         />
@@ -105,35 +109,74 @@ export function Discover() {
           <NewsAbout finder={finder} language={own ?? 'en'} open={openFeed} />
         </div>
       )}
-      {data && data.length > 0 && (
-        <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">
-          {data.map((feed) => (
-            <div key={feed.url} className="feed-row">
-              <div className="wrap-anywhere min-w-0 flex-1">
-                <div className="font-medium">{feed.title}</div>
-                <div className="text-muted text-sm leading-snug">
-                  {feed.about}
-                  <Amount feed={feed} />
-                </div>
-              </div>
-              {feed.subscribed ? (
-                <span className="flex items-center gap-1.5 text-muted text-sm">
-                  <Check className="size-4" /> {t('Added')}
-                </span>
-              ) : (
-                <Button
-                  small
-                  busy={busy === feed.url}
-                  aria-label={t('Add {name}', { name: feed.title })}
-                  onClick={() => void follow(feed)}
-                >
-                  <Plus className={cx('size-4', busy === feed.url && 'hidden')} /> {t('Add')}
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
+      {topic || isSearch ? (
+        <Outlets feeds={topic?.feeds ?? data ?? []} />
+      ) : (
+        groups.map((group) => <TopicPart key={group.name} {...group} />)
       )}
+    </div>
+  )
+}
+
+type Feeds = Output<'discover.browse'>
+
+/** A topic among all others. Of a long one, only the first outlets show until someone wants more. */
+function TopicPart({ name, feeds }: { name: FeedTopic; feeds: Feeds }) {
+  const [hasAll, setAll] = useState(false)
+  const isLong = feeds.length > 5
+  return (
+    <section>
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="head text-xl">{t(name)}</h2>
+        {isLong && (
+          <button
+            type="button"
+            className="link reach"
+            aria-label={
+              hasAll
+                ? t('Show fewer of {topic}', { topic: t(name) })
+                : t('Show all {n} of {topic}', { n: feeds.length, topic: t(name) })
+            }
+            onClick={() => setAll(!hasAll)}
+          >
+            {hasAll ? t('Show fewer') : t('Show all {n}', { n: feeds.length })}
+          </button>
+        )}
+      </div>
+      <Outlets feeds={isLong && !hasAll ? feeds.slice(0, 4) : feeds} />
+    </section>
+  )
+}
+
+function Outlets({ feeds }: { feeds: Feeds }) {
+  const { busy, follow } = useFollow(openFeed)
+  return (
+    <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2 md:[&>.feed-row:nth-child(2)]:border-t-0">
+      {feeds.map((feed) => (
+        <div key={feed.url} className="feed-row">
+          <div className="wrap-anywhere min-w-0 flex-1">
+            <div className="font-medium">{feed.title}</div>
+            <div className="text-muted text-sm leading-snug">
+              {feed.about}
+              <Amount feed={feed} />
+            </div>
+          </div>
+          {feed.subscribed ? (
+            <span className="flex items-center gap-1.5 text-muted text-sm">
+              <Check className="size-4" /> {t('Added')}
+            </span>
+          ) : (
+            <Button
+              small
+              busy={busy === feed.url}
+              aria-label={t('Add {name}', { name: feed.title })}
+              onClick={() => void follow(feed)}
+            >
+              <Plus className={cx('size-4', busy === feed.url && 'hidden')} /> {t('Add')}
+            </Button>
+          )}
+        </div>
+      ))}
     </div>
   )
 }

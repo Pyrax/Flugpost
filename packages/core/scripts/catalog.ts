@@ -23,9 +23,10 @@ for (const address of addresses) {
   const lines =
     typeof feeds === 'string'
       ? [feeds]
-      : feeds.map(({ url, title, articles, latest }) => {
+      : feeds.map(({ url, title, articles, latest, perDay }) => {
           const time = latest?.[0]?.publishedAt
-          return `${url} (${title}, ${articles} articles, newest ${time ? dayOf(time) : 'unknown'})`
+          const amount = perDay ? `, about ${perDay} a day` : ''
+          return `${url} (${title}, ${articles} articles${amount}, newest ${time ? dayOf(time) : 'unknown'})`
         })
   console.log([address, ...lines].join('\n  '))
 }

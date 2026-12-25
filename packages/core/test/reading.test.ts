@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { topics } from '../src/feed/catalog.ts'
+import { languages, topics } from '../src/feed/topics.ts'
 import { mayOpen } from '../src/http.ts'
 import { readOpml } from '../src/opml.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
@@ -159,6 +159,19 @@ test('offers first what most people read', async () => {
   const { client } = await setup({})
   const feeds = await client.call('discover.browse', { language: 'en' })
   expect([...new Set(feeds.map(({ topic }) => topic))]).toEqual([...topics])
+})
+
+test('suggests outlets for everyday topics in every language, also by a word in that language', async () => {
+  const { client } = await setup({})
+  for (const language of languages) {
+    const feeds = await client.call('discover.browse', { language })
+    const everyday = topics.slice(topics.indexOf('Cooking'), topics.indexOf('Trains') + 1)
+    expect(everyday.filter((name) => !feeds.some(({ topic }) => topic === name))).toEqual([])
+  }
+  for (const query of ['kochen', 'jardin', 'ajedrez', 'photography'])
+    expect(await client.call('discover.browse', { query })).not.toEqual([])
+  const all = await client.call('discover.browse', {})
+  expect(new Set(all.map(({ url }) => url)).size).toBe(all.length)
 })
 
 test('mutes, bookmarks and alerts, with a daily maximum', async () => {

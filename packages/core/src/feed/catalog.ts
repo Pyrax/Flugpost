@@ -1,42 +1,9 @@
-/** In the order in which they are offered: first what most people read. */
-export const topics = [
-  'World',
-  'Business',
-  'Science',
-  'Technology',
-  'Culture',
-  'Sport',
-  'Climate',
-  'Space',
-  'Design',
-  'AI',
-  'Development',
-  'Security',
-  'Threat intelligence',
-] as const
-export const languages = ['en', 'de', 'fr', 'es'] as const
-
-export interface CatalogFeed {
-  title: string
-  url: string
-  topic: (typeof topics)[number]
-  language: (typeof languages)[number]
-  about: string
-  /** About how many articles it sends each day, when that is a lot. */
-  perDay?: number
-}
-
-const list = (
-  topic: CatalogFeed['topic'],
-  language: CatalogFeed['language'],
-  feeds: [title: string, url: string, about: string, perDay?: number][],
-) =>
-  feeds.map(
-    ([title, url, about, perDay]): CatalogFeed => ({ title, url, topic, language, about, perDay }),
-  )
+import { everyday } from './everyday.ts'
+import { type CatalogFeed, list } from './topics.ts'
 
 /** A hand-picked start. `pnpm check:catalog` visits every address, so dead feeds get noticed. */
 export const catalog: CatalogFeed[] = [
+  ...everyday,
   ...list('World', 'en', [
     [
       'BBC News',
