@@ -11,7 +11,7 @@
   padding: 0.7em 0.25em;
 }
 /* See ui/taps.ts. */
-[data-touch] :is(.row, .story, .reader, button, a):focus-visible {
+[data-touch] :is(.row, .story, .reader, button, a, img):focus-visible {
   outline: none;
 }
 .swipe {
