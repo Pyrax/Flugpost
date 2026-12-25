@@ -216,12 +216,12 @@ async function toldStories(db: Db, rule: Rule, hits: Fresh[]): Promise<Set<strin
 /**
  * Rules also count for what an AI wrote for one person, such as an English title for a Japanese article, and for a
  * teaser from the website.
- * Whatever the original matched was already handled when the article arrived.
+ * Whatever the original matched was already handled when the article arrived. Returns the articles that a rule found now.
  */
 export async function judgeRewritten(
   { db, userId, now }: Pick<Context, 'db' | 'userId' | 'now'>,
   texts: { id: string; title: string | null; summary: string | null }[],
-): Promise<void> {
+): Promise<string[]> {
   const rows = await db.all<{
     id: string
     feedId: string
@@ -239,6 +239,7 @@ export async function judgeRewritten(
     [userId, ...texts.map(({ id }) => id)],
   )
   const written = new Map(texts.map((text) => [text.id, text]))
+  const found: string[] = []
   for (const { feedId, isNews, content, ...row } of rows) {
     const before = { ...row, text: htmlToText(content), tags: JSON.parse(row.tags) }
     const { title, summary } = written.get(row.id) ?? {}
@@ -246,6 +247,9 @@ export async function judgeRewritten(
     const feed = { id: feedId, fetched_at: isNews || null }
     const rules = await rulesFor(db, feedId, userId)
     // One after the other, so that an alert counts for the next article: one for each story, and so many a day.
-    await runAll(db, await ruleStatements(db, feed, rules, [after], now()))
+    const rulings = await ruleStatements(db, feed, rules, [after], now())
+    await runAll(db, rulings)
+    if (rulings.length > 0) found.push(row.id)
   }
+  return found
 }

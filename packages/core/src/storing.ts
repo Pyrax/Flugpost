@@ -10,7 +10,7 @@ import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { hashId, realId } from './id.ts'
-import { announceEdits, followNewMutes, withBefore } from './judging.ts'
+import { announceRulings, followNewMutes, withBefore } from './judging.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { bothNotes } from './moving.ts'
 import { longestKeep } from './prune.ts'
@@ -166,7 +166,7 @@ export async function storeArticles(
     ])
     if (versions.length + redated.length > 0) emit({ type: 'changed', topics: ['articles'] })
     else if (changed.length > 0) emit({ type: 'changed', topics: ['texts'] })
-    await announceEdits(
+    await announceRulings(
       system,
       edited.map(({ article }) => article.id).filter((id) => rulings.has(id)),
     )

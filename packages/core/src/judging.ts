@@ -23,13 +23,21 @@ export const withBefore = <Article extends Text>({ article, old }: Edit<Article>
   before: { ...article, ...old, text: htmlToText(old.content) },
 })
 
-/** News show up in a list only when someone loads it again. But what an edit hides has to leave the open one. */
-export async function announceEdits({ db, emit }: System, edited: string[]) {
-  if (edited.length === 0) return
-  emit({ type: 'changed', topics: ['articles', 'notices'] })
+/**
+ * News show up in a list only when someone loads it again. But what a rule finds later in an article, after an edit or in
+ * a title by an AI, has to ring at once, or leave the open list. `userId` is the only one for whom it did.
+ */
+export async function announceRulings(
+  { db, emit }: System,
+  articles: string[],
+  userId: string | null = null,
+) {
+  if (articles.length === 0) return
+  emit({ type: 'changed', topics: ['articles', 'notices'], userId: userId ?? undefined })
   const readers = await db.all<{ userId: string }>(
-    'SELECT DISTINCT user_id AS userId FROM marks WHERE muted = 1 AND article_id IN (SELECT value FROM json_each(?))',
-    [JSON.stringify(edited)],
+    `SELECT DISTINCT user_id AS userId FROM marks WHERE muted = 1 AND user_id = ifnull(?, user_id)
+      AND article_id IN (SELECT value FROM json_each(?))`,
+    [userId, JSON.stringify(articles)],
   )
   // On a server, the lists of everyone else stay as they are.
   for (const { userId } of readers) emit({ type: 'changed', topics: ['lists'], userId })
