@@ -51,7 +51,7 @@ import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
 import { usePlugins } from '../plugins/enabled.ts'
 import { ArticlePanels, runArticleAction } from '../plugins/host.tsx'
-import { Button, cx, IconButton, Loading, Problem } from '../ui/index.tsx'
+import { Button, cx, Empty, IconButton, Loading, Problem } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
 import { compare, Edited, TitleChange, useIsComparing } from './Change.tsx'
@@ -99,7 +99,11 @@ export function Reader({
     scroller.current?.focus({ preventScroll: true })
   }, [id])
 
-  const wait = error ? <Problem error={error} retry={() => void refetch()} /> : <Loading />
+  const wait = error ? (
+    <Missing id={id} list={list} error={error} retry={() => void refetch()} />
+  ) : (
+    <Loading />
+  )
   return (
     <article className="pane article">
       <Toolbar article={article} list={list} alone={alone} />
@@ -125,6 +129,42 @@ export function Reader({
       </section>
       {article && <LargePicture photo={article.imageUrl} />}
     </article>
+  )
+}
+
+/** A summary stays longer than most of its articles, and still knows where they were. */
+function Missing({
+  id,
+  list,
+  error,
+  retry,
+}: {
+  id: string
+  list: Route
+  error: Error
+  retry: () => void
+}) {
+  const isGone = (error as { status?: number }).status === 404
+  const enabled = isGone && list.view === 'summaries' && Boolean(list.id)
+  const { data } = useData('summaries.get', { id: list.id ?? '' }, { enabled })
+  const source = data?.sources.find((source) => source.id === id)
+  if (!source?.url) return <Problem error={error} retry={isGone ? undefined : retry} />
+  return (
+    <Empty
+      title={source.title}
+      action={
+        <a
+          className="button button-solid"
+          href={source.url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t('Read on the website')} <ExternalLink className="size-4" />
+        </a>
+      }
+    >
+      {t('Flugpost deletes articles after a while, but the website may still have this one.')}
+    </Empty>
   )
 }
 
