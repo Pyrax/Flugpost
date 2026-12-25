@@ -268,6 +268,8 @@ pub fn run() {
             mail::mail,
             names::has_address,
             network::load_page,
+            #[cfg(target_os = "linux")]
+            network::find_proxy,
             programs::run_program,
             computer,
             set_background,
