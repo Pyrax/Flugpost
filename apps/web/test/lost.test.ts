@@ -139,6 +139,23 @@ test('a photo that does not exist is asked for less and less, also while others 
   expect(asked.length).toBeLessThan(17)
 })
 
+test('photos that do not exist are asked for less and less without any tunnel too', async () => {
+  const dead = many('dead', 40)
+  gone = new Set(dead)
+  network = 'works'
+  for (const address of dead) app.lose(address)
+  const hour = async () => {
+    asked = []
+    for (let second = 0; second < 3600; second += 10) {
+      app.find(b)
+      await seconds(10)
+    }
+    return asked.length / dead.length
+  }
+  expect(await hour()).toBeLessThan(60)
+  expect(await hour()).toBeLessThan(20)
+})
+
 test('a photo that does not exist takes no room when the others come back', async () => {
   network = 'works'
   app.lose(none)

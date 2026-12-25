@@ -6,7 +6,7 @@ import type { Statement } from '../db.ts'
 import { type Http, mayOpen } from '../http.ts'
 import { announceRulings } from '../judging.ts'
 import { hostIn, isOnline } from '../online.ts'
-import { judgeRewritten } from '../rulings.ts'
+import { judgeRewritten, type NewText } from '../rulings.ts'
 import { indexAgainStatement } from '../search.ts'
 import { untilWifiEnds } from '../wifi.ts'
 
@@ -177,7 +177,7 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
   return rows.length === limit && !isOver
 }
 
-async function judgeTeasers({ db, now }: System, teasers: Parameters<typeof judgeRewritten>[1]) {
+async function judgeTeasers({ db, now }: System, teasers: NewText[]) {
   if (teasers.length === 0) return []
   const people = await db.all<{ userId: string }>(
     'SELECT DISTINCT user_id AS userId FROM rules WHERE enabled = 1 AND deleted = 0',

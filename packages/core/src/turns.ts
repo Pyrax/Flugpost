@@ -3,6 +3,13 @@ import type { Db } from './db.ts'
 
 const lines = new WeakMap<Db, Map<string, Promise<unknown>>>()
 
+/**
+ * Whoever raises an alert first looks which stories and how many alerts there were already. So this waits until nobody
+ * else stores articles or alerts, also when sync, the feeds and the AI are at work at the same time.
+ */
+export const storeInTurn = <Result>(db: Db, run: () => Promise<Result>): Promise<Result> =>
+  inTurn({ db, userId: '' }, 'store', run)
+
 /** Work of the same name happens one after the other for each person. */
 export function inTurn<Result>(
   { db, userId }: Pick<Context, 'db' | 'userId'>,

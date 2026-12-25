@@ -308,6 +308,11 @@ export const migrations: string[][] = [
     'ALTER TABLE marks ADD COLUMN whole_at INTEGER',
     'CREATE INDEX marks_whole ON marks (user_id, whole_at) WHERE whole_at IS NOT NULL',
   ],
+  // The AI of another device wrote the title, and no alert has looked at it here so far, see `alertAboutTitles`.
+  [
+    'ALTER TABLE ai_texts ADD COLUMN unheard INTEGER NOT NULL DEFAULT 0',
+    'CREATE INDEX ai_texts_unheard ON ai_texts (user_id, created_at) WHERE unheard = 1',
+  ],
   // Whether someone wants the original title of an article and when they chose that, see originals.ts. Until now, only
   // the text by the AI knew it, on this device alone.
   [

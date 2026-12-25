@@ -196,8 +196,11 @@ test('what an older version sends takes the place of a note only when it seems t
     ['⭐⭐⭐⭐', '⭐⭐⭐'],
   ] as const)
     expect(text(newer(before, 1), older(after, 2))).toBe(after)
-  const [later, errand] = ['あとで読む', 'あとで買い物に行くつもりです。それから母に電話する']
-  expect(text(newer(later, 1), older(errand, 2))).toBe(`${later}\n\n${errand}`)
+  for (const [one, other] of [
+    ['あとで読む', 'あとで買い物に行くつもりです。それから母に電話する'],
+    ['YouTube見る', 'YouTube検索'],
+  ] as const)
+    expect(text(newer(one, 1), older(other, 2))).toBe(`${one}\n\n${other}`)
   // Two from before the update, of which nobody knows which is the later one.
   expect(text(older('One', 1), older('Two', 1)).split('\n\n').sort()).toEqual(['One', 'Two'])
 })

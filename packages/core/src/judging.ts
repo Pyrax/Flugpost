@@ -1,19 +1,19 @@
-import { modelFor } from './ai/connections.ts'
-import { awaitedSince, isAwaited } from './ai/forgotten.ts'
 import { isTranslation } from './ai/rewrite.ts'
 import { htmlToText } from './content/text.ts'
 import { type Context, forUser, type System } from './context.ts'
 import { chunk, type Db } from './db.ts'
-import { muteAgain } from './muting.ts'
+import { hasMutes, muteAgain } from './muting.ts'
 import {
   type Fresh,
   type Judged,
   judgeRewritten,
+  type NewText,
   type Rule,
   rulesFor,
   type Written,
 } from './rulings.ts'
-import { inTurn } from './turns.ts'
+
+const day = 86_400_000
 
 interface Text {
   title: string
@@ -57,52 +57,31 @@ export async function announceRulings(
 }
 
 /**
- * An alert that finds its word only in a title by an AI rings on the device whose AI wrote it. While that one had its
- * turn, see ai/lock.ts, the AI of this device waited. It would have found the same, so this one rings as well.
+ * An alert rings on every device, also for a word that only the AI of another one wrote. This looks at what sync brought
+ * as soon as both the title and its article are here, whichever came first. What was written days ago is no news any
+ * more, such as after a long time without sync, and neither is a title that someone does not want to see.
  */
-export const judgeTaken = (
-  context: Context,
-  texts: { id: string; title: string | null; excerpt: string | null }[],
-): Promise<void> =>
-  // The title and its article may come at the same moment, and that is one alert.
-  inTurn(context, 'judge', async () => {
-    const { db, userId, now } = context
-    if (texts.length === 0 || !(await modelFor(context, userId, 'texts'))) return
-    const rows = await db.all<{ id: string }>(
-      `SELECT a.id FROM articles a LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
-        WHERE a.id IN (SELECT value FROM json_each(?)) AND ${isAwaited}
-        AND EXISTS (SELECT 1 FROM rules WHERE user_id = ? AND kind <> 'mute' AND enabled = 1 AND deleted = 0)`,
-      [userId, JSON.stringify(texts.map(({ id }) => id)), ...awaitedSince(now()), userId],
-    )
-    const wanted = new Set(rows.map(({ id }) => id))
-    for (const part of chunk(texts.filter(({ id }) => wanted.has(id)))) {
-      const written = part.map(({ id, title, excerpt }) => ({ id, title, summary: excerpt }))
-      await announceRulings(context, await judgeRewritten(context, written), userId)
-    }
-  })
-
-/** The title may also be here first, and the feed brings the article later. */
-export async function judgeEarlier(system: System, rules: Rule[], news: Fresh[]) {
-  const texts = await textsFor(system.db, rules, (kind) => kind !== 'mute', news)
-  for (const [userId, written] of Map.groupBy(texts, ({ userId }) => userId))
-    await judgeTaken(forUser(system, userId), written)
-}
-
-/** What an AI wrote for those with such rules, but not what someone has opened and translated. */
-async function textsFor(
-  db: Db,
-  rules: Rule[],
-  isMeant: (kind: string) => boolean,
-  news: Fresh[],
-): Promise<(Written & { id: string })[]> {
-  const people = new Set(rules.filter(({ kind }) => isMeant(kind)).map(({ user_id }) => user_id))
-  if (people.size === 0 || news.length === 0) return []
-  const texts = await db.all<Written & { id: string; prompt: string }>(
-    `SELECT user_id AS userId, article_id AS id, title, excerpt, prompt FROM ai_texts
-      WHERE hidden = 0 AND user_id IN (SELECT value FROM json_each(?)) AND article_id IN (SELECT value FROM json_each(?))`,
-    [JSON.stringify([...people]), JSON.stringify(news.map(({ id }) => id))],
+export async function alertAboutTitles(context: Context): Promise<void> {
+  const { db, userId, now } = context
+  const texts = await db.all<NewText>(
+    // A bookmark from another device has no terms until the feed brings the article itself, see storing.ts.
+    `SELECT t.article_id AS id, t.title, t.excerpt AS summary, t.created_at AS writtenAt
+      FROM ai_texts t CROSS JOIN articles a ON a.id = t.article_id
+      WHERE t.user_id = ? AND t.unheard = 1 AND t.created_at > ? AND t.hidden = 0 AND a.terms <> ''`,
+    [userId, now() - 2 * day],
   )
-  return texts.filter(({ prompt }) => !isTranslation(prompt))
+  for (const some of chunk(texts)) {
+    const ids = some.map(({ id }) => id)
+    // Another sync may be about to do this, or the app was closed before it did.
+    if (await hasMutes(context)) await muteAgain(context, ids)
+    const found = await judgeRewritten(context, some)
+    // Last, because the app may be closed in between. An alert that is there already does not ring again.
+    await db.run(
+      'UPDATE ai_texts SET unheard = 0 WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?))',
+      [userId, JSON.stringify(ids)],
+    )
+    await announceRulings(context, found, userId)
+  }
 }
 
 /**
@@ -110,8 +89,17 @@ async function textsFor(
  * start, so filters count for it as well, but not for what someone has opened and translated there.
  */
 export async function withTitles(db: Db, rules: Rule[], news: Fresh[]): Promise<Judged[]> {
-  const texts = await textsFor(db, rules, (kind) => kind === 'mute', news)
-  const written = Map.groupBy(texts, ({ id }) => id)
+  const people = new Set(rules.filter(({ kind }) => kind === 'mute').map(({ user_id }) => user_id))
+  if (people.size === 0 || news.length === 0) return news
+  const texts = await db.all<Written & { id: string; prompt: string }>(
+    `SELECT user_id AS userId, article_id AS id, title, excerpt, prompt FROM ai_texts
+      WHERE hidden = 0 AND user_id IN (SELECT value FROM json_each(?)) AND article_id IN (SELECT value FROM json_each(?))`,
+    [JSON.stringify([...people]), JSON.stringify(news.map(({ id }) => id))],
+  )
+  const written = Map.groupBy(
+    texts.filter(({ prompt }) => !isTranslation(prompt)),
+    ({ id }) => id,
+  )
   return news.map((article) => ({ ...article, written: written.get(article.id) }))
 }
 
