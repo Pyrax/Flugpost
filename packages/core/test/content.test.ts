@@ -6,6 +6,7 @@ import { htmlToText } from '../src/content/text.ts'
 import { continueTeaser, shownText } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
+import { teaserFrom } from '../src/feed/teaser.ts'
 import { diffWords, fromMarkdown, parseContent, toMarkdown, toText } from '../src/index.ts'
 import { compilePattern } from '../src/pattern.ts'
 import { fileName, frontMatter } from '../src/saving.ts'
@@ -318,6 +319,15 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
   )
   expect(continueTeaser(other, whole).goesOn).toBe(false)
   expect(continueTeaser([], whole)).toMatchObject({ start: [], rest: whole, goesOn: true })
+
+  // Many websites begin with the place or the date, which no feed has.
+  const line = '<p>The council met on Monday and agreed on a plan for the old harbour.</p>'
+  const goOn = (lead: string) => {
+    const { start, rest, goesOn } = continueTeaser(read(line), read(`${lead}${line}<p>So.</p>`))
+    return [toHtml(start) === line, goesOn, toHtml(rest)]
+  }
+  expect(goOn('<p>New York CNN —</p><p>Updated 10:14</p>')).toEqual([true, true, '<p>So.</p>'])
+  expect(goOn('<p>It rained.</p>')).toEqual([true, true, '<p>It rained.</p><p>So.</p>'])
 })
 
 test('shows a corrected teaser above the old text, also when both begin alike', () => {
@@ -331,6 +341,19 @@ test('shows a corrected teaser above the old text, also when both begin alike', 
   // Only the title was corrected.
   expect(shown(wall('twelve people'))).toBe(`${wall('twelve people')}${line}${more}`)
   expect(shown(wall('nobody'), true)).toBe(article.content)
+})
+
+test('keeps a picture that a website shows above the first line of an article', () => {
+  const read = (html: string) => parseContent(html, 'https://a.example/')
+  const line = '<p>The harbour of the town was closed on Tuesday after a storm.</p>'
+  const picture = '<img src="https://a.example/1.jpg">'
+  const { start, rest } = continueTeaser(
+    read(line),
+    read(`<p>Berlin, 24 December</p><p>${picture}</p>${line}<p>It opens again soon.</p>`),
+  )
+  const all = toHtml([...start, ...rest])
+  expect(all).toContain(picture)
+  expect(all).not.toContain('Berlin')
 })
 
 test('keeps the player of a feed, and shows its table once', () => {
@@ -382,6 +405,76 @@ test('does not try to read a page that would take forever', () => {
   const nested = (depth: number) => `${'<div>'.repeat(depth)}${text}${'</div>'.repeat(depth)}`
   expect(extractArticle(nested(40), 'https://news.example/')?.words).toBe(400)
   expect(extractArticle(nested(5000), 'https://news.example/')).toBeUndefined()
+  // Short code in a script looks like tags, and most large websites have some of it.
+  const code = `<script>${'for(;i<e.length&&n<t.size;)i++;'.repeat(200)}</script>`
+  expect(extractArticle(code + nested(40), 'https://news.example/')?.words).toBe(400)
+  expect(extractArticle(`<!-- <script> -->${nested(5000)}`, 'https://a.example/')).toBeUndefined()
+})
+
+test('leaves out what blogs put around headings and code, and finds captions', () => {
+  const read = (html: string) => toHtml(parseContent(html, 'https://a.example/post/'))
+  const heading = '<h2>Why<a class="anchor" id="why" href="#why">#</a></h2>'
+  expect(read(`${heading}<p><a href="#why">Up</a></p>`)).toBe(
+    '<h2 id="why">Why</h2><p><a href="https://a.example/post/#why">Up</a></p>',
+  )
+  expect(read('<h2><a href="#why">Why</a> C#</h2>')).toContain('Why</a> C#')
+  const numbered = (code: string) =>
+    `<table><tr>\n<td><pre>1\n2\n</pre></td>\n<td><pre><code>${code}</code></pre></td></tr></table>`
+  expect(read(numbered('a\nb'))).toBe('<pre><code>a\nb</code></pre>')
+  const sum = '<table><tr><td>1</td><td>2</td></tr></table>'
+  expect(read(sum)).toBe(sum)
+  const photo = '<img src="https://a.example/1.jpg">'
+  expect(read(`<figure><div>${photo}</div><div>A rover <a href="/n">NASA</a></div></figure>`)).toBe(
+    `<figure>${photo}<figcaption>A rover <a href="https://a.example/n">NASA</a></figcaption></figure>`,
+  )
+  const framed = `<figure>${photo}<span>Reuters</span><figcaption>A rover</figcaption></figure>`
+  expect(read(framed)).toBe(`<figure>${photo}<figcaption>A rover Reuters</figcaption></figure>`)
+  const share =
+    '<div class="sharedaddy sd-sharing-enabled"><h3>Share this:</h3><img src="/x"></div><div class="kg-bookmark-metadata"><img src="/icon"><span>Org</span></div>'
+  expect(read(`<p>One</p>${share}<p>Two</p>`)).toBe('<p>One</p><p>Two</p>')
+})
+
+test('reads paragraphs out of the cells and paragraphs that websites put around them', () => {
+  const read = (html: string) => toHtml(parseContent(html))
+  expect(read('<tr><td><p>One</p><p>Two</p></td></tr>')).toBe('<p>One</p><p>Two</p>')
+  expect(read('<p><span>December<p>One</p><p>Two</p></span></p>')).toBe(
+    '<p>December</p><p>One</p><p>Two</p>',
+  )
+  const words = 'The old page of a man who writes about work and life. '.repeat(20)
+  const page = `<html><body><table><tr><td><font>December<br><br>${words}<br><br>${words}</font></td></tr></table></body></html>`
+  const { html = '' } = extractArticle(page, 'https://a.example/') ?? {}
+  expect(parseContent(html).map((node) => typeof node !== 'string' && node.tag)).toEqual([
+    'p',
+    'p',
+    'p',
+  ])
+})
+
+test('begins a teaser with the article, and not with what programs write around it', () => {
+  const teaserOf = (text: string, title = 'One') =>
+    parseFeed(
+      `<rss version="2.0"><channel><title>A</title><link>https://a.example</link><item><title>${title}</title>
+        <link>https://a.example/1</link><description><![CDATA[${text}]]></description></item></channel></rss>`,
+      'https://a.example/rss',
+    ).articles[0]
+  const by = 'submitted by &#32; <a href="https://www.reddit.com/user/x"> /u/x </a> <br/>'
+  const links = '<span><a href="https://b.example">[link]</a></span> &#32; <span>[comments]</span>'
+  expect(teaserOf(`<p>I tried it.</p> &#32; ${by} ${links}`)?.excerpt).toBe('I tried it.')
+  expect(teaserOf(`<table><tr><td>${by} ${links}</td></tr></table>`)?.excerpt).toBe('')
+  const counts = '<p>Article URL: https://b.example/1</p><p>Points: 3</p><p># Comments: 4</p>'
+  expect(teaserOf(counts)?.excerpt).toBe('')
+  const post =
+    '<p>It began in a [&#8230;]</p><p>The post <a>One</a> appeared first on <a>A</a>.</p>'
+  expect(teaserOf(post)?.excerpt).toBe('It began in a…')
+  expect(teaserOf('<h3>One</h3><pre>a = 1</pre><p>Words. Read more »</p>')?.excerpt).toBe('Words.')
+  expect(teaserOf('<p>We can read more books.</p>')?.excerpt).toBe('We can read more books.')
+  expect(teaserOf('<h2>Only this</h2>')?.excerpt).toBe('Only this')
+  expect(
+    teaserOf('<p>Winds reached 90mph</p><p>Get our daily email</p><p>The storm began.</p>')
+      ?.excerpt,
+  ).toBe('Winds reached 90mph. The storm began.')
+  const small = '<a><img src="https://a.example/1.jpg" width="148" height="84"></a> Words.'
+  expect(teaserOf(small)).toMatchObject({ imageUrl: 'https://a.example/1.jpg', isImageSmall: true })
 })
 
 test('takes the best picture and a short name from a feed', () => {
@@ -537,4 +630,32 @@ test('keeps the names of places to which a link in the same article leads', () =
   expect(JSON.stringify(nodes).match(/"goal":"[^"]+"/g)).toEqual(
     ['fn:1', 'ref:1', 'gone', 'note-2', 'über'].map((goal) => `"goal":"${goal}"`),
   )
+})
+
+test('begins a teaser with the first words of the article, also when they look like those of a program', () => {
+  const read = (html: string) => teaserFrom(parseContent(html))
+  for (const start of [
+    'The post office on Main Street first appeared on maps in 1884. It has been closed since the war ended in the south.',
+    'Continue reading aloud to children after they learn to read, teachers say.',
+    'Mehr lesen, weniger scrollen: So klappt der Vorsatz im neuen Jahr.',
+  ])
+    expect(read(`<p>${start}</p><p>More.</p>`)).toMatch(start)
+  expect(read('<p>I made soup.</p><p>The post Soup appeared first on Alpha.</p>')).toBe(
+    'I made soup.',
+  )
+  expect(read('<p>Der Präsident der<br>Bundesrepublik sprach.</p>')).toBe(
+    'Der Präsident der Bundesrepublik sprach.',
+  )
+  // Newsletters hold all of their text in a table.
+  const letter = `<table><tr><td>The council voted. ${'It took a while. '.repeat(70)}</td></tr></table>`
+  expect(read(`${letter}<p>Settings</p>`)).toMatch('The council voted.')
+})
+
+test('keeps numbers in tables that do not count the lines of code', () => {
+  const read = (html: string) => toHtml(parseContent(html))
+  const cells = (first: string) =>
+    read(`<table><tr><td><pre>${first}</pre></td><td><pre>let a = 1</pre></td></tr></table>`)
+  expect(cells('404')).toContain('404')
+  expect(cells('5\n1 2 3')).toContain('1 2 3')
+  expect(cells('7\n8\n9')).not.toContain('8')
 })

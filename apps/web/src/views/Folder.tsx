@@ -96,12 +96,16 @@ export function FolderMenu({
   const markAll = useMarkAll()
   const show = async () => {
     const home = !options.home
+    // The next change of a folder takes the message away, such as when it leaves Home again.
+    const of = 'folders.update'
     if ((await run('folders.update', { id, options: { home } })) === false || !home) return
     if (!data?.feeds.some(({ folderId }) => folderId === id))
       return toast(t('{name} appears on Home as soon as it has feeds', { name }), {
+        of,
         action: { label: t('Choose feeds'), run: () => editedFolder.set({ id }) },
       })
     toast(t('{name} is on Home', { name }), {
+      of,
       action: {
         label: t('Show'),
         run: () => {
