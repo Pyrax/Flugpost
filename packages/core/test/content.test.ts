@@ -198,6 +198,36 @@ test('takes the best picture and a short name from a feed', () => {
   expect(articles[0]?.imageUrl).toBe('https://img.example/700.jpg')
 })
 
+test('keeps all pictures and videos of a post on Mastodon', () => {
+  const file = (name: string, type: string, about = '') =>
+    `<media:content url="https://files.example/${name}" type="${type}" fileSize="9" medium="${type.split('/')[0]}">
+      <media:rating scheme="urn:simple">nonadult</media:rating>
+      ${about && `<media:description type="plain">${about}</media:description>`}</media:content>`
+  const post = (id: number, text: string, files: string) =>
+    `<item><guid isPermaLink="true">https://social.example/@ada/${id}</guid><link>https://social.example/@ada/${id}</link>
+      ${text && `<description>&lt;p&gt;${text}&lt;/p&gt;</description>`}${files}</item>`
+  const { articles } = parseFeed(
+    `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Ada</title><link>https://social.example/@ada</link>
+      ${post(1, 'Two photos', file('1.jpg', 'image/jpeg', 'A "red" boat') + file('2.jpg', 'image/jpeg'))}
+      ${post(2, 'A film', file('3.mp4', 'video/mp4'))}
+      ${post(3, '', file('4.mp4', 'video/mp4', 'Waves at night'))}
+      ${post(4, 'One photo', file('5.jpg', 'image/jpeg'))}</channel></rss>`,
+    'https://social.example/@ada.rss',
+  )
+  const image = (name: string, about = '') =>
+    `<p><img src="https://files.example/${name}" alt="${about}"></p>`
+  expect(articles).toMatchObject([
+    {
+      title: 'Two photos',
+      imageUrl: 'https://files.example/1.jpg',
+      content: `<p>Two photos</p>${image('1.jpg', 'A &quot;red&quot; boat')}${image('2.jpg')}`,
+    },
+    { title: 'A film', content: '<video src="https://files.example/3.mp4"></video><p>A film</p>' },
+    { title: 'Waves at night', content: '<video src="https://files.example/4.mp4"></video>' },
+    { content: '<p>One photo</p>', imageUrl: 'https://files.example/5.jpg' },
+  ])
+})
+
 test('reads the posts of a Telegram channel', () => {
   const post = (id: number, html: string) => `<div class="tgme_widget_message_wrap">
     <div class="tgme_widget_message" data-post="alpha/${id}">

@@ -51,6 +51,9 @@ class MainActivity : TauriActivity() {
     var isVisible = false
         private set
 
+    /** A notification or another app has just opened this window. */
+    private var isCalled = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         startWebView()
         // The first thing that a window draws holds up the web view, so Android's own start picture stays until then.
@@ -63,7 +66,7 @@ class MainActivity : TauriActivity() {
         // The page itself lies below the buttons of Android, so they need no gray ground.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
-        path = savedInstanceState?.let(::placeBefore) ?: Arrival.of(intent)
+        path = savedInstanceState?.let(::placeBefore) ?: Arrival.of(intent).also { isCalled = it.isNotEmpty() }
         current = WeakReference(this)
         RefreshJob.finish()
         RefreshJob.schedule(this)
@@ -125,6 +128,8 @@ class MainActivity : TauriActivity() {
         super.onResume()
         isVisible = true
         RefreshJob.finish()
+        // Whoever opens the app sees by themselves what is new. Behind one notification, others may still be of use.
+        if (isCalled) isCalled = false else Notes.clear(this)
     }
 
     override fun onSaveInstanceState(state: Bundle) {
@@ -153,13 +158,16 @@ class MainActivity : TauriActivity() {
         isVisible = false
         timesAway++
         super.onPause()
+        // Tauri has just told the web view to stop what it can. A podcast goes on.
+        if (!Sound.isPaused) web?.onResume()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         if (!isChangingConfigurations) exitProcess(0)
-        // Android makes this window anew, with a page and an engine of its own. That page knows nothing of the voice.
+        // Android makes this window anew, with a page and an engine of its own. That page knows nothing of what is heard.
         Voice.stop()
+        Sound.end()
         web?.destroy()
         web = null
     }
@@ -168,6 +176,7 @@ class MainActivity : TauriActivity() {
         super.onNewIntent(intent)
         val next = Arrival.of(intent)
         if (next.isEmpty()) return
+        isCalled = true
         // Plugins can call the shell too. A script that comes from here only runs in the page itself, so no plugin
         // sees the key of a server.
         if (path != null) path = next else tell("arrival", next)

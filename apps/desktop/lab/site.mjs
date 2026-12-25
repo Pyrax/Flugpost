@@ -61,6 +61,7 @@ const papers = {
         'CVE-2026-12345 is already being used in attacks.',
         8,
       ],
+      ['Night Radio: the harbour sleeps', 'An hour with the people who work at night.', 0.2, 'tone'],
     ],
   },
 }
@@ -68,6 +69,22 @@ const papers = {
 import { readdirSync } from 'node:fs'
 
 const files = readdirSync(photos).filter((f) => f.endsWith('.webp'))
+/** Five minutes of a quiet tone. */
+const rate = 8000
+const tone = Buffer.alloc(44 + rate * 300)
+tone.write('RIFF', 0)
+tone.writeUInt32LE(36 + rate * 300, 4)
+tone.write('WAVEfmt ', 8)
+tone.writeUInt32LE(16, 16)
+tone.writeUInt16LE(1, 20)
+tone.writeUInt16LE(1, 22)
+tone.writeUInt32LE(rate, 24)
+tone.writeUInt32LE(rate, 28)
+tone.writeUInt16LE(1, 32)
+tone.writeUInt16LE(8, 34)
+tone.write('data', 36)
+tone.writeUInt32LE(rate * 300, 40)
+for (let i = 0; i < rate * 300; i++) tone[44 + i] = 128 + 20 * Math.sin((i * 2 * Math.PI * 440) / rate)
 const esc = (t) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 for (const [port, { name, lang, list, wait = 0 }] of Object.entries(papers))
   createServer((req, res) => {
@@ -88,12 +105,23 @@ for (const [port, { name, lang, list, wait = 0 }] of Object.entries(papers))
     }
     if (req.url.startsWith('/photo/'))
       return send('image/webp', readFileSync(`${photos}/${req.url.slice(7)}`))
+    if (req.url === '/tone.wav') {
+      const [, from = 0, to = tone.length - 1] = /bytes=(\d+)-(\d+)?/.exec(req.headers.range) ?? []
+      const part = tone.subarray(Number(from), Number(to) + 1)
+      res.writeHead(req.headers.range ? 206 : 200, {
+        'content-type': 'audio/wav',
+        'accept-ranges': 'bytes',
+        'content-length': part.length,
+        ...(req.headers.range && { 'content-range': `bytes ${from}-${to}/${tone.length}` }),
+      })
+      return res.end(part)
+    }
     if (req.url === '/feed.xml')
       return setTimeout(
         send,
         wait,
         'application/rss+xml; charset=utf-8',
-        `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>${name}</title><link>${base}/</link><description>News from the coast</description><language>${lang}</language>${list.map(([title, text, hours], i) => `<item><title>${esc(title)}</title><link>${base}/a/${i}</link><guid>${base}/a/${i}</guid><pubDate>${ago(hours)}</pubDate><description>${esc(text)}</description><media:content url="${base}/photo/${files[(i + Number(port)) % files.length]}" medium="image" type="image/webp"/></item>`).join('')}</channel></rss>`,
+        `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>${name}</title><link>${base}/</link><description>News from the coast</description><language>${lang}</language>${list.map(([title, text, hours, sound], i) => `<item><title>${esc(title)}</title><link>${base}/a/${i}</link><guid>${base}/a/${i}</guid><pubDate>${ago(hours)}</pubDate><description>${esc(text)}</description><media:content url="${base}/photo/${files[(i + Number(port)) % files.length]}" medium="image" type="image/webp"/>${sound ? `<enclosure url="${base}/tone.wav" type="audio/wav" length="${tone.length}"/>` : ''}</item>`).join('')}</channel></rss>`,
       )
     const article = /^\/a\/(\d)$/.exec(req.url)
     if (article?.[1] === '3') return send('text/plain', 'No', 403)
