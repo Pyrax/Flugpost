@@ -271,6 +271,9 @@ test('reads what was made to keep the app busy at once', () => {
   const code = `<pre>${'\n'.repeat(200_000)}so</pre><p>${'~'.repeat(200_000)}</p>`
   expect(toText(fromMarkdown(toMarkdown(parseContent(code))))).toContain('so')
   expect(quiet('`'.repeat(300_000))).toHaveLength(300_000)
+  const line = '<p>The council met on Monday and agreed on a plan for the harbour.</p>'
+  const dots = parseContent(`<p>${'.'.repeat(200_000)}so</p>${line}`)
+  expect(continueTeaser(parseContent(line), dots).rest).toEqual([])
   // An AI that gets stuck repeats itself until its answer is full.
   expect(toText(fromMarkdown(`${'- '.repeat(5000)}so`))).toMatch(/^- .* so$/)
   // A pattern once tried every way to cut the number into pieces, and the app stood still for minutes or for good.
