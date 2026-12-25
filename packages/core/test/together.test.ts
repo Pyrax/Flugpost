@@ -303,6 +303,38 @@ test('gives two articles with the same title and day two files', async () => {
   expect(names[1]).toMatch(/Morning briefing \((Alpha|Beta), \w{4}\)\.md$/)
 })
 
+test('gives each summary of a day a file of its own, once for all devices', async () => {
+  const { disk, files } = sharedFiles()
+  const laptop = await setup(pages(), { files, kind: 'desktop' })
+  await laptop.client.call('feeds.add', { url: feed })
+  await laptop.client.call('settings.update', { markdown: { folder: 'vault' } })
+  for (let count = 0; count < 3; count++) {
+    await laptop.client.call('summaries.create', { period: 'day' })
+    laptop.pass(1)
+  }
+  await laptop.engine.tick()
+  const names = [...disk.keys()]
+  expect(names).toEqual([
+    'vault/Summaries/2026-12-23 Wednesday 23 December.md',
+    expect.stringMatching(/23 December \(day, \w{4}\)\.md$/),
+    expect.stringMatching(/23 December \(day, \w{4}\)\.md$/),
+  ])
+
+  // A second device adds nothing, also to a folder from a version that did not name its summaries.
+  const data = await laptop.client.call('data.export', {})
+  const addSecond = async () => {
+    const { client, engine } = await setup({}, { files, kind: 'desktop' })
+    await client.call('data.import', { data })
+    await client.call('settings.update', { markdown: { folder: 'vault' } })
+    await engine.tick()
+    return [...disk.keys()]
+  }
+  expect(await addSecond()).toEqual(names)
+  for (const name of names.slice(1)) disk.delete(name)
+  for (const [name, text] of disk) disk.set(name, text.replace(/^flugpost: .+\n/m, ''))
+  expect(await addSecond()).toEqual(names.slice(0, 1))
+})
+
 test('sends bookmarks and alerts to a connection and tries again after a failure', async () => {
   const app = await setup(pages())
   const { client, engine, pages: web, requests, pass } = app

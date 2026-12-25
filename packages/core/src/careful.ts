@@ -46,12 +46,18 @@ export async function writeCarefully(
     const isOurs = there === '' || (there !== undefined && hashId(there) === known.hash)
     return isOurs && there !== content ? write(known.path) : false
   }
-  // Another device may have written this article into the same vault.
-  const mark = /^(source|kind): .+$/m.exec(content)?.[0]
+  // Another device may have written this article or summary into the same vault. Of a summary, a file from an older
+  // version only tells the kind.
+  const lineOf = (name: string, text: string) => new RegExp(`^${name}: .+$`, 'm').exec(text)?.[0]
+  const isSame = (there: string) => {
+    const kind = lineOf('flugpost', there) ? 'flugpost' : 'kind'
+    const mark = lineOf(source.kind === 'article' ? 'source' : kind, content)
+    return mark !== undefined && there.includes(mark)
+  }
   for (const place of [path, otherPath]) {
     const there = await disk.read(place)
     if (there === undefined || isCutOff(there, content)) return write(place)
-    if (mark && there.includes(mark)) {
+    if (isSame(there)) {
       await log.keep(source.id, place, there === content ? hashId(content) : '')
       return false
     }
