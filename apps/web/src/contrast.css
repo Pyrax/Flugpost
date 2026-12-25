@@ -25,7 +25,8 @@
   .icon-button[aria-pressed="true"],
   :is(.row, .tree-row, .filter, .nav > a, .tabs > a)[aria-current] {
     forced-color-adjust: none;
-    background: Highlight;
+    /* Airship draws a line below the open page, and its rule is more precise than this. */
+    background: Highlight !important;
     color: HighlightText;
   }
   .switch:checked::after {

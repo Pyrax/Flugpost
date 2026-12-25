@@ -123,6 +123,9 @@
     background: #b98f58;
   }
   /* The edge of the board is cut off, and photos are dark or bright. */
+  .ship-board canvas:focus-visible {
+    outline: none;
+  }
   .ship-board:has(canvas:focus-visible)::after {
     content: "";
     position: absolute;
