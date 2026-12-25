@@ -65,9 +65,10 @@ type Tab = 'yours' | 'discover' | 'statistics'
 export function Feeds({ tab = 'yours' }: { tab?: string }) {
   const now: Tab = tab === 'discover' || tab === 'statistics' ? tab : 'yours'
   const page = useRef<HTMLDivElement>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: they share one page, and each starts at its top
+  // Whoever goes back is brought to their old place after this.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the tabs share one page, and each starts at its top
   useLayoutEffect(() => {
-    if (!cameBack()) page.current?.scrollTo(0, 0)
+    page.current?.scrollTo(0, 0)
   }, [now])
   return (
     <div ref={page} className="page">
