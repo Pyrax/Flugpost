@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { pairPrefix } from '../src/accounts.ts'
 import { writeCarefully } from '../src/careful.ts'
+import { isWebPage } from '../src/online.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { fakePost, password } from './post.ts'
 import { rss, setup, start } from './setup.ts'
@@ -217,6 +218,12 @@ test('the page of a hotel takes the place of no feed and no article', async () =
   const now = await client.call('articles.list', {})
   expect(now.articles.map(({ title }) => title)).toContain('After the hotel')
   expect((await client.call('articles.loadFull', { id })).full).toBe(true)
+})
+
+test('a page is known by its beginning, however many comments are in front of it', () => {
+  const comments = '<!-- x -->\n'.repeat(30)
+  expect(isWebPage(`${comments}<!DOCTYPE html><title>Login</title>`)).toBe(true)
+  expect(isWebPage(`${comments}<rss version="2.0">`)).toBe(false)
 })
 
 test('a round that Android ends after the network leaves the feeds due', async () => {

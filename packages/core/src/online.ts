@@ -105,7 +105,9 @@ async function lookAt(http: Http, { url, fetch_url }: Witness): Promise<Sign> {
   }
 }
 
-export const isWebPage = (text: string) => /^\s*(<!--.*?-->\s*)*<(!doctype )?html/is.test(text)
+/** Each comment ends at its first end. Otherwise a page that begins with some dozens of them would take forever. */
+export const isWebPage = (text: string) =>
+  /^\s*(<!--((?!-->).)*-->\s*)*<(!doctype )?html/is.test(text)
 
 /**
  * After a round without a network, the feeds wait for some minutes, and so does what needs an AI or another service.
