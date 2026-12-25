@@ -16,7 +16,7 @@ import {
 } from '../mail/post.ts'
 import { newMailId } from '../mail/privacy.ts'
 import { domainOf, type MailServer, providerOf, serversOf } from '../mail/servers.ts'
-import { lookBack, looksAt, stillFits } from '../mail/visit.ts'
+import { atFirst, lookBack, looksAt, stillFits } from '../mail/visit.ts'
 import { folderName } from '../mail/words.ts'
 import { removals } from '../prune.ts'
 import { changeFeed, type FeedRow } from '../refresh.ts'
@@ -191,6 +191,8 @@ const look = command({
         sentAt,
       })),
       found: found.length,
+      /** So many of them become the first articles of the feed. */
+      atFirst,
     }
   },
 })

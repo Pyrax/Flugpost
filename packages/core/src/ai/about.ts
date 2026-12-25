@@ -185,9 +185,9 @@ With a finger, swiping an article to the right marks it as read, to the left boo
 
 Emails
 - ${mails[surroundings.host.kind]}
-- **Follow emails** (Feeds, three dots) or **Emails** under Discover connects a mailbox and makes a feed of chosen emails: any mix of a folder, senders and words in the subject. One mailbox can have many such feeds. Behind the three dots of the feed, **Edit** has **Choose other emails**.
+- **Follow emails** (Feeds, three dots) or **Emails** under Discover connects a mailbox and makes a feed of chosen emails: any mix of a folder, senders and words in the subject. It begins with the newest 50. One mailbox can have many feeds. Behind the three dots of the feed, **Edit** has **Choose other emails**.
 - Flugpost only reads. It changes and marks nothing in the mailbox.
-- Google, Apple, Yahoo and some others want an app password, and the window links to where it is made. Microsoft (Outlook.com, Hotmail), Proton and Tuta do not work yet.
+- Google, Apple, Yahoo and others want an app password, and the window links to where it is made. Microsoft (Outlook.com, Hotmail), Proton and Tuta do not work yet.
 - Emails are private: you, summaries, plugins and connected services get none until the person switches on **Allow AI and connected services** for that feed under **Edit**. Pictures from the web wait for **Show pictures**, because loading them tells the sender. Attachments and pictures inside an email are only named here.
 - Mailboxes, their feeds and their emails are never synced or exported. Each device connects them on its own.
 

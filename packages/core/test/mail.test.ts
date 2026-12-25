@@ -194,6 +194,10 @@ describe('a feed of emails', () => {
     ])
     expect(emails.map(({ subject }) => subject)).toEqual(['Second', 'First'])
     expect(found).toBe(2)
+    const many = await withFeed(Array.from({ length: 60 }, (_, index) => letter(`${index}`, index)))
+    const all = await many.client.call('mail.look', { mailbox: many.mailbox })
+    expect(all.found).toBe(60)
+    expect(await many.titles()).toHaveLength(all.atFirst)
   })
 
   test('asks once when a password no longer works, and goes on with the new one', async () => {

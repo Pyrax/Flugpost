@@ -282,7 +282,7 @@ function Choose({
         onAdd={form.addWords}
         onRemove={(gone) => form.change({ subject: choice.subject.filter((one) => one !== gone) })}
       />
-      <Preview form={form} />
+      <Preview form={form} isNew={!feed || form.isChanged} />
       {!feed && (
         <Field
           label={t('Name of the feed')}
@@ -412,8 +412,11 @@ function Senders({
 /** The newest emails that the feed would have. */
 function Preview({
   form: { found, error, isLooking, retry },
+  isNew,
 }: {
   form: Pick<ReturnType<typeof useMailChoice>, 'found' | 'error' | 'isLooking' | 'retry'>
+  /** The feed begins with these emails. */
+  isNew: boolean
 }) {
   if (error) return <Mistake retry={retry}>{messageOf(error)}</Mistake>
   return (
@@ -430,6 +433,11 @@ function Preview({
             ? t('No email fits yet. New ones appear as soon as they arrive.')
             : plural(found.found, '{n} email fits', '{n} emails fit')}
       </p>
+      {found && isNew && found.found > found.atFirst && (
+        <p className="text-muted text-sm">
+          {t('The feed begins with the newest {n}.', { n: found.atFirst })}
+        </p>
+      )}
       {found && found.emails.length > 0 && (
         <ul className={cx('grid gap-1.5 transition-opacity', isLooking && 'opacity-50')}>
           {found.emails.map(({ subject, from, sentAt }) => (

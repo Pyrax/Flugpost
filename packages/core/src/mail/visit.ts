@@ -14,7 +14,7 @@ import { decode, unpack } from './words.ts'
 /** So many of the newest emails are looked at when a feed begins. */
 export const looksAt = 500
 /** So many of those that fit become articles then, and at most so many later. */
-const atFirst = 50
+export const atFirst = 50
 const later = 200
 /** A phone that was off for months does not catch up with everything. */
 const mostNew = 3000
