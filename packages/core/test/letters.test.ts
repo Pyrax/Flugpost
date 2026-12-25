@@ -71,6 +71,16 @@ describe('reading emails', () => {
     expect(files).toEqual(['bill.pdf'])
   })
 
+  test('puts the name of a file together from its parts', () => {
+    const nameOf = (...facts: string[]) =>
+      contentsOf(readStructure(['APPLICATION', 'PDF', facts, null, null, 'BASE64', '1'])).files[0]
+    expect(nameOf('NAME*0*', "utf-8''100%25%20M%C3", 'NAME*1*', '%A4rz', 'NAME*2', '%20.pdf')).toBe(
+      '100% März%20.pdf',
+    )
+    expect(nameOf('NAME', 'Marz.pdf', 'NAME*', "iso-8859-1''M%E4rz.pdf")).toBe('März.pdf')
+    expect(nameOf('NAME*0', '=?utf-8?Q?M=C3=A4', 'NAME*1', 'rz?=.pdf')).toBe('März.pdf')
+  })
+
   test('names attached photos, but no picture of the design', () => {
     const photo = (name: string, way: string) =>
       `("IMAGE" "JPEG" ("NAME" "${name}") "<${name}@x>" NIL "BASE64" 5000 NIL ("${way}" ("FILENAME" "${name}")))`

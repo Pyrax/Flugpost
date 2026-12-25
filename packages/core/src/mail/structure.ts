@@ -1,5 +1,5 @@
-import type { Token } from './wire.ts'
-import { inLine, readHeader } from './words.ts'
+import { lettersOf, type Token } from './wire.ts'
+import { bytesOf, decode, inLine, readHeader } from './words.ts'
 
 /** A part of an email. Many emails say the same twice, as plain text and with a design, and carry files along. */
 export interface Part {
@@ -92,26 +92,34 @@ const nothing = {
 const isWay = (token: Token | undefined) =>
   typeof token === 'string' && /^(inline|attachment)$/i.test(token)
 
-/** ("CHARSET" "utf-8" "FORMAT" "flowed"). Long names of files come in parts: filename*0, filename*1. */
+/** ("CHARSET" "utf-8" "FORMAT" "flowed"). Long names of files come in parts: filename*0*, filename*1. */
 function pairsOf(token: Token | undefined): Map<string, string> {
   const pairs = new Map<string, string>()
+  const parts = new Map<string, string>()
   const list = listOf(token)
   for (let at = 0; at + 1 < list.length; at += 2) {
-    const [name = '', part] = readHeader(list[at]).toLowerCase().split('*')
-    const value = readHeader(list[at + 1])
-    pairs.set(name, `${pairs.get(name) ?? ''}${part === undefined ? value : unescaped(value)}`)
+    const [name = '', ...mark] = readHeader(list[at]).toLowerCase().split('*')
+    const value = list[at + 1]
+    if (mark.length === 0) {
+      pairs.set(name, readHeader(value))
+      continue
+    }
+    const text = value instanceof Uint8Array ? lettersOf(value) : String(value ?? '')
+    // Only where another star follows, %C3 stands for something else.
+    const part = mark.at(-1) ? text.replaceAll('%', '%25') : text
+    parts.set(name, `${parts.get(name) ?? ''}${part}`)
   }
+  for (const [name, text] of parts) pairs.set(name, unescaped(text))
   return pairs
 }
 
-/** utf-8''Rechnung%20M%C3%A4rz.pdf */
+/** utf-8''Rechnung%20M%C3%A4rz.pdf, put together from all parts, because a letter can begin in one and end in the next. */
 function unescaped(value: string): string {
-  const text = value.replace(/^[\w-]*'[\w-]*'/, '')
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
-  }
+  const [start, charset] = /^([\w-]*)'[\w-]*'/.exec(value) ?? ['']
+  const letters = value
+    .slice(start.length)
+    .replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(Number.parseInt(code, 16)))
+  return charset ? decode(bytesOf(letters), charset) : readHeader(letters)
 }
 
 export interface Contents {
