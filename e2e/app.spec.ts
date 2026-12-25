@@ -341,6 +341,11 @@ test.describe('with a finger', () => {
     await page.locator('.list a[href*="unread/"]').first().tap()
     await expect(title).toBeVisible()
     const first = await title.innerText()
+    // A menu leaves a place in the history, and the next article takes that of the page below it.
+    await page.locator('.reader-tools').getByRole('button', { name: 'More' }).tap()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
     await page.getByRole('button', { name: 'Next article' }).tap()
     await expect(title).not.toHaveText(first)
     await expect(assistant).toBeVisible()
@@ -353,6 +358,51 @@ test.describe('with a finger', () => {
     await page.goBack()
     await expect(title).toHaveCount(0)
     await expect(page).toHaveURL(/unread$/)
+  })
+
+  test('a podcast goes on when the whole article takes the place of its text', async ({ page }) => {
+    await page.goto('/#/home')
+    await page
+      .getByRole('link', { name: /Night trains return/ })
+      .first()
+      .tap()
+    await expect(page.locator('.reader-title')).toBeVisible()
+    const isGoingOn = await page.evaluate(async () => {
+      // Ten seconds of silence with 8,000 samples each.
+      const size = 80_000
+      const whole = (...numbers: number[]) => new Uint32Array(numbers)
+      const half = (...numbers: number[]) => new Uint16Array(numbers)
+      const format = [whole(16), half(1, 1), whole(8000, 8000), half(1, 8)]
+      const sound = [whole(size), new Uint8Array(size).fill(128)]
+      const file = ['RIFF', whole(36 + size), 'WAVEfmt ', ...format, 'data', ...sound]
+      const src = URL.createObjectURL(new Blob(file, { type: 'audio/wav' }))
+      const player = () => Object.assign(document.createElement('audio'), { src, controls: true })
+      const [first, second] = [player(), player()]
+      document.querySelector('.reader')?.append(first)
+      first.muted = true
+      first.currentTime = 4
+      await first.play()
+      first.replaceWith(second)
+      await new Promise((done) => setTimeout(done, 1000))
+      return !second.paused && second.currentTime >= 4
+    })
+    expect(isGoingOn).toBe(true)
+  })
+
+  test('the back button always shows another page', async ({ page }) => {
+    await page.goto('/#/bookmarks')
+    const feeds = page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Feeds' })
+    const tab = page.getByRole('group', { name: 'Feeds' }).getByText('Statistics')
+    for (let round = 0; round < 2; round++) {
+      await feeds.tap()
+      await expect(page).toHaveURL(/feeds$/)
+      await tab.tap()
+      await expect(page).toHaveURL(/feeds\/statistics$/)
+    }
+    await page.goBack()
+    await expect(page).toHaveURL(/bookmarks$/)
   })
 
   test('Home fits the screen again after the phone was turned', async ({ page }) => {

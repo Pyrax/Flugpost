@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import android.webkit.MimeTypeMap
@@ -31,6 +32,7 @@ class Phone(private val activity: Activity) : Plugin(activity) {
     /** A folder may lie in a cloud, so files never hold up the window. */
     private val files = Executors.newSingleThreadExecutor()
     private val kept = activity.getSharedPreferences("phone", Context.MODE_PRIVATE)
+    private var askedAt = 0L
 
     override fun load(webView: WebView) {
         Notes.prepare(activity)
@@ -97,19 +99,30 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         Notes.mayShow(activity) -> "yes"
         Notes.isAllowed(activity) || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "no"
         !kept.getBoolean(ASKED, false) -> "ask"
-        ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS) -> "ask"
+        mayExplain() -> "ask"
         else -> "no"
     }
 
     @Command
     fun askToNote(invoke: Invoke) {
         if (noteState() != "ask") return mayNote(invoke)
-        kept.edit().putBoolean(ASKED, true).apply()
+        askedAt = SystemClock.elapsedRealtime()
         requestPermissionForAlias("notes", invoke, "onNotes")
     }
 
+    /**
+     * Whoever closes the question with the back button has refused nothing, and Android would show it again. When Android
+     * refuses by itself, that takes no time.
+     */
     @PermissionCallback
-    fun onNotes(invoke: Invoke) = mayNote(invoke)
+    fun onNotes(invoke: Invoke) {
+        val isDecided = Notes.isAllowed(activity) || mayExplain() || SystemClock.elapsedRealtime() - askedAt < 500
+        if (isDecided) kept.edit().putBoolean(ASKED, true).apply()
+        mayNote(invoke)
+    }
+
+    private fun mayExplain() =
+        ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
 
     @Command
     fun noteSettings(invoke: Invoke) {

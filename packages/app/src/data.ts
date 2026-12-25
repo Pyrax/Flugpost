@@ -7,6 +7,7 @@ import type {
   Settings,
   Topic,
 } from '@flugpost/core'
+import { storageTrouble } from '@flugpost/core/db'
 import { type Fields, fieldsOf, isRecord } from '@flugpost/core/fields'
 import {
   type InfiniteData,
@@ -266,26 +267,34 @@ export function useRun() {
   }
 }
 
-/** What SQLite says about the file with everything in it, and what Linux says about notifications, in words that help. */
-const knownProblems: [RegExp, string][] = [
-  [/disk is full/, 'The disk is full. Free some space and try again.'],
-  [
-    /readonly database|unable to open database/,
-    'Flugpost may not write to the folder of its data.',
-  ],
-  [/DBus\.Error\.ServiceUnknown/, 'This desktop has no service that shows notifications.'],
-  [
-    /malformed|not a database/,
-    'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
-  ],
-]
+/** Nobody can reach the file on a phone, but its system can throw it away. */
+const damaged: Record<string, string> = {
+  android:
+    'Your data on this phone is damaged. To start again, clear the storage of Flugpost in the settings of Android. That deletes everything here, and only an export or another device that syncs can bring it back.',
+  iphone:
+    'Your data on this phone is damaged. To start again, delete the app and install it again. That deletes everything here, and only an export or another device that syncs can bring it back.',
+}
+
+/** What is wrong with the file that has everything in it, in words that help. */
+export function storageProblem(error: unknown): string | undefined {
+  const trouble = storageTrouble(error)
+  if (trouble === 'full') return t('The disk is full. Free some space and try again.')
+  if (trouble === 'closed') return t('Flugpost may not write to the folder of its data.')
+  if (trouble !== 'damaged') return undefined
+  return t(
+    damaged[document.documentElement.dataset.shell ?? ''] ??
+      'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
+  )
+}
 
 export function messageOf(error: unknown): string {
   // The commands of the app give a text alone.
   const text = error instanceof Error ? error.message : typeof error === 'string' && error
   if (!text) return t('Something went wrong. Try it again.')
-  const known = knownProblems.find(([words]) => words.test(text))
-  return known ? t(known[1]) : text
+  // What Linux says about notifications.
+  if (/DBus\.Error\.ServiceUnknown/.test(text))
+    return t('This desktop has no service that shows notifications.')
+  return storageProblem(error) ?? text
 }
 
 /** The rows of every list and of Home. */

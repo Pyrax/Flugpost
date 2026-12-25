@@ -8,7 +8,7 @@ import { toast } from '@flugpost/app/toast'
 import type { AiChoices, Feed, Folder } from '@flugpost/core'
 import { CheckCheck, Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { leavePage, navigate } from '../app/router.ts'
+import { leadTo, leavePage } from '../app/router.ts'
 import { Choices } from '../ui/Choices.tsx'
 import {
   Button,
@@ -106,7 +106,7 @@ export function FolderMenu({
         label: t('Show'),
         run: () => {
           wantedFolder.set(id)
-          navigate({ view: 'home' })
+          leadTo({ view: 'home' })
         },
       },
     })

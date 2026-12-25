@@ -48,6 +48,7 @@ import {
 import { prepare, prepareStart } from './prepare.ts'
 import {
   isList,
+  leadTo,
   navigate,
   type Route,
   readRoute,
@@ -236,7 +237,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   useAlerts()
   useTold()
   useUnseen()
-  useSyncStopped(route.view === 'settings', () => navigate({ view: 'settings', id: 'sync' }))
+  useSyncStopped(route.view === 'settings', () => leadTo({ view: 'settings', id: 'sync' }))
   useFolderSaving()
   useMoves((route, isReturn) => prepare(client, route, isReturn))
   useMoveSound(route)

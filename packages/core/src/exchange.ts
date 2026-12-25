@@ -35,10 +35,16 @@ export interface Round<Kind extends Place = Place> {
 
 type Result = Omit<Progress, 'at'>
 
-/** When a backup was restored during the round, bringIn has removed `told`, and it stays so. */
+/**
+ * When a backup was restored during the round, bringIn has removed `told`, and it stays so. On Android, the window may
+ * have slept in the middle of a round while the background did another one, which knows more.
+ */
 export async function keepProgress({ context, place, before }: Round, progress: Progress) {
-  const isRestored = before.told && !(await readProgress(context))?.told
+  const stored = await readProgress(context)
+  if (stored && stored.at !== before.at) return
+  const isRestored = before.told && !stored?.told
   await keep(context, place, stateKey, isRestored ? { ...progress, told: undefined } : progress)
+  before.at = progress.at
 }
 
 /**

@@ -73,7 +73,7 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
   if (!to) {
     // Somebody followed a link, so this entry is new. It may come from a message above the assistant, which would cover
     // the page.
-    closeLayers(({ staysWithLinks }) => !staysWithLinks)
+    closeLayers(isInTheWay)
     entry = { step: from.step + 1 }
     history.replaceState(entry, '')
     isReturn = false
@@ -94,9 +94,10 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
     top.close()
     closed = true
   }
-  // What was on top is closed already, so nobody would see that something happened.
-  if (from.page !== undefined && !closed && to.step === from.step - 1 && address === location.hash)
-    return history.back()
+  // What was on top is closed already, or two tabs of a page took the place of others. Nobody would see that something
+  // happened. But the first entry is where the app is left.
+  const isSame = !closed && to.step === from.step - 1 && address === location.hash
+  if (isSame && (from.page !== undefined || to.step > 0)) return history.back()
   update(hasMoved)
 }
 addEventListener('popstate', arrive)
@@ -149,9 +150,10 @@ export function navigate(route: Route, { replace = false } = {}): void {
   if (path === pathOf(current)) return
   // A menu or a question that was closed has left its entry above the page. That page is the one to replace, or the back
   // button would lead to a summary that was deleted.
-  if (replace && entry.page !== undefined && layers.length === 0) {
+  const { page } = entry
+  if (replace && page !== undefined && layers.every(({ step }) => step <= page)) {
     afterwards = () => navigate(route, { replace })
-    history.go(entry.page - entry.step)
+    history.go(page - entry.step)
     return
   }
   entry = { step: entry.step + (replace ? 0 : 1) }
@@ -186,6 +188,15 @@ export function closeLayers(
   const closing = layers.filter(isMeant)
   layers = layers.filter((layer) => !closing.includes(layer))
   for (const { close } of closing) close()
+}
+
+/** A link leads to a page, so nothing may lie on top of that. An assistant beside the page stays. */
+const isInTheWay = ({ staysWithLinks }: Layer) => !staysWithLinks
+
+/** For a button in a message, which shows above everything else. */
+export function leadTo(route: Route): void {
+  closeLayers(isInTheWay)
+  navigate(route)
 }
 
 /** The back button of Android. Says whether there was anything to go back to. */

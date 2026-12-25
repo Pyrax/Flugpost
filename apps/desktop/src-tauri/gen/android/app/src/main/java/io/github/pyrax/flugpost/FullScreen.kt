@@ -2,20 +2,33 @@ package io.github.pyrax.flugpost
 
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
 /**
- * Shows videos on the whole screen, which the client of Tauri refuses. The rest of that client asks for the camera, the
- * place and files, and the app needs none of it, see Phone.kt for files.
+ * Shows videos on the whole screen, which the client of Tauri refuses. That one still lets people choose the files that a
+ * plugin asks for. The app itself does it in Phone.kt, and it needs neither the camera nor the place.
  */
 class FullScreen(private val activity: MainActivity) : WebChromeClient() {
+    private var other: WebChromeClient? = null
     private var video: View? = null
     private var whenOver: CustomViewCallback? = null
+
+    fun replaceIn(web: WebView) {
+        if (web.webChromeClient === this) return
+        other = web.webChromeClient
+        web.webChromeClient = this
+    }
+
+    override fun onShowFileChooser(web: WebView, answer: ValueCallback<Array<Uri>>, wish: FileChooserParams): Boolean =
+        other?.onShowFileChooser(web, answer, wish) ?: false
 
     override fun onShowCustomView(view: View, callback: CustomViewCallback) {
         if (video != null) return callback.onCustomViewHidden()
