@@ -10,6 +10,7 @@ import '@fontsource/barlow-condensed/latin-ext-500.css'
 import '@fontsource/barlow-condensed/latin-ext-600.css'
 import './style.css'
 import { type HomeModel, places } from '@flugpost/app/home'
+import { t } from '@flugpost/app/language'
 import dayFar from '@flugpost/themes/pictures/airship/day-far.webp'
 import dayFarNarrow from '@flugpost/themes/pictures/airship/day-far-narrow.webp'
 import dayMiddle from '@flugpost/themes/pictures/airship/day-middle.webp'
@@ -62,7 +63,16 @@ const Scene = () => (
 )
 
 /** The airship with a photo on the billboard below it. The board stands at a slight angle, see style.css. */
-function Airship({ photo, className }: { photo: string | null; className: string }) {
+function Airship({
+  photo,
+  className,
+  opens,
+}: {
+  photo: string | null
+  className: string
+  /** Above an article, its photo can be opened large, see LargePicture.tsx. */
+  opens?: boolean
+}) {
   const night = mode.use() === 'dark'
   const board = useRef<HTMLCanvasElement>(null)
   const glow = useRef<HTMLCanvasElement>(null)
@@ -77,15 +87,26 @@ function Airship({ photo, className }: { photo: string | null; className: string
   const [large, small] = night ? [shipNight, shipNightSmall] : [shipDay, shipDaySmall]
   return (
     // The frame goes with the page, and the ship in it floats.
-    <div className={`deep ${className}`} aria-hidden="true">
+    <div className={`deep ${className}`} aria-hidden={!opens}>
       <div className="ship">
         <div className="ship-board ship-glow">
           <canvas ref={glow} width="24" height="17" />
         </div>
         <img src={innerWidth * devicePixelRatio > 1100 ? large : small} alt="" />
         <div className="ship-board">
-          <span className="ship-name">Flugpost</span>
-          <canvas ref={board} width={width} height={height} />
+          <span className="ship-name" aria-hidden="true">
+            Flugpost
+          </span>
+          <canvas
+            ref={board}
+            width={width}
+            height={height}
+            {...(opens && {
+              role: 'button',
+              tabIndex: 0,
+              'aria-label': t('Show the picture large'),
+            })}
+          />
         </div>
       </div>
     </div>
@@ -125,7 +146,7 @@ function Home({ home }: { home: HomeModel }) {
 const Hero: ThemeModule['Hero'] = ({ article }) => (
   <div className="airship-hero">
     <Scene />
-    <Airship photo={article.imageUrl} className="airship-near" />
+    <Airship photo={article.imageUrl} className="airship-near" opens />
   </div>
 )
 

@@ -70,10 +70,11 @@ export function LargePicture({ photo }: { photo: string | null }) {
       image.ariaLabel = [t('Show the picture large'), found.words].filter(Boolean).join(': ')
     }
     const onKey = (event: KeyboardEvent) => {
-      if (!/^( |Enter)$/.test(event.key) || !(event.target instanceof HTMLImageElement)) return
+      const picture = event.target as HTMLElement
+      if (!/^( |Enter)$/.test(event.key) || !picture.matches('img, canvas')) return
       // Otherwise the same key would press the button that closes the picture.
       event.preventDefault()
-      event.target.click()
+      picture.click()
     }
     for (const image of document.querySelectorAll('.reader-body img')) offer(image)
     const listeners = new AbortController()
