@@ -137,6 +137,7 @@ const wrappers = new Set([
   'details',
   'summary',
 ])
+const cells = new Set(['tr', 'td', 'th'])
 const dropped = new Set([
   'script',
   'style',
@@ -214,8 +215,10 @@ export function parseContent(
       }
       places.meet(attributes)
       const tag = rename.get(name) ?? (known.has(name) ? (name as Tag) : undefined)
-      if (!tag) {
-        if (wrappers.has(name)) top().children.push('\n\n')
+      // Readability takes the text of old websites out of the table that holds the whole page, but not out of its cell.
+      const isLoose = cells.has(name) && !stack.some((element) => element.tag === 'table')
+      if (!tag || isLoose) {
+        if (wrappers.has(name) || isLoose) top().children.push('\n\n')
         if (name === 'source') addFile(top(), attributes.src)
         stack.push(top())
         return
@@ -379,21 +382,27 @@ function paragraphs(nodes: Node[]): Node[] {
       }
     } else if (node.tag === 'br' && isBreak(nodes.slice(index + 1, index + 3))) {
       flush()
-    } else if (
-      blocks.has(node.tag) ||
-      (node.tag === 'img' &&
-        !isIcon(node) &&
-        inline.every((n) => typeof n === 'string' && !n.trim()))
-    ) {
+    } else if (blocks.has(node.tag) || (isPhoto(node) && trim(inline).length === 0)) {
       flush()
-      const block = clean(node)
-      if (block) result.push(block)
+      result.push(...blocksOf(node))
     } else {
       inline.push(node)
     }
   }
   flush()
   return result
+}
+
+const isPhoto = (node: Element) => node.tag === 'img' && !isIcon(node)
+
+/** Old websites have several paragraphs within one, which would then stand without a space between them. */
+const isOnlyAround = ({ tag, children }: Element) =>
+  tag === 'p' && children.some((node) => typeof node === 'object' && node.tag === 'p')
+
+function blocksOf(node: Element): Node[] {
+  if (isOnlyAround(node)) return paragraphs(node.children)
+  const block = clean(node)
+  return block ? [block] : []
 }
 
 /** Two line breaks make a paragraph, also with spaces between them. */

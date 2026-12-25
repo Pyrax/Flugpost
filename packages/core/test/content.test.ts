@@ -420,6 +420,22 @@ test('leaves out what blogs put around headings and code, and finds captions', (
   expect(read(`<p>One</p>${share}<p>Two</p>`)).toBe('<p>One</p><p>Two</p>')
 })
 
+test('reads paragraphs out of the cells and paragraphs that websites put around them', () => {
+  const read = (html: string) => toHtml(parseContent(html))
+  expect(read('<tr><td><p>One</p><p>Two</p></td></tr>')).toBe('<p>One</p><p>Two</p>')
+  expect(read('<p><span>December<p>One</p><p>Two</p></span></p>')).toBe(
+    '<p>December</p><p>One</p><p>Two</p>',
+  )
+  const words = 'The old page of a man who writes about work and life. '.repeat(20)
+  const page = `<html><body><table><tr><td><font>December<br><br>${words}<br><br>${words}</font></td></tr></table></body></html>`
+  const { html = '' } = extractArticle(page, 'https://a.example/') ?? {}
+  expect(parseContent(html).map((node) => typeof node !== 'string' && node.tag)).toEqual([
+    'p',
+    'p',
+    'p',
+  ])
+})
+
 test('begins a teaser with the article, and not with what programs write around it', () => {
   const teaserOf = (text: string, title = 'One') =>
     parseFeed(
