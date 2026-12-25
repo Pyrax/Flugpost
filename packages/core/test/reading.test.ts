@@ -176,6 +176,27 @@ test('mutes, bookmarks and alerts, with a daily maximum', async () => {
   expect((await client.call('articles.list', { view: 'alerts' })).articles).toHaveLength(2)
 })
 
+test('nobody is told about what a filter hides, unless another one bookmarks it', async () => {
+  const { client, pages: web, pass } = await setup({ [alpha]: rss('Alpha', [{ title: 'Start' }]) })
+  await client.call('feeds.add', { url: alpha })
+  const rule = (kind: 'alert' | 'mute' | 'save', ...terms: string[]) =>
+    client.call('rules.save', { kind, name: kind, spec: { terms, maxPerDay: 1 } })
+  await rule('alert', 'zeppelin')
+  await rule('mute', 'horoscope', 'crossword')
+  await rule('save', 'crossword')
+  const titlesOf = async () => (await client.call('notices.list', {})).map(({ title }) => title)
+
+  web[alpha] = rss('Alpha', [{ title: 'Your zeppelin horoscope' }, { title: 'A zeppelin lands' }])
+  pass(60)
+  await client.call('feeds.refresh', {})
+  expect(await titlesOf()).toEqual(['A zeppelin lands'])
+
+  web[alpha] = rss('Alpha', [{ title: 'A zeppelin crossword' }])
+  pass(60)
+  await client.call('feeds.refresh', {})
+  expect(await titlesOf()).toContain('A zeppelin crossword')
+})
+
 test('an article in two feeds of one outlet is shown once, however short its title is', async () => {
   const items = ['Endspiel!', '北京大学宣布新的研究计划'].map((title) => ({ title }))
   const { client } = await setup({ [alpha]: rss('Top', items), [beta]: rss('Sports', items) })

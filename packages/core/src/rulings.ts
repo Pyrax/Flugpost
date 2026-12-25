@@ -47,6 +47,9 @@ export const rulesFor = (db: Db, feedId: string, userId?: string) =>
     userId ? [feedId, userId] : [feedId],
   )
 
+/** Nobody is told about what is hidden, and a bookmark is never hidden. So alerts come last. */
+const order = ['mute', 'save', 'alert']
+
 /** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed, except about their `past`. */
 export async function ruleStatements(
   db: Db,
@@ -57,7 +60,8 @@ export async function ruleStatements(
   past = new Map<string, Set<string>>(),
 ): Promise<Statement[]> {
   const statements: Statement[] = []
-  for (const rule of rules) {
+  const hidden = new Set<string>()
+  for (const rule of rules.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
     // A damaged rule of one person must not stop the feed for everyone.
     const spec = readSpec(rule.spec)
     if (!spec) continue
@@ -65,17 +69,38 @@ export async function ruleStatements(
     const meant = old?.size ? fresh.filter(({ id }) => !old.has(id)) : fresh
     const hits = await hitsOf(spec, feed, rule, meant)
     if (hits.length === 0) continue
-    if (rule.kind === 'mute') statements.push(...hits.map((hit) => hiding(rule, hit)))
+    const keyOf = ({ id }: Fresh) => `${rule.user_id} ${id}`
+    if (rule.kind === 'mute') {
+      statements.push(...hits.map((hit) => hiding(rule, hit)))
+      for (const hit of hits) hidden.add(keyOf(hit))
+    }
     // The first visit brings old articles. Those are not news.
     else if (!feed.fetched_at) continue
-    else if (rule.kind === 'save') statements.push(...hits.map((hit) => bookmark(rule, hit, now)))
-    else if (!isMail(feed.id) || rule.outside)
-      statements.push(...(await alerts(db, rule, spec, hits, now)))
-    // No AI may be asked about a private email. So the words decide alone, and without any, nothing does.
-    else if (!spec.question || spec.terms.length > 0)
-      statements.push(...(await alerts(db, rule, { ...spec, question: undefined }, hits, now)))
+    else if (rule.kind === 'save') {
+      statements.push(...hits.map((hit) => bookmark(rule, hit, now)))
+      for (const hit of hits) hidden.delete(keyOf(hit))
+    } else {
+      const wanted = askable(feed, rule, spec)
+      const shown = hits.filter((hit) => !hidden.has(keyOf(hit)))
+      if (wanted) statements.push(...(await alerts(db, rule, wanted, shown, now)))
+    }
   }
   return statements
+}
+
+/** No AI may be asked about a private email. So the words decide alone, and without any, nothing does. */
+const askable = (feed: Feed, rule: Rule, spec: RuleSpec): RuleSpec | false =>
+  !isMail(feed.id) || rule.outside || !spec.question
+    ? spec
+    : spec.terms.length > 0 && { ...spec, question: undefined }
+
+/** Without those that were hidden before, such as when a teaser or a title by an AI came later. */
+async function notMuted(db: Db, rule: Rule, hits: Fresh[]): Promise<Fresh[]> {
+  const muted = await db.all<{ id: string }>(
+    'SELECT article_id AS id FROM marks WHERE user_id = ? AND muted = 1 AND article_id IN (SELECT value FROM json_each(?))',
+    [rule.user_id, JSON.stringify(hits.map(({ id }) => id))],
+  )
+  return hits.filter(({ id }) => !muted.some((one) => one.id === id))
 }
 
 async function hitsOf(
@@ -130,9 +155,10 @@ async function alerts(
   db: Db,
   rule: Rule,
   spec: RuleSpec,
-  hits: Fresh[],
+  all: Fresh[],
   now: number,
 ): Promise<Statement[]> {
+  const hits = await notMuted(db, rule, all)
   let left = await alertsLeft(db, rule.user_id, rule.id, spec, now)
   // One story is one alert, however many outlets report on it.
   const told = await toldStories(db, rule, hits)
