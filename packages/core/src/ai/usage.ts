@@ -1,6 +1,7 @@
-import { type System, UserError } from '../context.ts'
+import type { System } from '../context.ts'
 import { first, type Statement } from '../db.ts'
 import { readSettings } from '../settings.ts'
+import { inSettings } from './answer.ts'
 import { type Model, readShared } from './connections.ts'
 import { isSmall } from './device.ts'
 
@@ -67,15 +68,13 @@ async function limitReached(
 export const hasBudget = async (system: System, userId: string, target: Model) =>
   !(await limitReached(system, userId, target))
 
-/** The apps know by the 402 that the settings of AI help. */
 export async function needBudget(system: System, userId: string, target: Model): Promise<void> {
   const limit = await limitReached(system, userId, target)
   if (limit === 'own')
-    throw new UserError('The monthly AI limit is reached. You can raise it in the settings.', 402)
+    throw inSettings('The monthly AI limit is reached. You can raise it in the settings.')
   if (limit === 'shared')
-    throw new UserError(
+    throw inSettings(
       'Your monthly share of the AI on this server is used up. You can connect an AI of your own.',
-      402,
     )
 }
 

@@ -188,6 +188,8 @@ form[aria-busy] [type="submit"] {
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) + 4px);
   box-shadow: 0 30px 90px rgb(0 0 0 / 0.45);
+  /* Above the keyboard of a phone, what follows a field is in sight as well. */
+  scroll-padding-block: 4rem;
 }
 .dialog-wide {
   width: min(52rem, calc(100vw - 24px));
@@ -207,6 +209,10 @@ form[aria-busy] [type="submit"] {
   gap: 1.1rem;
   /* With very large letters on a small phone, the words need the room more. */
   padding: 1.1rem min(1.5rem, 7.5vw) 1.5rem;
+}
+/* A long name or address breaks before the window has to scroll to the side. */
+.dialog-body > form {
+  grid-template-columns: minmax(0, 1fr);
 }
 /* Its first line has the height of the cross beside it. */
 .dialog-body > header > .head {

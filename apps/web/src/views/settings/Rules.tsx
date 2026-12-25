@@ -26,7 +26,7 @@ import {
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
 import { once } from '../../ui/once.ts'
-import { Section } from './parts.tsx'
+import { inSight, Section } from './parts.tsx'
 
 /** Opens when someone starts a rule from an article. */
 export function RuleAboutArticle() {
@@ -141,7 +141,9 @@ function EditRule({
           placeholder={t('For example {words}', { words: t(ruleKinds[kind].example) })}
           hint={
             form.problem ? (
-              <span className="text-alert">{form.problem}</span>
+              <span ref={inSight} role="alert" className="text-alert">
+                {form.problem}
+              </span>
             ) : (
               <>
                 {form.found || t('Separate several with commas. A word also finds its plural.')}

@@ -263,7 +263,7 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
 /** Explains a field or a switch, and is read aloud with it. */
 const Hint = ({ id, children }: { id: string; children: ReactNode }) =>
   children && (
-    <div id={`${id}-hint`} className="hint wrap-anywhere">
+    <div id={`${id}-hint`} className="hint wrap-anywhere [&_a]:relative [&_a]:z-1">
       {children}
     </div>
   )
@@ -284,9 +284,12 @@ export function Switch({
 }) {
   const id = useId()
   return (
-    <div className="setting">
+    <div className="setting relative">
       <div className="max-w-full flex-1">
-        <label htmlFor={id}>{label}</label>
+        {/* It reaches over the whole row, below the switch and links. A tap anywhere is meant for the switch. */}
+        <label htmlFor={id} className="after:absolute after:inset-0">
+          {label}
+        </label>
         <Hint id={id}>{hint}</Hint>
       </div>
       <input
@@ -462,19 +465,21 @@ function useOnLeave(finish: () => void) {
   useEffect(() => () => latest.current(), [])
 }
 
-/** Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. */
-export function useDraft(value: string, save: (value: string) => void) {
+/**
+ * Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. When `save` answers
+ * with false, the text stays in the field, and leaving it once more tries again.
+ */
+export function useDraft(value: string, save: (value: string) => unknown) {
   const [draft, setDraft] = useState<string>()
-  const finish = () => {
-    if (draft !== undefined && draft !== value) save(draft)
-  }
+  const finish = () => (draft !== undefined && draft !== value ? save(draft) : undefined)
   useOnLeave(finish)
   return {
     value: draft ?? value,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
-    onBlur: () => {
-      finish()
+    onBlur: async () => {
+      const saving = finish()
       setDraft(undefined)
+      if ((await saving) === false) setDraft((now) => now ?? draft)
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
       if (event.key === 'Enter' && event.currentTarget instanceof HTMLInputElement)

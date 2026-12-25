@@ -21,7 +21,14 @@ export async function listModels(
     if (provider.id === 'ollama') return await listOllama(context, target)
     if (provider.kind === 'anthropic') return await listClaude(context, target)
     const own = provider.id === 'lm-studio' && (await listLmStudio(context, target))
-    return own || (await listOpenAi(context, target))
+    if (own) return own
+    const { model } = connection
+    const list = await listOpenAi(context, target).catch((error) => {
+      // Whoever typed a model knows that this service does not list them.
+      if (model) return []
+      throw error
+    })
+    return list.length > 0 || !model ? list : [model]
   } catch (error) {
     if (error instanceof UserError) throw error
     const { status, apiMessage } = error as { status?: number; apiMessage?: string | null }
@@ -153,12 +160,16 @@ function unreachable({ id, name, privacy, baseUrl }: Provider, host: Host['kind'
   return `${name} could not be reached.${isServer ? '' : ' Check your connection.'}`
 }
 
+export const noList =
+  'The service does not say which models it has. Check the address, or enter the name of a model.'
+
 /** Why a service did not list its models. It did answer, so nobody has to check their connection. */
 function refusal({ id, name }: Provider, status: number, detail = ''): UserError {
   if (id === 'cloudflare' && [400, 401, 403, 404].includes(status))
     return new UserError(
       'Cloudflare did not accept this key for this account ID. Copy both again, and give the key the right to use Workers AI.',
     )
+  if (id === 'custom' && (status === 404 || status === 405)) return new UserError(noList)
   if (id === 'ollama' && status === 403)
     return new UserError(
       'Ollama does not answer under this name. Start it with OLLAMA_HOST=0.0.0.0, or let the proxy send localhost:11434 as the host.',
