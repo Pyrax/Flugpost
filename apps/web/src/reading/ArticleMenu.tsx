@@ -25,14 +25,17 @@ export const held = store<Held | undefined>(undefined)
 const holdTime = 450
 const steady = 10
 
-/** What an icon means. A mouse sees it beside the icon, and a finger that holds it sees it as a message. */
+/**
+ * What an icon means. A mouse sees it beside the icon, and a finger that holds it sees it as a message. For a screen
+ * reader it may have another name, such as "Bookmarked" for the one that removes the bookmark.
+ */
 function nameAt(target: EventTarget | null): string | undefined {
   const button = target instanceof Element ? target.closest('button') : null
   const hasWords = [...(button?.childNodes ?? [])].some(
     (part) => part.textContent?.trim() && !(part instanceof Element && !part.checkVisibility()),
   )
   if (!button || hasWords) return undefined
-  return (button.ariaLabel ?? button.title.replace(/ \(.\)$/, '')) || undefined
+  return button.title.replace(/ \((?:Shift\+)?.\)$/, '') || button.ariaLabel || undefined
 }
 
 function useHold(): void {
