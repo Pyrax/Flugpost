@@ -186,6 +186,7 @@ for (const [theme, mode] of [
   const name = `${theme.split(' ')[0].toLowerCase()}-${mode.toLowerCase()}`
   await step(`${theme}, ${mode}: into an article and back`, async () => {
     await go('#/settings/appearance')
+    await placeOf('.theme-card', theme)
     await ask(
       (theme, mode) => {
         const all = [...document.querySelectorAll('label, button')]

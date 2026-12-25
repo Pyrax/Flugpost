@@ -37,6 +37,14 @@ const turn = async (way, wait = 2500) => {
 const size = () => ask(() => [innerWidth, innerHeight])
 const choose = async (theme, mode) => {
   await go('#/settings/appearance')
+  // The cards of the themes come a moment after the rest of the page.
+  await until(
+    (theme) =>
+      [...document.querySelectorAll('label, button')].some((element) =>
+        element.textContent.trim().startsWith(theme),
+      ),
+    theme,
+  )
   await ask(
     (theme, mode) => {
       const all = [...document.querySelectorAll('label, button')]
