@@ -82,7 +82,13 @@ async function startEngine(): Promise<Client> {
       await work(isShort)
     })
   const onTick = () => void (isAsleep() || work())
-  await listen('tick', onTick)
+  // While a podcast goes on out of sight, Android keeps the clock but not the page. Then all missed minutes come at once.
+  let lastTick = 0
+  await listen('tick', () => {
+    if (Math.abs(Date.now() - lastTick) < 30_000) return
+    lastTick = Date.now()
+    onTick()
+  })
   // A new connection may need a moment, and nobody should wait a minute for the news after a tunnel.
   addEventListener('online', () => setTimeout(onTick, 1000))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
