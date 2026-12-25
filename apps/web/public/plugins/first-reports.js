@@ -45,7 +45,7 @@ async function show(days) {
     <h1>Who was first</h1>
     <div class="muted">${
       stories.size > 0
-        ? `${stories.size} stories that more than one of your feeds reported`
+        ? `${stories.size} ${stories.size === 1 ? 'story' : 'stories'} that more than one of your feeds reported`
         : 'No story was reported by more than one of your feeds in this time.'
     }</div>
     <nav>${[1, 7, 30].map(

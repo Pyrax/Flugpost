@@ -46,7 +46,7 @@ async function show(minutes) {
   const total = plan.reduce((sum, article) => sum + minutesOf(article), 0)
   const main = flugpost.show(html`
     <h1>Reading plan</h1>
-    <div class="muted">${plan.length > 0 ? `${plan.length} articles, about ${total} minutes` : 'How much time do you have?'}</div>
+    <div class="muted">${plan.length > 0 ? `${plan.length} ${plan.length === 1 ? 'article' : 'articles'}, about ${total} min` : 'How much time do you have?'}</div>
     <nav>${[5, 10, 20, 45].map(
       (option) =>
         html`<button data-minutes="${option}" aria-pressed="${option === minutes}">${option} minutes</button>`,
