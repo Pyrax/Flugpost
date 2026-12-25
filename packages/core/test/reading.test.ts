@@ -51,9 +51,14 @@ test('subscribes, merges the same story, searches and marks as read', async () =
   expect((await client.call('feeds.list', {})).unread).toBe(0)
   await client.call('articles.mark', { ids, read: false })
   expect((await client.call('home.get', {})).unread).toBe(3)
+  const [id = ''] = ids
+  await client.call('articles.note', { id, text: 'Later' })
+  await client.call('articles.note', { id, text: ' ' })
   expect(marks).toStrictEqual([
     { ids, read: true },
     { ids, read: false },
+    { ids: [id], note: true },
+    { ids: [id], note: false },
   ])
 })
 

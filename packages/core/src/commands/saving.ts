@@ -9,7 +9,7 @@ const note = command({
     'Write a note on an article, as Markdown. Notes are saved with the article. An empty text removes the note.',
   effect: 'write',
   input: z.object({ id: z.string(), text: z.string().max(20_000) }),
-  async run({ db, userId, now, changed }, { id, text }) {
+  async run({ db, userId, now, emit }, { id, text }) {
     await assertKnown({ db, userId }, id)
     const time = now()
     await db.run(
@@ -18,7 +18,8 @@ const note = command({
         muted = CASE WHEN excluded.note IS NULL THEN muted ELSE 0 END, note_changed_at = excluded.note_changed_at`,
       [userId, id, text.trim() || null, time, time],
     )
-    changed('articles')
+    const marks = { ids: [id], note: Boolean(text.trim()) }
+    emit({ type: 'changed', topics: ['articles'], userId, marks })
   },
 })
 

@@ -332,13 +332,21 @@ function Note({ article }: { article: Article }) {
       box.current?.scrollIntoView({ block: 'center', behavior: isGrowing ? 'instant' : smooth() })
     }
   }, [open])
+  const write = async (text: string) => {
+    if ((await run('articles.note', { id: article.id, text })) === false) return false
+    // Without a connection, a server tells nothing about it yet.
+    patchArticles([article.id], { note: Boolean(text.trim()) })
+    return true
+  }
   const keep = async () => {
     if (text === saved || text.trim() === article.noteText.trim()) return
-    if ((await run('articles.note', { id: article.id, text })) === false) return
+    const before = article.noteText
+    if (!(await write(text))) return
     setSaved(text)
-    patchArticles([article.id], { note: Boolean(text.trim()) })
-    play('save')
-    toast(t('Note saved'))
+    const isGone = !text.trim()
+    play(isGone ? 'done' : 'save')
+    if (isGone) toast(t('Note removed'), { undo: () => void write(before) })
+    else toast(t('Note saved'))
   }
   const latest = useRef(keep)
   latest.current = keep
