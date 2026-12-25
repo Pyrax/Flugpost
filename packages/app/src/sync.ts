@@ -39,7 +39,7 @@ export function aboutSync({ can }: SyncState): string {
     ),
     t('Choose the same storage and account on every device.'),
     ...(names.length > 0
-      ? [t('In {names}, Flugpost sees only its own folder.', { names: names.join(', ') })]
+      ? [t('Flugpost sees only its own folder in {names}.', { names: names.join(', ') })]
       : []),
   ].join(' ')
 }
