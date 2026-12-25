@@ -136,11 +136,14 @@ async function alerts(
   let left = await alertsLeft(db, rule.user_id, rule.id, spec, now)
   // One story is one alert, however many outlets report on it.
   const told = await toldStories(db, rule, hits)
+  // What was read on another device already is only listed under Alerts.
+  const read = await readBy(db, rule.user_id, hits)
   const statements: Statement[] = []
   for (const hit of hits) {
     if (told.has(hit.storyId)) continue
     told.add(hit.storyId)
-    const status = spec.question ? 'asking' : left-- > 0 ? 'new' : 'held'
+    const fresh = read.has(hit.id) ? 'seen' : 'new'
+    const status = spec.question ? 'asking' : left-- > 0 ? fresh : 'held'
     statements.push(
       noticeStatement({
         userId: rule.user_id,
@@ -155,6 +158,15 @@ async function alerts(
     )
   }
   return statements
+}
+
+async function readBy(db: Db, userId: string, hits: Fresh[]): Promise<Set<string>> {
+  const rows = await db.all<{ id: string }>(
+    `SELECT article_id AS id FROM marks WHERE user_id = ? AND read = 1
+      AND article_id IN (SELECT value FROM json_each(?))`,
+    [userId, JSON.stringify(hits.map(({ id }) => id))],
+  )
+  return new Set(rows.map(({ id }) => id))
 }
 
 /** Stories a rule has reported already. */

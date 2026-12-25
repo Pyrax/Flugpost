@@ -326,12 +326,20 @@ test('what is added to an older AI text reaches the others at once', async () =>
   await writeAbout(server, id, 5)
   pass(day)
   for (const one of [laptop, phone]) await sync(one)
-  await phone.engine.system.db.run(`UPDATE ai_texts SET content = 'Shorter', created_at = ?`, [
-    phone.engine.system.now(),
-  ])
+  const write = (title: string, content: string) =>
+    phone.engine.system.db.run(
+      `UPDATE ai_texts SET title = ?, content = ?, content_model = 'm', content_prompt = 'p', created_at = ?`,
+      [title, content, phone.engine.system.now()],
+    )
+  await write('Better', 'Shorter')
   for (const one of [phone, laptop]) await sync(one)
-  const texts = await laptop.engine.system.db.all('SELECT content FROM ai_texts')
-  expect(texts).toEqual([{ content: 'Shorter' }])
+  const texts = () => laptop.engine.system.db.all('SELECT title, content FROM ai_texts')
+  expect(await texts()).toMatchObject([{ content: 'Shorter' }])
+  // Whoever asks for another version later wants to see that one everywhere.
+  pass(5)
+  await write('Neu', 'Translated')
+  for (const one of [phone, laptop, phone]) await sync(one)
+  expect(await texts()).toEqual([{ title: 'Neu', content: 'Translated' }])
 })
 
 test('puts no more into one value than Cloudflare takes, however much someone has read', async () => {

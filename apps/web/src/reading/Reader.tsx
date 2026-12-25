@@ -310,11 +310,17 @@ function Note({ article }: { article: Article }) {
   const run = useRun()
   const open = noteEditor.use() === article.id
   const [draft, setDraft] = useState<string>()
+  /** What was saved last, until the article has something newer. */
+  const [saved, setSaved] = useState<string>()
   const [known, setKnown] = useState(article.noteText)
   if (known !== article.noteText) {
+    const isThere = draft?.trim() === article.noteText.trim()
     setKnown(article.noteText)
-    // The article has the draft now, or something newer. Until then, without a connection, it is only here.
-    if (!open) setDraft(undefined)
+    setSaved(isThere ? draft : undefined)
+    // The article has the draft now, or something newer. Until then, without a connection, it is only here. In an open
+    // field, only what was typed since then stays, or it would later take the place of what another device wrote. The
+    // same text stays as well, because the cursor may be in the middle of it.
+    if (!open || (draft === saved && !isThere)) setDraft(undefined)
   }
   const text = draft ?? article.noteText
   const box = useRef<HTMLTextAreaElement>(null)
@@ -333,8 +339,9 @@ function Note({ article }: { article: Article }) {
     }
   }, [open])
   const keep = async () => {
-    if (text.trim() === article.noteText.trim()) return
+    if (text === saved || text.trim() === article.noteText.trim()) return
     if ((await run('articles.note', { id: article.id, text })) === false) return
+    setSaved(text)
     patchArticles([article.id], { note: Boolean(text.trim()) })
     play('save')
     toast(t('Note saved'))
