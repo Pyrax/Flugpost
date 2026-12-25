@@ -179,6 +179,31 @@ test('shows the original again, and lets a feed go that the assistant has brough
   expect(await state(client)).toEqual(without)
 })
 
+test('undoes a rewritten article also when an AI had read its title before and left it as it was', async () => {
+  const { client, engine, change } = await withAssistant()
+  await engine.tick()
+  const before = await state(client)
+  // The AI has read all of them and written one title.
+  const titles = before.articles.map(([, title]) => title)
+  expect(titles.filter((title) => title === 'New')).toHaveLength(1)
+  const [id] = before.articles.find(([, title]) => title !== 'New') ?? []
+  const { chatId, all } = await change(['articles.rewrite', { id, style: 'shorten' }])
+  expect((await client.call('articles.get', { id: `${id}` })).change?.hidden).toBe(false)
+  expect(await client.call('chat.undo', { chatId, steps: all })).toEqual({ isWhole: true })
+  expect((await client.call('articles.get', { id: `${id}` })).change?.hidden).toBe(true)
+  expect(await state(client)).toEqual(before)
+})
+
+test('an article that is gone by now holds up nothing', async () => {
+  const { client, engine, ids, change } = await withAssistant()
+  const [one = '', two = ''] = [ids['Beta One'], ids['Beta Two']]
+  const { chatId, all } = await change(['articles.mark', { ids: [one, two], bookmarked: false }])
+  await engine.system.db.run('DELETE FROM articles WHERE id = ?', [one])
+  expect(await client.call('chat.undo', { chatId, steps: all })).toEqual({ isWhole: false })
+  const { articles } = await client.call('articles.list', { view: 'bookmarks' })
+  expect(articles.map(({ id }) => id)).toEqual([two])
+})
+
 test('leaves what has changed again since then, and says so', async () => {
   const { client, ids, change, stepsOf, pass, bodies } = await withAssistant()
   const { Alpha, Beta, Gamma } = ids
@@ -296,7 +321,11 @@ test('offers no way back where there is none, and only to the person whose chat 
   expect(nothing.steps.map(({ undo }) => undo)).toEqual([undefined, undefined])
 
   const { chatId, all } = await change(['settings.update', { mode: 'dark' }])
-  await engine.client('ada', 'member').call('chat.undo', { chatId, steps: all })
+  const other = engine.client('ada', 'member').call('chat.undo', { chatId, steps: all })
+  await expect(other).rejects.toThrow('This chat no longer exists.')
+  // Such as in another window.
+  await client.call('chat.remove', { id: chatId })
+  await expect(client.call('chat.undo', { chatId, steps: all })).rejects.toThrow('no longer exists')
   expect((await client.call('settings.get', {})).mode).toBe('dark')
   expect(describeCommands().map(({ name }) => name)).not.toContain('chat.undo')
 })

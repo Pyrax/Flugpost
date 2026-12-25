@@ -59,6 +59,7 @@ export interface Chat {
 }
 
 const maxSteps = 10
+const noChat = 'This chat no longer exists.'
 /** The answer a model gets for a command that the person did not allow. */
 const saidNo = 'The person said no.'
 /** Everything of one answer is asked together, so one mistake holds the rest back as well. */
@@ -274,7 +275,7 @@ export async function send(
       chatId,
       userId,
     ])
-    if (!chat) throw new UserError('This chat no longer exists.', 404)
+    if (!chat) throw new UserError(noChat, 404)
   } else {
     await db.run(
       'INSERT INTO chats (id, user_id, title, article_id, updated_at) VALUES (?, ?, ?, ?, ?)',
@@ -333,7 +334,9 @@ export async function undo(
   chatId: string,
   steps: string[],
 ): Promise<{ isWhole: boolean }> {
-  const chosen = (await readStored(context, chatId)).filter(({ id }) => steps.includes(id))
+  const stored = await readStored(context, chatId)
+  if (stored.length === 0) throw new UserError(noChat, 404)
+  const chosen = stored.filter(({ id }) => steps.includes(id))
   let count = 0
   let isWhole = true
   let problem: UserError | undefined

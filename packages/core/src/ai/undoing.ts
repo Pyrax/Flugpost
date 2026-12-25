@@ -134,11 +134,14 @@ async function look(
     default:
       return inFields(
         await db.all(
-          // The times tell when somebody has marked an article again, or read it for the first time.
-          `SELECT j.value AS id, json_array(ifnull(m.read, 0), ifnull(m.updated_at, 0), m.opened_at) AS read,
-            m.bookmarked_at AS bookmarkedAt, ifnull(m.note, '') AS note, ifnull(t.hidden, 1) AS original
-            FROM json_each(?) j LEFT JOIN marks m ON m.user_id = ? AND m.article_id = j.value
-            LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = j.value`,
+          // The times tell when somebody has marked an article again, or read it for the first time. An AI that has read
+          // a title and left it as it is notes that without any text, and then the original is on the screen.
+          `SELECT a.id, json_array(ifnull(m.read, 0), ifnull(m.updated_at, 0), m.opened_at) AS read,
+            m.bookmarked_at AS bookmarkedAt, ifnull(m.note, '') AS note,
+            iif(coalesce(t.title, t.excerpt, t.content) IS NULL, 1, t.hidden) AS original
+            FROM json_each(?) j JOIN articles a ON a.id = j.value
+            LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
+            LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id`,
           [JSON.stringify(ids), userId, userId],
         ),
       )
