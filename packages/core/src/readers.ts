@@ -18,6 +18,12 @@ export const readersOf = (db: Db, id: string) =>
     [id],
   )
 
+/** Whether nobody else reads what one person says about a feed or an article. A device has no accounts at all. */
+export async function isAlone(db: Db): Promise<boolean> {
+  const [people] = await db.all<{ count: number }>('SELECT count(*) AS count FROM users')
+  return (people?.count ?? 0) < 2
+}
+
 /** Someone can only mark what one of their feeds brought, or what they kept. It takes the person twice. */
 export const isReachable = `(EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = ? AND s.feed_id = a.feed_id)
   OR EXISTS (SELECT 1 FROM marks k WHERE k.user_id = ? AND k.article_id = a.id))`

@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
+import { createUser } from '../src/accounts.ts'
 import type { Http } from '../src/index.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
@@ -406,8 +407,9 @@ async function withServer(older = false, serverPages = pages) {
   /** What happens on a device while it waits for an answer. */
   const meanwhile: (() => Promise<unknown>)[] = []
   const service: Http = async (url, { body = '' } = {}) => {
-    const { data, seen } = JSON.parse(body)
-    const answer = await server.client.call('sync.exchange', older ? { data } : { data, seen })
+    const { data, seen, kept } = JSON.parse(body)
+    const input = older ? { data } : { data, seen, kept }
+    const answer = await server.client.call('sync.exchange', input)
     requests.push({ data, seen, answer })
     await meanwhile.pop()?.()
     return { ok: true, status: 200, url, text: JSON.stringify(answer), headers: new Headers() }
@@ -436,7 +438,7 @@ async function withServer(older = false, serverPages = pages) {
   const pass = (minutes: number) => {
     for (const one of [server, laptop, phone]) one.pass(minutes)
   }
-  return { server, laptop, phone, pass, traffic, meanwhile }
+  return { server, laptop, phone, pass, traffic, meanwhile, requests }
 }
 
 test('exchanges only what changed with a server', async () => {
@@ -452,6 +454,112 @@ test('exchanges only what changed with a server', async () => {
   pass(day)
   expect((await traffic(phone)).sent).toMatchObject({ feeds: 1, marks: 2 })
   expect(await traffic(phone)).toEqual({ sent: {}, got: {} })
+})
+
+test.each([
+  { name: 'a server', older: false },
+  { name: 'an older server', older: true },
+])('$name gets the text of a bookmark only once', async ({ older }) => {
+  const { server, laptop, phone, pass, requests } = await withServer(older, later)
+  for (const [device, title] of [
+    [phone, 'Three'],
+    [phone, 'Four'],
+    [laptop, 'Two'],
+  ] as const)
+    await device.client.call('articles.mark', {
+      ids: [await idOf(device, title)],
+      bookmarked: true,
+    })
+  // Nobody syncs until it is time for everything again.
+  pass(day)
+  const texts = async (device: Device) => {
+    const before = requests.length
+    await sync(device)
+    return requests.slice(before).map(({ data, answer }) => ({
+      sent: data.bookmarks.map(({ title }) => title),
+      got: answer.bookmarks.map(({ title }) => title),
+    }))
+  }
+  const all = ['Four', 'Three', 'Two']
+  if (!older) {
+    // What changed lately goes first, and then nothing is missing any more.
+    expect(await texts(phone)).toEqual([
+      { sent: ['Four', 'Three'], got: [] },
+      { sent: [], got: [] },
+    ])
+    expect(await texts(laptop)).toEqual([
+      { sent: ['Two'], got: ['Four', 'Three'] },
+      { sent: [], got: [] },
+    ])
+  }
+  for (const one of [phone, laptop, phone]) await sync(one)
+  for (const one of [phone, laptop, server]) expect((await bookmarks(one)).toSorted()).toEqual(all)
+  // An older server does not say what is new in its answer, so a device tells that once more.
+  pass(5 * day)
+  if (older) for (const one of [phone, laptop]) await sync(one)
+  pass(5 * day)
+  for (const one of [phone, laptop])
+    expect(await texts(one)).toEqual([
+      { sent: [], got: older ? all : [] },
+      { sent: [], got: older ? all : [] },
+    ])
+
+  // Whoever has lost some gets them again, and nothing else.
+  const lose = async ({ engine }: Device, title: string) => {
+    const { db } = engine.system
+    await db.run(
+      'DELETE FROM marks WHERE article_id IN (SELECT id FROM articles WHERE title = ?)',
+      [title],
+    )
+    await db.run('DELETE FROM articles WHERE title = ?', [title])
+  }
+  await lose(server, 'Two')
+  await lose(phone, 'Three')
+  pass(5 * day)
+  expect((await texts(phone)).slice(1)).toEqual([
+    { sent: [], got: older ? ['Four', 'Three'] : ['Three'] },
+    { sent: ['Two'], got: older ? all : [] },
+  ])
+  for (const one of [phone, laptop, server]) expect((await bookmarks(one)).toSorted()).toEqual(all)
+})
+
+test('a whole text takes the place of a teaser on the server, but not where others read it as well', async () => {
+  const { server, laptop, phone, pass, requests } = await withServer()
+  const long = `<p>${'The harbour is closed until the storm is over. '.repeat(40)}</p>`
+  const save = async (title: string) => {
+    const id = await idOf(phone, title)
+    for (const { client } of [laptop, phone])
+      await client.call('articles.mark', { ids: [id], bookmarked: true })
+    // The person opens it a few days later, and only then the phone loads the whole article.
+    for (let round = 0; round < 2; round++) {
+      for (const one of [laptop, phone]) await sync(one)
+      pass(5 * day)
+    }
+    await sync(phone)
+    await phone.engine.system.db.run(
+      'UPDATE articles SET full_content = ?, words = 360 WHERE id = ?',
+      [long, id],
+    )
+  }
+  const sent = async () => {
+    const before = requests.length
+    pass(day)
+    await sync(phone)
+    return requests.slice(before).flatMap(({ data }) => data.bookmarks.map(({ title }) => title))
+  }
+  await save('Two')
+  expect(await sent()).toEqual(['Two'])
+  expect(await sent()).toEqual([])
+  pass(day)
+  await sync(laptop)
+  for (const { client } of [server, laptop]) {
+    const { articles } = await client.call('articles.list', { query: 'storm' })
+    expect(articles.map(({ title }) => title)).toEqual(['Two'])
+  }
+  for (const name of ['Ada', 'Ben'])
+    await createUser(server.engine.system, { name, role: 'member' })
+  await save('Three')
+  expect(await sent()).toEqual([])
 })
 
 test('a server that lost something gets it back within a day', async () => {
