@@ -109,14 +109,36 @@ interface Shown {
 }
 
 /** Whether the feed has edited what it sends, and the whole text was loaded before that. */
-export const isFromBefore = ({ full, teaser, editedAt }: Omit<Shown, 'content' | 'url'>) =>
+export const isFromBefore = ({
+  full,
+  teaser,
+  editedAt,
+}: Pick<Shown, 'teaser' | 'full' | 'editedAt'>) =>
   !full && teaser !== undefined && editedAt !== null
+
+const spoken = (nodes: Node[]) => lettersOf(nodes.filter((node) => !isSilent(node)))
+
+/**
+ * The two parts of an article as the page shows them. A whole text from before an edit often begins like the teaser, and
+ * lacks just the words that were corrected. Then the teaser stays as it is, and all of the old text follows below it.
+ */
+export function partsOf(
+  article: Pick<Shown, 'teaser' | 'full' | 'editedAt'>,
+  teaser: Node[],
+  whole: Node[],
+): ReturnType<typeof continueTeaser> {
+  const parts = continueTeaser(teaser, whole)
+  const lacksWords = parts.goesOn && !spoken(parts.start).startsWith(spoken(teaser))
+  return lacksWords && isFromBefore(article)
+    ? { start: teaser, rest: whole, goesOn: false, isCut: false }
+    : parts
+}
 
 /** All that the page shows of an article. A whole text from before an edit lacks what the feed has corrected since. */
 export function shownText(article: Shown): string {
   const { content, teaser = '', url } = article
   if (!isFromBefore(article)) return content
-  const { start, rest } = continueTeaser(parseContent(teaser, url), parseContent(content, url))
+  const { start, rest } = partsOf(article, parseContent(teaser, url), parseContent(content, url))
   // On the page, a line between them says that the rest is older.
   return toHtml([...start, { tag: 'hr', children: [] }, ...rest])
 }
