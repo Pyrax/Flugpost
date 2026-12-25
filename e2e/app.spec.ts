@@ -660,6 +660,60 @@ test.describe('with a finger', () => {
     await expect(row).toBeInViewport({ ratio: 1 })
   })
 
+  test('keeps the place on Feeds and in a summary when the phone is turned', async ({ page }) => {
+    const upright = { width: 412, height: 480 }
+    const onItsSide = { width: 915, height: 412 }
+    const feeds = page.locator('.page')
+    const place = (box: Locator) => box.evaluate((it) => it.scrollTop)
+    /** Whatever was in the upper third is there again, here and after another page. */
+    const turn = async (box: Locator, piece: Locator, other: string) => {
+      await page.setViewportSize(upright)
+      await expect(piece).toBeVisible()
+      await piece.evaluate((it) => {
+        it.scrollIntoView()
+        it.closest('.page, .reader')?.scrollBy(0, -100)
+      })
+      const isThere = () => expect(piece).toBeInViewport({ ratio: 1 })
+      await remembered(page)
+      const before = await place(box)
+      await page.setViewportSize(onItsSide)
+      await isThere()
+      await page.setViewportSize(upright)
+      await expect.poll(() => place(box)).toBe(before)
+
+      await page.goto(other)
+      await expect(piece).toBeHidden()
+      await page.setViewportSize(onItsSide)
+      await page.goBack()
+      await isThere()
+    }
+    // On its side, there are two columns of them.
+    await page.goto('/#/feeds/discover')
+    await turn(feeds, feeds.locator('.feed-row').nth(20), '/#/home')
+
+    await page.goto('/#/summaries')
+    await page.locator('.list .row').first().tap()
+    const text = page.locator('.reader')
+    await turn(text, text.locator('.prose > *').nth(6), '/#/feeds')
+  })
+
+  test('a turn does not lead to a feed that a filter has shown before', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 480 })
+    await page.goto('/#/feeds')
+    const field = page.getByLabel('Filter your feeds')
+    const row = page.locator('.feed-row').last()
+    await field.fill((await row.locator('a').textContent()) ?? '')
+    await row.evaluate((it) => it.scrollIntoView())
+    await remembered(page)
+    // It is far below again, and nothing has scrolled.
+    await field.fill('')
+    await field.blur()
+    await remembered(page)
+    await page.setViewportSize({ width: 915, height: 412 })
+    await remembered(page)
+    await expect(row).not.toBeInViewport()
+  })
+
   /** A finger on the middle of something, which can move from there. */
   const fingerOn = async (page: Page, place: Locator) => {
     await place.scrollIntoViewIfNeeded()
@@ -1016,58 +1070,53 @@ test.describe('with a finger', () => {
     await expect(paragraph).toBeInViewport({ ratio: 1 })
   })
 
-  test('keeps the place on Feeds and in a summary when the phone is turned', async ({ page }) => {
-    const upright = { width: 412, height: 480 }
-    const onItsSide = { width: 915, height: 412 }
-    const feeds = page.locator('.page')
-    const place = (box: Locator) => box.evaluate((it) => it.scrollTop)
-    /** Whatever was in the upper third is there again, here and after another page. */
-    const turn = async (box: Locator, piece: Locator, other: string) => {
-      await page.setViewportSize(upright)
-      await expect(piece).toBeVisible()
-      await piece.evaluate((it) => {
-        it.scrollIntoView()
-        it.closest('.page, .reader')?.scrollBy(0, -100)
-      })
-      const isThere = () => expect(piece).toBeInViewport({ ratio: 1 })
-      await remembered(page)
-      const before = await place(box)
-      await page.setViewportSize(onItsSide)
-      await isThere()
-      await page.setViewportSize(upright)
-      await expect.poll(() => place(box)).toBe(before)
-
-      await page.goto(other)
-      await expect(piece).toBeHidden()
-      await page.setViewportSize(onItsSide)
-      await page.goBack()
-      await isThere()
+  test('the end of a page can be reached above the bar that reads aloud, however high that is', async ({
+    page,
+  }) => {
+    // The Chrome of a test has no voices. This one begins and never ends.
+    await page.addInitScript(() => {
+      const voice = { lang: 'en-GB', localService: true } as SpeechSynthesisVoice
+      speechSynthesis.getVoices = () => [voice]
+      speechSynthesis.speak = () => {}
+      Object.assign(globalThis, { SpeechSynthesisUtterance: class {} })
+    })
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Night trains return/ }).tap()
+    await page.getByRole('button', { name: 'More' }).tap()
+    await page.getByRole('menuitem', { name: 'Read aloud' }).tap()
+    const bar = page.getByRole('region', { name: 'Reading aloud' })
+    await expect(bar).toBeVisible()
+    const isFree = (page: Element, line: string) => {
+      page.scrollTop = page.scrollHeight
+      const last = [...page.querySelectorAll(line)].at(-1)
+      const bar = document.querySelector('.speech')
+      if (!last || !bar) return false
+      return last.getBoundingClientRect().bottom < bar.getBoundingClientRect().top
     }
-    // On its side, there are two columns of them.
-    await page.goto('/#/feeds/discover')
-    await turn(feeds, feeds.locator('.feed-row').nth(20), '/#/home')
-
-    await page.goto('/#/summaries')
-    await page.locator('.list .row').first().tap()
-    const text = page.locator('.reader')
-    await turn(text, text.locator('.prose > *').nth(6), '/#/feeds')
-  })
-
-  test('a turn does not lead to a feed that a filter has shown before', async ({ page }) => {
-    await page.setViewportSize({ width: 412, height: 480 })
-    await page.goto('/#/feeds')
-    const field = page.getByLabel('Filter your feeds')
-    const row = page.locator('.feed-row').last()
-    await field.fill((await row.locator('a').textContent()) ?? '')
-    await row.evaluate((it) => it.scrollIntoView())
-    await remembered(page)
-    // It is far below again, and nothing has scrolled.
-    await field.fill('')
-    await field.blur()
-    await remembered(page)
-    await page.setViewportSize({ width: 915, height: 412 })
-    await remembered(page)
-    await expect(row).not.toBeInViewport()
+    await page.goto('/#/home')
+    const home = page.locator('.home')
+    // More articles come at the end, until there are no more.
+    let count = 0
+    const isComplete = async () => {
+      const before = count
+      count = await home.evaluate((home) => {
+        home.scrollTop = home.scrollHeight
+        return home.querySelectorAll('.row').length
+      })
+      return count > 0 && count === before
+    }
+    await expect.poll(isComplete, { intervals: [300] }).toBe(true)
+    const settings = page.locator('.settings .article > .pane-scroll')
+    for (const size of ['16px', '32px']) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+      }, size)
+      await page.goto('/#/home')
+      await expect.poll(() => home.evaluate(isFree, '.latest .row .meta')).toBe(true)
+      await page.goto('/#/settings/demo')
+      await expect.poll(() => settings.evaluate(isFree, 'button')).toBe(true)
+    }
   })
 
   test('shows what a website has changed in an article since it was read', async ({ page }) => {
