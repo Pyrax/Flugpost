@@ -23,6 +23,8 @@ describe('reading emails', () => {
     expect(readHeader('=?utf-8?Q?Gr=C3=BC=C3=9Fe?= =?ISO-8859-1?B?5PY=?= aus Z')).toBe(
       'Grüßeäö aus Z',
     )
+    expect(readHeader('=?utf-8?Q?Was?=C3=9Cber_=C3=96l??= =?utf-8?Q?_ja?=')).toBe('Was?Über Öl? ja')
+    expect(readHeader('=?utf-8?Q?=C3=96l?=50% off')).toBe('Öl50% off')
     expect(folderName('Entw&APw-rfe &- mehr')).toBe('Entwürfe & mehr')
     const bytes = new TextEncoder().encode('Gr=FC=\r\n=DFe')
     expect(decode(unpack(bytes, 'quoted-printable'), 'iso-8859-1')).toBe('Grüße')

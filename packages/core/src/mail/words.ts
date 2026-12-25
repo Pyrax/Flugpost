@@ -60,6 +60,12 @@ export function unpack(bytes: Uint8Array, encoding: string): Uint8Array {
 /** Nobody writes a longer header, but some try what happens then. */
 const longest = 10_000
 
+/**
+ * Some programs leave a question mark as it is, as in =?utf-8?Q?What's_=C3=BCp??=. So a ?= only ends the word when no
+ * code such as =C3 begins there. When no such end comes before the next word, the first ?= was the end.
+ */
+const encoded = /=\?([^?]+)\?([bq])\?((?:(?!=\?).)*?(?=\?=(?![0-9a-f]{2}))|[^?]*)\?=/gi
+
 /** Reads a header such as =?utf-8?Q?Gr=C3=BC=C3=9Fe?=. Words next to each other can share a letter. */
 export function readHeader(token: Token | undefined): string {
   if (token === null || token === undefined || Array.isArray(token)) return ''
@@ -73,7 +79,7 @@ export function readHeader(token: Token | undefined): string {
     letters = ''
   }
   let at = 0
-  for (const word of raw.matchAll(/=\?([^?]+)\?([bq])\?([^?]*)\?=/gi)) {
+  for (const word of raw.matchAll(encoded)) {
     const [whole, name = '', way = '', packed = ''] = word
     const between = raw.slice(at, word.index)
     if (between.trim() || (between && at === 0)) {
