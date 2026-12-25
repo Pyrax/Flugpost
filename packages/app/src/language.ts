@@ -85,11 +85,12 @@ export function longTime(time: number): string {
   return write('long', time)
 }
 
-export const isThisYear = (time: number) =>
-  new Date(time).getFullYear() === new Date().getFullYear()
+/** In January, everybody knows which December is meant. */
+export const needsYear = (time: number) =>
+  daysAgo(time) > 60 && new Date(time).getFullYear() !== new Date().getFullYear()
 
 /** 12 Dec, or 12 Dec 2024. */
-export const shortDate = (time: number) => write(isThisYear(time) ? 'day' : 'year', time)
+export const shortDate = (time: number) => write(needsYear(time) ? 'year' : 'day', time)
 
 export const fullDate = (time: number) => write('date', time)
 

@@ -61,11 +61,13 @@ test('names a topic only in the title', () => {
   expect(factsOf(summary)[0]).toBe('Topic')
 })
 
-test('names the year of a summary from another one', () => {
+test('names the year of a summary from long ago', () => {
   vi.setSystemTime(at(9))
   const day = { ...summary, kind: 'day' as const, topic: null, title: 'Thursday, 24 December' }
   expect(factsOf(day)).toEqual(['Day', '09:00 AM', '3 articles'])
   vi.setSystemTime(new Date(2027, 0, 2))
+  expect(factsOf(day)).toHaveLength(3)
+  vi.setSystemTime(new Date(2027, 5, 2))
   expect(factsOf(day)[1]).toBe('Dec 24, 2026')
   expect(factsOf({ ...day, kind: 'week', startsAt: at(-7 * 24) })[1]).toBe(
     'Dec 17, 2026 to Dec 24, 2026',

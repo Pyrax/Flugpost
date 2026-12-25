@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useRun } from './data.ts'
 import { useKept } from './drafts.ts'
 import { play } from './feedback.ts'
-import { clock, clockAt, fullDate, isThisYear, plural, shortDate, t } from './language.ts'
+import { clock, clockAt, fullDate, needsYear, plural, shortDate, t } from './language.ts'
 
 const summaryNames: Record<SummaryKind, string> = {
   visit: 'Briefing',
@@ -37,7 +37,7 @@ export const summaryFilters = (): [SummaryFilter, string][] => [
 function period({ kind, startsAt, endsAt }: Summary): string {
   const days = (endsAt - startsAt) / 86_400_000
   const last = endsAt - 60_000
-  if (kind === 'day' || days <= 1.5) return isThisYear(last) ? fullDate(last) : shortDate(last)
+  if (kind === 'day' || days <= 1.5) return needsYear(last) ? shortDate(last) : fullDate(last)
   return t('{from} to {to}', { from: shortDate(startsAt), to: shortDate(last) })
 }
 
@@ -48,7 +48,7 @@ export function factsOf(summary: Summary): string[] {
   const plain = (text: string) => text.replace(/,/g, '').split(' ').sort().join(' ')
   return [
     t(summaryNames[summary.kind]),
-    ...((summary.kind === 'week' && isThisYear(summary.startsAt)) ||
+    ...((summary.kind === 'week' && !needsYear(summary.startsAt)) ||
     plain(summary.title) === plain(when)
       ? []
       : [when]),
