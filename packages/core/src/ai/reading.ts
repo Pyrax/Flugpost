@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { wholeArticle } from '../commands/whole.ts'
+import { breakAt } from '../content/text.ts'
 import type { Command } from '../context.ts'
-import { sizeFor, splitText } from './rewrite.ts'
+import { sizeFor } from './rewrite.ts'
 
 /** How much the assistant gets at once. */
 export interface Room {
@@ -37,7 +38,7 @@ export const sizeIn = ({ words, characters }: Room, text: string, share = 1): nu
 
 /**
  * As much of a text as there is room for. Without a word about the rest, the assistant would take it for the whole one.
- * It ends with a paragraph or a sentence, and the next part begins right behind it.
+ * The next part begins right behind it.
  */
 export function partOf(
   text: string,
@@ -46,12 +47,18 @@ export function partOf(
 ): string {
   const size = sizeIn(room, text)
   if (from === 0 && text.length <= size) return text
-  const rest = text.slice(from).trimStart()
-  const [part = ''] = splitText(rest, size)
-  const end = text.length - rest.length + part.length
+  const end = from + endIn(text.slice(from), size)
+  const part = text.slice(from, end).trim()
   if (end >= text.length) return `${part}\n\n(This is the end of it.)`
   const percent = Math.floor((end / text.length) * 100)
-  return `${part.trimEnd()}\n\n(It goes on: up to here, this is ${percent} % of its ${text.length} characters. Read on with ${command} and from: ${end}. Do that by yourself, before you answer, when the question is about all of it or the answer is not here.)`
+  return `${part}\n\n(It goes on: up to here, this is ${percent} % of its ${text.length} characters. Read on with ${command} and from: ${end}. Do that by yourself, before you answer, when the question is about all of it or the answer is not here.)`
+}
+
+/** Behind the last paragraph or sentence that fits, unless most of the room would stay empty then. */
+function endIn(text: string, size: number): number {
+  if (text.length <= size) return text.length
+  const ends = [text.lastIndexOf('\n', size), text.lastIndexOf('. ', size - 1) + 1]
+  return ends.find((end) => end > size / 2) ?? breakAt(text, size)
 }
 
 const from = z

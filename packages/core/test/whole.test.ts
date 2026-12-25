@@ -396,6 +396,37 @@ test('a phone finds the main points of a long article, and goes on after a break
   await expect(rewrite('Essay', 'simplify')).rejects.toThrow('too long for the AI of this phone')
 })
 
+test('a few lines above a very long paragraph are no part of their own', async () => {
+  const { fetch, bodies } = fakeAi(({ messages, tools }) =>
+    !tools
+      ? '{"text": "It is about a port."}'
+      : messages.at(-1).role === 'user'
+        ? read(idOf('Talk'))
+        : 'Read.',
+  )
+  // What was said in a podcast often has no paragraphs.
+  const text = `<p>By Ada Example.</p><p>${numbered(100_000).replace(/<\/p><p>/g, ' ')}`
+  const { client, idOf } = await withArticles([{ title: 'Talk', text }], { fetch })
+  await client.call('chat.send', { text: 'What is it about?' })
+  const first = JSON.parse(bodies.at(-1).messages.at(-1).content).text
+  expect(first.startsWith('By Ada Example.')).toBe(true)
+  expect(numbersIn(first).length).toBeGreaterThan(1000)
+  for (const style of styles) {
+    bodies.length = 0
+    await client.call('articles.rewrite', { id: idOf('Talk'), style })
+    const parts = bodies.map(({ messages }) => messages[1].content as string)
+    expect(parts[0]).toContain('By Ada Example.')
+    expect(
+      Math.min(
+        ...parts
+          .slice(0, style === 'points' ? -1 : undefined)
+          .map((part) => numbersIn(part).length),
+      ),
+    ).toBeGreaterThan(100)
+    expect(isWhole(parts.flatMap(numbersIn), 100_000)).toBe(true)
+  }
+})
+
 test('never breaks a text off in the middle of an emoji', async () => {
   const { fetch, bodies } = fakeAi(({ messages, tools }) =>
     !tools ? '{"text": "Waves."}' : messages.at(-1).role === 'user' ? read(idOf('Waves')) : 'Read.',

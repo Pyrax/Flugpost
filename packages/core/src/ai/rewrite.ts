@@ -1,4 +1,4 @@
-import { countWords } from '../content/text.ts'
+import { breakAt, countWords } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
 import { inSettings, noAi, noUse, type Question, readJson, stopped } from './answer.ts'
 import { askFor } from './ask.ts'
@@ -118,11 +118,17 @@ function partsFor(text: string, style: Style, divider: number): string[] {
   const times = Math.min(shrinks[style], Math.max(1.5, 5 / divider))
   const size = sizeFor(text, 2000 * times, 12_000 * times)
   const parts = splitText(text, size)
-  const [last = '', before] = parts.toReversed()
-  // A few lines alone say too little to become shorter. In a translation, each part keeps its place in older drafts.
-  return before === undefined || style === 'translate' || last.length > size / 10
-    ? parts
-    : [...parts.slice(0, -2), `${before}\n${last}`]
+  // In a translation, each part keeps its place in older drafts.
+  if (style === 'translate') return parts
+  const merged: string[] = []
+  for (const part of parts) {
+    const before = merged.at(-1)
+    // A few lines alone, such as those above a very long paragraph, say too little to become shorter.
+    if (before !== undefined && Math.min(before.length, part.length) <= size / 10)
+      merged[merged.length - 1] = `${before}\n${part}`
+    else merged.push(part)
+  }
+  return merged
 }
 
 /** What a model has to know when it gets a part. Otherwise, each part would have a beginning and an end of its own. */
@@ -450,9 +456,7 @@ export function splitText(text: string, size: number): string[] {
       part = ''
     }
     while (rest.length > size) {
-      // Where no sentence ends, it breaks off anywhere, but not in the middle of an emoji.
-      const isHalf = /[\ud800-\udbff]/.test(rest.charAt(size - 1))
-      const end = rest.lastIndexOf('. ', size - 1) + 1 || size - Number(isHalf)
+      const end = rest.lastIndexOf('. ', size - 1) + 1 || breakAt(rest, size)
       parts.push(rest.slice(0, end))
       rest = rest.slice(end).trimStart()
     }

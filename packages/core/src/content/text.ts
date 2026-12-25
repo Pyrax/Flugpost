@@ -133,6 +133,10 @@ export function excerpt(text: string, max = 280): string {
 /** The beginning of a text. Half an emoji at the end would be no letter at all, and some parts of the app refuse it. */
 export const beginning = (text: string, most: number) => text.slice(0, most).toWellFormed()
 
+/** Where a text can break off when it goes on elsewhere, so that no emoji is cut in two. */
+export const breakAt = (text: string, most: number) =>
+  most - Number(/[\ud800-\udbff]/.test(text.charAt(most - 1)))
+
 const denseLetters = new RegExp(`[${dense}]`, 'g')
 
 /** Counts words. Where there are no spaces, about two characters make a word. */
