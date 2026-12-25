@@ -283,12 +283,13 @@ const lateSource = (attributes: Record<string, string>) =>
 
 /**
  * A picture that no browser shows only tells somebody that the article was opened. One that exists in several sizes is
- * meant to be seen, and Next.js gives it a width and a height of 0 where its style says how large it is.
+ * meant to be seen, and Next.js gives it a width and a height of 0 where its style says how large it is. A whole article
+ * comes without its styles, but Next.js also marks each picture.
  */
 function isUnseen(attributes: Record<string, string>): boolean {
   const { width = '', height = '', style = '', hidden, srcset } = attributes
   if (width === '1' || height === '1') return true
-  if (srcset || lateSource(attributes)) return false
+  if (srcset || attributes['data-nimg'] || lateSource(attributes)) return false
   const isNothing = Number.parseFloat(width) === 0 && Number.parseFloat(height) === 0
   return (
     (isNothing && !/width/i.test(style)) ||
