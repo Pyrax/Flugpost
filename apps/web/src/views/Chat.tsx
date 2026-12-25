@@ -337,7 +337,7 @@ function ChatTools({ page }: { page?: boolean }) {
         trigger={<History className="size-[1.15rem]" />}
         items={
           chats?.length
-            ? chats.slice(0, 20).map((chat) => ({
+            ? chats.map((chat) => ({
                 label: chat.title,
                 hint: shortTime(chat.updatedAt),
                 checked: chat.id === chatId,

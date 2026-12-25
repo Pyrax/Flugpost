@@ -12,7 +12,7 @@ export const chatCommandsOf = (registry: () => Record<string, Command>) => ({
     input: z.object({}),
     run: ({ db, userId }) =>
       db.all<Chat>(
-        `SELECT id, title, article_id AS articleId, updated_at AS updatedAt FROM chats WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100`,
+        `SELECT id, title, article_id AS articleId, updated_at AS updatedAt FROM chats WHERE user_id = ? ORDER BY updated_at DESC`,
         [userId],
       ),
   }),
