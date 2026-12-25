@@ -24,8 +24,6 @@ export function useTold(): void {
 }
 
 async function bring(client: Client, { feedId, articleId, summaryId }: Told): Promise<void> {
-  // A message about several new articles names none of them.
-  if (!articleId && !summaryId) return void (await client.call('feeds.refresh', {}))
   await client.call('push.bring', { feedId, articleId, summaryId })
   const queryKey = articleId
     ? ['articles.get', { id: articleId }]

@@ -81,7 +81,7 @@ async function targetsOf(context: Context, settings: Settings): Promise<Target[]
   for (const phone of await phonesOf(context))
     targets.push({
       id: phoneMark + phone.device,
-      // It counts new articles itself, which are told once an hour at most.
+      // It counts new articles itself. If both did, some would be told twice or never.
       ...pushed(kinds, Math.max(phone.at - 1, now() - day)),
       timeZone: phone.timeZone,
       maxTries: Number.POSITIVE_INFINITY, // After a day, a notice is given up anyway.

@@ -45,6 +45,15 @@ export const noticeStatement = (notice: NoticeInput): Statement => ({
 })
 
 /**
+ * SQL for the other articles that tell the story of a notice, with spaces between them. One with a notice of its own is
+ * other news.
+ */
+export const othersOf = (notice: string) =>
+  `(SELECT group_concat(o.id, ' ') FROM articles a JOIN articles o ON o.story_id = a.story_id
+    WHERE a.id = ${notice}.article_id AND o.id <> a.id AND NOT EXISTS (SELECT 1 FROM notices x
+      WHERE x.user_id = ${notice}.user_id AND x.article_id = o.id AND x.status IN ('new', 'seen', 'held')))`
+
+/**
  * What was in a feed when this person or this device came to it is its past. The device can come later: after a sync,
  * from a backup, or when there was no connection.
  */

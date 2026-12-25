@@ -1,6 +1,7 @@
 import { type Context, type PushSubscription, UserError } from './context.ts'
 import { first } from './db.ts'
 import { mayAnnounce } from './mail/privacy.ts'
+import { othersOf } from './notices.ts'
 import { readValue, saveValue } from './settings.ts'
 
 /** A browser or a phone that hears from this server while Flugpost is closed there. */
@@ -91,6 +92,7 @@ interface Message {
   summaryId: string | null
   /** With it, a phone finds an article that it does not have yet. */
   feedId: string | null
+  others: string | null
   isOpen: number
   createdAt: number
 }
@@ -98,7 +100,7 @@ interface Message {
 const readNotice = ({ db, userId }: Context, id: string) =>
   first<Message>(
     db,
-    `SELECT n.kind, n.title, n.article_id AS articleId, n.summary_id AS summaryId, a.feed_id AS feedId, n.body,
+    `SELECT n.kind, n.title, n.article_id AS articleId, n.summary_id AS summaryId, a.feed_id AS feedId, n.body, ${othersOf('n')} AS others,
       ${mayAnnounce('n', 'n.user_id')} AS isOpen, n.created_at AS createdAt
       FROM notices n LEFT JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.id = ?`,
     [userId, id],
@@ -108,10 +110,18 @@ const readNotice = ({ db, userId }: Context, id: string) =>
 async function send(
   { host }: Context,
   { endpoint, keys }: PushSubscription,
-  { kind, title, body, articleId, summaryId, feedId }: Message,
+  { kind, title, body, articleId, summaryId, feedId, others }: Message,
 ): Promise<boolean> {
-  const message = { kind, title: title.slice(0, 200), body: body.slice(0, 300) }
-  const payload = JSON.stringify({ ...message, articleId, summaryId, feedId })
+  // A push service takes 4,000 letters.
+  const payload = JSON.stringify({
+    kind,
+    title: title.slice(0, 200),
+    body: body.slice(0, 300),
+    articleId,
+    summaryId,
+    feedId,
+    others: others?.split(' ').slice(0, 30),
+  })
   return (await host.sendPush?.({ endpoint, keys }, payload, kind === 'alert')) ?? true
 }
 

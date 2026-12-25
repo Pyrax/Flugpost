@@ -7,30 +7,22 @@ import { rss, setup, start } from './setup.ts'
 const site = 'https://orbit.example/feed'
 const minute = 60_000
 
-/** A server with one person, and a phone. Both see a web of the same pages, unless `hidden` keeps one from the server. */
+/** A server with one person, and a phone. Both see a web of the same pages. */
 async function pair() {
   const pages: Record<string, string> = { [site]: rss('Orbit', [{ title: 'Old one' }]) }
-  const hidden = new Set<string>()
   const sent: { endpoint: string; message: any; isUrgent?: boolean }[] = []
   /** What the push service answers for an address. */
   const answers = new Map<string, Error | false>()
-  const own = await setup(
-    pages,
-    {
-      sendPush: async ({ endpoint }, payload, isUrgent) => {
-        const answer = answers.get(endpoint)
-        if (answer) throw answer
-        if (answer === false) return false
-        const message = JSON.parse(payload)
-        if (payload !== '{}') sent.push({ endpoint, message, isUrgent })
-        return true
-      },
+  const own = await setup(pages, {
+    sendPush: async ({ endpoint }, payload, isUrgent) => {
+      const answer = answers.get(endpoint)
+      if (answer) throw answer
+      if (answer === false) return false
+      const message = JSON.parse(payload)
+      if (payload !== '{}') sent.push({ endpoint, message, isUrgent })
+      return true
     },
-    (url) => {
-      if (hidden.has(url)) throw new Error('Not for a server')
-      return undefined
-    },
-  )
+  })
   /** Someone with an account there, and the key of a phone. */
   const person = async (name: string) => {
     const userId = await createUser(own.engine.system, { name, role: 'owner' })
@@ -41,7 +33,7 @@ async function pair() {
   const ada = await person('Ada')
   const known = new Map([[ada.key, ada]])
 
-  const net = { isOff: false, isOld: false, key: 'one' }
+  const net = { isOff: false, isOld: false, isClosed: false, broken: '', key: 'one' }
   let address: PushAddress | undefined
   const push: Host['push'] = {
     start: async (key) => {
@@ -61,6 +53,8 @@ async function pair() {
       if (net.isOff) throw new Error('No network')
       const name = url.split('/').at(-1) ?? ''
       asked.push(`${new URL(url).host} ${name}`)
+      if (net.isClosed) throw new UserError('Sign in first.', 401)
+      if (name === net.broken) throw new Error('No answer')
       const { userId, id } = known.get(options?.headers?.Authorization?.slice(7) ?? '') ?? ada
       if (name === 'push-key') return { key: net.key }
       if (net.isOld && name === 'push.add') throw new UserError('Not with a key.', 403)
@@ -98,7 +92,6 @@ async function pair() {
     server: { ...own, client: ada.client },
     phone,
     pages,
-    hidden,
     sent,
     answers,
     asked,
@@ -259,7 +252,8 @@ test('signing up says what is wrong, and leaves nothing behind', async () => {
 })
 
 test('a phone hears only from the server and the person it belongs to', async () => {
-  const { client, phone, asked, net, person, connect, tell, pass, titles } = await pair()
+  const { client, phone, asked, net, person, connect, tell, pass, titles, isSignedUp } =
+    await pair()
   const ben = await person('Ben')
   await client.call('feeds.add', { url: site })
   await connect()
@@ -276,6 +270,23 @@ test('a phone hears only from the server and the person it belongs to', async ()
   await connect(ben.key, 'new')
   expect(asked).toContain('old.example push.remove')
   expect(await phone.client.call('push.state', {})).toMatchObject({ isOn: false })
+
+  // A server that was not told would still send the messages of Ben.
+  await phone.client.call('push.join', {})
+  net.broken = 'push.remove'
+  await connect(undefined, 'new')
+  expect(isSignedUp()).toBe(false)
+  net.broken = ''
+
+  // With a key that no longer counts, the phone does not ask again and again.
+  await phone.client.call('push.join', {})
+  net.isClosed = true
+  await pass(25 * 60)
+  asked.length = 0
+  for (let round = 0; round < 5; round++) await pass(30)
+  expect(asked).toEqual([])
+  net.isClosed = false
+  await connect(ben.key)
 
   // Without a connection, the server does not hear that nobody listens any more, and finds out by itself.
   await phone.client.call('push.join', {})
@@ -362,13 +373,14 @@ test('the phone itself still tells how many articles are new', async () => {
 })
 
 test('an alert names the other articles of its story, unless they have one themselves', async () => {
-  const { client, phone, pages, connect, pass, write } = await pair()
+  const { client, phone, pages, sent, connect, pass, write } = await pair()
   const comet = 'https://comet.example/feed'
   pages[comet] = rss('Comet', [{ title: 'Older one' }])
   await client.call('feeds.add', { url: site })
   await client.call('feeds.add', { url: comet })
   await client.call('rules.save', rockets)
   await connect()
+  await phone.client.call('push.join', {})
   await pass(1)
   write('Giant rocket explodes over the harbour of Bremen')
   const title = 'Giant rocket explodes over harbour of Bremen, evacuation begins'
@@ -383,9 +395,13 @@ test('an alert names the other articles of its story, unless they have one thems
   const { articles } = await phone.client.call('articles.list', { query: 'rocket' })
   const ids = articles.map(({ id }) => id)
   expect([alert?.articleId, alert?.others].sort()).toEqual(ids.sort())
+  const [message] = sent.map(({ message }) => message)
+  expect([message.articleId, ...message.others].sort()).toEqual(ids)
 
   const { db, now } = phone.engine.system
   const told = { userId: 'local', kind: 'alert', title, body: '', status: 'new' } as const
-  await db.batch([noticeStatement({ ...told, articleId: alert?.others ?? '', now: now() })])
+  await db.batch([
+    noticeStatement({ ...told, articleId: alert?.others ?? '', now: now() - 3 * 24 * 60 * minute }),
+  ])
   expect((await alerts()).map(({ others }) => others)).toEqual([null, null])
 })

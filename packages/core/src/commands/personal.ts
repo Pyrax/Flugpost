@@ -7,6 +7,7 @@ import { bringIn } from '../exchange.ts'
 import { newId } from '../id.ts'
 import { mayAnnounce, saysOutside } from '../mail/privacy.ts'
 import { applyMutes, tryRule } from '../muting.ts'
+import { othersOf } from '../notices.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
 import {
   readSettings,
@@ -241,7 +242,7 @@ export interface Notice {
   summaryId: string | null
   status: string
   createdAt: number
-  /** With those that are new: other articles that tell the same story, with spaces between them. */
+  /** With those that are new: see `othersOf`. */
   others?: string | null
 }
 
@@ -255,12 +256,7 @@ const listNotices = command({
   run: ({ db, userId, isForOthers }, { status, limit }) =>
     db.all<Notice>(
       `SELECT id, kind, title, ${isForOthers ? `${saysOutside('n', 'n.user_id')} AS body` : 'body'}, article_id AS articleId, summary_id AS summaryId, status, created_at AS createdAt
-        ${
-          status === 'new'
-            ? `, (SELECT group_concat(o.id, ' ') FROM articles a JOIN articles o ON o.story_id = a.story_id WHERE a.id = n.article_id AND o.id <> a.id
-          AND NOT EXISTS (SELECT 1 FROM notices x WHERE x.user_id = n.user_id AND x.article_id = o.id AND x.status IN ('new', 'seen', 'held') AND x.created_at > n.created_at - ${2 * day})) AS others`
-            : ''
-        } FROM notices n
+        ${status === 'new' ? `, ${othersOf('n')} AS others` : ''} FROM notices n
         WHERE ${isForOthers ? `${mayAnnounce('n', 'n.user_id')} AND ` : ''}user_id = ? AND status IN (${status === 'new' ? "'new'" : "'new', 'seen', 'held', 'unsure'"}) ORDER BY created_at DESC LIMIT ?`,
       [userId, limit],
     ),

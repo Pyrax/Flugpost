@@ -63,7 +63,7 @@ class Push : PushService() {
             .put("title", title)
             .put("body", told.word("body").orEmpty())
             .put("alert", told.word("kind") == "alert")
-            .put("about", JSONArray(listOfNotNull(article, summary)))
+            .put("about", JSONArray(listOfNotNull(article, summary) + told.optJSONArray("others")?.let(Notes::listIn).orEmpty()))
             .put(
                 "path",
                 when {

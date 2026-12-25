@@ -1,6 +1,7 @@
+import { SignedOutError } from './clouds/index.ts'
 import { type Context, type PushAddress, UserError } from './context.ts'
 import { askServer, type ServerPlace } from './exchange.ts'
-import { type Place, readPlace } from './places.ts'
+import { type Place, readPlace, readProgress } from './places.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
 import { inTurn } from './turns.ts'
 
@@ -62,8 +63,9 @@ export const partPush = (context: Context, next: Place) =>
   inTurn(context, 'push', async () => {
     const joined = await readJoined(context)
     if (!joined) return
-    if (next.kind === 'server' && next.url === joined.url) await tellGone(context, joined)
-    else await leave(context)
+    const isSame = next.kind === 'server' && next.url === joined.url
+    // Otherwise the messages would go on, to whoever has this phone by then.
+    if (!isSame || !(await tellGone(context, joined))) await leave(context)
   })
 
 async function join(context: Context): Promise<void> {
@@ -118,16 +120,21 @@ async function leave(context: Context): Promise<void> {
   await tellGone(context, joined)
 }
 
-/** When this fails, the server forgets this phone after two weeks. */
-async function tellGone(context: Context, { url, endpoint }: Joined): Promise<void> {
+/** Whether the server knows that nobody listens here any more. If it hears nothing, it finds out after two weeks. */
+async function tellGone(context: Context, { url, endpoint }: Joined): Promise<boolean> {
   const server = await serverOf(context)
-  if (server?.url === url)
-    await askServer(context, server, 'push.remove', { endpoint }, 5_000).catch(() => {})
+  if (server?.url !== url) return false
+  return askServer(context, server, 'push.remove', { endpoint }, 5_000).then(
+    () => true,
+    // It forgets every phone that was signed out.
+    (error) => error instanceof SignedOutError,
+  )
 }
 
 async function renew(context: Context): Promise<void> {
   const joined = await readJoined(context)
-  if (!joined) return
+  // The key of this phone no longer counts. Asking again and again could get it locked out.
+  if (!joined || (await readProgress(context))?.signedOut) return
   const server = await serverOf(context)
   const address = await context.host.push?.current()
   // The push service was removed, or this phone no longer belongs to that server.

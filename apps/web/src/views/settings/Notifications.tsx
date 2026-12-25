@@ -280,7 +280,7 @@ function FromServer() {
               service: service ?? '',
             })
           : t(
-              'They come at once, and not only when the phone looks about every 30 minutes. A push service such as that of Google passes them on, encrypted.',
+              'Alerts come at once and summaries soon after, and not only when the phone looks about every 30 minutes. A push service such as that of Google passes them on, encrypted.',
             )
       }
       checked={isOn}
