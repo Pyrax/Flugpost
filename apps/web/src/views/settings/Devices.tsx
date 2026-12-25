@@ -32,7 +32,7 @@ function ConnectPhone({ address }: { address: string }) {
     <Section
       title={t('Phone')}
       about={t(
-        'Scan a code with the camera of your phone, and both show the same. For the app for Linux, copy an address from the same window.',
+        'Scan a code with the camera of your phone, and both show the same. The same window has an address for the app for Linux.',
       )}
     >
       <div className="grid justify-items-start gap-3 py-3">

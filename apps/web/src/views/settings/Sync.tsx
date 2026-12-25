@@ -237,7 +237,7 @@ function ConnectPlace({
             hint={t(
               offer
                 ? 'Is this your server? Your feeds, bookmarks and notes go there.'
-                : 'Only for another address. You can create one on the same page.',
+                : 'Only if you type the address yourself. You can create one on the same page.',
             )}
             data-first={isAgain}
             {...field('token')}
