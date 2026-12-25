@@ -18,15 +18,19 @@ export class NoRoom extends Error {
   }
 }
 
+/** The app opens the new database from now on, also when a part of the damaged one is missing there. */
+export async function finish(): Promise<void> {
+  await invoke('db_done')
+  damage.forget()
+}
+
 /** Moves the damaged database aside and brings what can still be read into a new one. */
 export async function rescue(): Promise<Rescued> {
-  const known = damage.now()
-  // An interrupted rescue goes on with the same file.
-  const isMoved = known && known !== 'gone' && known !== 'asked'
   // Whoever closes the app in this moment comes back here.
-  if (!isMoved) damage.keep('asked')
-  const file = isMoved ? known : await invoke<string>('db_aside')
-  damage.keep(file)
+  if (damage.now() !== 'half') damage.keep('asked')
+  // Rust knows best whether a rescue was interrupted. Then it goes on with the same file.
+  const file = await invoke<string>('db_aside')
+  damage.keep('half')
   // Home may show what is lost now.
   closeFront()
   // Android puts a page to sleep soon after the screen goes dark, and this can take minutes.
@@ -38,7 +42,7 @@ export async function rescue(): Promise<Rescued> {
     )
     // On Android, the page in the background also has this database.
     const rescued = await inTurn(12_000, () => rescue(file))
-    damage.forget()
+    await finish()
     return rescued
   } catch (error) {
     if (storageTrouble(error) !== 'full') throw error

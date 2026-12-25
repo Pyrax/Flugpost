@@ -93,8 +93,9 @@ object Voice : Playing {
 
     /** The podcasts of the page look at the timer there, because a page that is heard stays awake. */
     fun sleep(after: Long) = main.post {
-        // The page ends its timer too, and a call that is over must not begin the text again.
-        if (after == 0L && isTimeOver && reading?.isInterrupted == true) return@post
+        // The page ends its timer too, now and then a moment earlier, and a call that is over must not begin the text again.
+        val isEnding = sleepAt != 0L && SystemClock.elapsedRealtime() >= sleepAt - 1_000
+        if (after == 0L && isEnding && reading?.isInterrupted == true) return@post
         sleepAt = if (after == 0L) 0L else SystemClock.elapsedRealtime() + after
     }
 
@@ -165,6 +166,7 @@ object Voice : Playing {
         val now = reading ?: return
         val text = now.parts.getOrNull(now.at)
         if (text == null) {
+            if (isTimeOver) silenceOthers()
             tell(now, "over")
             return end()
         }
