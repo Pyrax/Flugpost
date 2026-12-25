@@ -167,6 +167,28 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: /Flamingos return/ })).toBeVisible()
   await page.goBack()
   await expect.poll(where).toEqual(place)
+  // Coming back from another page leads to where someone was then, and not to the article from before.
+  await home.evaluate((box) => box.scrollTo(0, 0))
+  await page.getByRole('link', { name: 'Feeds' }).click()
+  await expect(home).toBeHidden()
+  await page.goBack()
+  await expect(home).toBeVisible()
+  expect(await home.evaluate((box) => box.scrollTop)).toBe(0)
+  // Whoever falls asleep over an article finds a new Home in the morning, which begins at its top.
+  await story.scrollIntoViewIfNeeded()
+  await story.click()
+  await expect(home).toBeHidden()
+  await page.evaluate(() => {
+    const now = Date.now
+    for (const isHidden of [true, false]) {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: isHidden })
+      document.dispatchEvent(new Event('visibilitychange'))
+      Date.now = () => now() + 8 * 3_600_000
+    }
+  })
+  await page.goBack()
+  await expect(home).toBeVisible()
+  expect(await home.evaluate((box) => box.scrollTop)).toBe(0)
   // An action in a menu goes back from the page, and not only from the menu.
   await story.click()
   const more = page.getByRole('article').getByRole('button', { name: 'More' })
@@ -307,6 +329,17 @@ test.describe('with a finger', () => {
     await page.goBack()
     await expect(page.locator('.chat-panel')).toBeHidden()
     await expect(page.locator('.main')).toHaveCSS('content-visibility', 'visible')
+    // The card above the chat leads to the same line, and not to another copy of the article.
+    const reader = page.locator('.reader')
+    await reader.evaluate((box) => box.scrollTo(0, 150))
+    await page.getByRole('button', { name: 'Ask the assistant' }).tap()
+    await page
+      .locator('.chat-panel')
+      .getByRole('link', { name: /^About/ })
+      .tap()
+    await expect(page.locator('.chat-panel')).toBeHidden()
+    await expect(page.locator('.main')).toHaveCSS('content-visibility', 'visible')
+    expect(await reader.evaluate((box) => box.scrollTop)).toBe(150)
   })
 
   test('beside a page on a phone, links leave the assistant alone and the back button closes it last', async ({
@@ -508,6 +541,24 @@ test.describe('with a finger', () => {
     await expect(page).toHaveURL(/home$/)
   })
 
+  test('a list stands as before after an article and the page of its feed', async ({ page }) => {
+    await page.goto('/#/unread')
+    const row = page.locator('.list .row').nth(8)
+    await row.scrollIntoViewIfNeeded()
+    const place = () => row.evaluate((it) => Math.round(it.getBoundingClientRect().top))
+    // In the upper half, because the last row on the screen would be there after a small step as well.
+    await page.locator('.list > .pane-scroll').evaluate((box) => box.scrollBy(0, 200))
+    await expect.poll(place).toBeLessThan(500)
+    const before = await place()
+    await row.tap()
+    await page.locator('.reader a[href^="#/feed/"]').tap()
+    await expect(page).toHaveURL(/#\/feed\/\w+$/)
+    await page.goBack()
+    await expect(page.locator('.reader-title')).toBeVisible()
+    await page.goBack()
+    await expect.poll(place).toBe(before)
+  })
+
   test.describe('in the Android app', () => {
     test.use({ contextOptions: { reducedMotion: 'no-preference' } })
 
@@ -599,6 +650,23 @@ test.describe('with a finger', () => {
     await button.tap()
     await expect(original).toBeHidden()
     expect(await place()).toBe(before)
+  })
+
+  test('keeps the line that someone reads when the phone is turned', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 480 })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Night trains return/ }).tap()
+    const paragraph = page.getByText('The railways bought 78 used')
+    await paragraph.evaluate((it) => it.scrollIntoView())
+    // The page remembers the line 250 milliseconds after it has moved.
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 250))),
+        ),
+    )
+    await page.setViewportSize({ width: 915, height: 412 })
+    await expect(paragraph).toBeInViewport({ ratio: 1 })
   })
 
   test('shows what a website has changed in an article since it was read', async ({ page }) => {

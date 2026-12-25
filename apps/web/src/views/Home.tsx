@@ -14,7 +14,7 @@ import { Button, Empty, Loading, Problem } from '../ui/index.tsx'
 
 /** The story that was opened last on Home. Coming back puts the focus there again. */
 let opened: string | undefined
-/** The one that Home led to, before someone went on to others. */
+/** The one that Home led to, before someone went on to others. Empty while nothing was opened since Home was here. */
 let first: string | undefined
 export const rememberOpened = (id: string) => {
   first ??= id
@@ -68,7 +68,7 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
   useReadingOrder(home.ids)
   // Runs each time Home comes to the front again.
   useLayoutEffect(() => {
-    const hasGoneOn = opened !== first
+    const hasGoneOn = first !== undefined && opened !== first
     first = undefined
     if (!cameBack()) {
       homePage()?.scrollTo({ top: 0, behavior: 'instant' })

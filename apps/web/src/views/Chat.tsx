@@ -14,11 +14,12 @@ import { useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
+import type { Article } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, Square, Trash2, X } from 'lucide-react'
 import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Careful, Confirm } from '../app/parts.tsx'
 import { isTouch, smooth, useNarrow, useSingle } from '../app/platform.ts'
-import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
+import { navigate, pathOf, readRoute, useLayer, useRoute } from '../app/router.ts'
 import { drawn } from '../app/wait.ts'
 import { AiText } from '../reading/Content.tsx'
 import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
@@ -91,21 +92,7 @@ function Talk({ page }: { page?: boolean }) {
         className="talk min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"
         aria-live="polite"
       >
-        {article && (
-          <a
-            href={pathOf({ view: 'home', article: article.id })}
-            className="mb-5 block rounded-ui border border-line px-4 py-3 text-sm leading-snug hover:bg-raised"
-          >
-            <span className="block text-muted">{t('About')}</span>
-            <span
-              className="outside wrap-anywhere block font-semibold"
-              lang={langOf(article, 'title')}
-              dir="auto"
-            >
-              {article.title}
-            </span>
-          </a>
-        )}
+        {article && <About article={article} />}
         {turns.length === 0 && article && isPrivate(article) && <PrivateEmail article={article} />}
         {turns.length === 0 && !isLoading && !isPrivate(article) && (
           <div className="grid justify-items-start gap-2">
@@ -189,6 +176,27 @@ function Talk({ page }: { page?: boolean }) {
         </div>
       </form>
     </div>
+  )
+}
+
+/** Leads to the article that the chat is about. From a list, the same one may be open already. */
+function About({ article }: { article: Article }) {
+  const route = useRoute()
+  const list = route.article === article.id ? route : ({ view: 'home' } as const)
+  return (
+    <a
+      href={pathOf({ ...list, article: article.id })}
+      className="mb-5 block rounded-ui border border-line px-4 py-3 text-sm leading-snug hover:bg-raised"
+    >
+      <span className="block text-muted">{t('About')}</span>
+      <span
+        className="outside wrap-anywhere block font-semibold"
+        lang={langOf(article, 'title')}
+        dir="auto"
+      >
+        {article.title}
+      </span>
+    </a>
   )
 }
 
