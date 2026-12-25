@@ -4,6 +4,7 @@ import { store } from '@flugpost/app/store'
 import type { ArticleRow } from '@flugpost/core'
 import { ALargeSmall } from 'lucide-react'
 import { type ComponentType, useEffect, useRef } from 'react'
+import { lineOf, wayTo } from '../app/scroll.ts'
 import { Photo } from '../ui/index.tsx'
 
 /*
@@ -24,50 +25,46 @@ export const sendTo = store<string | undefined>(undefined)
 /** The article whose note is being written. */
 export const noteEditor = store<string | undefined>(undefined)
 
-type PartsOf = (box: HTMLElement) => Element[]
-const paragraphs: PartsOf = (box) => [...box.querySelectorAll('.prose > *')]
+type Line = NonNullable<ReturnType<typeof lineOf>>
 
-/** The line that someone is reading, and the way back to it once the text looks different. */
-function lineOf(box: HTMLElement | null | undefined, partsOf = paragraphs) {
-  // Below the title there is nothing to hold yet.
-  if (!box?.scrollTop) return undefined
-  const lineIn = () => box.getBoundingClientRect().top + box.clientHeight / 3
-  const line = lineIn()
-  const text = partsOf(box).find((part) => part.getBoundingClientRect().bottom > line)
-  if (!text) return undefined
-  const { top, height } = text.getBoundingClientRect()
-  // An anchor or a picture that did not load has no height.
-  const share = Math.max(0, line - top) / Math.max(1, height)
-  const below = Math.max(0, top - line)
-  return {
-    text,
-    height,
-    goBack() {
-      // The text may be another one by now, for example a translation.
-      if (!text.isConnected) return
-      const now = text.getBoundingClientRect()
-      box.scrollTop += now.top + share * now.height - below - lineIn()
-    },
-  }
+function goBackTo(box: HTMLElement, line: Line | undefined) {
+  // The text may be another one by now, for example a translation.
+  const top = line && wayTo(box, line.piece, line)
+  if (top !== undefined) box.scrollTop = top
+}
+
+function isInSight(box: HTMLElement, piece: Element): boolean {
+  const sight = box.getBoundingClientRect()
+  const { top, bottom } = piece.getBoundingClientRect()
+  return bottom > sight.top && top < sight.bottom
+}
+
+/** Whether the keyboard is open for a field in it. Only the apps know that, see shell.ts, which keeps it in sight. */
+function isWriting(box: HTMLElement): boolean {
+  const { activeElement: field, documentElement: root } = document
+  if (!field?.matches('textarea, input:not([type="radio"], [type="checkbox"])')) return false
+  const mayBeOpen = !root.dataset.shell || root.hasAttribute('data-keyboard')
+  return mayBeOpen && box.contains(field) && isInSight(box, field)
 }
 
 /** Holds the line where it is, while the whole text gets another size. */
 function holdLine() {
-  const held = lineOf(document.querySelector<HTMLElement>('.reader'))
+  const box = document.querySelector<HTMLElement>('.reader')
+  const held = box && lineOf(box)
   if (!held) return
   const observer = new ResizeObserver(([entry]) => {
     if (entry?.target.getBoundingClientRect().height === held.height) return
     observer.disconnect()
-    held.goBack()
+    goBackTo(box, held)
   })
-  observer.observe(held.text)
+  observer.observe(held.piece)
   setTimeout(() => observer.disconnect(), 1000)
 }
 
 interface Place {
   box: HTMLElement
   width: number
-  line?: ReturnType<typeof lineOf>
+  line?: Line
   /** Where the last turn has led, until someone goes on from there. */
   turnedTo?: number
 }
@@ -83,7 +80,7 @@ function follow(place: Place | undefined, isDrawn = false): boolean {
   const isTurned = width > 0 && width !== place.width
   if (!isTurned && !(isDrawn && scrollTop === place.turnedTo)) return false
   place.width = width
-  place.line?.goBack()
+  if (!isWriting(place.box)) goBackTo(place.box, place.line)
   place.turnedTo = place.box.scrollTop
   return isTurned
 }
@@ -96,11 +93,11 @@ function follow(place: Place | undefined, isDrawn = false): boolean {
  */
 export function useSameLine(
   find: () => HTMLElement | null | undefined,
-  partsOf?: PartsOf,
+  piecesOf?: (box: HTMLElement) => Element[],
   of?: unknown,
 ): () => boolean {
-  const latest = useRef({ find, partsOf })
-  latest.current = { find, partsOf }
+  const latest = useRef({ find, piecesOf })
+  latest.current = { find, piecesOf }
   const known = useRef<Place>(undefined)
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
@@ -111,10 +108,13 @@ export function useSameLine(
     let timer: ReturnType<typeof setTimeout> | undefined
     const remember = () => {
       timer = undefined
-      // Where the new width has led is not the line that someone read. Whoever turns the phone back wants that one.
       const { scrollTop, clientWidth } = box
-      if (clientWidth !== place.width || (scrollTop && scrollTop === place.turnedTo)) return
-      place.line = lineOf(box, latest.current.partsOf)
+      if (clientWidth !== place.width) return
+      // Where the new width has led is not the line that someone read. Whoever turns the phone back wants that one, unless
+      // something else is there by now, such as another topic.
+      const isSame = scrollTop && scrollTop === place.turnedTo
+      if (isSame && (!place.line || isInSight(box, place.line.piece))) return
+      place.line = lineOf(box, latest.current.piecesOf?.(box))
       place.turnedTo = undefined
     }
     // Also in the middle, because a page may still run on while the phone is turned.
@@ -126,8 +126,10 @@ export function useSameLine(
     const observer = new ResizeObserver(() => {
       follow(place, isDrawn)
       isDrawn = false
+      // A filter or a topic brings something else to the same place, and nothing scrolls.
+      onScroll()
     })
-    observer.observe(box)
+    for (const part of [box, ...box.children]) observer.observe(part)
     // Someone may come back to the middle of it.
     onScroll()
     box.addEventListener('scroll', onScroll, { passive: true })
