@@ -262,7 +262,11 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
     seen: {} as Record<string, string>,
     failed: before.failed,
   }
-  const names: string[] = []
+  // A set, because every device tells of the same tens of thousands of articles.
+  const names = new Set<string>()
+  const remember = (snapshot: Snapshot) => {
+    for (const name of namesOf(snapshot)) names.add(name)
+  }
   let own = await ownFiles(context)
   let problem: unknown
   // Trouble with the file of one device must not keep this one from sending its own.
@@ -309,7 +313,7 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
     await bringIn(context, snapshot)
     // This database is a copy of another one, or an old one that came back. From now on, it has files of its own.
     if (prints) own = await ownFiles(context, true)
-    if (prints || !isOwn) names.push(...namesOf(snapshot))
+    if (prints || !isOwn) remember(snapshot)
     // The person has chosen a place again where this device was before.
     else state.prints[name] = [print]
   }
@@ -340,7 +344,7 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
     await keepProgress(round, {
       ...before,
       ...state,
-      told: told && { ...told, names: [...told.names, ...names] },
+      told: told && { ...told, names: [...new Set([...told.names, ...names])] },
       seen: { ...before.seen, ...state.seen },
     })
   }

@@ -316,7 +316,7 @@ test('what has arrived stays when the app ends in the middle of a round', async 
   await laptop.client.call('sync.connect', place)
   const before = storage.log.length
   for (let opened = 1; opened <= 3; opened++) {
-    const { client, pass } = await phone()
+    const { client, engine, pass } = await phone()
     pass(opened * 5)
     const isClosed = new Promise<never>((_, close) => {
       network.end = () => {
@@ -326,6 +326,12 @@ test('what has arrived stays when the app ends in the middle of a round', async 
     })
     network.left = 7
     await Promise.race([client.call('sync.now', {}), isClosed]).catch(() => {})
+    // What each file repeats is only noted once, or it would soon be more than Cloudflare takes for one value.
+    const [row] = await engine.system.db.all<{ names: string }>(
+      "SELECT value ->> '$.told.names' AS names FROM settings WHERE key = 'device:sync'",
+    )
+    const names: string[] = JSON.parse(row?.names ?? '[]')
+    expect(names).toEqual([...new Set(names)])
   }
   network.left = Number.POSITIVE_INFINITY
   const last = await phone()
