@@ -33,7 +33,7 @@ describe('reading emails', () => {
     expect(decode(Uint8Array.of(0x93, 0xfa, 0x96, 0x7b), 'CP932')).toBe('日本')
     const page = (name: string) => new TextEncoder().encode(`<html><meta charset="${name}">`)
     expect(charsetIn(page('windows-1251'))).toBe('windows-1251')
-    expect(charsetIn(page('unicode'))).toBeUndefined()
+    for (const name of ['unicode', 'utf-8']) expect(charsetIn(page(name))).toBeUndefined()
     expect(readPlain('Hello <b>\n\n> old\n\nhttps://a.example/x?y=1&z=2.')).toContain(
       '<a href="https://a.example/x?y=1&amp;z=2">',
     )
