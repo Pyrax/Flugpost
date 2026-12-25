@@ -491,11 +491,21 @@ export const SearchField = ({
   </label>
 )
 
-/** The back button takes a field away while someone is still in it. What they typed is not lost. */
+/**
+ * The back button takes a field away while someone is still in it, and Android may end an app that somebody left. What
+ * they typed is not lost.
+ */
 function useOnLeave(finish: () => unknown) {
   const latest = useRef(finish)
   latest.current = finish
-  useEffect(() => () => void latest.current(), [])
+  useEffect(() => {
+    const onHide = () => document.hidden && void latest.current()
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      void latest.current()
+    }
+  }, [])
 }
 
 /**
@@ -508,14 +518,15 @@ export function useDraft(value: string, save: (value: string) => unknown) {
     if (draft === undefined || draft === value) return
     if ((await save(draft)) === false) setDraft((now) => now ?? draft)
   }
-  useOnLeave(finish)
+  const onBlur = () => {
+    void finish()
+    setDraft(undefined)
+  }
+  useOnLeave(onBlur)
   return {
     value: draft ?? value,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
-    onBlur: () => {
-      void finish()
-      setDraft(undefined)
-    },
+    onBlur,
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
       // The Enter that ends a Japanese or Chinese word stays in the field.
       if (event.key !== 'Enter' || event.nativeEvent.isComposing) return

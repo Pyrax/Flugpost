@@ -95,7 +95,12 @@ export function Summaries({ id }: { id?: string }) {
           />
           {settings && hasFeeds && (
             <p className="pt-2.5 pb-1.5 text-muted text-sm">
-              {scheduleLine(settings.digests, filter)}{' '}
+              {scheduleLine(
+                settings.digests,
+                filter,
+                Date.now(),
+                data?.map(({ id }) => id),
+              )}{' '}
               <a
                 className="link reach inline-block"
                 href={pathOf({ view: 'settings', id: 'summaries' })}

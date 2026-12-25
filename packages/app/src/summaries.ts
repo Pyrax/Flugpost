@@ -68,19 +68,29 @@ export const toShare = ({ title, content }: Pick<Summary, 'title' | 'content'>) 
   text: content.replace(/\s*\[[\d\s,]+\]/g, '').replace(/^#+ |\*\*/gm, ''),
 })
 
-/** Whether a summary of this kind comes on a day. */
-const isDue = ({ daily, weekly, monthly, topics }: Settings['digests'], day: Date) => ({
-  day: daily,
-  week: weekly && day.getDay() === 1,
-  month: monthly && day.getDate() === 1,
-  topic: topics.length > 0,
-})
+/** Whether a summary of this kind comes on a day. There is only one of each, also when its time changes later. */
+function isDue(
+  { daily, weekly, monthly, topics }: Settings['digests'],
+  day: Date,
+  written: string[],
+) {
+  // Such as day-2026-12-24, see writeDueSummaries in the engine.
+  const isMissing = (what: string) => !written.includes(`${what}-${day.toLocaleDateString('sv')}`)
+  return {
+    day: daily && isMissing('day'),
+    week: weekly && day.getDay() === 1 && isMissing('week'),
+    month: monthly && day.getDate() === 1 && isMissing('month'),
+    topic: topics.some((topic) => isMissing(`topic-${topic.toLowerCase()}`)),
+  }
+}
 
 /** When the next summary writes itself, or nothing when none does. */
 export function nextSummary(
   digests: Settings['digests'],
   filter: SummaryFilter,
   now: number,
+  /** The ids of those that are there already. */
+  written: string[] = [],
 ): Date | undefined {
   const [hours = 0, minutes = 0] = digests.at.split(':').map(Number)
   const today = new Date(now)
@@ -93,7 +103,7 @@ export function nextSummary(
       hours,
       minutes,
     )
-    const due = isDue(digests, day)
+    const due = isDue(digests, day, written)
     const isMeant = filter === 'every' ? Object.values(due).includes(true) : due[filter]
     if (isMeant && day.getTime() > now) return day
   }
@@ -105,8 +115,9 @@ export function scheduleLine(
   digests: Settings['digests'],
   filter: SummaryFilter,
   now = Date.now(),
+  written: string[] = [],
 ): string {
-  const next = nextSummary(digests, filter, now)
+  const next = nextSummary(digests, filter, now, written)
   if (!next)
     return t(
       {
