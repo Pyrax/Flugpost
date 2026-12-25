@@ -46,7 +46,7 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { smooth } from '../app/platform.ts'
-import { closeLayers, goBack, pathOf, type Route } from '../app/router.ts'
+import { goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
 import { usePlugins } from '../plugins/enabled.ts'
@@ -479,7 +479,6 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 icon: <MailOpen />,
                 run: () => {
                   void actions.readStory(article, false)
-                  closeLayers()
                   goBack(list)
                 },
               },
