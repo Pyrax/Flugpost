@@ -141,7 +141,6 @@
   }
   /* The Linux app prints Home as it is in a wide window, where the sky of Altitude is as high as the window. */
   .sky {
-    position: static;
     height: auto !important;
   }
   /* On Home, the words of some stories lie on their photo. */
