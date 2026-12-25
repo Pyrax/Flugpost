@@ -39,6 +39,17 @@ test('names only what is on the screen', () => {
   }
 })
 
+test('names the ways out of a full disk only where they are', () => {
+  const says = (kind: Host['kind'], role: 'owner' | 'member', name: string) =>
+    guide({ host: { kind }, role }).includes(name)
+  for (const kind of ['desktop', 'phone', 'server'] as const)
+    expect(says(kind, 'owner', 'Delete old read articles')).toBe(true)
+  // Only administrators have the button, and only a device brings back what a damaged file has.
+  expect(says('server', 'member', 'Delete old read articles')).toBe(false)
+  expect(says('server', 'owner', 'Save what can be read')).toBe(false)
+  expect(says('browser', 'owner', 'Save what can be read')).toBe(false)
+})
+
 test('knows what an iPhone cannot do', () => {
   const deviceAi = { provider: 'apple-intelligence' } as Host['deviceAi']
   const text = guide({ host: { kind: 'phone', deviceAi }, role: 'owner' })
