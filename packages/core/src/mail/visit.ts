@@ -7,7 +7,7 @@ import type { ParsedArticle, ParsedFeed } from '../feed/parse.ts'
 import { type Choice, fits, readChoice } from './choice.ts'
 import type { Head, Mailbox } from './imap.ts'
 import { beginningOf, readDesign, readPlain, unfold } from './letter.ts'
-import { describeMissing, loadPictures, type Pictures } from './pictures.ts'
+import { type Addresses, describeMissing, loadPictures, type Pictures } from './pictures.ts'
 import { type Post, readAccounts } from './post.ts'
 import { type Contents, contentsOf, namedIn, type Part } from './structure.ts'
 import { charsetIn, decode, unpack } from './words.ts'
@@ -164,7 +164,7 @@ async function readAll(mailbox: Mailbox, heads: Head[], host: Host): Promise<Par
     mailbox,
     letters.map(({ head, structure }, index) => ({
       uid: head.uid,
-      addresses: readings[index]?.addresses ?? [],
+      addresses: readings[index]?.addresses ?? new Map(),
       named: structure ? namedIn(structure) : [],
     })),
     host,
@@ -182,8 +182,7 @@ const strange =
 interface Reading {
   content: string
   preview?: string
-  /** What the design calls the pictures that came along. */
-  addresses?: string[]
+  addresses?: Addresses
 }
 
 /** Nothing when the email is broken. It must not keep the others away. */
@@ -192,7 +191,7 @@ function read(
   bytesAt: (path: string) => Uint8Array | undefined,
 ): Reading | undefined {
   try {
-    const addresses: string[] = []
+    const addresses: Addresses = new Map()
     const parts = texts.map((part) => readPart(part, addresses, bytesAt(part.path)))
     return {
       content: [
@@ -213,10 +212,10 @@ function read(
 
 function toArticle(
   { sign, subject, from, sentAt }: Head,
-  { content: html, preview, addresses = [] }: Reading = { content: `<p>${strange}</p>` },
+  { content: html, preview, addresses }: Reading = { content: `<p>${strange}</p>` },
   pictures?: Pictures,
 ): ParsedArticle {
-  const isWhole = addresses.length === (pictures?.size ?? 0)
+  const isWhole = (addresses?.size ?? 0) === (pictures?.size ?? 0)
   const content = describeMissing(html, pictures)
   const text = toText(parseContent(content))
   return {
@@ -242,7 +241,7 @@ export const stillFits = (
   return fits(choice, { from: { name: author ?? '', address }, subject })
 }
 
-function readPart(part: Part, addresses: string[], bytes?: Uint8Array) {
+function readPart(part: Part, addresses: Addresses, bytes?: Uint8Array) {
   const { type, encoding, charset, isFlowed, isGlued, subject } = part
   const title = subject ? `<h2>${escapeHtml(subject)}</h2>` : ''
   const nothing = { html: title, preview: '' }

@@ -4,6 +4,7 @@ import { isSensible } from '../content/nesting.ts'
 import { parseContent } from '../content/nodes.ts'
 import { escapeHtml, htmlToText, withLinks } from '../content/text.ts'
 import { mayShow } from '../http.ts'
+import type { Addresses } from './pictures.ts'
 
 /** Makes the content of an email fit to be read as an article. */
 
@@ -86,7 +87,7 @@ interface Reading {
  * Emails are built from tables. Only those that hold a table stay one, such as the items of an order. `pictures`
  * takes the addresses of those that came along with the email, and the text only has their numbers, see pictures.ts.
  */
-export function readDesign(source: string, pictures: string[] = []): Reading {
+export function readDesign(source: string, pictures: Addresses = new Map()): Reading {
   if (!isSensible(source, deepest, mostTags))
     return { html: readPlain(htmlToText(source)), preview: '' }
   // Mail servers and programs put things before and behind the page, and a page has only one beginning.
@@ -117,8 +118,8 @@ export function readDesign(source: string, pictures: string[] = []): Reading {
     if (isIcon(image)) html += about
     else if (/^https?:/i.test(source)) html += `<img${keep(image)}>`
     else if (/^(cid|data):/i.test(source)) {
-      if (!pictures.includes(source)) pictures.push(source)
-      image.setAttribute('src', `cid:${pictures.indexOf(source) + 1}`)
+      if (!pictures.has(source)) pictures.set(source, pictures.size + 1)
+      image.setAttribute('src', `cid:${pictures.get(source)}`)
       html += `<img${keep(image)}>`
     } else html += ` ${about} `
   }

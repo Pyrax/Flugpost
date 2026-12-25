@@ -124,6 +124,11 @@ export async function prune(system: System): Promise<void> {
         (SELECT 1 FROM articles a WHERE a.id = ai_texts.article_id)`,
       params: [now() - 14 * day],
     },
+    // The app was closed before their email was stored. As long as someone follows the feed, it may be on its way.
+    {
+      sql: `DELETE FROM mail_pictures WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.id = article_id)
+        AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.deleted = 0 AND article_id LIKE s.feed_id || '-%')`,
+    },
     {
       sql: `DELETE FROM versions WHERE at < ? AND NOT EXISTS
         (SELECT 1 FROM articles a WHERE a.id = versions.article_id)`,

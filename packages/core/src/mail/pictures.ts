@@ -13,18 +13,21 @@ import { bytesOf, unpack } from './words.ts'
  * email.
  */
 export type Pictures = Map<number, string>
+/** What the design of an email calls its pictures, and their numbers. */
+export type Addresses = Map<string, number>
 
 interface Letter {
   uid: number
-  /** What the design calls its pictures. The first one has the number 1. */
-  addresses: string[]
+  addresses: Addresses
   /** What lies in the email under a name. */
   named: Part[]
 }
 
-/** Of one picture and of all in one visit, in bytes. Cloudflare has little memory and no room for a larger value. */
+/** Of one picture and of all in one visit, in letters. Cloudflare has little memory and no room for a larger value. */
 const mostFor = ({ visitsAtOnce }: Host) =>
   visitsAtOnce ? { one: 1_900_000, all: 4_000_000 } : { one: 6_000_000, all: 16_000_000 }
+/** Of one email. Thousands of tiny ones would use up all that Cloudflare stores on a day. */
+const mostPictures = 200
 /** Nobody waits longer for the news, also on a slow phone. */
 const longest = 60_000
 
@@ -58,10 +61,11 @@ export async function loadPictures(
   const found = letters.map((): Pictures => new Map())
   const wanted: { uid: number; part: Part; take: (bytes: Uint8Array) => void }[] = []
   for (const [at, { uid, addresses, named }] of letters.entries())
-    for (const [index, address] of addresses.entries()) {
+    for (const [address, number] of [...addresses].slice(0, mostPictures)) {
       const take = (bytes: Uint8Array) => {
         const shown = shownAs(bytes)
-        if (shown) found[at]?.set(index + 1, shown)
+        // What was not packed for its journey becomes longer here.
+        if (shown && shown.length <= one) found[at]?.set(number, shown)
       }
       const isWritten = /^data:/i.test(address)
       const name = withoutCodes(address.slice(4))

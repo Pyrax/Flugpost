@@ -1,3 +1,4 @@
+import { beginning } from '../content/text.ts'
 import { UserError } from '../context.ts'
 import { type Part, readStructure } from './structure.ts'
 import {
@@ -442,7 +443,7 @@ const headsIn = (answers: Answer[]): Head[] =>
         uid,
         sign: [address.toLowerCase(), id, sent || came, title].join('\n'),
         subject: title,
-        from: { name: inLine(readHeader(name)), address: address.toLowerCase() },
+        from: { name: beginning(inLine(readHeader(name)), 200), address: address.toLowerCase() },
         ...timesOf(arrivedAt, Date.parse(sent.replace(/\([^()]*\)\s*$/, ''))),
       },
     ]

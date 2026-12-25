@@ -159,7 +159,7 @@ describe('a feed of emails', () => {
     post.folders.INBOX?.push(
       letter('Two', 1, same),
       letter('Broken', 1, { structure: deep }),
-      letter(`=?utf-8?Q?${'A'.repeat(200_000)}?=`, 1),
+      letter(`=?utf-8?Q?${'A'.repeat(200_000)}?=`, 1, { name: 'B'.repeat(9000) }),
       letter('From a camera', 0, { sent: Date.UTC(2000, 0) }),
       letter('Moved here', 24 * 200),
     )
@@ -175,6 +175,9 @@ describe('a feed of emails', () => {
     ])
     const { articles } = await client.call('articles.list', { query: 'Broken' })
     expect(articles[0]?.excerpt).toMatch(/cannot read/)
+    // Lists show it, and a screen reader reads all of it.
+    const { articles: all } = await client.call('articles.list', {})
+    expect(Math.max(...all.map(({ author }) => author?.length ?? 0))).toBe(200)
   })
 
   test('goes on without an email that the server refuses, and gets it once it comes', async () => {
@@ -367,6 +370,8 @@ describe('pictures inside of an email', () => {
     const { client, engine, mailbox } = app
     const other = { userId: 'local', role: 'owner' as const, isForOthers: true }
     await expect(engine.call(other, 'mail.pictures', { id })).rejects.toThrow(/private/)
+    const stranger = { userId: 'someone-else', role: 'member' as const }
+    expect(await engine.call(stranger, 'mail.pictures', { id })).toEqual({})
     await client.call('feeds.update', { id: app.id, options: { outside: true } })
     // Whoever may read it now gets no picture with its text.
     const { content: outside } = await engine.call(other, 'articles.get', { id })
@@ -395,11 +400,50 @@ describe('pictures inside of an email', () => {
     expect(content).not.toContain('Not all pictures')
   })
 
+  test('never fill a database that takes little', async () => {
+    // Letters that are not packed for the journey, and become longer than what was announced.
+    const photo = new Uint8Array(1_850_000).fill(120)
+    photo.set([0xff, 0xd8, 0xff])
+    const mailbox = { parts: async () => new Map([[1, photo]]) } as unknown as Mailbox
+    const named = [{ id: 'a', path: '2', size: photo.length, encoding: '8BIT' } as Part]
+    const tiny = Array.from({ length: 3000 }, (_, at) => `data:image/gif;base64,${gif}${at}`)
+    const load = async (addresses: string[], visitsAtOnce?: number) => {
+      const numbers = new Map(addresses.map((address, at) => [address, at + 1]))
+      const host = { kind: 'server', fetch, visitsAtOnce } as const
+      return (await loadPictures(mailbox, [{ uid: 1, addresses: numbers, named }], host))[0]
+    }
+    expect((await load(['cid:a']))?.size).toBe(1)
+    expect((await load(['cid:a'], 15))?.size).toBe(0)
+    expect((await load(tiny))?.size).toBe(200)
+  })
+
+  test('go with a feed that was left before their email was stored', async () => {
+    const app = await withFeed([letter('One', 2)])
+    const { client, engine, post, id, pass } = app
+    const { db } = engine.system
+    post.folders.INBOX?.push(design('<img src="cid:2@x">', { 2: png }))
+    pass(60)
+    const { batch } = db
+    // The app is closed between the two.
+    db.batch = async (statements) => {
+      if (statements.some(({ sql }) => sql.includes('INTO articles '))) throw new Error('Closed')
+      return batch.call(db, statements)
+    }
+    await client.call('feeds.refresh', { id }).catch(() => {})
+    db.batch = batch
+    const count = async () => (await db.all('SELECT * FROM mail_pictures')).length
+    await engine.prune()
+    expect(await count()).toBe(1)
+    await client.call('feeds.remove', { id })
+    await engine.prune()
+    expect(await count()).toBe(0)
+  })
+
   test('are given up when the server says nothing more, and the next feed gets a new line', async () => {
     vi.useFakeTimers()
     const silent = { parts: () => new Promise(() => {}) } as unknown as Mailbox
     const named = [{ id: 'a', path: '2', size: 9, encoding: 'BASE64' } as Part]
-    const letters = [{ uid: 1, addresses: ['cid:a'], named }]
+    const letters = [{ uid: 1, addresses: new Map([['cid:a', 1]]), named }]
     const loading = loadPictures(silent, letters, { kind: 'phone', fetch })
     await vi.advanceTimersByTimeAsync(61_000)
     vi.useRealTimers()
