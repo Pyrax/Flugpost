@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { quiet } from '../src/connectors/texts.ts'
 import { extractArticle } from '../src/content/extract.ts'
 import { toHtml } from '../src/content/html.ts'
 import { firstLine } from '../src/content/markdown.ts'
@@ -209,6 +210,7 @@ test('reads what was made to keep the app busy at once', () => {
   // Looking for the end of these began again at each sign.
   const code = `<pre>${'\n'.repeat(200_000)}so</pre><p>${'~'.repeat(200_000)}</p>`
   expect(toText(fromMarkdown(toMarkdown(parseContent(code))))).toContain('so')
+  expect(quiet('`'.repeat(300_000))).toHaveLength(300_000)
   // An AI that gets stuck repeats itself until its answer is full.
   expect(toText(fromMarkdown(`${'- '.repeat(5000)}so`))).toMatch(/^- .* so$/)
   // A pattern once tried every way to cut the number into pieces, and the app stood still for minutes or for good.

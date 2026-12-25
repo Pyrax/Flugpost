@@ -117,11 +117,12 @@ export const withoutCalls = (text: string) => text.replace(/(^|[^\w/.=])@(?=\w)/
 
 /**
  * A name in an article would call a stranger, and a number would point to an issue that has nothing to do with it.
- * A line such as "/invite_email" would be an order that GitLab carries out with the rights of the person.
+ * A line such as "/invite_email" would be an order that GitLab carries out with the rights of the person. Only a whole row
+ * of ` begins code, because to try each part of an endless one takes minutes.
  */
 export const quiet = (text: string) =>
   text.replace(
-    /(`{3,})[\s\S]*?\1|(?<!\\)(`+).*?\2|^\/(?=[a-z])|(^|[^\w/`&=?.-])(@(?=\w)|#(?=\d))/gim,
+    /(?<![\\`])(?:(`{3,99})(?!`)[\s\S]*?\1|(`{1,99})(?!`).*?\2)|^\/(?=[a-z])|(^|[^\w/`&=?.-])(@(?=\w)|#(?=\d))/gim,
     (found, fence?: string, code?: string) =>
       fence || code ? found : found === '/' ? '\\/' : `${found}\u200b`,
   )
