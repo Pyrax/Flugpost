@@ -41,7 +41,7 @@ import { announceNews } from './notices.ts'
 import { prune } from './prune.ts'
 import { refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'
-import { readTrouble, saveValue, type Trouble, troubleKey } from './settings.ts'
+import { readTrouble, saveValue, type Trouble, troubleKey, troubleOf } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
 
 const registry = (): Record<string, Command> => commands as unknown as Record<string, Command>
@@ -283,15 +283,14 @@ async function quietly<T>(
   try {
     result = await run()
   } catch (error) {
-    next = {
-      message: error instanceof UserError ? error.message : 'This failed for an unknown reason.',
-      until: now() + rest,
-    }
+    next = troubleOf(error, now() + rest)
     if (!(error instanceof UserError)) console.error(`Flugpost: ${step} failed. ${error}`, error)
   }
-  if (!next && !trouble) return result
+  const needsAi = step === 'ai' || step === 'summaries'
+  // Without a failure, there may just have been nothing to do. Only an answer of the AI ends its trouble, see askFor.
+  if (!next && (!trouble || needsAi)) return result
   await saveValue(context, troubleKey(step), next)
-  context.changed(step === 'ai' || step === 'summaries' ? 'ai' : 'settings')
+  context.changed(needsAi ? 'ai' : 'settings')
   return result
 }
 

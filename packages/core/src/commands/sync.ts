@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { safest, webAddress } from '../address.ts'
+import { pasted, safest, webAddress } from '../address.ts'
 import { cloudKinds } from '../clouds/types.ts'
 import { connect, connectServer, finishCloud, startCloud, syncNow } from '../connecting.ts'
 import { command, UserError } from '../context.ts'
@@ -10,7 +10,10 @@ const place = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('server'),
     url: webAddress,
-    token: z.string().trim().min(10, 'Enter the device key from the server.'),
+    token: z
+      .string()
+      .transform(pasted)
+      .pipe(z.string().min(10, 'Enter the device key from the server.')),
   }),
   z.object({ kind: z.literal('folder'), folder: z.string().trim().min(1, 'Choose a folder.') }),
   z.object({
@@ -18,7 +21,7 @@ const place = z.discriminatedUnion('kind', [
     url: webAddress,
     // The keyboard of a phone adds a space that nobody sees.
     user: z.string().trim(),
-    password: z.string(),
+    password: z.string().transform(pasted),
   }),
 ])
 

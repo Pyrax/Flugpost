@@ -102,6 +102,18 @@ test('keeps what is waiting, and sends it again when asked', async () => {
   expect(app.got().at(-1)).toMatchObject({ title: 'One' })
 })
 
+test('takes a key without the signs around it that nobody sees', async () => {
+  const keys: unknown[] = []
+  const { client } = await setup({}, {}, (_, options) => {
+    keys.push(options?.headers?.Authorization)
+    return undefined
+  })
+  const values = { url: 'https://read.example/\u200b', key: '\u200bmy key\ufeff ' }
+  const save = () => client.call('connections.save', { connector: 'readeck', values })
+  await expect(save()).rejects.toThrow('read.example')
+  expect(keys).toEqual(['Bearer my key'])
+})
+
 test('does not add an article twice whose id at the service is unknown', async () => {
   const values = { url: 'https://read.example', key: 'k' }
   const app = await connected({ bookmarks: true }, 'readeck', values)

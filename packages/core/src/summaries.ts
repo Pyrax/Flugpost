@@ -1,4 +1,4 @@
-import { noUse } from './ai/answer.ts'
+import { isUnreached, noUse } from './ai/answer.ts'
 import { askFor } from './ai/ask.ts'
 import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
@@ -367,11 +367,22 @@ interface DigestState {
 }
 
 /**
+ * Whether the AI is not to blame: someone may only be offline for a while, or Android ended the connection when the app
+ * was left. An AI that is silent for minutes otherwise (504) is too slow, and would be the next time too. One that breaks
+ * off has written half an answer, which costs as much each time.
+ */
+async function isCutOff({ host }: Context, error: unknown, begin: number): Promise<boolean> {
+  if (isUnreached(error)) return true
+  const mayBeLeft = error instanceof UserError && [503, 504].includes(error.status)
+  return mayBeLeft && Boolean(await host.wasAway?.(begin))
+}
+
+/**
  * Writes the summaries that are due today and tells whether there are any. After a day offline, today's is still made once.
  * When the AI fails three times, the summary is put together without it, because a plain one is better than none.
  */
 export async function writeDueSummaries(context: Context): Promise<boolean> {
-  const { db, userId, now, host } = context
+  const { db, userId, now } = context
   const begin = now()
   const { digests, timeZone } = await readSettings(db, userId)
   const { date, time, weekday } = localTime(now(), timeZone)
@@ -420,11 +431,9 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
     }
   } catch (error) {
     const { failures, since = now() } = state
-    const status = error instanceof UserError ? error.status : 500
-    // Someone may only be offline for a while, or Android ended the connection when the app was left. An AI that is
-    // silent for minutes otherwise (504) is too slow, and would be the next time too.
-    const isCutOff = status === 503 || (status === 504 && (await host.wasAway?.(begin)))
-    const isPatient = isCutOff && now() - since < 3 * 3600_000
+    // The next day has a summary of its own.
+    const mayWait = time < '23:30' && now() - since < 3 * 3600_000
+    const isPatient = mayWait && (await isCutOff(context, error, begin))
     await keep({ ...state, since, failures: isPatient ? failures : failures + 1 })
     throw error
   }

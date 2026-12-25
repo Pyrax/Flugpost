@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Context } from './context.ts'
+import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { isRecord } from './fields.ts'
 
@@ -307,6 +307,11 @@ export interface Trouble {
   message: string
   until: number
 }
+
+export const troubleOf = (error: unknown, until: number): Trouble => ({
+  message: error instanceof UserError ? error.message : 'This failed for an unknown reason.',
+  until,
+})
 
 export const troubleKey = (step: string) => `device:trouble:${step}`
 

@@ -8,6 +8,9 @@ export const complete = (address: string) =>
     ? address
     : `${isAtHome(`http://${address}`) ? 'http' : 'https'}://${address}`
 
+/** A key or a password as someone pastes it. Some pages and keyboards put spaces and signs around it that nobody sees. */
+export const pasted = (text: string) => text.replace(/^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu, '')
+
 /**
  * Everything goes to the address that was typed, each time. So it has to be the real one: another host never gets the
  * password, and what goes to http first can be read by others on the way.

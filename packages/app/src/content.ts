@@ -1,6 +1,6 @@
 import { type ArticleRow, countWords, type Node, type Source } from '@flugpost/core'
 import { number, t } from './language.ts'
-import { parseRoute, pathOf, type Route } from './route.ts'
+import { decode, parseRoute, pathOf, type Route } from './route.ts'
 
 /** What different sizes of one picture have in common: the file name without its size and ending. */
 const pictureName = (url: string) => {
@@ -76,7 +76,7 @@ export const linkCitations = (text: string, sources: Source[]) =>
   text
     .replace(
       /\]\((article|page):([^)\s]+)\)/g,
-      (_, kind, id) => `](https://${kind}.invalid/${encodeURIComponent(id)})`,
+      (_, kind, id) => `](https://${kind}.invalid/${encodeURIComponent(id.toWellFormed())})`,
     )
     .replace(/\[(\d+(?:\s*,\s*\d+)*)\](?!\()/g, (match, list: string) => {
       const numbers = list.split(',').map((entry) => Number(entry.trim()))
@@ -91,7 +91,7 @@ export function readLink(
   sources: Source[],
 ): { article: string; source?: Source } | { page: Route } | undefined {
   const [, kind, name = ''] = href.match(/^https:\/\/(cite|article|page)\.invalid\/(.+)$/) ?? []
-  const target = decodeURIComponent(name)
+  const target = decode(name)
   if (kind === 'article') return { article: target }
   if (kind === 'page') {
     const page = parseRoute(target)
