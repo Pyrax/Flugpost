@@ -45,6 +45,12 @@ export function withoutElements(markdown: string): string {
   )
 }
 
+/**
+ * Bold text that begins or ends with a sign. Between that sign and a letter, Markdown reads the stars as stars. But
+ * Japanese, Chinese and Korean have no space there, so an AI often writes **「this」**は. No bold text ends with (.
+ */
+const strong = /^\*\*(?![\s*])((?:\\.|`[^`]*`|\*(?!\*)|[^*`\\])+?)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/su
+
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
 export function fromMarkdown(markdown: string): Node[] {
   const isWord = wordsIn(markdown)
@@ -54,6 +60,12 @@ export function fromMarkdown(markdown: string): Node[] {
     tokenizer: {
       html: (rest) => (isWord(rest, /^<\w+>[ :,.]/.test(rest)) ? undefined : false),
       tag: (rest) => (isWord(rest, true) ? undefined : false),
+      emStrong(rest) {
+        const [raw, text] = strong.exec(rest) ?? []
+        return raw && text
+          ? { type: 'strong', raw, text, tokens: this.lexer.inlineTokens(text) }
+          : false
+      },
     },
     // The same words inside of other HTML.
     renderer: {

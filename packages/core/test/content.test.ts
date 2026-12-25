@@ -120,6 +120,20 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
     expect(toHtml(fromMarkdown(`${film} More.`))).toBe(`<p><video ${file}></video> More.</p>`)
 })
 
+test('reads bold text that ends with a sign directly before a letter, as in Japanese', () => {
+  const bold = (markdown: string) =>
+    /<p>(.*)<\/p>/.exec(toHtml(fromMarkdown(markdown)))?.[1]?.replace(/<(\/?)strong>/g, '<$1b>')
+  expect(bold('新しい**「量子」**は、**`x`**の**A（新）**と**概要：**内容')).toBe(
+    '新しい<b>「量子」</b>は、<b><code>x</code></b>の<b>A（新）</b>と<b>概要：</b>内容',
+  )
+  expect(bold('**Note *1*:**this, x**“b”** and **c [1]**d')).toBe(
+    '<b>Note <em>1</em>:</b>this, x<b>“b”</b> and <b>c [1]</b>d',
+  )
+  // Stars that stand in code or between numbers mean something else.
+  const code = 'Call f(**kw) or g(**kw), int **a, **b, 2 ** 3 ** 4 and x **= 2, y **= 3'
+  expect(bold(code)).toBe(code)
+})
+
 test('loses nothing in quotes, lists and tables', () => {
   const markdown = (html: string) => toMarkdown(parseContent(html))
   const video = '<video src="https://a.example/1.mp4"></video>'
