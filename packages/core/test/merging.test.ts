@@ -578,6 +578,69 @@ const writeSummary = (
     ],
   )
 
+test('a filter also finds what an AI on another device calls an article, whichever comes first', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const { feeds } = await laptop.client.call('feeds.list', {})
+  const rule = (kind: 'mute' | 'alert', name: string, spec: object) =>
+    laptop.client.call('rules.save', { kind, name, spec })
+  await rule('mute', 'Quakes', { terms: ['quake'], fields: ['title'] })
+  await rule('mute', 'Both words', { terms: ['five', 'shakes'], match: 'all' })
+  await rule('alert', 'All of Alpha', { feeds: feeds.map(({ id }) => id) })
+  await rounds()
+  const write = async (name: string, title: string | null, excerpt = '', prompt = 'p') =>
+    laptop.engine.system.db.run(
+      `INSERT INTO ai_texts (user_id, article_id, title, excerpt, model, prompt, created_at) VALUES ('local', ?, ?, ?, 'm', ?, ?)`,
+      [await laptop.idOf(name), title, excerpt, prompt, laptop.engine.system.now()],
+    )
+  await write('One', 'A quake')
+  // Whoever opens and translates an article wants to read it, so it is hidden nowhere.
+  await write('Two', 'Quake two', '', 'Rewrite the article in the language below.')
+  await laptop.sync()
+  await phone.sync()
+  expect(await phone.titles()).toEqual(['Quake two'])
+  // The phone looks at its feeds less often, so it has the title before the article.
+  const names = ['One', 'Two', 'Four', 'Five']
+  laptop.pages[alpha] = rss(
+    'Alpha',
+    names.map((title) => ({ title })),
+  )
+  passAll(2 * hour)
+  await laptop.client.call('feeds.refresh', {})
+  await write('Four', 'A quake')
+  await write('Five', null, 'The ground shakes')
+  await laptop.sync()
+  await phone.sync()
+  await phone.client.call('feeds.refresh', {})
+  expect(await phone.titles()).toEqual(['Quake two'])
+  // Nobody is told about what is hidden.
+  expect(await phone.client.call('notices.list', {})).toEqual([])
+})
+
+test('a filter finds a title by an AI that arrives while its article is being stored', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  await laptop.client.call('rules.save', { kind: 'mute', name: 'Q', spec: { terms: ['quake'] } })
+  await rounds()
+  laptop.pages[alpha] = rss('Alpha', [{ title: 'One' }, { title: 'Four' }])
+  passAll(2 * hour)
+  await laptop.client.call('feeds.refresh', {})
+  await laptop.engine.system.db.run(
+    `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, created_at) VALUES ('local', ?, 'A quake', 'm', 'p', ?)`,
+    [await laptop.idOf('Four'), laptop.engine.system.now()],
+  )
+  await laptop.sync()
+  const { db } = phone.engine.system
+  const { batch } = db
+  db.batch = async (statements) => {
+    if (statements.some(({ sql }) => sql.includes('INTO articles '))) {
+      db.batch = batch
+      await phone.sync()
+    }
+    return batch.call(db, statements)
+  }
+  await phone.client.call('feeds.refresh', {})
+  expect(await phone.titles()).toEqual(['Two', 'One'])
+})
+
 test('a device that was away for most of a year learns what was removed', async () => {
   const { laptop, phone, passAll } = await pair()
   const id = await laptop.idOf('One')

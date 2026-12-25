@@ -6,7 +6,8 @@ import { useEmptyReason } from '@flugpost/app/lists'
 import { shown } from '@flugpost/app/shown'
 import { memo, useEffect, useLayoutEffect } from 'react'
 import { finishMoves } from '../app/moves.ts'
-import { cameBack, navigate, returnTo } from '../app/router.ts'
+import { cameBack, navigate, returnTo, rowsInSight } from '../app/router.ts'
+import { useSameLine } from '../reading/open.tsx'
 import { PullToRefresh } from '../reading/Pulls.tsx'
 import { Broken, Fetching, Newer, useRefreshHere } from '../reading/trouble.tsx'
 import type { ThemeModule } from '../themes/types.ts'
@@ -22,6 +23,9 @@ export const rememberOpened = (id: string) => {
 }
 
 const homePage = () => document.querySelector<HTMLElement>('.main > .home')
+
+/** The large ones come first, and the rows that follow them are many. */
+const storiesNear = (box: HTMLElement) => [...box.querySelectorAll('.story'), ...rowsInSight(box)]
 
 /** Whoever comes back after a while wants to see what is new, and not what was new then. */
 function useRenewal() {
@@ -69,17 +73,22 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
   const client = useClient()
   useRenewal()
   useReadingOrder(home.ids)
-  // Runs each time Home comes to the front again.
+  // Before the stories are here, and with another theme, the page is another one.
+  const goToLine = useSameLine(homePage, storiesNear, home.latest.length > 0 && Home)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs each time Home comes to the front again
   useLayoutEffect(() => {
-    const hasGoneOn = first !== undefined && opened !== first
+    const led = first
     first = undefined
+    // Also before a new visit, or the page would do it by itself a little later and leave its top.
+    const isTurned = goToLine()
     if (!cameBack()) {
       homePage()?.scrollTo({ top: 0, behavior: 'instant' })
       return
     }
     finishMoves(homePage())
-    // Whoever went on from one article to the next comes back to the last one.
-    if (opened && hasGoneOn) returnTo('page', storyOf(opened))
+    // Whoever went on from one article to the next comes back to the last one, and after a turn of the phone to theirs.
+    const goal = opened && led && (opened !== led || isTurned) ? storyOf(opened) : undefined
+    if (goal || isTurned) returnTo('page', goal, isTurned)
   }, [])
   const folder = wantedFolder.use()
   useLayoutEffect(() => {

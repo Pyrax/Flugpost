@@ -1,7 +1,7 @@
 import { SignedOutError } from './clouds/index.ts'
 import { type Context, type PushAddress, UserError } from './context.ts'
 import { askServer, type ServerPlace } from './exchange.ts'
-import { type Place, readPlace, readProgress } from './places.ts'
+import { type Place, readPlace, readStatus } from './places.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
 import { inTurn } from './turns.ts'
 
@@ -134,7 +134,7 @@ async function tellGone(context: Context, { url, endpoint }: Joined): Promise<bo
 async function renew(context: Context): Promise<void> {
   const joined = await readJoined(context)
   // The key of this phone no longer counts. Asking again and again could get it locked out.
-  if (!joined || (await readProgress(context))?.signedOut) return
+  if (!joined || (await readStatus(context))?.signedOut) return
   const server = await serverOf(context)
   const address = await context.host.push?.current()
   // The push service was removed, or this phone no longer belongs to that server.

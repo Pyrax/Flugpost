@@ -15,7 +15,7 @@ import {
   type Progress,
   placeKey,
   problemOf,
-  readProgress,
+  readStatus,
   stateKey,
 } from './places.ts'
 import { markOldRead } from './readers.ts'
@@ -42,7 +42,7 @@ type Result = Omit<Progress, 'at'>
  * have slept in the middle of a round while the background did another one, which knows more.
  */
 export async function keepProgress({ context, place, before }: Round, progress: Progress) {
-  const stored = await readProgress(context)
+  const stored = await readStatus(context)
   if (stored && stored.at !== before.at) return
   const isRestored = before.told && !stored?.told
   await keep(context, place, stateKey, isRestored ? { ...progress, told: undefined } : progress)
@@ -321,9 +321,11 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
       return
     }
     await bringIn(context, snapshot)
-    // This database is a copy of another one, or an old one that came back. From now on, it has files of its own.
-    if (prints) own = await ownFiles(context, true)
-    if (prints || !isOwn) remember(snapshot)
+    // This database is a copy of another one, or an old one that came back. From now on, it has files of its own. The large
+    // file shows that first. The print of a month may also differ because another version of the app made it.
+    const isCopy = prints && !own.monthIn(name)
+    if (isCopy) own = await ownFiles(context, true)
+    if (isCopy || !isOwn) remember(snapshot)
     // The person has chosen a place again where this device was before.
     else state.prints[name] = [print]
   }

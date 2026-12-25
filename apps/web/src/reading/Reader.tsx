@@ -95,7 +95,7 @@ export function Reader({
   useTracking(id)
   usePrefetchNext(id)
   useJumps(scroller, id)
-  useSameLine(scroller)
+  useSameLine(() => scroller.current)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: another article starts at its top
   useEffect(() => {
@@ -525,6 +525,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
           <Rewrite article={article} />
           <Menu
             label={t('More')}
+            shortcut="."
             trigger={<Ellipsis className="size-5" />}
             items={[
               textSize,

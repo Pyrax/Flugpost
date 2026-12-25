@@ -1,6 +1,7 @@
-import { parseContent } from '@flugpost/core'
+import { type Article, parseContent } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { toHtml } from '../../core/src/content/html.ts'
+import { isComic, readParts } from '../src/article.ts'
 import { wordsBelow } from '../src/content.ts'
 import { comicOf, withoutImage } from '../src/photo.ts'
 
@@ -18,6 +19,10 @@ test('shows the photo above the title only once, and keeps the words beside it',
   const framed = `<figure><a href="${photo}"><div>${resized}</div><div></div></a>\n<figcaption>A minister</figcaption></figure>`
   expect(left(`<p>One</p>${framed}<p>Two</p>`)).toBe('<p>One</p><p>Two</p>')
   expect(left(`<p>${img}</p><p>Words.</p>`)).toBe('<p>Words.</p>')
+  const second = '<img src="https://img.example/second-photo.jpg">'
+  const gallery = `<figure>\n<figure>${img}</figure>\n<figure>${second}</figure>\n</figure>`
+  for (const html of [gallery, `<p><a href="https://a.example/">${img}<br>A sentence.</a></p>`])
+    expect(left(html)).toMatch(/second-photo|A sentence/)
   const tiny = '<img src="https://img.example/tiny.jpg" width="140" height="140">'
   expect(left(`${tiny}Words of a teaser.`)).toBe('<p>Words of a teaser.</p>')
   expect(left(`${tiny.replaceAll('140', '640')}Words.`)).toContain('<img')
@@ -39,4 +44,22 @@ test('knows a comic, and writes what stands in the title of its picture below it
   expect(read(comic.replace(/title="[^"]+"/, 'title="IMG_2034"'))).toHaveLength(1)
   expect(read(`${comic}<p>And a text.</p>`)).toBeUndefined()
   expect(read('')).toBeUndefined()
+})
+
+test('keeps a picture where it is when the website has a text for it', () => {
+  const picture = '<img src="https://a.example/harbour.jpg">'
+  const line = '<p>The harbour of the town was closed on Tuesday after a storm.</p>'
+  const article = {
+    title: 'Closed',
+    url: 'https://a.example/1',
+    imageUrl: 'https://a.example/harbour.jpg',
+    excerpt: 'The harbour of the town was closed on Tuesday after a storm.',
+    teaser: picture,
+    content: `<p>${picture}</p>${line}<p>It opens again soon.</p>`,
+    full: true,
+    editedAt: null,
+  } as unknown as Article
+  expect(isComic(article)).toBe(true)
+  const { start, rest } = readParts(article)
+  expect(toHtml([...start, ...rest])).toBe(`${picture}${line}<p>It opens again soon.</p>`)
 })

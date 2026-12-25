@@ -118,8 +118,9 @@ const read = (html: string, article: Article): Node[] => {
   const comic = isComic(article) ? comicOf(nodes) : undefined
   return comic ?? (article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes)
 }
-export const isComic = ({ content, url }: Article) =>
-  comicOf(parseContent(content, url)) !== undefined
+/** What the feed sent decides, so that nothing moves when the text of the website arrives. */
+export const isComic = ({ content, teaser, url }: Article) =>
+  comicOf(parseContent(teaser ?? content, url)) !== undefined
 const isBare = (nodes: Node[]) => countWords(toText(nodes)) < 4
 
 /** What the feed sent, or the summary in its place when that is only a title. */
@@ -131,14 +132,26 @@ function teaserOf(article: Article): Node[] {
   return [...nodes, { tag: 'p', children: [article.excerpt] }]
 }
 
+interface Parts {
+  start: Node[]
+  rest: Node[]
+  goesOn: boolean
+}
+
+export function readParts(article: Article): Parts {
+  const { teaser, content } = article
+  if (teaser === undefined) return { start: teaserOf(article), rest: [], goesOn: true }
+  const picture = isComic(article) ? read(teaser, article) : []
+  const words = teaserOf(article).slice(picture.length)
+  const { start, rest, goesOn } = partsOf(article, words, read(content, article))
+  return { start: [...picture, ...start], rest, goesOn }
+}
+
 /** The text of an article in two parts, so that what someone has read stays where it is when the rest arrives. */
-export function useParts(article: Article): { start: Node[]; rest: Node[]; goesOn: boolean } {
+export function useParts(article: Article): Parts {
   // biome-ignore lint/correctness/useExhaustiveDependencies: marks of the article do not change its text
   return useMemo(
-    () =>
-      article.teaser === undefined
-        ? { start: teaserOf(article), rest: [], goesOn: true }
-        : partsOf(article, teaserOf(article), read(article.content, article)),
+    () => readParts(article),
     [
       article.id,
       article.content,

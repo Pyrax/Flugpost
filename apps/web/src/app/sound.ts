@@ -4,6 +4,7 @@ import { type Recipe, type SoundName, type ThemeId, themeOf } from '@flugpost/th
 let audio: AudioContext | undefined
 let room: ConvolverNode | undefined
 let noise: AudioBuffer | undefined
+let rest: ReturnType<typeof setTimeout> | undefined
 let settings: { theme: ThemeId; on: boolean; volume: number } = {
   theme: 'altitude',
   on: false,
@@ -48,6 +49,9 @@ function perform({ tones, room: wet = 0 }: Recipe, volume: number): void {
   const context = start()
   if (!context) return
   void context.resume()
+  // Otherwise it plays silence for as long as the app is there, and never lets the loudspeakers and the processor rest.
+  clearTimeout(rest)
+  rest = setTimeout(() => void context.suspend(), 10_000)
   const out = context.createGain()
   out.gain.value = volume
   out.connect(context.destination)

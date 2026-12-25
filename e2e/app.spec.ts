@@ -171,6 +171,8 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await page.reload()
   await expect.poll(where).toEqual(place)
   // Coming back from another page leads to where someone was then, and not to the article from before.
+  // Until it stands still, a loaded page goes back to its place. The wheel of a person stops that, a script does not.
+  await home.dispatchEvent('wheel')
   await home.evaluate((box) => box.scrollTo(0, 0))
   await page.getByRole('link', { name: 'Feeds' }).click()
   await expect(home).toBeHidden()
@@ -472,6 +474,8 @@ test.describe('with a finger', () => {
     await page.getByText('Original', { exact: true }).tap()
     await expect(page.getByText(words)).toBeVisible()
     await isFrom(12, true)
+    // A part of the app that is still loading would count as an error once the test is over.
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
   test('the back button always shows another page', async ({ page }) => {
@@ -503,6 +507,51 @@ test.describe('with a finger', () => {
     )
     await page.setViewportSize({ width: 412, height: 915 })
     await expect.poll(right).toBeLessThanOrEqual(412)
+  })
+
+  /** The page remembers what someone reads 250 milliseconds after it has moved. */
+  const remembered = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 250))),
+        ),
+    )
+
+  test('keeps the story that someone reads on Home when the phone is turned', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 915 })
+    await page.goto('/#/home')
+    const row = page.locator('.latest .row').nth(30)
+    await row.evaluate((it) => {
+      it.scrollIntoView()
+      it.closest('.home')?.scrollBy(0, -250)
+    })
+    await remembered(page)
+    await page.setViewportSize({ width: 915, height: 412 })
+    await expect(row).toBeInViewport({ ratio: 1 })
+    // Also when the phone is turned while its article is open.
+    await row.tap()
+    await expect(page.locator('.reader')).toBeVisible()
+    await page.setViewportSize({ width: 412, height: 915 })
+    await page.goBack()
+    await expect(row).toBeInViewport({ ratio: 1 })
+    // And behind another page, also when it is turned back afterwards.
+    await remembered(page)
+    await page.goto('/#/settings')
+    await expect(row).toBeHidden()
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goBack()
+    await expect(row).toBeInViewport({ ratio: 1 })
+    await remembered(page)
+    await page.setViewportSize({ width: 412, height: 915 })
+    await expect(row).toBeInViewport({ ratio: 1 })
+    // But a new visit begins at the top.
+    await page.goto('/#/settings')
+    await expect(row).toBeHidden()
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goto('/#/home')
+    await remembered(page)
+    expect(await page.locator('.main > .home').evaluate((it) => it.scrollTop)).toBe(0)
   })
 
   /** A finger on the middle of something, which can move from there. */
@@ -718,13 +767,7 @@ test.describe('with a finger', () => {
     await page.getByRole('link', { name: /Night trains return/ }).tap()
     const paragraph = page.getByText('The railways bought 78 used')
     await paragraph.evaluate((it) => it.scrollIntoView())
-    // The page remembers the line 250 milliseconds after it has moved.
-    await page.evaluate(
-      () =>
-        new Promise((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 250))),
-        ),
-    )
+    await remembered(page)
     await page.setViewportSize({ width: 915, height: 412 })
     await expect(paragraph).toBeInViewport({ ratio: 1 })
   })

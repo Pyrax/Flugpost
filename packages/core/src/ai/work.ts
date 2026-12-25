@@ -1,6 +1,7 @@
 import { htmlToText } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
 import { chunk, marks, runAll, type Statement } from '../db.ts'
+import { announceRulings } from '../judging.ts'
 import { mayLeave } from '../mail/privacy.ts'
 import { readSpec } from '../rules.ts'
 import { alertsLeft, judgeRewritten } from '../rulings.ts'
@@ -13,6 +14,7 @@ import { decide, decideOneByOne, unsure } from './decide.ts'
 import { isAboutText, isAsleep, isFromPhone, isResting, isSmall } from './device.ts'
 import { awaitedSince, isAwaited, isForgotten, isSettling } from './forgotten.ts'
 import { languageOf, speaks } from './language.ts'
+import { codeOfName } from './names.ts'
 import { hasBudget, nameOf } from './usage.ts'
 
 interface Job {
@@ -156,12 +158,20 @@ const instructionsFor = ({ titles, summaries, language, instructions }: Choices)
 /** How many articles an AI improves in one go. */
 const portion = 24
 
+/** SQL for the choice that counts for an article, as in `choicesFor`. The general one is a parameter. */
+const chosen = (name: keyof Choices) =>
+  `coalesce(s.options ->> '$.ai.${name}', d.options ->> '$.ai.${name}', ?)`
+
 async function improveTexts(context: Context): Promise<void> {
   const { db, userId, now } = context
   const model = await modelFor(context, userId, 'texts')
   const decider = await modelFor(context, userId, 'decisions')
   if (!model || (await isResting(context, model))) return
   const { ai } = await readSettings(db, userId)
+  // Where nothing is wanted, nothing is noted either. Without the choices in here, the latest articles of such feeds
+  // would be read again every minute and stand before all others. The same goes for those that only have to be in the
+  // general language and say themselves that they are. A small model does not believe that, see below.
+  const code = isSmall(model) ? undefined : codeOfName(ai.language)
   const rows = await db.all<Omit<Job, 'choices'> & { feed: string; folder: string | null }>(
     `SELECT a.id, a.title, a.excerpt, substr(a.content, 1, 12000) AS content, coalesce(a.lang, f.lang) AS lang, a.edited_at AS editedAt, s.options AS feed,
       d.options AS folder, CASE WHEN EXISTS (SELECT 1 FROM subscriptions o WHERE o.feed_id = a.feed_id AND o.user_id <> s.user_id
@@ -170,8 +180,19 @@ async function improveTexts(context: Context): Promise<void> {
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id
       WHERE (t.article_id IS NULL OR (${isForgotten('t')} AND t.hidden = 0 AND ${isSettling})) AND ${mayLeave('a', 's.user_id')} AND ${isAwaited}
+        AND (${chosen('titles')} <> 'never' OR ${chosen('summaries')} OR ${chosen('language')} NOT IN ('',
+          iif(substr(replace(lower(coalesce(a.lang, f.lang)), '_', '-') || '-', 1, 3) = ? || '-', ?, '')))
       ORDER BY a.published_at DESC LIMIT ?`,
-    [userId, ...awaitedSince(now()), portion * 4],
+    [
+      userId,
+      ...awaitedSince(now()),
+      ai.titles,
+      Number(ai.summaries),
+      ai.language,
+      code ?? null,
+      ai.language,
+      portion * 4,
+    ],
   )
   const found = rows
     .map(({ feed, folder, ...row }): Job => {
@@ -364,8 +385,9 @@ async function retell(
 ): Promise<void> {
   const better = texts.filter(({ title, summary }) => title || summary)
   if (better.length === 0) return
-  await judgeRewritten(context, better)
+  const found = await judgeRewritten(context, better)
   context.changed('articles')
+  await announceRulings(context, found, context.userId)
 }
 
 const clickbait =

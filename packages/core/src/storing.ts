@@ -2,7 +2,7 @@ import { forgetStatements } from './ai/forgotten.ts'
 import { breathe } from './breathe.ts'
 import { isOtherStart, isOtherText, isOtherTitle } from './content/edits.ts'
 import { type Node, parseContent } from './content/nodes.ts'
-import { beginning, htmlToText } from './content/text.ts'
+import { beginning, htmlToText, readable } from './content/text.ts'
 import { lacksWords, teaserWords, textOf as textThatCounts } from './content/whole.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
@@ -10,7 +10,13 @@ import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { hashId, realId } from './id.ts'
-import { announceEdits, followNewMutes, withBefore } from './judging.ts'
+import {
+  announceRulings,
+  followNewMutes,
+  followNewTitles,
+  withBefore,
+  withTitles,
+} from './judging.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { bothNotes } from './moving.ts'
 import { longestKeep } from './prune.ts'
@@ -125,9 +131,10 @@ export async function storeArticles(
   const rules = judged.length > 0 ? await rulesFor(db, feed.id) : []
   // Reading a long article takes a while, so not without a rule.
   const edits = rules.length > 0 ? edited.map(withBefore) : []
+  const titled = await withTitles(db, rules, news)
   const rulings = Map.groupBy(
     // All at once, because a story of both is one alert.
-    await ruleStatements(db, feed, rules, [...news, ...edits], now, past),
+    await ruleStatements(db, feed, rules, [...titled, ...edits], now, past),
     ({ articleId }) => articleId,
   )
   const statements = [
@@ -157,6 +164,7 @@ export async function storeArticles(
   const store = async () => {
     await runAll(db, statements)
     if (judged.length > 0) await followNewMutes(system, feed.id, rules, judged)
+    await followNewTitles(system, rules, titled)
     // On a device, nobody else can have brought one.
     const adopted = fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed) : []
     // The versions of a new article or bookmark may have come from another device before.
@@ -166,7 +174,7 @@ export async function storeArticles(
     ])
     if (versions.length + redated.length > 0) emit({ type: 'changed', topics: ['articles'] })
     else if (changed.length > 0) emit({ type: 'changed', topics: ['texts'] })
-    await announceEdits(
+    await announceRulings(
       system,
       edited.map(({ article }) => article.id).filter((id) => rulings.has(id)),
     )
@@ -251,9 +259,10 @@ async function recognize(db: Db, feed: Target, incoming: Incoming[], strange: In
   )
   const listed = new Set(incoming.map(({ id }) => id))
   const others = lists.flat().filter(({ id }) => !listed.has(id))
-  // The place on the website stays the same, also when the website has another name.
+  // The place on the website stays the same, also when the website has another name. Older versions kept the hyphens that
+  // nobody sees in a title.
   const keyOf = ({ url, title, publishedAt }: Pick<Incoming, 'url' | 'title' | 'publishedAt'>) =>
-    url && `${needsDate && publishedAt} ${url.replace(/^\w+:\/\/[^/]*/, '')} ${title}`
+    url && `${needsDate && publishedAt} ${url.replace(/^\w+:\/\/[^/]*/, '')} ${readable(title)}`
   const old = new Map(others.map((article) => [keyOf(article), article]))
   return strange.flatMap((article) => {
     const same = article.url && old.get(keyOf(article))

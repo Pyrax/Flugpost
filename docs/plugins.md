@@ -93,6 +93,8 @@ flugpost.on('articleAction', async ({ article }) => {
 | `flugpost.open(target)`             | Opens a link, or an article by its id. `<a data-article="…">` does the same                      |
 | `flugpost.toast(text)`              | Shows a short message                                                                            |
 
+The keys of the app, such as `?`, also work on the page of a plugin. Code that uses a key itself calls `event.preventDefault()`.
+
 `articleAction` receives `{ action, article }`, where `action` is the `id` of the entry. `articlePanel` receives `{ article }`. An article has `id`, `title`, `url`, `excerpt`, `author`, `publishedAt`, `feedTitle`, `lang`, `words`, `tags`, `text` and `markdown`. `newArticles` receives `{ articles }`, up to 50 as `articles.list` returns them: with `title` and `excerpt`, but without the text.
 
 Headings, buttons, links, `.muted`, `.row` and `nav` already look like the app. The colors of the theme are there as `--panel`, `--ink`, `--muted`, `--line`, `--accent`, `--on-accent` and `--alert`.

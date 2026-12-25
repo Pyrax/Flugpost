@@ -1,5 +1,5 @@
 import { type Context, forUser, type Role, type System, UserError } from './context.ts'
-import { chunk, first, marks } from './db.ts'
+import { chunk, first, marks, type Statement } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
 import { applyMutes } from './muting.ts'
@@ -307,34 +307,43 @@ export async function applyGroups(context: Context): Promise<void> {
     context.emit({ type: 'changed', topics: ['lists'], userId })
 }
 
+/** Everything that belongs to one person, besides the words in chats and the account itself. */
+const personal = [
+  'chats',
+  'folders',
+  'subscriptions',
+  'marks',
+  'settings',
+  'rules',
+  'notices',
+  'deliveries',
+  'ai_texts',
+  'versions',
+  'ai_usage',
+  'summaries',
+  'group_members',
+  'sessions',
+]
+
 export async function removeUser(context: Context, id: string): Promise<void> {
-  const tables = [
-    'folders',
-    'subscriptions',
-    'marks',
-    'settings',
-    'rules',
-    'notices',
-    'deliveries',
-    'ai_texts',
-    'versions',
-    'ai_usage',
-    'summaries',
-    'group_members',
-    'sessions',
-  ]
   await context.db.batch([
     {
       sql: 'DELETE FROM chat_messages WHERE chat_id IN (SELECT id FROM chats WHERE user_id = ?)',
       params: [id],
     },
-    ...['chats', ...tables].map((table) => ({
+    ...personal.map((table) => ({
       sql: `DELETE FROM ${table} WHERE user_id = ?`,
       params: [id],
     })),
     { sql: 'DELETE FROM users WHERE id = ?', params: [id] },
   ])
 }
+
+/** A phone may sync, or an AI may write, while its person is removed. What they store after that belongs to nobody. */
+export const forgetRemoved: Statement[] = personal.map((table) => ({
+  // What belongs to the server or to everyone has a short name in place of a person, such as "server" or "*".
+  sql: `DELETE FROM ${table} WHERE length(user_id) > 10 AND user_id NOT IN (SELECT id FROM users)`,
+}))
 
 export async function saveGroup(
   context: Context,
@@ -361,10 +370,11 @@ export async function saveGroup(
       [id, ...part],
     )
   }
-  // Emails belong to one person, also when that is the administrator.
+  // Emails belong to one person, also when that is the administrator, and so do bookmarks from another device.
   for (const part of chunk(group.feeds.filter((feed) => !isMail(feed)))) {
     await context.db.run(
-      `INSERT INTO group_feeds (group_id, feed_id) SELECT ?, id FROM feeds WHERE id IN (${marks(part.length)})`,
+      `INSERT INTO group_feeds (group_id, feed_id) SELECT ?, id FROM feeds WHERE id IN (${marks(part.length)})
+        AND url NOT LIKE '%#only-%'`,
       [id, ...part],
     )
   }

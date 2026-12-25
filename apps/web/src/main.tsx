@@ -10,6 +10,7 @@ import { App } from './app/App.tsx'
 import { allowStorage } from './app/kept.ts'
 import { renewPage } from './app/parts.tsx'
 import { setPlatform, web } from './app/platform.ts'
+import { navigate, useRoute } from './app/router.ts'
 import { shell } from './app/shell.ts'
 import { applyLook, look } from './app/theme.ts'
 import { forgetPerson, httpClient, meet, personKey } from './client/http.ts'
@@ -70,6 +71,12 @@ function Remote() {
       })
       .catch(() => setDoor('offline'))
   }, [])
+  const { view } = useRoute()
+  const isIn = typeof door === 'object' && door.signedIn
+  useEffect(() => {
+    // The log of the server still shows the link for the first account, which is there by now.
+    if (isIn && view === 'setup') navigate({ view: 'home' }, { replace: true })
+  }, [isIn, view])
   const isShut = typeof door === 'object' && !door.signedIn
   useEffect(() => {
     if (!isShut) return
@@ -89,8 +96,7 @@ function Remote() {
     }
   }, [isShut])
   if (!door) return <Loading />
-  if (door === 'offline' || (door.signedIn && !location.hash.startsWith('#/invite')))
-    return <Ready client={client} />
+  if (door === 'offline' || (door.signedIn && view !== 'invite')) return <Ready client={client} />
   return (
     <>
       <Door

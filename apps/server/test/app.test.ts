@@ -62,6 +62,19 @@ describe('the door of the server', () => {
     expect((await post('/api/call/accounts.me', {})).status).toBe(401)
   })
 
+  it('calls browsers and systems by their own names, whatever else they say they are', async () => {
+    const { post, cookieOf } = await open()
+    const chrome = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0'
+    const phone = `Mozilla/5.0 (Linux; Android 15; Pixel 8) ${chrome} Mobile Safari/537.36`
+    const laptop = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${chrome} Safari/537.36 Edg/140.0`
+    const owner = { name: 'Ada', password }
+    const cookie = cookieOf(await post('/api/setup', owner, { 'User-Agent': phone }))
+    await post('/api/login', owner, { 'User-Agent': laptop })
+    const devices = await (await post('/api/call/accounts.devices', {}, cookie)).json()
+    const names = devices.map(({ name }: { name: string }) => name).sort()
+    expect(names).toEqual(['Chrome, Android', 'Edge, Windows'])
+  })
+
   it('takes nothing from a window that is still open for someone who was signed in before', async () => {
     const { app, post, cookieOf } = await open()
     const cookie = cookieOf(await post('/api/setup', { name: 'Zoë', password }))

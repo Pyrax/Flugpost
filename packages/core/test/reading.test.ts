@@ -572,6 +572,8 @@ test('knows an article again when its website gives it a new id', async () => {
   const { client, engine, pass } = await setup(web)
   await client.call('feeds.add', { url: alpha })
   await client.call('articles.markAllRead', {})
+  // Older versions kept the places where a long word may break.
+  await engine.system.db.run("UPDATE articles SET title = 'O\u00adne' WHERE title = 'One'")
   web[alpha] = file('https://new.example', '#2')
   pass(60)
   await engine.tick()

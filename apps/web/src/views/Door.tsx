@@ -71,9 +71,11 @@ export function Door({
   useEffect(() => {
     if (invitation) void whoIs(invitation).then(setGuest)
   }, [invitation])
-  const enter = () => {
+  const enter = async () => {
+    const problem = await onOpen()
+    // Not before, or the app would show for whoever was signed in here until now.
     navigate({ view: 'home' }, { replace: true })
-    return onOpen()
+    return problem
   }
   const content = () => {
     if (guest === 'used' && state.signedIn)

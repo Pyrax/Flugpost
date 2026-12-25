@@ -6,6 +6,7 @@ import type { Client, CommandName, Input, Output, Plugin } from '@flugpost/core'
 import { complete } from '@flugpost/core/address'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { asData } from '../app/photos.ts'
+import { isTouch } from '../app/platform.ts'
 import { navigate } from '../app/router.ts'
 import { mode } from '../app/theme.ts'
 import { wait } from '../app/wait.ts'
@@ -22,8 +23,12 @@ const addressesOf = ({ settings, values }: Plugin) =>
 
 // This code may come with a click, such as the one that opens the plugin.
 let touchedAt = Date.now()
+const touch = ({ isTrusted }: Event) => {
+  // A key that a frame hands on was pressed inside of it.
+  if (isTrusted) touchedAt = Date.now()
+}
 for (const kind of ['pointerdown', 'keydown'])
-  addEventListener(kind, () => (touchedAt = Date.now()), { capture: true, passive: true })
+  addEventListener(kind, touch, { capture: true, passive: true })
 
 /**
  * Whether the person just clicked inside of the frame. The browser only tells that they clicked somewhere, and for five
@@ -99,6 +104,7 @@ interface Message {
   input: unknown
   text: string
   target: string
+  key: string
   height: number
   error?: string
 }
@@ -130,6 +136,17 @@ function reachOut(plugin: Plugin, message: Message): void {
       )
     else navigate({ view: 'home', article: target })
   }
+}
+
+/**
+ * What the frame does with the keys while it has the focus. Beside an article, a key could change something without the
+ * word of the person, so only a page of a plugin may hand them on.
+ */
+function takeKeys(frame: HTMLIFrameElement, { type, key }: Message): void {
+  const reader = frame.closest<HTMLElement>('.reader')
+  if (type === 'leave' && !isTouch()) reader?.focus({ preventScroll: true })
+  if (type === 'key' && !reader)
+    frame.dispatchEvent(new KeyboardEvent('keydown', { key: String(key), bubbles: true }))
 }
 
 /**
@@ -212,6 +229,7 @@ function connect(
       if (message.error) toast(`${plugin.name}: ${message.error.slice(0, 200)}`, { tone: 'error' })
     }
     if (type === 'height') onHeight?.(Number(message.height) || 0)
+    if (document.activeElement === frame) takeKeys(frame, message)
     if (type === 'call' || type === 'fetch' || type === 'keep') await answer(message)
     // The rest touches what the person is doing, so a plugin that works in the background cannot use it.
     else if (place !== 'background') reachOut(plugin, message)
