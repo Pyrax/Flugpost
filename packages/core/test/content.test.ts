@@ -60,6 +60,9 @@ test('writes Markdown that reads back the same', () => {
   )
   expect(toMarkdown(poem)).toBe('Roses  \nare *red*  \n\\- so\n\n> One  \n> two')
   expect(toText(fromMarkdown(toMarkdown(poem)))).toBe('Roses\nare red\n- so\nOne\ntwo')
+  // Letters that are only text have rows of signs between their parts. One was a heading, another the start of code.
+  const letter = parseContent('<p>News<br>====<br>One</p><p>~~~~</p><p>Two<br>----<br>Three</p>')
+  expect(fromMarkdown(toMarkdown(letter))).toEqual(letter)
 })
 
 test('escapes numbers only where they would begin a list, and so that nobody sees it', () => {

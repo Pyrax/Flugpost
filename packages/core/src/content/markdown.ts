@@ -255,6 +255,12 @@ export const escapeSigns = (text: string) =>
     .replace(/(\w)\\_(\w)/g, '$1_$2')
     .replace(/</g, '&lt;')
 
-/** What would make a heading or a list out of a line. A backslash only works before a sign, and not before a number. */
+/**
+ * What would make a heading, a list or a piece of code out of a line, such as the rows of signs between the parts of a
+ * newsletter. A backslash only works before a sign, and not before a number.
+ */
 const escapeStart = (text: string) =>
-  text.replace(/^( *)(#{1,6}|[-+])(?=\s)/gm, '$1\\$2').replace(/^( *\d+)([.)])(?=\s)/gm, '$1\\$2')
+  text
+    .replace(/^( *)(#{1,6}|[-+])(?=\s)/gm, '$1\\$2')
+    .replace(/^( *\d+)([.)])(?=\s)/gm, '$1\\$2')
+    .replace(/^( *)(?=~~~|(?:=+|-+) *$)/gm, '$1\\')
