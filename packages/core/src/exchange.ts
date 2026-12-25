@@ -3,6 +3,7 @@ import { openCloud, SignedOutError } from './clouds/index.ts'
 import { type SharedFile, type SharedFolder, wholeFile } from './clouds/types.ts'
 import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
+import { chunk } from './db.ts'
 import { hashId, newId } from './id.ts'
 import { monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
@@ -21,6 +22,7 @@ import { markOldRead } from './readers.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
 import { checkSnapshot, type Snapshot, sentDays, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
+import { type Kept, keptTexts, missingIn, partWith, readTexts } from './texts.ts'
 
 export interface Round<Kind extends Place = Place> {
   context: Context
@@ -66,6 +68,16 @@ export async function exchange({ place, ...round }: Round): Promise<Progress> {
   }
 }
 
+/** What a server gets, and what it answers. */
+interface Sent {
+  data: Snapshot
+  /** Without it, the answer is everything of both. */
+  seen?: string[]
+  /** Of which saved articles the device has the text. Those that the server lacks are the `wanted` ones. */
+  kept?: Kept[]
+}
+type Answer = Snapshot & { wanted?: string[] }
+
 export type ServerPlace = Extract<Place, { kind: 'server' }>
 
 type FilePlace = Exclude<Place, { kind: 'server' }>
@@ -85,13 +97,29 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   const tell = async (told?: Told): Promise<Told> => {
     const recent = await takeSnapshot(db, userId, now, newHere(context, told))
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
-    const input = told
-      ? { data: without(recent, told.names), seen: [...names] }
-      : { data: await takeSnapshot(db, userId, now) }
-    const answer = check(read(await askServer(context, place, 'sync.exchange', input)))
-    if (await isWanted()) await bringIn(context, answer)
-    // An older server always answers with everything.
-    if (answer.isPart) for (const name of namesOf(answer)) names.add(name)
+    const send = async (input: Omit<Sent, 'seen'>) => {
+      if (input.data.isPart) for (const name of namesOf(input.data)) names.add(name)
+      const seen = input.data.isPart && [...names]
+      const sent: Sent = { ...input, ...(seen && { seen }) }
+      const text = read(await askServer(context, place, 'sync.exchange', sent))
+      const answer = check(text)
+      if (await isWanted()) await bringIn(context, answer)
+      // An older server always answers with everything.
+      if (answer.isPart) for (const name of namesOf(answer)) names.add(name)
+      return { ...answer, wanted: (text as Partial<Answer>).wanted }
+    }
+    if (told) await send({ data: without(recent, told.names) })
+    else {
+      const data = await takeSnapshot(db, userId, now, { days: sentDays, bookmarks: 'none' })
+      const kept = await keptTexts(context)
+      const { wanted, bookmarks } = await send({ data, kept })
+      const there = bookmarks.map(({ id }): Kept => [id, 2])
+      // Each part that arrived is there, also when the next one gets lost.
+      for (const ids of chunk(wanted ?? missingIn(there, kept), 100)) {
+        const part = await partWith(context, data, ids)
+        if (part.bookmarks.length > 0 && (await isWanted())) await send({ data: part })
+      }
+    }
     return { at: told?.at ?? now, names: [...names] }
   }
   // This also shows whether the server can be reached at all, before everything is collected for it.
@@ -400,13 +428,25 @@ function localFolder(
   }
 }
 
-/** With the names of what the other device has seen, only the rest of the latest changes comes back. */
-export async function receive(context: Context, data: unknown, seen?: string[]): Promise<Snapshot> {
+/**
+ * With the names of what the other device has seen, only the rest of the latest changes comes back. When it says which
+ * texts it has, it learns which others are wanted.
+ */
+export async function receive(
+  context: Context,
+  data: unknown,
+  { seen, kept }: Pick<Sent, 'seen' | 'kept'>,
+): Promise<Answer> {
   const { db, userId } = context
   const problem = 'This device uses another version of Flugpost. Update both.'
   await bringIn(context, checkSnapshot(data, problem))
   const now = context.now()
-  return seen
-    ? without(await takeSnapshot(db, userId, now, lately(now)), seen)
-    : takeSnapshot(db, userId, now)
+  if (seen) return without(await takeSnapshot(db, userId, now, lately(now)), seen)
+  if (!kept) return takeSnapshot(db, userId, now)
+  const here = await keptTexts(context)
+  return {
+    ...(await takeSnapshot(db, userId, now, { days: sentDays, bookmarks: 'none' })),
+    bookmarks: await readTexts(context, missingIn(kept, here)),
+    wanted: missingIn(here, kept),
+  }
 }

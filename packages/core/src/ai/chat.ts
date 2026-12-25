@@ -1,10 +1,12 @@
 import { z } from 'zod'
+import type { Article } from '../commands/articles.ts'
 import type { Feed } from '../commands/feeds.ts'
 import { type Folder, isSameName } from '../commands/folders.ts'
 import { type Versions, wholeArticle } from '../commands/whole.ts'
 import { toMarkdown } from '../content/markdown.ts'
 import { parseContent } from '../content/nodes.ts'
 import { excerpt } from '../content/text.ts'
+import { shownText } from '../content/whole.ts'
 import { type Command, type Context, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { hostOf } from '../feed/parse.ts'
@@ -484,10 +486,8 @@ async function execute(
 function shorten(name: string, result: unknown): string {
   if (result === undefined) return 'Done.'
   if (name === 'articles.get') {
-    const { id, title, url, feedTitle, publishedAt, content, noteText } = result as Record<
-      string,
-      string
-    >
+    const article = result as Article
+    const { id, title, url, feedTitle, publishedAt, noteText } = article
     return JSON.stringify({
       id,
       title,
@@ -495,7 +495,7 @@ function shorten(name: string, result: unknown): string {
       feedTitle,
       publishedAt,
       noteText,
-      text: toMarkdown(parseContent(content ?? '', url)).slice(0, 14_000),
+      text: toMarkdown(parseContent(shownText(article), url)).slice(0, 14_000),
     })
   }
   if (name === 'articles.versions') return versionsText(result as Versions)

@@ -60,7 +60,7 @@ import { AiText } from './Content.tsx'
 import { isPrivate } from './Email.tsx'
 import { useJumps } from './jumps.ts'
 import { LargePicture } from './LargePicture.tsx'
-import { type Hero, noteEditor, sendTo, useTextSize } from './open.tsx'
+import { type Hero, noteEditor, sendTo, useSameLine, useTextSize } from './open.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { Rewrite } from './Rewrite.tsx'
 import { neighbor, openNeighbor } from './shown.ts'
@@ -91,6 +91,7 @@ export function Reader({
   useTracking(id)
   usePrefetchNext(id)
   useJumps(scroller, id)
+  useSameLine(scroller)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: another article starts at its top
   useEffect(() => {

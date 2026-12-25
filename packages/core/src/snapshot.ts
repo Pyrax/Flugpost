@@ -10,8 +10,11 @@ import { pluginsKey } from './plugins.ts'
 import { changedVersions, sentVersions } from './versions.ts'
 
 const phoneModels = providers.flatMap(({ kind, name }) => (kind === 'device' ? [`'${name}'`] : []))
-/** SQL for articles that the small AI of a phone left alone. A larger one on another device may still improve them. */
-export const isLeftAlone = `(prompt = '' AND content IS NULL AND model IN (${phoneModels}))`
+/**
+ * SQL for articles that the small AI of a phone left alone, or whose title and summary were forgotten, see
+ * ai/forgotten.ts. Another device may still improve them.
+ */
+export const isLeftAlone = `(prompt = '' AND content IS NULL AND model IN (${["''", ...phoneModels]}))`
 
 /**
  * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password, an API key or
@@ -240,11 +243,14 @@ export async function readBookmarks(
     isBrief,
     since = -1,
     between = [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+    only,
   }: {
     isOwn?: boolean
     isBrief?: boolean
     since?: number
     between?: readonly [number, number]
+    /** The ids of the articles, as they are in the database. */
+    only?: string[]
   } = {},
   idOf = realId,
 ): Promise<Snapshot['bookmarks']> {
@@ -255,8 +261,9 @@ export async function readBookmarks(
     `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
       ${content} AS content FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
       WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${keptAfter('m', { isOwn })}
-      AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND a.published_at BETWEEN ? AND ? ORDER BY a.published_at, a.id`,
-    [userId, since, ...(isOwn ? [since] : []), ...between],
+      AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND a.published_at BETWEEN ? AND ?
+      ${only ? 'AND a.id IN (SELECT value FROM json_each(?))' : ''} ORDER BY a.published_at, a.id`,
+    [userId, since, ...(isOwn ? [since] : []), ...between, ...(only ? [JSON.stringify(only)] : [])],
   )
   return rows.map((row) => ({
     id: idOf(row.id),

@@ -110,7 +110,13 @@ export const syncCommands = {
         .describe(
           'Names of entries that the other app has seen. Then only the latest others come back.',
         ),
+      kept: z
+        .array(z.tuple([z.string(), z.number()]))
+        .optional()
+        .describe(
+          'Saved articles whose text the other app has, with 2 for a whole one and 0 for a teaser. Then only other texts come back, and `wanted` names those that are missing here.',
+        ),
     }),
-    run: (context, { data, seen }) => receive(context, data, seen),
+    run: (context, { data, seen, kept }) => receive(context, data, { seen, kept }),
   }),
 }

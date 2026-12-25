@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { pasted } from '../address.ts'
+import { forgetDraft } from '../ai/draft.ts'
 import { asideChanges } from '../aside.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, type Db, runAll } from '../db.ts'
@@ -307,6 +308,7 @@ async function forget(
   await runAll(db, [
     ...chunk(others).flatMap(removals),
     ...['notices', 'ai_texts'].map((table) => without(table, userId, feedId)),
+    forgetDraft(userId),
   ])
   return { isEmpty: others.length === articles.length }
 }

@@ -1,3 +1,4 @@
+import { staleDrafts } from './ai/draft.ts'
 import { isKept } from './aside.ts'
 import type { System } from './context.ts'
 import { countAll } from './counts.ts'
@@ -135,6 +136,7 @@ export async function prune(system: System): Promise<void> {
       params: [now() - 30 * day, now() - traceDays * day],
     },
     { sql: 'DELETE FROM notices WHERE created_at < ?', params: [now() - 60 * day] },
+    staleDrafts(now()),
     // Folders keep theirs, so that a file is never written over by another one.
     {
       sql: "DELETE FROM deliveries WHERE target NOT LIKE 'folder:%' AND ifnull(sent_at, retry_at) < ?",
