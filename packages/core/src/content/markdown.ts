@@ -125,9 +125,7 @@ const mixed = (nodes: Node[]) => (nodes.some(isBlock) ? paragraphs(nodes) : line
 const line = (nodes: Node[]) => escapeStart(words(nodes))
 
 const words = (nodes: Node[]) =>
-  nodes
-    .map(inline)
-    .join('')
+  joined(nodes)
     // Two spaces before the end of a line are its break.
     .replace(/[ \t]+(?!\n)/g, ' ')
     .replace(/\n /g, '\n')
@@ -136,6 +134,61 @@ const words = (nodes: Node[]) =>
 /** A heading or a cell is one line, whatever is in it. No list can begin in there. */
 const oneLine = (nodes: Node[]) => words(nodes).replace(/\s+/g, ' ')
 
+const marks: Partial<Record<string, string>> = { strong: '**', em: '*', s: '~~', mark: '==' }
+
+const joined = (nodes: Node[]) =>
+  readable(nodes)
+    .map((node, index, { [index + 1]: next }) => {
+      const text = inline(node)
+      // Directly behind a !, a link would be a picture.
+      return typeof next === 'object' && next.tag === 'a' ? text.replace(/!$/, '\\!') : text
+    })
+    .join('')
+
+/** What ends with a sign of its own in Markdown. */
+const hasSigns = (node?: Node) => typeof node === 'object' && /^(a|code|img)$/.test(node.tag)
+
+/**
+ * Two marks side by side would show their stars, and so would one between a sign and a letter, as in **this:**here. So
+ * the two become one, and the sign goes outside. Bold is left out where the sign belongs to a link or to code.
+ */
+function readable(nodes: Node[]): Node[] {
+  const all: Node[] = []
+  for (const node of nodes) {
+    const last = all.at(-1)
+    if (typeof node === 'string' || typeof last !== 'object') {
+      if (typeof node === 'string' && typeof last === 'string') all[all.length - 1] = last + node
+      else all.push(node)
+    } else if (marks[node.tag] && node.tag === last.tag)
+      all[all.length - 1] = { ...last, children: [...last.children, ...node.children] }
+    else all.push(node)
+  }
+  const isLetter = (node: Node | undefined, at: number) =>
+    !!node && !hasSigns(node) && /[^\s\p{P}\p{S}]/u.test(plain([node]).at(at) ?? '')
+  return all.flatMap((node, index) => {
+    if (typeof node === 'string' || !marks[node.tag]) return [node]
+    let { children } = node
+    let [start, end] = ['', '']
+    if (isLetter(all[index - 1], -1)) {
+      const [first, ...rest] = children
+      if (hasSigns(first)) return children
+      if (typeof first === 'string') {
+        start = /^[\p{P}\p{S}]*/u.exec(first)?.[0] ?? ''
+        children = [first.slice(start.length), ...rest]
+      }
+    }
+    if (isLetter(all[index + 1], 0)) {
+      const last = children.at(-1)
+      if (hasSigns(last)) return [start, ...children]
+      if (typeof last === 'string') {
+        end = /[\p{P}\p{S}]*$/u.exec(last)?.[0] ?? ''
+        children = [...children.slice(0, -1), last.slice(0, last.length - end.length)]
+      }
+    }
+    return [start, { ...node, children }, end]
+  })
+}
+
 function inline(node: Node): string {
   if (typeof node === 'string') return escapeSigns(node.replace(/\s+/g, ' '))
   const { tag, children } = node
@@ -143,17 +196,21 @@ function inline(node: Node): string {
   if (tag === 'img')
     return node.src ? `![${escapeSigns(node.alt ?? '')}](${address(node.src)})` : ''
   // Obsidian with Dataview runs code that begins with these signs.
-  if (tag === 'code')
-    return `\`${plain(children)
-      .replace(/`/g, "'")
-      .replace(/^(?=\$?=)/, ' ')}\``
-  const text = (tag === 'mfrac' ? inLine(node) : children).map(inline).join('')
+  if (tag === 'code') return code(plain(children).replace(/^(?=\$?=)/, ' '))
+  const text = joined(tag === 'mfrac' ? inLine(node) : children)
   if (!text.trim()) return text
   if (tag === 'a') return node.href ? `[${text.trim()}](${address(node.href)})` : text
-  const mark = { strong: '**', em: '*', s: '~~', mark: '==' }[tag as string]
+  const mark = marks[tag]
   if (!mark) return text
   const [, before = '', inner = '', after = ''] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text) ?? []
   return `${before}${mark}${inner}${mark}${after}`
+}
+
+/** More signs around it than in it, as in ``a`b``. */
+function code(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
+  const mark = '`'.repeat(longest + 1)
+  return longest ? `${mark} ${text} ${mark}` : `${mark}${text}${mark}`
 }
 
 function list(node: Element, depth: number): string {
@@ -243,10 +300,17 @@ export const escapeText = (text: string) => escapeStart(escapeSigns(text))
 /** The same for a text that does not begin a line, such as a title behind its #. */
 export const escapeSigns = (text: string) =>
   text
-    .replace(/([\\`*_[\]])/g, '\\$1')
+    // An address stays one, also with a _ in it.
+    .replace(
+      /(https?:\/\/[^\s\\`*[\]<]+)|([\\`*_[\]]|~(?=~)|(?<=~)~)/g,
+      (_, url, sign) => url ?? `\\${sign}`,
+    )
     .replace(/(\w)\\_(\w)/g, '$1_$2')
+    .replace(/&(?=#?\w+;)/g, '&amp;')
     .replace(/</g, '&lt;')
 
-/** What would make a heading or a list out of a line. A backslash only works before a sign, and not before a number. */
+/** What would make a heading, a list or a quote of a line. A backslash only works before a sign, not before a number. */
 const escapeStart = (text: string) =>
-  text.replace(/^( *)(#{1,6}|[-+])(?=\s)/gm, '$1\\$2').replace(/^( *\d+)([.)])(?=\s)/gm, '$1\\$2')
+  text
+    .replace(/^( *)(#{1,6}(?=\s)|[-+](?=\s|$)|>|[-=]+ *$)/gm, '$1\\$2')
+    .replace(/^( *\d+)([.)])(?=\s)/gm, '$1\\$2')

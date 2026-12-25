@@ -120,6 +120,30 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
     expect(toHtml(fromMarkdown(`${film} More.`))).toBe(`<p><video ${file}></video> More.</p>`)
 })
 
+test('writes Markdown in which no sign gets lost and no star shows', () => {
+  const written = (html: string) => {
+    const [nodes, markdown] = [parseContent(html), toMarkdown(parseContent(html))]
+    expect(toText(fromMarkdown(markdown))).toBe(toText(nodes))
+    return markdown
+  }
+  // Other programs read a mark between a sign and a letter as stars, and two side by side too.
+  expect(written('<p><b>Note:</b>one, 日本<b>「太字」</b>です, <b>A</b><b>: b</b></p>')).toBe(
+    '**Note**:one, 日本「**太字**」です, **A: b**',
+  )
+  expect(
+    written('<p><b><a href="https://a.example/">A (b)</a></b>は, <b><code>x</code></b>s'),
+  ).toBe('[A (b)](https://a.example/)は, `x`s')
+  expect(written('<p>Look!<a href="https://a.example/">here</a> ~~no~~ &amp;amp;</p>')).toBe(
+    'Look\\![here](https://a.example/) \\~\\~no\\~\\~ &amp;amp;',
+  )
+  expect(written('<p>In <code>a`b``c</code> at https://a.example/_b_(c)</p>')).toBe(
+    'In ``` a`b``c ``` at https://a.example/_b_(c)',
+  )
+  expect(written('<p>&gt; a<br>---<br>=<br>-<br>b - c > d</p>')).toBe(
+    '\\> a  \n\\---  \n\\=  \n\\-  \nb - c > d',
+  )
+})
+
 test('reads bold text that ends with a sign directly before a letter, as in Japanese', () => {
   const bold = (markdown: string) =>
     /<p>(.*)<\/p>/.exec(toHtml(fromMarkdown(markdown)))?.[1]?.replace(/<(\/?)strong>/g, '<$1b>')
