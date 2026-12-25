@@ -267,3 +267,27 @@ test('shows the assistant every feed of someone who has hundreds', async () => {
     lastArticle: '2026-12-23',
   })
 })
+
+test('tells the assistant when it gets only the beginning of an article', async () => {
+  const { client, replies, bodies, ask, pages, pass } = await withAssistant(['Alpha'])
+  const text = (count: number) => `<p>${'The train came late. '.repeat(count)}</p><p>The end.</p>`
+  pages[address('Alpha')] = rss('Alpha', [
+    { title: 'Long', text: text(1000) },
+    { title: 'Short', text: text(100) },
+  ])
+  pass(60)
+  await client.call('feeds.refresh', {})
+  const { articles } = await client.call('articles.list', {})
+  const read = async (title: string) => {
+    const id = articles.find((article) => article.title === title)?.id
+    replies.push([['articles.get', { id }]])
+    await ask()
+    const seen = JSON.parse(bodies.at(-1).messages.at(-1).content).text
+    // The same goes for the article beside the chat.
+    await client.call('chat.send', { text: 'What does it say?', articleId: id })
+    expect(bodies.at(-1).messages[0].content).toContain(JSON.stringify(seen))
+    return seen.slice(-60)
+  }
+  expect(await read('Long')).toContain(' (cut, this is only the first 66 % of the article)')
+  expect(await read('Short')).toMatch(/late\.\n\nThe end\.$/)
+})

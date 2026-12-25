@@ -482,6 +482,13 @@ async function execute(
   }
 }
 
+/** The beginning of an article. Without a word about the rest, the assistant would take it for the whole one. */
+function beginningOf(text: string, room: number): string {
+  if (text.length <= room) return text
+  const part = Math.floor((room / text.length) * 100)
+  return `${text.slice(0, room)} (cut, this is only the first ${part} % of the article)`
+}
+
 /** Articles come as Markdown, and long lists lose what the assistant does not need. */
 function shorten(name: string, result: unknown): string {
   if (result === undefined) return 'Done.'
@@ -495,7 +502,7 @@ function shorten(name: string, result: unknown): string {
       feedTitle,
       publishedAt,
       noteText,
-      text: toMarkdown(parseContent(shownText(article), url)).slice(0, 14_000),
+      text: beginningOf(toMarkdown(parseContent(shownText(article), url)), 14_000),
     })
   }
   if (name === 'articles.versions') return versionsText(result as Versions)
