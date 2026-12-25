@@ -58,6 +58,16 @@ test('does not change a link on another Linkwarden', async () => {
   })
 })
 
+test('changes a link that the first versions saved without the name of their Linkwarden', async () => {
+  const link = { id: 5, url: 'https://site.example/a' }
+  const { names, prepare, send } = connect('linkwarden', { '/api/v1/links': { response: link } })
+  await prepare({ url, key: 'k' })
+  names.set('a1', { path: '5', hash: '' })
+  expect(await send({ note: 'x' })).toMatchObject({ method: 'PUT', url: `${url}/api/v1/links/5` })
+  link.url = 'https://site.example/other'
+  expect(await send({ note: 'y' })).toMatchObject({ method: 'POST', url: `${url}/api/v1/links` })
+})
+
 test('believes Pinboard only when it is done, and keeps the address short', async () => {
   const done = connect('pinboard', { pinboard: { result_code: 'done' } })
   await done.prepare({ key: 'ada:1234' })

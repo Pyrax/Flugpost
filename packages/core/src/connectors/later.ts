@@ -227,18 +227,18 @@ export const later = inGroup({ group: 'later', suggests: { bookmarks: true } }, 
     fields: [{ ...address(''), value: 'https://cloud.linkwarden.app' }, key],
     updates: true,
     async send(context, { url = '', key }, item, log) {
-      type Answer = { response?: { id?: number } }
+      type Answer = { response?: { id?: number; url?: string } }
       const headers = bearer(key)
       const links = at(url, '/api/v1/links')
       const description = cut(withNote(item), 2000)
       const known = await log.find(item.id)
-      // The numbers of another server mean other links.
-      if (known?.hash === url) {
+      // The numbers of another server mean other links. The first versions did not note which server it was.
+      if (known && (known.hash === url || !known.hash)) {
         const link = `${links}/${known.path}`
         const there = await request(context, link, { headers, expects: 404 })
+        const response = there.ok ? parsed<Answer>(there).response : undefined
         // It wants the whole entry back and not only what is new.
-        if (there.ok) {
-          const { response } = parsed<Answer>(there)
+        if (there.ok && (known.hash || response?.url === item.url)) {
           await request(context, link, {
             method: 'PUT',
             headers,
