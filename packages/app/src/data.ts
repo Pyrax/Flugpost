@@ -422,22 +422,23 @@ export function useLiveUpdates(
       }),
     [client],
   )
-  useEffect(
-    () =>
-      followChanges(client, (topics) => {
-        let isHeldBack = false
-        void queries.invalidateQueries({
-          predicate: (query) => {
-            if (!isTouched(query, topics)) return false
-            const isStaying = stays?.(query) ?? false
-            isHeldBack ||= isStaying
-            return !isStaying
-          },
-        })
-        // Data from other devices always comes with the first two.
-        const isForeign = topics.has('settings') || topics.has('rules') || topics.has('summaries')
-        if (isHeldBack && isForeign) void check?.(client).catch(() => {})
-      }),
-    [client, stays, check],
-  )
+  useEffect(() => {
+    const reload = (topics: Set<Topic>) => {
+      let isHeldBack = false
+      void queries.invalidateQueries({
+        predicate: (query) => {
+          if (!isTouched(query, topics)) return false
+          const isStaying = stays?.(query) ?? false
+          isHeldBack ||= isStaying
+          return !isStaying
+        },
+      })
+      // Data from other devices always comes with the first two.
+      const isForeign = topics.has('settings') || topics.has('rules') || topics.has('summaries')
+      if (isHeldBack && isForeign) void check?.(client).catch(() => {})
+    }
+    const tell = () =>
+      void queries.invalidateQueries({ queryKey: ['notices.list', { status: 'new' }] })
+    return followChanges(client, reload, tell)
+  }, [client, stays, check])
 }
