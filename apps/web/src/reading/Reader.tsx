@@ -33,7 +33,7 @@ import {
   FileDown,
   FileText,
   Link,
-  MailOpen,
+  Mail,
   MessageCircle,
   NotebookPen,
   Puzzle,
@@ -492,14 +492,14 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
               },
               {
                 label: t('Mark as unread'),
-                icon: <MailOpen />,
+                icon: <Mail />,
                 run: () => {
                   void actions.readStory(article, false)
                   goBack(list)
                 },
               },
               {
-                label: t('Write a note'),
+                label: t(article.noteText ? 'Edit the note' : 'Write a note'),
                 icon: <NotebookPen />,
                 run: () => noteEditor.set(article.id),
               },
