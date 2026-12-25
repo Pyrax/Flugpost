@@ -6,7 +6,15 @@ import android.content.Intent
 object Arrival {
     const val PATH = "path"
     private val ADDRESS = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
-    private val END = charArrayOf('.', ',', ';', '"', '\'', '>')
+    private val END = charArrayOf('.', ',', ';', ':', '!', '?', '"', '\'', '”', '“', '»', '>', ']')
+
+    /** Without the end of the sentence. A bracket belongs to the address only when it begins in there too. */
+    private fun addressIn(text: CharSequence): String? {
+        var address = ADDRESS.find(text)?.value?.trimEnd(*END) ?: return null
+        while (address.endsWith(')') && address.count { it == ')' } > address.count { it == '(' })
+            address = address.dropLast(1).trimEnd(*END)
+        return address
+    }
 
     /** A place in the app, "add:" and the address of a website, or "flugpost://connect" with a server. */
     fun of(intent: Intent): String {
@@ -16,7 +24,7 @@ object Arrival {
         val site = when (intent.action) {
             // Some apps share styled text, and people also write "example.com".
             Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.trim()?.let {
-                ADDRESS.find(it)?.value?.trimEnd(*END) ?: it.take(200).toString()
+                addressIn(it) ?: it.take(200).toString()
             }
             Intent.ACTION_VIEW ->
                 if (intent.data?.scheme == "flugpost") return intent.dataString.orEmpty() else intent.dataString
