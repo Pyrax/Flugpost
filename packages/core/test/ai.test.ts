@@ -429,6 +429,7 @@ test('stops an answer and keeps what is written so far, also for a chat that get
     {
       fetch: async (url, init) => {
         if (url.endsWith('/models')) return Response.json({ data: [{ id: 'small' }] })
+        const sent = words.join('')
         // It never comes to an end by itself.
         const body = new ReadableStream({
           start(stream) {
@@ -438,7 +439,7 @@ test('stops an answer and keeps what is written so far, also for a chat that get
             }
           },
         })
-        init?.signal?.addEventListener('abort', () => ended.push(words.join('')))
+        init?.signal?.addEventListener('abort', () => ended.push(sent))
         return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
       },
     },
@@ -461,15 +462,16 @@ test('stops an answer and keeps what is written so far, also for a chat that get
   const end = (id: string) => client.call('chat.stop', { id })
   expect(await textsOf(await during(['One ', 'two'], end))).toEqual(['Tell me', 'One two'])
   expect(await textsOf(await during([], end))).toEqual(['Tell me', 'You stopped this answer.'])
-  // A second question in the same chat, while the first one still gets its answer.
+  // Another question in the same chat ends the answer to the one before.
   const both = await during(['Three'], async (id) => {
+    words = ['Four']
     setTimeout(() => void end(id), 20)
     await client.call('chat.send', { chatId: id, text: 'And this?' })
   })
-  await expect.poll(() => textsOf(both)).toEqual(['Tell me', 'Three', 'And this?', 'Three'])
-  const gone = await during(['Four'], (id) => client.call('chat.remove', { id }))
+  await expect.poll(() => textsOf(both)).toEqual(['Tell me', 'Three', 'And this?', 'Four'])
+  const gone = await during(['Five'], (id) => client.call('chat.remove', { id }))
   await expect(textsOf(gone)).rejects.toThrow('no longer exists')
-  expect(ended).toEqual(['One two', '', 'Three', 'Three', 'Four'])
+  expect(ended).toEqual(['One two', '', 'Three', 'Four', 'Five'])
 })
 
 test('only administrators of a server let it start programs', async () => {

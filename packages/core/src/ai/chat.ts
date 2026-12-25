@@ -193,6 +193,8 @@ export async function send(
       userId,
     ])
     if (!chat) throw new UserError('This chat no longer exists.', 404)
+    // Two answers at once would be mixed up. Someone can ask for a comparison while the one before is on its way.
+    await stop(context, chatId)
     // A new message instead of an answer to a question means no.
     await settle(context, registry, chatId, [])
   } else {
@@ -266,12 +268,14 @@ async function settle(
   return true
 }
 
-/** The answers that the assistant is at work on. A chat can have two, when someone asks for a comparison meanwhile. */
-const working = new Set<{ userId: string; chatId: string; end: AbortController }>()
+/** The answers that the assistant is at work on. */
+const working = new Set<{ of: string; end: AbortController; done: Promise<void> }>()
 
-/** What it has written so far stays. */
-export function stop(userId: string, chatId: string): void {
-  for (const work of working) if (work.userId === userId && work.chatId === chatId) work.end.abort()
+/** Ends when nothing more comes. What the assistant has written so far stays. */
+export async function stop({ userId }: Context, chatId: string): Promise<void> {
+  const mine = [...working].filter(({ of }) => of === `${userId} ${chatId}`)
+  for (const { end } of mine) end.abort()
+  await Promise.allSettled(mine.map(({ done }) => done))
 }
 
 async function atWork(
@@ -279,13 +283,10 @@ async function atWork(
   chatId: string,
   run: (signal: AbortSignal) => Promise<void>,
 ): Promise<void> {
-  const work = { userId, chatId, end: new AbortController() }
+  const end = new AbortController()
+  const work = { of: `${userId} ${chatId}`, end, done: run(end.signal) }
   working.add(work)
-  try {
-    await run(work.end.signal)
-  } finally {
-    working.delete(work)
-  }
+  await work.done.finally(() => working.delete(work))
 }
 
 async function think(

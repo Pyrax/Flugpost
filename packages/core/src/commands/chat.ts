@@ -55,15 +55,16 @@ export const chatCommandsOf = (registry: () => Record<string, Command>) => ({
     effect: 'write',
     access: 'person',
     input: z.object({ id: z.string() }),
-    run: async ({ userId }, { id }) => stop(userId, id),
+    run: (context, { id }) => stop(context, id),
   }),
   'chat.remove': command({
     summary: 'Delete a chat',
     effect: 'danger',
     access: 'person',
     input: z.object({ id: z.string() }),
-    async run({ db, userId, changed }, { id }) {
-      stop(userId, id)
+    async run(context, { id }) {
+      const { db, userId, changed } = context
+      void stop(context, id)
       await db.batch([
         {
           sql: 'DELETE FROM chat_messages WHERE chat_id IN (SELECT id FROM chats WHERE id = ? AND user_id = ?)',
