@@ -266,7 +266,7 @@ class MainActivity : TauriActivity() {
 
         @JavascriptInterface
         fun ready() = runOnUiThread {
-            web?.webChromeClient = fullScreen
+            web?.let(fullScreen::replaceIn)
             if (cover == null) return@runOnUiThread
             // What the page knows is not yet what it shows. Android says when that is drawn.
             val isDrawn = object : WebView.VisualStateCallback() {
